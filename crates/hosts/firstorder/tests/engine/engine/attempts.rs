@@ -3,15 +3,14 @@
 
 use std::sync::Mutex;
 
-use board_ports::Store as _;
-use flow_application::{AfterStop, Attempt, Attempts, KeptAttempt, LeaseNumber, Store as _, stop};
+use flow_application::{Attempt, Attempts, KeptAttempt, LeaseNumber, Store as _};
 use flow_infrastructure::PostgresAttempts;
 use flow_ports::Failure;
 use wire::Time;
 use wire::board::CardId;
 use wire::flow::{TurnNumber, WorkOrder};
 
-use super::{Both, at, card, offered, order};
+use super::{Both, at, card, offered, order, stopped};
 
 /// The unit that the board's store and the attempts' share.
 type Unit = <PostgresAttempts as Attempts>::Unit;
@@ -72,22 +71,13 @@ async fn ready(both: &Both, seconds: u32, lease: LeaseNumber) -> (Unit, Vec<Kept
     (both.flow().fence(unit, lease).await.unwrap(), kept)
 }
 
-/// Stops the one attempt of the card 1 in a unit at `seconds`, keeps the unit, and returns since when it is leaving, or none where it was withdrawn (of an offer), with the card's attempts after it.
-async fn stopped(
+/// Stops the one attempt of the card 1, as [`stopped`] does, and returns since when it is leaving, or none where it was withdrawn (of an offer), with the card's attempts after it.
+async fn left(
     both: &Both,
     seconds: u32,
     lease: LeaseNumber,
 ) -> (Option<Time>, Vec<(Attempt, Option<Time>)>) {
-    let board = both.board(seconds);
-    let (unit, kept) = ready(both, seconds, lease).await;
-    let (unit, since) = match stop(&board, &both.attempts(), unit, &kept[0])
-        .await
-        .unwrap()
-    {
-        AfterStop::Withdrawn(unit) => (unit, None),
-        AfterStop::Leaving(unit, since) => (unit, Some(since)),
-    };
-    board.finish(unit).await.unwrap();
+    let since = stopped(both, seconds, lease, 1).await;
     let (_, after) = ready(both, seconds, lease).await;
     let after = after.iter().map(|kept| (kept.is, kept.stopped));
     (since, after.collect())
@@ -114,13 +104,13 @@ async fn an_attempt_is_offered_at_its_units_time_once_the_one_before_is_there_no
 
     let mut answered = vec![offered(&both, &noted, 2, lease, &first).await];
     answered.push(offered(&both, &noted, 3, lease, &next).await);
-    let (since, left) = stopped(&both, 4, lease).await;
+    let (since, after) = left(&both, 4, lease).await;
     answered.push(offered(&both, &noted, 5, lease, &next).await);
     let (_, kept) = ready(&both, 6, lease).await;
     both.remove().await;
 
     assert_eq!(answered, [true, false, true]);
-    assert_eq!((since, left), (None, vec![]));
+    assert_eq!((since, after), (None, vec![]));
     assert_eq!(noted.times.into_inner().unwrap(), [at(2), at(3), at(5)]);
     let stands: Vec<_> = kept
         .iter()
@@ -149,8 +139,8 @@ async fn a_stop_asks_a_claimed_attempt_to_go_since_the_first_stops_time() {
         assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
         both.empty.kept(claimed).await.unwrap();
 
-        answered.push(stopped(&both, 4, lease).await);
-        answered.push(stopped(&both, 5, lease).await);
+        answered.push(left(&both, 4, lease).await);
+        answered.push(left(&both, 5, lease).await);
         both.empty.kept("DELETE FROM attempts").await.unwrap();
     }
     both.remove().await;

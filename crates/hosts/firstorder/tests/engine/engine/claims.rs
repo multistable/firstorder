@@ -6,13 +6,13 @@ mod walk;
 
 use board_ports::Store as _;
 use flow_application::{
-    Attempts as _, ClaimedAttempt, Claiming, GoneAttempt, Judged, LeaseNumber, Pools as _,
-    Returning, Runner, Store as _, claim, return_attempt, stop,
+    ClaimedAttempt, Claiming, GoneAttempt, Judged, LeaseNumber, Pools as _, Returning, Runner,
+    claim, return_attempt,
 };
 use wire::flow::{AttemptRef, Loss, ReturnedLoss};
 
 use super::pools::{made, pool, registered, runner};
-use super::{Both, POOL, card, offered, order};
+use super::{Both, POOL, offered, order, stopped};
 
 /// Lapses every claim.
 const LAPSE: &str = "UPDATE attempts SET lapsed_at = heard_at WHERE runner IS NOT NULL";
@@ -37,18 +37,6 @@ async fn begun(slots: u16) -> (Both, LeaseNumber) {
     made(&both, &pool(POOL, slots)).await.unwrap();
     assert!(registered(&both, &both.pools(), 1, POOL, "one").await);
     (both, lease)
-}
-
-/// Stops the one attempt of the card `n` in a unit at `seconds`, as the engine is to, and keeps the unit.
-async fn stopped(both: &Both, seconds: u32, lease: LeaseNumber, n: u32) {
-    let (board, attempts) = (both.board(seconds), both.attempts());
-    let unit = both.locked(seconds, &[card(n)]).await;
-    let (unit, kept) = attempts.lock_attempts(unit, card(n)).await.unwrap();
-    let unit = both.flow().fence(unit, lease).await.unwrap();
-    let after = stop(&board, &attempts, unit, &kept[0]).await.unwrap();
-    let (flow_application::AfterStop::Withdrawn(unit)
-    | flow_application::AfterStop::Leaving(unit, _)) = after;
-    board.finish(unit).await.unwrap();
 }
 
 /// Calls `claim` as the runner `id`, as [`calls`] does.

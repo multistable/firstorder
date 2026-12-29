@@ -2,6 +2,7 @@
 //! A pool's `claim` where another unit is at work: another `claim` of the pool, a pause, or a stop of an attempt that it finds; and what asks an attempt to go before its pool's next `claim`.
 
 use board_ports::Store as _;
+use board_ports::suite::Stores as _;
 use flow_application::{
     AfterStop, Attempts as _, Claiming, Judged, Pausing, Resuming, Store as _, claim, pause,
     resume, stop,
@@ -14,12 +15,6 @@ use super::{
     Both, LAPSE, POOL, begun, claims, gone, handed, offered, order, returns, runner, stopped,
 };
 use crate::engine::card;
-
-/// Returns once a session of `both`'s database waits for a lock.
-async fn waiting(both: &Both) {
-    let waiter = both.empty.waiter().await.unwrap();
-    assert!(waiter.is_some(), "no unit came to wait");
-}
 
 /// Calls `claim` as the runner `one` in a unit at `seconds`, which says that the pool holds nothing, and returns the unit open, with the call's answer.
 async fn open(both: &Both, seconds: u32) -> (pg::Transaction, Judged) {
@@ -51,7 +46,7 @@ async fn of_two_claims_of_a_pool_at_once_the_second_waits_and_passes_no_slot() {
 
     let (unit, one) = open(&both, 4).await;
     let (two, ()) = TestDatabase::both(claims(&both, 5, "one", Some(&[])), async {
-        waiting(&both).await;
+        both.empty.waiting().await;
         both.board(4).finish(unit).await.unwrap();
     })
     .await;
@@ -87,7 +82,7 @@ async fn a_pause_waits_for_a_claim_and_then_hands_out_nothing_until_it_is_resume
     let begun = board.begin().await.unwrap();
     let pausing = pause(&board, &pools, begun, ActorId::numbered(1), "A bill.");
     let (paused, ()) = TestDatabase::both(pausing, async {
-        waiting(&both).await;
+        both.empty.waiting().await;
         drop(unit);
     })
     .await;
@@ -143,8 +138,8 @@ async fn a_stop_and_a_claim_of_one_offer_at_once_end_one_way_or_the_other() {
     board.finish(unit).await.unwrap();
     assert!(offered(&both, &both.attempts(), 5, lease, &first).await);
     let (unit, claimed) = open(&both, 6).await;
-    let ((), ()) = TestDatabase::both(stopped(&both, 7, lease, 1), async {
-        waiting(&both).await;
+    let (_, ()) = TestDatabase::both(stopped(&both, 7, lease, 1), async {
+        both.empty.waiting().await;
         both.board(6).finish(unit).await.unwrap();
     })
     .await;

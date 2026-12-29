@@ -28,7 +28,7 @@ use flow_infrastructure::{
 };
 use flow_processes::{Beat, Worked};
 use landing_application::testing::Scripted;
-use offers::{POOL, offered, order};
+use offers::{POOL, offered, order, stopped};
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
 use serde_json::json;
 use wire::access::OrganisationId;

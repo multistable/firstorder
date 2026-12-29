@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The work orders that the engine's tests offer, and an attempt's offer in a unit of its own, as the engine is to make one.
+//! The work orders that the engine's tests offer, and an attempt's offer and its stop, each in a unit of its own, as the engine is to make one.
 
 use board_ports::Store as _;
-use flow_application::{Attempts, LeaseNumber, Offering, Store as _, offer};
+use flow_application::{AfterStop, Attempts, LeaseNumber, Offering, Store as _, offer, stop};
 use pg::Transaction;
-use wire::Sample;
 use wire::access::Kind;
 use wire::flow::WorkOrder;
+use wire::{Sample, Time};
 
 use super::{Both, card};
 
@@ -45,4 +45,18 @@ pub(super) async fn offered(
         }
         Offering::Stands => false,
     }
+}
+
+/// Stops the one attempt of the card `n` in a unit at `seconds`, as the engine is to, keeps the unit, and returns since when the attempt is leaving, or none where it was withdrawn (of an offer).
+pub(super) async fn stopped(both: &Both, seconds: u32, lease: LeaseNumber, n: u32) -> Option<Time> {
+    let (board, attempts) = (both.board(seconds), both.attempts());
+    let unit = both.locked(seconds, &[card(n)]).await;
+    let (unit, kept) = attempts.lock_attempts(unit, card(n)).await.unwrap();
+    let unit = both.flow().fence(unit, lease).await.unwrap();
+    let (unit, since) = match stop(&board, &attempts, unit, &kept[0]).await.unwrap() {
+        AfterStop::Withdrawn(unit) => (unit, None),
+        AfterStop::Leaving(unit, since) => (unit, Some(since)),
+    };
+    board.finish(unit).await.unwrap();
+    since
 }
