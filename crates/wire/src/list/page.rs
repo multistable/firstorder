@@ -19,7 +19,7 @@ pub struct Page<T> {
     total: u32,
     /// Whether it was cut: whether more stand after the last that it lists.
     truncated: bool,
-    /// Where it was cut, how to see the rest, and where it lists nothing, what was read, in a sentence. Absent from a page that lists all that there is.
+    /// Where the page was cut, what to know of the rest, and where it is empty, what was read, in one sentence. Absent from every other page.
     #[serde(skip_serializing_if = "Option::is_none")]
     guidance: Option<String>,
 }

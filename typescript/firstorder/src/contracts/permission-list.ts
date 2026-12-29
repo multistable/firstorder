@@ -60,7 +60,7 @@ export interface Page {
    */
   truncated: boolean;
   /**
-   * Where it was cut, how to see the rest, and where it lists nothing, what was read, in a sentence. Absent from a page that lists all that there is.
+   * Where the page was cut, what to know of the rest, and where it is empty, what was read, in one sentence. Absent from every other page.
    */
   guidance?: string;
 }
