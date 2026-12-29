@@ -25,7 +25,7 @@ import { type Found, MENDS, type Title } from "./src/screens/compare.ts";
 import { amiss, beside, draw } from "./src/screens/draw.ts";
 import { between, measure } from "./src/screens/picture.ts";
 import { PLANTED_BOARD, PLANTS } from "./src/screens/planted.ts";
-import { rawSheets } from "./src/screens/raw.ts";
+import { rawFiles } from "./src/screens/raw.ts";
 import { asPage, asSigned, boardsOf, CANVAS, signedBoards } from "./src/screens/signed.ts";
 import { asBuilt, fileOf, type State, statesOf } from "./src/screens/states.ts";
 
@@ -150,7 +150,7 @@ async function main(words: readonly string[]): Promise<number> {
   if (words.length > 0) {
     throw new Error("give nothing: the check holds every state of every page");
   }
-  const wrong = rawSheets(ROOT).map(({ path, title, says, line }) => said(path, title, says, line));
+  const wrong = rawFiles(ROOT).map(({ path, title, says, line }) => said(path, title, says, line));
   const browser = await started(ROOT);
   try {
     const blank = await browser.newPage();

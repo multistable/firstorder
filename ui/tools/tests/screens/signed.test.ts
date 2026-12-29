@@ -9,10 +9,9 @@ import { expect, test } from "vitest";
 
 import { boardFaults, SHEET, signedFaults, type System } from "../../src/boards.ts";
 import { boards, DESIGN, signedWith } from "../../src/files.ts";
+import { CANVAS } from "../../src/screens/signed.ts";
 import { board, SYSTEM } from "../helpers/board.ts";
 import { holding, ROOT, rooted } from "../helpers/repository.ts";
-
-const CANVAS = `${DESIGN}/canvases/screens`;
 
 /** Returns what a signed board is judged by, and the design system's own where its canvas has no record. */
 function judge(root: URL, path: string): System {

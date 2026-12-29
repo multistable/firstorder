@@ -114,7 +114,7 @@ const PRESENTATION = new Set(
 const WIDE = new Set(["inherit", "initial", "unset", "revert", "revert-layer"]);
 
 /** A declaration of a board: its property, its value, and its line. */
-interface Declaration {
+export interface Declaration {
   readonly property: string;
   readonly value: string;
   readonly line: number;
@@ -366,6 +366,11 @@ function readBoard(source: string): Read {
     read.faults.push({ title: "board-links", line: 1, says });
   }
   return read;
+}
+
+/** Returns every declaration that a document writes for itself: in a `<style>`, a `style` and an attribute of SVG. */
+export function declarationsOf(source: string): readonly Declaration[] {
+  return readBoard(source).declarations;
 }
 
 /** Returns the faults of one declaration: an address, a colour, a design token, a face, a size. */

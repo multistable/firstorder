@@ -6,12 +6,13 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
-import { type DefaultTreeAdapterMap, parse } from "parse5";
+import { parse } from "parse5";
 import { beforeAll, expect, test } from "vitest";
 
+import { elements } from "../../src/boards.ts";
 import { boards } from "../../src/files.ts";
 import { DEPARTURES, departs } from "../../src/screens/departures.ts";
-import { rawSheets, rawStyles } from "../../src/screens/raw.ts";
+import { rawFiles, rawStyles } from "../../src/screens/raw.ts";
 import { CANVAS } from "../../src/screens/signed.ts";
 import { FIRST_START, holding, ROOT, rooted, run, taking } from "../helpers/repository.ts";
 
@@ -23,15 +24,9 @@ const ABSENT =
 
 /** Returns the root of a small repository that holds the program, its code and an app with no style, and no browser. */
 function browserless(): string {
-  const root = holding({ "ui/app/src/main.tsx": "" });
+  const root = holding({ "ui/app/index.html": "", "ui/app/src/main.tsx": "" });
   taking(root, PROGRAM);
   return root;
-}
-
-/** Returns every element under a node of a board, in the document's order. */
-function elements(node: DefaultTreeAdapterMap["node"]): DefaultTreeAdapterMap["element"][] {
-  const inside = "childNodes" in node ? node.childNodes.flatMap((child) => elements(child)) : [];
-  return "tagName" in node ? [node, ...inside] : inside;
 }
 
 /** Returns the place in the list of the departure that each element of the signed boards makes. */
@@ -109,19 +104,21 @@ test("every departure of the list is one that a signed board makes", () => {
  * A colour written raw is told by its file and its line, though it draws what the token does.
  *
  * Scenario: the app's code holds a stylesheet that reads a token, then writes a colour by its digits
- * and one by its name; and a page writes a colour in a `style`, in a `<style>` and in an attribute,
- * beside a `style` that reads a token.
+ * and one by its name; its document writes one in the `style` of its body, on its second line; and a
+ * page writes a colour in a `style`, in a `<style>` and in an attribute, beside a `style` that reads
+ * a token.
  *
  * Expected behavior:
- * - each raw colour is a finding with its property, the sheet's with their lines, and the page's with
- *   where it writes them;
+ * - each raw colour is a finding with its property, the document's and the sheet's with their lines,
+ *   and the page's with where it writes them;
  * - no token is found.
  */
 test("a colour written raw in the app is said, and a token is not", () => {
   const sheet = "p {\n  color: var(--ink);\n  background: #c0ffee;\n  border: 1px solid red;\n}\n";
-  const root = rooted(holding({ "ui/app/src/shell/frame.css": sheet }));
+  const page = '<title>an app</title>\n<body style="margin: 0; background: #fff"></body>\n';
+  const root = rooted(holding({ "ui/app/index.html": page, "ui/app/src/shell/frame.css": sheet }));
 
-  const sheets = rawSheets(root).map(({ path, line, says }) => [path, line, says.split(",")[0]]);
+  const files = rawFiles(root).map(({ path, line, says }) => [path, line, says.split(",")[0]]);
   const styles = rawStyles([
     { where: "a `style`", css: "color: var(--ink)" },
     { where: "a `style`", css: "color: rgb(1 1 1)" },
@@ -129,7 +126,8 @@ test("a colour written raw in the app is said, and a token is not", () => {
     { where: "an attribute", css: "fill: red" },
   ]);
 
-  expect(sheets).toEqual([
+  expect(files).toEqual([
+    ["ui/app/index.html", 2, "`background` is written raw"],
     ["ui/app/src/shell/frame.css", 3, "`background` is written raw"],
     ["ui/app/src/shell/frame.css", 4, "`border` is written raw"],
   ]);
