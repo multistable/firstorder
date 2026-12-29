@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
 
-mod kinds;
+pub(super) mod kinds;
 
 use std::num::{NonZeroU32, NonZeroU64};
 
@@ -85,7 +85,7 @@ impl Both {
     }
 
     /// Takes the organisation's next arrival at `seconds` for the lease `lease`.
-    async fn takes(&self, seconds: u32, lease: LeaseNumber) -> Result<Taking, Failure> {
+    pub(super) async fn takes(&self, seconds: u32, lease: LeaseNumber) -> Result<Taking, Failure> {
         take_once(
             &self.board(seconds),
             &self.flow(),
@@ -136,7 +136,7 @@ fn attempt(a: u32) -> AttemptNumber {
 }
 
 /// Returns what names the attempt `a` of the turn 1 of the card `n`.
-fn reference(n: u32, a: u32) -> AttemptRef {
+pub(super) fn reference(n: u32, a: u32) -> AttemptRef {
     AttemptRef {
         card: card(n),
         turn: TurnNumber::FIRST,

@@ -62,10 +62,10 @@ pub async fn one_turn_has_an_attempt_in_each_of_two_organisations_apart<S: Store
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of the attempts' side, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: `acme` and `beta` each keep as offered the attempt of their card 1's turn 1, and a pool of each claims that of their turn 2. `acme`'s store is handed a unit of `beta` for each of its five calls, then a unit bound to none for each: to lock the card 1's attempts, to keep one of the turn 3 as offered, to remove that of the turn 1, to stop that of the turn 2 and to remove that as gone. None of the units took a lock, so that four of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's attempts are read.
+/// Scenario: `acme` and `beta` each keep as offered the attempt of their card 1's turn 1, and a pool of each claims that of their turn 2. `acme`'s store is handed a unit of `beta` for each of its six calls, then a unit bound to none for each: to lock the card 1's attempts, to say where an offer goes, to keep one of the turn 3 as offered, to remove that of the turn 1, to stop that of the turn 2 and to remove that as gone. None of the units took a lock, so that four of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's attempts are read.
 ///
 /// Expected behavior:
-/// - each of the ten calls is `Misused` of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the twelve calls is `Misused` of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - each organisation has its two attempts, as they were.
 ///
 /// # Panics
@@ -95,6 +95,7 @@ pub async fn a_unit_that_is_not_the_attempts_organisations_is_misused<S: Stores>
         };
         let (card, since) = (card(1), at(2, 0));
         met.push(attempts.lock_attempts(begun().await, card).await.err());
+        met.push(attempts.offer_to(begun().await).await.err());
         met.push(
             attempts
                 .keep_offer(begun().await, &third, since)
@@ -119,7 +120,7 @@ pub async fn a_unit_that_is_not_the_attempts_organisations_is_misused<S: Stores>
     }
 
     let refused = Some(Failure::Misused(NOT_THE_ATTEMPTS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 10]);
+    assert_eq!(met, vec![refused; 12]);
     assert_eq!(read, vec![vec![Attempt::Offered, Attempt::Claimed]; 2]);
 }
 
