@@ -40,11 +40,24 @@ pub enum Twist<U> {
     Newer,
 }
 
-/// Returns the read of a card that holds a line that a newer program wrote, which [`Twist::Newer`] gives.
-fn newer() -> Read {
+/// Returns the read of a card of `board` that holds a line that a newer program wrote, which [`Twist::Newer`] gives.
+fn newer(board: BoardId) -> Read {
     Read::Newer {
+        board,
         kind: "card.weighed".to_owned(),
         v: NonZeroU16::MIN,
+    }
+}
+
+/// Returns what [`Twist::Newer`] gives for a card that the store reads as `read`: the read of a card of the same board that holds a line that a newer program wrote.
+fn turned_newer(read: Read) -> Read {
+    match read {
+        Read::Card(card) => newer(card.board),
+        Read::Newer {
+            board,
+            kind: _,
+            v: _,
+        } => newer(board),
     }
 }
 
@@ -109,7 +122,7 @@ impl<S: Store> Store for Twisted<S> {
     async fn lock(&self, unit: S::Unit, card: CardId) -> Result<(S::Unit, Option<Read>), Failure> {
         let (unit, read) = self.store.lock(unit, card).await?;
         match &self.twist {
-            Twist::Newer => Ok((unit, Some(newer()))),
+            Twist::Newer => Ok((unit, read.map(turned_newer))),
             Twist::FinishedAfterTheRead(_)
             | Twist::KeptAfterThePolicy(_)
             | Twist::Kept(_)
@@ -122,7 +135,9 @@ impl<S: Store> Store for Twisted<S> {
     async fn lock_if_free(&self, unit: S::Unit, card: CardId) -> Result<Locking<S::Unit>, Failure> {
         let locking = self.store.lock_if_free(unit, card).await?;
         match (&self.twist, locking) {
-            (Twist::Newer, Locking::Locked(unit, _)) => Ok(Locking::Locked(unit, newer())),
+            (Twist::Newer, Locking::Locked(unit, read)) => {
+                Ok(Locking::Locked(unit, turned_newer(read)))
+            }
             (
                 Twist::Newer
                 | Twist::FinishedAfterTheRead(_)
@@ -259,7 +274,7 @@ impl<S: Store> Store for Twisted<S> {
     ) -> Result<Option<Read>, Failure> {
         let read = self.store.read_numbered(board, number).await?;
         match &self.twist {
-            Twist::Newer => Ok(Some(newer())),
+            Twist::Newer => Ok(Some(newer(board.clone()))),
             Twist::FinishedAfterTheRead(_)
             | Twist::KeptAfterThePolicy(_)
             | Twist::Kept(_)

@@ -62,7 +62,7 @@ fn published(document: &Value) -> Vec<(String, String)> {
 /// - `cards.edit` is what this test writes out: its sentence, its permission under the one scheme, its organisation, its card, its key and its query, its body's definition, and its answer and its refusal, by the contract that holds each;
 /// - `cards.read` takes no key, no query and no body, and answers the card's view;
 /// - `cards.confirm-shown` lists no permission, and says who alone calls it;
-/// - the one scheme is a bearer's token, and says that each command is judged by its permission, and of the reads the feed's alone.
+/// - the one scheme is a bearer's token, and says that each command is judged by its permission, and of the reads a card's and the feed's.
 #[test]
 fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     let api = schema(API);
@@ -137,7 +137,7 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     );
     assert!(
         schemes["token"]["description"].as_str().unwrap().contains(
-            "Each command is judged by its permission, and of the reads the feed's alone is yet"
+            "Each command is judged by its permission, and of the reads a card's, and the feed's, line by line; the settings' is not yet"
         ),
         "{schemes}"
     );

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What keeps the role that a database's connections log in as from serving under a row rule, as one of its connections shows it when it opens.
 
-use crate::timeouts::{IDLE, LOCK};
-use crate::{Bound, Database, Failure, Flaw, catalogue};
+use crate::{Bound, Database, Failure, Flaw, Timeouts, catalogue};
 
 /// Reads of the connection that asks, before anything is set on it: the role that it logged in as and the one that it runs as, whether the setting `$1` holds a text, and whether each of the settings `$2` and `$3` is off. A setting that a bound transaction set reads as the empty text once that has ended, so an empty one is not set.
 const OPENED: &str = "SELECT session_user::text, current_user::text,
@@ -23,7 +22,7 @@ pub enum Unready {
     Passes(Flaw),
     /// The key is set on a connection as it opens, so that a transaction bound to none reaches the rows of one. What it is set to is told nowhere.
     KeySet,
-    /// The setting, one of the two of [`Timeouts`](crate::Timeouts), is off, so that nothing ends that wait.
+    /// The setting, one of the two of [`Timeouts`], is off, so that nothing ends that wait.
     Unlimited {
         /// The setting's name in Postgres.
         setting: &'static str,
@@ -39,8 +38,8 @@ pub async fn unready(database: &Database) -> Result<Vec<Unready>, Failure> {
     let mut reading = database.begin().await?;
     let (login, role, key, lock, idle): (String, String, bool, bool, bool) = sqlx::query_as(OPENED)
         .bind(Bound::SETTING)
-        .bind(LOCK)
-        .bind(IDLE)
+        .bind(Timeouts::LOCK)
+        .bind(Timeouts::IDLE)
         .fetch_one(reading.connection())
         .await
         .map_err(|error| Failure::of(&error))?;
@@ -54,7 +53,7 @@ pub async fn unready(database: &Database) -> Result<Vec<Unready>, Failure> {
     if key {
         reasons.push(Unready::KeySet);
     }
-    for (off, setting) in [(lock, LOCK), (idle, IDLE)] {
+    for (off, setting) in [(lock, Timeouts::LOCK), (idle, Timeouts::IDLE)] {
         if off {
             reasons.push(Unready::Unlimited { setting });
         }

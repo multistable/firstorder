@@ -297,7 +297,7 @@ export interface Target {
 }
 
 /**
- * A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them nor is whom they are for.
+ * A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
  */
 export interface CommentView {
   /**
@@ -325,11 +325,11 @@ export interface CommentView {
    */
   to: Addressee;
   /**
-   * Whether it is for that person alone.
+   * Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else.
    */
   private: boolean;
   /**
-   * Its words, as last written. Absent where they are private, and the reader neither wrote them nor is whom they are for.
+   * Its words, as last written. Absent where they are private, and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
    */
   body?: string;
   /**
@@ -403,7 +403,7 @@ export type FileId = string;
 export type Bytes = number;
 
 /**
- * An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it nor is whom it is for.
+ * An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board.
  */
 export interface AskView {
   /**
@@ -415,11 +415,11 @@ export interface AskView {
    */
   to: Addressee;
   /**
-   * Whether it is for that person alone.
+   * Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else.
    */
   private: boolean;
   /**
-   * The ask, as it was put. Absent where it is private, and the reader neither asked it nor is whom it is for.
+   * The ask, as it was put. Absent where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board.
    */
   put?: AskPut;
   /**
@@ -466,7 +466,7 @@ export interface AskPut {
    */
   to: Addressee;
   /**
-   * Whether it is for that person alone.
+   * Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else.
    */
   private: boolean;
   /**
