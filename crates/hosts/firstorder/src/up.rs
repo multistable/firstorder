@@ -23,7 +23,7 @@ use wire::{Saying, Up, Whom, policy};
 
 use crate::machine::runtime;
 use crate::org::{HOLDS_A_POLICY, KEPT, REMOVED, made, taken};
-use crate::refusals::{unkept, unlet, unmade, unnamed, unopened};
+use crate::refusals::{OpenedBy, unkept, unlet, unmade, unnamed, unopened};
 use crate::serve::{ENGINE, FRONT, Ready, Server, Settings, opened, run, signals};
 use crate::tables;
 
@@ -151,7 +151,7 @@ impl Steps<'_> {
     ///
     /// What [`unnamed`], [`unopened`], [`prepared`], [`opened`], [`unlet`], [`administered`] and [`reachable`] refuse.
     async fn done(self, address: &Address) -> Result<(Ready, Up), Box<Refused>> {
-        let command = cli::UP.words;
+        let command = OpenedBy::Up.command();
         let Self {
             asked,
             file,
@@ -170,7 +170,7 @@ impl Steps<'_> {
         prepared(&database, roles, address, command).await?;
         let part = async |part: &str, role: &str, own: &Address| {
             let refused = |failure: &pg::Failure| unlet(failure, own, role, roles, command);
-            opened(own, part, command, refused).await
+            opened(own, part, OpenedBy::Up, refused).await
         };
         let front = part(FRONT, roles.callers, &callers).await?;
         let engine = part(ENGINE, roles.platform, &platform).await?;

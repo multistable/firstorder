@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `up` where no run of the built program can show it: roles that the server lacks, which every other test of the server may have made, or lets in by no password, an address that names no database, and a log that an earlier release kept without digests. What `up` leaves on a database is held by the built program's tests, and what it does with a Postgres of its own by `machine`.
+//! `up` where no run of the built program can show it: roles that the server lacks, which every other test of the server may have made, or lets in by no password, an address that names no database, and a log that an earlier release kept without digests. What `up` leaves on a database is held by the built program's tests, what it does with a Postgres of its own by `machine`, and what it says of a role that may not serve by `roles`.
 
 mod machine;
+mod roles;
 
 use std::path::Path;
 use std::time::Duration;
