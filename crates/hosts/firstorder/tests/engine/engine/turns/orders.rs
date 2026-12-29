@@ -8,6 +8,7 @@ use wire::board::CardId;
 use wire::flow::{AttemptRef, ReturnedLoss};
 
 use super::whole::{Program, handed};
+use crate::engine::Both;
 use Happens::{Claims, Lapses, Returns, Stops};
 
 /// One thing that happens to a card's turn.
@@ -62,34 +63,62 @@ async fn play(
 /// What [`walked`] returns of an order in which it found no fault.
 const NONE: [&str; 0] = [];
 
-/// Plays `order` on a card whose turn the engine began, and returns each fault that it found: a time at which two Jobs stood, and an end at which the attempt that the store keeps of the card was not at work, alone, within three more claims. Each of the 24 orders is a test of its own, so that none pays for another's.
+/// Plays `order` on a card whose turn the engine began, as [`Both::walked`] does, and returns each fault that it found; what is to be at work at the end is the attempt that the store keeps of the card. Each of the 24 orders is a test of its own, so that none pays for another's.
 async fn walked(order: [Happens; 4]) -> Vec<String> {
     let mut program = Program::begun().await;
     let card = program.waiting().await;
     program.advances(card).await;
-    let (mut jobs, mut faults) = (BTreeSet::new(), Vec::new());
-    for happens in order {
-        play(&mut program, card, &mut jobs, happens).await;
-        if jobs.len() > 1 {
-            faults.push(format!("{jobs:?} after {happens:?}"));
-        }
-    }
-    let mut works = false;
-    for _ in 0..3 {
-        play(&mut program, card, &mut jobs, Claims).await;
+    let plays = async |program: &mut Program, jobs: &mut BTreeSet<AttemptRef>, happens| {
+        play(program, card, jobs, happens).await;
+    };
+    let works = async |program: &mut Program, jobs: &BTreeSet<AttemptRef>| {
         let kept = program.kept(card).await;
         let kept: Vec<_> = kept.iter().map(|kept| (kept.attempt, kept.is)).collect();
         let at_work: Vec<_> = jobs.iter().map(|job| (*job, Attempt::Claimed)).collect();
-        works = jobs.len() == 1 && kept == at_work;
-        if works {
-            break;
-        }
-    }
-    if !works {
-        faults.push(format!("{jobs:?} at the end"));
-    }
+        jobs.len() == 1 && kept == at_work
+    };
+    let faults = Both::walked(&mut program, &order, Claims, plays, works).await;
     program.both.remove().await;
     faults
+}
+
+/// The tests of this file that play an order play each order of a claim, a return, a lapse and a stop once, and each is named for the order that it plays.
+///
+/// Scenario: the text of this file is read, for the name of each test that plays an order and for the order that it is given.
+///
+/// Expected behavior:
+/// - each of the orders that [`Both::orders`] gives is played by a test of its own name;
+/// - there are as many tests as orders, 24, so that none plays an order again.
+#[test]
+fn each_order_of_a_claim_a_return_a_lapse_and_a_stop_is_played_by_one_test_named_for_it() {
+    let tests = include_str!("orders.rs").split("\nasync fn ");
+    let played: Vec<_> = tests
+        .filter_map(|test| {
+            let (name, body) = test.split_once("() {\n")?;
+            let order = body.trim_start().strip_prefix("assert_eq!(walked(")?;
+            let (order, _) = order.split_once(").await")?;
+            Some((name.to_owned(), order.to_owned()))
+        })
+        .collect();
+
+    let word = |happens: &Happens| match happens {
+        Claims => "claim",
+        Returns => "return",
+        Lapses => "lapse",
+        Stops => "stop",
+    };
+    let every = Both::orders(&[], &[Claims, Returns, Lapses, Stops]);
+    let named = every.iter().map(|order| {
+        let words: Vec<_> = order.iter().map(word).collect();
+        let words = words.join("_a_");
+        let (before, last) = words.rsplit_once("_a_").unwrap();
+        let name =
+            format!("two_attempts_of_a_card_are_never_at_work_where_a_{before}_and_a_{last}_come");
+        (name, format!("{order:?}"))
+    });
+    let missing: Vec<_> = named.filter(|one| !played.contains(one)).collect();
+    assert_eq!(missing, []);
+    assert_eq!((played.len(), every.len()), (24, 24));
 }
 
 /// Two attempts of a card are never at work at once where a claim, a return, a lapse and a stop come, in that order; and one is at work within three more claims.
