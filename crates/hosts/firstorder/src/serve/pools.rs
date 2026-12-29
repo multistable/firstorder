@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use flow_application::{Means, PoolParts, Waited};
 use flow_infrastructure::PostgresPools;
-use pg::Database;
+use pg::Bound;
 use tokio::sync::watch;
 use wire::access::OrganisationId;
 
@@ -42,19 +42,17 @@ impl Means for Running {
     }
 }
 
-/// Returns what makes the calls of an organisation's pools, on `database` bound to that organisation, as the endpoints ask it for each request, in a program whose stop begins as the sender of `stop` is dropped. It takes a clone of the pool and asks the database nothing.
+/// Returns the calls of the pools of `organisation`, which `bound`'s database is bound to, in a program whose stop begins as the sender of `stop` is dropped. It asks the database nothing.
 pub(super) fn calls(
-    database: Database,
+    organisation: &OrganisationId,
+    bound: Bound,
     stop: watch::Receiver<()>,
-) -> impl Fn(&OrganisationId) -> Calls + Clone + Send + Sync + 'static {
-    move |organisation| {
-        let bound = access_infrastructure::bound(database.clone(), organisation);
-        PoolParts {
-            organisation: organisation.clone(),
-            access: access_infrastructure::PostgresStore::new(bound.clone()),
-            board: board_infrastructure::PostgresStore::new(bound.clone()),
-            pools: PostgresPools::new(bound),
-            means: Running { stop: stop.clone() },
-        }
+) -> Calls {
+    PoolParts {
+        organisation: organisation.clone(),
+        access: access_infrastructure::PostgresStore::new(bound.clone()),
+        board: board_infrastructure::PostgresStore::new(bound.clone()),
+        pools: PostgresPools::new(bound),
+        means: Running { stop },
     }
 }

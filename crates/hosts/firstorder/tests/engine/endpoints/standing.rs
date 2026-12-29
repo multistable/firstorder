@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The stand-in for the calls of every organisation's pools: `local` has the pool `main`, and no other organisation has a pool. It keeps a live token of `main`'s, one of a pool `other`'s, one of a pool `gone`'s, which `local` has no longer, and one of `main`'s that has ended. It says each call that it was asked, and does with each what its test chose.
+//! The stand-in for the calls of every organisation's pools: `local` has the pool `main`, and no other organisation has a pool. It keeps a live token of `main`'s, one of a pool `other`'s, one of a pool `gone`'s, which `local` has no longer, and one of `main`'s that has ended; and it would take a laptop's token made of the same bytes as one of those for that one, so that an endpoint that handed one on would be seen. It says each call that it was asked, and does with each what its test chose.
 
 use std::future::{pending, ready};
 use std::net::SocketAddr;
@@ -104,14 +104,16 @@ impl PoolCalls for Standing {
         &self,
         shown: &Token,
     ) -> impl Future<Output = Result<Result<Id, NoBearer>, Failure>> + Send {
-        let made = |byte| token(TokenType::Pool, "local", byte).hash();
-        let own = KEPT
-            .into_iter()
-            .find(|(_, byte)| shown.hash() == made(*byte));
+        let is = |byte| {
+            [TokenType::Pool, TokenType::Laptop]
+                .into_iter()
+                .any(|r#type| shown.hash() == token(r#type, "local", byte).hash())
+        };
+        let own = KEPT.into_iter().find(|(_, byte)| is(*byte));
         ready(match (&self.does, own) {
             (Does::KnowsNobody(failure), _) => Err(failure.clone()),
             (_, Some((pool, _))) => Ok(Ok(pool.parse().unwrap())),
-            (_, None) if shown.hash() == made(ENDED) => Ok(Err(NoBearer::Ended)),
+            (_, None) if is(ENDED) => Ok(Err(NoBearer::Ended)),
             (_, None) => Ok(Err(NoBearer::Unknown)),
         })
     }
