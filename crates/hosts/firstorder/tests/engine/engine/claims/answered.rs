@@ -19,7 +19,7 @@ use wire::flow::{
     ReturnCall, ReturnedLoss, RunnerId, WorkOrder,
 };
 
-use super::{Both, POOL, begun, named, offered, order, registered, runner};
+use super::{Both, POOL, begun, named, offered, order, registered, runner, stopped};
 use crate::captured::Captured;
 
 /// What a `claim` takes of its program, as a test gives it: seconds that pass at once, at one of which an attempt may be offered, and bytes that are the count of the draws.
@@ -205,64 +205,69 @@ fn claimed(order: &WorkOrder) -> (Open<ArrivalKind>, Value) {
 
 /// Each claim that a call takes, and each attempt that a call or a return shows to be gone, is told the inbox once, however often the call is made; and a claim that is handed out again is told by no second arrival, and bears another attempt token.
 ///
-/// Scenario: two attempts are offered to a pool of 2 slots, and a `claim` takes both. Its answer is lost: the runner says again that the pool holds nothing. It then names both; then the second alone, twice; and returns the second, twice.
+/// Scenario: three attempts are offered to a pool of 3 slots, and a `claim` takes them all. Its answer is lost: the runner says again that the pool holds nothing. It then names the three; then the last two alone, twice; and returns the second, twice, and the third, once it is stopped.
 ///
 /// Expected behavior:
-/// - the first two calls hand both, with four tokens between them, and the third nothing;
+/// - the first two calls hand the three, with six tokens between them, and each call after nothing;
 /// - each return is taken;
-/// - the inbox holds one arrival that each was claimed, by the pool `main` and the runner `one`, then one that the first is gone, vanished, and one that the second was returned, crashed.
+/// - the inbox holds one arrival that each was claimed, by the pool `main` and the runner `one`, then one that the first is gone, vanished, and one that each of the two others was returned, crashed, the one that was stopping too.
 #[tokio::test]
 async fn each_claim_and_each_attempt_that_is_gone_is_told_the_inbox_once() {
-    let (both, lease) = begun(2).await;
-    let [first, second] = [1, 2].map(|n| order(&both, n, 1));
-    assert!(offered(&both, 2, lease, &first).await);
-    assert!(offered(&both, 3, lease, &second).await);
-    let (one, two) = (named(&first), named(&second));
+    let (both, lease) = begun(3).await;
+    let orders = [1, 2, 3].map(|n| order(&both, n, 1));
+    for (seconds, order) in (2..).zip(&orders) {
+        assert!(offered(&both, seconds, lease, order).await);
+    }
+    let [one, two, three] = orders.each_ref().map(named);
     let given = Given::new(&both, lease);
 
-    let mut answers = Vec::new();
-    for names in [vec![], vec![], vec![one, two], vec![two], vec![two]] {
+    let (mut answers, last) = (Vec::new(), vec![two, three]);
+    for names in [vec![], vec![], vec![one, two, three], last.clone(), last] {
         let call = claiming("one", Some(&names), 1);
         answers.push(answered(&both, &given, &call).await.unwrap());
     }
     let mut taken = vec![returning(&given, "one", two).await];
     taken.push(returning(&given, "one", two).await);
+    stopped(&both, 7, lease, 3).await;
+    taken.push(returning(&given, "one", three).await);
     let held = inbox(&both).await;
     both.remove().await;
 
+    let all_from = |draw| {
+        let each = orders.iter().zip(draw..);
+        Some(hands(each.map(|(one, draw)| handing(one, draw)).collect()))
+    };
     assert_eq!(
         answers,
         [
-            Some(hands(vec![handing(&first, 1), handing(&second, 2)])),
-            Some(hands(vec![handing(&first, 3), handing(&second, 4)])),
+            all_from(1),
+            all_from(4),
             Some(hands(vec![])),
             Some(hands(vec![])),
             Some(hands(vec![])),
         ]
     );
     let acknowledged = Some(ReturnAnswer::Acknowledged(Acknowledged::default()));
-    assert_eq!(taken, [acknowledged; 2]);
+    assert_eq!(taken, [acknowledged; 3]);
     let gone = GoneArrival {
         card: one.card,
         turn: one.turn,
         attempt: one.attempt,
         how: Some(Open::Known(Loss::Vanished)),
     };
-    let returned = ReturnArrival {
-        card: two.card,
-        turn: two.turn,
-        attempt: two.attempt,
-        how: Open::Known(Loss::Crashed),
+    let returned = |back: AttemptRef| {
+        let body = ReturnArrival {
+            card: back.card,
+            turn: back.turn,
+            attempt: back.attempt,
+            how: Open::Known(Loss::Crashed),
+        };
+        (Open::Known(ArrivalKind::Return), json!(body))
     };
-    assert_eq!(
-        held,
-        [
-            claimed(&first),
-            claimed(&second),
-            (Open::Known(ArrivalKind::Gone), json!(gone)),
-            (Open::Known(ArrivalKind::Return), json!(returned)),
-        ]
-    );
+    let mut told = orders.each_ref().map(claimed).to_vec();
+    told.push((Open::Known(ArrivalKind::Gone), json!(gone)));
+    told.extend([returned(two), returned(three)]);
+    assert_eq!(held, told);
 }
 
 /// A runner (of a pool) that is not its pool's active one is told to retire by its `claim`, at once, and by its `return`, and is handed nothing; its `retire` is taken, and leaves the active one active.
