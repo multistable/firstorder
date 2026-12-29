@@ -22,8 +22,8 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::{MethodFilter, on};
 use board_application::{
-    Addressed, Sender, Sent, Store, access, bearer, caller, card_addressed, card_named, commit,
-    judging, token_at, view,
+    Addressed, Sender, Sent, Store, access, bearer, caller, card_addressed, commit, judging,
+    token_at, view,
 };
 use wire::access::OrganisationId;
 use wire::board::Command;
@@ -249,8 +249,8 @@ async fn sent<S: Store, A: access::Store<Unit = S::Unit>>(
     }
 }
 
-/// Reads the card of the organisation that `org` names that `card` names, by its id or its key, as its view.
-async fn shown<S: Store, A: access::Store>(
+/// Reads the card of the organisation that `org` names that `card` names, by its id or its key, as its view, for a caller who may read it.
+async fn shown<S: Store, A: access::Store<Unit = S::Unit>>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
     org: String,
     card: String,
@@ -259,9 +259,11 @@ async fn shown<S: Store, A: access::Store>(
     let work = async {
         let (bearer, stores) = entered(stores, &org, &headers).await?;
         let judging = judging(&stores.board, &stores.access).await?;
-        let caller = caller(bearer, &judging);
-        let read = card_named(&stores.board, &judging, &card).await?;
-        Ok::<_, Stop>(view(read, &judging, &caller)?)
+        let sender = Sender {
+            organisation: &its(&org)?,
+            caller: &caller(bearer, &judging),
+        };
+        Ok::<_, Stop>(view(&stores.board, &stores.access, &judging, &sender, &card).await?)
     };
     match work.await {
         Ok(view) => answered("card", view),

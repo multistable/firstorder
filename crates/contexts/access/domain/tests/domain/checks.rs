@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check of a permission against the laws of `docs/spec/access.md`: its four steps and their order, the laptop's ceiling, grants by board and by organisation, relations, sign-offs and turns.
+//! The check of a permission against the laws of `docs/spec/access.md`: its four steps and their order, the laptop's ceiling, grants by board and by organisation, relations, sign-offs and turns. In `reads`, who reads a card by it.
+
+#[cfg(test)]
+mod reads;
 
 use std::collections::BTreeSet;
 
