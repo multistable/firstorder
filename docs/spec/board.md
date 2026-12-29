@@ -314,7 +314,7 @@ The command table, of law 15. A person sends a command from a page, the command 
 | `link`, `unlink` | an engineer, their laptop, or a turn | an unlink gives a reason |
 | `attach` | a person, their laptop, or a turn | the store holds the file |
 | `ask` | an engineer, their laptop, or a turn | it recommends and defaults only to an option that it offers, else `bad_ref`; a reversible or blocking that it leaves unsaid reads as false |
-| `answer` | an engineer; or another whom the ask is for, where it is for everyone on the card, for its reporter or for its engineer; an ask for the reporters of the card's duplicates, an engineer alone; a question, the laptop of any of these too; an acceptance, a sign-off or a trial, never a laptop | an option that the ask offers, or words, or both, else `empty_words` |
+| `answer` | a person: an engineer; or another whom the ask is for, where it is for everyone on the card, for its reporter or for its engineer; an ask for the reporters of the card's duplicates, an engineer alone; a question, the laptop of any of these too; an acceptance, a sign-off or a trial, never a laptop | an option that the ask offers, or words, or both, else `empty_words` |
 | `withdraw-ask` | whoever asked, or an engineer, or their laptop | with a reason |
 | `confirm-shown` | a connector alone, as law 15 says, though the board's own answer lets the platform too | once: a second is refused `duplicate` |
 | `check` | an engineer, their laptop, a build's turn, or the platform; `signoff`, the card's engineer or an owner alone; once a check is on the card, the actor that first set it alone | law 12 |
