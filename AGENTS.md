@@ -26,7 +26,7 @@ The root hub; each hub below adds to it.
 - [`terraform/`](terraform/AGENTS.md): the Terraform modules.
 - [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask`, which judges a change, and `hooks`, which run it before a push and in a coding session.
 - [`typescript/`](typescript/AGENTS.md): the TypeScript client.
-- [`ui/`](ui/AGENTS.md): the design system, its kit and its tools.
+- [`ui/`](ui/AGENTS.md): the app, its design system, kit and tools.
 <!-- end generated map -->
 - [`contracts/`](contracts/describe.json): the generated form of the [contracts](crates/wire/AGENTS.md), never by hand.
 - [`.agents/`](.agents/skills/architecture/SKILL.md): the skills and the patterns, which `.claude/` links beside its cards.

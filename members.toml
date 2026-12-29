@@ -225,7 +225,10 @@ report = "github"
 fix = "Do as `cargo xtask explain test` says. `pnpm --dir typescript/firstorder run test` shows the whole report."
 
 [member.ui]
-holds = "The design system, its kit and its tools."
+holds = "The app, its design system, kit and tools."
+# The app takes the TypeScript client by its name, in its manifest, and its tests import the client's
+# code, so a change to what the client publishes owes this member's tests too.
+reads = ["typescript"]
 
 # First, as the others need: an install that takes the lock as it is, and changes it never.
 [member.ui.check.install]
@@ -261,6 +264,12 @@ run = "ui/packages/kit/node_modules/.bin/tsc --project ui/packages/kit"
 report = "tsc"
 fix = "Change the code so that its types agree. `ui/packages/kit/node_modules/.bin/tsc --project ui/packages/kit` shows the whole report."
 
+# The app reads the TypeScript client's code by its name, and so its types.
+[member.ui.check.tsc-app]
+run = "ui/app/node_modules/.bin/tsc --project ui/app"
+report = "tsc"
+fix = "Change the code so that its types agree. `ui/app/node_modules/.bin/tsc --project ui/app` shows the whole report."
+
 # The generated files, as the design system's sources write them now.
 [member.ui.check.gen]
 run = "pnpm --dir ui run gen --check"
@@ -277,7 +286,7 @@ fix = "Run `pnpm --dir ui run draw`, and commit what it writes."
 [member.ui.check.boards]
 run = "pnpm --dir ui run boards"
 report = "github"
-fix = "Change the board's source under `ui/tools/src/draw/` as the design rule says, then run `pnpm --dir ui run draw`."
+fix = "Change the board's source under `ui/tools/src/draw/` as the design rule says, then run `pnpm --dir ui run draw`. A board of signed screens, whose canvas carries `sign-off.md`, is never changed here: put the signed file back."
 
 [member.ui.check.test]
 run = "pnpm --dir ui --recursive run test --reporter=default --reporter=github-actions"
