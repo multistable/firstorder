@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command is judged by that its caller holds: the policy's number, what the policy states of the boards, the tags and the engineers, and each person's role, as ids, with the first owner, who may be the first admin.
+//! What a command is judged by that its caller holds: the policy's number, what the policy states of the boards, the tags and the engineers, and each person's role, as ids, with the first owner, who may be the first admin; and, not by id, the policy's people as it lists them.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -11,7 +11,7 @@ use wire::access::Role as PersonRole;
 use wire::board::{ActorId, BoardId, PolicyNumber, TagName, Via};
 use wire::policy::{Board, People};
 
-/// What a command is judged by besides its card, its caller and the given facts that the store reads: the policy that judges it, as its caller holds it, with ids throughout. Each line that the command writes carries the policy's number.
+/// What a command is judged by besides its card, its caller and the given facts that the store reads: the policy that judges it, as its caller holds it, with ids throughout but in [`Judging::people`], which holds the people's addresses. Each line that the command writes carries the policy's number.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Judging {
     /// The number of the policy.
