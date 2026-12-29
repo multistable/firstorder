@@ -5,7 +5,7 @@
 // by its plants.
 import { expect, test } from "vitest";
 
-import { differences } from "../../src/screens/compare.ts";
+import { differences, sheetMoves } from "../../src/screens/compare.ts";
 import type { Part, Seen } from "../../src/screens/look.ts";
 
 /** Returns a part of a page, with what is given of it. */
@@ -152,5 +152,40 @@ test("a departure that the list names passes, and no other", () => {
   expect(found(seen([plain]), seen([press]))).toEqual([
     'screen-part: the page lacks <a class="k-link" href>',
     'screen-part: the board does not have <button class="k-link">',
+  ]);
+});
+
+/**
+ * A signed board that the present sheet draws otherwise than it was signed is one finding a theme,
+ * and one that it draws alike is none.
+ *
+ * Scenario: what is found of a board's second drawing is nothing, one difference of its picture, and
+ * a part that moved with two differences after it, the last in dark.
+ *
+ * Expected behavior:
+ * - nothing found is no finding;
+ * - each of the others is one finding, by the title of the sheet, that says the theme, the first
+ *   difference with its own title, and how many more there are.
+ */
+test("a signed board that the present sheet moves is a finding, and another is not", () => {
+  const picture = { title: "screen-picture", says: "6 pixels differ" } as const;
+  const place = { title: "screen-place", says: "1 px lower: <p>" } as const;
+  const opens = "the design system's present sheet draws it otherwise than it was signed, in";
+
+  const all = [
+    sheetMoves("light", []),
+    sheetMoves("light", [picture]),
+    sheetMoves("dark", [place, picture, picture]),
+  ];
+
+  expect(all).toEqual([
+    [],
+    [{ title: "screen-sheet", says: `${opens} light: screen-picture, 6 pixels differ` }],
+    [
+      {
+        title: "screen-sheet",
+        says: `${opens} dark: screen-place, 1 px lower: <p>, and 2 more`,
+      },
+    ],
   ]);
 });

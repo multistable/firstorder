@@ -74,6 +74,8 @@ export const UNPLANTED = {
     "said of a state of a page: that it does not start, or that no board is named as it says; a plant stands in a signed board, which is no state",
   "screen-check":
     "said of the check itself: that a plant was not refused, or that a board drawn twice differs",
+  "screen-sheet":
+    "said of a signed board that the present sheet draws otherwise than it was signed, whatever is found of it beside its first drawing: each plant is refused by that same comparison",
 } as const satisfies Partial<Record<Title, string>>;
 
 /** Every fault planted. */

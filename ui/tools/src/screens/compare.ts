@@ -18,6 +18,8 @@ export const MENDS = {
   "screen-access": "mend the markup as the accessibility rule named says",
   "screen-raw": "take the colour from a design token, as `var(--…)`",
   "screen-state": "mend the page's `states.tsx`, or build the app again",
+  "screen-sheet":
+    "take back the change of `ui/design-system/` that moved it, or bring the board to the maintainer with both pictures: a signed board is never changed to pass",
   "screen-check": "mend the check, in `ui/tools/src/screens/`, or the plant",
 } as const;
 
@@ -28,6 +30,27 @@ export type Title = keyof typeof MENDS;
 export interface Found {
   readonly title: Title;
   readonly says: string;
+}
+
+/** Returns what is found, in one line: the first, and how many more. */
+export function brief([first, ...more]: readonly Found[]): string {
+  const rest = more.length > 0 ? `, and ${more.length} more` : "";
+  return first === undefined ? "nothing" : `${first.title}, ${first.says}${rest}`;
+}
+
+/**
+ * Returns the finding of a signed board that the design system's present sheet draws otherwise than
+ * it was signed, from what is found of the second drawing beside the first; or none where nothing is.
+ */
+export function sheetMoves(theme: string, found: readonly Found[]): Found[] {
+  return found.length === 0
+    ? []
+    : [
+        {
+          title: "screen-sheet",
+          says: `the design system's present sheet draws it otherwise than it was signed, in ${theme}: ${brief(found)}`,
+        },
+      ];
 }
 
 /** One step from a list to another: what both hold, or what one of them holds alone. */
