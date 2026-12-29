@@ -12,12 +12,12 @@ use std::thread;
 use access_application::{Email, Found, Store as _, Token, TokenType};
 use board_infrastructure::PostgresStore;
 use cli::{Refused, UP};
-use client::Filed;
+use client::{Filed, found};
 use pg::{Address, DatabaseRoles, TestDatabase};
 use serde_json::json;
 use wire::{Code, Credentials, CredentialsFile, policy};
 
-use super::{kept, locked};
+use super::{entries, kept, locked};
 use crate::card::filed;
 use crate::database::local;
 use crate::lossy::{Ends, Lossy};
@@ -81,7 +81,7 @@ fn a_reader_of_one_servers_credentials_reads_the_first() {
     let text = fs::read_to_string(&path).unwrap();
     let modes = [&path, path.parent().unwrap()]
         .map(|path| fs::metadata(path).unwrap().permissions().mode() & 0o777);
-    let read = filed(Some(&path));
+    let called = found(None, None, || filed(Some(&path))).unwrap();
     let again = locked(&path).ok().unwrap().held;
     let one = CredentialsFile {
         first: two().first,
@@ -94,17 +94,49 @@ fn a_reader_of_one_servers_credentials_reads_the_first() {
     assert_eq!(text, TWO);
     assert_eq!(modes, [0o600, 0o700]);
     assert_eq!(
-        read,
-        Filed::Read {
-            path: path.display().to_string(),
-            credentials: two().first,
-        }
+        (called.url(), called.token()),
+        ("http://127.0.0.1:7171", "fo_laptop_acme_one")
     );
     assert_eq!(again, [vec![two().first], two().others].concat());
     assert_eq!(
         alone,
         "url = \"http://127.0.0.1:7171\"\ntoken = \"fo_laptop_acme_one\"\n"
     );
+}
+
+/// `up` takes every credentials that the one reading of the file found, and looks at the file no second time; and it refuses a file of which the first alone read, since it writes the whole file again and would lose the others.
+///
+/// Scenario: a reading that found [`TWO`] is given for a path where no file stands; and `up` locks a file whose other credentials hold no token.
+///
+/// Expected behavior:
+/// - the first gives both, in their order;
+/// - the second is refused `usage`, saying that one of its `others` is no `url` and `token`, with the file's path, a fix that says to move it away, and nothing of a token.
+#[test]
+fn up_takes_all_that_the_one_reading_found_or_refuses_the_file() {
+    let read = Filed::Read {
+        path: place("nowhere").display().to_string(),
+        credentials: two(),
+    };
+    let path = place("broken");
+    let (broken, _) = TWO.rsplit_once("token").unwrap();
+    written(&path, broken);
+
+    let all = entries(read).ok().unwrap();
+    let refused = locked(&path).err().unwrap();
+    cleared(&path);
+
+    assert_eq!(all, [vec![two().first], two().others].concat());
+    let shown = path.display().to_string();
+    let (code, message, fix, details) = parts(&refused);
+    assert_eq!(code, Code::Usage);
+    assert_eq!(
+        message,
+        format!(
+            "The credentials file at `{shown}` is not read: one of its `others` is no `url` and `token`."
+        )
+    );
+    assert_eq!(fix, "Move it away, and run `up` again.");
+    assert_eq!(details, json!({ "path": shown }));
 }
 
 /// A credentials file that cannot be written whole is left as it was, and the refusal names it and holds nothing of it.

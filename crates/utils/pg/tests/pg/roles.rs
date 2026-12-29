@@ -259,8 +259,8 @@ async fn ran(test: &TestDatabase, statement: String) {
     writing.finish().await.unwrap();
 }
 
-/// A role that the server holds: its name, whether it may log in, whether it may make a database, and its own settings, whatever the database.
-type Held = (String, bool, bool, Vec<String>);
+/// A role that the server holds: its name, whether it may log in, whether it may make a database, whether it has a password, and its own settings, whatever the database.
+type Held = (String, bool, bool, bool, Vec<String>);
 
 /// Returns the settings of a role that was made to wait as [`TestDatabase::TIMEOUTS`] say.
 fn waits() -> Vec<String> {
@@ -272,11 +272,12 @@ fn waits() -> Vec<String> {
     .to_vec()
 }
 
-/// Returns each role of `names` that the server of `test` holds, in the order of their names.
+/// Returns each role of `names` that the server of `test` holds, in the order of their names, as the tests' superuser reads them, who alone may read whether a role has a password.
 async fn held(test: &TestDatabase, names: &[String]) -> Vec<Held> {
     let mut reading = test.superuser().begin().await.unwrap();
     sqlx::query_as(
-        "SELECT rolname::text, rolcanlogin, rolcreatedb, coalesce(rolconfig, '{}') FROM pg_roles WHERE rolname = ANY ($1) ORDER BY rolname",
+        "SELECT r.rolname::text, r.rolcanlogin, r.rolcreatedb, a.rolpassword IS NOT NULL, coalesce(r.rolconfig, '{}')
+        FROM pg_roles AS r JOIN pg_authid AS a ON a.oid = r.oid WHERE r.rolname = ANY ($1) ORDER BY r.rolname",
     )
     .bind(names)
     .fetch_all(reading.connection())
@@ -290,14 +291,14 @@ async fn gone(test: TestDatabase, names: &[String]) {
     test.remove().await.unwrap();
 }
 
-/// A role that the server lacks is made so that it may log in and waits by its own settings, and one that it holds and that may log in keeps its rights and its settings.
+/// A role that the server lacks is made so that it may log in, with no password, and waits by its own settings, and one that it holds and that may log in keeps its rights and its settings.
 ///
 /// Scenario: the server holds a callers' role that may log in and make a database, and no platform's; the two are made, twice.
 ///
 /// Expected behavior:
 /// - each run ends well;
-/// - the callers' role may still log in and make a database, and has no setting of its own;
-/// - the platform's is there, may log in and make no database, and has the two timeouts as its own settings.
+/// - the callers' role may still log in and make a database, and has no password and no setting of its own;
+/// - the platform's is there, may log in and make no database, has no password, and has the two timeouts as its own settings.
 #[tokio::test]
 async fn a_missing_role_is_made_and_one_that_is_there_keeps_its_rights() {
     let test = fresh_with(Duration::from_secs(5), Duration::from_secs(10), &[])
@@ -317,18 +318,18 @@ async fn a_missing_role_is_made_and_one_that_is_there_keeps_its_rights() {
     assert_eq!(
         held,
         [
-            (callers.clone(), true, true, vec![]),
-            (platform.clone(), true, false, waits())
+            (callers.clone(), true, true, false, vec![]),
+            (platform.clone(), true, false, false, waits())
         ]
     );
 }
 
-/// A role that the server holds and that may not log in is let log in, with the two timeouts as its own settings, and keeps its rights.
+/// A role that the server holds and that may not log in is let log in, with no password and the two timeouts as its own settings, and keeps its rights.
 ///
 /// Scenario: the server holds the two roles, neither of which may log in, as an earlier program left them, and the callers' may make a database; the two are made.
 ///
 /// Expected behavior:
-/// - the run ends well, and each may log in and has the two timeouts;
+/// - the run ends well, and each may log in, has no password and has the two timeouts;
 /// - the callers' role alone may still make a database.
 #[tokio::test]
 async fn a_role_that_is_there_and_may_not_log_in_is_let_log_in() {
@@ -352,8 +353,8 @@ async fn a_role_that_is_there_and_may_not_log_in_is_let_log_in() {
     assert_eq!(
         held,
         [
-            (callers.clone(), true, true, waits()),
-            (platform.clone(), true, false, waits())
+            (callers.clone(), true, true, false, waits()),
+            (platform.clone(), true, false, false, waits())
         ]
     );
 }
@@ -403,7 +404,7 @@ async fn two_makers_of_one_role_at_once_both_end_well() {
 ///
 /// Expected behavior:
 /// - the first run is refused with Postgres's code `42501`, and makes nothing;
-/// - the second ends well, and neither role may log in or has a setting of its own.
+/// - the second ends well, and neither role may log in, or has a password or a setting of its own.
 #[tokio::test]
 async fn a_role_that_may_make_none_is_told_so_only_where_one_is_missing() {
     let test = fresh_with(Duration::from_secs(5), Duration::from_secs(10), &[])
@@ -426,7 +427,7 @@ async fn a_role_that_may_make_none_is_told_so_only_where_one_is_missing() {
         Some("42501"),
         "{refused:?}"
     );
-    let shut = |role: &String| (role.clone(), false, false, vec![]);
+    let shut = |role: &String| (role.clone(), false, false, false, vec![]);
     assert_eq!(missing, [shut(callers)]);
     assert_eq!(found, Ok::<(), Failure>(()));
     assert_eq!(left, [shut(callers), shut(platform)]);

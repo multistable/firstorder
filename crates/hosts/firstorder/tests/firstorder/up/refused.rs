@@ -12,7 +12,7 @@ use super::{Folder, SCHEMA, brought_up, empty, kept};
 use crate::calls::made_up;
 use crate::organisations::{log, policy_kept};
 use crate::policy::folder;
-use crate::running::{Running, ended};
+use crate::running::{Running, ended, program};
 use crate::schema::admitted;
 use crate::serve::{LOCAL, VARIABLE, WAITS};
 use crate::shaped::shaped;
@@ -397,6 +397,52 @@ fn a_file_that_up_cannot_use_is_refused_before_anything_is_made() {
         let said = answer.to_string();
         assert!(!said.contains(&token) && !said.contains("Tapirwords"));
     }
+}
+
+/// A relative `HOME` is read as unset by the card commands and by `up` alike, so that neither reads a credentials file below the working folder.
+///
+/// Scenario: a credentials file of its owner alone names a server; `HOME` is the relative path from the working folder to the home that holds it; and there `ada` runs `up` on a database that no server answers, and `card show`.
+///
+/// Expected behavior:
+/// - `up` is refused `usage`, exit 2, for want of a place for the file, with a fix that says to set `HOME`;
+/// - `card show` is refused `not_signed_in`, since the environment names no folder to look for the file in, and calls no server.
+#[test]
+fn a_relative_home_is_read_as_unset_by_the_card_commands_and_by_up() {
+    let folder = Folder::repository("relative");
+    let token = made_up(LOCAL);
+    let credentials = format!("url = \"http://127.0.0.1:1\"\ntoken = \"{token}\"\n");
+    written(&folder, &credentials, 0o600);
+    let mut up = folder.up("ada");
+    let mut show = program(&["card", "show", "ABC-1"]);
+    show.current_dir(folder.0.join("below"));
+
+    let (exit, refused) = ended(up.env("HOME", "../home").env(VARIABLE, NOWHERE));
+    let (_, unsigned) = ended(show.env("HOME", "../home"));
+
+    assert_eq!(
+        (
+            exit,
+            &refused["error"]["code"],
+            &refused["error"]["message"]
+        ),
+        (
+            Some(2),
+            &json!("usage"),
+            &json!(
+                "There is no place for your credentials file: neither `XDG_CONFIG_HOME` nor `HOME` names a folder."
+            )
+        )
+    );
+    assert_eq!(refused["fix"], "Set `HOME` to your own folder.");
+    assert_eq!(
+        (&unsigned["error"]["code"], &unsigned["error"]["message"]),
+        (
+            &json!("not_signed_in"),
+            &json!(
+                "No server is named: `FIRSTORDER_URL` is not set, and the environment names no folder to look for a credentials file in."
+            )
+        )
+    );
 }
 
 /// A credentials file that cannot be written is refused, stays as it was, and no token is kept.
