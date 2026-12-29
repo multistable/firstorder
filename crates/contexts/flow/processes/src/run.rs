@@ -4,7 +4,7 @@
 use std::future::Future;
 use std::pin::pin;
 
-use flow_application::{Advanced, Engine, Failed, Failure, Taken, Taking};
+use flow_application::{Advanced, ArrivalNumber, Engine, Failed, Failure, Taking};
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
@@ -19,9 +19,9 @@ pub enum NotTaken {
     /// The taking failed so, or panicked.
     Failed(Failure),
     /// The arrival, of this number, is of a kind that this program does not know.
-    UnknownKind(Taken),
+    UnknownKind(ArrivalNumber),
     /// The card of the arrival, of this number, holds a line that a newer program wrote.
-    NewerLine(Taken),
+    NewerLine(ArrivalNumber),
 }
 
 /// What the loop tells its caller, for a person to read.
@@ -41,7 +41,7 @@ pub enum Told {
         /// The organisation.
         organisation: OrganisationId,
         /// The arrival, by its number.
-        arrival: Taken,
+        arrival: ArrivalNumber,
     },
     /// The look at the organisation's card, or its advance, failed, or the card's step panicked: told each time, and the card is tried again, later the longer it has failed.
     NotAdvanced {
@@ -191,7 +191,7 @@ fn tell_work(
 fn tell_taken(
     organisation: &OrganisationId,
     taken: Vec<Result<Taking, Failure>>,
-    set_aside: Option<Taken>,
+    set_aside: Option<ArrivalNumber>,
     tell: &mut impl FnMut(Told),
 ) {
     for took in taken {

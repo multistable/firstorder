@@ -4,9 +4,11 @@
 use board_application::{Busy, Failure, access_failed};
 use board_infrastructure::NotMigrated;
 use cli::Refused;
-use pg::{Address, Bound, DatabaseRoles, Flaw, Reading, Unread, Unready};
+use pg::{Address, Bound, DatabaseRoles, Flaw, Reading, Timeouts, Unread, Unready};
 use serde_json::Value;
 use wire::Code;
+
+use crate::up::TIMEOUTS;
 
 /// Postgres's code for a right that the role that asks does not hold.
 const LACKS_A_RIGHT: &str = "42501";
@@ -132,7 +134,7 @@ pub(crate) fn unlet(
     ])
 }
 
-/// Refuses for the command of `by`, as `usage`, to run the part `part` on the database at `address`, where it logs in as `role`, for `reasons`, each of which it says once, in the message and under `reasons`, with what a person of that command does about each.
+/// Refuses for the command of `by`, as `usage`, to run the part `part` on the database at `address`, where it logs in as `role`, for `reasons`, each of which it says once, in the message and under `reasons`, with what a person of that command does about each. Where the connections are switched to another role, the flaws are that role's, and the fix says to end the switch and nothing of them, since the part then runs as the role that it logs in as.
 pub(crate) fn unserved(
     reasons: &[Unready],
     part: &str,
@@ -141,12 +143,20 @@ pub(crate) fn unserved(
     by: OpenedBy,
 ) -> Box<Refused> {
     let (mut whys, mut fixes): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
-    for (why, fix) in reasons.iter().map(|reason| unready(reason, part, role, by)) {
+    let switched = reasons.iter().any(switches);
+    for reason in reasons {
+        let (why, fix) = unready(reason, part, role, by);
         // A role that owns every table is said to own some once.
         if !whys.contains(&why) {
             whys.push(why);
         }
-        if !fixes.contains(&fix) {
+        let needs_its_fix = match reason {
+            Unready::Passes(_) => !switched,
+            Unready::Switched { login: _, role: _ }
+            | Unready::KeySet
+            | Unready::Unlimited { setting: _ } => true,
+        };
+        if needs_its_fix && !fixes.contains(&fix) {
             fixes.push(fix);
         }
     }
@@ -163,6 +173,14 @@ pub(crate) fn unserved(
         ("role", Value::from(role)),
         ("reasons", Value::from(whys)),
     ])
+}
+
+/// Says whether `reason` is that the connections run as another role than they log in as.
+fn switches(reason: &Unready) -> bool {
+    match reason {
+        Unready::Switched { login: _, role: _ } => true,
+        Unready::Passes(_) | Unready::KeySet | Unready::Unlimited { setting: _ } => false,
+    }
 }
 
 /// Returns why `reason` keeps the part `part`, which logs in as `role`, from running, and what a person does about it, a sentence: for `serve`, whose address names that role, by naming another; for `up`, which names it itself, by an administrator's change to the role.
@@ -204,10 +222,21 @@ fn unready(reason: &Unready, part: &str, role: &str, by: OpenedBy) -> (String, S
         Unready::Unlimited { setting } => (
             format!("`{setting}` is off, so that nothing ends such a wait"),
             format!(
-                "Take `{setting}` out of the address, and out of the role's settings in this database, and give the role a limit, as `ALTER ROLE {role} SET {setting} = '10s'` does."
+                "Take `{setting}` out of the address, and out of the role's settings in this database, and give the role a limit, as {} does.",
+                limited(role, setting)
             ),
         ),
     }
+}
+
+/// Writes, as a fix quotes it, the statement that gives `role` the limit of `setting`, one of the two of [`Timeouts`]: the one that `up` gives the roles that it makes, [`TIMEOUTS`], in whole seconds.
+fn limited(role: &str, setting: &str) -> String {
+    let limit = if setting == Timeouts::LOCK {
+        TIMEOUTS.lock
+    } else {
+        TIMEOUTS.idle
+    };
+    format!("`ALTER ROLE {role} SET {setting} = '{}s'`", limit.as_secs())
 }
 
 /// Says how a role passes a row rule by, as `flaw` finds it.
@@ -339,12 +368,14 @@ pub(crate) fn unmade(
     let names = roles.told().map(|(_, name)| name);
     if matches!(&failure, pg::Failure::Reported { code: Some(code), words: _ } if code == LACKS_A_RIGHT)
     {
+        let [lock, idle] =
+            [Timeouts::LOCK, Timeouts::IDLE].map(|setting| limited("<role>", setting));
         let refused = Refused::usage(
             &format!(
                 "The server of the database at `{address}` lacks one of the program's two database roles, and the role that the address names may make none."
             ),
             &format!(
-                "Have the server's administrator make whichever of the two roles that the details name is missing, so that it logs in as the role that the address names does, with its password in the place of `<password>`, and with a limit to each of its two waits: `CREATE ROLE <role> LOGIN PASSWORD '<password>'`, `ALTER ROLE <role> SET lock_timeout = '5s'` and `ALTER ROLE <role> SET idle_in_transaction_session_timeout = '10s'`; then run `{command}` again."
+                "Have the server's administrator make whichever of the two roles that the details name is missing, so that it logs in as the role that the address names does, with its password in the place of `<password>`, and with a limit to each of its two waits: `CREATE ROLE <role> LOGIN PASSWORD '<password>'`, {lock} and {idle}; then run `{command}` again."
             ),
         );
         return refused.told([
