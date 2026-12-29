@@ -14,7 +14,6 @@ firstorder is not ready for use, and its contracts are still being designed. An 
 ## Build and check
 
 ```sh
-cargo build --release --locked   # the program is target/release/firstorder
 cargo xtask doctor --install     # once: pinned tools in target/tools, and git's hook
 cargo xtask verify               # every check that members.toml lists, but one that asks first; --fast leaves out the tests
 cargo xtask explain <rule>       # why a rule holds, and what to do
@@ -26,6 +25,7 @@ A release build embeds the app's web pages, and is refused where they are not bu
 export PATH="$PWD/target/tools/bin:$PATH"
 pnpm --dir ui install --frozen-lockfile
 pnpm --dir ui --recursive run build   # writes ui/bundle/files, which git does not hold
+cargo build --release --locked   # the program is target/release/firstorder
 ```
 
 A debug build needs neither. Without the pages it embeds one page in their place, which gives the last two commands.
