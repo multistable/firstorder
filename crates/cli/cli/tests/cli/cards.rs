@@ -2,6 +2,7 @@
 //! The card commands, as the command line reads their words and prints what a stand-in server answers. HTTP itself is held by the host's tests.
 
 mod itself;
+mod marks;
 mod refused;
 mod sent;
 mod words;
@@ -428,7 +429,7 @@ fn a_link_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
     );
 }
 
-/// What a card command writes cannot be undone: no later command always puts it back whole. No command of the list takes a card or a link away, and a move may accept, decline or withdraw its card or give it an engineer, which a move back leaves standing. An edit may give a card its first type, and an assignment its first engineer, and no command takes either away; a hand back gives a card to the program alone, and a take to its caller alone, whoever held it before; a reopen takes a closed card to working or intake, whichever role it left, and a move back to its role puts it back, but may give an engineer to a card that had none; and a card closed again after a reopen is closed at a new time. The program's test of a served card shows the edit's, and where a reopen takes a closed card.
+/// What a card command writes cannot be undone: no later command always puts it back whole. No command of the list takes a card away; a link taken away is added again under another id; a tag may give its card a type, which an untag leaves, and one that a card carried plain may, added again, take effects; and a move may accept, decline or withdraw its card or give it an engineer, which a move back leaves standing. An edit may give a card its first type, and an assignment its first engineer, and no command takes either away; a hand back gives a card to the program alone, and a take to its caller alone, whoever held it before; a reopen takes a closed card to working or intake, whichever role it left, and a move back to its role puts it back, but may give an engineer to a card that had none; and a card closed again after a reopen is closed at a new time. The program's test of a served card shows the edit's, and where a reopen takes a closed card.
 ///
 /// Scenario: each command of the list whose words open with `card`, and whose effect is not that it reads, is read for whether it declares that it can be undone.
 ///

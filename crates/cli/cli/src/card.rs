@@ -11,6 +11,7 @@ pub(crate) mod edit;
 pub(crate) mod edit_comment;
 pub(crate) mod hand_back;
 pub(crate) mod link;
+pub(crate) mod marks;
 pub(crate) mod moves;
 pub(crate) mod reopen;
 pub(crate) mod show;

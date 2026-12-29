@@ -268,8 +268,16 @@ fn each_card_command_prints_each_argument_that_its_line_gave() {
     assert!(held.contains(&"card create") && held.contains(&"card link"));
 }
 
-/// Each word by place and each flag of a card command whose value may be any text and holds no words of a card: what names a card, a board, a kind of link, a thing outside or a type of card, and a command's key. What is here is printed and offered again as it was typed; any other is withheld, or is held to how it is written, as an id and a revision are.
-const NO_WORDS: &[&str] = &["card", "--board", "--kind", "--address", "--type", "--key"];
+/// Each word by place and each flag of a card command whose value may be any text and holds no words of a card: what names a card, a board, a kind of link, a thing outside, a type of card or a tag, and a command's key. What is here is printed and offered again as it was typed; any other is withheld, or is held to how it is written, as an id and a revision are.
+const NO_WORDS: &[&str] = &[
+    "card",
+    "--board",
+    "--kind",
+    "--address",
+    "--type",
+    "--name",
+    "--key",
+];
 
 /// Returns each word by place, by its name, and each flag of `form` whose value may be any text, is not withheld and is not among [`NO_WORDS`].
 fn told_openly(form: &Form) -> Vec<&'static str> {

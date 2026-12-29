@@ -127,7 +127,8 @@ fn a_command_to_a_card_is_refused_by_its_ids_and_its_revision_then_its_key_then_
     let server = recording(Vec::new());
     let comment = "This line gives `--cites` a value that is not written `a UUID`.";
     let card = "This line gives `--card` a value that is not written `a UUID`.";
-    let revision = "This line gives `--expect` a value that is not written `a whole number from 1`.";
+    let revision =
+        "This line gives `--expect` a value that is not written `a whole number from 1`.";
     let key = "A command's key is 1 to 255 characters";
     let kind = "A link's kind is never empty.";
     let moving = ["card", "move", "ABC-1", "done", "--key", "é"];

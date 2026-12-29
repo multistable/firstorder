@@ -34,8 +34,8 @@ Held by the census, below, for a next action that names no command of the list, 
 | Effect | Means |
 |---|---|
 | `Reads` | it changes nothing |
-| `Writes` | it makes or changes something, and removes nothing |
-| `Destroys` | it removes something that was there |
+| `Writes` | it makes or changes something, and destroys nothing: what it takes away, a later command can add again |
+| `Destroys` | it takes away something that no later command can add again |
 
 The effect is a field of the entry, so no command is listed without one. It is said of the worst that the command can do: a command that most often reads and sometimes writes is one that writes.
 

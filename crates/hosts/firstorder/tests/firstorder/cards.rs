@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The built program's card commands, against a listener of the test's own: where it finds the server and the token, and that it prints no byte of the token. No served program is started here. Beneath them, in `http`, the transport that carries their calls; in `served`, `itself` and `words`, the commands against a served program; and in `hidden`, a card that its caller may not see.
+//! The built program's card commands, against a listener of the test's own: where it finds the server and the token, and that it prints no byte of the token. No served program is started here. Beneath them, in `http`, the transport that carries their calls; in `served`, `itself`, `words` and `marks`, the commands against a served program; and in `hidden`, a card that its caller may not see.
 
 #[cfg(test)]
 mod hidden;
@@ -7,6 +7,8 @@ mod hidden;
 mod http;
 #[cfg(test)]
 mod itself;
+#[cfg(test)]
+mod marks;
 #[cfg(test)]
 mod offers;
 #[cfg(test)]
