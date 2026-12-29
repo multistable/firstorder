@@ -279,21 +279,22 @@ fn an_ask_or_an_answer_that_a_line_does_not_make_is_refused_before_any_call() {
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
-/// An option that is a list, its key and its text in their order, is no option of `--options`, though the published language's own reader would take it for one: the list that holds it is refused as any other value that is no list of options is.
+/// An option that is a list, its key and its text in their order, is no option of `--options`, though the published language's own reader would take it for one; nor is one that writes its text twice, since one of the two would be lost: the list that holds either is refused as any other value that is no list of options is.
 ///
-/// Scenario: `card ask` of the card `ABC-1` is run with a list of one list, and with a list of an option and then a list, each holding `Secret`, against a server that answers nothing.
+/// Scenario: `card ask` of the card `ABC-1` is run with a list of one list, with a list of an option and then a list, and with a list of an option with two texts, each holding `Secret`, against a server that answers nothing.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, naming `--options`, by the sentence that says that the value is no JSON list of options;
-/// - neither holds `Secret`, and no call is made.
+/// - none holds `Secret`, and no call is made.
 #[test]
-fn an_option_that_is_a_list_is_refused_before_any_call() {
+fn an_option_that_is_a_list_or_has_two_texts_is_refused_before_any_call() {
     let server = recording(Vec::new());
     let ask = "card ask ABC-1 --kind question --to reporter --need findable --question Why";
 
     for options in [
         r#"[["keep","Secret"]]"#,
         r#"[{"key":"keep","text":"Secret"},["drop","Secret"]]"#,
+        r#"[{"key":"keep","text":"Keep","text":"Secret"}]"#,
     ] {
         let (exit, said) = answered(&format!("{ask} --options {options}"), &server);
 

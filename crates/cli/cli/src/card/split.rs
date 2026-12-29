@@ -2,7 +2,8 @@
 //! `card split`: a card's work shared out among new cards, its pieces, each of an id made from the run's key, expecting the card's revision where it is given, as the server answers it.
 
 use client::Read;
-use serde_json::{Map, Value};
+use serde::Deserialize;
+use serde_json::Value;
 use wire::board::{Committed, Piece, Split};
 use wire::{Effect, Envelope, Level};
 
@@ -62,28 +63,27 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
     })
 }
 
+/// A piece as a line writes it: its title, once, and nothing else.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Titled {
+    /// The title of the card that the piece makes.
+    title: String,
+}
+
 /// Returns the title of each piece that `list`, the value of `--pieces`, holds, in their order.
 ///
 /// # Errors
 ///
-/// `usage`, with what to do about it, where the value is no list of pieces, or an empty one, or gives a piece more than its title, as an id, which the run makes. It says nothing of the value, which holds cards' words.
+/// `usage`, with what to do about it, where the value is no list of pieces, or an empty one, or gives a piece more than its one title, as a second title, or an id, which the run makes. It says nothing of the value, which holds cards' words.
 fn titles(list: &str) -> Result<Vec<String>, Box<Refused>> {
-    let titles: Option<Vec<String>> =
-        objects(list).and_then(|pieces| pieces.into_iter().map(title).collect());
-    titles.filter(|titles| !titles.is_empty()).ok_or_else(|| {
+    let pieces = objects::<Titled>(list).filter(|pieces| !pieces.is_empty());
+    let pieces = pieces.ok_or_else(|| {
         Refused::usage(
             "This line gives `--pieces` a value that is no JSON list of the pieces of a split.",
             "Give `card split` `--pieces` a JSON list with an object for each piece, one at least, which holds its `title` and nothing else, as `[{\"title\":\"Read the export\"}]`, in one word of the line: the run makes each piece's id.",
         )
         .told([("argument", Value::from(PIECES))])
-    })
-}
-
-/// Returns the title of `piece`, where that is a text and all that the piece holds.
-fn title(mut piece: Map<String, Value>) -> Option<String> {
-    let title = piece.remove("title");
-    match title {
-        Some(Value::String(title)) if piece.is_empty() => Some(title),
-        Some(_) | None => None,
-    }
+    })?;
+    Ok(pieces.into_iter().map(|piece| piece.title).collect())
 }

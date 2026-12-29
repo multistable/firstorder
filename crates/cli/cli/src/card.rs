@@ -29,6 +29,7 @@ use std::num::NonZeroU32;
 
 use client::{Client, Read, Stop};
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 use wire::board::{Addressee, AskId, CommandKey, CommentId, Committed, Role, UuidId};
 use wire::{Code, Envelope, NextAction, Param, Refusal};
@@ -163,8 +164,11 @@ pub(crate) fn private(
     }
 }
 
-/// Returns the objects of the JSON list that `word`, a flag's value, writes, in their order; none where it writes no list, or one that holds anything but objects. A leaf reads such a list by this first, since a type of the published language reads a list too, as its fields in their order.
-pub(crate) fn objects(word: &str) -> Option<Vec<Map<String, Value>>> {
+/// Returns what the objects of the JSON list that `word`, a flag's value, writes are, each read as a `T`, in their order; none where it writes no list, or one that holds anything but objects that `T` reads.
+///
+/// It reads `word` twice. The first reading holds each member of the list to be an object, since a derived reader takes a list too, as its fields in their order. The second is `T`'s own, of the text and not of the first's objects, which keep the last value alone of a name that is written twice: `T`'s derived reader refuses a field given twice, so that neither of its two values is lost.
+pub(crate) fn objects<T: DeserializeOwned>(word: &str) -> Option<Vec<T>> {
+    serde_json::from_str::<Vec<Map<String, Value>>>(word).ok()?;
     serde_json::from_str(word).ok()
 }
 
