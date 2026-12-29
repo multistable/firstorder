@@ -163,7 +163,7 @@ pub(crate) fn settings_of(org: &str, listen: SocketAddr, token: &str) -> (u16, V
     )
 }
 
-/// Sends `method` to `path` at `listen` with `headers` and `body`, and returns the status and the JSON that it answers. Its write and its read are each bounded by [`WAIT`].
+/// Sends `method` to `path` at `listen` with `headers` and `body`, and returns the status and the JSON that it answers, as [`answer_text`] does its whole text.
 pub(crate) fn http(
     listen: SocketAddr,
     method: &str,
@@ -171,11 +171,27 @@ pub(crate) fn http(
     headers: &[(&str, &str)],
     body: &str,
 ) -> (u16, Value) {
+    parsed(&answer_text(listen, method, path, headers, body))
+}
+
+/// Sends `method` to `path` at `listen` with `headers` and `body`, and returns the whole text that it answers, its head too, but for the line of its head that says when it was sent. Its write and its read are each bounded by [`WAIT`].
+pub(crate) fn answer_text(
+    listen: SocketAddr,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> String {
     let mut stream = TcpStream::connect(listen).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
     stream.set_write_timeout(Some(WAIT)).unwrap();
-    write!(stream, "{}", request(method, path, headers, body)).unwrap();
-    answer(&mut stream)
+    let asked = request(method, path, headers, body);
+    stream.write_all(asked.as_bytes()).unwrap();
+    let mut text = String::new();
+    stream.read_to_string(&mut text).unwrap();
+    text.split_inclusive("\r\n")
+        .filter(|line| !line.starts_with("date: "))
+        .collect()
 }
 
 /// Returns the text of a request of `method` to `path`, with `headers`, and `body` of a stated length.
