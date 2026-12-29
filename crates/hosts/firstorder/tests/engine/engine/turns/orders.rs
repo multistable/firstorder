@@ -93,7 +93,9 @@ async fn walked(first: usize) -> (usize, Vec<String>) {
         for _ in 0..3 {
             play(&mut program, card, &mut jobs, Happens::Claims).await;
             let kept = program.kept(card).await;
-            works = matches!(kept[..], [kept] if kept.is == Attempt::Claimed && jobs == [kept.attempt].into());
+            let kept: Vec<_> = kept.iter().map(|kept| (kept.attempt, kept.is)).collect();
+            let at_work: Vec<_> = jobs.iter().map(|job| (*job, Attempt::Claimed)).collect();
+            works = jobs.len() == 1 && kept == at_work;
             if works {
                 break;
             }
