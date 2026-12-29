@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, the history of migrations among it; a run of the migrations not told both of their names is refused, and the store's manifest and its migrations say the keys that a run is told; a token's row takes a type's word alone, and is an actor's or a pool's as its type says; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, a change of the history of migrations among it; a run of the migrations not told both of their names is refused, and the store's manifest and its migrations say the keys that a run is told; a token's row takes a type's word alone, and is an actor's or a pool's as its type says; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
 use std::collections::BTreeSet;
 use std::slice;
@@ -15,7 +15,9 @@ use sqlx::AssertSqlSafe;
 use crate::apart::id;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-const GRANTED: [(&str, &str, &str); 13] = [
+const GRANTED: [(&str, &str, &str); 15] = [
+    // The program's start, which reads whether the tables fit its migrations.
+    (TestDatabase::ROLES.callers, "access_migrations", "SELECT"),
     // `actor`, as the first token keeps its person's actor.
     (TestDatabase::ROLES.callers, "actors", "INSERT"),
     // `actors`, as a request reads the policy in force; and `live` and `keep_token`, which
@@ -36,6 +38,8 @@ const GRANTED: [(&str, &str, &str); 13] = [
     // `token`, as a request's token is read; and `live`, as the first token asks whether
     // an owner holds one.
     (TestDatabase::ROLES.callers, "tokens", "SELECT"),
+    // The program's start, which reads whether the tables fit its migrations.
+    (TestDatabase::ROLES.platform, "access_migrations", "SELECT"),
     // `platform`, as the platform keeps its own actor.
     (TestDatabase::ROLES.platform, "actors", "INSERT"),
     // `platform`, which reads it back; and `actors`, as the platform reads the policy in force.
@@ -132,13 +136,13 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     assert_eq!(grants, granted);
 }
 
-/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens and the organisations, which its calls never reach; and either, the history of migrations, which the migrations' database role alone writes.
+/// Each of access's database roles is refused, as a right not held, what it is not granted: the platform's, the tokens and the organisations, which its calls never reach; and either, a change of the history of migrations, which the migrations' database role alone writes.
 ///
-/// Scenario: on an empty database of access's shape, the platform's database role reads a token, and asks in a unit whether an owner holds a live one; then the callers' database role and the platform's each read the history, and the platform's reads the organisations.
+/// Scenario: on an empty database of access's shape, the platform's database role reads a token, and asks in a unit whether an owner holds a live one; then the callers' database role and the platform's each delete the history's rows, and the platform's reads the organisations.
 ///
 /// Expected behavior:
 /// - each of the platform's calls is `Corrupt`, with the code of a right not held, `42501`;
-/// - each read of the history, and the platform's of the organisations, is refused with that code.
+/// - each change of the history, and the platform's read of the organisations, is refused with that code.
 #[tokio::test]
 async fn each_database_role_is_refused_what_it_is_not_granted() {
     let empty = Empty::create_as(DatabaseRole::Platform).await.unwrap();
@@ -150,13 +154,16 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
         .await
         .err();
     let mut tables = Vec::new();
-    for (role, table) in [
-        (DatabaseRole::Callers, HISTORY),
-        (DatabaseRole::Platform, HISTORY),
-        (DatabaseRole::Platform, "organisations"),
+    for (role, statement) in [
+        (DatabaseRole::Callers, format!("DELETE FROM {HISTORY}")),
+        (DatabaseRole::Platform, format!("DELETE FROM {HISTORY}")),
+        (
+            DatabaseRole::Platform,
+            "SELECT FROM organisations".to_owned(),
+        ),
     ] {
         let mut reading = empty.as_role(role).begin().await.unwrap();
-        let met = sqlx::query(AssertSqlSafe(format!("SELECT FROM {table}")))
+        let met = sqlx::query(AssertSqlSafe(statement))
             .execute(reading.connection())
             .await
             .err();

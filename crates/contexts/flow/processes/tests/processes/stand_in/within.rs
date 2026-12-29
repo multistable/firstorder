@@ -23,17 +23,21 @@ pub(crate) struct Within {
 }
 
 impl InOrganisation for Within {
-    /// The call is kept where a test scripts what it answers, and not where the inbox is empty.
+    /// The call is kept where a test scripts what it answers, or that it panics, and not where the inbox is empty.
     fn take(&self, lease: LeaseNumber) -> impl Future<Output = Result<Taking, Failure>> + Send {
         let next = self.script.arrivals.lock().unwrap().pop_front();
-        if next.is_some() {
+        let panics = self.script.takings_panic;
+        if panics || next.is_some() {
             self.script
                 .called(Some(&self.organisation), Call::Take(lease));
         }
         let (answer, takes) = next.map_or((Ok(Taking::Nothing), None), |(answer, takes)| {
             (answer, Some(takes))
         });
-        after(takes, answer)
+        async move {
+            assert!(!panics, "the script makes a taking panic");
+            after(takes, answer).await
+        }
     }
 
     fn keep_untaken(

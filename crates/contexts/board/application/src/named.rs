@@ -115,8 +115,8 @@ pub(crate) fn board<'a>(create: &Create, judging: &'a Judging) -> Result<&'a Boa
     judging.board(id).ok_or_else(|| Box::new(unknown(id)))
 }
 
-/// Refuses a board that the policy does not state, by its id.
-fn unknown(id: &BoardId) -> Refusal {
+/// Refuses a board that the policy does not state, by its id, and in the same words one that is hidden from whoever names it.
+pub(crate) fn unknown(id: &BoardId) -> Refusal {
     Refusal::new(Code::BadRef, &format!("The policy states no board `{id}`."))
 }
 

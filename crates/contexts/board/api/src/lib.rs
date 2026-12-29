@@ -21,10 +21,11 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::{MethodFilter, on};
 use board_application::{
-    Sender, Sent, Store, access, bearer, caller, card_named, commit, judging, token_at, view,
+    Addressed, Sender, Sent, Store, access, bearer, caller, card_addressed, card_named, commit,
+    judging, token_at, view,
 };
 use wire::access::OrganisationId;
-use wire::board::{ActorId, CardId, Command};
+use wire::board::{ActorId, Command};
 use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, SETTINGS_AT, commands};
 use wire::{Code, Refusal};
 
@@ -32,7 +33,7 @@ pub use crate::answer::fix;
 use crate::answer::{Stop, answered, refused};
 use crate::read::{bad_request, body, expected, key, token};
 
-/// The stores of one organisation, which one request asks: the board's store and access's store, both bound to it.
+/// The stores of one organisation, which one request asks: the board's store and access's store, both bound to it, and of one sort of unit, so that access's reads the grants in the unit of a command.
 pub struct Stores<S, A> {
     /// The board's store.
     pub board: S,
@@ -44,7 +45,7 @@ pub struct Stores<S, A> {
 pub fn endpoints<S, A, M>(stores: M) -> Router
 where
     S: Store + Send + Sync + 'static,
-    A: access::Store + Send + Sync + 'static,
+    A: access::Store<Unit = S::Unit> + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
     let (creating, sending, reading) = (stores.clone(), stores.clone(), stores.clone());
@@ -143,6 +144,15 @@ async fn entered<S: Store, A: access::Store>(
     Ok((actor, stores))
 }
 
+/// Returns the organisation that `org`, a path's `{org}`, names, which the caller's token was held to by [`entered`].
+///
+/// # Errors
+///
+/// The refusal of a text that is no organisation's id, which no token is held to.
+fn its(org: &str) -> Result<OrganisationId, Box<Refusal>> {
+    org.parse().map_err(Box::new)
+}
+
 /// Runs `work` to its end in a task of its own, so that it ends though its caller goes, and returns its answer, as the command `command` answers it at an endpoint of `method`. Work that did not end is a `bug`, whose sentence says whether it panicked or was cancelled and never writes `error`, whose own text holds the panic's message, which may hold a value from outside.
 async fn whole<F>(command: String, method: wire::endpoints::Method, work: F) -> Response
 where
@@ -166,7 +176,7 @@ where
 }
 
 /// Creates, in the organisation that `org` names, the card that the body's arguments of `create` name.
-async fn created<S: Store, A: access::Store>(
+async fn created<S: Store, A: access::Store<Unit = S::Unit>>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
     org: String,
     headers: HeaderMap,
@@ -180,15 +190,16 @@ async fn created<S: Store, A: access::Store>(
             wire::endpoints::create(&args).map_err(|why| not_the_arguments("create", &why))?;
         let judging = judging(&stores.board, &stores.access).await?;
         let sender = Sender {
+            organisation: &its(&org)?,
             caller: &caller(actor, &judging),
         };
         let sent = Sent {
-            card: create.id,
+            card: &Addressed::Id(create.id),
             command: &Command::Create(create),
             key: &key,
             expect: None,
         };
-        Ok::<_, Stop>(commit(&stores.board, &judging, &sender, &sent).await?)
+        Ok::<_, Stop>(commit(&stores.board, &stores.access, &judging, &sender, &sent).await?)
     };
     match work.await {
         Ok(committed) => answered("create", committed),
@@ -197,7 +208,7 @@ async fn created<S: Store, A: access::Store>(
 }
 
 /// Sends the command `name` to the card of the organisation that `org` names that `card` names, by its id or its key, with the body's arguments, expecting the revision of the card that `uri`'s query names, where it names one.
-async fn sent<S: Store, A: access::Store>(
+async fn sent<S: Store, A: access::Store<Unit = S::Unit>>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
     org: String,
     (card, name): (String, String),
@@ -217,18 +228,16 @@ async fn sent<S: Store, A: access::Store>(
             wire::endpoints::read(&name, &args).map_err(|why| not_the_arguments(&name, &why))?;
         let judging = judging(&stores.board, &stores.access).await?;
         let sender = Sender {
+            organisation: &its(&org)?,
             caller: &caller(actor, &judging),
         };
         let sent = Sent {
-            card: match card.parse::<CardId>() {
-                Ok(id) => id,
-                Err(_) => card_named(&stores.board, &judging, &card).await?.id,
-            },
+            card: &card_addressed(&stores.board, &stores.access, &judging, &sender, &card).await?,
             command: &command,
             key: &key,
             expect,
         };
-        Ok::<_, Stop>(commit(&stores.board, &judging, &sender, &sent).await?)
+        Ok::<_, Stop>(commit(&stores.board, &stores.access, &judging, &sender, &sent).await?)
     };
     match work.await {
         Ok(committed) => answered(&name, committed),

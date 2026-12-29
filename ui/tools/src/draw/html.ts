@@ -69,6 +69,35 @@ export function idsHeld(text: string): string {
   return esc(text).replaceAll(ids, (id) => `<span class="k-mono">${id}</span>`);
 }
 
+/** Whether a word of a command is a flag. */
+function isFlag(word: string): boolean {
+  return /^--?[a-z]/iu.test(word);
+}
+
+/**
+ * Returns a command for a mono face, escaped, each flag held whole and with its value, if it has one,
+ * so that no line breaks after its hyphens or between it and its value (`k-code-flag`), and each id
+ * among its other words held whole (`idsHeld`), so that a line breaks before a key such as "OR-142",
+ * never at its hyphen.
+ */
+export function flagsHeld(command: string): string {
+  const words = command.split(" ");
+  const held: string[] = [];
+  for (let at = 0; at < words.length; at += 1) {
+    const word = words[at] ?? "";
+    const next = words[at + 1];
+    if (!isFlag(word)) {
+      held.push(idsHeld(word));
+    } else if (next !== undefined && !isFlag(next)) {
+      held.push(`<span class="k-code-flag">${esc(`${word} ${next}`)}</span>`);
+      at += 1;
+    } else {
+      held.push(`<span class="k-code-flag">${esc(word)}</span>`);
+    }
+  }
+  return held.join(" ");
+}
+
 /** The ids that a sentence may hold: a piece's key, a step's address, a pull request with its repository or alone. */
 const IDS = /\b[A-Z]{2}-\d+(?:\/\d+)*|(?:\b[a-z]+-[a-z]+ )?#\d+\b/gu;
 

@@ -4,19 +4,23 @@
 mod aside;
 pub(super) mod kinds;
 
+use std::collections::VecDeque;
 use std::num::{NonZeroU32, NonZeroU64};
+use std::sync::Mutex;
 
-use board_ports::{Arrival, ArrivalKind, Inbox as _, Store as _};
+use board_ports::suite::{Twist, Twisted};
+use board_ports::{Arrival, ArrivalKind, Inbox, Store as _};
 use flow_application::{Engine as _, Failure, LeaseNumber, Taken, Taking, take_once};
 use landing_application::testing::Scripted;
+use pg::Transaction;
 use wire::access::Kind;
 use wire::flow::{
-    AttemptClaimed, AttemptNumber, AttemptRef, ClaimedArrival, Occasion, SessionNumber, TurnNumber,
-    TurnStarted,
+    AttemptClaimed, AttemptNumber, AttemptRef, ClaimedArrival, Ending, Occasion, SessionNumber,
+    Spend, TurnEnded, TurnNumber, TurnStarted, UsdMicros,
 };
 use wire::log::Event;
 
-use super::advance::{accepted, platform};
+use super::advance::{accepted, platform, unheld};
 use super::{Both, MANY, POOL, card, line, offered, order};
 use crate::policy::policy;
 
@@ -87,8 +91,17 @@ impl Both {
 
     /// Takes the organisation's next arrival at `seconds` for the lease `lease`.
     pub(super) async fn takes(&self, seconds: u32, lease: LeaseNumber) -> Result<Taking, Failure> {
+        self.takes_on(&self.board(seconds), lease).await
+    }
+
+    /// Takes the organisation's next arrival for the lease `lease` on `board`, the board's store as it is or as twisted.
+    async fn takes_on<B: Inbox<Unit = Transaction>>(
+        &self,
+        board: &B,
+        lease: LeaseNumber,
+    ) -> Result<Taking, Failure> {
         take_once(
-            &self.board(seconds),
+            board,
             &self.flow(),
             &self.attempts(),
             &self.access(),
@@ -228,6 +241,98 @@ async fn an_arrival_is_taken_once_and_whole() {
             (Some(Taking::Nothing), 1, None, 1),
         ]
     );
+}
+
+/// A claim whose turn has ended owes the card's log no line, and is taken all the same, so that it holds back none after it.
+///
+/// Scenario: the turn 1 of the card 1 ends lost; the claim of its attempt 1 is told then, and that of the card 2 after it. The engine takes twice.
+///
+/// Expected behavior:
+/// - the first taking takes the arrival 1: the card 1 holds the lines that it held, the inbox's next is 2, and the place is at 1;
+/// - the second takes the arrival 2, and writes the claim on the card 2.
+#[tokio::test]
+async fn a_claim_whose_turn_has_ended_is_taken_with_no_line_written() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    both.building(lease, 2).await;
+    let ended = Event::TurnEnded(TurnEnded {
+        turn: TurnNumber::FIRST,
+        attempt: attempt(1),
+        how: Ending::Lost.into(),
+        spend: Spend {
+            usd_micros: UsdMicros::new(0).unwrap(),
+        },
+        read_through: None,
+    });
+    both.written(10, &[line(card(1), ended)]).await;
+    both.arrived(1, 1).await;
+    both.arrived(2, 1).await;
+    let before = both.entries(card(1)).await;
+
+    let took = both.takes(11, lease).await;
+    let after = both.entries(card(1)).await;
+    let left = (both.next().await, both.last_taken().await);
+    let second = (both.takes(12, lease).await, both.claims(2).await);
+    both.remove().await;
+
+    assert_eq!((took, left), (Ok(taken(1)), (Some(2), 1)));
+    assert_eq!(after, before);
+    assert_eq!(second, (Ok(taken(2)), 1));
+}
+
+/// A policy kept between the taking's read of the one in force and its unit's leaves the arrival for the next look, which writes its line by the policy kept last.
+///
+/// Scenario: the attempt of a card is told to be claimed. The engine takes through the board's store twisted so that a second policy is kept right after its first read of the policy; then it takes again, through the store as it is.
+///
+/// Expected behavior:
+/// - the first taking answers that it was overtaken: no claim is written, the arrival is still the inbox's next, and the place is at none;
+/// - the second takes the arrival 1, and the claim's line carries the number of the second policy, 2.
+#[tokio::test]
+async fn a_taking_overtaken_by_a_kept_policy_keeps_nothing_and_the_next_look_takes() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    both.building(lease, 1).await;
+    both.arrived(1, 1).await;
+    let kept = Mutex::new(VecDeque::from([Some(unheld())]));
+    let late = Twisted::new(both.board(11), Twist::KeptAfterThePolicy(kept));
+
+    let overtaken = both.takes_on(&late, lease).await;
+    let claims = both.claims(1).await;
+    let left = (both.next().await, both.last_taken().await);
+    let took = both.takes(12, lease).await;
+    let lines = both.entries(card(1)).await;
+    both.remove().await;
+
+    assert_eq!(overtaken, Ok(Taking::Overtaken));
+    assert_eq!((claims, left), (0, (Some(1), 0)));
+    assert_eq!(took, Ok(taken(1)));
+    let claimed = lines.iter().find(|line| line.event == claim(1)).unwrap();
+    assert_eq!(claimed.policy.get().get(), 2);
+}
+
+/// An arrival whose card holds a newer program's line is not taken, and is answered by its number, as one of a kind that the program does not know is.
+///
+/// Scenario: the attempt of a card is told to be claimed. The engine takes through the board's store twisted so that the card's lock reads a line that a newer program wrote.
+///
+/// Expected behavior:
+/// - the taking answers that the card of the arrival 1 holds a newer line;
+/// - no claim is written, the arrival is still the inbox's next, and the place is at none.
+#[tokio::test]
+async fn an_arrival_whose_card_holds_a_newer_programs_line_waits_and_is_answered_by_its_number() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    both.building(lease, 1).await;
+    both.arrived(1, 1).await;
+    let newer = Twisted::new(both.board(11), Twist::Newer);
+
+    let waits = both.takes_on(&newer, lease).await;
+    let claims = both.claims(1).await;
+    let left = (both.next().await, both.last_taken().await);
+    both.remove().await;
+
+    let first = Taken::new(NonZeroU64::MIN);
+    assert_eq!(waits, Ok(Taking::Newer(first)));
+    assert_eq!((claims, left), (0, (Some(1), 0)));
 }
 
 /// The engine finds an organisation whose inbox moved among all of them, and takes an arrival in its own organisation's unit alone, though the two organisations' cards share their ids.

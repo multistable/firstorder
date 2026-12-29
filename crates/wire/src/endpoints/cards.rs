@@ -118,7 +118,7 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "untag",
         Permission::CardTag,
-        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop.",
+        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry.",
     ),
     asking(
         "link",

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the flow's two database roles: the row rule on the tables that carry an organisation, which neither passes by, and which the platform's alone reads across, bound to none; what each is granted, and nothing else; what each is refused, the history of migrations among it; and a run of the migrations not told both of their names, which is refused, and the store's manifest and its migrations, which say the keys that a run is told.
+//! What only Postgres shows of the flow's two database roles: the row rule on the tables that carry an organisation, which neither passes by, and which the platform's alone reads across, bound to none; what each is granted, and nothing else; what each is refused, a change of the history of migrations among it; and a run of the migrations not told both of their names, which is refused, and the store's manifest and its migrations, which say the keys that a run is told.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
@@ -113,13 +113,13 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     assert_eq!(grants, granted);
 }
 
-/// Each of the flow's database roles is refused, as a right not held, what it is not granted: the callers', every call of the store and of the cell's side, its reads of every organisation among them, every call of the attempts' side that writes, though it may lock a card's attempts, and what no call makes, a change of a pool's slots and its removal, and of an attempt, its work order; the platform's, every call of the pools' side that needs no other first, and what no call makes, a due time's removal, and a change of an attempt's work order or of its runner (of a pool); and either, the history of migrations, which the migrations' database role alone writes.
+/// Each of the flow's database roles is refused, as a right not held, what it is not granted: the callers', every call of the store and of the cell's side, its reads of every organisation among them, every call of the attempts' side that writes, though it may lock a card's attempts, and what no call makes, a change of a pool's slots and its removal, and of an attempt, its work order; the platform's, every call of the pools' side that needs no other first, and what no call makes, a due time's removal, and a change of an attempt's work order or of its runner (of a pool); and either, a change of the history of migrations, which the migrations' database role alone writes.
 ///
-/// Scenario: on an empty database of the flow's shape, the store of `acme` as the callers' database role is fenced for the lease 1 in a unit, and reads the cards due outside one; the cell's side as the callers' database role claims the lease, renews the lease 1, gives it back, reads every place and reads which organisations hold cards due; a unit of `acme`'s attempts' side as the callers' database role locks a card's; the store of `acme`'s pools as the platform's database role keeps a pool, locks one, and locks the organisation's row, each in a unit; the platform's database role deletes `acme`'s due times by hand, in a transaction bound to `acme`, and changes the work orders of its attempts and their runners, each in one, and the callers' changes the slots of `acme`'s pools and deletes them, and makes, stops, lapses and deletes an attempt, and changes its work order, each in one; then the callers' database role and the platform's each read the history.
+/// Scenario: on an empty database of the flow's shape, the store of `acme` as the callers' database role is fenced for the lease 1 in a unit, and reads the cards due outside one; the cell's side as the callers' database role claims the lease, renews the lease 1, gives it back, reads every place and reads which organisations hold cards due; a unit of `acme`'s attempts' side as the callers' database role locks a card's; the store of `acme`'s pools as the platform's database role keeps a pool, locks one, and locks the organisation's row, each in a unit; the platform's database role deletes `acme`'s due times by hand, in a transaction bound to `acme`, and changes the work orders of its attempts and their runners, each in one, and the callers' changes the slots of `acme`'s pools and deletes them, and makes, stops, lapses and deletes an attempt, and changes its work order, each in one; then the callers' database role and the platform's each delete the history's rows.
 ///
 /// Expected behavior:
 /// - each of the callers' seven calls of the store and of the cell's side, and of the platform's three, is `Corrupt`, with the code of a right not held, `42501`, and the lock of a card's attempts finds none;
-/// - each statement by hand, and each read of the history, is refused with that code.
+/// - each statement by hand, on the history among them, is refused with that code.
 #[tokio::test]
 async fn each_database_role_is_refused_what_it_is_not_granted() {
     let empty = Empty::create().await.unwrap();
@@ -176,11 +176,11 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
         refused.push(written.err());
     }
     for role in [callers, empty.served().clone()] {
-        let mut reading = role.begin().await.unwrap();
-        let read = sqlx::query(AssertSqlSafe(format!("SELECT FROM {HISTORY}")))
-            .execute(reading.connection())
+        let mut writing = role.begin().await.unwrap();
+        let written = sqlx::query(AssertSqlSafe(format!("DELETE FROM {HISTORY}")))
+            .execute(writing.connection())
             .await;
-        refused.push(read.err());
+        refused.push(written.err());
     }
     empty.remove().await.unwrap();
     let refused: Vec<Option<String>> = refused
