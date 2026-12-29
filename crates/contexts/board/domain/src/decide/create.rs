@@ -14,7 +14,7 @@ use super::Written;
 use super::channels::{owner_of, through};
 use super::marks::{may_set, new_tags};
 use super::moving::gate_of;
-use super::who::{Refused, Who, actor, live, may, refuse, words};
+use super::who::{Refused, Who, actor, live, may, refuse, turn, words};
 use crate::card::Card;
 use crate::given::{Acceptance, Given};
 use crate::moves::{awaits_yes, said};
@@ -27,23 +27,7 @@ pub(super) fn create(
     caller: &Caller,
     given: &Given,
 ) -> Result<Vec<Written>, Refused> {
-    let who = Who::of(caller);
-    may(
-        who,
-        &[
-            Who::Engineer,
-            Who::Reporter,
-            Who::Laptop,
-            Who::ReportersLaptop,
-            Who::Investigation,
-            Who::Extension,
-            Who::Platform,
-        ],
-        "create a card",
-    )?;
-    if let Some(turn) = super::who::turn(caller) {
-        live(turn)?;
-    }
+    creates(caller)?;
     words(&command.title, "title")?;
     let channel = through(command, given)?;
     let tags = tags(command, caller, given)?;
@@ -92,6 +76,32 @@ pub(super) fn create(
             event,
         })
         .collect())
+}
+
+/// Refuses a caller who creates no card: one of a sort that creates none, and then a turn whose attempt has ended.
+fn creates(caller: &Caller) -> Result<(), Refused> {
+    may(
+        Who::of(caller),
+        &[
+            Who::Engineer,
+            Who::Reporter,
+            Who::Laptop,
+            Who::ReportersLaptop,
+            Who::Investigation,
+            Who::Extension,
+            Who::Platform,
+        ],
+        "create a card",
+    )?;
+    turn(caller).map_or(Ok(()), live)
+}
+
+/// Refuses the create of a turn whose attempt has ended, as [`creates`] does, and passes every other caller.
+pub(super) fn by_an_ended_turn(caller: &Caller) -> Result<(), Refused> {
+    match turn(caller) {
+        Some(turn) if !turn.live => creates(caller),
+        Some(_) | None => Ok(()),
+    }
 }
 
 /// Returns who holds a card as it is created: its creator where they take it, which only a person does, else the program.
