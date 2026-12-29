@@ -197,7 +197,7 @@ where
     }
 }
 
-/// The engine's parts in one organisation, what its use cases there run on: the board's store, the flow's, that of the attempts and access's, each of that organisation, landing over the forge that the program built, which every organisation's parts share, and the organisation's platform's actor. It holds no policy, so that each advance is judged by the one in force.
+/// The engine's parts in one organisation, what its use cases there run on: the board's store, the flow's, that of the attempts and access's, each of that organisation, landing over the forge that the program built, which every organisation's parts share, and the organisation itself and its platform's actor. It holds no policy, so that each advance is judged by the one in force.
 pub struct EngineParts<B, F, T, A> {
     /// The board's store.
     pub board: B,
@@ -209,6 +209,8 @@ pub struct EngineParts<B, F, T, A> {
     pub access: A,
     /// Landing, over the forge that the program built.
     pub landing: Arc<Landing>,
+    /// The organisation, which a turn's work order names.
+    pub organisation: OrganisationId,
     /// The organisation's platform's actor, which the platform's moves are made by.
     pub actor: ActorId,
 }
@@ -257,15 +259,7 @@ where
         card: CardId,
         reading: &Reading,
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send {
-        advance(
-            &self.board,
-            &self.flow,
-            &self.access,
-            self.actor,
-            lease,
-            card,
-            reading,
-        )
+        advance(self, lease, card, reading)
     }
 
     fn keep_failure(

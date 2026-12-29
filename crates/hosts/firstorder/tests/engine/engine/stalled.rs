@@ -133,7 +133,7 @@ const MOVED: Kept = Kept {
     unfollowed: 1,
 };
 
-/// What is kept of an accepted card that the engine finished: it moved once, the move's line was followed, and nothing more is due, since the program cannot begin its build yet.
+/// What is kept of an accepted card that the engine finished: it moved once, the move's line was followed, and nothing more is due, since its build has no pool to be offered to.
 const FINISHED: Kept = Kept {
     role: Open::Known(Role::WaitingToStart),
     lines: 3,

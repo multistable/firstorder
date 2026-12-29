@@ -26,6 +26,7 @@ pub use apart::{
 pub use attempts::{
     a_second_unit_waits_for_the_lock_of_a_cards_attempts,
     a_stopped_attempt_stands_and_says_since_when, a_turn_has_one_attempt_at_a_time,
+    an_offer_goes_to_the_first_pool_made_unless_the_organisation_is_paused,
 };
 pub use attempts_apart::{
     a_call_of_the_attempts_out_of_order_is_misused,
