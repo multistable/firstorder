@@ -378,7 +378,7 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
 /// - the three are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
 /// - each read's fix says to send it again, and the create's to send it again under the same key;
 /// - the program stops on a request to end, with exit 0, and its one line;
-/// - each line of its standard error is the engine's log line, at `warn`, of a beat that failed, or of a lease not given back, with the code that a store lost gives, which names its failure by its code alone, and nothing of the install.
+/// - each line of its standard error is the engine's log line, at `warn`, of a beat, of the portion of one or of a taking that failed, or of a lease not given back, with the code that a store lost gives, which names its failure by its code alone, and nothing of the install.
 #[tokio::test]
 async fn a_store_that_went_away_answers_busy() {
     let test = fresh().await;
