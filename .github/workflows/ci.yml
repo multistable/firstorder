@@ -345,7 +345,8 @@ jobs:
 
   # The boards of the design system, drawn in the browser that the repository pins: how
   # each is laid out, its height against the one that the repository holds, and a planted
-  # fault for each kind that the render looks for. It is its own job, beside `verify`,
+  # fault for each kind that the render looks for; then the app, built, and each of its
+  # pages held to its signed boards in the same browser. It is its own job, beside `verify`,
   # since no check of `verify` starts a browser. It keeps nothing for a later run, and
   # `doctor` fetches the browser from its maker each time.
   render:
@@ -368,6 +369,10 @@ jobs:
           export PATH="$PWD/target/tools/bin:$PATH"
           pnpm --dir ui install --frozen-lockfile
           pnpm --dir ui run render --check
+      - name: Build the app, and hold its pages to their signed boards
+        run: |
+          export PATH="$PWD/target/tools/bin:$PATH"
+          pnpm --dir ui run screens
 
   # The advisories need the network and change with no commit here: on `main`,
   # each night, and when a change touches a `Cargo.toml`, `Cargo.lock`, the policy, or

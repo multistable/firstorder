@@ -4,6 +4,11 @@
 pnpm-lock.yaml
 /ui/design-system/canvas/kit/
 /ui/tools/src/draw/heights.json
+# `cargo xtask gen` writes this hub's map, a list with no blank line round it, which Prettier
+# would lay out otherwise.
+/ui/AGENTS.md
+# The built app.
+/ui/bundle/files/
 # A canvas is kept byte for byte as it was signed off: its boards, and the stylesheet they link.
 /ui/design-system/canvases/**/*.dc.html
 /ui/design-system/canvases/**/ds/
