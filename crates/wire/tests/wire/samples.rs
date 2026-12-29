@@ -13,7 +13,7 @@ use firstorder_wire::flow::{
     ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
 };
 use firstorder_wire::landing::ForgeAnswers;
-use firstorder_wire::log::{Entry, FeedLine};
+use firstorder_wire::log::{Entry, FeedLine, FeedPage};
 use firstorder_wire::object::{BoardSpec, Object, SettingsSpec};
 use firstorder_wire::policy::{self, Checked};
 use firstorder_wire::{
@@ -272,6 +272,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<CardView>("contracts/card-view.json"),
         plain::<Committed>("contracts/committed.json"),
         ("contracts/feed.json", feed()),
+        plain::<FeedPage>("contracts/feed-page.json"),
         (
             "contracts/dev-replay.json",
             envelopes(Replayed::samples(), drifted),

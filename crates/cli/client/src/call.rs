@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU32;
 
-use wire::board::{Command, CommandKey, Create};
+use wire::board::{CardId, Command, CommandKey, Create, Seq};
 use wire::{Code, Refusal};
 
 /// One call of the server: an endpoint, with what it carries. The caller's token is the transport's, never the call's.
@@ -32,6 +32,13 @@ pub enum Call<'a> {
         /// The card, by its id or its key.
         card: &'a str,
     },
+    /// Reads a page of the feed.
+    Feed {
+        /// The line after which the page begins, by its number; the log's first where it is absent.
+        after: Option<Seq>,
+        /// The card whose lines alone are read, by its id, which is all that the endpoint takes; every card's where it is absent.
+        card: Option<CardId>,
+    },
 }
 
 impl Call<'_> {
@@ -39,6 +46,9 @@ impl Call<'_> {
     pub(crate) fn again(&self) -> String {
         match *self {
             Self::Read { card: _ } => "Read the card again once the server answers.".to_owned(),
+            Self::Feed { after: _, card: _ } => {
+                "Read the feed again once the server answers.".to_owned()
+            }
             Self::Create { create: _, key }
             | Self::Send {
                 card: _,
