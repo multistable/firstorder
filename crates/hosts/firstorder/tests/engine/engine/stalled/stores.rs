@@ -16,7 +16,7 @@ use board_ports::{
     KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, Replay, Wanted,
 };
 use flow_application::{
-    EngineParts, Failure, KeptAttempt, Lease, LeaseNumber, Organisations, Place, Taken,
+    EngineParts, Failure, KeptAttempt, Lease, LeaseNumber, OfferTo, Organisations, Place, Taken,
 };
 use flow_infrastructure::{PostgresAttempts, PostgresStore as FlowStore};
 use flow_ports::Failure as Flow;
@@ -315,6 +315,11 @@ impl<S: flow_ports::Attempts> flow_ports::Attempts for Stalled<S> {
         self.stall.through("lock_attempts", acting).await
     }
 
+    async fn offer_to(&self, unit: S::Unit) -> Result<(S::Unit, OfferTo), Flow> {
+        let acting = self.store.offer_to(unit);
+        self.stall.through("offer_to", acting).await
+    }
+
     async fn keep_offer(
         &self,
         unit: S::Unit,
@@ -471,6 +476,7 @@ impl Organisations for Stalled<Within<'_>> {
             attempts: self.stall.over(parts.attempts),
             access: parts.access,
             landing: parts.landing,
+            organisation: parts.organisation,
             actor: parts.actor,
         })
     }
