@@ -326,6 +326,63 @@ test("lines that break off before their end are unanswered", async () => {
 });
 
 /**
+ * A line that is no JSON is told from lines that break off, and what was read before it stands.
+ *
+ * Scenario: a page of the feed is read from two listeners that send its first item, then a line, and then its end: the line of one is empty, and that of the other a gateway's words.
+ *
+ * Expected behavior:
+ * - each reading gives the first item alone;
+ * - each then fails as unanswered, with the status 200, in words that say that a line is no JSON, and with the failure to read it as its cause.
+ */
+test("a line that is no JSON is told as that", async () => {
+  const [first, end] = [written(PAGE.slice(0, 1)), written(PAGE.slice(2))];
+
+  const pages = await Promise.all(
+    ["\n", "upstream timed out\n"].map(async (line) => {
+      const { credentials } = await streaming([first, Buffer.from(line), end], false);
+      return gathered(credentials);
+    }),
+  );
+
+  for (const { given, failed } of pages) {
+    expect(given).toEqual(PAGE.slice(0, 1));
+    expect([failed?.status, failed?.message]).toEqual([
+      200,
+      "A line of what answered the call is no JSON.",
+    ]);
+    expect(failed?.cause).toBeInstanceOf(Error);
+  }
+});
+
+/**
+ * Lines are known by their media type, whatever parameters a gateway adds to it.
+ *
+ * Scenario: a page of the feed is read from two listeners that answer it whole, whose media type is followed by a `charset`, after a space in one of them.
+ *
+ * Expected behavior:
+ * - each reading gives the page's three lines, and does not fail.
+ */
+test("lines are known whatever parameters their media type has", async () => {
+  const pages = await Promise.all(
+    ["application/x-ndjson; charset=utf-8", "application/x-ndjson ;charset=utf-8"].map(
+      async (media) => {
+        const { credentials } = await listening(
+          200,
+          { "content-type": media },
+          written(PAGE).toString(),
+        );
+        return gathered(credentials);
+      },
+    ),
+  );
+
+  expect(pages).toEqual([
+    { given: PAGE, failed: undefined },
+    { given: PAGE, failed: undefined },
+  ]);
+});
+
+/**
  * A call whose endpoint answers lines brings back a refusal as an answer, and what is neither is no answer of the server's.
  *
  * Scenario: a page of the feed of one card is asked for after the line 4, from a listener that answers a refusal's envelope with 422, and from one that answers a page of HTML with 502.

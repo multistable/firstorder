@@ -30,7 +30,7 @@ export interface Call {
 /**
  * Why a call has no answer of the server's: no request can carry it, so nothing was sent; nothing
  * answered; or what answered is no envelope, as a gateway's own page, or is lines that broke off
- * before their end, and `status` is then its status. The first two have no status, and are told
+ * before their end or hold one that is no JSON, and `status` is then its status. The first two have no status, and are told
  * apart by `cause`: absent where nothing was sent, and the failure below where nothing answered. A
  * command that has no answer may have been written all the same: sent again under the same key, it
  * is written once.
@@ -126,9 +126,19 @@ export async function send<Answer>(credentials: Credentials, call: Call): Promis
   return enveloped<Answer>(await carried(credentials, call));
 }
 
+/** Reads one line of an answer, or fails with `Unanswered` where it is no JSON, as an empty one is not. */
+function lineOf(text: string, status: number): unknown {
+  try {
+    const line: unknown = JSON.parse(text);
+    return line;
+  } catch (error) {
+    throw new Unanswered("A line of what answered the call is no JSON.", status, { cause: error });
+  }
+}
+
 /**
  * Reads the lines of an answer as they arrive, up to the one that holds `end`. It fails with
- * `Unanswered` where the answer breaks off before it.
+ * `Unanswered` where the answer breaks off before it, and at a line that is no JSON.
  *
  * @yields {Line} each line, once it arrived whole.
  */
@@ -144,7 +154,7 @@ async function* arriving<Line>(
       const texts = `${rest}${decoder.decode(bytes, { stream: true })}`.split("\n");
       rest = texts.pop() ?? "";
       for (const text of texts) {
-        const line: unknown = JSON.parse(text);
+        const line = lineOf(text, status);
         // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what a line of the server's holds is the contract's to say, as an envelope's is
         yield line as Line;
         if (typeof line === "object" && line !== null && "end" in line) {
@@ -153,6 +163,9 @@ async function* arriving<Line>(
       }
     }
   } catch (error) {
+    if (error instanceof Unanswered) {
+      throw error;
+    }
     throw new Unanswered(broken, status, { cause: error });
   }
   throw new Unanswered(broken, status);
@@ -162,8 +175,8 @@ async function* arriving<Line>(
  * Carries a call to the server once, and returns the lines that answered it, given one by one as
  * they arrive, the last of them the one that holds `end`; or the envelope of a refusal, whatever its
  * HTTP status. It fails with `Unanswered` where neither answered, and so does the reading of lines
- * that break off before their end: what was read of them stands, and a reader goes on after the last
- * of them. After a page that ended, a reader goes on from the `after` of its end, whatever the page
+ * that break off before their end or hold one that is no JSON: what was read of them stands, and a
+ * reader goes on after the last of them. The answer's media type is read without its parameters. After a page that ended, a reader goes on from the `after` of its end, whatever the page
  * held.
  */
 export async function lines<Line, Refused>(
@@ -171,7 +184,7 @@ export async function lines<Line, Refused>(
   call: Call,
 ): Promise<AsyncGenerator<Line, void> | Refused> {
   const response = await carried(credentials, call);
-  const media = response.headers.get("content-type");
+  const media = response.headers.get("content-type")?.split(";")[0]?.trim();
   if (media === "application/x-ndjson" && response.body !== null) {
     return arriving<Line>(response.body, response.status);
   }
