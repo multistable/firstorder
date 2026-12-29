@@ -29,7 +29,7 @@ const AUTHORITY: [&str; 3] = ["sslrootcert", "ssl-root-cert", "ssl-ca"];
 ///
 /// # Errors
 ///
-/// Each case of [`Unread`] but [`Unread::NotAnAddress`], as it says.
+/// Each case of [`Unread`] but [`Unread::NotAnAddress`] and [`Unread::NoDatabase`], as it says.
 pub(crate) fn settle(options: PgConnectOptions, address: &Url) -> Result<PgConnectOptions, Unread> {
     let authority = last(address, &AUTHORITY);
     let asker = match last(address, &MODE) {

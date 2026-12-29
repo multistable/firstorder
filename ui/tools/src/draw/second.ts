@@ -2,7 +2,7 @@
 // This product's own, beside kinegraph's tools (ORIGIN.md). The second set of additions: a block of
 // mono text, a lock and a control of two (DS-KIT-009 to 011), which the boards draw, and the
 // scrubber of a piece's past (DS-TRACE-007), which board 19 sets aside.
-import { esc, idsHeld } from "./html.ts";
+import { esc, flagsHeld } from "./html.ts";
 import { mark } from "./marks.ts";
 
 /** A turn's place on the scrubber, from 0 to 100, and whether a session begins there. */
@@ -33,33 +33,9 @@ export function two(sides: readonly [string, string], pressed: 0 | 1): string {
   return `<div class="k-two" role="group" aria-label="${esc(sides.join(" or "))}">${each}</div>`;
 }
 
-/**
- * Returns a line of a command, each flag held whole and with its value, if it has one, so that no
- * line breaks after its hyphens or between it and its value (`k-code-flag`), and each id among its
- * other words held whole (`idsHeld`), so that a line breaks before a key such as "OR-142", never at
- * its hyphen.
- */
-function flagged(line: string): string {
-  const words = line.split(" ");
-  const out: string[] = [];
-  for (let at = 0; at < words.length; at += 1) {
-    const word = words[at] ?? "";
-    const next = words[at + 1];
-    if (!/^--?[a-z]/iu.test(word)) {
-      out.push(idsHeld(word));
-    } else if (next !== undefined && !/^--?[a-z]/iu.test(next)) {
-      out.push(`<span class="k-code-flag">${esc(`${word} ${next}`)}</span>`);
-      at += 1;
-    } else {
-      out.push(`<span class="k-code-flag">${esc(word)}</span>`);
-    }
-  }
-  return out.join(" ");
-}
-
 /** Returns a block of mono text that wraps: a query or a command, its flags held with their values (DS-KIT-009). */
 export function code(lines: readonly string[]): string {
-  return `<pre class="k-code k-mono-s">${lines.map((line) => flagged(line)).join("\n")}</pre>`;
+  return `<pre class="k-code k-mono-s">${lines.map((line) => flagsHeld(line)).join("\n")}</pre>`;
 }
 
 /** Returns the lock of an object that a manager manages, and the manager's name (DS-KIT-010). */

@@ -131,6 +131,22 @@ pub enum Missing {
     Place,
 }
 
+/// Writes what is missing in one word, as a refusal's details name it.
+impl Display for Missing {
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Resource => "resource",
+            Self::OwnCard => "own_card",
+            Self::Ceiling => "ceiling",
+            Self::NotLive => "not_live",
+            Self::OwnAct => "own_act",
+            Self::Grant => "grant",
+            Self::Exceeds => "exceeds",
+            Self::Place => "place",
+        })
+    }
+}
+
 /// A refusal of the check: its step, the permission, what is missing, and the roles whose holders can grant what is missing. A person answers it, by a grant.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Denied {

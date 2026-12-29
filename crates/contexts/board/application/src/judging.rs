@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command is judged by that its caller holds: the policy's number, what the policy states of the boards, the tags and the engineers, and each person's role, as ids, the first owner who has an actor among them.
+//! What a command is judged by that its caller holds: the policy's number, what the policy states of the boards, the tags and the engineers, and each person's role, as ids, with the first owner, who may be the first admin.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -22,6 +22,8 @@ pub struct Judging {
     pub tags: BTreeMap<TagName, Declared>,
     /// The engineers, in the round robin's order, each with whether present now.
     pub engineers: Vec<Engineer>,
+    /// The role (of a person) of each person of the policy, and of nobody else: what the check (of a permission) of a command reads of the policy, beside the grants that the command's unit reads. Whoever holds `admin` by a grant alone is not here, but in [`Judging::roles`], as the grants stood before that unit.
+    pub listed: BTreeMap<ActorId, PersonRole>,
     /// The role (of a person) of each person of the policy, and of whoever holds `admin` at the organisation, an owner's.
     pub roles: BTreeMap<ActorId, PersonRole>,
     /// The first owner, who owns the channel `direct` of each board: law 49 of `docs/spec/board.md` says who that is, and how access's first owner differs. Absent where no owner of the policy has an actor and nobody holds `admin` at the organisation.

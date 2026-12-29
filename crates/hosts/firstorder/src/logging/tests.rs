@@ -264,43 +264,42 @@ fn a_card_passed_over_is_one_line_that_names_no_failure() {
     assert_eq!(asked, (vec![None], vec![line]));
 }
 
-/// An arrival that is not taken is one log line at `warn`, which names its organisation by its id: by the failure's code where the taking failed, and by the arrival's number where its kind is not known.
+/// An arrival that is not taken is one log line at `warn`, which names its organisation by its id: by the failure's code where the taking failed, and by the arrival's number where its kind is not known or its card holds a newer program's line.
 ///
-/// Scenario: the engine's loop tells that the taking of an organisation's next arrival met the board's store lost, and that its arrival 7 is of a kind that the program does not know.
+/// Scenario: the engine's loop tells that the taking of an organisation's next arrival met the board's store lost, that its arrival 7 is of a kind that the program does not know, and that the card of its arrival 7 holds a newer program's line.
 ///
 /// Expected behavior:
-/// - each is `engine.take` of the program's own target: the first `failed`, with the code `board_lost`; the second `unknown_kind`, with the arrival's number; and nothing else;
-/// - neither is anything that the program says to its caller.
+/// - each is `engine.take` of the program's own target: the first `failed`, with the code `board_lost`; the second `unknown_kind` and the third `newer_line`, each with the arrival's number; and nothing else;
+/// - none is anything that the program says to its caller.
 #[test]
 fn an_arrival_not_taken_is_one_line_with_the_code_or_the_number() {
-    let organisation = || ORG.parse().unwrap();
+    let seventh = Taken::new(NonZeroU64::new(7).unwrap());
     let told = [
-        Told::NotTaken {
-            organisation: organisation(),
-            why: NotTaken::Failed(flow_application::Failure::Board(Failure::Lost)),
-        },
-        Told::NotTaken {
-            organisation: organisation(),
-            why: NotTaken::UnknownKind(Taken::new(NonZeroU64::new(7).unwrap())),
-        },
-    ];
+        NotTaken::Failed(flow_application::Failure::Board(Failure::Lost)),
+        NotTaken::UnknownKind(seventh),
+        NotTaken::NewerLine(seventh),
+    ]
+    .map(|why| Told::NotTaken {
+        organisation: ORG.parse().unwrap(),
+        why,
+    });
 
     let (answered, lines) = written(&told);
 
-    let unknown = json!({
-        "level": "WARN",
-        "event": "engine.take",
-        "outcome": "unknown_kind",
-        "org": ORG,
-        "arrival": 7,
-        "target": ENGINE,
-    });
-    assert_eq!(answered, [None, None]);
+    let numbered = |outcome: &str| {
+        json!({
+            "level": "WARN", "target": ENGINE,
+            "event": "engine.take", "outcome": outcome,
+            "org": ORG, "arrival": 7,
+        })
+    };
+    assert_eq!(answered, [None, None, None]);
     assert_eq!(
         lines,
         [
             engine("engine.take", Some(ORG), None, "board_lost"),
-            unknown
+            numbered("unknown_kind"),
+            numbered("newer_line"),
         ]
     );
 }
