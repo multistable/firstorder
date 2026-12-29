@@ -1,16 +1,16 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM cards WHERE org = $1 AND id = $2 FOR UPDATE",
+  "query": "SELECT board FROM cards WHERE org = $1 AND id = $2",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
-        "type_info": "Uuid",
+        "name": "board",
+        "type_info": "Text",
         "origin": {
           "Table": {
             "table": "cards",
-            "name": "id"
+            "name": "board"
           }
         }
       }
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "af92711866bea2ea68e3482e5e05c9d8a019a5eb38610069ad4e9e252b4404e3"
+  "hash": "38022df7d147002601ef3eaaed76191b002ad611f443d400d5d00d664987b0c6"
 }

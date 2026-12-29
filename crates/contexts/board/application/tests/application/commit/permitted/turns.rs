@@ -164,7 +164,7 @@ async fn a_turn_is_told_that_another_card_is_not_its_own_before_its_revision() {
     assert_eq!(met, [Some(Code::NotYours), Some(Code::Stale)]);
 }
 
-/// A turn whose own card holds a line that a newer program wrote creates no card, and is told so before what its kind may do, since its card does not say its board.
+/// A turn whose own card holds a line that a newer program wrote creates no card, and is told so before what its kind may do, since this program decides nothing on such a card.
 ///
 /// Scenario: an engineer creates the card 1, on which a newer program then writes a line; an investigation's turn on it, whose kind creates cards, and a build's, whose kind creates none, each create the card 2, both live.
 ///

@@ -80,7 +80,7 @@ pub enum Method {
     Post,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and of the reads the feed's alone is yet, line by line: access's page says what else judges who may act.
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and of the reads a card's, and the feed's, line by line; the settings' is not yet: access's page says what else judges who may act.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.

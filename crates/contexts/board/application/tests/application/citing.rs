@@ -80,7 +80,12 @@ async fn a_turn_drops_a_card_on_its_reporters_words_through_the_page_and_not_the
     assert!(dropped.is_ok(), "{dropped:?}");
     let role = match read {
         Some(Read::Card(card)) => Some(card.role),
-        Some(Read::Newer { kind: _, v: _ }) | None => None,
+        Some(Read::Newer {
+            board: _,
+            kind: _,
+            v: _,
+        })
+        | None => None,
     };
     assert_eq!(role, Some(Open::Known(Role::Dropped)));
 }
