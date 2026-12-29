@@ -71,7 +71,7 @@ pub struct Worked {
     pub rested: Option<(CardId, Failed)>,
 }
 
-/// The failure that ended an organisation's portion of a beat before any card of it was advanced, and what the engine had taken there before it: what it took is kept, and what it did not take is told all the same.
+/// The failure that ended an organisation's portion of a beat before any card of it was advanced, and what the engine had taken there before it: what it took is kept, and what it did not take is told all the same, but where a policy was kept meanwhile, which nobody is told.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotWorked {
     /// What each taking answered, as [`Worked::taken`] says: none where the engine's parts in the organisation were not given.

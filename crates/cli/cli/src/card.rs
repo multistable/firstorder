@@ -3,6 +3,12 @@
 //!
 //! Each leaf's file holds its command's entry first, which the list names, and then what answers it. A leaf knows no server: the program hands it the transport that carries its calls, and the keys that it makes, as values.
 
+/// The commands of the asks on a card: `card ask`, `card withdraw-ask` and `card answer`, each a leaf's file in `src/card/asks/`. The board, and access's check before it, judge who may: a leaf sends what its line says.
+pub(crate) mod asks {
+    pub(crate) mod answer;
+    pub(crate) mod ask;
+    pub(crate) mod withdraw_ask;
+}
 pub(crate) mod assign;
 pub(crate) mod close;
 pub(crate) mod comment;
@@ -24,7 +30,7 @@ use std::num::NonZeroU32;
 use client::{Client, Read, Stop};
 use serde::Serialize;
 use serde_json::{Map, Value};
-use wire::board::{CommandKey, CommentId, Committed, Role, UuidId};
+use wire::board::{Addressee, AskId, CommandKey, CommentId, Committed, Role, UuidId};
 use wire::{Code, Envelope, NextAction, Param, Refusal};
 
 use crate::Refused;
@@ -34,7 +40,7 @@ use crate::card::moves::CARD_MOVE;
 use crate::card::show::CARD_SHOW;
 use crate::commands::Command;
 use crate::describe::{describe, offered};
-use crate::words::{Flag, Given, Unread, Written};
+use crate::words::{Choice, Flag, Given, Unread, Written};
 
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
 pub trait Keys {
@@ -90,6 +96,73 @@ pub(crate) fn comment_of(flag: &'static str, word: &str) -> Result<CommentId, Un
     id_of(flag, word, COMMENT)
 }
 
+/// The id of an ask on the card of a line.
+const ASK: Written = an_id::<AskId>("as `card show` of the card gives it under `asks`");
+
+/// `--ask`, the ask on the card of the line that a command settles, by its id, as [`ask_of`] reads it.
+pub(crate) const NAMING_AN_ASK: Flag = Flag::written("--ask", ASK).required();
+
+/// Returns the ask that `word`, the value of `--ask`, names by its id.
+///
+/// # Errors
+///
+/// As [`id_of`] says.
+pub(crate) fn ask_of(word: &str) -> Result<AskId, Unread> {
+    id_of(NAMING_AN_ASK.name, word, ASK)
+}
+
+/// `--to`, whom words on a card or an ask are for, as [`addressee`] reads it, and which a line may leave out.
+pub(crate) const ADDRESSED: Flag = Flag::one_of(
+    "--to",
+    Choice {
+        valid: || names(&ADDRESSEES),
+    },
+);
+
+/// Each addressee of the published language: those who are someone in particular, and then everyone on the card, whom a comment is for where its line leaves `--to` out too. The language gives no list of them, so a test holds this one to the addressees that its contract publishes.
+const ADDRESSEES: [Addressee; 4] = [
+    Addressee::Reporter,
+    Addressee::Engineer,
+    Addressee::DuplicateReporters,
+    Addressee::Everyone,
+];
+
+/// Returns whom `word`, the value of `--to`, names.
+///
+/// # Errors
+///
+/// As [`chosen`] says.
+pub(crate) fn addressee(word: &str) -> Result<Addressee, Unread> {
+    chosen(&ADDRESSEES, ADDRESSED.name, word)
+}
+
+/// Returns whether what `given` gives `command` to put on the card, for `to`, is private: absent where the line leaves `--private` out.
+///
+/// # Errors
+///
+/// `usage`, with what to do about it, where the line gives `--private` and the words are for everyone on the card: the board keeps such words as private and shows them to every reader, whom they are for, so that a caller who meant to hide them would show them.
+pub(crate) fn private(
+    command: &Command,
+    given: &Given<'_>,
+    to: Option<Addressee>,
+) -> Result<Option<bool>, Box<Refused>> {
+    if !given.alone.contains("--private") {
+        return Ok(None);
+    }
+    match to {
+        Some(Addressee::Reporter | Addressee::Engineer | Addressee::DuplicateReporters) => {
+            Ok(Some(true))
+        }
+        Some(Addressee::Everyone) | None => Err(Refused::usage(
+            "The line gives `--private` to words that are for everyone on the card.",
+            &format!(
+                "Give `{}` `--to` with whom alone the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
+                command.words
+            ),
+        )),
+    }
+}
+
 /// Returns the name of each of `set`, the values of a set of the published language that lists none itself, in their order.
 pub(crate) fn names<T: Serialize>(set: &[T]) -> Vec<String> {
     set.iter().filter_map(name).collect()
@@ -99,6 +172,22 @@ pub(crate) fn names<T: Serialize>(set: &[T]) -> Vec<String> {
 pub(crate) fn named<T: Copy + Serialize>(set: &[T], word: &str) -> Option<T> {
     let mut set = set.iter().copied();
     set.find(|value| name(value).as_deref() == Some(word))
+}
+
+/// Returns the value of `set` that `word`, the value of `flag`, names, where the flag's choice lists the names of `set`.
+///
+/// # Errors
+///
+/// Why the form does not take a value outside its choice, which the program said before the leaf ran.
+pub(crate) fn chosen<T: Copy + Serialize>(
+    set: &[T],
+    flag: &'static str,
+    word: &str,
+) -> Result<T, Unread> {
+    named(set, word).ok_or_else(|| Unread::NotOneOf {
+        what: flag,
+        valid: names(set),
+    })
 }
 
 /// Returns the name of `value`, as the published language writes it.

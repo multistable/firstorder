@@ -6,14 +6,14 @@ use std::future::Future;
 use flow_domain::KeptAttempt;
 use wire::Time;
 use wire::board::CardId;
-use wire::flow::{TurnNumber, WorkOrder};
+use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
 
 use crate::Failure;
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit of the attempts' side that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
 pub const NOT_THE_ATTEMPTS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit keeps and reads the attempts of its own organisation's turns alone.";
 
-/// The flow's store of the attempts of one organisation's turns, as the engine writes them: one attempt of a turn at most, from its offer until it is withdrawn (of an offer) or known to be gone, with the work order that a claim is to hand. No call removes a claimed attempt that is known to be gone yet: until one does, it stands. It keeps and reads no other organisation's: one card's id, and its turn's number, may name an attempt in each of two organisations.
+/// The flow's store of the attempts of one organisation's turns, as the engine writes them: one attempt of a turn at most, from its offer until it is withdrawn (of an offer) or known to be gone, with the work order that a claim is to hand. It keeps and reads no other organisation's: one card's id, and its turn's number, may name an attempt in each of two organisations.
 ///
 /// Its caller writes in a unit of the board's store of the same organisation, which this store names as its own [`Attempts::Unit`], as [`Store`](crate::Store) does. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
@@ -57,6 +57,17 @@ pub trait Attempts: Send + Sync {
         unit: Self::Unit,
         card: CardId,
         turn: TurnNumber,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Removes `attempt`, which a pool claimed and which is known to be gone, with its work order, so that its turn's next can be offered. Its caller writes what says that it is gone in the same unit, before it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked the card's attempts or is not fenced, or where the store keeps no attempt of that turn and that number that a pool claimed; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn remove_gone(
+        &self,
+        unit: Self::Unit,
+        attempt: AttemptRef,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Keeps `since` as when the attempt of `turn` of `card`, which a pool claimed, was stopped, whatever stood before. The attempt stays kept, since it is not known to be gone.

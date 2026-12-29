@@ -132,23 +132,24 @@ async fn makers_of_one_role_on_several_databases_at_once_take_turns() {
     let mut making = JoinSet::new();
     for _ in 0..6 {
         making.spawn(fresh_with(
-            Duration::from_secs(5),
+            Duration::from_secs(1),
             Duration::from_secs(10),
             &[BOUND],
         ));
     }
 
+    // They are removed at once: to remove one after another takes as long as to make them.
+    let mut removing = JoinSet::new();
     let mut handed = Vec::new();
     for made in making.join_all().await {
-        let made = match made {
-            Ok(test) => {
-                let role = test.as_role(BOUND).is_some();
-                test.remove().await.unwrap();
-                Ok(role)
-            }
-            Err(failure) => Err(failure),
-        };
-        handed.push(made);
+        handed.push(made.map(|test| {
+            let role = test.as_role(BOUND).is_some();
+            removing.spawn(test.remove());
+            role
+        }));
+    }
+    for removed in removing.join_all().await {
+        removed.unwrap();
     }
 
     assert_eq!(

@@ -74,11 +74,11 @@ const GRANTED: [(&str, &str, &str); 34] = [
     (TestDatabase::ROLES.callers, "runners.build", "UPDATE"),
     (TestDatabase::ROLES.callers, "runners.heard_at", "UPDATE"),
     (TestDatabase::ROLES.callers, "runners.version", "UPDATE"),
-    // `remove_offer`, which removes an offer.
+    // `remove_offer` and `remove_gone`, which remove an offer and an attempt that is gone.
     (TestDatabase::ROLES.platform, "attempts", "DELETE"),
     // `keep_offer`, which makes an attempt's row.
     (TestDatabase::ROLES.platform, "attempts", "INSERT"),
-    // `lock_attempts`, which reads a card's; and the other three, which find a turn's.
+    // `lock_attempts`, which reads a card's; and the other four, which find a turn's.
     (TestDatabase::ROLES.platform, "attempts", "SELECT"),
     // `keep_stopped`, which writes it; and `lock_attempts`'s lock, which asks it.
     (
