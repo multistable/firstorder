@@ -21,11 +21,11 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::{MethodFilter, on};
 use board_application::{
-    Sender, Sent, Store, access, bearer, caller, card_addressed, card_named, commit, judging,
-    token_at, view,
+    Addressed, Sender, Sent, Store, access, bearer, caller, card_addressed, card_named, commit,
+    judging, token_at, view,
 };
 use wire::access::OrganisationId;
-use wire::board::{CardId, Command};
+use wire::board::Command;
 use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, SETTINGS_AT, commands};
 use wire::{Code, Refusal};
 
@@ -196,7 +196,7 @@ async fn created<S: Store, A: access::Store<Unit = S::Unit>>(
             caller: &caller(bearer, &judging),
         };
         let sent = Sent {
-            card: create.id,
+            card: &Addressed::Id(create.id),
             command: &Command::Create(create),
             key: &key,
             expect: None,
@@ -233,28 +233,13 @@ async fn sent<S: Store, A: access::Store<Unit = S::Unit>>(
             organisation: &its(&org)?,
             caller: &caller(bearer, &judging),
         };
-        let by_id = card.parse::<CardId>().ok();
         let sent = Sent {
-            card: match by_id {
-                Some(id) => id,
-                None => {
-                    card_addressed(&stores.board, &stores.access, &judging, &sender, &card).await?
-                }
-            },
+            card: &card_addressed(&stores.board, &stores.access, &judging, &sender, &card).await?,
             command: &command,
             key: &key,
             expect,
         };
-        let committed = commit(&stores.board, &stores.access, &judging, &sender, &sent).await;
-        Ok::<_, Stop>(committed.map_err(|refusal| {
-            // A card found by its key and hidden from the caller answers as a key that no card has.
-            if by_id.is_none() && refusal.code() == Code::NoCard {
-                let sentence = format!("No card is named `{card}`.");
-                Box::new(Refusal::new(Code::NoCard, &sentence))
-            } else {
-                refusal
-            }
-        })?)
+        Ok::<_, Stop>(commit(&stores.board, &stores.access, &judging, &sender, &sent).await?)
     };
     match work.await {
         Ok(committed) => answered(&name, committed),

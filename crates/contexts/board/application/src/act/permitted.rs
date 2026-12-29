@@ -314,7 +314,7 @@ fn newer(read: Option<&Read>) -> Option<Box<Refusal>> {
 }
 
 /// Refuses a command to a card that is not there, and, in the same words, one to a card that is hidden from its caller.
-fn no_card() -> Box<Refusal> {
+pub(crate) fn no_card() -> Box<Refusal> {
     Box::new(Refusal::new(Code::NoCard, "No card has this id."))
 }
 
@@ -326,7 +326,7 @@ fn hidden(resource: &Resource) -> Box<Refusal> {
     }
 }
 
-/// Returns what the check's refusal `refused` answers whoever sent `sent`: `person_only` where the act is a person's own, which a laptop never does and a turn only by citing them; and `not_permitted` for anything else that no grant or relation gives, or that the caller's credential does not hold. A turn whose cited words are no person's, or do not stand on the card, is refused as the board refuses the citation.
+/// Returns what the check's refusal `refused` answers whoever sent `sent`: `person_only` where the act is a person's own, which a laptop never does and a turn only by citing them; and `not_permitted` for anything else that no grant or relation gives whoever was judged, the caller or the person whose words a turn cites, or that the caller's credential does not hold. A turn whose cited words are no person's, or do not stand on the card, is refused as the board refuses the citation.
 fn refusal(checking: &Checking<'_>, sent: Permitted<'_>, refused: &Refused) -> Box<Refusal> {
     let permission = refused.permission;
     let (own_act, why) = match refused.missing {
@@ -342,10 +342,14 @@ fn refusal(checking: &Checking<'_>, sent: Permitted<'_>, refused: &Refused) -> B
         | Missing::NotLive
         | Missing::Grant
         | Missing::Exceeds
-        | Missing::Place => (
-            false,
-            format!("no grant or relation of theirs gives `{permission}` here."),
-        ),
+        | Missing::Place => {
+            let cited = sent.cited_person(checking.judging);
+            let whose = cited.map_or("theirs", |_| "the person whose words they cite");
+            (
+                false,
+                format!("no grant or relation of {whose} gives `{permission}` here."),
+            )
+        }
     };
     let facts = [
         ("step".to_owned(), refused.step.to_string().into()),

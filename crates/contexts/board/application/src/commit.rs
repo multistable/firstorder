@@ -5,13 +5,14 @@ use std::num::NonZeroU32;
 
 use access_application::Grants;
 use board_domain::Card;
-use board_ports::{Failure, Read, Store};
+use board_ports::{Failure, KeptReceipt, Read, Store};
+use sha2::{Digest as _, Sha256};
 use wire::access::{Caller, OrganisationId};
-use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, Committed, Receipt};
+use wire::board::{ActorId, BoardId, CardId, CardKey, Command, CommandKey, Committed, Receipt};
 use wire::log::Entry;
 use wire::{Code, Open, Refusal};
 
-use crate::act::permitted::{Checking, card, permitted};
+use crate::act::permitted::{Checking, card, no_card, permitted};
 use crate::act::{Acting, body};
 use crate::failed::{at_finish, before_finish};
 use crate::in_force::{access_failed, still_in_force};
@@ -47,11 +48,74 @@ pub struct Sender<'a> {
     pub caller: &'a Caller,
 }
 
+/// The card that a command is sent to, as its caller names it.
+#[derive(Clone, Debug)]
+pub enum Addressed {
+    /// By its id: for a create, the card that it creates.
+    Id(CardId),
+    /// By its key.
+    Key {
+        /// The key.
+        key: CardKey,
+        /// The card that has it, as a read outside any unit found it; none where no card has it.
+        card: Option<CardId>,
+    },
+}
+
+impl Addressed {
+    /// Returns the card's id: where it is named by a key that no card has, the key's own.
+    fn id(&self) -> CardId {
+        match self {
+            Self::Id(id)
+            | Self::Key {
+                key: _,
+                card: Some(id),
+            } => *id,
+            Self::Key { key, card: None } => own(key),
+        }
+    }
+
+    /// Returns the id of the card under which the command's key holds `answer`: a `no_card` of a card named by its key is held under that key's own id, so that a key whose card is hidden from the caller and a key that no card has leave the same behind.
+    fn holding(&self, answer: &Result<Committed, Box<Refusal>>) -> CardId {
+        match (self, answer) {
+            (Self::Key { key, card: _ }, Err(refusal)) if refusal.code() == Code::NoCard => {
+                own(key)
+            }
+            (Self::Id(_) | Self::Key { key: _, card: _ }, Ok(_) | Err(_)) => self.id(),
+        }
+    }
+
+    /// Returns `refusal` as it is said of the card: a `no_card`, whose sentence speaks of an id, by the key where the card is named by one.
+    fn said(&self, refusal: Box<Refusal>) -> Box<Refusal> {
+        match self {
+            Self::Key { key, card: _ } if refusal.code() == Code::NoCard => nameless(key.as_str()),
+            Self::Id(_) | Self::Key { key: _, card: _ } => refusal,
+        }
+    }
+}
+
+/// Returns the own id of `key`, which stands for its card where the caller is told that there is none: the first 16 bytes of the sha256 of its text. No card is ever locked or read by it, since whoever makes a card may give it any id.
+fn own(key: &CardKey) -> CardId {
+    let mut own = [0; 16];
+    for (kept, byte) in own.iter_mut().zip(Sha256::digest(key.as_str())) {
+        *kept = byte;
+    }
+    CardId::of_bytes(own)
+}
+
+/// Refuses `named`, which names no card, or one that is hidden from whoever named it.
+pub(crate) fn nameless(named: &str) -> Box<Refusal> {
+    Box::new(Refusal::new(
+        Code::NoCard,
+        &format!("No card is named `{named}`."),
+    ))
+}
+
 /// A command as its caller sent it.
 #[derive(Clone, Copy, Debug)]
 pub struct Sent<'a> {
-    /// The card that it is sent to: for a create, the card that it creates.
-    pub card: CardId,
+    /// The card that it is sent to.
+    pub card: &'a Addressed,
     /// The command.
     pub command: &'a Command,
     /// Its key, the caller's own.
@@ -77,7 +141,7 @@ pub async fn commit<S: Store, A: Grants<S::Unit>>(
     sent: &Sent<'_>,
 ) -> Result<Committed, Box<Refusal>> {
     if let Command::Create(create) = sent.command
-        && create.id != sent.card
+        && create.id != sent.card.id()
     {
         return Err(Box::new(Refusal::new(
             Code::BadRef,
@@ -89,7 +153,7 @@ pub async fn commit<S: Store, A: Grants<S::Unit>>(
         first @ (Ok(_) | Err(Stop::Answer(_))) => first,
     };
     answered.map_err(|stop| match stop {
-        Stop::Answer(refusal) => refusal,
+        Stop::Answer(refusal) => sent.card.said(refusal),
         Stop::Raced => Box::new(before_finish(Failure::Raced)),
     })
 }
@@ -109,14 +173,7 @@ async fn attempt<S: Store, A: Grants<S::Unit>>(
     let (unit, earlier) = store.receipt(unit, actor, sent.key).await?;
     if let Some(kept) = earlier {
         // The unit wrote nothing, and is dropped.
-        return if kept.card == sent.card && kept.command == Open::Known(sent.command.clone()) {
-            kept.receipt.answer().map_err(Stop::Answer)
-        } else {
-            Err(Stop::Answer(Box::new(Refusal::new(
-                Code::KeyReused,
-                "The key was given before with another command, or to another card, and a key names one command: send this one under a new key.",
-            ))))
-        };
+        return again(kept, sent).map_err(Stop::Answer);
     }
     let (unit, in_force) = still_in_force(store, unit, judging).await?;
     if !in_force {
@@ -140,10 +197,10 @@ async fn attempt<S: Store, A: Grants<S::Unit>>(
     };
     let mut read = None;
     let mut taken = None;
-    for id in named::cards(sent.card, sent.command) {
+    for id in named::cards(sent.card.id(), sent.command) {
         let (locked, found) = store.lock(unit, id).await?;
         unit = locked;
-        if id == sent.card {
+        if id == sent.card.id() {
             read = found;
         } else if found.is_some() {
             taken = Some(id);
@@ -160,7 +217,7 @@ async fn attempt<S: Store, A: Grants<S::Unit>>(
         organisation: sender.organisation,
         caller: sender.caller,
         command: sent.command,
-        id: sent.card,
+        id: sent.card.id(),
         read: read.as_ref(),
         own: own.as_ref(),
         now,
@@ -178,6 +235,23 @@ async fn attempt<S: Store, A: Grants<S::Unit>>(
     kept(store, unit, actor, sent, card, answer).await
 }
 
+/// Returns what `sent` is answered where its key holds `kept` already: what the key holds, for the same command to the same card.
+///
+/// # Errors
+///
+/// The refusal that the key holds; and `key_reused` where it holds another command, or one to another card.
+fn again(kept: KeptReceipt, sent: &Sent<'_>) -> Result<Committed, Box<Refusal>> {
+    let answer = kept.receipt.answer();
+    if kept.card == sent.card.holding(&answer) && kept.command == Open::Known(sent.command.clone())
+    {
+        return answer;
+    }
+    Err(Box::new(Refusal::new(
+        Code::KeyReused,
+        "The key was given before with another command, or to another card, and a key names one command: send this one under a new key.",
+    )))
+}
+
 /// Keeps `answer`, what `sent` was decided on `read`, as the receipt of its key, which is `actor`'s, last in `unit`, which has read its time; finishes the unit; and answers it. A refusal that is worth trying again is not kept, nor `newer_card`, which a newer program may decide otherwise, nor a bug, which is the program's and never the command's: the unit is dropped, and the command sent again under its key is judged anew.
 async fn kept<S: Store>(
     store: &S,
@@ -188,7 +262,7 @@ async fn kept<S: Store>(
     answer: Result<Vec<Entry>, Box<Refusal>>,
 ) -> Result<Committed, Stop> {
     let receipt = match answer {
-        Ok(entries) => Receipt::committed(committed(sent.card, read, &entries)),
+        Ok(entries) => Receipt::committed(committed(sent.card.id(), read, &entries)),
         Err(refusal) if refusal.code() == Code::Bug || refusal.code() == Code::NewerCard => {
             return Err(Stop::Answer(refusal));
         }
@@ -197,14 +271,16 @@ async fn kept<S: Store>(
             None => return Err(Stop::Answer(refusal)),
         },
     };
+    let answer = receipt.clone().answer();
+    let card = sent.card.holding(&answer);
     let unit = store
-        .keep_receipt(unit, actor, sent.key, sent.card, sent.command, &receipt)
+        .keep_receipt(unit, actor, sent.key, card, sent.command, &receipt)
         .await?;
     store
         .finish(unit)
         .await
         .map_err(|failure| Stop::Answer(Box::new(at_finish(failure))))?;
-    receipt.answer().map_err(Stop::Answer)
+    answer.map_err(Stop::Answer)
 }
 
 /// What a command locks before its cards.
@@ -213,7 +289,7 @@ enum First {
     Board(BoardId),
     /// Nothing: it makes no card, or splits one that the store does not hold, or that holds a line that a newer program wrote, which its lock reads again.
     Cards,
-    /// Nothing, since the board refuses it: a create that names a board that the policy does not state, or none of several.
+    /// Nothing, since it is refused whatever a lock would read: a command to a card named by a key that no card has, or a create that names a board that the policy does not state, or none of several.
     Refused(Box<Refusal>),
 }
 
@@ -223,6 +299,9 @@ enum First {
 ///
 /// The store's failure where it read the card that a split splits.
 async fn first<S: Store>(store: &S, judging: &Judging, sent: &Sent<'_>) -> Result<First, Stop> {
+    if let Addressed::Key { key: _, card: None } = sent.card {
+        return Ok(First::Refused(no_card()));
+    }
     match named::makes(sent.command) {
         Makes::Nothing => Ok(First::Cards),
         Makes::Card(create) => Ok(match named::board(create, judging) {
@@ -230,7 +309,7 @@ async fn first<S: Store>(store: &S, judging: &Judging, sent: &Sent<'_>) -> Resul
             Err(refusal) => First::Refused(refusal),
         }),
         Makes::Pieces(_) => {
-            let read = store.read_card(sent.card).await?;
+            let read = store.read_card(sent.card.id()).await?;
             let board = card(read.as_ref()).map(|card| card.board.clone());
             Ok(board.map_or(First::Cards, First::Board))
         }

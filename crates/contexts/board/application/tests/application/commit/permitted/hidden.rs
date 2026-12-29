@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A card and a board that are hidden from whoever sends a command are answered as ones that are not there, whatever they hold; and whom an ask is put to answers it all the same.
 
-use std::num::NonZeroU32;
+use std::num::{NonZeroU16, NonZeroU32};
 
-use firstorder_board_application::{Sender, card_addressed};
+use board_ports::suite::{ByHand, Stores as _};
 use serde_json::json;
 use wire::Code;
-use wire::access::{Caller, Connector, Kind, Role};
+use wire::access::{At, Caller, Connector, Kind, Role};
 use wire::board::{AskId, Command, Create};
 
-use super::{Door, answer, ask, command, edit, guest, reporter, turn, written};
+use super::{Door, answer, ask, command, edit, guest, on_page, reporter, turn, written};
 use crate::commit::code;
-use crate::given::{
-    ORGANISATION, asked, board, caller, card, comment, create, kept, person, sent, untaken,
-};
+use crate::given::{asked, board, caller, card, comment, create, kept, person, sent, untaken};
 use crate::twisted::{Twist, Twisted};
 
 /// Returns a create of the card numbered `n` on the board `on`, which its creator does not take.
@@ -70,6 +68,78 @@ async fn a_hidden_card_is_answered_as_one_that_is_not_there() {
     }
 }
 
+/// A split of a card that is not there, or that is hidden from its caller, says nothing of the ids that its pieces name.
+///
+/// Scenario: an engineer creates the cards 1 and 2; the engineer splits the card 9, which nobody created, and a guest, who reported neither, the card 1, each into a piece that names the card 2.
+///
+/// Expected behavior:
+/// - each is refused `no_card`, and neither is told that a card has the piece's id.
+#[tokio::test]
+async fn a_split_of_a_card_that_is_not_there_says_nothing_of_a_pieces_id() {
+    let empty = kept(&["main"]).await;
+    let door = Door::on(empty.store(), &["main"]);
+    for n in [1, 2] {
+        sent(&door.store, card(n), &untaken(n), &format!("create-{n}"))
+            .await
+            .unwrap();
+    }
+    let split = command(
+        "split",
+        &json!({ "pieces": [{ "card": card(2), "title": "Read the export" }] }),
+    );
+
+    let absent = door
+        .commits(&caller(), card(9), &split, "absent", None)
+        .await;
+    let hidden = door
+        .commits(&guest(), card(1), &split, "hidden", None)
+        .await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(code(&absent), Some(Code::NoCard), "{absent:?}");
+    assert_eq!(code(&hidden), Some(Code::NoCard), "{hidden:?}");
+}
+
+/// A create under an id that a card has is told so by whoever may create on its board, though that card is hidden from them, since a create is judged on its board alone.
+///
+/// Scenario: an engineer creates the cards 1 and 2 on the one board, and a newer program writes a line on the card 2; a guest, who may create there and see neither card, creates a card under the id of each.
+///
+/// Expected behavior:
+/// - the first is refused `duplicate`, and the second `newer_card`.
+#[tokio::test]
+async fn a_create_under_an_id_that_a_card_has_is_told_so_though_the_card_is_hidden() {
+    let empty = kept(&["main"]).await;
+    let door = Door::on(empty.store(), &["main"]);
+    for n in [1, 2] {
+        sent(&door.store, card(n), &untaken(n), &format!("create-{n}"))
+            .await
+            .unwrap();
+    }
+    empty.write_by_hand(newer_line(2)).await;
+
+    let mut met = Vec::new();
+    for n in [1, 2] {
+        let key = format!("again-{n}");
+        met.push(code(
+            &door
+                .commits(&guest(), card(n), &untaken(n), &key, None)
+                .await,
+        ));
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(met, [Some(Code::Duplicate), Some(Code::NewerCard)]);
+}
+
+/// Returns a line that a newer program writes on the card numbered `n`, of a kind that this program does not know.
+pub(super) fn newer_line(n: u8) -> ByHand {
+    ByHand::Line {
+        card: Some(card(n)),
+        kind: "card.weighed".to_owned(),
+        v: NonZeroU16::MIN,
+    }
+}
+
 /// A turn's create on a board that its own card is not on is answered in the words of a board that the policy does not state, and one on its card's board commits.
 ///
 /// Scenario: the policy states the boards `main` and `side`; an engineer creates the card 1 on `main`; an investigation's turn on it creates the card 2 on `side`, the card 3 on `none`, which the policy does not state, and the card 4 on `main`.
@@ -113,23 +183,27 @@ async fn a_board_that_is_hidden_is_answered_as_one_that_the_policy_does_not_stat
 
 /// A card that holds a line that a newer program wrote is told of to whoever reads the cards of every board, and to the turn that works on it; to anyone else it is as a card that is not there, since it says neither its board nor who reported it.
 ///
-/// Scenario: a guest creates the card 1, and so reported it; through a store whose lock of a card reads a newer program's line, the card is commented on by an engineer, a reporter, the turn on it, a turn on the card 2 and the guest; and the guest comments on the card 9, which nobody created, through the store itself.
+/// Scenario: the policy states the boards `main` and `side`; a guest creates the card 1 on `main`, and so reported it; through a store whose lock of a card reads a newer program's line, the card is commented on by an engineer, a reporter, the turn on it, a turn on the card 2, a person whom the policy does not list and who holds an engineer's grant at `main` alone, and the guest; and the guest comments on the card 9, which nobody created, through the store itself.
 ///
 /// Expected behavior:
 /// - the first three are refused `newer_card`;
-/// - the other turn and the guest are refused `no_card`, in the words that the guest is told of the card 9.
+/// - the other turn, the person of the one board and the guest are refused `no_card`, in the words that the guest is told of the card 9.
 #[tokio::test]
 async fn a_newer_programs_card_is_told_of_only_to_whoever_may_see_it() {
-    let empty = kept(&["main"]).await;
-    let plain = Door::on(empty.store(), &["main"]);
+    let empty = kept(&["main", "side"]).await;
+    let plain = Door::on(empty.store(), &["main", "side"]);
     plain
-        .commits(&guest(), card(1), &untaken(1), "create-1", None)
+        .commits(&guest(), card(1), &untaken_on(1, "main"), "create-1", None)
         .await
         .unwrap();
     let nobodys = plain
         .commits(&guest(), card(9), &comment(1, "Seen."), "nobodys", None)
         .await;
-    let newer = Door::on(Twisted::new(empty.store(), Twist::Newer), &["main"]);
+    let newer = Door::on(Twisted::new(empty.store(), Twist::Newer), &["main", "side"]);
+    let of_main = on_page(0xe017, Role::Guest);
+    newer
+        .access
+        .give(*of_main.actor(), "engineer", At::Board(board("main")));
 
     let mut told = Vec::new();
     for (key, caller) in [
@@ -137,6 +211,7 @@ async fn a_newer_programs_card_is_told_of_only_to_whoever_may_see_it() {
         ("reporter", reporter()),
         ("its-turn", Caller::Turn(turn(Kind::Build, 1))),
         ("another-turn", Caller::Turn(turn(Kind::Build, 2))),
+        ("of-main", of_main),
         ("guest", guest()),
     ] {
         let words = comment(1, "Seen.");
@@ -154,20 +229,22 @@ async fn a_newer_programs_card_is_told_of_only_to_whoever_may_see_it() {
             "newer_card",
             "newer_card",
             "no_card",
+            "no_card",
             "no_card"
         ]
     );
     let nobodys = written(nobodys);
-    assert_eq!(told[3..], [nobodys.clone(), nobodys]);
+    assert_eq!(told[3..], [nobodys.clone(), nobodys.clone(), nobodys]);
 }
 
 /// A card that holds a line that a newer program wrote, named by its key for a command, is told of to whoever reads the cards of every board, and to anyone else is a key that no card has.
 ///
-/// Scenario: an engineer creates the card 1, whose key is `PA-1`; through a store whose read of a card by its number reads a newer program's line, `PA-1` is addressed by the engineer and by a guest.
+/// Scenario: an engineer creates the card 1, whose key is `PA-1`; through a store whose read of a card by its number reads a newer program's line, `PA-1` is commented on by the engineer, by a guest and by the live turn that works on the card; and the guest comments on it in other words under the same key.
 ///
 /// Expected behavior:
 /// - the engineer is refused `newer_card`;
-/// - the guest is refused `no_card`, in the words of a key that no card has.
+/// - the guest is refused `no_card`, in the words of a key that no card has, and so is the turn, since a key does not say whose turn works on the card;
+/// - the guest's other words are refused `key_reused`, since the command's key keeps the first refusal.
 #[tokio::test]
 async fn a_newer_programs_card_named_by_its_key_is_told_of_only_to_whoever_may_see_it() {
     let empty = kept(&["main"]).await;
@@ -175,23 +252,22 @@ async fn a_newer_programs_card_named_by_its_key_is_told_of_only_to_whoever_may_s
         .await
         .unwrap();
     let newer = Door::on(Twisted::new(empty.store(), Twist::Newer), &["main"]);
-    let organisation = ORGANISATION.parse().unwrap();
 
     let mut told = Vec::new();
-    for caller in [caller(), guest()] {
-        let sender = Sender {
-            organisation: &organisation,
-            caller: &caller,
-        };
-        let addressed =
-            card_addressed(&newer.store, &newer.access, &newer.judging, &sender, "PA-1").await;
-        told.push(addressed.unwrap_err());
+    for caller in [caller(), guest(), Caller::Turn(turn(Kind::Build, 1))] {
+        let words = comment(1, "Seen.");
+        let answer = newer.named(&caller, "PA-1", &words, "seen").await;
+        told.push(answer.unwrap_err());
     }
+    let other = comment(1, "Me too.");
+    let reused = newer.named(&guest(), "PA-1", &other, "seen").await;
     empty.remove().await.unwrap();
 
     assert_eq!(told[0].code(), Code::NewerCard);
     assert_eq!(told[1].code(), Code::NoCard);
     assert_eq!(told[1].to_string(), "No card is named `PA-1`.");
+    assert_eq!(told[2], told[1]);
+    assert_eq!(code(&reused), Some(Code::KeyReused), "{reused:?}");
 }
 
 /// Whoever an ask is put to answers it, though the card is hidden from them, and does nothing else there; and only a connector says that an ask reached its addressee.

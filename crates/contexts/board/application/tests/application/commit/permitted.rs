@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Access's check, as `commit` asks it inside a command's unit: what it refuses writes nothing, on grants read in that unit; where it stands among the refusals of a command; and what its own refusal says. In `hidden`, a card and a board that are hidden from the caller are as ones that are not there; and in `turns`, a turn is told first what its guard refuses.
+//! Access's check, as `commit` asks it inside a command's unit: what it refuses writes nothing, on grants read in that unit; where it stands among the refusals of a command; and what its own refusal says. In `hidden`, a card and a board that are hidden from the caller are as ones that are not there; in `relations`, the check is told who a person is to the card, and an ask of a sort that the program does not know is answered by nobody; and in `turns`, a turn is told first what its guard refuses.
 
 #[cfg(test)]
 mod hidden;
+#[cfg(test)]
+mod relations;
 #[cfg(test)]
 mod turns;
 
 use std::num::NonZeroU32;
 
-use firstorder_board_application::{Judging, Sender, Sent, Store, commit};
+use firstorder_board_application::{
+    Addressed, Judging, Sender, Sent, Store, card_addressed, commit,
+};
 use serde_json::{Value, json};
-use wire::access::{Caller, Kind, Role, Surface, Turn};
+use wire::access::{At, Caller, Connector, Kind, Role, Surface, Turn};
 use wire::board::{ActorId, AskId, CardId, Command, CommandKey, Committed};
 use wire::{Code, Refusal};
 
@@ -120,6 +124,35 @@ impl<S: Store> Door<S> {
         text: &str,
         expect: Option<NonZeroU32>,
     ) -> Result<Committed, Box<Refusal>> {
+        let card = Addressed::Id(card);
+        self.sends(caller, &card, command, text, expect).await
+    }
+
+    /// Commits `command` to the card that `named` names, by its id or its key, under the key `text`, by `caller`, as a door does that a caller names a card to.
+    async fn named(
+        &self,
+        caller: &Caller,
+        named: &str,
+        command: &Command,
+        text: &str,
+    ) -> Result<Committed, Box<Refusal>> {
+        let sender = Sender {
+            organisation: &ORGANISATION.parse().unwrap(),
+            caller,
+        };
+        let card = card_addressed(&self.store, &self.access, &self.judging, &sender, named).await?;
+        self.sends(caller, &card, command, text, None).await
+    }
+
+    /// Commits `command` to the card `card`, as its caller names it, as [`Door::commits`] says.
+    async fn sends(
+        &self,
+        caller: &Caller,
+        card: &Addressed,
+        command: &Command,
+        text: &str,
+        expect: Option<NonZeroU32>,
+    ) -> Result<Committed, Box<Refusal>> {
         let (organisation, key): (_, CommandKey) = (ORGANISATION.parse().unwrap(), key(text));
         let sender = Sender {
             organisation: &organisation,
@@ -186,6 +219,44 @@ async fn a_command_that_the_check_refuses_writes_no_line() {
     assert_eq!(after, before);
 }
 
+/// A command that the check refuses an extension or a connector is not committed, though the board's own table lets either send it.
+///
+/// Scenario: an engineer creates the card 1; an extension, to whom no grant is given, and a connector for a guest, who did not report the card, each comment on it, which the board's own table lets every caller do.
+///
+/// Expected behavior:
+/// - each is refused `no_card`, since the card is hidden from both;
+/// - the log's head does not move.
+#[tokio::test]
+async fn a_command_that_the_check_refuses_an_extension_or_a_connector_is_not_committed() {
+    let empty = kept(&["main"]).await;
+    let door = Door::on(empty.store(), &["main"]);
+    sent(&door.store, card(1), &untaken(1), "create-1")
+        .await
+        .unwrap();
+    let before = head(&door.store).await;
+    let extension = Caller::Extension {
+        actor: ActorId::numbered(0xf001),
+    };
+    let connector = Caller::Connector {
+        connector: Connector::Slack,
+        actor: *guest().actor(),
+        role: Role::Guest,
+    };
+
+    let extensions = door
+        .each(&extension, "extension", &[comment(1, "Seen.")])
+        .await;
+    let connectors = door
+        .each(&connector, "connector", &[comment(2, "Seen.")])
+        .await;
+    let after = head(&door.store).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(extensions, [Some(Code::NoCard)]);
+    assert_eq!(connectors, [Some(Code::NoCard)]);
+    assert_eq!(after, before);
+}
+
 /// A command that several rules refuse is refused by the first of them: whoever may not see the card is told that there is none, then whoever may not do this that they may not, and only then does the board say anything of the card.
 ///
 /// Scenario: an engineer creates the card 1 on the board `side`; then, under a policy that states `main` alone, whose judgement of that card is the program's own bug, a guest, a reporter and the engineer each edit it expecting the revision 9, which it is not at, and the engineer edits it expecting none.
@@ -238,7 +309,7 @@ async fn a_grant_revoked_after_the_policy_was_read_gives_its_command_nothing() {
     let empty = kept(&["main"]).await;
     let mut door = Door::on(empty.store(), &["main"]);
     let grace = on_page(0xe015, Role::Owner);
-    door.access.give(*grace.actor(), "admin");
+    door.access.give(*grace.actor(), "admin", At::Organisation);
     door.judging.roles.insert(*grace.actor(), Role::Owner);
     door.commits(&grace, card(1), &untaken(1), "create-1", None)
         .await

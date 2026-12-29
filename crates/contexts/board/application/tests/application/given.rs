@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::Empty;
-use firstorder_board_application::{Judging, Sender, Sent, Store, access, follow};
+use firstorder_board_application::{Addressed, Judging, Sender, Sent, Store, access, follow};
 use wire::Refusal;
 use wire::access::{At, Caller, GrantGiven, GrantId, OrganisationId, Role, Surface, To};
 use wire::board::{
@@ -29,13 +29,13 @@ pub(crate) struct Granted {
 }
 
 impl Granted {
-    /// Gives `member` the role `role` at the organisation.
-    pub(crate) fn give(&self, member: ActorId, role: &str) {
+    /// Gives `member` the role `role` at `at`.
+    pub(crate) fn give(&self, member: ActorId, role: &str, at: At) {
         let given = GrantGiven {
             grant: GrantId::numbered(0xa0),
             to: To::Member(member).into(),
             role: role.parse().unwrap(),
-            at: At::Organisation.into(),
+            at: at.into(),
         };
         let mut live = self.live.lock().unwrap();
         live.entry(member).or_default().push(given);
@@ -227,7 +227,7 @@ pub(crate) async fn commit<S: Store>(
         caller,
     };
     let sent = Sent {
-        card,
+        card: &Addressed::Id(card),
         command,
         key,
         expect,

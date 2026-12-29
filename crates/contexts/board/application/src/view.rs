@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a door answers of a card: the card found by its id or its key, outside any unit, and its view under the policy in force; and the id of the card that a command names by its key.
+//! What a door answers of a card: the card found by its id or its key, outside any unit, and its view under the policy in force; and the card that a command is sent to.
 
 use access_application::Grants;
 use board_domain::{Ask, Card, Comment, Gate, Settled, Standing};
@@ -10,7 +10,7 @@ use wire::board::{self as published, ActorId, Addressee, CardId, CardKey, CardVi
 use wire::{Code, Open, Refusal};
 
 use crate::act::permitted::sees_newer;
-use crate::commit::Sender;
+use crate::commit::{Addressed, Sender, nameless};
 use crate::failed::before_finish;
 use crate::in_force::access_failed;
 use crate::judging::{Judging, gate};
@@ -51,39 +51,41 @@ pub async fn card_named<S: Store>(
     }
 }
 
-/// Returns the id of the card that `sender` names for a command, by its id or its key, `named`, as [`card_named`] finds it. A card that holds a line that a newer program wrote is told of only to a sender who may see it, by the grants that a unit of its own reads by `access`: to anyone else it is as a card that is not there, in the same words.
+/// Returns the card that `sender` names for a command, by its id or its key, `named`. A key that no card has is no refusal here, so that a command to it is answered as one to a card that is hidden: by its key's receipt first, and else by a `no_card` that its key keeps. The key of a card that holds a line that a newer program wrote is one that no card has, but to a sender who may see the card, by the grants that a unit of its own reads by `access`.
 ///
 /// # Errors
 ///
-/// As [`card_named`]'s, but `no_card` in the place of `newer_card` where the card is hidden from `sender`.
+/// `bad_ref` where `named` is neither an id nor a key; `newer_card` where the card holds such a line and `sender` may see it; and `busy` or `bug` where a store failed, as a read before a unit's end answers.
 pub async fn card_addressed<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
     judging: &Judging,
     sender: &Sender<'_>,
     named: &str,
-) -> Result<CardId, Box<Refusal>> {
-    let refusal = match card_named(store, judging, named).await {
-        Ok(card) => return Ok(card.id),
-        Err(refusal) if refusal.code() == Code::NewerCard => refusal,
+) -> Result<Addressed, Box<Refusal>> {
+    if let Ok(id) = named.parse::<CardId>() {
+        return Ok(Addressed::Id(id));
+    }
+    let card = match card_named(store, judging, named).await {
+        Ok(card) => Some(card.id),
+        Err(refusal) if refusal.code() == Code::NoCard => None,
+        Err(refusal) if refusal.code() == Code::NewerCard => {
+            let failed = |failure: Failure| Box::new(before_finish(failure));
+            let unit = store.begin().await.map_err(failed)?;
+            let who = (sender.organisation, sender.caller);
+            // The unit wrote nothing, and is dropped.
+            let (_, seen) = sees_newer(access, unit, judging, who, None)
+                .await
+                .map_err(|failure| failed(access_failed(failure)))?;
+            if seen {
+                return Err(refusal);
+            }
+            None
+        }
         Err(refusal) => return Err(refusal),
     };
-    let failed = |failure: Failure| Box::new(before_finish(failure));
-    let unit = store.begin().await.map_err(failed)?;
-    let who = (sender.organisation, sender.caller);
-    // The unit wrote nothing, and is dropped.
-    let (_, seen) = sees_newer(access, unit, judging, who, None)
-        .await
-        .map_err(|failure| failed(access_failed(failure)))?;
-    Err(if seen { refusal } else { nameless(named) })
-}
-
-/// Refuses `named`, which names no card that its sender may see.
-fn nameless(named: &str) -> Box<Refusal> {
-    Box::new(Refusal::new(
-        Code::NoCard,
-        &format!("No card is named `{named}`."),
-    ))
+    let key = named.parse::<CardKey>().map_err(Box::new)?;
+    Ok(Addressed::Key { key, card })
 }
 
 /// Returns the view of `card` under `judging`, as `caller` reads it: all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the words of each comment and ask that are private and that `caller` neither wrote nor is whom they are for. Beside each title, body, comment and ask whose words it shows, it says whether they hold hidden text.

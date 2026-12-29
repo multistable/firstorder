@@ -2,7 +2,7 @@
 //! The first admin of an organisation that a command made, while the program serves: they own the cards there, by their grant alone, and act there no more once it is revoked.
 
 use access_application::{Place, Store as _, revoke};
-use board_application::{Judging, Sender, Sent, Store, commit, judging, read_card};
+use board_application::{Addressed, Judging, Sender, Sent, Store, commit, judging, read_card};
 use board_infrastructure::PostgresStore;
 use serde_json::json;
 use wire::Refusal;
@@ -72,7 +72,7 @@ async fn taken(
         caller,
     };
     let sent = Sent {
-        card: id.parse().unwrap(),
+        card: &Addressed::Id(id.parse().unwrap()),
         command: &command,
         key: &format!("create-{id}").parse().unwrap(),
         expect: None,
