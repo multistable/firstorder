@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
+//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`, and one that keeps failing in `aside`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
 
+mod aside;
 pub(super) mod kinds;
 
 use std::collections::VecDeque;
@@ -39,7 +40,7 @@ const ALLOW: &str = "DROP TRIGGER refused ON events";
 
 impl Both {
     /// Makes `count` cards, from the organisation's first, each of which a person accepted and the engine moved to wait for its start, by the lease `lease`; starts the turn 1 of each, a build, and has its attempt 1 offered and claimed. Four lines stand on each, and no arrival is kept.
-    async fn building(&mut self, lease: LeaseNumber, count: u32) {
+    pub(super) async fn building(&mut self, lease: LeaseNumber, count: u32) {
         for (n, made) in (1..).zip(self.created(5, count).await) {
             self.written(6, &[accepted(made)]).await;
             self.advance_unread(7, lease, made).await;
@@ -158,7 +159,7 @@ pub(super) fn reference(n: u32, a: u32) -> AttemptRef {
 }
 
 /// Returns that the arrival `n` was taken.
-fn taken(n: u64) -> Taking {
+pub(super) fn taken(n: u64) -> Taking {
     Taking::Taken(Taken::new(NonZeroU64::new(n).unwrap()))
 }
 

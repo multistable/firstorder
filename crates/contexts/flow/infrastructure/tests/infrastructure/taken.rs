@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the engine has taken, and where its next offer goes, as the store on Postgres keeps each: how far it took each organisation's arrivals, the attempt that it removes once it is gone, and the pool that an offer goes to, held to each clause of the port's suite; and the migrations that keep the first and grant the reads of the first and the last.
+//! What the engine has taken, and where its next offer goes, as the store on Postgres keeps each: how far it took each organisation's arrivals, how often it failed to take one, the attempt that it removes once it is gone, and the pool that an offer goes to, held to each clause of the port's suite; and the migrations that keep the first two and grant what each database role reads and writes of them, and of a claim that lapsed.
 
 use firstorder_flow_infrastructure::{HISTORY, migrate};
 use flow_ports::suite;
@@ -31,6 +31,32 @@ async fn what_the_engine_has_taken_moves_only_forward_beside_what_it_followed_as
  {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::what_the_engine_has_taken_moves_only_forward_beside_what_it_followed(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The failures of one arrival are counted one after another, and another arrival's begin at one again.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_failures_of_one_arrival_are_counted_until_another_fails() {
+    let empty = Empty::create().await.unwrap();
+    suite::the_failures_of_one_arrival_are_counted_until_another_fails(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The failures of one arrival are counted in its own organisation alone, by the store's own statement, as the migrations' database role runs it, which no row rule binds, so that the store's own filters are what keeps the organisations apart.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_failures_of_one_arrival_are_counted_as_the_migrations_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::the_failures_of_one_arrival_are_counted_until_another_fails(&empty).await;
     empty.remove().await.unwrap();
 }
 
@@ -165,4 +191,36 @@ async fn a_run_that_grants_the_platform_where_an_offer_goes_untold_is_refused_an
     assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8]);
     let codes: Vec<_> = refused.into_iter().map(Result::err).collect();
     assert_eq!(codes, vec![Some("42501".to_owned()); 2]);
+}
+
+/// The migration that grants the platform's database role the write of when a claim lapsed is refused, on a database that ran those before it, where its run is not told that role's name; and it keeps nothing, so that a later run told it keeps an arrival's failures too, which the callers' database role does not read.
+///
+/// Scenario: an empty database runs the flow's migrations before the tenth, told both names; then every migration, told only the callers'; then the versions that ran are read; then every migration is run, told both, after which the callers' database role reads by hand, bound to `acme`, how often an arrival failed.
+///
+/// Expected behavior:
+/// - the second run is refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds the first nine;
+/// - the third runs, and the read is refused, with the code of a right not held, `42501`.
+#[tokio::test]
+async fn a_run_that_grants_the_platform_the_write_of_a_lapse_untold_is_refused_and_keeps_nothing() {
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    empty.migrated_below(10).await.unwrap();
+    let callers = &TestDatabase::ROLES.told()[..1];
+    let untold = pg::migrate(empty.database(), HISTORY, sqlx::migrate!(), callers).await;
+    let versions = empty.versions().await.unwrap();
+    migrate(empty.database(), TestDatabase::ROLES)
+        .await
+        .unwrap();
+    let mut unit = ours(&empty.callers()).begin().await.unwrap();
+    let read = sqlx::query("SELECT failures FROM places");
+    let read = read.execute(unit.connection()).await;
+    drop(unit);
+    empty.remove().await.unwrap();
+
+    assert_eq!(untold, Err(Unmigrated::Failed(Postgres::Reported {
+        code: Some("P0001".to_owned()),
+        words: "The flow's migrations grant the platform's database role the write of when a claim lapsed, and were not told its name: tell the run each, as the settings `firstorder.callers` and `firstorder.platform`, which the flow's `migrate` sets from its `DatabaseRoles`.".to_owned(),
+    })));
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    let code = read.map_err(|error| TestDatabase::code(&Postgres::of(&error)));
+    assert_eq!(code.err(), Some("42501".to_owned()));
 }

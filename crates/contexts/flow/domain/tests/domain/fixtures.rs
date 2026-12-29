@@ -29,7 +29,7 @@ pub(crate) fn attempt(n: u32) -> AttemptNumber {
     AttemptNumber::new(NonZeroU32::new(n).unwrap())
 }
 
-/// Returns the attempt `a` of turn `n` as the store keeps it, where it is as `is` says, stopped at no time.
+/// Returns the attempt `a` of turn `n` as the store keeps it, where it is as `is` says, heard of and stopped at no time.
 pub(crate) fn kept(n: u32, a: u32, is: Attempt) -> KeptAttempt {
     KeptAttempt {
         attempt: AttemptRef {
@@ -38,6 +38,7 @@ pub(crate) fn kept(n: u32, a: u32, is: Attempt) -> KeptAttempt {
             attempt: attempt(a),
         },
         is,
+        heard: None,
         stopped: None,
     }
 }

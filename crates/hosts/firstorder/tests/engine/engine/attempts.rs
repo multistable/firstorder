@@ -70,6 +70,16 @@ impl Attempts for Noted {
     ) -> Result<Unit, Failure> {
         self.real.keep_stopped(unit, card, turn, since).await
     }
+
+    async fn keep_lapsed(
+        &self,
+        unit: Unit,
+        card: CardId,
+        turn: TurnNumber,
+        since: Time,
+    ) -> Result<Unit, Failure> {
+        self.real.keep_lapsed(unit, card, turn, since).await
+    }
 }
 
 /// Begins a unit at `seconds`, as the engine begins one that writes an attempt of the card 1: it locks the card, then its attempts, which it returns, and is fenced for `lease`.
