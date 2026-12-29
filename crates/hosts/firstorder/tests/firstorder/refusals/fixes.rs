@@ -5,13 +5,13 @@ use serde_json::{Value, json};
 use wire::endpoints::EXPECT;
 
 use super::code;
-use crate::calls::{CARD, OTHER, by, create, ended_token, http, pairs, served};
+use crate::calls::{CARD, OTHER, by, create, ended_token, http, kept_token, pairs, served};
 use crate::policy::folder;
-use crate::serve::fresh;
+use crate::serve::{LOCAL, fresh, local};
 
-/// Each refusal that a request meets today answers its own code's fix, true for the first owner's laptop that meets it, and a read's fix asks for no key.
+/// Each refusal that a request meets today answers its own code's fix, true for the laptop that meets it, the first owner's but where only another's may, and a read's fix asks for no key.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created, and asked, by its laptop, a question that it then withdraws; a token of the reporter's that has ended is kept; then the requests of [`met`] are sent, the first by no token and the second by the ended one, the rest by the first token.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created, and asked, by its laptop, a question that it then withdraws; a token of the reporter's that has ended is kept, and one that has not; then the requests of [`met`] are sent, the first by no token and the second by the ended one, the one that meets `not_permitted` by the reporter's live one, and the rest by the first token.
 ///
 /// Expected behavior:
 /// - each answers the code and the fix that [`met`] gives it.
@@ -23,6 +23,7 @@ async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
     let token = server.token.clone();
     let listen = server.listen;
     let ended = ended_token(&test).await;
+    let reporters = kept_token(&local(&test), LOCAL, "alan@example.com").await;
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
     for (n, command, args) in [(1, "ask", ask()), (2, "withdraw-ask", withdrawal())] {
         let keyed = by(&token, Some(&format!("ask-{n}")));
@@ -35,6 +36,7 @@ async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
         let shown = match n {
             0 => None,
             1 => Some(ended.as_str()),
+            _ if *code == "not_permitted" => Some(reporters.as_str()),
             _ => Some(token.as_str()),
         };
         let mut headers = shown.map_or_else(Vec::new, |shown| by(shown, None));
@@ -55,9 +57,16 @@ async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
 /// A request that meets one refusal, with what it answers: its code, its method, path and body, and its fix.
 type Met = (&'static str, &'static str, String, String, &'static str);
 
-/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, and last one that expects a revision that the card has passed.
+/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, one that its caller may not send among them, and last one that expects a revision that the card has passed.
 fn met() -> Vec<Met> {
-    [read_and_create(), sent(), unlisted_owner(), stale()].concat()
+    [
+        read_and_create(),
+        sent(),
+        not_permitted(),
+        unlisted_owner(),
+        stale(),
+    ]
+    .concat()
 }
 
 /// The fix of a command that names what is not there: a board that the policy does not state, and a channel that the board does not have.
@@ -208,6 +217,17 @@ fn sent() -> Vec<Met> {
             "Leave it to whom the refusal's sentence names: the same command from this token is refused again.",
         ),
     ]
+}
+
+/// The request of an edit of the card 1, which the policy's reporter may not send, and meets `not_permitted`.
+fn not_permitted() -> Vec<Met> {
+    vec![(
+        "not_permitted",
+        "POST",
+        format!("/v1/orgs/local/cards/{CARD}/edit"),
+        json!({ "title": "Export the whole log" }).to_string(),
+        "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.",
+    )]
 }
 
 /// The request that gives the card 1 to an actor whom the policy does not list, and meets `not_an_owner`.
