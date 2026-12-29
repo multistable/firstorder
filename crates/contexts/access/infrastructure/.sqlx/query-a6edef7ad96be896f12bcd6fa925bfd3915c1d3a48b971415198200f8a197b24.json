@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT actor, kind, ends > clock_timestamp() AS \"live!\"\n            FROM tokens WHERE org = $1::text AND hash = $2",
+  "query": "SELECT actor, pool, kind, ends > clock_timestamp() AS \"live!\"\n        FROM tokens WHERE org = $1::text AND hash = $2",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "pool",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tokens",
+            "name": "pool"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "kind",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "live!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -39,10 +50,11 @@
       ]
     },
     "nullable": [
-      false,
+      true,
+      true,
       false,
       null
     ]
   },
-  "hash": "517df6501bd7abda10c716015622dfa17c2f5ce5ea1819199f42c9fbb3a6cf79"
+  "hash": "a6edef7ad96be896f12bcd6fa925bfd3915c1d3a48b971415198200f8a197b24"
 }

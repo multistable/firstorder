@@ -3,7 +3,7 @@
 
 use std::str::FromStr;
 
-use access_domain::{Token, TokenType};
+use access_domain::{Bearer, Token, TokenType};
 use access_infrastructure::PostgresStore as AccessStore;
 use access_ports::Store as _;
 use board_infrastructure::PostgresStore as BoardStore;
@@ -311,7 +311,7 @@ async fn a_fence_locks_no_tokens_and_the_time_is_no_fence() {
     let unit = stores.flow.fence(unit, stores.lease).await.unwrap();
     let kept = stores
         .access
-        .keep_token(unit, &hash, ActorId::numbered(1), laptop)
+        .keep_token(unit, &hash, &Bearer::Laptop(ActorId::numbered(1)))
         .await
         .err();
     let unit = stores.board.begin().await.unwrap();

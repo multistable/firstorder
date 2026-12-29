@@ -9,7 +9,7 @@ use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 use std::slice;
 
-use access_application::{Email, First, Found, Token, When};
+use access_application::{Bearer, Email, First, Found, Token, When};
 use board_application::{Failure, Store, Unkept};
 use cli::{Refused, UP};
 use client::{Filed, Reach, quoted};
@@ -156,17 +156,15 @@ impl Locked<'_> {
                 Err(_) => Found::NotKept,
             };
             match found {
-                Found::Live { actor, r#type: _ }
+                Found::Live(Bearer::Laptop(actor))
                     if known.live.is_none() && admin == Some(&actor) =>
                 {
                     known.live = Some(credentials);
                 }
                 Found::Ended => known.ended = Some(credentials),
-                Found::Live {
-                    actor: _,
-                    r#type: _,
+                Found::Live(Bearer::Laptop(_) | Bearer::Pool(_)) | Found::NotKept => {
+                    known.others.push(credentials);
                 }
-                | Found::NotKept => known.others.push(credentials),
             }
         }
         Ok(known)

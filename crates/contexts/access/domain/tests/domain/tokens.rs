@@ -3,9 +3,10 @@
 
 use std::fmt::Write;
 
-use firstorder_access_domain::{NotAToken, Token, TokenType};
+use firstorder_access_domain::{Bearer, NotAToken, Token, TokenType};
 use sessions::Rules;
 use wire::access::OrganisationId;
+use wire::board::ActorId;
 
 use crate::checks::organisation;
 
@@ -151,6 +152,37 @@ fn a_laptops_token_lasts_30_days() {
     assert_eq!(TokenType::read("laptop"), Some(TokenType::Laptop));
     assert_eq!(TokenType::Laptop.lasts(), 2_592_000);
     assert_eq!(TokenType::read("phone"), None);
+}
+
+/// A pool's token lasts 90 days, says its type in its text, and each bearer shows a token of its own type.
+///
+/// Scenario: the type's word and life are asked; a pool's token of `acme` is made from the bytes 0 to 31 and read back from its text; and the type of each bearer's token is asked. The checksum that the test writes was worked out apart from the code, as the first 4 bytes of the sha256 of the text before it.
+///
+/// Expected behavior:
+/// - a pool's word is `pool`, read back as the type, and it lasts 7,776,000 seconds;
+/// - the token is written as `fo_pool_acme_`, the 43 characters of its bytes and the checksum, and reads back as a pool's;
+/// - an actor's token is a laptop's, and a pool's a pool's.
+#[test]
+fn a_pools_token_lasts_90_days_and_says_its_type() {
+    let token = Token::made(TokenType::Pool, &organisation("acme"), &counted());
+    let read = Token::read(token.written());
+
+    assert_eq!(TokenType::Pool.word(), "pool");
+    assert_eq!(TokenType::read("pool"), Some(TokenType::Pool));
+    assert_eq!(TokenType::Pool.lasts(), 7_776_000);
+    assert_eq!(
+        token.written(),
+        "fo_pool_acme_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8cDWH9w"
+    );
+    assert_eq!(read, Ok(token));
+    assert_eq!(read.as_ref().map(Token::r#type), Ok(TokenType::Pool));
+    assert_eq!(
+        [
+            Bearer::Laptop(ActorId::numbered(1)).r#type(),
+            Bearer::Pool("main".parse().unwrap()).r#type(),
+        ],
+        [TokenType::Laptop, TokenType::Pool]
+    );
 }
 
 /// Returns `bytes` in hexadecimal, two digits to a byte.

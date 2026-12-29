@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A token's bearer: the token that a request shows held to the organisation that its address names, then the actor and the type of a live token, why an ended one has none, and none for any other text, nor for a token of another organisation, which is never looked up.
+//! A token's bearer: the token that a request shows held to the type that its endpoint takes and to the organisation that its address names, then the actor or the pool of a live token, why an ended one has none, and none for any other text, nor for a token of another organisation, which is never looked up; and the refusal of a request that has none.
 
 use access_infrastructure::testing::Empty;
 use access_ports::suite::Stores;
@@ -16,12 +16,12 @@ use crate::given::{elsewhere, organisation, ours, token};
 /// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
 const LONG_AGO: i64 = 978_307_200_000_000;
 
-/// Returns the bearer of a request that shows `shown` at the address of the tests' organisation, `test`, whose store `store` is, as an endpoint asks for it: the token held to `test`, then read.
+/// Returns the bearer of a request that shows `shown` at the address of the tests' organisation, `test`, whose store `store` is, as an endpoint that takes a laptop's token asks for it: the token held to `test`, then read.
 async fn asked<S: Store>(
     store: &S,
     shown: Option<&str>,
 ) -> Result<Result<Bearer, NoBearer>, Failure> {
-    match token_at("test", shown) {
+    match token_at("test", shown, TokenType::Laptop) {
         Ok(token) => bearer(store, &token).await,
         Err(why) => Ok(Err(why)),
     }
@@ -35,14 +35,14 @@ fn summed(token: &Token) -> String {
     text
 }
 
-/// A live token's bearer is its actor, with its type; an ended token has none, told apart; and no other text has one.
+/// A live token's bearer is its actor; an ended token has none, told apart; and no other text has one.
 ///
 /// Scenario: the first token, of 32 bytes of 6, is kept for the sample people's owner with the id 1 in a unit of 1 January 2001, so that it has ended; then the first token, of 32 bytes of 7, is kept for them now; then bearer is asked, at the organisation's own address, of nothing, of a text that is no token, of a token that the store does not keep, of the ended one, and of the live one.
 ///
 /// Expected behavior:
 /// - the first three have none, `Unknown`;
 /// - the ended one has none, `Ended`;
-/// - the live one is the actor 1's, of the type `laptop`.
+/// - the live one is the actor 1's, whose laptop shows it.
 #[tokio::test]
 async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
     let empty = Empty::create().await.unwrap();
@@ -77,12 +77,40 @@ async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
             Err(NoBearer::Unknown),
             Err(NoBearer::Unknown),
             Err(NoBearer::Ended),
-            Ok(Bearer {
-                actor,
-                r#type: TokenType::Laptop
-            }),
+            Ok(Bearer::Laptop(actor)),
         ]
     );
+}
+
+/// A pool's live token has its pool for bearer, and is the way in of no person.
+///
+/// Scenario: a pool's token of `test`, of 32 bytes of 7, is kept for the pool `main` in a unit of now, and its bearer is asked; then it is given as the first token of the sample people's owner.
+///
+/// Expected behavior:
+/// - its bearer is the pool `main`;
+/// - as a first token it is `Misused`.
+#[tokio::test]
+async fn a_pools_live_tokens_bearer_is_its_pool() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store_of(&ours());
+    let shown = Token::made(TokenType::Pool, &ours(), &[7; 32]);
+    let main = Bearer::Pool("main".parse().unwrap());
+    let unit = empty.begin_now(&ours()).await.unwrap();
+    let (unit, _) = store.live(unit, &[]).await.unwrap();
+    let unit = store.keep_token(unit, &shown.hash(), &main).await.unwrap();
+    empty.finish(unit).await;
+
+    let found = bearer(&store, &shown).await;
+    let unit = empty.begin_now(&ours()).await.unwrap();
+    let owners = owners(&People::samples().remove(0));
+    let actor = ActorId::numbered(1);
+    let first = first_token(&store, unit, &owners, When::Always, actor, &shown)
+        .await
+        .err();
+    empty.remove().await.unwrap();
+
+    assert_eq!(found, Ok(Ok(main)));
+    assert!(matches!(first, Some(Failure::Misused(_))), "{first:?}");
 }
 
 /// A token whose checksum is not that of what precedes it, and one whose text names another organisation than the store's, have no bearer, told apart, and are refused before the store is asked anything; a token of the store's organisation is looked up.
@@ -125,7 +153,7 @@ fn an_address_is_held_to_the_organisation_that_the_token_names_alone() {
     for org in ["test", "beta", "Test", "te", "t", "", "test/x"] {
         for shown in [None, Some("not a token"), Some(summed.as_str())] {
             assert_eq!(
-                token_at(org, shown),
+                token_at(org, shown, TokenType::Laptop),
                 Err(NoBearer::Unknown),
                 "{org:?} {shown:?}"
             );
@@ -135,7 +163,30 @@ fn an_address_is_held_to_the_organisation_that_the_token_names_alone() {
         } else {
             Err(NoBearer::Elsewhere)
         };
-        assert_eq!(token_at(org, Some(ours.written())), expected, "{org:?}");
+        let read = token_at(org, Some(ours.written()), TokenType::Laptop);
+        assert_eq!(read, expected, "{org:?}");
+    }
+}
+
+/// An endpoint takes one type of token and no other, whatever the organisation: a token of another type is answered as none of ours is.
+///
+/// Scenario: a laptop's token and a pool's, each of `test`, are read at the addresses of `test` and of `beta`, by an endpoint that takes a laptop's and by one that takes a pool's.
+///
+/// Expected behavior:
+/// - each endpoint takes its own type's at `test`, and says `Elsewhere` of it at `beta`;
+/// - each says `Unknown` of the other type's at both.
+#[test]
+fn an_endpoint_takes_one_type_of_token_and_no_other() {
+    let of = |r#type| Token::made(r#type, &ours(), &[7; 32]);
+    let (laptop, pool) = (of(TokenType::Laptop), of(TokenType::Pool));
+
+    for (taken, other) in [(&laptop, &pool), (&pool, &laptop)] {
+        let at = |org, shown: &Token| token_at(org, Some(shown.written()), taken.r#type());
+
+        assert_eq!(at("test", taken), Ok(taken.clone()));
+        assert_eq!(at("beta", taken), Err(NoBearer::Elsewhere));
+        assert_eq!(at("test", other), Err(NoBearer::Unknown));
+        assert_eq!(at("beta", other), Err(NoBearer::Unknown));
     }
 }
 
@@ -156,6 +207,34 @@ fn no_organisation_says_one_sentence_and_nothing_of_the_case() {
             "The address names no organisation of the caller's."
         )
     );
+}
+
+/// The refusal of a request that has no bearer is one for each reason, with one sentence and no details, so that no answer says more than the reason: which organisations there are, or of which type a token is.
+///
+/// Scenario: the refusal of each reason is made, and that of an address that names no organisation of the caller's by itself.
+///
+/// Expected behavior:
+/// - a token not known is `not_signed_in`, one of another organisation `no_organisation`, and one that ended `token_ended`, each with its sentence and nothing else;
+/// - the refusal of an address by itself is that of another organisation's token.
+#[test]
+fn a_request_with_no_bearer_is_refused_by_one_sentence_for_each_reason() {
+    let refusals = [NoBearer::Unknown, NoBearer::Elsewhere, NoBearer::Ended].map(NoBearer::refusal);
+
+    assert_eq!(
+        refusals,
+        [
+            Refusal::new(
+                Code::NotSignedIn,
+                "The request shows no token of ours that this endpoint takes and the program keeps."
+            ),
+            Refusal::new(
+                Code::NoOrganisation,
+                "The address names no organisation of the caller's."
+            ),
+            Refusal::new(Code::TokenEnded, "The request's token has ended."),
+        ]
+    );
+    assert_eq!(no_organisation(), refusals[1]);
 }
 
 /// The organisation that `wire` reads from a token's text, for a program that holds a token and calls with it, is the one that the token was made of, so that the two readings of a token's text never part.
