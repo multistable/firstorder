@@ -104,4 +104,17 @@ pub trait Attempts: Send + Sync {
         turn: TurnNumber,
         since: Time,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Keeps `since` as when the claim of the attempt of `turn` of `card` lapsed, whatever stood before, and leaves since when it is stopped as it is. The attempt stays kept, since it is not known to be gone.
+    ///
+    /// # Errors
+    ///
+    /// As [`Attempts::keep_stopped`] fails.
+    fn keep_lapsed(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+        turn: TurnNumber,
+        since: Time,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 }

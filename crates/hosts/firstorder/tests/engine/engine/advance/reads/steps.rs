@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reading's lines and the card's due time, step by step: the advance folds the lines before its step, so that a platform's move that they call for is taken in the same advance; a retired run is due at no time, whatever its links; and a step that the program cannot take yet keeps the lines, and is due at its read's time.
+//! The reading's lines and the card's due time, step by step: the advance folds the lines before its step, so that a platform's move that they call for is taken in the same advance; a retired run is due at no time, whatever its links; and a step that is left since the organisation has no pool keeps the lines, and is due at its read's time.
 
 use board_ports::Line;
 use flow_application::{Advanced, Reading};
@@ -102,7 +102,7 @@ async fn a_retired_card_that_holds_an_open_pull_is_due_at_no_time() {
     both.remove().await;
 }
 
-/// A step that the program cannot take yet keeps the reading's lines, and the card is due at its read's time.
+/// A step that is left since the organisation has no pool keeps the reading's lines, and the card is due at its read's time.
 ///
 /// Scenario: a card that the program holds is created in intake at 5 s, and linked at 6 s to pull 1, by a link of the kind `pull`; the forge holds pull 1 open. The engine reads the card at 9 s, and advances it at 10 s with that reading.
 ///

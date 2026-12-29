@@ -26,6 +26,7 @@ pub use apart::{
 pub use attempts::{
     a_second_unit_waits_for_the_lock_of_a_cards_attempts,
     a_stopped_attempt_stands_and_says_since_when, a_turn_has_one_attempt_at_a_time,
+    an_attempt_whose_claim_lapsed_stands_and_is_stopped_at_no_time,
     an_offer_goes_to_the_first_pool_made_unless_the_organisation_is_paused,
 };
 pub use attempts_apart::{
@@ -37,6 +38,7 @@ pub use cell::the_cells_side_reads_every_organisations_place_and_which_hold_card
 pub use claims::{
     a_call_of_the_claims_out_of_order_is_misused, a_pool_claims_the_offers_first_made_of_each_kind,
     a_pool_could_claim_an_offer_that_it_has_a_free_slot_for,
+    every_kind_of_session_has_its_slots_and_its_offers,
     one_turns_attempt_is_claimed_in_each_of_two_organisations_apart,
     units_that_share_the_organisations_row_wait_for_a_pause_alone,
 };
@@ -72,6 +74,7 @@ pub use pools_apart::{
 pub use stores::Stores;
 pub use taken::{
     an_attempt_that_is_gone_is_removed_by_its_number,
+    the_failures_of_one_arrival_are_counted_until_another_fails,
     what_the_engine_has_taken_moves_only_forward_beside_what_it_followed,
 };
 pub use waits::{

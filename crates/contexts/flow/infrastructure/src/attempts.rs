@@ -261,6 +261,42 @@ impl Attempts for PostgresAttempts {
         }
         Ok(unit)
     }
+
+    async fn keep_lapsed(
+        &self,
+        mut unit: Transaction,
+        card: CardId,
+        turn: TurnNumber,
+        since: Time,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        locked(
+            &unit,
+            card,
+            "`keep_lapsed` came in a unit that has not locked the card's attempts.",
+        )?;
+        fenced(&unit, "`keep_lapsed` came in a unit that was not fenced.")?;
+        let since = written(since)?;
+        let lapsed = sqlx::query!(
+            "UPDATE attempts
+            SET lapsed_at = timestamptz 'epoch' + $4::bigint * interval '1 second' + $5::bigint * interval '1 microsecond'
+            WHERE org = $1 AND card = $2 AND turn = $3 AND runner IS NOT NULL",
+            org,
+            card.as_uuid(),
+            i64::from(turn.get().get()),
+            since.seconds,
+            since.micros
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        if lapsed.rows_affected() == 0 {
+            return Err(Failure::Misused(
+                "`keep_lapsed` came for a turn of which the store keeps no attempt that a pool claimed.",
+            ));
+        }
+        Ok(unit)
+    }
 }
 
 /// Reads the driver's `error` of a statement that locks the attempts of a card, or those that a pool claimed, as the store's: a deadlock is [`Failure::Busy`], and every other failure is read as anywhere.
@@ -295,6 +331,7 @@ async fn of_card(
 ) -> Result<Vec<KeptAttempt>, Failure> {
     let rows = sqlx::query!(
         r#"SELECT turn, attempt, runner IS NOT NULL AS "claimed!", lapsed_at IS NOT NULL AS "lapsed!",
+            (extract(epoch FROM heard_at) * 1000000)::bigint AS heard,
             (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped
         FROM attempts WHERE org = $1 AND card = $2 ORDER BY turn"#,
         org,
@@ -315,6 +352,7 @@ async fn of_card(
         kept.push(KeptAttempt {
             attempt: named(card.as_uuid(), row.turn, row.attempt)?,
             is,
+            heard: row.heard.map(time).transpose()?,
             stopped: row.stopped.map(time).transpose()?,
         });
     }
