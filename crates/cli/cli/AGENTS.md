@@ -10,17 +10,18 @@ The crate `cli/`, the package `firstorder-cli`, of the row `cli`, whose [hub](..
 - **A command returns its answer, and never prints or ends the process; one that serves says lines before it, through the sayer that `run` hands each command,** so that the program's `main` is the one place that opens its output: [`decide-apart-from-apply.md`](../../../.agents/patterns/decide-apart-from-apply.md). Held by OUT-001 and `clippy/exit`.
 - **No line of the program's own holds what a database's address gives as its password or its user's part, or a text that is not read as an address:** one reader, the program's, decides what an address is, writes of it only a host or a socket's folder of plain characters and a database's name, and `database.rs`, the one check of `--database` and `FIRSTORDER_DATABASE`, asks it through `Addresses::read`. A password of digits and then an unencoded `?` or `#` makes its user the host, by the URL's own grammar, which no reader can tell from a host of that name: the rule does not claim that case. Held by `an_address_out_of_place_is_refused_and_no_line_holds_its_password` and `a_database_that_cannot_be_reached_is_away` of the program, `an_address_in_an_argument_that_holds_a_password_is_refused` here, and `whatever_text_is_read_what_is_written_of_it_is_plain`, `a_text_whose_user_and_password_slipped_out_of_place_is_not_read` and `an_address_that_names_no_database_is_written_as_its_host_alone` of `pg`.
 - **The forge's token is read from one variable, named by `FORGE_TOKEN_VARIABLE`, which the program's `main` reads, each refusal's fix names and `dev read`'s sentence holds,** so that what a caller sets is what the program reads. Held by `dev_reads_sentence_names_the_variable_that_the_program_reads`, for the sentence; by `a_token_that_is_no_text_is_refused_before_the_forge_is_asked`, for its judging; by review, for the one line of `main` that reads it. Landing's hand-run recorder, in `infrastructure/examples/`, spells it: landing may not name the commands.
-- **A command's name enters `## Language` below in the change that lists it,** before the code says it; the card commands share one, as `a-command.md` says. Held by review.
+- **A command's name enters `## Language` of [`src/`](src/AGENTS.md) in the change that lists it,** before the code says it; the card commands share one, as `a-command.md` says. Held by review.
 
 ## Map
 
 <!-- begin generated map -->
+- [`src/`](src/AGENTS.md): the leaves of the command line: each command, by its name.
 <!-- end generated map -->
 - [`commands.rs`](src/commands.rs): `COMMANDS`, the list.
 - [`answers.rs`](src/answers.rs): `Program`, `run` and `takes`; [`listing.rs`](src/answers/listing.rs), the listings.
 - [`words.rs`](src/words.rs): the one reader of the words after a command's own.
 - [`database.rs`](src/database.rs): `Addresses`. [`refused.rs`](src/refused.rs): `Refused`. [`testing.rs`](src/testing.rs): the stand-ins.
-- Each leaf, with its part: [`describe.rs`](src/describe.rs), [`search.rs`](src/answers/search.rs), [`cases.rs`](src/cases.rs), [`read.rs`](src/read.rs), [`replay.rs`](src/replay.rs), [`policy.rs`](src/policy.rs), [`permission.rs`](src/permission.rs), [`serve.rs`](src/serve.rs), [`up.rs`](src/serving/up.rs), [`card.rs`](src/card.rs), the card commands', and [`org/`](src/org/operate.rs), the commands of organisations'.
+- Each leaf, with its part: [`describe.rs`](src/describe.rs), [`search.rs`](src/answers/search.rs), [`cases.rs`](src/cases.rs), [`read.rs`](src/read.rs), [`replay.rs`](src/replay.rs), [`policy.rs`](src/policy.rs), [`permission.rs`](src/permission.rs), [`serve.rs`](src/serve.rs), [`up.rs`](src/serving/up.rs), [`page.rs`](src/feed/page.rs), the feed's, [`card.rs`](src/card.rs), the card commands', and [`org/`](src/org/operate.rs), the commands of organisations'.
 - [`census.rs`](tests/cli/census.rs): the census.
 
 ## Language
@@ -29,18 +30,7 @@ Owns:
 
 - **command (of the command line)**: one entry of `COMMANDS`: the words after the program's name, its sentence, its declarations, what it takes and its leaf. In this row command alone means this one; board owns **command (to the board)**.
 - **leaf**: a command's code that answers from what its form read, in a file of its own.
-- **`describe`**: the command that says what the program is, and its parts, or one command whole, as `--help` after its words does.
-- **`search`**: the command that lists those that fit an **intent**, a caller's aim, best first.
-- **`dev cases`**: the command that answers each case of standard input by its rule.
-- **`dev read`**: the command that asks the forge for each pull named, as `read.rs` says.
-- **`dev replay`**: the command that replays the board's log, writing nothing.
-- **commands of organisations**: `migrate`, `org create` and `org list`.
 - **`DevRead`, `Serve`, `Start`, `Addresses`, `DevReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
-- **`permission list`**: the command that lists the published permissions, not what its caller holds.
-- **`policy check`**: the command that reads a folder's policy, as `policy::held` says whole.
-- **`serve`**: the command that runs one `Part`, as its sentence says whole.
-- **`up`**: the command that brings the program up on one machine, as its sentence says whole.
-- **card commands**: the group `card`, each one call of the client, naming a card by its id or key. One that writes sends the board's command of its name, or `set-owner` by `card assign --owner`, under `--key`'s key, else a new one from `Keys`, printed; the same line under the same key is the same command, and a `create` whose id another key's card holds is refused `duplicate`.
 - **address to listen on (of `serve`)**: the host and the port where `serve` takes connections: `--listen`'s, else `serve.rs`'s `LISTEN`. Utils owns **address (of a database)**.
 - **case**: one recorded call of a function of the program, as one line of JSON: its rule, `rule`; its values, `args` and `defaults`; and what it answered, `ok`, or raised, `raised`. It may carry `stays`, where it may not leave where it was recorded. A value is written in place: its bytes as text, else `{"$base64": …}` where they are no UTF-8.
 - **rule**: a named decision of the program that a recorded case asks, as `diffs.patch_ids`: the trait `Rules`, which the host fills from its table, answers a case by the rule that it names, and refuses a name that the table does not hold. [Tools](../../../tools/AGENTS.md) own another **rule**.
