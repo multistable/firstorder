@@ -4,17 +4,18 @@
 use pg::TestDatabase;
 use serde_json::{Value, json};
 
-use super::{LOCAL, LOOPBACK, SCHEMA, VARIABLE, asked, fresh, serve, started, stopped};
+use super::{LOCAL, SCHEMA, asked, engine_of, fresh, front_of, started, stopped};
 use crate::calls::{made_up, settings_of};
 use crate::organisations::{listed, migrated};
 use crate::running::ended;
 use crate::schema::admitted;
 
-/// Runs `serve` on `test`, which it refuses, and returns the details of its refusal, once it is seen to be the one of a database that lacks migrations: `usage`, exit 2, with a fix that says to run `migrate` there and then `serve` again.
+/// Runs `serve` on `test` for its front, and then for its engine, which each refuse it alike, and returns the details of the refusal, once it is seen to be the one of a database that lacks migrations: `usage`, exit 2, with a fix that says to run `migrate` there and then `serve` again.
 fn unfit(test: &TestDatabase) -> Value {
-    let mut command = serve(&["--listen", LOOPBACK]);
-    test.hand_to(&mut command, VARIABLE);
-    let (exit, answer) = ended(&mut command);
+    let (exit, answer) = ended(&mut front_of(test));
+    let (engine_exit, engine) = ended(&mut engine_of(test));
+    assert_eq!(engine_exit, exit, "{engine}");
+    assert_eq!(engine["error"], answer["error"]);
     assert!(admitted(SCHEMA, &answer), "{answer}");
     assert_eq!((exit, &answer["error"]["code"]), (Some(2), &json!("usage")));
     assert_eq!(
@@ -98,10 +99,8 @@ async fn serve_on_a_database_whose_history_does_not_fit_is_refused_and_left_as_i
         .await
         .unwrap();
     let before = held(&test).await;
-    let mut command = serve(&["--listen", LOOPBACK]);
-    test.hand_to(&mut command, VARIABLE);
 
-    let (exit, answer) = ended(&mut command);
+    let (exit, answer) = ended(&mut front_of(&test));
     let after = held(&test).await;
     test.remove().await.unwrap();
 
@@ -139,9 +138,7 @@ async fn held(test: &TestDatabase) -> (Vec<String>, Vec<Vec<i64>>) {
 async fn serve_on_a_database_with_no_organisation_starts_and_serves_none() {
     let test = fresh().await;
     migrated(&test);
-    let mut command = serve(&["--listen", LOOPBACK]);
-    test.hand_to(&mut command, VARIABLE);
-    let (running, listen) = started(&mut command);
+    let (running, listen) = started(&mut front_of(&test));
 
     let ready = asked(listen, "/readyz");
     let (status, settings) = settings_of(LOCAL, listen, &made_up(LOCAL));

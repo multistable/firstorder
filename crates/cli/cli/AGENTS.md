@@ -37,7 +37,7 @@ Owns:
 - **commands of organisations**: `migrate`, `org create` and `org list`.
 - **`DevRead`, `Serve`, `Start`, `Addresses`, `DoctorReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
 - **`policy check`**: the command that reads a folder's policy, as `policy::held` says whole.
-- **`serve`**: the command that runs both `Parts`, or one, as its sentence says whole.
+- **`serve`**: the command that runs one `Part`, as its sentence says whole.
 - **`up`**: the command that brings the program up on one machine, as its sentence says whole.
 - **card commands**: the group `card`, each one call of the client, naming a card by its id or key. One that writes sends the board's command of its name, or `set-owner` by `card assign --owner`, under `--key`'s key, else a new one from `Keys`, printed; the same line under the same key is the same command, and a `create` whose id another key's card holds is refused `duplicate`.
 - **address to listen on (of `serve`)**: the host and the port where `serve` takes connections: `--listen`'s, else `serve.rs`'s `LISTEN`. Utils owns **address (of a database)**.

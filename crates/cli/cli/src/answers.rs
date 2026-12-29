@@ -124,13 +124,14 @@ pub fn run(
 /// assert!(!firstorder_cli::takes(&words("card --detail more")));
 /// assert!(firstorder_cli::takes(&words("policy check policy")));
 /// assert!(!firstorder_cli::takes(&words("policy check")));
-/// assert!(firstorder_cli::takes(&words("serve --listen 127.0.0.1:0")));
+/// assert!(firstorder_cli::takes(&words("serve --part front --listen 127.0.0.1:0")));
+/// assert!(!firstorder_cli::takes(&words("serve --listen 127.0.0.1:0")));
 /// assert!(firstorder_cli::takes(&words("dev read multistable/firstorder#12")));
 /// assert!(!firstorder_cli::takes(&words("dev read")));
 /// assert!(firstorder_cli::takes(&words("dev read --help")));
 /// assert!(firstorder_cli::takes(&words("describe dev read")));
 /// assert!(!firstorder_cli::takes(&words("describe dev")));
-/// assert!(!firstorder_cli::takes(&words("serve --listen nowhere")));
+/// assert!(!firstorder_cli::takes(&words("serve --part front --listen nowhere")));
 /// ```
 #[must_use]
 pub fn takes(words: &[OsString]) -> bool {
@@ -320,6 +321,13 @@ pub(crate) fn unread_by<R>(
             format!("Give `{words}` each `{what}` written `{written}`{found}.")
         }
         Unread::Missing(flag) => format!("Give `{words}` `{flag}` and its value."),
+        Unread::NoneOf {
+            flag,
+            valid: _,
+            instead,
+        } => format!(
+            "Give `{words}` `{flag}` and one of the values that the refusal's details list under `valid`, or {instead}."
+        ),
         Unread::Neither(either) | Unread::Both(either) => format!(
             "Give `{words}` either `{}` or `{}`, with its value, and not both.",
             either.one, either.other
