@@ -4,7 +4,7 @@
 use std::num::NonZeroU16;
 
 use board_domain::Card;
-use wire::board::{ActorId, CardId, PolicyNumber, Seq, Via};
+use wire::board::{ActorId, BoardId, CardId, PolicyNumber, Seq, Via};
 use wire::log::{Entry, Event};
 
 /// A line that a unit hands to the store to write: what happened on a card, or to the organisation itself, before the store gives it its `seq`, its card's revision and its time.
@@ -63,6 +63,15 @@ pub enum Fed {
         /// The shape of its kind that it was written in.
         v: NonZeroU16,
     },
+}
+
+/// One line of a page, with its board, by which a caller decides who reads it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placed {
+    /// The board of the card that it is about. Absent from a line about the organisation.
+    pub board: Option<BoardId>,
+    /// The line, as a follower reads it.
+    pub line: Fed,
 }
 
 /// What a replay of the whole log found: how much it folded, and each card as kept that differs from the fold of its lines.

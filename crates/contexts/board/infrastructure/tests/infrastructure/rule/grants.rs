@@ -26,7 +26,7 @@ const GRANTED: [(&str, &str, &str); 45] = [
     (CALLERS, "cards", "UPDATE"),
     // `append`, of the kinds of the board's own commands, and a grant's two, alone.
     (CALLERS, "events", "INSERT"),
-    // `lock`, `lines`, `facts`, `read_card`, `follow`, and `append`, which reads the digest of the line before its own.
+    // `lock`, `lines`, `facts`, `read_card`, `follow`, `page`, and `append`, which reads the digest of the line before its own.
     (CALLERS, "events", "SELECT"),
     // `append`, which makes an organisation's head with its first line.
     (CALLERS, "head", "INSERT"),

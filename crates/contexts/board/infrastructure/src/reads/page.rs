@@ -1,0 +1,120 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The read of a page of the log, or of one card's lines, each line with its board.
+
+use std::num::NonZeroU16;
+use std::str::FromStr as _;
+
+use board_ports::{Failure, Placed};
+use pg::Bound;
+use uuid::Uuid;
+use wire::board::{BoardId, CardId, Seq};
+
+use super::fed;
+use crate::failures::{of, read};
+use crate::lines;
+
+/// A row of the log as a page reads it: a line's row, as [`lines::Row`] holds it, and its board.
+struct Row {
+    /// The board of the card that it is about, where it names one.
+    board: Option<String>,
+    /// Its number in the whole log.
+    seq: i64,
+    /// Its card, where it names one.
+    card: Option<Uuid>,
+    /// Its card's revision after it, where it names a card.
+    revision: Option<i64>,
+    /// When it was written, in microseconds since the Unix epoch.
+    at: i64,
+    /// Who did what it says.
+    actor: Uuid,
+    /// The door that the act came through.
+    via: String,
+    /// Its event's kind.
+    kind: String,
+    /// The shape of its kind that it was written in.
+    v: i32,
+    /// The text of its payload's JSON.
+    body: String,
+    /// The number of the policy that judged it.
+    policy: i64,
+    /// The `seq` of the line that led to it.
+    cause: Option<i64>,
+}
+
+/// Returns the lines after `after`, of the whole log or of `card` alone, at most `limit` of them, as the port's `page` says. A card's lines are read by the card's revisions, which rise with their `seq`, so that no other card's line is read.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows, or a line's board, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn page(
+    database: &Bound,
+    after: Option<Seq>,
+    card: Option<CardId>,
+    limit: NonZeroU16,
+) -> Result<Vec<Placed>, Failure> {
+    let (org, limit) = (database.key().as_str(), i64::from(limit.get()));
+    let after = after.map_or(0, i64::from);
+    let mut reading = database.begin().await.map_err(read)?;
+    let rows = match card {
+        None => {
+            sqlx::query_as!(
+                Row,
+                r#"SELECT board, seq, card, revision,
+                    (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+                    actor, via, kind, v, body, policy, cause
+                FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3"#,
+                org,
+                after,
+                limit
+            )
+            .fetch_all(reading.connection())
+            .await
+        }
+        Some(card) => {
+            sqlx::query_as!(
+                Row,
+                r#"SELECT board, seq, card, revision,
+                    (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+                    actor, via, kind, v, body, policy, cause
+                FROM events WHERE org = $1 AND card = $2 AND seq > $3
+                ORDER BY revision LIMIT $4"#,
+                org,
+                card.as_uuid(),
+                after,
+                limit
+            )
+            .fetch_all(reading.connection())
+            .await
+        }
+    }
+    .map_err(|error| of(&error))?;
+    reading.finish().await.map_err(read)?;
+    rows.into_iter().map(placed).collect()
+}
+
+/// Returns `row` as the feed passes it, with its board.
+fn placed(row: Row) -> Result<Placed, Failure> {
+    let board = match row.board {
+        Some(board) => Some(BoardId::from_str(&board).map_err(|_| {
+            Failure::Corrupt(format!(
+                "The line {} of the log names the board `{board}`, which is no board's id.",
+                row.seq
+            ))
+        })?),
+        None => None,
+    };
+    let line = fed(lines::Row {
+        seq: row.seq,
+        card: row.card,
+        revision: row.revision,
+        at: row.at,
+        actor: row.actor,
+        via: row.via,
+        kind: row.kind,
+        v: row.v,
+        body: row.body,
+        policy: row.policy,
+        cause: row.cause,
+    })?;
+    Ok(Placed { board, line })
+}
