@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # The workflow that judges a change: `plan` says what the run owes, `verify`
 # runs every check that runs no test and the tests it owes, `bundle` builds the
-# app's pages, `program` builds the program with them, as a release builds it,
-# runs it and opens its pages in the pinned browser, `render` draws the design
+# app's pages, `program` tests them as they are embedded, builds the program with
+# them, as a release builds it, runs it and opens its pages in the pinned browser,
+# `render` draws the design
 # system's boards in the pinned browser and measures them, `advisories` reads
 # the advisories about the dependencies, `rules` holds the rules of `main` to
 # `.github/rules.toml`, and `ci-ok`, the one check that the repository
@@ -357,7 +358,8 @@ jobs:
   # answers from the built program, so the profile builds and the program starts; and
   # `up` serves in a folder of the job's own, on a Postgres that it runs itself, and
   # its pages are opened in the pinned browser. Before that, the same build with no
-  # bundle must fail and give the commands that build one. It is its own job, beside
+  # bundle must fail and give the commands that build one, and the tests of what is
+  # embedded run with the bundle, since `verify` builds none. It is its own job, beside
   # `verify`, since no check reads what it builds: `verify` builds and runs the tests'
   # own programs, and nothing under `target/release`.
   program:
@@ -385,6 +387,12 @@ jobs:
         with:
           name: bundle
           path: ui/bundle/files
+      # The crate that embeds the files, and the host's own tests of what is mounted and with
+      # which headers. None of them needs a database.
+      - name: Test what is embedded, which `verify` sees with no bundle
+        run: |
+          cargo test --locked --package firstorder-pages
+          cargo test --locked --package firstorder --bin firstorder -- serve::tests::pages serve::tests::mounted
       - name: Build the program, and run it
         run: |
           cargo build --release --locked
