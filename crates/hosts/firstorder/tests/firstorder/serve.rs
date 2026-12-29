@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`, and what it does on a database that nobody made ready for it in `unfit`.
+//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. One of its two parts run alone is in `parts`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
 
+mod parts;
 mod token;
 mod unfit;
 

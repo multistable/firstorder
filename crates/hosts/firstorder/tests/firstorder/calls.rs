@@ -137,7 +137,7 @@ pub(crate) async fn kept_token(bound: &Bound, org: &str, address: &str) -> Strin
 }
 
 /// Returns an empty folder of its own for the files of the test `name`.
-fn place(name: &str) -> PathBuf {
+pub(crate) fn place(name: &str) -> PathBuf {
     let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
         .join("firstorder-endpoints")
         .join(name);

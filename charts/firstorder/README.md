@@ -94,12 +94,12 @@ What the chart passes to the program, flag by flag, and whether `main` has it:
 | `--listen 0.0.0.0:<front.port>`, to the front | yes: the program listens on the loopback address where it is not told |
 | `/healthz` and `/readyz` on the front's port, which its probes ask | yes |
 | `--metrics 0.0.0.0:<front.metricsPort>`, to the front: `/metrics` alone, on a listener of its own | no |
-| `--part front`, `--part engine` | no |
+| `--part front`, `--part engine` | yes |
 | no `--policy` | yes |
 | `--database <address>`, to each part and to `migrate`, with the database role's name as its user | yes |
 | `sslmode=verify-full` and `sslrootcert=<path>` in the address | yes: the server's certificate must name the address's host and be signed by the authority, or by one of the system's roots, those of the image, which count too. A version of the database's driver that leaves them out is taken with a test that a certificate of another root is refused |
 | the variable `PGPASSWORD`, to a workload whose database role logs in by password | yes |
-| `--database-login password`, `--database-login token`, to each part and to `migrate` | no |
+| `--database-login token`, to a workload whose database role logs in by `token`, and nothing of the login to one whose role logs in by password | no |
 | `migrate` | yes |
 | `--callers-role <name>`, `--platform-role <name>`, to `migrate` | yes |
 | `--organisations <file>`, to `migrate`: a list of JSON, each with its `id` and its `admin` | yes |
@@ -113,7 +113,7 @@ What the program checks, and the schema cannot: `migrate` refuses two organisati
 
 A login by `token` needs the region in which the program signs its token, and the chart passes none: it is assumed that the program finds it in the workload's own environment, or that `token` takes it as a value, which it can grow to since it is closed and empty now, as the program's reader of the login decides. That is not built.
 
-Today's `serve` and `migrate` therefore do not run under the chart: neither takes `--database-login`. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, whether a login by `token` reaches that agent, which no policy names, is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
+Today's `serve` therefore does not run under the chart: it takes neither `--metrics` nor `--delivery-secret`, which the front is passed, nor `--client-secret`, which the engine is, nor, where a part's database role logs in by `token`, `--database-login`. Today's `migrate` takes all that the chart passes it where its database role logs in by password, and not `--database-login`, where that is by `token`. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, whether a login by `token` reaches that agent, which no policy names, is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
 
 ## What it does not render
 

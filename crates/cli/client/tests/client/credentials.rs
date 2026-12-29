@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::ffi::OsString;
 
 use firstorder_client::{Filed, Reach, Source, Stop, found};
-use wire::{Code, Credentials};
+use wire::{Code, Credentials, CredentialsFile};
 
 /// Where these tests' credentials file stands.
 const PATH: &str = "/home/ada/.config/firstorder/credentials.toml";
@@ -16,13 +16,21 @@ const ADDRESS: &str = "http://127.0.0.1:7171";
 /// The token that these tests' credentials file holds, where the token is not what is tested.
 const TOKEN: &str = "fo_laptop_acme_file";
 
+/// Returns the credentials of the server at `url` with `token`.
+fn credentials(url: &str, token: &str) -> Credentials {
+    Credentials {
+        url: url.to_owned(),
+        token: token.to_owned(),
+    }
+}
+
 /// Returns the credentials file at [`PATH`], read, naming the server at `url` and holding `token`.
 fn filed(url: &str, token: &str) -> Filed {
     Filed::Read {
         path: PATH.to_owned(),
-        credentials: Credentials {
-            url: url.to_owned(),
-            token: token.to_owned(),
+        credentials: CredentialsFile {
+            first: credentials(url, token),
+            others: Vec::new(),
         },
     }
 }
@@ -84,7 +92,7 @@ fn the_address_and_the_token_come_from_one_place() {
     assert_eq!(
         address.fix.as_deref(),
         Some(
-            "Set `FIRSTORDER_TOKEN` to a token of the server's, as the one that was written to a file for an organisation's first admin as the organisation was made, or unset `FIRSTORDER_URL`, and both are read from the credentials file, which `up` writes for whoever runs it."
+            "Set `FIRSTORDER_TOKEN` to a token of the server's, on one line, as the one that `up` writes to the credentials file of whoever runs it, or the one that was written to a file for an organisation's first admin as the organisation was made; or unset `FIRSTORDER_URL`, and both are read from the credentials file."
         )
     );
 
@@ -98,6 +106,42 @@ fn the_address_and_the_token_come_from_one_place() {
             ("http://127.0.0.1:7171", "fo_laptop_acme_file", &from_file)
         );
         assert_eq!(server.organisation().as_str(), "acme");
+    }
+}
+
+/// Of a credentials file that holds several credentials the first alone are called with, whether or not the others read.
+///
+/// Scenario: the server is found with no variable: from a file read whole, whose others hold another server's credentials; and from one whose first credentials alone read.
+///
+/// Expected behavior:
+/// - each gives the first's address and token, from the file.
+#[test]
+fn the_first_credentials_of_the_file_are_called_with() {
+    let first = || credentials(ADDRESS, TOKEN);
+    let whole = Filed::Read {
+        path: PATH.to_owned(),
+        credentials: CredentialsFile {
+            first: first(),
+            others: vec![credentials("http://10.0.0.1:7000", "fo_laptop_beta_other")],
+        },
+    };
+    let alone = Filed::FirstAlone {
+        path: PATH.to_owned(),
+        first: first(),
+    };
+
+    for file in [whole, alone] {
+        let shown = format!("{file:?}");
+        let server = found(None, None, || file).unwrap();
+        assert_eq!(
+            (server.url(), server.token(), server.source()),
+            (
+                "http://127.0.0.1:7171",
+                "fo_laptop_acme_file",
+                &Source::File(PATH.to_owned())
+            ),
+            "{shown}"
+        );
     }
 }
 
@@ -192,7 +236,7 @@ fn the_fix_for_a_file_that_is_not_read_moves_it_away_or_mends_its_folder() {
 /// Scenario: the server is found with no variable, where the file at [`PATH`] is open to others, and where one is whose path holds a space.
 ///
 /// Expected behavior:
-/// - each fix gives `chmod 600` with the file's path, the second between single quotes, and then says to write a new token where others may have read it.
+/// - each fix, whole, gives `chmod 600` with the file's path, the second between single quotes, and then, where others may have read the file, says to move it away and run `firstorder up`, which writes another with another token.
 #[test]
 fn the_fix_for_a_file_open_to_others_runs_as_written() {
     let spaced = "/home/ada/my settings/firstorder/credentials.toml";
@@ -204,8 +248,8 @@ fn the_fix_for_a_file_open_to_others_runs_as_written() {
     assert_eq!(
         fixes,
         [
-            "Let its owner alone read and write it, as `chmod 600 /home/ada/.config/firstorder/credentials.toml`, and write a new token where others may have read it.",
-            "Let its owner alone read and write it, as `chmod 600 '/home/ada/my settings/firstorder/credentials.toml'`, and write a new token where others may have read it.",
+            "Let its owner alone read and write it, as `chmod 600 /home/ada/.config/firstorder/credentials.toml`; or, where others may have read it, move it away and run `firstorder up` in a git repository, which writes another, with another token.",
+            "Let its owner alone read and write it, as `chmod 600 '/home/ada/my settings/firstorder/credentials.toml'`; or, where others may have read it, move it away and run `firstorder up` in a git repository, which writes another, with another token.",
         ]
     );
 }
@@ -388,9 +432,9 @@ fn an_address_and_a_token_both_wrong_are_refused_for_the_address_wherever_they_a
     }
 }
 
-/// A `Debug` of what holds the token writes no byte of it: the server found, and the credentials file read.
+/// A `Debug` of what holds the token writes no byte of it: the server found, and the credentials file read, whole or in its first credentials alone.
 ///
-/// Scenario: the server is found from the variables with a token, and from a credentials file read that holds a token; each, and the file, is written by `Debug`, plain and pretty.
+/// Scenario: the server is found from the variables with a token, and from a credentials file read that holds a token; each, the file, and a file whose first credentials alone read is written by `Debug`, plain and pretty.
 ///
 /// Expected behavior:
 /// - each holds the address or the path, and no byte of either token.
@@ -404,6 +448,10 @@ fn no_debug_writes_the_token() {
     )
     .unwrap();
     let from_file = found(None, None, holding).unwrap();
+    let alone = Filed::FirstAlone {
+        path: PATH.to_owned(),
+        first: credentials(ADDRESS, "fo_laptop_acme_d3bugfilexxxx"),
+    };
 
     let written = [
         (format!("{from_variables:?}"), "http://10.0.0.1:7000"),
@@ -412,6 +460,8 @@ fn no_debug_writes_the_token() {
         (format!("{from_file:#?}"), "http://127.0.0.1:7171"),
         (format!("{:?}", holding()), PATH),
         (format!("{:#?}", holding()), PATH),
+        (format!("{alone:?}"), PATH),
+        (format!("{alone:#?}"), PATH),
     ];
 
     for (text, holds) in written {
