@@ -65,7 +65,7 @@ case = "crates/cli/cli/src/answers/tests.rs::a_line_is_read_by_its_commands_form
 unseen = "A value that the form takes and that the command's leaf refuses, which the leaf words alone and gives no `closest` or `valid`; a closed set that a command reads and does not declare as a choice; and how close a guess must be, which is a number of the reader's."
 
 [CLI-002]
-rule = "No usage refusal writes back a value that a word of its line gave: its message, its details and its fix name a flag of the command by its name alone, and one that it lacks up to the first character that is no lower-case letter and no `-`, refuse a flag joined to its value as such, and say that a value is outside its choice without writing it."
+rule = "No usage refusal writes back a value that a word of its line gave, but one that the form itself names: its message, its details and its fix name a flag of the command by its name alone, and one that it lacks up to the first character that is no lower-case letter and no `-`, refuse a flag joined to its value as such, and say that a value is outside its choice without writing it."
 because = "since a value may be a secret, as a database's address with its password, and a refusal is printed where others read it"
 fix = "Name the flag, or the word by place by what it names, and say what is wrong with its value; never write the value."
 held = ["crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers.rs"]
@@ -299,7 +299,7 @@ because = "so that what is let stand is chosen, and is not forgotten"
 fix = "Mend the finding and take its entry out, or end a commit's message with `Known-Finding: <rule> <path> <reason>`."
 held = ["tools/xtask/src/known.rs", "known.toml"]
 case = "tools/xtask/tests/xtask/change.rs::the_known_findings_only_shrink"
-unseen = "It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them. An entry that covers less than it says is found by a whole run alone, one that leaves out no check, not even one that asks first: a pull request that owes only some members is not told of it, and hears of it from the run on `main`, by name and with its fix."
+unseen = "It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them. An entry that covers less than it says is found by a whole run alone, one that leaves out no check, not even one that asks first: a pull request that owes only some members is not told of it, and hears of it from the run on `main`, by name and with its fix. An entry whose rule opens with `render/`, which `verify` never says to cover less than it says: the render, `ui/tools/render.ts`, counts it against the design system's boards, in the job `render`."
 
 [LINTS-001]
 rule = "Every crate's `[lints]` holds `workspace = true`, and nothing else."

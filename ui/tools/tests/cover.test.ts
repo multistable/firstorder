@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line (ORIGIN.md).
+// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; adapted (ORIGIN.md).
 // The Design System artifact's cover, read by the parsers that the check `boards` reads a board
 // with: parse5 reads its elements, postcss and the selector parser its own styles, and the parsers
 // of `@csstools` each value.
-import { readFileSync } from "node:fs";
-
 import { parse as parseHtml } from "parse5";
 import { parse as parseCss } from "postcss";
 import { expect, test } from "vitest";
@@ -13,10 +11,10 @@ import { TAGLINE, TITLE } from "../src/artifact.ts";
 import { classList, elements, namesOf, nodeText } from "../src/boards.ts";
 import { cover } from "../src/cover.ts";
 import { calls, keyword, nameOf, reads, significant, valuesOf } from "../src/values.ts";
-import { ROOT } from "./helpers/repository.ts";
+import { committed } from "./helpers/repository.ts";
 
 /** The canvas's design tokens, which the cover reads alone. */
-const TOKENS = new URL("ui/design-system/canvas/kit/tokens.css", ROOT);
+const TOKENS = "ui/design-system/canvas/kit/tokens.css";
 const COVER = cover(TITLE, TAGLINE);
 /** The cover's elements, as parse5 reads them. */
 const DRAWN = elements(parseHtml(COVER));
@@ -55,7 +53,7 @@ function bound(value: string): boolean {
  *   undefined; its styles read 14 design tokens, and its elements name 29 classes.
  */
 test("the cover names only design tokens and classes that are defined", () => {
-  const declared = namesOf(readFileSync(TOKENS, "utf8")).declared;
+  const declared = namesOf(committed(TOKENS)).declared;
   const defined = namesOf(STYLED).classes;
 
   const read = declarations().flatMap(({ value }) =>

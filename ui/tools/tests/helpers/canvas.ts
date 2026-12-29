@@ -10,11 +10,11 @@ import { type DefaultTreeAdapterMap, parse } from "parse5";
 
 import { classList, elements, nodeText, SHEET } from "../../src/boards.ts";
 import { DECIDED, PEOPLE, PIECES, PLANS } from "../../src/draw/content.ts";
+import { HEIGHTS_FILE, measured } from "../../src/draw/heights.ts";
 import { seconds } from "../../src/draw/parts-record.ts";
 import { doneCount, RECORD } from "../../src/draw/record.ts";
 import { ADDITIONS_FILE, boards, CANVAS, GENERATED, KIT_FILE } from "../../src/files.ts";
-import { record as objectOf } from "../../src/json.ts";
-import { committed, holding, ROOT, run, taking } from "./repository.ts";
+import { holding, ROOT, run, taking } from "./repository.ts";
 
 type Element = DefaultTreeAdapterMap["element"];
 
@@ -58,9 +58,6 @@ export function smallCanvas(): string {
   return root;
 }
 
-/** The height of each board, by its path from the root. */
-const HEIGHTS = "ui/tools/src/draw/heights.json";
-
 /**
  * Runs the drawing program in a small repository whose heights are the committed ones, changed as
  * given, where nothing given for a board takes its height out: how it exits, its lines, and what it
@@ -70,8 +67,7 @@ export function drawnAt(
   heights: Readonly<Record<string, number | undefined>>,
 ): [number | null, string[], string] {
   const root = smallCanvas();
-  const measured = objectOf(JSON.parse(committed(HEIGHTS))) ?? {};
-  writeFileSync(join(root, HEIGHTS), JSON.stringify({ ...measured, ...heights }));
+  writeFileSync(join(root, HEIGHTS_FILE), JSON.stringify({ ...measured(ROOT), ...heights }));
   return run(root, PROGRAM);
 }
 

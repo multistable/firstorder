@@ -111,13 +111,7 @@ pub(crate) fn of(root: &Path, base: &str, head: &str) -> Result<Owed, Failure> {
                 .ok()
                 .map(|text| String::from_utf8_lossy(&text).into_owned())
         };
-        locked(text(&since).as_deref(), text(head).as_deref(), &crates).map_err(|why| {
-            Failure::new(
-                "cargo",
-                &why,
-                "run `cargo metadata --locked`, and commit the lock that it keeps",
-            )
-        })?
+        locked(text(&since).as_deref(), text(head).as_deref(), &crates)?
     } else {
         BTreeSet::new()
     };
@@ -336,15 +330,17 @@ struct Locked {
     dependencies: Vec<String>,
 }
 
-/// Returns the folders of the crates whose locked dependencies move from the lock `base` to the lock `head`: each package that is not locked alike in both, and each that imports one of those, to any depth. A lock that is not there locks nothing.
+/// Returns the folders of the crates whose locked dependencies move from the lock `base` to the lock `head`: each package that is not locked alike in both, and each that imports one of those, to any depth. A lock that is not there locks nothing, and one that is not of its form is a failure.
 pub(crate) fn locked(
     base: Option<&str>,
     head: Option<&str>,
     crates: &[Crate],
-) -> Result<BTreeSet<String>, String> {
-    let read = |text: Option<&str>| -> Result<Vec<Locked>, String> {
+) -> Result<BTreeSet<String>, Failure> {
+    let fix = "run `cargo metadata --locked`, and commit the lock that it keeps";
+    let read = |text: Option<&str>| -> Result<Vec<Locked>, Failure> {
         let text = text.unwrap_or_default();
-        let lock: Lock = toml::from_str(text).map_err(|error| format!("`{LOCK}`: {error}"))?;
+        let lock: Lock =
+            toml::from_str(text).map_err(|error| tool::malformed(LOCK, &error, fix))?;
         Ok(lock.package)
     };
     let (base, head) = (read(base)?, read(head)?);

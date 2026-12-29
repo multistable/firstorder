@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine that `serve` runs beside its endpoints, for every organisation of its database: its value, which holds the cell's side of the board's store and of the flow's, and what gives its parts in one organisation. It takes no policy: each advance reads the one in force.
+//! The engine that `serve` runs, beside its endpoints or alone, for every organisation of its database: its value, which holds the cell's side of the board's store and of the flow's, and what gives its parts in one organisation. It takes no policy: each advance reads the one in force.
 
 use std::sync::Arc;
 

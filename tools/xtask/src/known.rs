@@ -17,6 +17,9 @@ const FILE: &str = "known.toml";
 /// The trailer that says why an entry is added.
 pub(crate) const TRAILER: &str = "Known-Finding";
 
+/// What opens the rule of an entry that the render counts, the program `ui/tools/render.ts`: it names faults of the design system's boards, which a browser alone shows and no check meets. The render holds them back, and refuses such an entry that names more than there is; whether the change said why it added one is judged here, as of any other.
+const RENDER: &str = "render/";
+
 /// Whether the run could meet every finding that the list names.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Run {
@@ -50,7 +53,7 @@ struct Entry {
     _reason: String,
 }
 
-/// Takes out of `findings` those that the list names, and adds one for each entry that covers less than it says, where the run was whole, or that the change adds without saying why.
+/// Takes out of `findings` those that the list names, and adds one for each entry that covers less than it says, where the run was whole and the entry is not the render's ([`RENDER`]), or that the change adds without saying why.
 pub(crate) fn settle(root: &Path, findings: &mut Vec<Finding>, run: Run) -> Result<(), Failure> {
     let text = match std::fs::read_to_string(root.join(FILE)) {
         Ok(text) => text,
@@ -83,7 +86,7 @@ pub(crate) fn settle(root: &Path, findings: &mut Vec<Finding>, run: Run) -> Resu
         if met <= *count {
             findings.retain(|one| !named(one));
         }
-        if met < *count && run == Run::Whole {
+        if met < *count && run == Run::Whole && !rule.starts_with(RENDER) {
             let fix = if met == 0 {
                 "Take the entry out.".to_owned()
             } else {

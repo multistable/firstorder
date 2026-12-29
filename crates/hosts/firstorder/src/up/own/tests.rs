@@ -20,14 +20,12 @@ const ID: &str = "72f029abdc7d";
 
 /// Returns the homes that these values of `HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` and `XDG_RUNTIME_DIR` name, an empty one standing for none.
 fn homes(values: [&str; 4]) -> Homes {
-    let [home, data, cache, runtime] =
-        values.map(|value| (!value.is_empty()).then(|| OsString::from(value)));
-    Homes {
-        home,
-        data,
-        cache,
-        runtime,
-    }
+    let names = ["HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_RUNTIME_DIR"];
+    Homes::read(|asked| {
+        let mut set = names.into_iter().zip(values);
+        let (_, value) = set.find(|(name, _)| *name == asked)?;
+        (!value.is_empty()).then(|| OsString::from(value))
+    })
 }
 
 /// The folders of a repository's Postgres stand where the system keeps a person's data, their caches and their sockets.
@@ -80,6 +78,7 @@ fn the_folders_stand_where_the_system_keeps_them() {
     }
     for (system, values) in [
         ("macos", ["", "/data", "/cache", "/run"]),
+        ("macos", ["home", "", "", ""]),
         ("linux", ["home", "/data", "/cache", ""]),
     ] {
         let (code, _, fix, _) = parts(&found(system, values).err().unwrap());

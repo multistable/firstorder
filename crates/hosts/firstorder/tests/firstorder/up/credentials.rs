@@ -184,6 +184,44 @@ async fn another_persons_token_is_not_taken_for_ones_own() {
     assert!(after.others == [alan], "{after:?}");
 }
 
+/// Of two live tokens of one's own, `up` uses the first of the file, and the second stays among the others, since it lives in the database until its end and the file alone holds its text.
+///
+/// Scenario: `ada` runs `up` on an empty database; a second live token of hers is kept there, and written to her credentials file after the first run's; and she runs `up` again.
+///
+/// Expected behavior:
+/// - the file holds the first run's credentials first, as they were;
+/// - the second token's credentials are the only others, as they were;
+/// - both tokens are live, ada's.
+#[tokio::test]
+async fn a_second_live_token_of_ones_own_stays() {
+    let test = empty().await;
+    let folder = Folder::repository("second");
+
+    brought_up(&test, &folder, "ada");
+    let first = held(&folder).first;
+    let second = Credentials {
+        url: "http://127.0.0.1:1".to_owned(),
+        token: kept_token(&local(&test), LOCAL, "ada@localhost").await,
+    };
+    let two = CredentialsFile {
+        first: first.clone(),
+        others: vec![second.clone()],
+    };
+    written(&folder, &toml::to_string(&two).unwrap(), 0o600);
+    brought_up(&test, &folder, "ada");
+    let after = held(&folder);
+    let ada = ada(&test).await;
+    let kept = [
+        live(found(&test, &first).await, ada),
+        live(found(&test, &second).await, ada),
+    ];
+    test.remove().await.unwrap();
+
+    assert!(after.first == first, "{after:?}");
+    assert!(after.others == [second], "{after:?}");
+    assert_eq!(kept, [true, true]);
+}
+
 /// A token that ended is replaced in the file by one that is live, at the same address.
 ///
 /// Scenario: `ada` runs `up` on an empty database; her token is made to have ended, by hand; and she runs `up` again.
