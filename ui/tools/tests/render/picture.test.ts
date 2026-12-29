@@ -4,11 +4,9 @@
 // other failure. A stand-in answers for the page, and no browser starts.
 import { expect, test } from "vitest";
 
-import { pictured, Refused } from "../../src/render/picture.ts";
-
-/** What the browser answers when it refuses a picture, as the driver says it. */
-const REFUSAL =
-  "page.screenshot: Protocol error (Page.captureScreenshot): Unable to capture screenshot";
+import { Refused } from "../../src/browser/camera.ts";
+import { pictured } from "../../src/render/picture.ts";
+import { camera, REFUSAL } from "../helpers/camera.ts";
 
 /** What the render asks for of a board 2000 px high: its whole picture, then its two slices. */
 const WHOLE = { path: "/render/12a-trace.png", fullPage: true };
@@ -29,17 +27,7 @@ const SECOND = {
  * what was asked for.
  */
 async function taking(...answers: (Error | undefined)[]): Promise<[unknown, unknown[]]> {
-  const asks: unknown[] = [];
-  const page = {
-    screenshot: async (asked: unknown): Promise<Buffer> => {
-      asks.push(asked);
-      const failure = await Promise.resolve(answers.shift());
-      if (failure !== undefined) {
-        throw failure;
-      }
-      return Buffer.from("");
-    },
-  };
+  const { page, asks } = camera(...answers);
   try {
     await pictured(page, new URL("file:///render/"), "12a-trace", 2000);
     return [undefined, asks];
@@ -95,6 +83,27 @@ test("a picture that the browser refuses twice is told as its refusal, with the 
     `the browser refused a picture of the board \`12a-trace\` twice, which is no finding about the board: run the render again (${REFUSAL})`,
   );
   expect(asks).toEqual([WHOLE, WHOLE]);
+});
+
+/**
+ * A slice that the browser refuses twice is told as the whole picture is, and no slice after it is taken.
+ *
+ * Scenario: the pictures of a board are taken from a page that gives the whole picture, and refuses
+ * the first slice twice.
+ *
+ * Expected behavior:
+ * - it fails by the same class, in the same sentence, with the board's name;
+ * - the page was asked once for the whole picture, twice for the first slice, and for nothing after it.
+ */
+test("a slice that the browser refuses twice is told as its refusal, with the board", async () => {
+  const [thrown, asks] = await taking(undefined, new Error(REFUSAL), new Error(REFUSAL));
+
+  expect(thrown).toBeInstanceOf(Refused);
+  expect(thrown).toHaveProperty(
+    "message",
+    `the browser refused a picture of the board \`12a-trace\` twice, which is no finding about the board: run the render again (${REFUSAL})`,
+  );
+  expect(asks).toEqual([WHOLE, FIRST, FIRST]);
 });
 
 /**
