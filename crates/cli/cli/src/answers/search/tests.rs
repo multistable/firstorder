@@ -18,10 +18,10 @@ fn fitting(intent: &str) -> Vec<String> {
 
 /// A search gives first the command that does what the caller wants, a letter wrong or not, in capitals or not, whatever other words the intent holds, and nothing where no command fits.
 ///
-/// Scenario: the program's list is searched for nineteen intents: sixteen in a command's words or its sentence's, two of them the same with a letter wrong, one the same in capitals, and one, `edit a card`, that another command, `card edit-comment`, fits as well; and three that name a card's command by both its words, beside words that another command's sentence alone holds, as `another` and `pull` or `want`. Then it is searched for a word that is close to none, and for no word at all.
+/// Scenario: the program's list is searched for twenty intents: seventeen in a command's words or its sentence's, two of them the same with a letter wrong, one the same in capitals, and one, `edit a card`, that another command, `card edit-comment`, fits as well; and three that name a card's command by both its words, beside words that another command's sentence alone holds, as `another` and `pull` or `want`. Then it is searched for a word that is close to none, and for no word at all.
 ///
 /// Expected behavior:
-/// - `move a card`, `moev a card` and `MOVE A CARD` give `card move` first; `read the policy` and `read the polcy` give `policy check` first; `serve the API` gives `serve` first; `set the owner of a card` gives `card assign` first; `comment on a card` gives `card comment` first, and `withdraw a comment` `card withdraw-comment`; and `edit a card` gives `card edit` first, which the list tells before `card edit-comment`; `tag a card`, `untag a card` and `unlink a card` each give the command of that word first, near as two of them are to another's; and `ask a person on a card` gives `card ask` first, `answer an ask` `card answer`, and `withdraw an ask` `card withdraw-ask`;
+/// - `move a card`, `moev a card` and `MOVE A CARD` give `card move` first; `read the policy` and `read the polcy` give `policy check` first; `serve the API` gives `serve` first; `set the owner of a card` gives `card assign` first; `comment on a card` gives `card comment` first, and `withdraw a comment` `card withdraw-comment`; and `edit a card` gives `card edit` first, which the list tells before `card edit-comment`; `tag a card`, `untag a card` and `unlink a card` each give the command of that word first, near as two of them are to another's; and `ask a person on a card` gives `card ask` first, `answer an ask` `card answer`, `withdraw an ask` `card withdraw-ask`, and `split a card into pieces` `card split`;
 /// - `link a card to another card` and `link a card to a pull request` give `card link` first, and `I want to show a card` gives `card show` first;
 /// - the word that is close to none, and no word, give nothing, and leave nothing out.
 #[test]
@@ -43,6 +43,7 @@ fn a_search_gives_first_what_the_caller_wants() {
         ("ask a person on a card", "card ask"),
         ("answer an ask", "card answer"),
         ("withdraw an ask", "card withdraw-ask"),
+        ("split a card into pieces", "card split"),
         ("link a card to another card", "card link"),
         ("link a card to a pull request", "card link"),
         ("I want to show a card", "card show"),
