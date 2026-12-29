@@ -19,4 +19,4 @@ Owns:
 - **`feed`**: the command that reads one page (of the feed), at most as many items as `--limit` says, and says where the next begins.
 - **card commands**: the group `card`, each one call of the client, naming a card by its id or key. One that writes sends the board's command of its name, or `set-owner` by `card assign --owner`, under `--key`'s key, else a new one from `Keys`, printed; the same line under the same key is the same command, and a `create` whose id another key's card holds is refused `duplicate`.
 
-Reads from others, each in its owner's sense: [the crate's hub](../AGENTS.md), command (of the command line), leaf, flag, intent and group (of commands), and what that hub reads; [`board.md`](../../../../docs/spec/board.md), feed; and [board's hub](../../../contexts/board/AGENTS.md#language), page (of the feed).
+Reads from others, each in its owner's sense: [the crate's hub](../AGENTS.md), command (of the command line), leaf, flag and group (of commands), and what that hub reads; [`board.md`](../../../../docs/spec/board.md), feed; and [board's hub](../../../contexts/board/AGENTS.md#language), page (of the feed).
