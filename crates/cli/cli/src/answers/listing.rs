@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The listing that a line answers where it names a group (of commands), or no word at all: the groups and the commands that open with the line's words, read from the list of commands, the lowest level first.
 //!
-//! A group is no entry of the list: it is the commands whose words open with the same words and go on with a word that is no flag, and it is told by those words. A command whose words go on with a flag after one word, as `doctor --replay`, stands beside the groups.
+//! A group is no entry of the list: it is the commands whose words open with the same words and go on with a word that is no flag, and it is told by those words. A command whose words go on with a flag after one word stands beside the groups.
 
 use std::ffi::OsString;
 

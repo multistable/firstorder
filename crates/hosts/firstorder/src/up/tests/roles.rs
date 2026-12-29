@@ -88,7 +88,7 @@ async fn a_role_that_may_not_serve_is_refused_by_up_with_what_ends_that() {
         "`lock_timeout` is off, so that nothing ends such a wait",
     ]);
     let fix = format!(
-        "Have the server's administrator end the membership of `{front}` in `{owner}`, as `REVOKE {owner} FROM {front}` does, or, where it is a member through another role, its membership in that one. Take `lock_timeout` out of the address, and out of the role's settings in this database, and give the role a limit, as `ALTER ROLE {front} SET lock_timeout = '10s'` does. Then run `up` again."
+        "Have the server's administrator end the membership of `{front}` in `{owner}`, as `REVOKE {owner} FROM {front}` does, or, where it is a member through another role, its membership in that one. Take `lock_timeout` out of the address, and out of the role's settings in this database, and give the role a limit, as `ALTER ROLE {front} SET lock_timeout = '5s'` does. Then run `up` again."
     );
     assert_eq!(member, (whys, fix));
 }

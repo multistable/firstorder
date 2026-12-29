@@ -169,7 +169,7 @@ fn a_line_that_names_no_database_is_refused() {
 /// Scenario: the sentence of each command of the list that names `--database`.
 ///
 /// Expected behavior:
-/// - they are the sentences of `doctor --replay`, `migrate`, `org create`, `org list`, `serve` and `up`;
+/// - they are the sentences of `dev replay`, `migrate`, `org create`, `org list`, `serve` and `up`;
 /// - each names `DATABASE_VARIABLE`'s value, between backticks.
 #[test]
 fn each_sentence_that_names_the_database_names_the_variable_that_the_program_reads() {
@@ -182,7 +182,7 @@ fn each_sentence_that_names_the_database_names_the_variable_that_the_program_rea
     assert_eq!(
         words,
         [
-            "doctor --replay",
+            "dev replay",
             "migrate",
             "org create",
             "org list",

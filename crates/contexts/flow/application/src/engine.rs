@@ -5,9 +5,9 @@ use std::future::Future;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
-use board_application::{Inbox, access};
+use board_application::{ArrivalNumber, Inbox, access};
 use flow_domain::{Lease, LeaseNumber};
-use flow_ports::{Attempts, Taken};
+use flow_ports::Attempts;
 use landing_application::{Asking, Landing};
 use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId, LinkAdded};
@@ -87,7 +87,7 @@ pub trait InOrganisation: Send + Sync {
     fn keep_untaken(
         &self,
         lease: LeaseNumber,
-    ) -> impl Future<Output = Result<Option<Taken>, Failure>> + Send;
+    ) -> impl Future<Output = Result<Option<ArrivalNumber>, Failure>> + Send;
 
     /// Follows the organisation's log once for the lease numbered `lease`, at most `limit` lines, as [`follow_once`](crate::follow_once) does.
     ///
@@ -246,7 +246,7 @@ where
     fn keep_untaken(
         &self,
         lease: LeaseNumber,
-    ) -> impl Future<Output = Result<Option<Taken>, Failure>> + Send {
+    ) -> impl Future<Output = Result<Option<ArrivalNumber>, Failure>> + Send {
         keep_untaken(&self.board, &self.flow, &self.access, lease)
     }
 

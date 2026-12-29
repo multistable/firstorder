@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `doctor --replay`, as the built program replays the database that `FIRSTORDER_DATABASE` names and exits with the status that a caller branches on.
+//! `dev replay`, as the built program replays the database that `FIRSTORDER_DATABASE` names and exits with the status that a caller branches on.
 
 use std::process::Command;
 
@@ -12,12 +12,12 @@ use crate::running::{ended, program};
 use crate::schema::admitted;
 use crate::serve::{LOCAL, VARIABLE};
 
-/// The schema of `doctor --replay`, as the repository holds it.
-const SCHEMA: &str = include_str!("../../../../../contracts/doctor-replay.json");
+/// The schema of `dev replay`, as the repository holds it.
+const SCHEMA: &str = include_str!("../../../../../contracts/dev-replay.json");
 
-/// Returns `doctor --replay` of the built program on the database of `empty`, named by `FIRSTORDER_DATABASE`, its output and its errors kept.
-fn doctor(empty: &Empty) -> Command {
-    let mut command = program(&["doctor", "--replay"]);
+/// Returns `dev replay` of the built program on the database of `empty`, named by `FIRSTORDER_DATABASE`, its output and its errors kept.
+fn replay(empty: &Empty) -> Command {
+    let mut command = program(&["dev", "replay"]);
     empty.hand_to(&mut command, VARIABLE);
     command
 }
@@ -41,12 +41,12 @@ async fn the_program_exits_0_where_every_card_folds_as_kept_and_6_where_one_drif
     keep_main(&store).await.unwrap();
     created_on(&store, &board("main"), card(1), 1, &[]).await;
 
-    let (clean_exit, clean) = ended(&mut doctor(&empty));
+    let (clean_exit, clean) = ended(&mut replay(&empty));
     empty
         .write_in(&local, ByHand::Revision(card(1), 5))
         .await
         .unwrap();
-    let (drifted_exit, drifted) = ended(&mut doctor(&empty));
+    let (drifted_exit, drifted) = ended(&mut replay(&empty));
     empty.remove().await.unwrap();
 
     assert_eq!(clean_exit, Some(0), "{clean}");

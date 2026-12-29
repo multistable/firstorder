@@ -3,13 +3,12 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::num::NonZeroU64;
 use std::os::unix::ffi::OsStringExt as _;
 use std::process::Command;
 use std::str::FromStr;
 
 use board_application::Failure;
-use flow_application::{Failing, Taken};
+use flow_application::{ArrivalNumber, Failing};
 use flow_processes::{NotAdvanced, NotTaken, Told};
 use landing_application::Failed;
 use serde_json::{Value, json};
@@ -273,7 +272,7 @@ fn a_card_passed_over_is_one_line_that_names_no_failure() {
 /// - none is anything that the program says to its caller.
 #[test]
 fn an_arrival_not_taken_is_one_line_with_the_code_or_the_number() {
-    let seventh = Taken::new(NonZeroU64::new(7).unwrap());
+    let seventh = ArrivalNumber::new(7).unwrap();
     let told = [
         NotTaken::Failed(flow_application::Failure::Board(Failure::Lost)),
         NotTaken::UnknownKind(seventh),
@@ -315,7 +314,7 @@ fn an_arrival_not_taken_is_one_line_with_the_code_or_the_number() {
 fn an_arrival_set_aside_is_one_line_at_error_with_its_number() {
     let told = [Told::SetAside {
         organisation: ORG.parse().unwrap(),
-        arrival: Taken::new(NonZeroU64::new(7).unwrap()),
+        arrival: ArrivalNumber::new(7).unwrap(),
     }];
 
     let (answered, lines) = written(&told);
