@@ -159,11 +159,12 @@ async fn a_body_that_is_not_the_calls_is_refused_before_the_call_is_handed_on() 
     let (answers, asked) = stood(Does::Answers, |listen, said| {
         let answers = calls().map(|(name, body)| {
             let body = body.to_string();
+            let filled = body.clone() + &" ".repeat(LIMIT - body.len());
             [
                 "no JSON".to_owned(),
                 "{}".to_owned(),
-                format!("{body:LIMIT$}"),
-                format!("{body:0$}", LIMIT + 1),
+                filled.clone(),
+                filled + " ",
             ]
             .map(|body| refusal(&main_pool(listen, name, &body)))
         });
