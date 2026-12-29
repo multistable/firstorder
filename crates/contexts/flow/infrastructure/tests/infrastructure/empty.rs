@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An empty database of the flow's shape, made by the store's test database of `firstorder-pg`, and what the suite asks of a store's tests: the store, its units, the attempts' side and the cell's side run as the platform's database role, as which the engine is designed to run, the pools' side as the callers', or each as the migrations' database role, which owns the tables and which no row rule binds.
+//! An empty database of the flow's shape, made by the store's test database of `firstorder-pg`, and what the suite asks of a store's tests: the store, its units, the attempts' side and the cell's side run as the platform's database role, as which the engine runs, the pools' side as the callers', or each as the migrations' database role, which owns the tables and which no row rule binds.
 
 use std::future::Future;
 use std::num::{NonZeroU32, NonZeroU64};
