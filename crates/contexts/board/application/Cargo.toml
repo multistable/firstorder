@@ -17,6 +17,8 @@ access-application.workspace = true
 board-domain.workspace = true
 board-ports.workspace = true
 hidden-text.workspace = true
+# The id under which a command's key holds that a card's key names no card for its caller.
+sha2 = { version = "0.11.3", default-features = false }
 wire.workspace = true
 
 [dev-dependencies]

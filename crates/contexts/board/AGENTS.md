@@ -23,7 +23,7 @@ The context `board`, in five crates, `firstorder-board-<folder>`, which the map 
 
 Owns: no word.
 
-Reads from board's page: every word that board uses, card, move, role (of a column) and event among them, as [`docs/spec/board.md`](../../../docs/spec/board.md) states it; each keeps the page's sense.
+Reads from board's page: every word that board uses, card, move, role (of a column), event and a command's card, `Addressed`, among them, as [`docs/spec/board.md`](../../../docs/spec/board.md) states it; each keeps the page's sense.
 
 Never says: what board's page never says, as its `Never says` lists it.
 
