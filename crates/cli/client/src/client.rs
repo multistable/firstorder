@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The calls of the cards, each answered with the type that it asks for or with the refusal whole.
+//! The calls of the cards and those of a pool's runner, each answered with the type that it asks for or with the refusal whole.
 
 use std::num::NonZeroU32;
 
@@ -8,6 +8,10 @@ use serde::{Serialize, Serializer};
 use serde_json::Value;
 use wire::Envelope;
 use wire::board::{CardView, Command, CommandKey, Committed, Create};
+use wire::flow::{
+    Acknowledged, ClaimAnswer, ClaimCall, RegisterCall, RetireCall, ReturnAnswer, ReturnCall,
+};
+use wire::object::Id;
 
 use crate::call::{Call, Response, Stop, Transport};
 
@@ -77,6 +81,46 @@ impl<'a> Client<'a> {
     /// As [`create`](Self::create).
     pub fn card(&self, card: &str) -> Result<Read<CardView>, Box<Stop>> {
         self.called(&Call::Read { card })
+    }
+
+    /// Makes the call `register` of `pool`, as `call` says, and returns that it was taken.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn register(
+        &self,
+        pool: &Id,
+        call: &RegisterCall,
+    ) -> Result<Read<Acknowledged>, Box<Stop>> {
+        self.called(&Call::Register { pool, call })
+    }
+
+    /// Makes the call `claim` of `pool`, as `call` says, and returns what the pool is handed, or that its caller is to retire.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn claim(&self, pool: &Id, call: &ClaimCall) -> Result<Read<ClaimAnswer>, Box<Stop>> {
+        self.called(&Call::Claim { pool, call })
+    }
+
+    /// Makes the call `return` of `pool`, as `call` says, and returns that it was taken, or that its caller is to retire.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn hand_back(&self, pool: &Id, call: &ReturnCall) -> Result<Read<ReturnAnswer>, Box<Stop>> {
+        self.called(&Call::Return { pool, call })
+    }
+
+    /// Makes the call `retire` of `pool`, as `call` says, and returns that it was taken.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn retire(&self, pool: &Id, call: &RetireCall) -> Result<Read<Acknowledged>, Box<Stop>> {
+        self.called(&Call::Retire { pool, call })
     }
 
     /// Returns what the server answered `call` with: its result, read as `R` and as written, or its refusal whole. An envelope whose result does not read as `R` is no answer to the call, as a body that is no envelope is not.

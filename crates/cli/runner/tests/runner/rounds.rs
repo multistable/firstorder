@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The loop: a runner registers, goes round until something ends it, and says to its caller how each round went.
 
+use client::Stop;
 use firstorder_runner::testing::{Act, Call, Fault, LauncherInMemory, Play, ProgramOfAPool};
-use firstorder_runner::{Finished, Launcher as _, PoolCalls as _, Unanswered, Went, Word};
+use firstorder_runner::{Finished, Launcher as _, ProgramCalls as _, Unanswered, Went, Word};
+use wire::Code;
 use wire::flow::{RegisterCall, RetireCall, ReturnCall, ReturnedLoss};
-use wire::{Code, Refusal};
 
 use crate::answers::holding_two;
 use crate::calls::saying;
@@ -194,15 +195,19 @@ fn a_round_that_could_not_do_all_went_amiss() {
     }
 }
 
-/// A refusal that would be given again ends a runner, whichever call was refused, and is handed on whole.
+/// A refusal that would be given again ends a runner, whichever call was refused, and is handed on whole, with what to do about it.
 ///
 /// Scenario: a runner is had to retire after its first round; the program refuses as invalid, each time in a pool of its own, its `register`, its `claim`, its `retire`, and, where the pool holds card 1's attempt, which crashed, the `return` of it.
 ///
 /// Expected behavior:
-/// - each time, it ended with the refusal as the program gave it, and that call was its last.
+/// - each time, it ended with the refusal and its fix as the program gave them, and that call was its last.
 #[test]
 fn a_refusal_ends_a_runner_and_is_handed_on() {
-    let refusal = Refusal::new(Code::Invalid, "The program does not take this release.");
+    let refusal = Stop::new(
+        Code::Invalid,
+        "The program does not take this release.",
+        "Run a later release.",
+    );
 
     for (before, crashed) in [(0, false), (1, false), (2, false), (1, true)] {
         let program = ProgramOfAPool::new(runner().id);
@@ -229,47 +234,55 @@ fn a_refusal_ends_a_runner_and_is_handed_on() {
     }
 }
 
-/// A refusal that may be tried again ends no runner: the call that it answers is made again after a rest, but a `retire`, which is made once.
+/// A refusal that may be tried again ends no runner, and neither does a `bug`, though it says that it may not be: the call that it answers is made again after a rest, but a `retire`, which is made once.
 ///
-/// Scenario: card 1's attempt is offered to a runner whose first `register`, first `claim` and `retire` the program refuses as `busy`; it is had to retire after its second round.
+/// Scenario: card 1's attempt is offered to a runner whose first `register`, first `claim` and `retire` the program refuses, each as `busy`, and in a pool of its own each as a `bug`; it is had to retire after its second round.
 ///
 /// Expected behavior:
-/// - it registers twice, goes round twice and retires once;
+/// - each time, it registers twice, goes round twice and retires once;
 /// - the call and the round that were refused went amiss, and the others well;
 /// - card 1's attempt is started, by the second round;
 /// - it ended as retired and unheard.
 #[test]
 fn a_refusal_that_may_be_tried_again_ends_no_runner() {
-    let program = ProgramOfAPool::new(runner().id);
-    let launcher = LauncherInMemory::default();
-    program.offer(claim(1));
-    let busy = Play::Return(Err(Unanswered::Refused(Box::new(Refusal::new(
-        Code::Busy,
-        "The store gave no lock in time.",
-    )))));
-    program.play(vec![
-        busy.clone(),
-        Play::Answer,
-        busy.clone(),
-        Play::Answer,
-        busy,
-    ]);
+    for code in [Code::Busy, Code::Bug] {
+        let program = ProgramOfAPool::new(runner().id);
+        let launcher = LauncherInMemory::default();
+        program.offer(claim(1));
+        let refused = Play::Return(Err(Unanswered::Refused(Box::new(Stop::new(
+            code,
+            "The call was not answered.",
+            "Make the call again.",
+        )))));
+        program.play(vec![
+            refused.clone(),
+            Play::Answer,
+            refused.clone(),
+            Play::Answer,
+            refused,
+        ]);
 
-    let (ended, went) = run(&program, &launcher, 4);
+        let (ended, went) = run(&program, &launcher, 4);
 
-    assert_eq!(ended, Finished::RetiredUnheard);
-    assert_eq!(went, [Went::Amiss, Went::Well, Went::Amiss, Went::Well]);
-    assert_eq!(
-        program.calls(),
-        [
-            register(),
-            register(),
-            saying(Some(Vec::new())),
-            saying(Some(Vec::new())),
-            retire(),
-        ]
-    );
-    assert_eq!(launcher.acts(), [Act::Started(claim(1))]);
+        assert_eq!(ended, Finished::RetiredUnheard, "{code:?}");
+        assert_eq!(
+            went,
+            [Went::Amiss, Went::Well, Went::Amiss, Went::Well],
+            "{code:?}"
+        );
+        assert_eq!(
+            program.calls(),
+            [
+                register(),
+                register(),
+                saying(Some(Vec::new())),
+                saying(Some(Vec::new())),
+                retire(),
+            ],
+            "{code:?}"
+        );
+        assert_eq!(launcher.acts(), [Act::Started(claim(1))], "{code:?}");
+    }
 }
 
 /// A runner that is had to retire calls once more and no more, though nothing answers.

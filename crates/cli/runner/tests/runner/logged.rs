@@ -4,11 +4,12 @@
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
+use client::Stop;
 use firstorder_runner::testing::{Fault, LauncherInMemory, Play, ProgramOfAPool};
 use firstorder_runner::{Unanswered, Went, Word};
 use serde_json::{Value, json};
 use tracing_subscriber::fmt;
-use wire::{Code, Refusal};
+use wire::Code;
 
 use crate::answers::holding_two;
 use crate::made::{attempt, claim, last_time, runner};
@@ -96,10 +97,10 @@ fn an_attempt_that_cannot_be_removed_is_a_warning_each_time() {
 
 /// What else went wrong is a log line at `warn` each time, by its code where it has one, and never by what a launcher said.
 ///
-/// Scenario: a runner registers, which nothing answers, and registers again; it goes round, and its `claim` is lost; it goes round again, and its `claim` is refused as `busy`; and it goes round twice more, where what its pool holds cannot be read. Another, of a pool of its own, registers and goes round, and card 1's attempt, which is offered, cannot be started.
+/// Scenario: a runner registers, which nothing answers, and registers again; it goes round, and its `claim` is lost; it goes round again, and its `claim` is refused as `busy`; it goes round once more, and its `claim` is answered with a `bug`; and it goes round twice more, where what its pool holds cannot be read. Another, of a pool of its own, registers and goes round, and card 1's attempt, which is offered, cannot be started.
 ///
 /// Expected behavior:
-/// - each call that nothing answered is a line, `away`, and the one that was refused, which may be tried again, is one, `busy`;
+/// - each call that nothing answered is a line, `away`, and each that was refused, and is made again, is one, by its code, `busy` and `bug`;
 /// - each pool that could not be read is a line;
 /// - the attempt that was not started is a line, with its code, `launcher_failed`.
 #[test]
@@ -108,15 +109,19 @@ fn what_else_went_wrong_is_a_warning_each_time() {
     let launcher = LauncherInMemory::default();
     launcher.fail_at(vec![Fault::Reading]);
     let lost = Play::Return(Err(Unanswered::Away));
-    let busy = Unanswered::Refused(Box::new(Refusal::new(Code::Busy, "Not now.")));
+    let refused = |code| {
+        let stop = Stop::new(code, "Not now.", "Call again.");
+        Play::Return(Err(Unanswered::Refused(Box::new(stop))))
+    };
     program.play(vec![
         lost.clone(),
         Play::Answer,
         lost,
-        Play::Return(Err(busy)),
+        refused(Code::Busy),
+        refused(Code::Bug),
     ]);
 
-    let mut lines = lines_of(&program, &launcher, 5);
+    let mut lines = lines_of(&program, &launcher, 6);
     let program = ProgramOfAPool::new(runner().id);
     let launcher = LauncherInMemory::default();
     program.offer(claim(1));
@@ -154,6 +159,8 @@ fn what_else_went_wrong_is_a_warning_each_time() {
             unanswered("away"),
             unread.clone(),
             unanswered("busy"),
+            unread.clone(),
+            unanswered("bug"),
             unread.clone(),
             unread,
             unstarted,

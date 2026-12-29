@@ -2,7 +2,7 @@
 //! A pool's runners over any order of what can happen to them: two attempts of one turn never run at once, and no attempt is started twice.
 
 use firstorder_runner::testing::{Act, Fault, LauncherInMemory, Play, ProgramOfAPool};
-use firstorder_runner::{PoolCalls as _, Runner, Unanswered, suite};
+use firstorder_runner::{ProgramCalls as _, Runner, Unanswered, suite};
 use proptest::prelude::*;
 use proptest::sample::Index;
 use wire::flow::{AttemptNumber, AttemptRef, RegisterCall, ReturnedLoss};

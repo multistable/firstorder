@@ -5,7 +5,11 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 use ureq::Agent;
-use wire::endpoints::{Address, CARD_AT, COMMAND_AT, CREATE_AT, EXPECT, KEY, Method, TOKEN};
+use wire::endpoints::{
+    Address, CARD_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, EXPECT, KEY, Method, REGISTER_AT, RETIRE_AT,
+    RETURN_AT, TOKEN,
+};
+use wire::object::Id;
 use wire::{Code, Refusal};
 
 use crate::call::{Call, Response, Stop, Transport};
@@ -14,7 +18,7 @@ use crate::credentials::{Server, Source, URL_VARIABLE};
 /// The most bytes of an answer's body that a call reads: the library's own bound for a body read whole, 10 MiB, stated here. A body past it is no envelope.
 const BODY: u64 = 10 * 1024 * 1024;
 
-/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`]. Past it, nothing answered.
+/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`] for the card commands. Past it, nothing answered. A pool's runner has a longer one of its own, since a `claim` may wait at the server for as long as this.
 pub const CALL: Duration = Duration::from_secs(30);
 
 /// The transport over HTTP, to the server that was found, or carrying why none was.
@@ -26,7 +30,7 @@ pub struct Http {
 }
 
 impl Http {
-    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`].
+    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`] for the card commands, and a pool's runner a longer one.
     #[must_use]
     pub fn new(server: Result<Server, Box<Stop>>, bound: Duration) -> Self {
         let agent = Agent::config_builder()
@@ -37,6 +41,12 @@ impl Http {
             .build()
             .into();
         Self { server, agent }
+    }
+
+    /// Returns the longest that each of its calls may take, as the library of HTTP holds it.
+    #[must_use]
+    pub fn bound(&self) -> Option<Duration> {
+        self.agent.config().timeouts().global
     }
 }
 
@@ -57,9 +67,7 @@ impl Transport for Http {
                 expect,
             } => {
                 let (name, args) = named(command)?;
-                let mut path = of(server, COMMAND_AT)
-                    .replace("{card}", &segment(card))
-                    .replace("{command}", &segment(&name));
+                let mut path = of_a_command(server, card, &name);
                 if let Some(expect) = expect {
                     path = format!("{path}?{EXPECT}={expect}");
                 }
@@ -69,6 +77,30 @@ impl Transport for Http {
                 let path = of(server, CARD_AT).replace("{card}", &segment(card));
                 (CARD_AT.method, path, None, Vec::new())
             }
+            Call::Register { pool, call } => (
+                REGISTER_AT.method,
+                of_a_pool(server, REGISTER_AT, pool),
+                None,
+                json(call)?,
+            ),
+            Call::Claim { pool, call } => (
+                CLAIM_AT.method,
+                of_a_pool(server, CLAIM_AT, pool),
+                None,
+                json(call)?,
+            ),
+            Call::Return { pool, call } => (
+                RETURN_AT.method,
+                of_a_pool(server, RETURN_AT, pool),
+                None,
+                json(call)?,
+            ),
+            Call::Retire { pool, call } => (
+                RETIRE_AT.method,
+                of_a_pool(server, RETIRE_AT, pool),
+                None,
+                json(call)?,
+            ),
         };
         let url = format!("{}{path}", server.url());
         let token = format!("Bearer {}", server.token());
@@ -107,6 +139,18 @@ fn of(server: &Server, address: Address) -> String {
     address
         .path
         .replace("{org}", &segment(server.organisation().as_str()))
+}
+
+/// Returns the path of the command `name` on `card`, with its `{org}` filled in as [`of`] does.
+fn of_a_command(server: &Server, card: &str, name: &str) -> String {
+    of(server, COMMAND_AT)
+        .replace("{card}", &segment(card))
+        .replace("{command}", &segment(name))
+}
+
+/// Returns the path of `address`, that of one of the four calls of a pool, with its `{org}` filled in as [`of`] does, and its `{pool}` with `pool`.
+fn of_a_pool(server: &Server, address: Address, pool: &Id) -> String {
+    of(server, address).replace("{pool}", &segment(pool.as_str()))
 }
 
 /// Returns `value` written as JSON.
@@ -153,6 +197,7 @@ fn whence(server: &Server) -> String {
     match server.source() {
         Source::Variables => format!("`{URL_VARIABLE}`"),
         Source::File(path) => format!("the credentials file at `{path}`"),
+        Source::Given(place) => place.clone(),
     }
 }
 
@@ -191,9 +236,9 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
         ureq::Error::Http(_) => Stop::new(
             Code::Usage,
             &format!(
-                "The line names what no request of HTTP can carry, so nothing was sent: {error}."
+                "The call names what no request of HTTP can carry, so nothing was sent: {error}."
             ),
-            "Name the card by its id or its key, as its card view gives them, and give the token as it was written for you.",
+            "Name the card by its id or its key, as its card view gives them, or the pool by its id, and give the token as it was written.",
         ),
         ureq::Error::StatusCode(_)
         | ureq::Error::RedirectFailed

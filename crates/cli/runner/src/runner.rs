@@ -10,7 +10,7 @@ use wire::flow::{
 };
 use wire::object::Id;
 
-use crate::{Launcher, LauncherFailure, PoolCalls, Standing, Unanswered};
+use crate::{Launcher, LauncherFailure, ProgramCalls, Standing, Unanswered};
 
 /// A runner (of a pool): who it is, and for whom it calls. It keeps nothing from one round to the next: what its pool holds is its launcher's to say.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,7 +110,7 @@ impl Runner {
     #[must_use]
     pub fn round(
         &self,
-        calls: &impl PoolCalls,
+        calls: &impl ProgramCalls,
         launcher: &impl Launcher,
         now: impl Fn() -> Time,
     ) -> Outcome {
@@ -122,7 +122,7 @@ impl Runner {
     /// Goes round once, and writes what it came to into `outcome` but why it halted, which it returns.
     fn go_round(
         &self,
-        calls: &impl PoolCalls,
+        calls: &impl ProgramCalls,
         launcher: &impl Launcher,
         now: impl Fn() -> Time,
         outcome: &mut Outcome,
@@ -167,7 +167,7 @@ impl Runner {
         &self,
         attempt: AttemptRef,
         how: ReturnedLoss,
-        calls: &impl PoolCalls,
+        calls: &impl ProgramCalls,
     ) -> Result<(), Halt> {
         let AttemptRef {
             card,

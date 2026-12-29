@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The launcher for a machine, held to each clause of the launchers' suite, and to what it alone says: over processes of the tests' own, each of which runs the program `stand-in/turn` under the built program as its supervisor. `listed` holds what is said of each attempt that a pool holds, `signals` what signals do to one, `supervised` what is said of the supervisor alone, and `undone` what a start leaves where its supervisor did not answer. They stand here, and not with the launcher, since a test of a row below the hosts starts no process.
+//! The launcher for a machine, held to each clause of the launchers' suite, and to what it alone says: over processes of the tests' own, each of which runs the program `stand-in/turn` under the built program as its supervisor. `called` holds a runner that starts attempts by it and calls a served program over HTTP, `listed` holds what is said of each attempt that a pool holds, `signals` what signals do to one, `supervised` what is said of the supervisor alone, and `undone` what a start leaves where its supervisor did not answer. They stand here, and not with the launcher, since a test of a row below the hosts starts no process.
 
+mod called;
 mod listed;
 mod pool;
 mod signals;

@@ -7,3 +7,5 @@ mod answers;
 mod credentials;
 #[cfg(test)]
 mod ids;
+#[cfg(test)]
+mod pool;

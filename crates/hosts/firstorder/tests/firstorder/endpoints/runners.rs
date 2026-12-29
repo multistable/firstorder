@@ -34,7 +34,7 @@ pub(super) fn defined(text: &str, name: &str, answer: &Value) -> bool {
 }
 
 /// Makes the pool `id` of the organisation that `bound` is bound to, with one slot of a build.
-pub(super) async fn pool(bound: &Bound, id: &str) {
+pub(crate) async fn pool(bound: &Bound, id: &str) {
     let pool = Pool {
         id: id.parse().unwrap(),
         slots: Slots {
@@ -52,7 +52,7 @@ pub(super) async fn pool(bound: &Bound, id: &str) {
 }
 
 /// Keeps for the pool `pool` of the organisation `org`, to which `bound` is bound, a token whose random bytes are each `byte`, made at the time of the unit that `bound` begins; returns its text, as a request shows it.
-pub(super) async fn token(bound: &Bound, org: &str, pool: &str, byte: u8) -> String {
+pub(crate) async fn token(bound: &Bound, org: &str, pool: &str, byte: u8) -> String {
     let token = Token::made(TokenType::Pool, &org.parse().unwrap(), &[byte; 32]);
     let store = access_infrastructure::PostgresStore::new(bound.clone());
     let whose = Bearer::Pool(pool.parse().unwrap());

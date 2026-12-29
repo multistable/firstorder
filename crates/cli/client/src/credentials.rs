@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where the server is and the token that calls it: both from the program's environment, or both from the credentials file, and never one of each, so that a token goes only to the address that it came with; and the organisation whose endpoints are called, read from the token's own text, so that neither goes with another's.
+//! Where the server is and the token that calls it: both from the program's environment, or both from the credentials file, and never one of each, so that a token goes only to the address that it came with; and the organisation whose endpoints are called, read from the token's own text, so that neither goes with another's. A caller that has both already, as a pool's runner, gives them as values.
 
 use std::ffi::OsString;
 use std::fmt::{self, Debug, Formatter};
@@ -28,9 +28,11 @@ pub enum Source {
     Variables,
     /// In the credentials file at this path.
     File(String),
+    /// In neither: the caller gave both, and names here the place that it had them from, as a refusal says it after "that" or "Give".
+    Given(String),
 }
 
-/// The server that the command line calls, the token that it calls with and the organisation that the token names, with where they were found.
+/// The server that is called, the token that it is called with and the organisation that the token names, with where they were found.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Server {
     /// The server's address, as `http://<host>:<port>`, with no `/` after it.
@@ -44,6 +46,30 @@ pub struct Server {
 }
 
 impl Server {
+    /// Returns the server at `url`, called with `token`, both given as values by a caller that had them from `place`, as `the pool's file`, which each refusal names.
+    ///
+    /// # Errors
+    ///
+    /// `usage` where the address or the token is not one, as [`found`] says of those that it finds.
+    pub fn given(url: &str, token: String, place: &str) -> Result<Self, Box<Stop>> {
+        let held = judged(
+            Held {
+                value: url,
+                whence: place,
+                fix: &format!(
+                    "Give {place} the server's address, as `http://127.0.0.1:7171`, which `up` says once it serves."
+                ),
+            },
+            Held {
+                value: Ok(token),
+                whence: place,
+                fix: &format!("Give {place} a token of the server's, whole and on one line."),
+            },
+            Source::Given(place.to_owned()),
+        );
+        held.map_err(Box::new)
+    }
+
     /// Returns the server's address, as `http://<host>:<port>`.
     #[must_use]
     pub fn url(&self) -> &str {

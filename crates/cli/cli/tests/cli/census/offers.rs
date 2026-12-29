@@ -39,6 +39,10 @@ impl Server {
                 let committed = Committed::samples().remove(0);
                 serde_json::to_vec(&Envelope::answered("card", committed, Vec::new()))
             }
+            Call::Register { pool: _, call: _ }
+            | Call::Claim { pool: _, call: _ }
+            | Call::Return { pool: _, call: _ }
+            | Call::Retire { pool: _, call: _ } => panic!("no command makes a pool's call"),
         };
         answered.unwrap()
     }
