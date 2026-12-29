@@ -85,7 +85,7 @@
         "lines",
         "newer"
       ],
-      "description": "What `doctor --replay` answers of a log whose every card folds as kept: how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is."
+      "description": "What `dev replay` answers of a log whose every card folds as kept: how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is."
     },
     "NextAction": {
       "type": "object",
