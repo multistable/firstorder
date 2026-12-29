@@ -279,6 +279,37 @@ fn an_ask_or_an_answer_that_a_line_does_not_make_is_refused_before_any_call() {
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
 
+/// An option that is a list, its key and its text in their order, is no option of `--options`, though the published language's own reader would take it for one: the list that holds it is refused as any other value that is no list of options is.
+///
+/// Scenario: `card ask` of the card `ABC-1` is run with a list of one list, and with a list of an option and then a list, each holding `Secret`, against a server that answers nothing.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, naming `--options`, by the sentence that says that the value is no JSON list of options;
+/// - neither holds `Secret`, and no call is made.
+#[test]
+fn an_option_that_is_a_list_is_refused_before_any_call() {
+    let server = recording(Vec::new());
+    let ask = "card ask ABC-1 --kind question --to reporter --need findable --question Why";
+
+    for options in [
+        r#"[["keep","Secret"]]"#,
+        r#"[{"key":"keep","text":"Secret"},["drop","Secret"]]"#,
+    ] {
+        let (exit, said) = answered(&format!("{ask} --options {options}"), &server);
+
+        let error = &said["error"];
+        assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{options}");
+        assert_eq!(error["details"]["argument"], "--options", "{options}");
+        assert_eq!(
+            error["message"],
+            "This line gives `--options` a value that is no JSON list of the options of an ask.",
+            "{options}"
+        );
+        assert!(!said.to_string().contains("Secret"), "{options}: {said}");
+    }
+    assert_eq!(server.calls(), Vec::<Value>::new());
+}
+
 /// What an ask may be, whom it may be for and what it may say is needed are, on the command line, the values that the contract of the board's commands publishes: one that the language gains, and that the command does not take, fails here.
 ///
 /// Scenario: the contract is read for the known kinds of ask, addressees and needs; `card ask` is asked with each; and then it is run with `Secret`, which is none, for each of the three flags, against a server that answers nothing.

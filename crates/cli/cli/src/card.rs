@@ -16,11 +16,11 @@ pub(crate) mod create;
 pub(crate) mod edit;
 pub(crate) mod edit_comment;
 pub(crate) mod hand_back;
-pub(crate) mod link;
 pub(crate) mod marks;
 pub(crate) mod moves;
 pub(crate) mod reopen;
 pub(crate) mod show;
+pub(crate) mod split;
 pub(crate) mod take;
 pub(crate) mod withdraw_comment;
 
@@ -35,7 +35,7 @@ use wire::{Code, Envelope, NextAction, Param, Refusal};
 
 use crate::Refused;
 use crate::answers::{Program, misread};
-use crate::card::link::CARD_LINK;
+use crate::card::marks::link::CARD_LINK;
 use crate::card::moves::CARD_MOVE;
 use crate::card::show::CARD_SHOW;
 use crate::commands::Command;
@@ -161,6 +161,11 @@ pub(crate) fn private(
             ),
         )),
     }
+}
+
+/// Returns the objects of the JSON list that `word`, a flag's value, writes, in their order; none where it writes no list, or one that holds anything but objects. A leaf reads such a list by this first, since a type of the published language reads a list too, as its fields in their order.
+pub(crate) fn objects(word: &str) -> Option<Vec<Map<String, Value>>> {
+    serde_json::from_str(word).ok()
 }
 
 /// Returns the name of each of `set`, the values of a set of the published language that lists none itself, in their order.

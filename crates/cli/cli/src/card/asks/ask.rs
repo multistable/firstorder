@@ -11,7 +11,8 @@ use wire::{Effect, Envelope, Level};
 use crate::Refused;
 use crate::answers::{Answer, Program};
 use crate::card::{
-    ADDRESSED, EXPECTED, Made, Sending, Unsent, addressee, chosen, names, private, refusing,
+    ADDRESSED, EXPECTED, Made, Sending, Unsent, addressee, chosen, names, objects, private,
+    refusing,
 };
 use crate::commands::Command;
 use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread, Written};
@@ -148,7 +149,13 @@ fn options(given: &Given<'_>) -> Result<Vec<AskOption>, Box<Refused>> {
     let Some(list) = given.value("--options") else {
         return Ok(Vec::new());
     };
-    serde_json::from_str(list).map_err(|_| {
+    let options: Option<Vec<AskOption>> = objects(list).and_then(|options| {
+        let options = options.into_iter().map(Value::Object);
+        options
+            .map(|option| serde_json::from_value(option).ok())
+            .collect()
+    });
+    options.ok_or_else(|| {
         Refused::usage(
             "This line gives `--options` a value that is no JSON list of the options of an ask.",
             "Give `card ask` `--options` a JSON list with an object for each option, its `key`, which is not empty, and its `text`, as `[{\"key\":\"keep\",\"text\":\"Keep it\"}]`, in one word of the line; or leave `--options` out, so that words answer the ask.",
