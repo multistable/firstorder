@@ -147,7 +147,7 @@ async fn an_address_with_another_user_logs_in_by_the_same_password() {
     let given = Address::read(test.address.to_url_lossy().as_str()).unwrap();
     let other = given.with_user(role).unwrap();
 
-    let opened = Database::open(&other, TestDatabase::TIMEOUTS).await;
+    let opened = Database::open(&other).await;
     let read: Result<(String, String), Failure> = match opened {
         Ok(database) => {
             let mut reading = database.begin().await.unwrap();
