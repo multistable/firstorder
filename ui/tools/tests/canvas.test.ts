@@ -436,14 +436,15 @@ test("the canvas that the drawing program wrote is not stale", () => {
  * Scenario: in a small repository whose heights leave out one board's, the program runs.
  *
  * Expected behavior:
- * - it exits 1, writes nothing, and says which board has no height, and where one is written.
+ * - it exits 1, writes nothing, and says which board has no height, and the steps by which the design
+ *   system's README gives it one.
  */
 test("a board with no measured height stops the drawing program", () => {
   const [status, lines, said] = drawnAt({ "02-columns.dc.html": undefined });
 
   expect([status, lines]).toEqual([1, []]);
   expect(said).toContain(
-    "no height for 02-columns.dc.html: measure it in a browser, and write it in `ui/tools/src/draw/heights.json`",
+    "no height for 02-columns.dc.html: write 8000 for it in `ui/tools/src/draw/heights.json`, then run `draw`, `render` and `draw`, each as `pnpm --dir ui run <name>`",
   );
 });
 

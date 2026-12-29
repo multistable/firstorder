@@ -62,9 +62,18 @@ function repository(source: unknown, files: Readonly<Record<string, string>> = {
   return root;
 }
 
-// The program is started once before a test is timed, so that no test pays for the first start.
+/** A small repository whose table is refused, and how the check and then the program ended there. */
+let refused: {
+  readonly root: string;
+  readonly check: ReturnType<typeof run>;
+  readonly write: ReturnType<typeof run>;
+};
+
+// The two run there once, before a test is timed: no test pays for the first start, and none starts
+// the program twice.
 beforeAll(() => {
-  run(repository(table()), PROGRAM, "--check");
+  const root = repository(table([], "black ink"));
+  refused = { root, check: run(root, PROGRAM, "--check"), write: run(root, PROGRAM) };
 }, FIRST_START);
 
 /** Returns where a finding in the form that GitHub reads is, and what it is: the part before `::`. */
@@ -154,22 +163,22 @@ test("the check says nothing where each generated file is current", async () => 
  * A word that the program does not take is refused, and nothing is written.
  *
  * Scenario: in a small repository with a table, the program runs with a word that it does not
- * take, `--chekc`, then with `--check` and a word after it.
+ * take, `--chekc`; and, in another, with `--check` and a word after it.
  *
  * Expected behavior:
  * - each run exits 1, says what the program takes, prints nothing, and writes nothing.
  */
-test("a word that the program does not take is refused, and nothing is written", () => {
-  const root = repository(table());
+test.each([[["--chekc"]], [["--check", "x"]]])(
+  "a word that the program does not take is refused, and nothing is written",
+  (words) => {
+    const root = repository(table());
 
-  const ran = [["--chekc"], ["--check", "x"]].map((words) => run(root, PROGRAM, ...words));
+    const [status, lines, said] = run(root, PROGRAM, ...words);
 
-  expect(ran.map(([status, lines, said]) => [status, lines, said.includes(USAGE)])).toEqual([
-    [1, [], true],
-    [1, [], true],
-  ]);
-  expect(existsSync(join(root, "ui/design-system/canvas"))).toBe(false);
-});
+    expect([words, status, lines, said.includes(USAGE)]).toEqual([words, 1, [], true]);
+    expect(existsSync(join(root, "ui/design-system/canvas"))).toBe(false);
+  },
+);
 
 /**
  * A refused table is a finding at the table, and nothing is written.
@@ -182,10 +191,9 @@ test("a word that the program does not take is refused, and nothing is written",
  * - the program exits 1, says the reason, and writes nothing.
  */
 test("a refused table is a finding at the table, and nothing is written", () => {
-  const root = repository(table([], "black ink"));
-
-  const [checked, found] = run(root, PROGRAM, "--check");
-  const [wrote, said] = run(root, PROGRAM);
+  const { root } = refused;
+  const [checked, found] = refused.check;
+  const [wrote, said] = refused.write;
 
   expect([checked, found.map((line) => where(line)), found.map((line) => says(line))]).toEqual([
     1,
