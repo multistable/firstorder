@@ -13,7 +13,6 @@ mod cards;
 mod cases;
 #[cfg(test)]
 mod database;
-mod doctor;
 #[cfg(test)]
 mod endpoints;
 #[cfg(test)]
@@ -38,6 +37,7 @@ mod quiet;
 mod read;
 #[cfg(test)]
 mod refusals;
+mod replay;
 #[cfg(test)]
 mod running;
 #[cfg(test)]

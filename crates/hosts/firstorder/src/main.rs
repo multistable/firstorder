@@ -5,13 +5,13 @@ mod card;
 mod cases;
 mod credentials;
 mod database;
-mod doctor;
 mod logging;
 mod machine;
 mod org;
 mod policy;
 mod read;
 mod refusals;
+mod replay;
 mod serve;
 mod tables;
 mod up;
@@ -115,7 +115,7 @@ pub(crate) fn program<'a>(
         serve: machine.server,
         up: machine,
         dev_read: &machine.server.forge,
-        doctor_replay: &doctor::Doctor,
+        doctor_replay: &replay::Doctor,
         operate: &org::Operator,
         transport,
         keys: &card::Fresh,

@@ -13,7 +13,7 @@ use crate::answers::{Answer, PROGRAM, Program, misread, search};
 use crate::org::{create::ORG_CREATE, list::ORG_LIST, migrate::MIGRATE};
 use crate::serving::up::UP;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
-use crate::{card, cases, describe, doctor, policy, read, serve};
+use crate::{card, cases, describe, policy, read, replay, serve};
 
 /// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that serves says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
@@ -297,7 +297,7 @@ pub const DOCTOR_REPLAY: Command = Command {
         either: None,
     },
     run: |program, given, _, _| {
-        Answer::of(&doctor::answer(
+        Answer::of(&replay::answer(
             program.doctor_replay,
             program.database,
             given,
