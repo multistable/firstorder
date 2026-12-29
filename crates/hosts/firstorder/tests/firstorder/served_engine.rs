@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine that `serve` runs beside its endpoints: what it says while another program's holds the lease, how its failures are told, that it works in every organisation, and the platform's actor that it asks for in each.
+//! The engine that `serve` runs alone, and `up` beside its endpoints: what it says while another program's holds the lease, how its failures are told, that it works in every organisation, and the platform's actor that it asks for in each.
 
 use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpListener};
@@ -23,10 +23,11 @@ use crate::organisations::made;
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::serve::{
-    LOCAL, LOOPBACK, VARIABLE, asked, fresh, heard_out, local, serve, signalled, stands_by,
-    started, stopped, stopped_with_errors,
+    LOCAL, VARIABLE, beating, engine_of, fresh, heard_out, local, signalled, stands_by, started,
+    stopped, stopped_with_errors,
 };
 use crate::shaped::shaped;
+use crate::up::{Folder, empty};
 
 /// How long the test waits before it looks again whether the first program's engine holds the lease, or whether a program's server has ended.
 const PAUSE: Duration = Duration::from_millis(10);
@@ -34,36 +35,30 @@ const PAUSE: Duration = Duration::from_millis(10);
 /// A time long past, in microseconds since the Unix epoch: the start of 2026.
 const LONG_AGO: i64 = 1_767_225_600_000_000;
 
-/// Of two programs that serve one database, the engine of the one that starts first holds the lease, and the other's stands by and says so, after where it listens; both serve and are ready, and both stop with their answer and nothing on standard error. They leave the organisation the platform's actor that it was made with.
+/// Of two programs that run an engine on one database, the engine of the one that starts first holds the lease, and the other's stands by and says so, after its first line; both stop with their answer and nothing on standard error. They leave the organisation the platform's actor that it was made with.
 ///
-/// Scenario: `local` is made on an empty test database with a made-up policy, and a program serves there; once its engine holds the first lease, a second program serves on the same database; each is asked `/readyz`, then the second and the first are sent a request to end; last, the test asks access for the platform's actor with an id of its own.
+/// Scenario: `local` is made on an empty test database with a made-up policy, and a program runs its engine there; once that holds the first lease, a second program runs its own on the same database; the second and then the first are sent a request to end; last, the test asks access for the platform's actor with an id of its own.
 ///
 /// Expected behavior:
-/// - the second program says, after where it listens, that its engine stands by, as the committed schema of what `serve` says admits;
-/// - both answer `/readyz` 200, and both exit 0 with their answer and nothing on standard error;
+/// - the second program says, after its first line, that its engine stands by, as the committed schema of what `serve` says admits;
+/// - both exit 0 with their answer and nothing on standard error;
 /// - access answers the platform's actor that `local` was made with, and not the test's id.
 #[tokio::test]
 async fn of_two_programs_on_one_database_the_second_stands_by() {
     let test = fresh().await;
     let policy = folder("served twice", "OPS", "grace@example.com");
     made(&test, &policy);
-    let mut command = serve(&["--listen", LOOPBACK]);
-    test.hand_to(&mut command, VARIABLE);
-    let (first, first_at) = started(&mut command);
+    let first = beating(&mut engine_of(&test));
     held(&test).await;
-    let mut command = serve(&["--listen", LOOPBACK]);
-    test.hand_to(&mut command, VARIABLE);
-    let (mut second, second_at) = started(&mut command);
+    let mut second = beating(&mut engine_of(&test));
 
     stands_by(&mut second);
-    let ready = (asked(first_at, "/readyz"), asked(second_at, "/readyz"));
     let (second_exit, second_answer) = stopped(second, "TERM");
     let (first_exit, first_answer) = stopped(first, "TERM");
     let mine = ActorId::from_str("00000000-0000-0000-0000-000000000099").unwrap();
     let platform = platform(&local(&test), mine).await;
     test.remove().await.unwrap();
 
-    assert_eq!(ready, (200, 200));
     assert_eq!(second_exit, Some(0), "{second_answer}");
     assert_eq!(first_exit, Some(0), "{first_answer}");
     assert_ne!(platform, mine);
@@ -71,27 +66,27 @@ async fn of_two_programs_on_one_database_the_second_stands_by() {
 
 /// A program that is sent a request to end as soon as it listens, while another program's engine holds the lease, still says that its engine stands by, before its answer, though its first beat finds that only once its server has ended.
 ///
-/// Scenario: `local` is made on an empty test database with a made-up policy, and a program serves there; once its engine holds the first lease, a unit of the test's own is fenced for that lease, and so holds the fleet's row, which every beat waits for; a second program then serves on the same database, and is sent a request to end as soon as it says where it listens; once nothing listens there any more, the test finishes its unit, so that the second program's beat goes on; then the first program is sent a request to end.
+/// Scenario: `ada` runs `up`, which runs both parts, on an empty test database; once its engine holds the first lease, a unit of the test's own is fenced for that lease, and so holds the fleet's row, which every beat waits for; she then runs a second `up` on the same database, and is sent a request to end as soon as it says where it listens; once nothing listens there any more, the test finishes its unit, so that the second program's beat goes on; then the first program is sent a request to end.
 ///
 /// Expected behavior:
 /// - the second program says once, between where it listens and its answer, that its engine stands by: its first beat is not skipped, and what that beat told is said though the server had ended;
-/// - both exit 0 with their answer and nothing on standard error, so that the second's beat waited for the row within the program's own wait for a lock, 5 s.
+/// - both exit 0 with their answer and nothing on standard error, so that the second's beat waited for the row within its role's own wait for a lock, 5 s.
 #[tokio::test]
 async fn a_program_ended_as_it_starts_still_says_that_its_engine_stands_by() {
-    let test = fresh().await;
-    let policy = folder("served and ended at once", "OPS", "grace@example.com");
-    made(&test, &policy);
-    let mut command = serve(&["--listen", LOOPBACK]);
-    test.hand_to(&mut command, VARIABLE);
-    let (first, _) = started(&mut command);
+    let test = empty().await;
+    let folder = Folder::repository("ended-at-once");
+    let up = || {
+        let mut command = folder.up("ada");
+        test.hand_to(&mut command, VARIABLE);
+        started(&mut command)
+    };
+    let (first, _) = up();
     held(&test).await;
     let board = PostgresStore::new(local(&test));
     let flow = flow_infrastructure::PostgresStore::new(local(&test));
     let unit = board.begin().await.unwrap();
     let unit = flow.fence(unit, LeaseNumber::FIRST).await.unwrap();
-    let mut command = serve(&["--listen", LOOPBACK]);
-    test.hand_to(&mut command, VARIABLE);
-    let (second, second_at) = started(&mut command);
+    let (second, second_at) = up();
 
     signalled(&second, "TERM");
     freed(second_at);
@@ -109,7 +104,7 @@ async fn a_program_ended_as_it_starts_still_says_that_its_engine_stands_by() {
 
 /// A card that the engine fails to advance is told on standard error, in one log line that names its organisation, the card and the failure's code, and nowhere else, whichever organisation it is of: the engine works in each that has work, by the policy kept there, and asks access for its platform's actor there.
 ///
-/// Scenario: `local` is made on an empty test database with a made-up policy, and an engine's lease that ran out long ago kept a due time, long past, for a card that the board does not hold, one in `beta`, which keeps no policy, and another in `local`; then a program serves on it, and is sent a request to end once it listens; last, the test asks access for `beta`'s platform's actor with an id of its own.
+/// Scenario: `local` is made on an empty test database with a made-up policy, and an engine's lease that ran out long ago kept a due time, long past, for a card that the board does not hold, one in `beta`, which keeps no policy, and another in `local`; then a program runs its engine on it, and is sent a request to end once it beats; last, the test asks access for `beta`'s platform's actor with an id of its own.
 ///
 /// Expected behavior:
 /// - its standard error holds one log line for each, at `warn`, of the program's own target: `engine.advance` that `failed`, of the organisation and the card, each by its id, with since when the card has failed, and its time: `beta`'s with the code `board_corrupt`, since the policy of `local` does not judge it and `beta` has none, and `local`'s with the code `no_such_card`. Its first beat claims the lease and advances the cards due, which its stop waits for;
@@ -123,9 +118,7 @@ async fn a_card_that_the_engine_fails_to_advance_is_one_line_of_standard_error()
     let policy = folder("served with a card due", "OPS", "grace@example.com");
     made(&test, &policy);
     due_long_ago(&test, &[(BETA, theirs), (LOCAL, ours)]).await;
-    let mut command = serve(&["--listen", LOOPBACK]);
-    test.hand_to(&mut command, VARIABLE);
-    let (running, _) = started(&mut command);
+    let running = beating(&mut engine_of(&test));
     let (exit, answer, errors) = stopped_with_errors(running, "TERM");
     let mine = ActorId::from_str("00000000-0000-0000-0000-000000000099").unwrap();
     let kept = platform(&within(&test, BETA), mine).await;

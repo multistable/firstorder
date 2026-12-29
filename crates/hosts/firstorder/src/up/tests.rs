@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `up` where no run of the built program can show it: roles that the server lacks, which every other test of the server may have made, and a log that an earlier release kept without digests. What `up` leaves on a database is held by the built program's tests, and what it does with a Postgres of its own by `machine`.
+//! `up` where no run of the built program can show it: roles that the server lacks, which every other test of the server may have made, or lets in by no password, and a log that an earlier release kept without digests. What `up` leaves on a database is held by the built program's tests, and what it does with a Postgres of its own by `machine`.
 
 mod machine;
 
-use pg::{Address, DatabaseRoles, Failure, TestDatabase};
+use std::time::Duration;
+
+use cli::Asked;
+use landing_application::Landing;
+use landing_infrastructure::GitHub;
+use pg::{Address, DatabaseRoles, Failure, TestDatabase, Timeouts};
 use serde_json::json;
 use wire::Code;
 
-use super::{ROLES, prepared};
+use super::{ROLES, Steps, TIMEOUTS, prepared};
 use crate::handed::address;
-use crate::refusals::unmade;
+use crate::refusals::{unlet, unmade, unopened};
 use crate::refused::parts;
-use crate::tables::tests::{both, undigested};
+use crate::serve::SETTINGS;
+use crate::tables::tests::undigested;
 
 /// Two roles that could not be made are refused by why: where the role of the address may make none, as a wrong line that says which two are missing; and where the database was busy or went, as anywhere.
 ///
@@ -76,9 +82,111 @@ async fn the_roles_are_made_before_the_tables() {
     assert!(tables.is_empty(), "{tables:?}");
 }
 
+/// The two timeouts that `up` gives each role that it makes are its own numbers, so that a change to one is a change to a test too.
+///
+/// Scenario: they are read.
+///
+/// Expected behavior:
+/// - a role waits 5 s for a lock and leaves a transaction idle 10 s, at most.
+#[test]
+fn the_roles_timeouts_are_ups_own_numbers() {
+    let [lock, idle] = [5, 10].map(Duration::from_secs);
+
+    assert_eq!(TIMEOUTS, Timeouts { lock, idle });
+}
+
+/// The two roles that the tests' server lets in by no password: each may log in, and has none.
+const WORDLESS: DatabaseRoles<'static> = DatabaseRoles {
+    callers: "firstorder_test_wordless_callers",
+    platform: "firstorder_test_wordless_platform",
+};
+
+/// A named database whose server does not let the two roles log in as the address's own login does is refused before anything is served, with the role, the server's own reason, and what a person runs there.
+///
+/// Scenario: on the tests' server, which asks for a password, the tests' superuser makes the two roles as `up` makes them, with none; `up`'s steps are then taken for them by the address of the migrations' database role.
+///
+/// Expected behavior:
+/// - it is refused `usage`, whose details give the database, the first of the two roles and Postgres's code for a password that fails, `28P01`;
+/// - its fix holds the two statements that give each role a password, with a placeholder in its place, and then says to run `up` again;
+/// - neither the message nor the fix holds the address's password;
+/// - no organisation is made, and no credentials file.
+#[tokio::test]
+async fn a_database_whose_two_roles_cannot_log_in_is_refused_with_its_fix() {
+    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    pg::made_roles(test.superuser(), WORDLESS, TIMEOUTS)
+        .await
+        .unwrap();
+    let given = address(&test);
+    let shared = given
+        .split_once("://")
+        .and_then(|(_, rest)| rest.split_once('@')?.0.split_once(':'))
+        .map(|(_, shared)| shared.to_owned());
+    let file = std::env::temp_dir().join(format!("firstorder-up-{}.toml", test.name()));
+    let steps = Steps {
+        asked: Asked {
+            id: crate::database::local_id().ok().unwrap(),
+            admin: "ada@localhost".parse().unwrap(),
+        },
+        file: &file,
+        landing: Landing::new(GitHub::new("http://127.0.0.1:1", None).unwrap()),
+        settings: SETTINGS,
+        roles: WORDLESS,
+    };
+
+    let ended = steps.done(&Address::read(&given).unwrap()).await;
+    let none = test
+        .kept(
+            "DO $$ BEGIN
+                IF EXISTS (SELECT FROM organisations) THEN
+                    RAISE EXCEPTION 'an organisation was made';
+                END IF;
+            END $$",
+        )
+        .await;
+    let name = test.name().to_owned();
+    test.remove().await.unwrap();
+
+    let (code, message, fix, details) = parts(&ended.err().unwrap());
+    assert_eq!(code, Code::Usage, "{message}");
+    assert_eq!(details["role"], WORDLESS.callers);
+    assert_eq!(details["postgres_code"], "28P01", "{message}");
+    let database = details["database"].as_str().unwrap();
+    assert!(database.ends_with(&format!("/{name}")), "{database}");
+    for role in [WORDLESS.callers, WORDLESS.platform] {
+        let statement = format!("`ALTER ROLE {role} LOGIN PASSWORD '<password>'`");
+        assert!(fix.contains(&statement), "{fix}");
+    }
+    assert!(fix.ends_with("; then run `up` again."), "{fix}");
+    let shared = shared.expect("the tests' server asks for a password");
+    assert!(!format!("{message}{fix}").contains(&format!("'{shared}'")));
+    assert_eq!(none, Ok(()));
+    assert!(!file.exists());
+}
+
+/// A part's database that does not open for another reason than its login is refused as any database is.
+///
+/// Scenario: the opening of a part's database fails as `Lost`, with Postgres's code for a database that is not there, `3D000`, and with a failure of the driver's own.
+///
+/// Expected behavior:
+/// - each is refused as the opening of a database that `up` was named is, word for word.
+#[test]
+fn a_part_that_fails_to_open_otherwise_is_refused_as_any_database_is() {
+    let address = Address::read("postgresql://keeper@db.example/firstorder").unwrap();
+    let reported = |code: Option<&str>| Failure::Reported {
+        code: code.map(str::to_owned),
+        words: "the server's own words".to_owned(),
+    };
+
+    for failure in [Failure::Lost, reported(Some("3D000")), reported(None)] {
+        let part = unlet(&failure, &address, ROLES.callers, ROLES, "up");
+
+        assert_eq!(parts(&part), parts(&unopened(&failure, &address, "up")));
+    }
+}
+
 /// A database whose log holds a line kept without a digest is refused by `up` as by `migrate`, before any context's migrations run on it, and is left as it was.
 ///
-/// Scenario: a database whose log an earlier release kept without digests is prepared for `up`, for the role that the test connects as; the names of its tables and its history are listed before and after.
+/// Scenario: a database whose log an earlier release kept without digests is prepared for `up`, for the tests' two roles; the names of its tables and its history are listed before and after.
 ///
 /// Expected behavior:
 /// - it is refused `usage`, whose message says that the log holds lines kept without a digest, and why they are given none, and whose fix says to begin the log again on a new, empty database;
@@ -93,7 +201,7 @@ async fn up_refuses_a_log_kept_without_digests_and_makes_nothing() {
     let at = Address::read(&address(&empty)).unwrap();
 
     let database = empty.database();
-    let answer = prepared(database, both(&database.role()), &at, "up").await;
+    let answer = prepared(database, TestDatabase::ROLES, &at, "up").await;
     let after = (
         empty.tables().await.unwrap(),
         empty.versions().await.unwrap(),

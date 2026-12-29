@@ -243,14 +243,12 @@ async fn first_found(access: &access_infrastructure::PostgresStore, text: &str) 
 
 /// Asks for a credential for `ada@localhost` of the server at `127.0.0.1:8080`, on an empty database that is migrated, where the credentials file of the test `name` holds [`TWO`], and the board's store ends the unit as `ends` says; asks again, of the store itself, as a second run does; and returns what it found.
 async fn asked(name: &str, ends: Ends) -> Asked {
-    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
+        .await
+        .unwrap();
     let address = Address::read("postgresql://firstorder@localhost/firstorder").unwrap();
-    let role = test.database().role();
-    let roles = DatabaseRoles {
-        callers: &role,
-        platform: &role,
-    };
-    tables::migrated(test.database(), roles, &address, UP.words)
+    tables::migrated(test.database(), TestDatabase::ROLES, &address, UP.words)
         .await
         .ok()
         .unwrap();

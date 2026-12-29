@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{Either, Flag, Form, Given, Written};
+use super::{Either, Flag, Form, Given, Takes, Values, Written};
 
 /// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password, but in one case: a value that nothing, a lower-case letter or `-` joins to a flag that the form lacks cannot be told from the flag's name, and is said back. A flag of the form is named by its name alone, whatever joins a value to it, and a value outside its choice is said to be so, never written again.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +50,15 @@ pub(crate) enum Unread {
     },
     /// A flag that the form requires is not given.
     Missing(&'static str),
+    /// A flag that the form requires is not given, and the form says what to run instead of such a line.
+    NoneOf {
+        /// The flag.
+        flag: &'static str,
+        /// Each value of the flag's choice, in its order; none where it takes no choice.
+        valid: Vec<String>,
+        /// What to run instead, as a fix says it after `or`.
+        instead: &'static str,
+    },
     /// Neither flag of the form's either is given.
     Neither(Either),
     /// Both flags of the form's either are given.
@@ -68,6 +77,33 @@ pub(crate) enum Unread {
 }
 
 impl Flag {
+    /// Returns this flag as one that a line must give, or else run `instead`, as the fix of a line that leaves it out says it after `or`.
+    pub(crate) const fn required_or(self, instead: &'static str) -> Self {
+        Self {
+            instead: Some(instead),
+            ..self.required()
+        }
+    }
+
+    /// Returns why a form that requires this flag does not take a line that leaves it out.
+    pub(crate) fn left_out(&self) -> Unread {
+        let Some(instead) = self.instead else {
+            return Unread::Missing(self.name);
+        };
+        let valid = match self.takes {
+            Takes::Value(Values::OneOf(choice)) => (choice.valid)(),
+            Takes::Nothing
+            | Takes::Value(Values::Any | Values::Withheld | Values::Read(_) | Values::Written(_)) => {
+                Vec::new()
+            }
+        };
+        Unread::NoneOf {
+            flag: self.name,
+            valid,
+            instead,
+        }
+    }
+
     /// Returns this flag as one that a line gives together with the flag `other`, or gives neither: each of the two names the other so.
     pub(crate) const fn together_with(self, other: &'static str) -> Self {
         Self {
@@ -163,7 +199,12 @@ impl Unread {
             Self::NotWritten { what, written } => {
                 format!("This line gives `{what}` a value that is not written `{written}`.")
             }
-            Self::Missing(flag) => {
+            Self::Missing(flag)
+            | Self::NoneOf {
+                flag,
+                valid: _,
+                instead: _,
+            } => {
                 format!("This line gives `{command}` no `{flag}`, which it takes always.")
             }
             Self::Neither(Either {
@@ -206,7 +247,12 @@ impl Unread {
             | Self::Missing(flag) => {
                 vec![("flag", Value::from(*flag))]
             }
-            Self::NotOneOf { what, valid } => vec![
+            Self::NotOneOf { what, valid }
+            | Self::NoneOf {
+                flag: what,
+                valid,
+                instead: _,
+            } => vec![
                 ("argument", Value::from(*what)),
                 ("valid", Value::from(valid.clone())),
             ],

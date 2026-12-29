@@ -101,16 +101,6 @@ fn main() -> std::io::Result<ExitCode> {
     Ok(ExitCode::from(exit))
 }
 
-/// What `doctor --replay` replays with: the database's connections set as `serve`'s are.
-const DOCTOR: doctor::Doctor = doctor::Doctor {
-    timeouts: serve::SETTINGS.timeouts,
-};
-
-/// What `migrate`, `org create` and `org list` work on a database with: its connections set as `serve`'s are.
-const OPERATOR: org::Operator = org::Operator {
-    timeouts: serve::SETTINGS.timeouts,
-};
-
 /// Returns the program, its parts made of `database`, `machine`, the machine's server, that server's forge and `transport`, which the program's environment fills, and of its own rules, judgements, replay and keys. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
 pub(crate) fn program<'a>(
     database: &'a database::Reader,
@@ -125,8 +115,8 @@ pub(crate) fn program<'a>(
         serve: machine.server,
         up: machine,
         dev_read: &machine.server.forge,
-        doctor_replay: &DOCTOR,
-        operate: &OPERATOR,
+        doctor_replay: &doctor::Doctor,
+        operate: &org::Operator,
         transport,
         keys: &card::Fresh,
     }

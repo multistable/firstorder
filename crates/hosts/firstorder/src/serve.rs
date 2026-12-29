@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that `serve` runs, whole or one of its two parts alone, as [`part`] says, and that `up` runs whole on a database that it made ready: its runtime, its database, whose tables `serve` finds the program's or refuses, its health, the board's endpoints, which answer for each organisation of the database, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`opened`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, which answer for each organisation of the database, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod engine;
 mod part;
@@ -15,11 +15,11 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
 use board_infrastructure::PostgresStore;
-use cli::{Parts, Refused, Serve, Serving};
+use cli::{Part, Refused, Serve, Serving};
 use flow_application::RENEW_SECONDS;
 use flow_processes::Every;
 use landing_application::Landing;
-use pg::{Address, Database, Timeouts};
+use pg::{Address, Database};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
@@ -29,7 +29,7 @@ use wire::{Code, Saying, Served};
 
 use crate::machine::runtime;
 use crate::read::OnGitHub;
-use crate::refusals::unopened;
+use crate::refusals::{unasked, unopened, unserved};
 use crate::tables;
 
 /// The command, as a refusal's fix names it.
@@ -41,21 +41,21 @@ const HEALTH: &str = "/healthz";
 /// The path at which the server answers whether it can serve, which the chart's probe of readiness asks, as a test of the charts' checks holds.
 const READY: &str = "/readyz";
 
+/// The front, as a refusal names the part.
+pub(crate) const FRONT: &str = "front";
+
+/// The engine as a part, as a refusal names it.
+pub(crate) const ENGINE: &str = "engine";
+
 /// What the program sets of `serve`, which its composition gives.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Settings {
-    /// What every connection to the database is set to: a lock waited for, and a transaction left idle, at most, so that a server that froze in mid-transaction holds nobody up for long.
-    pub(crate) timeouts: Timeouts,
     /// How long a stop waits, at most, for the requests that the server is answering, whatever a client holds open; a request that is still being answered then goes on until the program ends. From then, or from when the requests are answered, where that comes first, it waits as long again, at most, for the engine's beat in flight and the give-back of its lease, together, and the program answers.
     pub(crate) stop: Duration,
 }
 
-/// The program's own settings: a lock waited for 5 s, a transaction left idle for 10 s, and a stop that waits 10 s, each at most.
+/// The program's own settings: a stop that waits 10 s at most.
 pub(crate) const SETTINGS: Settings = Settings {
-    timeouts: Timeouts {
-        lock: Duration::from_secs(5),
-        idle: Duration::from_secs(10),
-    },
     stop: Duration::from_secs(10),
 };
 
@@ -80,7 +80,7 @@ impl Serve for Server<'_> {
     }
 }
 
-/// Listens where `serving` says, where a part of it listens, opens its database, by [`opened`], and then runs the parts that it names, both by [`run`] and one alone by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
+/// Listens where `serving` says, where its part listens, opens the part's database, by [`opened`], and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
 /// It calls `landing`, which reads the forge's token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first. It listens before it connects, so that an address that it cannot take is refused before anything connects.
 async fn served<S, F>(
@@ -94,33 +94,25 @@ where
     S: FnOnce() -> Result<F, Box<Refused>>,
     F: Future<Output = ()> + Send + 'static,
 {
-    let Serving { database, parts } = serving;
+    let Serving { database, part } = serving;
     let address = crate::database::address(&database)?;
-    let listened = match parts {
-        Parts::Both { listen } => {
-            let landing = landing()?;
+    let opening = |part| {
+        opened(&address, part, COMMAND, |failure| {
+            unopened(failure, &address, COMMAND)
+        })
+    };
+    let listened = match part {
+        Part::Front { listen } => {
             let (socket, listened) = bound(listen).await?;
-            let ready = Ready {
-                socket,
-                line: listening(&listened),
-                database: opened(&address, settings).await?,
-                landing,
-                settings,
-            };
-            run(ready, stops, saying).await?;
-            Some(listened)
-        }
-        Parts::Front { listen } => {
-            let (socket, listened) = bound(listen).await?;
-            let database = opened(&address, settings).await?;
+            let database = opening(FRONT).await?;
             let line = listening(&listened);
             let answers = |stop| answering(socket, database, stop, settings.stop);
             part::front(&line, answers, stops, saying).await?;
             Some(listened)
         }
-        Parts::Engine => {
+        Part::Engine => {
             let landing = landing()?;
-            let database = opened(&address, settings).await?;
+            let database = opening(ENGINE).await?;
             let engine = engine::engine(&database, landing);
             part::engine(engine, settings.stop, stops, saying).await?;
             None
@@ -152,17 +144,28 @@ fn listening(listened: &str) -> Saying {
     }
 }
 
-/// Opens the database at `address`, set as `settings` says, and asks [`tables::fitting`] whether its tables are the program's.
+/// Opens for `command` the database that the part `part` is to run on, at `address`, whose user is the part's own database role; reads by [`pg::unready`] whether the row rule binds that role and its waits end; and asks [`tables::fitting`] whether the tables are the program's. It is the one way that a part gets a database, for `serve` and for `up` alike, so that no part runs unread. `refused` says why a database could not be opened.
 ///
 /// # Errors
 ///
-/// What [`unopened`] and [`tables::fitting`] refuse.
-async fn opened(address: &Address, settings: Settings) -> Result<Database, Box<Refused>> {
-    let database = Database::open(address, settings.timeouts)
+/// What `refused`, [`unasked`], [`unserved`] and [`tables::fitting`] refuse.
+pub(crate) async fn opened(
+    address: &Address,
+    part: &str,
+    command: &str,
+    refused: impl FnOnce(&pg::Failure) -> Box<Refused>,
+) -> Result<Database, Box<Refused>> {
+    let database = Database::open(address)
         .await
-        .map_err(|failure| unopened(&failure, address, COMMAND))?;
-    // The server runs every context's store today as the one database role that it connects as, the migrations', which owns the tables, and so holds every right on them, whatever is granted, and is bound by no row rule. That a store is run as the callers' role or as the platform's, which the migrations grant what each may do, is designed and not built. `up`, `doctor --replay`, `migrate`, `org create` and `org list` run their stores too as whatever database role the address that they are given names.
-    tables::fitting(&database, address, COMMAND).await?;
+        .map_err(|failure| refused(&failure))?;
+    let reasons = pg::unready(&database).await.map_err(|failure| {
+        let doing = "The reading of the database role's standing";
+        unasked(failure, address, doing, command)
+    })?;
+    if !reasons.is_empty() {
+        return Err(unserved(&reasons, part, &database.role(), address, command));
+    }
+    tables::fitting(&database, address, command).await?;
     Ok(database)
 }
 
@@ -172,17 +175,19 @@ pub(crate) struct Ready {
     pub(crate) socket: TcpListener,
     /// The line that it says once it serves, which says where it listens.
     pub(crate) line: Saying,
-    /// The database that it serves, whose tables are the program's.
-    pub(crate) database: Database,
+    /// The front's database, as [`opened`] opened it.
+    pub(crate) front: Database,
+    /// The engine's, of the same tables and as another database role, as [`opened`] opened it.
+    pub(crate) engine: Database,
     /// Landing, over the forge that its engine reads the cards' pulls from.
     pub(crate) landing: Landing,
     /// How long a stop waits, among what the program sets of `serve`.
     pub(crate) settings: Settings,
 }
 
-/// Serves what `ready` holds, and runs the engine's loop beside, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
+/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
 ///
-/// It calls `stops` only once it serves. For `serve`, and for `up` on a database that is named, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
+/// It calls `stops` only once it serves. For `up` on a database that is named, as for a part that `serve` runs alone, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
 ///
 /// # Errors
 ///
@@ -199,15 +204,16 @@ where
     let Ready {
         socket,
         line,
-        database,
+        front,
+        engine,
         landing,
         settings,
     } = ready;
-    let engine = engine::engine(&database, landing);
+    let engine = engine::engine(&engine, landing);
     let stop = stops()?;
     listens(&line, saying)?;
     beside(
-        answering(socket, database, stop, settings.stop),
+        answering(socket, front, stop, settings.stop),
         |halted, standing| looped(engine, halted, standing),
         saying,
         settings.stop,

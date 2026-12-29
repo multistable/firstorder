@@ -17,6 +17,9 @@ mod doctor;
 #[cfg(test)]
 mod endpoints;
 #[cfg(test)]
+#[path = "../shared/handed.rs"]
+mod handed;
+#[cfg(test)]
 mod killed;
 #[cfg(test)]
 mod launched;

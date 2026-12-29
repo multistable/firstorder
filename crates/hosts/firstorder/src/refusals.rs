@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The refusals of the commands that open the database: why it could not be opened, why its stores did not do what they were asked, and the refusal `away`, each with what a caller does about it. Every other refusal is made by the makers of [`Refused`].
+//! The refusals of the commands that open the database: why it could not be opened, why a part of the server does not run on it as the database role that it logs in as, why its stores did not do what they were asked, and the refusal `away`, each with what a caller does about it. Every other refusal is made by the makers of [`Refused`].
 
 use board_application::{Busy, Failure, access_failed};
 use board_infrastructure::NotMigrated;
 use cli::Refused;
-use pg::{Address, DatabaseRoles, Reading};
+use pg::{Address, Bound, DatabaseRoles, Flaw, Reading, Unready};
 use serde_json::Value;
 use wire::Code;
 
@@ -44,6 +44,129 @@ pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) 
         )),
     };
     unopened.told([database])
+}
+
+/// Reads why the database at `address` did not open for a part of `command` that logs in as `role`, one of the program's two database roles `roles`: a login that the server refuses, by Postgres's codes of the class 28, `usage`, with the role and that code, and a fix that has both log in as the address's own role does; any other failure as [`unopened`] reads it. The fix writes a placeholder for the password, and never the address's.
+pub(crate) fn unlet(
+    failure: &pg::Failure,
+    address: &Address,
+    role: &str,
+    roles: DatabaseRoles<'_>,
+    command: &str,
+) -> Box<Refused> {
+    let pg::Failure::Reported {
+        code: Some(code),
+        words: _,
+    } = failure
+    else {
+        return unopened(failure, address, command);
+    };
+    if !code.starts_with("28") {
+        return unopened(failure, address, command);
+    }
+    let statements = roles
+        .told()
+        .map(|(_, name)| format!("`ALTER ROLE {name} LOGIN PASSWORD '<password>'`"))
+        .join(" and ");
+    let refused = Refused::usage(
+        &format!(
+            "The server of the database at `{address}` did not let the role `{role}` log in, which a part of the program logs in as. {failure}"
+        ),
+        &format!(
+            "Have the server's administrator let the program's two roles log in as the role that the address names does, with its password in the place of `<password>`: {statements}; then run `{command}` again."
+        ),
+    );
+    refused.told([
+        ("database", Value::from(address.to_string())),
+        ("role", Value::from(role)),
+        ("postgres_code", Value::from(code.clone())),
+    ])
+}
+
+/// Refuses for `command`, as `usage`, to run the part `part` on the database at `address`, where it logs in as `role`, for `reasons`, each of which it says once, in the message and under `reasons`, with what a person does about each.
+pub(crate) fn unserved(
+    reasons: &[Unready],
+    part: &str,
+    role: &str,
+    address: &Address,
+    command: &str,
+) -> Box<Refused> {
+    let (mut whys, mut fixes): (Vec<String>, Vec<String>) = (Vec::new(), Vec::new());
+    for (why, fix) in reasons.iter().map(|reason| unready(reason, part, role)) {
+        // A role that owns every table is said to own some once.
+        if !whys.contains(&why) {
+            whys.push(why);
+        }
+        if !fixes.contains(&fix) {
+            fixes.push(fix);
+        }
+    }
+    let refused = Refused::usage(
+        &format!(
+            "The {part} does not run on the database at `{address}` as the role that it logs in as: {}.",
+            whys.join("; ")
+        ),
+        &format!("{} Then run `{command}` again.", fixes.join(" ")),
+    );
+    refused.told([
+        ("database", Value::from(address.to_string())),
+        ("part", Value::from(part)),
+        ("role", Value::from(role)),
+        ("reasons", Value::from(whys)),
+    ])
+}
+
+/// Returns why `reason` keeps the part `part`, which logs in as `role`, from running, and what a person does about it, a sentence.
+fn unready(reason: &Unready, part: &str, role: &str) -> (String, String) {
+    match reason {
+        Unready::Switched { login, role } => (
+            format!(
+                "its connections log in as `{login}` and are switched to `{role}`, and one statement switches them back"
+            ),
+            format!(
+                "Name the {part}'s own role as the user of the address, and have neither the address nor a setting switch to another."
+            ),
+        ),
+        Unready::Passes(flaw) => (
+            passes(flaw),
+            format!(
+                "Name as the address's user the role that `{}` granted the {part}'s rights to, which owns no table, is a member of no role that does, is no superuser and may not pass a row rule by.",
+                cli::MIGRATE.words
+            ),
+        ),
+        Unready::KeySet => (
+            format!(
+                "`{}`, by which the row rule tells one organisation from another, is set on a connection as it opens",
+                Bound::SETTING
+            ),
+            format!(
+                "Take `{}` out of the address, and out of the settings of the role and of the database.",
+                Bound::SETTING
+            ),
+        ),
+        Unready::Unlimited { setting } => (
+            format!("`{setting}` is off, so that nothing ends such a wait"),
+            format!("Give the role a limit, as `ALTER ROLE {role} SET {setting} = '10s'` does."),
+        ),
+    }
+}
+
+/// Says how a role passes a row rule by, as `flaw` finds it.
+fn passes(flaw: &Flaw) -> String {
+    match flaw {
+        Flaw::Absent { role } => format!("the server holds no role `{role}`"),
+        Flaw::Superuser { role } => format!("`{role}` is a superuser, whom no row rule binds"),
+        Flaw::Bypasses { role } => format!("`{role}` may pass every row rule by"),
+        Flaw::Owns { role, table: _ } => {
+            format!("`{role}` owns tables of the database, whose row rules do not bind it")
+        }
+        Flaw::Member { role, of } => {
+            format!(
+                "`{role}` is a member of a role that a row rule does not bind: {}",
+                passes(of)
+            )
+        }
+    }
 }
 
 /// Reads why the board's store did not do for `command` what `doing` names, as its migrations or an organisation's making: a lock or a connection not given in time, `busy`, since another program holds the lock and a new start may pass; a policy's number that another writer kept first, `busy` too, since a new start reads what that writer kept; the connection lost, `away`; anything else, a `bug`, with what the store says of it: a history that does not fit the migrations, or a policy kept that does not read; and a card's id that another unit kept first, which none of these meets, since none creates a card.
@@ -110,7 +233,7 @@ pub(crate) fn unkept(
     unstored(access_failed(failure), address, doing, command)
 }
 
-/// Reads why the two database roles `roles` were not made for `command` on the server of the database at `address`: one is missing and the role that the address names may make none, by Postgres's code for a right that is not held, `usage`, with the two, since the server's administrator can make them; and any other failure as [`unstored`] reads the board's store's of the same case.
+/// Reads why the two database roles `roles` were not made for `command` on the server of the database at `address`: one is missing and the role that the address names may make none, by Postgres's code for a right that is not held, `usage`, with the two, since the server's administrator can make them; and any other failure as [`unasked`] reads it.
 pub(crate) fn unmade(
     failure: pg::Failure,
     roles: DatabaseRoles<'_>,
@@ -132,13 +255,23 @@ pub(crate) fn unmade(
             ("roles", Value::from(names.to_vec())),
         ]);
     }
+    unasked(failure, address, "The two roles' making", command)
+}
+
+/// Reads why Postgres did not do what `doing` names, which no store asked of it, as [`unstored`] reads the board's store's failure of the same case.
+pub(crate) fn unasked(
+    failure: pg::Failure,
+    address: &Address,
+    doing: &str,
+    command: &str,
+) -> Box<Refused> {
     let read = match Reading::from(failure) {
         Reading::Busy => Failure::Busy(Busy::NotGiven),
         Reading::Lost => Failure::Lost,
         Reading::Misused(sentence) => Failure::Misused(sentence),
         Reading::Corrupt(sentence) => Failure::Corrupt(sentence),
     };
-    unstored(read, address, "The two roles' making", command)
+    unstored(read, address, doing, command)
 }
 
 /// Reads why the flow's store did not do what `doing` names, its migrations, as [`unstored`] reads the board's store's failure of the same case: a lock or a connection not given in time, `busy`; the connection lost, `away`; anything else, a `bug`, with what the store says of it.
