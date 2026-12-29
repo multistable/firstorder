@@ -184,13 +184,13 @@ fn private_words_for_everyone_are_refused_before_any_call() {
     assert_eq!(sent, someone.map(|to| json!([to, true])));
 }
 
-/// A comment that a line names by no id is refused before any call, by the flag alone, and the caller is sent to the card, whose view lists its comments.
+/// A comment that a line names by no id is a wrong line, refused before any call, by the flag alone, whose fix sends the caller to the card's view, which lists its comments.
 ///
 /// Scenario: `card comment` in reply to `s3cret`, `card edit-comment` of it and `card withdraw-comment` of it, which is no id, each of the card `ABC-1`, run against a server that answers nothing.
 ///
 /// Expected behavior:
-/// - each is refused `bad_ref`, exit 6, by a sentence and a fix that name its flag;
-/// - each prints its card alone, offers `card show` of it and then `describe`, and holds no `s3cret`;
+/// - each is refused `usage`, exit 2, by a sentence and a fix that name its flag, with the flag and `a UUID` under `argument` and `written`;
+/// - each offers `describe` alone, and holds no `s3cret`;
 /// - no call is made.
 #[test]
 fn a_comment_that_a_line_names_by_no_id_is_refused_before_any_call() {
@@ -198,38 +198,41 @@ fn a_comment_that_a_line_names_by_no_id_is_refused_before_any_call() {
     let lines = [
         (
             "card comment ABC-1 --body Words --reply-to s3cret",
+            "card comment",
             "--reply-to",
         ),
         (
             "card edit-comment ABC-1 --comment s3cret --body Words",
+            "card edit-comment",
             "--comment",
         ),
-        ("card withdraw-comment ABC-1 --comment s3cret", "--comment"),
+        (
+            "card withdraw-comment ABC-1 --comment s3cret",
+            "card withdraw-comment",
+            "--comment",
+        ),
     ];
 
-    for (line, flag) in lines {
+    for (line, command, flag) in lines {
         let (exit, said) = answered(line, &server);
 
         let error = &said["error"];
-        assert_eq!((exit, &error["code"]), (6, &json!("bad_ref")), "{line}");
+        assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{line}");
         assert_eq!(
             error["message"],
-            format!("The value of `{flag}` is no comment's id: an id is a UUID."),
+            format!("This line gives `{flag}` a value that is not written `a UUID`."),
             "{line}"
         );
+        let details = json!({"argument": flag, "written": "a UUID"});
+        assert_eq!(error["details"], details, "{line}");
         assert_eq!(
             said["fix"],
             format!(
-                "Give `{flag}` the id of a comment on the card, as its card view lists it under `comments`."
+                "Give `{command}` each `{flag}` written `a UUID`, as `card show` of the card gives it under `comments`."
             ),
             "{line}"
         );
-        assert_eq!(said["args"], json!({"card": "ABC-1"}), "{line}");
-        assert_eq!(
-            next_lines(&said),
-            ["firstorder card show ABC-1", "firstorder describe"],
-            "{line}"
-        );
+        assert_eq!(next_lines(&said), ["firstorder describe"], "{line}");
         assert!(!said.to_string().contains("s3cret"), "{line}: {said}");
     }
     assert_eq!(server.calls(), Vec::<Value>::new());

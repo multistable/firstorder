@@ -5,11 +5,10 @@ use client::Read;
 use wire::board::{ActorId, Assign, Committed, SetOwner};
 use wire::{Effect, Envelope, Level};
 
-use crate::Refused;
 use crate::answers::{Answer, Program, misread};
-use crate::card::{EXPECTED, Made, Sending, id_of};
+use crate::card::{EXPECTED, Made, Sending, an_id, id_of};
 use crate::commands::Command;
-use crate::words::{Chosen, Either, Flag, Form, Given, Place, Places, Unread};
+use crate::words::{Chosen, Either, Flag, Form, Given, Place, Places, Unread, Written};
 
 /// A card's engineer or its owner set, on the server. A later one does not put it back whole: a card that had no engineer is given one, and no command takes them away.
 pub(crate) const CARD_ASSIGN: Command = Command {
@@ -27,8 +26,8 @@ pub(crate) const CARD_ASSIGN: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("card")]),
         flags: &[
-            Flag::valued("--engineer").read_by(|word| word.parse::<ActorId>().is_ok()),
-            Flag::valued("--owner").read_by(|word| word.parse::<ActorId>().is_ok()),
+            Flag::written("--engineer", ENGINEER),
+            Flag::written("--owner", OWNER),
             EXPECTED,
             Flag::valued("--key"),
         ],
@@ -36,6 +35,14 @@ pub(crate) const CARD_ASSIGN: Command = Command {
     },
     run: |program, given, _, _| Answer::of(&answer(program, given)),
 };
+
+/// The id of an engineer.
+const ENGINEER: Written =
+    an_id::<ActorId>("as `card show` of a card that they answer for gives it under `engineer`");
+
+/// The id of an owner.
+const OWNER: Written =
+    an_id::<ActorId>("as `card show` of a card that they own gives it under `owner`");
 
 /// Whom a card is assigned to: its engineer, by `--engineer`, or its owner, by `--owner`, of which a line gives one, since each is a command of its own to the board.
 const ASSIGNED: Either = Either {
@@ -65,17 +72,15 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
 ///
 /// # Errors
 ///
-/// The refusal of an actor's id that is none, with what to do about it.
-fn assigning(assigned: Chosen<'_>) -> Result<wire::board::Command, Box<Refused>> {
+/// As [`id_of`] says of an actor's id that is none.
+fn assigning(assigned: Chosen<'_>) -> Result<wire::board::Command, Unread> {
     match assigned {
         Chosen::One(engineer) => {
-            let fix = "Give `--engineer` the id of an engineer, as the view of a card that they answer for gives it under `engineer`.";
-            let engineer = id_of("--engineer", engineer, "actor", fix)?;
+            let engineer = id_of("--engineer", engineer, ENGINEER)?;
             Ok(wire::board::Command::Assign(Assign { engineer }))
         }
         Chosen::Other(owner) => {
-            let fix = "Give `--owner` the id of a person, as the view of a card that they own gives it under `owner`.";
-            let owner = id_of("--owner", owner, "actor", fix)?;
+            let owner = id_of("--owner", owner, OWNER)?;
             Ok(wire::board::Command::SetOwner(SetOwner { owner }))
         }
     }
