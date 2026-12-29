@@ -29,7 +29,7 @@ pub enum FeedLine {
 /// A line of the log, as its reader may see it: whole, as an entry is written; without its payload, where it holds private words that the reader may not see; or by its kind and its place alone, where a newer program wrote its kind.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct FeedItem {
-    /// The line's number in the whole log, which orders every line, and after which the next page is asked for.
+    /// The line's number in the whole log, which orders every line.
     seq: Seq,
     /// The card that the line is about. Absent from a line about the organisation.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -126,6 +126,9 @@ impl Serialize for Payload {
 pub struct FeedEnd {
     /// Why the page ended.
     pub why: Open<FeedWhy>,
+    /// How far the log was read for this page, as a line's number, after which the next page is asked for: the last line read, whether it was shown or passed over; and, of a page of one card that ended for `closed`, how far the whole log had come. It says how far the log has come, and nothing of what it holds. Absent where the request named no line and the log holds none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub after: Option<Seq>,
 }
 
 /// Why a page of the feed ended, from a set that may grow.
@@ -133,7 +136,7 @@ pub struct FeedEnd {
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum FeedWhy {
-    /// The page holds as many items as a page may, and lines may stand past the last of them.
+    /// The page holds as many items as a page may, or as many lines were read for it as may be for one, and lines may stand past them.
     Limit,
     /// The log held no more for this reader when it was read.
     Closed,
@@ -152,7 +155,7 @@ pub enum FeedAnswer {
 }
 
 impl Sample for FeedLine {
-    /// Returns each sample entry whole; a comment without its words, for a known addressee and for none known; a line of a newer program's kind, which names no card; and the end of a page for each reason.
+    /// Returns each sample entry whole; a comment without its words, for a known addressee and for none known; a line of a newer program's kind, which names no card; and the end of a page for each reason, with how far the log was read and without.
     fn samples() -> Vec<Self> {
         let entries = Entry::samples();
         let comment = entries
@@ -168,9 +171,10 @@ impl Sample for FeedLine {
         let mut lines: Vec<FeedItem> = entries.iter().map(FeedItem::whole).collect();
         lines.extend(withheld);
         lines.extend(newer);
-        let ends = [FeedWhy::Limit, FeedWhy::Closed].map(|why| {
+        let ends = [(FeedWhy::Limit, Seq::new(5)), (FeedWhy::Closed, None)].map(|(why, after)| {
             Self::End(FeedEnd {
                 why: Open::Known(why),
+                after,
             })
         });
         lines

@@ -34,7 +34,7 @@
       "properties": {
         "seq": {
           "$ref": "#/$defs/Seq",
-          "description": "The line's number in the whole log, which orders every line, and after which the next page is asked for."
+          "description": "The line's number in the whole log, which orders every line."
         },
         "card": {
           "$ref": "#/$defs/CardId",
@@ -162,6 +162,10 @@
         "why": {
           "$ref": "#/$defs/FeedWhy",
           "description": "Why the page ended."
+        },
+        "after": {
+          "$ref": "#/$defs/Seq",
+          "description": "How far the log was read for this page, as a line's number, after which the next page is asked for: the last line read, whether it was shown or passed over; and, of a page of one card that ended for `closed`, how far the whole log had come. It says how far the log has come, and nothing of what it holds. Absent where the request named no line and the log holds none."
         }
       },
       "required": [
@@ -170,14 +174,14 @@
       "description": "The end of a page of the feed."
     },
     "FeedWhy": {
-      "description": "Why a page of the feed ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `limit`: The page holds as many items as a page may, and lines may stand past the last of them. `closed`: The log held no more for this reader when it was read.",
+      "description": "Why a page of the feed ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `limit`: The page holds as many items as a page may, or as many lines were read for it as may be for one, and lines may stand past them. `closed`: The log held no more for this reader when it was read.",
       "type": "string",
       "examples": [
         "limit",
         "closed"
       ],
       "x-known-values": {
-        "limit": "The page holds as many items as a page may, and lines may stand past the last of them.",
+        "limit": "The page holds as many items as a page may, or as many lines were read for it as may be for one, and lines may stand past them.",
         "closed": "The log held no more for this reader when it was read."
       }
     },

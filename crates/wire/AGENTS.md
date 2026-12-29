@@ -40,7 +40,7 @@ Owns:
 - **spot (of an entry)**: the card a line is about and its revision after it, `card` and `revision`: both, or neither on one about the organisation. `Spot`.
 - **payload (of an entry)**: the fields of what happened, as its kind has them, which the definition named for the kind states.
 - **v (of a stored payload)**: which shape of its kind the store wrote a payload in, from 1; `Event::KINDS` gives it to the store, and no entry carries it.
-- **line (of the feed)**: `FeedLine`: an `item`, an entry as its reader may see it, with `to` where words are left out; or a page's `end` and `why`.
+- **line (of the feed)**: `FeedLine`: an `item`, an entry as its reader may see it, with `to` where words are left out; or a page's `end`: `why` and `after`.
 - **via**: the door an act came through, from a set that may grow.
 - **open value**: a value of a set that may grow, as a reader keeps it: a case that the program knows, or a newer program's, as it came. `Open`, read as the set's `Grows` says.
 - **sample**: a value that a type here gives through `Sample`: one or more for each case, which together leave out each field that may be left out.

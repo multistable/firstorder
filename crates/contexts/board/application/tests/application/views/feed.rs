@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The feed's pages, as each caller reads them: a test for each line that a reader may not see, the private words of a line held equal to those of a card's view, and pages held equal to the log read whole. That no page holds another organisation's lines is the store's to hold, by its suite.
+//! The feed's pages, as each caller reads them: a test for each line that a reader may not see, and the private words of a line held equal to those of a card's view; in `pages`, pages held equal to the log read whole. That no page holds another organisation's lines is the store's to hold, by its suite.
+
+mod pages;
 
 use std::num::{NonZeroU16, NonZeroU32};
 
@@ -80,6 +82,11 @@ async fn read(
         .collect())
 }
 
+/// Returns how far the log was read for `page`, as its end says it.
+fn gone(page: &[Value]) -> Option<u64> {
+    page.last().unwrap()["end"]["after"].as_u64()
+}
+
 /// Returns the numbers of the lines that `page` holds, and why it ended, which its last line and no other says.
 fn told(page: &[Value]) -> (Vec<u64>, &str) {
     let (end, items) = page.split_last().unwrap();
@@ -122,7 +129,7 @@ fn note(text: &str) -> Event {
 /// Expected behavior:
 /// - the engineer reads the six lines, whole;
 /// - the person reads the lines of the cards 1 and 3 alone, as the engineer reads them, and the page ends as the engineer's does;
-/// - the card 2 and the card 9 answer alike, an end and nothing else; the card 3 answers its two lines;
+/// - the card 2 and the card 9 answer alike, an end and nothing else, which says that the log had come to its sixth line, and not that the card 2's last is the fourth; the card 3 answers its two lines;
 /// - the guest reads no line, and is not refused.
 #[tokio::test]
 async fn a_line_of_a_board_that_its_reader_may_not_read_is_passed_over() {
@@ -152,7 +159,7 @@ async fn a_line_of_a_board_that_its_reader_may_not_read_is_passed_over() {
     let mut whole = log(&store).await;
     empty.remove().await.unwrap();
 
-    let end = json!({"end": {"why": "closed"}});
+    let end = json!({"end": {"why": "closed", "after": 6}});
     whole.push(end.clone());
     assert_eq!(every.unwrap(), whole);
     assert_eq!(told(&own), (vec![1, 2, 5, 6], "closed"));
@@ -281,13 +288,14 @@ async fn private_words_are_left_out_of_the_feed_as_a_view_leaves_them_out() {
     );
 }
 
-/// The organisation's own lines are its administrators' to read, but its making, which every member reads.
+/// The organisation's own lines are its administrators' to read, but its making, which every member reads, and no guest.
 ///
-/// Scenario: a log holds the making of the organisation, a grant given at the board `main`, and its revocation, none on a card. The feed is read by the administrator; by an engineer of every board; by a person who is an engineer on `main` alone, the board that the grant names; and by a guest.
+/// Scenario: a log holds the making of the organisation, a grant given at the board `main`, and its revocation, none on a card. The feed is read by the administrator; by an engineer; by a reporter; by a guest who is granted an engineer's role on `main`, the board that the grant names; and by a guest who is granted nothing.
 ///
 /// Expected behavior:
 /// - the administrator reads the three lines whole;
-/// - each of the others reads the making alone.
+/// - the engineer and the reporter read the making alone;
+/// - neither guest reads any, and each is told that the log was read to its third line.
 #[tokio::test]
 async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
     // The board's own commands write no line of an organisation's making, so the store runs
@@ -318,8 +326,9 @@ async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
     for caller in [
         on_page(first_owner(), Role::Owner),
         on_page(WRITER, Role::Engineer),
+        on_page(REPORTER, Role::Reporter),
         on_page(OTHER, Role::Guest),
-        on_page(REPORTER, Role::Guest),
+        on_page(ENGINEER, Role::Guest),
     ] {
         let page = read(&store, (&on_main, &judging), &caller, None, None);
         pages.push(page.await.unwrap());
@@ -328,10 +337,14 @@ async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
     empty.remove().await.unwrap();
 
     assert_eq!(pages[0][..3], whole);
-    for page in &pages[1..] {
+    for page in &pages[1..3] {
         assert_eq!(page[..1], whole[..1]);
         assert_eq!(told(page), (vec![1], "closed"));
     }
+    for page in &pages[3..] {
+        assert_eq!(told(page), (vec![], "closed"));
+    }
+    assert!(pages.iter().all(|page| gone(page) == Some(3)), "{pages:?}");
 }
 
 /// A line of a kind that this program does not know goes out by its kind and its place alone, to whoever reads the lines of that place.
@@ -380,60 +393,6 @@ async fn a_newer_programs_line_is_told_by_its_kind_and_its_place_alone() {
     let comment = &own[1]["item"];
     assert_eq!(comment["actor"], json!(WRITER));
     assert_eq!((comment.get("payload"), comment.get("to")), (None, None));
-}
-
-/// The feed read a page at a time is the log read whole, each line once and in its order, 500 at most in a page, however many lines its reader may not see stand between.
-///
-/// Scenario: a log holds 1300 lines: 400 of a card on `main`, 600 of one on `other`, and 300 of another on `main`. An engineer of every board, and a person who is an engineer on `main` alone, each read the feed from its start, each page after the last item of the page before, until a page says that the log held no more.
-///
-/// Expected behavior:
-/// - the engineer's pages hold 500, 500 and 300 items, and together the log as a follower reads it whole;
-/// - the person's hold 500 and 200, and together the log's lines of the two cards on `main`;
-/// - each page but the last ends for its limit.
-#[tokio::test]
-async fn the_feed_read_in_pages_is_the_log_read_whole() {
-    let empty = kept(&BOARDS).await;
-    let store = empty.store();
-    for (n, on, number, notes) in [
-        (1, "main", 1, 399),
-        (2, "other", 1, 599),
-        (3, "main", 2, 299),
-    ] {
-        let notes: Vec<Event> = (0..notes).map(|n| note(&format!("The step {n}"))).collect();
-        created_on(&store, &board(on), card(n), number, &notes).await;
-    }
-    let judging = listing(&[WRITER]);
-    let on_main = on_main();
-    let mut whole = log(&store).await;
-    let mut all = Vec::new();
-    for caller in [on_page(WRITER, Role::Engineer), on_page(OTHER, Role::Guest)] {
-        let (mut pages, mut items, mut after) = (Vec::new(), Vec::new(), None);
-        loop {
-            let page = read(&store, (&on_main, &judging), &caller, after, None);
-            let page = page.await.unwrap();
-            let (seqs, why) = told(&page);
-            let closed = why == "closed";
-            pages.push((seqs.len(), why.to_owned()));
-            after = seqs.last().copied();
-            items.extend_from_slice(&page[..seqs.len()]);
-            if closed {
-                break;
-            }
-        }
-        all.push((pages, items));
-    }
-    empty.remove().await.unwrap();
-
-    let page = |items: usize, why: &str| (items, why.to_owned());
-    assert_eq!(
-        all[0].0,
-        [page(500, "limit"), page(500, "limit"), page(300, "closed")]
-    );
-    assert_eq!(all[1].0, [page(500, "limit"), page(200, "closed")]);
-    assert_eq!(whole.len(), 1300);
-    assert_eq!(all[0].1, whole);
-    whole.drain(400..1000);
-    assert_eq!(all[1].1, whole);
 }
 
 /// A person reads the feed, themselves or through their laptop, and every other caller is refused it.

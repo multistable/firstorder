@@ -9,7 +9,7 @@ use std::num::NonZeroU16;
 use access_application::{Asker, Grants, Resource, Target};
 use board_domain::Card;
 use board_ports::{Failure, Fed, Placed, Read, Store};
-use wire::access::{Caller, Permission};
+use wire::access::{Caller, Permission, Role};
 use wire::board::{ActorId, AskId, BoardId, CardId, CommentId, Seq};
 use wire::log::{Event, FeedEnd, FeedItem, FeedLine, FeedWhy};
 use wire::{Code, Refusal};
@@ -24,7 +24,10 @@ use crate::judging::Judging;
 /// The most items that a page holds, and the most lines that one read of the store asks for.
 const MOST: NonZeroU16 = NonZeroU16::MIN.saturating_add(499);
 
-/// Returns a page of the feed as `sender` may read it, under `judging`: the lines after `after`, from the first where it is absent, of the whole log, or of `card` alone where it is given, in the log's order and 500 at most, and then the page's end. A card that the store does not hold, and one whose lines the sender may not see, answer alike: no item, and the end.
+/// The most reads of the store's lines that one request makes, so that no request reads the whole of a long log for a reader of few of its lines.
+const READS: usize = 10;
+
+/// Returns a page of the feed as `sender` may read it, under `judging`: the lines after `after`, from the first where it is absent, of the whole log, or of `card` alone where it is given, in the log's order and 500 at most, and then the page's end, which says how far the log was read, so that the next page is asked for after it: at most ten times 500 lines past `after`, whatever the page then holds. A card that the store does not hold, and one whose lines the sender may not see, answer alike: no item, and the end.
 ///
 /// # Errors
 ///
@@ -37,32 +40,33 @@ pub async fn feed<S: Store, A: Grants<S::Unit>>(
     after: Option<Seq>,
     card: Option<CardId>,
 ) -> Result<Vec<FeedLine>, Box<Refusal>> {
+    let (reader, role) = reader(sender.caller)?;
     let mut facts = Facts {
-        reader: reader(sender.caller)?,
+        reader,
+        member: member(role),
         held: BTreeMap::new(),
         cards: BTreeMap::new(),
     };
-    let (items, why) = page(store, access, judging, sender, &mut facts, (after, card))
+    let (items, end) = page(store, access, judging, sender, &mut facts, (after, card))
         .await
         .map_err(|failure| Box::new(before_finish(failure)))?;
     let items = items.into_iter().map(|item| FeedLine::Item(Box::new(item)));
-    let end = FeedLine::End(FeedEnd { why: why.into() });
-    Ok(items.chain([end]).collect())
+    Ok(items.chain([FeedLine::End(end)]).collect())
 }
 
-/// Returns whom `caller` reads the feed as, a person, themselves or through their laptop.
+/// Returns whom `caller` reads the feed as, a person, themselves or through their laptop, and that person's role.
 ///
 /// # Errors
 ///
 /// `not_permitted` for every other caller.
-fn reader(caller: &Caller) -> Result<ActorId, Box<Refusal>> {
+fn reader(caller: &Caller) -> Result<(ActorId, Role), Box<Refusal>> {
     let sentence = match caller {
         Caller::Person {
             actor,
-            role: _,
+            role,
             surface: _,
         }
-        | Caller::Laptop { actor, role: _ } => return Ok(*actor),
+        | Caller::Laptop { actor, role } => return Ok((*actor, *role)),
         Caller::Turn(_) => {
             "A turn never reads the feed: it is told the lines of its own card as news."
         }
@@ -79,17 +83,29 @@ fn reader(caller: &Caller) -> Result<ActorId, Box<Refusal>> {
     Err(Box::new(Refusal::new(Code::NotPermitted, sentence)))
 }
 
+/// Returns whether a person of the role `role` is one of the organisation's own people, as a guest is not, whatever they are granted at a board.
+const fn member(role: Role) -> bool {
+    match role {
+        Role::Owner | Role::Engineer | Role::Reporter => true,
+        Role::Guest => false,
+    }
+}
+
 /// What [`told`] decides a line on.
 struct Facts {
     /// Who reads.
     reader: ActorId,
+    /// Whether they are a member of the organisation, and no guest.
+    member: bool,
     /// The places asked of so far, each with whether the reader reads its lines.
     held: BTreeMap<Place, bool>,
     /// The cards of the lines at hand that may hold private words, but one that holds a newer program's line, which does not fold.
     cards: BTreeMap<CardId, Card>,
 }
 
-/// Returns the items of the page, and why it ended, reading the store until the page is full or the log holds no more.
+/// Returns the items of the page, and its end, reading the store until the page is full, the log holds no more, or it was read [`READS`] times.
+///
+/// A card never moves to another board, so one whose first line is hidden is hidden whole. It is answered as one that the store does not hold is: by how far the whole log had come, which is read before the card's lines so that none is missed, and never by a line of its own, whose number would say that the card is there.
 async fn page<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
@@ -97,24 +113,44 @@ async fn page<S: Store, A: Grants<S::Unit>>(
     sender: &Sender<'_>,
     facts: &mut Facts,
     (mut after, card): (Option<Seq>, Option<CardId>),
-) -> Result<(Vec<FeedItem>, FeedWhy), Failure> {
+) -> Result<(Vec<FeedItem>, FeedEnd), Failure> {
     let most = usize::from(MOST.get());
+    let head = match card {
+        Some(_) => store.follow(after, NonZeroU16::MIN).await?.head,
+        None => None,
+    };
     let mut items = Vec::new();
-    loop {
+    for _ in 0..READS {
         let lines = store.page(after, card, MOST).await?;
         let whole = lines.len() < most;
-        after = lines.last().map(|placed| seq(&placed.line)).or(after);
         ask(store, access, judging, sender, facts, &lines).await?;
         read(store, facts, &lines).await?;
         for placed in lines {
-            items.extend(told(placed, facts));
+            let place = Some(seq(&placed.line));
+            match told(placed, facts) {
+                Some(item) => items.push(item),
+                None if card.is_some() => {
+                    return Ok((items, end(FeedWhy::Closed, after.max(head))));
+                }
+                None => {}
+            }
+            after = place;
             if items.len() == most {
-                return Ok((items, FeedWhy::Limit));
+                return Ok((items, end(FeedWhy::Limit, after)));
             }
         }
         if whole {
-            return Ok((items, FeedWhy::Closed));
+            return Ok((items, end(FeedWhy::Closed, after.max(head))));
         }
+    }
+    Ok((items, end(FeedWhy::Limit, after)))
+}
+
+/// Returns the end of a page that ended for `why`, for which the log was read as far as `after`.
+fn end(why: FeedWhy, after: Option<Seq>) -> FeedEnd {
+    FeedEnd {
+        why: why.into(),
+        after,
     }
 }
 
@@ -223,9 +259,9 @@ fn told(placed: Placed, facts: &Facts) -> Option<FeedItem> {
 }
 
 impl Facts {
-    /// Returns whether the reader reads the line `placed`, with its private words or without: every member does where it is of no place, and a place that was not asked of is not read.
+    /// Returns whether the reader reads the line `placed`, with its private words or without: every member does, and no guest, where it is of no place; and a place that was not asked of is not read.
     fn reads(&self, placed: &Placed) -> bool {
-        place(placed).is_none_or(|place| self.held.get(&place) == Some(&true))
+        place(placed).map_or(self.member, |place| self.held.get(&place) == Some(&true))
     }
 }
 
@@ -280,7 +316,7 @@ enum Sort {
     Words(Written),
     /// The organisation's administrators.
     Administrators,
-    /// Every member of the organisation.
+    /// Every member of the organisation, and no guest.
     Members,
 }
 
