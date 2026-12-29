@@ -20,15 +20,29 @@ use wire::flow::{
     ReturnCall, ReturnedLoss, RunnerId, WorkOrder,
 };
 
-use super::{Both, POOL, begun, begun_with, named, offered, order, registered, runner, stopped};
+use super::{
+    Both, LAPSE, POOL, begun, begun_with, named, offered, order, registered, runner, stopped,
+};
 use crate::captured::Captured;
 
-/// What a `claim` takes of its program, as a test gives it: seconds that pass at once, at one of which an attempt may be offered, and bytes that are the count of the draws.
+/// What comes as a second of a `claim`'s wait passes.
+enum Meanwhile {
+    /// The first attempt of the card of this number is offered.
+    Offered(u32),
+    /// The attempt of the card 1 is stopped.
+    Stopped,
+    /// Every claim lapses.
+    Lapsed,
+    /// The runner `two` registers with the pool `main`.
+    Registered,
+}
+
+/// What a `claim` takes of its program, as a test gives it: seconds that pass at once, as one of which something may come, and bytes that are the count of the draws.
 struct Given<'a> {
     /// The program's database, with the engine's lease.
     of: (&'a Both, LeaseNumber),
-    /// The second at which an attempt is offered, from 1, with its order.
-    offer: Option<(u32, WorkOrder)>,
+    /// The second, from 1, as which something comes, and what.
+    meanwhile: Option<(u32, Meanwhile)>,
     /// How many seconds passed.
     passed: AtomicU32,
     /// How many times bytes were drawn.
@@ -38,11 +52,11 @@ struct Given<'a> {
 }
 
 impl<'a> Given<'a> {
-    /// Returns what a call takes that no attempt is offered to as it waits.
+    /// Returns what a call takes that nothing comes to as it waits.
     fn new(both: &'a Both, lease: LeaseNumber) -> Self {
         Self {
             of: (both, lease),
-            offer: None,
+            meanwhile: None,
             passed: AtomicU32::new(0),
             draws: AtomicU8::new(0),
             dry_from: u8::MAX,
@@ -58,11 +72,19 @@ impl<'a> Given<'a> {
 impl Means for &Given<'_> {
     async fn second(&self) {
         let now = self.passed.fetch_add(1, Ordering::Relaxed) + 1;
-        if let Some((at, order)) = &self.offer
-            && *at == now
-        {
-            let (both, lease) = self.of;
-            assert!(offered(both, 5, lease, order).await);
+        let (both, lease) = self.of;
+        match &self.meanwhile {
+            Some((at, comes)) if *at == now => match comes {
+                Meanwhile::Offered(n) => {
+                    assert!(offered(both, 5, lease, &order(both, *n, 1)).await);
+                }
+                Meanwhile::Stopped => stopped(both, 5, lease, 1).await,
+                Meanwhile::Lapsed => both.empty.kept(LAPSE).await.unwrap(),
+                Meanwhile::Registered => {
+                    assert!(registered(both, &both.pools(), 5, POOL, "two").await);
+                }
+            },
+            Some(_) | None => {}
         }
     }
 
