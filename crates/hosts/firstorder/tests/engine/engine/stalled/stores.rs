@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stores of an engine that stops at a call: each passes every call to the real one, and the calls of all of them are counted by one stall, which has the engine wait at the call that the test named.
 //!
-//! Three stores are wrapped, the board's, the flow's and the flow's cell, and so is what gives the engine its parts in one organisation. Access's store and the board's cell are not: a beat calls each once, for a read, and the instants before that read and after it are those of the wrapped calls that come before it and after it.
+//! Four stores are wrapped, the board's, the flow's, that of the attempts and the flow's cell, and so is what gives the engine its parts in one organisation. Access's store and the board's cell are not: a beat calls each once, for a read, and the instants before that read and after it are those of the wrapped calls that come before it and after it.
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -15,13 +15,16 @@ use board_ports::{
     Arrival, ArrivalNumber, Chained, Facts, Failure as Board, Followed, KeptArrival, KeptObject,
     KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, Replay, Wanted,
 };
-use flow_application::{EngineParts, Failure, Lease, LeaseNumber, Organisations, Place, Taken};
-use flow_infrastructure::PostgresStore as FlowStore;
+use flow_application::{
+    EngineParts, Failure, KeptAttempt, Lease, LeaseNumber, Organisations, Place, Taken,
+};
+use flow_infrastructure::{PostgresAttempts, PostgresStore as FlowStore};
 use flow_ports::Failure as Flow;
 use tokio::sync::Notify;
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
+use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
 use wire::log::Entry;
 use wire::object::Id;
 
@@ -300,6 +303,55 @@ impl<S: board_ports::Inbox> board_ports::Inbox for Stalled<S> {
     }
 }
 
+impl<S: flow_ports::Attempts> flow_ports::Attempts for Stalled<S> {
+    type Unit = S::Unit;
+
+    async fn lock_attempts(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+    ) -> Result<(S::Unit, Vec<KeptAttempt>), Flow> {
+        let acting = self.store.lock_attempts(unit, card);
+        self.stall.through("lock_attempts", acting).await
+    }
+
+    async fn keep_offer(
+        &self,
+        unit: S::Unit,
+        order: &WorkOrder,
+        at: Time,
+    ) -> Result<Option<S::Unit>, Flow> {
+        let acting = self.store.keep_offer(unit, order, at);
+        self.stall.through("keep_offer", acting).await
+    }
+
+    async fn remove_offer(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+        turn: TurnNumber,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.remove_offer(unit, card, turn);
+        self.stall.through("remove_offer", acting).await
+    }
+
+    async fn remove_gone(&self, unit: S::Unit, attempt: AttemptRef) -> Result<S::Unit, Flow> {
+        let acting = self.store.remove_gone(unit, attempt);
+        self.stall.through("remove_gone", acting).await
+    }
+
+    async fn keep_stopped(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+        turn: TurnNumber,
+        since: Time,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.keep_stopped(unit, card, turn, since);
+        self.stall.through("keep_stopped", acting).await
+    }
+}
+
 impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
     type Unit = S::Unit;
 
@@ -402,15 +454,21 @@ impl<S: flow_ports::Cell> flow_ports::Cell for Stalled<S> {
 }
 
 impl Organisations for Stalled<Within<'_>> {
-    type Parts = EngineParts<Stalled<BoardStore>, Stalled<FlowStore>, AccessStore>;
+    type Parts = EngineParts<
+        Stalled<BoardStore>,
+        Stalled<FlowStore>,
+        Stalled<PostgresAttempts>,
+        AccessStore,
+    >;
 
-    /// The parts are given by one call of the stall, `parts`, whatever they read and keep of the platform's actor; the board's store and the flow's among them are wrapped.
+    /// The parts are given by one call of the stall, `parts`, whatever they read and keep of the platform's actor; the board's store, the flow's and that of the attempts among them are wrapped.
     async fn parts(&self, organisation: &OrganisationId) -> Result<Self::Parts, Failure> {
         let acting = self.store.parts(organisation);
         let parts = self.stall.through("parts", acting).await?;
         Ok(EngineParts {
             board: self.stall.over(parts.board),
             flow: self.stall.over(parts.flow),
+            attempts: self.stall.over(parts.attempts),
             access: parts.access,
             landing: parts.landing,
             actor: parts.actor,

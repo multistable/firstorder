@@ -318,6 +318,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
     let engine = EngineParts {
         board: both.board(10),
         flow: both.flow(),
+        attempts: both.attempts(),
         access: both.access(),
         landing: Landing::new(Scripted::default()).into(),
         actor: platform(),
@@ -355,6 +356,7 @@ async fn a_policy_kept_after_the_engine_advanced_judges_the_next_move_that_it_se
     let engine = EngineParts {
         board: both.board(10),
         flow: both.flow(),
+        attempts: both.attempts(),
         access: both.access(),
         landing: Landing::new(Scripted::default()).into(),
         actor: platform(),

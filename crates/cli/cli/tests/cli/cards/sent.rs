@@ -3,7 +3,7 @@
 
 use std::ffi::OsString;
 
-use firstorder_cli::testing::{answered_json, program, words};
+use firstorder_cli::testing::{answered_json, program, shell_words};
 use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
@@ -25,7 +25,7 @@ fn each_command_to_a_card_takes_the_revision_and_the_key() {
         .filter(|command| command.words.starts_with("card ") && command.effect != Effect::Reads);
     let given = |line: &str, flag: &str, value: &str| {
         let held = line.split(' ').any(|word| word == flag);
-        held || takes(&words(&format!("{line} {flag} {value}")))
+        held || takes(&shell_words(&format!("{line} {flag} {value}")).unwrap())
     };
     let mut sent = Vec::new();
 
