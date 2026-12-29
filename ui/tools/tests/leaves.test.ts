@@ -259,7 +259,9 @@ function faultsHeldBy(holder: string): string[] {
 
 /** Returns the fault of a check that is named in the words given alone. */
 function refused(named: string): string[] {
-  return [`DS-COLOUR-001 names ${named}, and neither its file nor "a reader, until" before it`];
+  return [
+    `DS-COLOUR-001 names ${named} in a form that is not looked up: write \`the test "<title>" in\` and its file, or \`\`the lint \`<word>\` \`\`; or, for one that is to come, "a reader, until" before it in its own clause`,
+  ];
 }
 
 /**
@@ -269,14 +271,17 @@ function refused(named: string): string[] {
  * Scenario: a design rule is held by the test "ink holds" of its file, and for the rest by a check in
  * words: a test, a lint, a scenario and a check, by a name, by none, and with words before it; and one
  * whose rule names no test at all. Each is written after "a reader, until", then with nothing before
- * it, then after "until" alone and after "a reader" alone. Last, a rule names the render's checks, one
- * names a file whose path holds the word, one a check that "a reader, until" stands before in another
- * clause, and one a test with no title.
+ * it, then after "until" alone and after "a reader" alone. Then a rule names the render's checks, one
+ * names a file whose path holds the word, and one a failed check that a board draws. Last, a rule
+ * names a check that "a reader, until" stands before in another clause, two name one in the sentence
+ * after it, three name checks in the plural, one a test by a name and its file, and one a test with no
+ * title.
  *
  * Expected behavior:
  * - after "a reader, until", none has a fault;
- * - in each other form, the one fault names the check, as it is written;
- * - the render's checks and the file's path have none, and the last two have one each.
+ * - in each other form, the one fault names the check, as it is written, and says what to write;
+ * - the render's checks, the file's path and the check that a board draws have none;
+ * - each rule after them has one, of the first check that it names.
  */
 test("a check to come is named after a reader, or refused", () => {
   const first = `the test "ink holds" in \`${TESTS}\``;
@@ -286,13 +291,23 @@ test("a check to come is named after a reader, or refused", () => {
     "a test",
     "the lint `Ink-3`",
     "the scenario `ink-is-one`",
-    "a check",
+    "the check `ink-is-one`",
   ];
   const others: [string, string[]][] = [
     [`${first}; the render's check that no ink runs, a reader.`, []],
     [`${first}; the render check \`ink\` of \`ui/tools/render.ts\`.`, []],
     ["a reader, with `ui/tools/tests/gone.test.ts` open.", []],
+    [`${first}; on every board a failed check carries the bare X, a reader.`, []],
     ["a reader, until it is drawn; the unit test `ink`.", refused("the unit test `ink`")],
+    [
+      "a reader, until the ink is drawn. The unit test `ink` holds it.",
+      refused("The unit test `ink`"),
+    ],
+    ["a reader, until the unit test `x`. The scenario `y` holds it.", refused("The scenario `y`")],
+    [`${first}; in the product, the checks \`x\` and \`y\`.`, refused("the checks `x`")],
+    ["a reader; in the product, the checks `x` and `y`.", refused("the checks `x`")],
+    ["a reader, by the checks `gen` and `draw`.", refused("the checks `gen`")],
+    [`a reader; the unit test \`ink\` in \`${TESTS}\`.`, refused("the unit test `ink`")],
     ['the test "" in `f`; the rest, a reader.', refused("the test")],
   ];
 
@@ -319,7 +334,7 @@ test("a check to come is named after a reader, or refused", () => {
  *
  * Expected behavior:
  * - each planted leaf has exactly the faults that name what is wrong;
- * - a lint named as a holder must be a rule; one named after "until" is one to come;
+ * - a lint named as a holder must be a rule;
  * - the second leaf's ID is another design rule's, across the two leaves.
  */
 test("a planted leaf fault is found", () => {

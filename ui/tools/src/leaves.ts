@@ -64,12 +64,13 @@ const FRONT = new RegExp(String.raw`^---\ncovers:(?: \[\]|((?:${COVERED}.+)+))\n
 const TEST = /the test "([^"]+)" in `([^`]+)`/gu;
 const LINT = /(?<!until )the lint `([a-z-]+)`/gu;
 /**
- * What names a check in words: a test, a lint, a scenario or a check, with up to two words before it
- * and its name after it. One that stands in a clause after "a reader, until" is one to come, and the
- * render's checks, which its own plants show, are not read here.
+ * What names a check in words, one or more, with up to two words before it: a test, a lint or a
+ * scenario, whether or not its name follows; and a check where its name does, since a board may draw
+ * a check. One that stands after "a reader, until", in the same clause of the same sentence, is one
+ * to come, and the render's checks, which its own plants show, are not read here.
  */
 const LOOSE =
-  /(?<!a reader,? until [^,;:]*)(?<=^|\s)(?:(?:an?|the) (?:[\w'-]+ ){0,2})?(?:tests?|lints?|scenarios?|(?<!render |render's )check)\b(?: `[^`]+`)?/gu;
+  /(?<!a reader,? until (?:[^.,;:]|\.(?!\s))*)(?<=^|\s)(?:(?:an?|the) (?:[\w'-]+ ){0,2})?(?:tests?|lints?|scenarios?|(?<!render |render's )checks?(?= `))\b(?: `[^`]+`)?/giu;
 /** The folder of the rules of ast-grep, each a lint's in a language: `<word>.<language>.yml`. */
 const RULES = "tools/xtask/rules";
 /** A line that opens or closes a fence of code: up to three spaces, then three backticks or tildes or more. */
@@ -163,7 +164,7 @@ function heldByFaults(where: string, rule: Rule, repository: Repository): string
       .map((word) => `${where}: ${rule.id} names the lint \`${word}\`, which no rule is`),
     ...loose.map(
       (named) =>
-        `${where}: ${rule.id} names ${named}, and neither its file nor "a reader, until" before it`,
+        `${where}: ${rule.id} names ${named} in a form that is not looked up: write \`the test "<title>" in\` and its file, or \`\`the lint \`<word>\` \`\`; or, for one that is to come, "a reader, until" before it in its own clause`,
     ),
   ];
 }
