@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints by the organisation that their address names: a caller reaches the organisation of their own token and no other, and learns of no other whether it exists, nor of their own once it is removed; and the addresses that name none.
+//! The board's endpoints by the organisation that their address names: a caller reaches the organisation of their own token and no other, and learns of no other whether it exists, nor of their own once it is removed; a pool's token, which opens none of them, whatever organisation the address names; and the addresses that name none.
 
 use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -13,7 +13,7 @@ use wire::access::OrganisationId;
 
 use crate::calls::{
     BETA, CARD, COMMITTED, OTHER, answer_text, beta, by, cards_of, create, ended_token, http,
-    made_up, pairs, parsed, read, read_in, served, serving, settings_of,
+    made_up, pairs, parsed, pools_token, read, read_in, served, serving, settings_of,
 };
 use crate::organisations::migrated;
 use crate::policy::folder;
@@ -167,6 +167,38 @@ async fn a_made_up_token_is_refused_alike_whether_or_not_its_organisation_exists
             assert_eq!(refusal(answer), not_signed_in(), "{org}");
         }
     }
+}
+
+/// A pool's live token opens no endpoint of the board's, the feed's among them: it is answered as a text that is no token of ours, whatever organisation the address names, so that no endpoint lets the token that is shown choose the type that it takes.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created; a live token of `local` is kept for the pool `main`, and is sent to the five endpoints of `local`, and to those of each of [`OTHERS`]; then the first token reads the cards 1 and 2.
+///
+/// Expected behavior:
+/// - each of the 20 answers is 401 `not_signed_in`, with one error and one fix, word for word;
+/// - the card 1 stands at its revision 1, and there is no card 2.
+#[tokio::test]
+async fn a_pools_live_token_opens_no_endpoint_of_the_boards() {
+    let test = fresh().await;
+    let policy = folder("organisations pools", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "organisations pools", &[]);
+    let (listen, token) = (server.listen, server.token.clone());
+    create(listen, &token, "create-1", CARD, "fo", "Export the log");
+    let shown = pools_token(&test).await;
+
+    let answers = [LOCAL, OTHERS[0], OTHERS[1], OTHERS[2]]
+        .map(|org| (org, at_each_endpoint(listen, org, &shown)));
+    let (_, first) = read(listen, &token, CARD);
+    let (_, second) = read(listen, &token, OTHER);
+    drop(server);
+    test.remove().await.unwrap();
+
+    for (org, answers) in &answers {
+        for answer in answers {
+            assert_eq!(refusal(answer), not_signed_in(), "{org}");
+        }
+    }
+    assert_eq!(first["result"]["revision"], 1, "{first}");
+    assert_eq!(second["error"]["code"], "no_card", "{second}");
 }
 
 /// An address that names no organisation of the caller's is refused before the database is asked anything, so that not even the time that the answer takes, or a store that is gone, tells one organisation from another.
