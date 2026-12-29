@@ -11,6 +11,7 @@ pub(crate) mod edit;
 pub(crate) mod edit_comment;
 pub(crate) mod hand_back;
 pub(crate) mod link;
+pub(crate) mod marks;
 pub(crate) mod moves;
 pub(crate) mod reopen;
 pub(crate) mod show;
@@ -19,12 +20,11 @@ pub(crate) mod withdraw_comment;
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
-use std::str::FromStr;
 
 use client::{Client, Read, Stop};
 use serde::Serialize;
 use serde_json::{Map, Value};
-use wire::board::{CommandKey, CommentId, Committed, Role};
+use wire::board::{CommandKey, CommentId, Committed, Role, UuidId};
 use wire::{Code, Envelope, NextAction, Param, Refusal};
 
 use crate::Refused;
@@ -34,7 +34,7 @@ use crate::card::moves::CARD_MOVE;
 use crate::card::show::CARD_SHOW;
 use crate::commands::Command;
 use crate::describe::{describe, offered};
-use crate::words::{Flag, Given, Unread};
+use crate::words::{Flag, Given, Unread, Written};
 
 /// The keys that the card commands make, which the host fills from the system's randomness and hands to [`run`](crate::run), as it hands its server.
 pub trait Keys {
@@ -51,37 +51,43 @@ pub(crate) fn refusing(fix: &'static str) -> impl Fn(Refusal) -> Box<Refused> {
     move |refusal| Refused::of(refusal, fix)
 }
 
-/// Returns the id, of a thing of the sort `sort`, as `actor`, that `word`, the value of `flag`, gives: the one reader of an id that a flag gives a card command.
+/// Returns how an id of the sort `T` is written as a word of a line, which a caller finds as `found` says: the one statement of the form of an id that is a UUID, which [`id_of`] reads.
+pub(crate) const fn an_id<T: UuidId>(found: &'static str) -> Written {
+    Written {
+        how: "a UUID",
+        reads: |word| word.parse::<T>().is_ok(),
+        found: Some(found),
+    }
+}
+
+/// Returns the id that `word`, the value of `flag`, gives, where `written`, which [`an_id`] made, holds the flag to it: the one reader of an id that a flag gives a card command.
 ///
 /// # Errors
 ///
-/// The refusal of a value that is no id, `bad_ref`, with `fix`. Its sentence names the flag alone, where that of the id's own reader holds the value.
-pub(crate) fn id_of<T: FromStr>(
-    flag: &str,
+/// Why the form does not take a value that is no id, which the program said before the leaf ran.
+pub(crate) fn id_of<T: UuidId>(
+    flag: &'static str,
     word: &str,
-    sort: &str,
-    fix: &str,
-) -> Result<T, Box<Refused>> {
-    let message = format!("The value of `{flag}` is no {sort}'s id: an id is a UUID.");
-    word.parse()
-        .map_err(|_| Refused::new(Code::BadRef, &message, fix))
+    written: Written,
+) -> Result<T, Unread> {
+    word.parse().map_err(|_| written.unread(flag))
 }
+
+/// The id of a comment on the card of a line.
+const COMMENT: Written = an_id::<CommentId>("as `card show` of the card gives it under `comments`");
 
 /// Returns the flag `name`, whose value is the id of a comment on the card of the line, as [`comment_of`] reads it, and which a line may leave out.
 pub(crate) const fn naming_a_comment(name: &'static str) -> Flag {
-    Flag::valued(name).read_by(|word| word.parse::<CommentId>().is_ok())
+    Flag::written(name, COMMENT)
 }
 
 /// Returns the comment that `word`, the value of `flag`, names by its id: the one reader of a comment that a line names.
 ///
 /// # Errors
 ///
-/// The refusal of a value that is no id, `bad_ref`, whose sentence names the flag alone, with what to do about it, which sends the caller to the card.
-pub(crate) fn comment_of(flag: &str, word: &str) -> Result<CommentId, Unsent> {
-    let fix = format!(
-        "Give `{flag}` the id of a comment on the card, as its card view lists it under `comments`."
-    );
-    id_of(flag, word, "comment", &fix).map_err(Unsent::Look)
+/// As [`id_of`] says.
+pub(crate) fn comment_of(flag: &'static str, word: &str) -> Result<CommentId, Unread> {
+    id_of(flag, word, COMMENT)
 }
 
 /// Returns the name of each of `set`, the values of a set of the published language that lists none itself, in their order.
@@ -104,8 +110,14 @@ fn name<T: Serialize>(value: &T) -> Option<String> {
 }
 
 /// `--expect`, the revision that a command expects its card at, which each command to one card takes.
-pub(crate) const EXPECTED: Flag =
-    Flag::valued("--expect").read_by(|word| wire::endpoints::revision(word).is_some());
+pub(crate) const EXPECTED: Flag = Flag::written("--expect", REVISION);
+
+/// A card's revision, as a word of a line, read as the endpoint reads it: [`wire::endpoints::revision`].
+const REVISION: Written = Written {
+    how: "a whole number from 1",
+    reads: |word| wire::endpoints::revision(word).is_some(),
+    found: Some("as `card show` of the card gives it under `revision`"),
+};
 
 /// What to do about a key that `--key` gives and that is no key.
 const KEY: &str =
@@ -123,37 +135,37 @@ pub(crate) fn key(given: Option<&str>, keys: &dyn Keys) -> Result<CommandKey, Bo
     }
 }
 
-/// What to do about a value of `--expect` that is no revision.
-const EXPECT: &str = "Give `--expect` the revision of the card that you read, a whole number from 1, as its card view shows it under `revision`, or leave it out.";
-
-/// Returns the revision of the card that `given`, the value of `--expect`, names, where it is given, read as the endpoint reads it: [`wire::endpoints::revision`].
+/// Returns the revision of the card that `given`, the value of `--expect`, names, where it is given.
 ///
 /// # Errors
 ///
-/// The refusal of a value of `--expect` that is no revision, `usage`, with what to do about it, which sends the caller to the card.
-fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Unsent> {
+/// Why the form does not take a value that is no revision, which the program said before the leaf ran.
+fn expect(given: Option<&str>) -> Result<Option<NonZeroU32>, Unread> {
     let Some(given) = given else {
         return Ok(None);
     };
-    wire::endpoints::revision(given).map(Some).ok_or_else(|| {
-        Unsent::Look(Refused::usage(
-            "The value of `--expect` is no revision: a revision is a whole number from 1.",
-            EXPECT,
-        ))
-    })
+    wire::endpoints::revision(given)
+        .map(Some)
+        .ok_or_else(|| REVISION.unread(EXPECTED.name))
 }
 
-/// Why a command to one card was refused before any call: the refusal of a value of its line, by where its fix sends the caller. A refusal turned into one by `?` is of the line.
+/// Why a command to one card was refused before any call.
 pub(crate) enum Unsent {
-    /// The fix sends the caller to the card of the line, to read there what the value names, as a comment's id: `card show` of the card is offered, and then `describe`.
-    Look(Box<Refused>),
-    /// The fix says all that the caller needs, or sends it elsewhere, as to another card: `describe` alone is offered.
-    Line(Box<Refused>),
+    /// The line's form does not take a value, as an id that is none, which the program said before the leaf ran.
+    Unread(Unread),
+    /// The leaf does not take a value, as an empty name, by a refusal that says what to do about it.
+    Refused(Box<Refused>),
+}
+
+impl From<Unread> for Unsent {
+    fn from(unread: Unread) -> Self {
+        Self::Unread(unread)
+    }
 }
 
 impl From<Box<Refused>> for Unsent {
     fn from(refused: Box<Refused>) -> Self {
-        Self::Line(refused)
+        Self::Refused(refused)
     }
 }
 
@@ -174,7 +186,7 @@ pub(crate) struct Made {
 }
 
 impl Sending<'_> {
-    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card of the line at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key, whose own words or whose revision does not read, in that order, is refused before any call, and prints its arguments as [`Command::args`] gives them too, so that no value that its flag's reader does not read is said back, and no key or id that the run would have made; it offers what its [`Unsent`] says.
+    /// Sends by one call the command that `make` makes with the run's key, which `--key` gives or the program makes, to the card of the line at the revision of `--expect`, where the line gives one, and answers what it wrote, or the refusal whole. It prints the arguments of the line as [`Command::args`] gives them, the run's key among them and the revision as its number, and the ids made; and offers `card show` of the card, or, once refused, what [`called`] says, the line as [`Command::again`] writes it, under the run's key, among it. A line whose key does not read, or whose own words its leaf does not take, in that order, is refused before any call, and prints its arguments as [`Command::args`] gives them too, and no key or id that the run would have made; it offers `describe` alone.
     pub(crate) fn sent(
         self,
         program: &Program<'_>,
@@ -185,17 +197,17 @@ impl Sending<'_> {
             return misread(entry, &Unread::Places(given.places.len()));
         };
         let read = key(given.value("--key"), program.keys)
-            .map_err(Unsent::Line)
+            .map_err(Unsent::from)
             .and_then(|key| {
                 let built = make(&key)?;
                 Ok((key, built, expect(given.value("--expect"))?))
             });
         let (key, Made { command, ids }, expect) = match read {
             Ok(read) => read,
-            Err(Unsent::Look(refused)) => {
-                return refused.offering(entry, entry.args(given), looking(card));
+            Err(Unsent::Unread(unread)) => return misread(entry, &unread),
+            Err(Unsent::Refused(refused)) => {
+                return refused.envelope(entry, entry.args(given), None);
             }
-            Err(Unsent::Line(refused)) => return refused.envelope(entry, entry.args(given), None),
         };
         let given = given.clone().with("--key", key.as_str());
         let mut args = entry.args(&given);
@@ -238,18 +250,13 @@ pub(crate) fn called<R>(
         Err(stop) => {
             let Stop { refusal, fix } = *stop;
             let next = if LOOKS.iter().any(|code| refusal.code() == *code) {
-                looking(card)
+                vec![show(card), describe()]
             } else {
                 offered(&refusal, Some(again))
             };
             Envelope::passed(&line, refusal, fix, next).with_args(args)
         }
     }
-}
-
-/// Returns what a refusal whose fix sends its caller to `card` offers to run next, whether the server refused or the line did not read: `card show` of it, and then `describe`.
-fn looking(card: &str) -> Vec<NextAction> {
-    vec![show(card), describe()]
 }
 
 /// Returns `card show` of `card`, as a next action.

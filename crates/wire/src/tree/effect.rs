@@ -11,8 +11,8 @@ use serde::Serialize;
 pub enum Effect {
     /// It changes nothing.
     Reads,
-    /// It makes or changes something, and removes nothing.
+    /// It makes or changes something, and destroys nothing: what it takes away, a later command can add again.
     Writes,
-    /// It removes something that was there.
+    /// It takes away something that no later command can add again.
     Destroys,
 }

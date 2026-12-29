@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod checks;
 #[cfg(test)]
+mod closed;
+#[cfg(test)]
 mod gives;
 #[cfg(test)]
 mod grants;
