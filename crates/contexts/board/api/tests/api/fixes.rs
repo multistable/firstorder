@@ -5,7 +5,7 @@ use firstorder_board_api::fix;
 use wire::endpoints::{Address, CARD_AT, COMMAND_AT, CREATE_AT, SETTINGS_AT};
 use wire::{Code, Open};
 
-/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; those of a plan, which no endpoint takes yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
+/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; those of a plan, which no endpoint takes yet; those of the endpoints of a pool's runner, `no_pool` and `holds_nul`, which no program serves yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
 const UNMET: &[Code] = &[
     Code::Taken,
     Code::NoBrief,
@@ -18,6 +18,8 @@ const UNMET: &[Code] = &[
     Code::BeforeBrief,
     Code::NotTheReporter,
     Code::NoCheck,
+    Code::NoPool,
+    Code::HoldsNul,
     Code::TagConflict,
     Code::OverCap,
     Code::Away,

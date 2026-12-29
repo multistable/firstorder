@@ -1194,6 +1194,7 @@ dependencies = [
  "firstorder-cli",
  "firstorder-client",
  "firstorder-diffs",
+ "firstorder-flow-api",
  "firstorder-flow-application",
  "firstorder-flow-domain",
  "firstorder-flow-infrastructure",
@@ -1390,6 +1391,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-flow-api"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "axum",
+ "firstorder-flow-application",
+ "firstorder-wire",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "firstorder-flow-application"
 version = "0.1.0-alpha.1"
 dependencies = [
@@ -1398,6 +1411,8 @@ dependencies = [
  "firstorder-flow-ports",
  "firstorder-landing-application",
  "firstorder-wire",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]

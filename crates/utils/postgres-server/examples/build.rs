@@ -8,6 +8,7 @@
 use std::env;
 use std::error::Error;
 use std::io::Write as _;
+use std::path::Path;
 
 use firstorder_postgres_server::{Archive, Platform, cache_folder};
 
@@ -19,8 +20,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     let cache = cache_folder(
         "firstorder",
         env::consts::OS,
-        env::var_os("XDG_CACHE_HOME"),
-        env::var_os("HOME"),
+        env::var_os("XDG_CACHE_HOME").as_deref().map(Path::new),
+        env::var_os("HOME").as_deref().map(Path::new),
     )
     .ok_or("The environment names no folder for a cache: set `HOME`.")?;
     let build = Archive::of(Platform::here()?).unpacked(&cache)?;

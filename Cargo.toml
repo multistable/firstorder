@@ -18,6 +18,7 @@ members = [
     "crates/contexts/board/domain",
     "crates/contexts/board/infrastructure",
     "crates/contexts/board/ports",
+    "crates/contexts/flow/api",
     "crates/contexts/flow/application",
     "crates/contexts/flow/domain",
     "crates/contexts/flow/infrastructure",
@@ -72,6 +73,7 @@ board-ports = { package = "firstorder-board-ports", path = "crates/contexts/boar
 cli = { package = "firstorder-cli", path = "crates/cli/cli" }
 client = { package = "firstorder-client", path = "crates/cli/client" }
 diffs = { package = "firstorder-diffs", path = "crates/mechanisms/diffs" }
+flow-api = { package = "firstorder-flow-api", path = "crates/contexts/flow/api" }
 flow-application = { package = "firstorder-flow-application", path = "crates/contexts/flow/application" }
 flow-domain = { package = "firstorder-flow-domain", path = "crates/contexts/flow/domain" }
 flow-infrastructure = { package = "firstorder-flow-infrastructure", path = "crates/contexts/flow/infrastructure" }

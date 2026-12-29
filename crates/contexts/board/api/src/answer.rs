@@ -66,7 +66,7 @@ fn written<R: Serialize>(status: StatusCode, envelope: &Envelope<R>) -> Response
 /// The fix of a refusal that this program did not expect, or of a bug.
 const REPORT: &str = "Report the refusal, with the request that met it.";
 
-/// The fix of a code that no endpoint refuses with today.
+/// The fix of a code that no endpoint that a program serves refuses with today.
 const NO_ENDPOINT: &str =
     "No endpoint refuses with this code today: report the refusal, with the request that met it.";
 
@@ -115,7 +115,7 @@ const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this
 const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this token is refused again.";
 
 /// The fix of `not_permitted`.
-const NOT_PERMITTED: &str = "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.";
+const NOT_PERMITTED: &str = "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key, but for an act that is a person's own, which no such listing lets a laptop take. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.";
 
 /// The fix of `never_waivable`.
 const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that it is not needed, and it settles as its own runs say.";
@@ -217,6 +217,8 @@ const fn known(code: Code, method: Method) -> &'static str {
         | Code::BeforeBrief
         | Code::NotTheReporter
         | Code::NoCheck
+        | Code::NoPool
+        | Code::HoldsNul
         | Code::TagConflict
         | Code::OverCap
         | Code::Away

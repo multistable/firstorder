@@ -226,7 +226,7 @@ fn not_permitted() -> Vec<Met> {
         "POST",
         format!("/v1/orgs/local/cards/{CARD}/edit"),
         json!({ "title": "Export the whole log" }).to_string(),
-        "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.",
+        "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key, but for an act that is a person's own, which no such listing lets a laptop take. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.",
     )]
 }
 

@@ -23,11 +23,8 @@ export interface Piece {
   readonly live?: string;
   /** The clock of the turn or of the wait, in DS-TYPE-005's form. */
   readonly clock?: string;
-  readonly checklist?: readonly [number, number];
   readonly who: Who;
   readonly tag?: Tag;
-  /** Out of reach: the last line read, and when. */
-  readonly out?: string;
   /** What it waits on from a person, in its own words, inside a role that is not a person's: amber marks it, and it stays (DS-STATE-003). */
   readonly alsoPerson?: string;
 }

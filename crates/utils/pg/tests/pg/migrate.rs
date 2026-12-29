@@ -11,7 +11,7 @@ use firstorder_pg::{
 };
 use sqlx::migrate::Migrator;
 
-use crate::{fresh, reported};
+use crate::{fresh, fresh_with, reported};
 
 /// The history's table of the tests' migrations.
 const HISTORY: &str = "tests_migrations";
@@ -263,16 +263,18 @@ async fn each_history_is_its_own_and_numbers_its_migrations_from_one() {
     assert!(!other_kept);
 }
 
-/// A run tells its migrations the role under each key that its caller gives, for its transaction alone.
+/// A run tells its migrations the role under each key that its caller gives, for its transaction alone, and lets each role read the history that it keeps, and do no more with it.
 ///
-/// Scenario: on an empty database, through a handle of one connection, a migration that keeps what the settings of two keys and of a third, untold, read runs under a history of its own, told a role under each of the two keys; then the same connection reads the two settings.
+/// Scenario: on an empty database made with two named roles, through a handle of one connection, a migration that keeps what the settings of two keys and of a third, untold, read runs under a history of its own, told a role under each of the two keys; then the same connection reads the two settings, and every grant on a table of the database is read.
 ///
 /// Expected behavior:
 /// - the migration read each role under its key, and nothing under the untold one;
+/// - the one grant to each of the two roles is the reading of the history;
 /// - once the run has ended, each setting is empty on its connection.
 #[tokio::test]
 async fn a_run_tells_its_migrations_the_roles_by_their_keys_for_its_transaction_alone() {
-    let test = fresh(Duration::from_secs(1), Duration::from_secs(10))
+    let roles = ["firstorder_test_bound", "firstorder_test_other"];
+    let test = fresh_with(Duration::from_secs(1), Duration::from_secs(10), &roles)
         .await
         .unwrap();
     let one = test
@@ -284,10 +286,7 @@ async fn a_run_tells_its_migrations_the_roles_by_their_keys_for_its_transaction_
         &one,
         "told_migrations",
         sqlx::migrate!("tests/pg/told"),
-        &[
-            ("bound", "firstorder_test_bound"),
-            ("other", "firstorder_test_other"),
-        ],
+        &[("bound", roles[0]), ("other", roles[1])],
     )
     .await;
     let mut reading = one.begin().await.unwrap();
@@ -306,9 +305,16 @@ async fn a_run_tells_its_migrations_the_roles_by_their_keys_for_its_transaction_
     .unwrap();
     drop(reading);
     drop(one);
+    let grants = TestDatabase::grants(test.database()).await.unwrap();
     test.remove().await.unwrap();
 
     assert_eq!(run, Ok(()));
+    assert_eq!(
+        grants,
+        roles.map(|role| [role, "told_migrations", "SELECT"]
+            .map(str::to_owned)
+            .into())
+    );
     assert_eq!(
         told,
         (

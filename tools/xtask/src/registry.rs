@@ -8,7 +8,7 @@ use serde::de::Error as _;
 use toml::Table;
 
 use crate::finding::Failure;
-use crate::tool::malformed;
+use crate::tool::{CORRECT, malformed};
 
 pub(crate) mod design;
 pub(crate) mod judged;
@@ -96,7 +96,7 @@ pub(crate) fn read(list: &str) -> Result<Vec<(String, Entry)>, toml::de::Error> 
 
 /// Returns the rule `id`, or the failure of a list that is not of its form or holds no such rule.
 pub(crate) fn entry(id: &str) -> Result<Entry, Failure> {
-    let rules = rules().map_err(|error| malformed(FILE, &error, "correct the file"))?;
+    let rules = rules().map_err(|error| malformed(FILE, &error, CORRECT))?;
     let entry = rules.into_iter().find(|(named, _)| named == id);
     entry.map(|(_, entry)| entry).ok_or_else(|| {
         let what = format!("`{FILE}` holds no rule `{id}`");

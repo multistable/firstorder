@@ -3,7 +3,7 @@
 // The design system as the repository holds it: its generated files current, the canvas's
 // stylesheet the one signed off, and its leaves and IDs whole; and what the boards are drawn with,
 // refused in a repository with no table or no stylesheet.
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,7 +25,7 @@ import {
 } from "../src/files.ts";
 import { idFaults, leafFaults } from "../src/leaves.ts";
 import { read as readTable } from "../src/table.ts";
-import { holding, ROOT, rooted } from "./helpers/repository.ts";
+import { committed, holding, ROOT, rooted } from "./helpers/repository.ts";
 
 const outcome = await generate(ROOT);
 const written = outcome.kind === "written" ? outcome.files : [];
@@ -91,8 +91,8 @@ async function butTheFaces(sheet: string): Promise<string> {
  * - the page names four faces, each a file of the design system's `fonts/` that exists.
  */
 test("the page's sheet is the canvas's, but for the faces' sources", async () => {
-  const page = readFileSync(new URL(GENERATED.pageSheet, ROOT), "utf8");
-  const canvas = readFileSync(new URL(GENERATED.sheet, ROOT), "utf8");
+  const page = committed(GENERATED.pageSheet);
+  const canvas = committed(GENERATED.sheet);
   const files = [...page.matchAll(/src: url\("\.\.\/(fonts\/[^"]+)"\)/gu)].map(([, file]) => file);
 
   expect(await butTheFaces(page)).toBe(await butTheFaces(canvas));
@@ -136,7 +136,7 @@ test("the checks look at the repository as it is", () => {
     seen.exists(`ui/./tools/../design-system/${basename(GENERATED.rulesPage)}`),
     seen.exists(`${DESIGN}/`),
     seen.read(GENERATED.rulesPage),
-  ]).toEqual([true, true, true, readFileSync(new URL(GENERATED.rulesPage, ROOT), "utf8")]);
+  ]).toEqual([true, true, true, committed(GENERATED.rulesPage)]);
   expect(seen.names(`${DESIGN}/canvases`).toSorted()).toEqual([
     "additions",
     "departures.md",
@@ -178,9 +178,7 @@ test("every ID that the design system names is a design rule's", () => {
   const known = new Set(leaves(ROOT).flatMap(({ rules }) => rules.map(({ id }) => id)));
   const files = under(`${DESIGN}/`).filter((path) => /\.(?:md|html|css|json)$/u.test(path));
 
-  const faults = files.flatMap((path) =>
-    idFaults(path, readFileSync(new URL(path, ROOT), "utf8"), known),
-  );
+  const faults = files.flatMap((path) => idFaults(path, committed(path), known));
 
   expect(files).toEqual(
     expect.arrayContaining([`${DESIGN}/README.md`, `${DESIGN}/foundations/colour.md`]),
