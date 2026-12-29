@@ -7,22 +7,23 @@
 import { expect, test } from "vitest";
 
 import { ADDITION, boardFaults, MENDS } from "../src/boards.ts";
-import { boards, CANVAS, GENERATED, TABLE_FILE } from "../src/files.ts";
+import { boards, CANVAS, GENERATED, signedWith, TABLE_FILE } from "../src/files.ts";
 import { board, faultsOf, SMALL, SYSTEM, where } from "./helpers/board.ts";
 import { committed, holding, ROOT, run, taking } from "./helpers/repository.ts";
 
 /**
- * Every board of every canvas is drawn on the system.
+ * Every board of the design system's own canvases is drawn on the system.
  *
  * Scenario: the check `boards` reads each committed board against the canvas's stylesheet and the
- * type scale.
+ * type scale, but those of a canvas of signed screens, which `screens/signed.test.ts` judges by the
+ * sheet that was signed off with them.
  *
  * Expected behavior:
  * - the canvas `additions` has its 24 boards;
  * - no board has a fault.
  */
 test("every committed board is drawn on the system", () => {
-  const found = boards(ROOT);
+  const found = boards(ROOT).filter(({ path }) => signedWith(ROOT, path, SYSTEM) === undefined);
 
   const faults = found.flatMap(({ path, text }) =>
     boardFaults(text, SYSTEM).map(({ title, line, says }) => `${path}:${line}: [${title}] ${says}`),
