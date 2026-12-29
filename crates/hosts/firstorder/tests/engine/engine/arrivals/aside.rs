@@ -57,7 +57,7 @@ async fn an_arrival_that_keeps_failing_is_set_aside_at_its_third_failure() {
 
 /// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, by which every arrival fails alike.
 ///
-/// Scenario: the attempt of a card is told to be claimed, and the arrival's body is written by hand as `{}`. The engine fails to take it twice, and keeps each failure; it keeps one more for a lease that another engine's followed; then, for that later lease, one while the last policy kept does not read. The policy is then mended, and the engine fails once more.
+/// Scenario: the attempt of a card is told to be claimed, and the arrival's body is written by hand as `{}`. The engine fails to take it twice, and keeps each failure; it keeps one more for a lease that another engine's followed; then, for that later lease, one while the last policy kept, which is written by hand, does not read. One that reads is then kept, and the engine fails once more.
 ///
 /// Expected behavior:
 /// - neither of the two that are not the arrival's sets it aside, and the place stays at none;
@@ -74,9 +74,9 @@ async fn a_failure_that_is_not_the_arrivals_own_is_not_counted() {
     let mut aside = vec![both.fails(11, lease).await, both.fails(12, lease).await];
     let later = both.hold(60, None).await.unwrap().number;
     let superseded = both.untaken(61, lease).await;
-    let mut torn = policy();
-    torn.insert("tags.toml".to_owned(), "= no policy".to_owned());
-    both.keep(&torn).await;
+    let torn = r#"INSERT INTO policies (org, number, files)
+        SELECT org, max(number) + 1, '{"tags.toml": "= no policy"}' FROM policies GROUP BY org"#;
+    both.empty.kept(torn).await.unwrap();
     aside.push(both.fails(62, later).await);
     let before = both.last_taken().await;
     both.keep(&policy()).await;
