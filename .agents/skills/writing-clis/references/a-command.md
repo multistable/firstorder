@@ -71,6 +71,19 @@ A rule that only one command owes is a test of that command, in a file beside th
 
 Held by the tests of the census's own files, and by those of `src/commands/tests.rs` for what a `given` names, with their plants, for the rules that the census has. That a rule enters with its planted answer is held by review.
 
+## A list answers in a page
+
+**A command that lists things answers in a page, `wire::Page`: the first of them, how many that is, how many there are, and whether the list was cut,** so that an agent that is given ten things of a hundred knows it, and knows how to see the rest. `org list` alone answers in a shape of its own, which was published before the page and stays as it is.
+
+- **Every page holds `items`, `count`, `total` and `truncated`:** what it lists, in the list's own order; how many it lists; how many there are in all; and whether more stand after its last. `Page::of` makes a page of the whole list, and nothing else makes one, so that the four never disagree. A thing that has no total does not answer in a page.
+- **`--limit` says how many a page lists at the most:** a whole number from 1 to 100, and 100 where it is left out, which is the most that any page lists, `Page::MOST`. Any other value is a wrong line, `usage`. The flag is held to the one `LIMIT`, in [`permission.rs`](../../../../crates/cli/cli/src/permission.rs), by `Flag::written`.
+- **`guidance` is one sentence, and is there only where the page was cut or is empty.** Of a page that was cut it says how to see the rest: `` `--limit 73` lists all 73. `` Of an empty page it says what was read, so that nothing found is never taken for nothing looked at.
+- **What to run next stays in `next_actions`:** a page that was cut offers its line again, by `Command::again`, with what lists more in it, and `guidance` holds no command that is only there.
+
+Exemplar: `PERMISSION_LIST`, in the same file as the list of commands, and its leaf, `permission.rs`.
+
+Held by `a_page_lists_as_many_as_it_is_asked_for_and_a_hundred_at_the_most`, `an_empty_page_says_its_sentence` and `the_schema_of_a_page_asks_for_all_but_its_sentence`, in [`page.rs`](../../../../crates/wire/tests/wire/list/page.rs), for the page; by `a_cut_list_holds_its_limit_and_says_how_to_see_the_rest` and `a_limit_is_a_whole_number_from_1_to_100`, in [`permission.rs`](../../../../crates/cli/cli/tests/cli/permission.rs), for the exemplar; by the census, for a next action that the program takes; and by review, for a list that answers in another shape, and for what a sentence says.
+
 ## Adding a command
 
 1. **Name it in words that are stated.** A command's name is a word of the command line, and a field of its result a word of the published shapes: each is stated in its part's hub, [`crates/cli/cli/AGENTS.md`](../../../../crates/cli/cli/AGENTS.md) for the first and [`crates/wire/AGENTS.md`](../../../../crates/wire/AGENTS.md) for the second, in this change, before the code says it. A word that a context owns keeps the sense of that context's page: [`a-word.md`](../../writing-the-specification/references/a-word.md) of `writing-the-specification`.
