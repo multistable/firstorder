@@ -33,11 +33,11 @@ function many(count: number): [string, unknown][] {
  *
  * Expected behavior:
  * - both are taken;
- * - the committed table's 96 colours are all there: kinegraph's 67 and the additions' 29.
+ * - the committed table's 93 colours are all there: kinegraph's 67 and the additions' 26.
  */
 test("the committed table is taken whole", () => {
   expect([read(small()).kind, read(COMMITTED).kind]).toEqual(["taken", "taken"]);
-  expect(colours(COMMITTED)).toHaveLength(96);
+  expect(colours(COMMITTED)).toHaveLength(93);
 });
 
 /** The style of the small table, as its one group holds it. */

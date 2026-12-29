@@ -8,11 +8,15 @@ use serde::de::Error as _;
 use toml::Table;
 
 use crate::finding::Failure;
+use crate::tool::malformed;
 
 pub(crate) mod design;
 pub(crate) mod judged;
 
 use judged::Scope;
+
+/// The list's file, from the root.
+pub(crate) const FILE: &str = "tools/xtask/rules.toml";
 
 /// The list's text.
 const RULES: &str = include_str!("../rules.toml");
@@ -90,20 +94,17 @@ pub(crate) fn read(list: &str) -> Result<Vec<(String, Entry)>, toml::de::Error> 
         .collect()
 }
 
-/// Returns the rule `id`, or the failure of a list that does not read or holds no such rule.
+/// Returns the rule `id`, or the failure of a list that is not of its form or holds no such rule.
 pub(crate) fn entry(id: &str) -> Result<Entry, Failure> {
-    let rules = rules().map_err(|error| {
-        let what = format!("`tools/xtask/rules.toml` does not read: {error}");
-        Failure::new("xtask", &what, "correct it")
-    })?;
+    let rules = rules().map_err(|error| malformed(FILE, &error, "correct the file"))?;
     let entry = rules.into_iter().find(|(named, _)| named == id);
     entry.map(|(_, entry)| entry).ok_or_else(|| {
-        let what = format!("`tools/xtask/rules.toml` holds no rule `{id}`");
+        let what = format!("`{FILE}` holds no rule `{id}`");
         Failure::new("xtask", &what, "give it one")
     })
 }
 
-/// Returns the fix that the rule `id` gives, which a check of ours says with each of its findings, or the failure of a list that does not read or holds no such rule.
+/// Returns the fix that the rule `id` gives, which a check of ours says with each of its findings, or the failure of a list that is not of its form or holds no such rule.
 pub(crate) fn fix(id: &str) -> Result<String, Failure> {
     entry(id).map(|entry| entry.fix)
 }

@@ -21,7 +21,17 @@ use crate::named::{self, Makes};
 
 pub use turn::TurnLine;
 
-/// What the platform acts on a card, in a unit that a context above opened. It holds no command that a caller sends, which [`commit`](crate::commit) alone takes, so an act that carries one cannot be written:
+/// What the platform acts on a card, in a unit that a context above opened. It holds no command that a caller sends, which [`commit`](crate::commit) alone takes, so an act that carries one cannot be written. Of these two, the first compiles, since it is what the platform found, and the second, which carries the command, is refused:
+///
+/// ```
+/// use firstorder_board_application::{Act, Card};
+/// use wire::access::Caller;
+/// use wire::board::Command;
+///
+/// fn acted<'a>(card: Option<&'a Card>, command: &'a Command, caller: &'a Caller) -> Act<'a> {
+///     Act::Found { card: card.unwrap(), found: &[], actor: *caller.actor() }
+/// }
+/// ```
 ///
 /// ```compile_fail,E0599
 /// use firstorder_board_application::{Act, Card};

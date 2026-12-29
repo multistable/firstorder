@@ -232,6 +232,34 @@ async fn the_same_step_twice_is_taken_and_an_earlier_one_again_is_refused() {
     assert_eq!(kept, [true, true]);
 }
 
+/// A row that a caller noted as locked is held at the rank that it was noted at alone, in whatever order rows are noted, and is no step.
+///
+/// Scenario: a transaction takes the step of key `a` at rank 1, and notes the row `z` and then the row `b` as locked at rank 1; it is asked for each at rank 1, for the row `z` at rank 2 and for the row `a` at rank 1, and then takes the step of key `c` at rank 1.
+///
+/// Expected behavior:
+/// - it holds `z` and `b` at rank 1, and neither `z` at rank 2 nor `a`, which is a step and no row;
+/// - the step of `c` is taken, though `z` was noted before it, and `z` is no step taken.
+#[tokio::test]
+async fn a_row_noted_as_locked_is_held_at_its_rank_and_is_no_step() {
+    let wait = Duration::from_secs(1);
+    let test = fresh(wait, wait).await.unwrap();
+    let mut transaction = test.database().begin().await.unwrap();
+
+    let first = transaction.take(1, b"a");
+    transaction.hold(1, b"z");
+    transaction.hold(1, b"b");
+    let held = [(1, b"z"), (1, b"b"), (2, b"z"), (1, b"a")]
+        .map(|(rank, key)| transaction.holds(rank, key));
+    let next = transaction.take(1, b"c");
+    let taken = transaction.taken(1, b"z");
+    drop(transaction);
+    test.remove().await.unwrap();
+
+    assert_eq!([first, next], [Ok(()), Ok(())]);
+    assert_eq!(held, [true, true, false, false]);
+    assert!(!taken);
+}
+
 /// A transaction's time is read from the server's clock when it is first asked, never when the transaction began, and is the same however often it is asked.
 ///
 /// Scenario: a transaction reads the server's time at its start, waits 20 ms on the server, asks its time three times, and reads the server's clock again.

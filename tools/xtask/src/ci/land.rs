@@ -176,6 +176,7 @@ fn whose(root: &Path, pull: &Pull, number: u64) -> Vec<Finding> {
     let template = if pull.user.login == DEPENDABOT {
         String::new()
     } else {
+        // A template that cannot be read asks for no section.
         std::fs::read_to_string(root.join(TEMPLATE)).unwrap_or_default()
     };
     for section in unfilled(&template, pull.body.as_deref().unwrap_or_default()) {

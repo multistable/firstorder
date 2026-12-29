@@ -176,7 +176,15 @@ pub enum NotProven {
 
 /// What the claims of an identity token proved: who the issuer says the person is, and their address where the issuer verified it.
 ///
-/// Only [`judge`] makes one: no code outside it can build it, so nobody is known by an identity that was not judged.
+/// Only [`judge`] makes one: no code outside it can build it, so nobody is known by an identity that was not judged. Of these two, the first compiles, since it reads the identity of one that it is given, and the second, which builds one of an identity, is refused:
+///
+/// ```
+/// use firstorder_access_domain::sign_in::{Identity, Proven};
+///
+/// fn read(proven: &Proven) -> &Identity {
+///     proven.identity()
+/// }
+/// ```
 ///
 /// ```compile_fail,E0451
 /// use firstorder_access_domain::sign_in::{Identity, Proven};
