@@ -254,6 +254,66 @@ async fn an_attempt_given_back_writes_its_loss_as_its_runner_told_it() {
     assert_eq!(seen, expected);
 }
 
+/// An attempt that its runner (of a pool) gave back once its turn was stopping ends that turn, stopped, though the return says how it was lost.
+///
+/// Scenario: the attempt of a card is claimed, its turn is stopping and the attempt is leaving. It is returned, crashed. The engine takes the return.
+///
+/// Expected behavior:
+/// - it writes `turn.ended`, stopped, and no loss;
+/// - the attempt was kept, leaving, before, and none is kept after.
+#[tokio::test]
+async fn a_return_of_an_attempt_that_was_stopping_ends_its_turn_stopped() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    both.building(lease, 1).await;
+    let stopping = Event::TurnStopping(TurnStopping {
+        turn: TurnNumber::FIRST,
+        attempt: attempt(1),
+    });
+    both.written(10, &[line(card(1), stopping)]).await;
+    stopped(&both, 10, lease, 1).await;
+    both.returned(1, 1, Loss::Crashed.into()).await;
+
+    let before = both.kept_of(1).await;
+    let wrote = both.wrote(11, lease, 1).await;
+    let after = both.kept_of(1).await;
+    both.remove().await;
+
+    assert_eq!(before, [(attempt(1), Attempt::Leaving)]);
+    assert_eq!((wrote, after), (vec![end(1, Ending::Stopped)], vec![]));
+}
+
+/// Of a return and a word that the attempt is gone, both of one attempt and with two ways of its loss, the first that is taken counts, and the second writes nothing.
+///
+/// Scenario: the attempts of two cards are claimed. That of the first is returned, crashed, and then told to have vanished; that of the second is told to have vanished, and then returned, crashed. The engine takes the four.
+///
+/// Expected behavior:
+/// - the first of each card writes the attempt's loss in its own way, and the second, which is taken too, writes nothing;
+/// - each turn has one counted loss, and no attempt is kept.
+#[tokio::test]
+async fn of_a_return_and_a_gone_of_one_attempt_the_first_taken_counts_alone() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    both.building(lease, 2).await;
+    both.returned(1, 1, Loss::Crashed.into()).await;
+    both.goes(1, 1, Some(Loss::Vanished)).await;
+    both.goes(2, 1, Some(Loss::Vanished)).await;
+    both.returned(2, 1, Loss::Crashed.into()).await;
+
+    let mut seen = Vec::new();
+    for n in [1, 2] {
+        let first = both.wrote(11, lease, n).await;
+        let second = both.wrote(12, lease, n).await;
+        let left = (counted(&both, n).await, both.kept_of(n).await);
+        seen.push((first, second, left));
+    }
+    both.remove().await;
+
+    let expected =
+        [Loss::Crashed, Loss::Vanished].map(|how| (vec![loss(1, how)], vec![], (1, vec![])));
+    assert_eq!(seen, expected);
+}
+
 /// The fourth counted loss of a turn ends it, lost; and what is told late of an attempt before it drops no later attempt's row.
 ///
 /// Scenario: a turn's attempts 1 to 3 crashed, and its attempt 4 is claimed. The attempt 3 is told to have vanished, and the attempt 4 is returned, crashed. The engine takes the two.
