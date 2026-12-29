@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line (ORIGIN.md).
+// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; adapted (ORIGIN.md).
 // The leaves: how one is read, and each fault of a leaf or an ID that the checks find.
 import { expect, test } from "vitest";
 
@@ -250,6 +250,60 @@ test("a lint that is a rule holds a design rule", () => {
   expect(none.map((word) => named(word))).toEqual(
     none.map((word) => [`DS-COLOUR-001 names the lint \`${word}\`, which no rule is`]),
   );
+});
+
+/** Returns the faults of a leaf whose one design rule is held as the words given say. */
+function held(holder: string): string[] {
+  return faultsOf(written(COVERS, [...RULE.slice(0, 4), `**Held by:** ${holder}`]));
+}
+
+/** Returns the fault of a check that is named in the words given alone. */
+function refused(named: string): string[] {
+  return [`DS-COLOUR-001 names ${named}, and neither its file nor "a reader, until" before it`];
+}
+
+/**
+ * A check that is named in words alone holds nothing yet, so a design rule names it after "a reader,
+ * until", or is refused.
+ *
+ * Scenario: a design rule is held by the test "ink holds" of its file, and for the rest by a check in
+ * words: a test, a lint, a scenario and a check, by a name, by none, and with words before it; and one
+ * whose rule names no test at all. Each is written after "a reader, until", then with nothing before
+ * it, then after "until" alone and after "a reader" alone. Last, a rule names the render's checks, one
+ * names a file whose path holds the word, one a check that "a reader, until" stands before in another
+ * clause, and one a test with no title.
+ *
+ * Expected behavior:
+ * - after "a reader, until", none has a fault;
+ * - in each other form, the one fault names the check, as it is written;
+ * - the render's checks and the file's path have none, and the last two have one each.
+ */
+test("a check to come is named after a reader, or refused", () => {
+  const first = `the test "ink holds" in \`${TESTS}\``;
+  const checks = [
+    "the unit test `ink-is-one`",
+    "the end-to-end test `ink-is-one`",
+    "a test",
+    "the lint `Ink-3`",
+    "the scenario `ink-is-one`",
+    "a check",
+  ];
+  const others: [string, string[]][] = [
+    [`${first}; the render's check that no ink runs, a reader.`, []],
+    [`${first}; the render check \`ink\` of \`ui/tools/render.ts\`.`, []],
+    ["a reader, with `ui/tools/tests/gone.test.ts` open.", []],
+    ["a reader, until it is drawn; the unit test `ink`.", refused("the unit test `ink`")],
+    ['the test "" in `f`; the rest, a reader.', refused("the test")],
+  ];
+
+  for (const check of checks) {
+    expect(held(`${first}; in the product, a reader, until ${check} of the ink.`)).toEqual([]);
+    expect(held(`a reader until ${check} of the ink.`)).toEqual([]);
+    expect(held(`${first}; in the product, ${check} of the ink.`)).toEqual(refused(check));
+    expect(held(`${first}; until ${check}, nothing.`)).toEqual(refused(check));
+    expect(held(`${check} of the ink; the rest, a reader.`)).toEqual(refused(check));
+  }
+  expect(others.map(([holder]) => held(holder))).toEqual(others.map(([, faults]) => faults));
 });
 
 /**

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line (ORIGIN.md).
+// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; adapted (ORIGIN.md).
 // Reads the leaves of the design system, and finds what is wrong with them.
 //
 // A leaf is a Markdown file under `foundations/`, `components/`, `patterns/`, `words/` or
@@ -10,9 +10,9 @@
 // of its file, a lint of ast-grep, named as ``the lint `<word>` `` and written as a rule
 // `<word>.<language>.yml` of `tools/xtask/rules/`, of any language, or "a reader". The laws: an ID
 // is a design rule's alone, every `###` heading is a design rule's, every test and lint that a leaf
-// names as a holder exists (a lint named after "until" is one to come), and a design rule's heading
-// and its `**Held by:**` line hold no `](`: the index copies both as they are written, and a link
-// written so would lead elsewhere from there.
+// names as a holder exists, a check that is to come is named after "a reader, until" and in no other
+// words, and a design rule's heading and its `**Held by:**` line hold no `](`: the index copies both
+// as they are written, and a link written so would lead elsewhere from there.
 
 /** The most lines a leaf holds, so that it is read whole before a change. */
 export const LINE_CAP = 80;
@@ -63,6 +63,13 @@ const COVERED = "\n  - ";
 const FRONT = new RegExp(String.raw`^---\ncovers:(?: \[\]|((?:${COVERED}.+)+))\n---\n`, "u");
 const TEST = /the test "([^"]+)" in `([^`]+)`/gu;
 const LINT = /(?<!until )the lint `([a-z-]+)`/gu;
+/**
+ * What names a check in words: a test, a lint, a scenario or a check, with up to two words before it
+ * and its name after it. One that stands in a clause after "a reader, until" is one to come, and the
+ * render's checks, which its own plants show, are not read here.
+ */
+const LOOSE =
+  /(?<!a reader,? until [^,;:]*)(?<=^|\s)(?:(?:an?|the) (?:[\w'-]+ ){0,2})?(?:tests?|lints?|scenarios?|(?<!render |render's )check)\b(?: `[^`]+`)?/gu;
 /** The folder of the rules of ast-grep, each a lint's in a language: `<word>.<language>.yml`. */
 const RULES = "tools/xtask/rules";
 /** A line that opens or closes a fence of code: up to three spaces, then three backticks or tildes or more. */
@@ -143,11 +150,10 @@ function heldByFaults(where: string, rule: Rule, repository: Repository): string
     file,
   }));
   const lints = [...rule.heldBy.matchAll(LINT)].map(([, word = ""]) => word);
-  if (tests.length + lints.length === 0) {
-    return rule.heldBy.includes("a reader")
-      ? []
-      : [`${where}: ${rule.id} names no test, and does not say "a reader"`];
+  if (tests.length + lints.length === 0 && !rule.heldBy.includes("a reader")) {
+    return [`${where}: ${rule.id} names no test, and does not say "a reader"`];
   }
+  const loose = rule.heldBy.replaceAll(TEST, "").replaceAll(LINT, "").match(LOOSE) ?? [];
   return [
     ...tests
       .filter(({ title, file }) => !holdsTest(repository.read(file), title))
@@ -155,6 +161,10 @@ function heldByFaults(where: string, rule: Rule, repository: Repository): string
     ...lints
       .filter((word) => !repository.names(RULES).some((name) => isRuleOf(name, word)))
       .map((word) => `${where}: ${rule.id} names the lint \`${word}\`, which no rule is`),
+    ...loose.map(
+      (named) =>
+        `${where}: ${rule.id} names ${named}, and neither its file nor "a reader, until" before it`,
+    ),
   ];
 }
 
