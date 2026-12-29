@@ -16,10 +16,12 @@ use crate::ticks::Ticks;
 /// Why an organisation's next arrival was not taken.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotTaken {
-    /// The taking failed so.
+    /// The taking failed so, or panicked.
     Failed(Failure),
-    /// The arrival, of this number, is of a kind that this program does not know.
+    /// The arrival, of this number, is of a kind that this program does not take: one that it does not know, or an attempt that is gone or given back, whose lines nothing writes yet.
     UnknownKind(Taken),
+    /// The card of the arrival, of this number, holds a line that a newer program wrote.
+    NewerLine(Taken),
 }
 
 /// What the loop tells its caller, for a person to read.
@@ -144,6 +146,7 @@ fn tell_work(
         let why = match took {
             Err(failure) => NotTaken::Failed(failure),
             Ok(Taking::Unknown(arrival)) => NotTaken::UnknownKind(arrival),
+            Ok(Taking::Newer(arrival)) => NotTaken::NewerLine(arrival),
             Ok(Taking::PassedOver(card)) => {
                 tell(Told::PassedOver { organisation, card });
                 continue;

@@ -73,6 +73,8 @@ struct Script {
     following: Option<Duration>,
     /// What each taking answers, in order, each with how long it takes by that clock; one past them finds nothing left.
     arrivals: Mutex<VecDeque<(Result<Taking, Failure>, Duration)>>,
+    /// Whether every taking panics once it is polled.
+    takings_panic: bool,
     /// The organisations that have work, each with the cards that its `due` answers, as many as it is asked for at most.
     due: BTreeMap<OrganisationId, Vec<CardId>>,
     /// The organisation in which the engine's use cases are not given, if one is.
@@ -116,6 +118,7 @@ impl StandIn {
             asking: None,
             following: None,
             arrivals: Mutex::default(),
+            takings_panic: false,
             due: BTreeMap::from([(acme(), due.to_vec())]),
             shut: None,
             failing: failing.map(|card| (card, Failure::NoSuchCard(card))),
@@ -206,6 +209,11 @@ impl StandIn {
         let takes = Duration::from_secs(seconds);
         let arrivals = answers.iter().map(|answer| (answer.clone(), takes));
         self.scripted(|script| script.arrivals = Mutex::new(arrivals.collect()))
+    }
+
+    /// Returns the stand-in whose every taking panics.
+    pub(crate) fn panicking_as_it_takes(self) -> Self {
+        self.scripted(|script| script.takings_panic = true)
     }
 
     /// Returns the stand-in that answers `kept` where it is to keep a card's failure.
