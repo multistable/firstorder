@@ -20,6 +20,8 @@ mod working;
 
 pub use advance::{Advanced, Taking, Turned, Unable, advance, keep_untaken, take_once};
 pub use attempt::{AfterStop, Offering, offer, stop};
+/// The board's number of an arrival, by which a taking names one that it did not take.
+pub use board_application::ArrivalNumber;
 pub use claim::{Claiming, Handed, Judged, Returning, claim, return_attempt};
 pub use due::cards_due;
 pub use engine::{CellParts, Engine, EngineParts, InOrganisation, Organisations};

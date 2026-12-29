@@ -449,6 +449,17 @@ fn seconds(time: Time) -> u32 {
     u32::try_from(time.seconds_since(at(0))).unwrap()
 }
 
+/// Returns the files of the tests' policy, but that its one board is `ot`, and not the board of the tests' cards.
+pub(super) fn elsewhere() -> BTreeMap<String, String> {
+    let mut files = policy();
+    let board = files["board.toml"].replace(
+        "id = \"fo\"\nprefix = \"FO\"",
+        "id = \"ot\"\nprefix = \"OT\"",
+    );
+    files.insert("board.toml".to_owned(), board);
+    files
+}
+
 /// Returns the files of the tests' policy, but that its tag `paused` holds nothing.
 pub(super) fn unheld() -> BTreeMap<String, String> {
     let mut files = policy();

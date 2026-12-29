@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `doctor --replay` answers of a log whose every card folds as kept, and its refusal `drifted`, which names each card as kept that differs from the fold of its lines.
+//! What `dev replay` answers of a log whose every card folds as kept, and its refusal `drifted`, which names each card as kept that differs from the fold of its lines.
 //!
 //! A card that holds a line of a newer program is counted, and refuses nothing where the store keeps its row: this program does not fold it, so it cannot say that it differs. Where the store keeps no row of it, it is drifted as any card is.
 
@@ -10,7 +10,7 @@ use crate::board::{CardId, GREATEST_EXACT};
 use crate::refusal::{Code, Refusal};
 use crate::sample::Sample;
 
-/// What `doctor --replay` answers of a log whose every card folds as kept: how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is.
+/// What `dev replay` answers of a log whose every card folds as kept: how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Replayed {
     /// How many cards it folded.

@@ -108,7 +108,7 @@ pub struct Comment {
     pub reply_to: Option<CommentId>,
     /// Whom it is for.
     pub to: Open<Addressee>,
-    /// Whether it is for that person alone.
+    /// Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else.
     pub private: bool,
     /// Its words, as last written.
     pub body: String,

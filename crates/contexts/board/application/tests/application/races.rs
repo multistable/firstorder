@@ -54,7 +54,12 @@ async fn a_create_that_another_unit_beat_to_its_card_runs_once_more_and_is_refus
     assert_eq!(again, raced);
     let on = match kept_on {
         Some(firstorder_board_application::Read::Card(card)) => Some(card.board),
-        Some(firstorder_board_application::Read::Newer { kind: _, v: _ }) | None => None,
+        Some(firstorder_board_application::Read::Newer {
+            board: _,
+            kind: _,
+            v: _,
+        })
+        | None => None,
     };
     assert_eq!(on, Some(board("side")));
     assert_eq!(next, NonZeroU32::MIN);
@@ -97,7 +102,12 @@ async fn a_split_whose_piece_names_a_card_already_is_refused_duplicate() {
     assert!(split.is_ok(), "{split:?}");
     let number = match fourth {
         Some(firstorder_board_application::Read::Card(card)) => Some(card.number.get()),
-        Some(firstorder_board_application::Read::Newer { kind: _, v: _ }) | None => None,
+        Some(firstorder_board_application::Read::Newer {
+            board: _,
+            kind: _,
+            v: _,
+        })
+        | None => None,
     };
     assert_eq!(number, Some(4));
 }
