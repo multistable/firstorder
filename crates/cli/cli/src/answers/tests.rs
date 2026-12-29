@@ -244,9 +244,7 @@ fn no_usage_refusal_holds_a_value_given_to_a_flag() {
             let name = flag.name;
             let twice = match flag.takes {
                 Takes::Value(Values::OneOf(_) | Values::Written(_)) => "argument",
-                Takes::Nothing | Takes::Value(Values::Any | Values::Withheld | Values::Read(_)) => {
-                    "flag"
-                }
+                Takes::Nothing | Takes::Value(Values::Any | Values::Withheld) => "flag",
             };
             lines.push((format!("{words} {name}={SECRET}"), "flag", name));
             lines.push((format!("{words} {name} {SECRET} {name} again"), twice, name));

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a command to one card carries to the server and prints of its line, whichever leaf sends it.
 
-use firstorder_cli::testing::words;
-use firstorder_cli::{COMMANDS, takes};
+use std::ffi::OsString;
+
+use firstorder_cli::testing::{answered_json, program, words};
+use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
 use wire::board::Committed;
 use wire::{Effect, Sample};
@@ -112,71 +114,72 @@ fn a_command_to_a_card_carries_and_prints_what_its_line_says() {
     }
 }
 
-/// A command to one card whose line does not read is refused by its key first, then by its own words, and then by the revision that it expects, printing each argument of its line as it was typed but an id or a revision that does not read, whichever it was refused for, before any call.
+/// A command to one card is refused first for an id or a revision that does not read, whichever its line gives first, as a wrong line that prints none of its arguments; then for its key, and then for its own words, printing each argument of its line as it was typed; all before any call.
 ///
-/// Scenario: a move and a link are each given a key that is none, a word of their own that does not read, a comment's id or a card's id, and a revision that is none; then the same with no key; then with no key and their own words mended; run against a server that answers nothing. Each id and each revision that does not read is `s3cret`.
+/// Scenario: a move whose comment and whose revision do not read, each first, and a link whose card and whose revision do not, are each given a key that is none; then a link of an empty kind is given such a key, and then none; run against a server that answers nothing. Each id and each revision that does not read is `s3cret`.
 ///
 /// Expected behavior:
-/// - each is refused `bad_key`, then `bad_ref`, then `usage`, and the last two name the flag whose value does not read, and what such a value is;
-/// - each prints the card, the role or the kind, a target that is an address, and the key where its line gives it, as they were typed; and no key and no link that the run would have made;
+/// - each of the first three is `usage`, naming the flag that its line gives first and how its value is written, and prints no argument;
+/// - the link of an empty kind is `bad_key` and then `bad_ref`, and prints its card, its kind and its target, and the key where its line gives it, as they were typed; and no key and no link that the run would have made;
 /// - no part of any answer holds `s3cret`, and no call is made.
 #[test]
-fn a_command_to_a_card_is_refused_by_its_key_then_its_words_then_its_revision() {
+fn a_command_to_a_card_is_refused_by_its_ids_and_its_revision_then_its_key_then_its_words() {
     let server = recording(Vec::new());
-    let moved = json!({"card": "ABC-1", "to": "done"});
-    let linked = json!({"card": "ABC-1", "kind": "duplicate"});
-    let given = |args: &Value, name: &str, value: Value| {
-        let mut args = args.clone();
-        args[name] = value;
-        args
-    };
-    let to_pull = json!({"form": "address", "locator": "example/widgets#12"});
+    let comment = "This line gives `--cites` a value that is not written `a UUID`.";
+    let card = "This line gives `--card` a value that is not written `a UUID`.";
+    let revision =
+        "This line gives `--expect` a value that is not written `a whole number from 1`.";
     let key = "A command's key is 1 to 255 characters";
-    let cites = "The value of `--cites` is no comment's id: an id is a UUID.";
-    let card = "The value of `--card` is no card's id: an id is a UUID.";
-    let expect = "The value of `--expect` is no revision: a revision is a whole number from 1.";
-    let link = "card link ABC-1 --kind duplicate --expect s3cret";
+    let kind = "A link's kind is never empty.";
+    let moving = ["card", "move", "ABC-1", "done", "--key", "é"];
+    let linking = ["card", "link", "ABC-1", "--key", "é", "--kind", "duplicate"];
+    let cited = ["--cites", "s3cret"];
+    let expected = ["--expect", "s3cret"];
+    let other = ["--card", "s3cret"];
+    let unkind = "card link ABC-1 --address example/widgets#12 --kind".split(' ');
+    let unkind: Vec<&str> = unkind.chain([""]).collect();
+    let target = json!({"form": "address", "locator": "example/widgets#12"});
     let lines = [
         (
-            "card move ABC-1 done --expect s3cret --cites s3cret --key é".to_owned(),
+            [&moving[..], &cited, &expected].concat(),
+            ("usage", comment),
+            Value::Null,
+        ),
+        (
+            [&moving[..], &expected, &cited].concat(),
+            ("usage", revision),
+            Value::Null,
+        ),
+        (
+            [&linking[..], &other, &expected].concat(),
+            ("usage", card),
+            Value::Null,
+        ),
+        (
+            [&unkind[..], &["--key", "é"]].concat(),
             ("bad_key", key),
-            given(&moved, "key", json!("é")),
+            json!({"card": "ABC-1", "kind": "", "target": target, "key": "é"}),
         ),
         (
-            "card move ABC-1 done --expect s3cret --cites s3cret".to_owned(),
-            ("bad_ref", cites),
-            moved.clone(),
-        ),
-        (
-            "card move ABC-1 done --expect s3cret".to_owned(),
-            ("usage", expect),
-            moved.clone(),
-        ),
-        (
-            format!("{link} --card s3cret --key é"),
-            ("bad_key", key),
-            given(&linked, "key", json!("é")),
-        ),
-        (
-            format!("{link} --card s3cret"),
-            ("bad_ref", card),
-            linked.clone(),
-        ),
-        (
-            format!("{link} --address example/widgets#12"),
-            ("usage", expect),
-            given(&linked, "target", to_pull),
+            unkind,
+            ("bad_ref", kind),
+            json!({"card": "ABC-1", "kind": "", "target": target}),
         ),
     ];
 
     for (line, (code, sentence), args) in lines {
-        let (_, said) = answered(&line, &server);
+        let program = Program {
+            transport: &server,
+            ..program()
+        };
+        let words: Vec<OsString> = line.iter().map(OsString::from).collect();
+        let (_, said) = answered_json(&program, &words, std::io::empty()).unwrap();
 
-        assert_eq!(said["error"]["code"], code, "{line}");
+        assert_eq!(said["error"]["code"], code, "{line:?}");
         let message = said["error"]["message"].as_str().unwrap_or_default();
-        assert!(message.starts_with(sentence), "{line}: {message}");
-        assert_eq!(said["args"], args, "{line}");
-        assert!(!said.to_string().contains("s3cret"), "{line}: {said}");
+        assert!(message.starts_with(sentence), "{line:?}: {message}");
+        assert_eq!(said["args"], args, "{line:?}");
+        assert!(!said.to_string().contains("s3cret"), "{line:?}: {said}");
     }
     assert_eq!(server.calls(), Vec::<Value>::new());
 }
