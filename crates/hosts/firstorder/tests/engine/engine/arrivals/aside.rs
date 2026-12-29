@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An arrival that the engine keeps failing to take, set aside at its third failure, and what is counted as one.
+//! An arrival that the engine keeps failing to take, set aside at its third failure: what is counted as one, what a claim that is set aside costs its turn, and how a person has an arrival taken again.
 
-use flow_application::{ArrivalNumber, Failure, LeaseNumber, keep_untaken};
+use flow_application::{
+    Advanced, ArrivalNumber, Attempt, Failure, LeaseNumber, Turned, keep_untaken,
+};
 
-use super::taken;
-use crate::engine::Both;
+use super::{CLAIM, attempt, reference, taken};
+use crate::engine::advance::accepted;
+use crate::engine::claims::begun;
+use crate::engine::{Both, MANY};
 use crate::policy::policy;
+
+/// A day, in seconds.
+const DAY: u32 = 86_400;
 
 impl Both {
     /// Fails to take the organisation's next arrival at `seconds` for the lease `lease`, and has the engine keep that it did; returns the number of the arrival that this set aside, or none.
@@ -89,4 +96,96 @@ async fn a_failure_that_is_not_the_arrivals_own_is_not_counted() {
 
     assert_eq!((aside, superseded), (vec![None; 3], Ok(None)));
     assert_eq!((before, third), (0, Some(1)));
+}
+
+/// A claim whose arrival is set aside leaves its turn without a limit, and its card is not due when the claim would lapse.
+///
+/// Scenario: the engine begins a card's turn, follows its log and advances the card, which no pool has claimed yet. The pool claims the attempt, and the body of the arrival that tells it is written by hand as `{}`: the engine fails to take it three times. The pool is not heard again, no other line is written, and the engine advances the card once, 900 s after the claim.
+///
+/// Expected behavior:
+/// - before the claim, the card waits until no time;
+/// - the third failure sets the arrival aside: no claim is written, and no card is due within a day, past the claim's lapse and a turn's limit;
+/// - the advance lapses the claim and asks the attempt to go; no card is due within a day still, and the card's log holds its turn's start last, and no end.
+#[tokio::test]
+async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
+    let (mut both, lease) = begun(1).await;
+    let made = both.created(5, 1).await.remove(0);
+    both.written(6, &[accepted(made)]).await;
+    both.advance_unread(7, lease, made).await;
+    both.advance_unread(8, lease, made).await;
+    both.follow(9, lease, MANY).await;
+    let waits = both.advance_unread(10, lease, made).await;
+
+    both.empty.kept(CLAIM).await.unwrap();
+    both.arrived(1, 1).await;
+    let unread = "UPDATE inbox SET body = '{}'";
+    both.empty.kept(unread).await.unwrap();
+    let mut aside = Vec::new();
+    for seconds in [11, 12, 13] {
+        aside.push(both.fails(seconds, lease).await);
+    }
+    both.follow(14, lease, MANY).await;
+    let due = both.due(DAY).await;
+
+    // The claim was last heard of as the attempt was offered, at 8 s.
+    let lapsed = both.advance_unread(8 + 900, lease, made).await;
+    let (kept, after) = (both.kept_of(1).await, both.due(DAY).await);
+    let entries = both.entries(made).await;
+    let kinds: Vec<_> = entries.iter().map(|entry| entry.event.kind()).collect();
+    both.remove().await;
+
+    assert_eq!(waits, Advanced::Waits { until: None });
+    assert_eq!((aside, due), (vec![None, None, Some(1)], vec![]));
+    assert_eq!(lapsed, Advanced::Turned(Turned::Lapsed(reference(1, 1))));
+    assert_eq!(
+        (kept, after),
+        (vec![(attempt(1), Attempt::Leaving)], vec![])
+    );
+    let lines = [
+        "card.created",
+        "card.accepted",
+        "card.moved",
+        "turn.started",
+    ];
+    assert_eq!(kinds, lines);
+}
+
+/// An arrival that was set aside is taken once a person moves what the engine has taken back to before it, and none that was taken is taken twice.
+///
+/// Scenario: the attempts of two cards are told to be claimed, and the body of the first arrival is written by hand as `{}`. The engine fails to take it three times, and then takes the second. By hand, as the migrations' database role, the first arrival's body is written as it came, and what the engine has taken is moved back to none. The engine takes twice.
+///
+/// Expected behavior:
+/// - before the move, the claim is written on the second card alone;
+/// - the engine then takes the arrival 1, and the claim is written on the first card;
+/// - it passes over the arrival 2, which it had taken, and finds nothing: each card holds one claim, and the inbox none that was not taken.
+#[tokio::test]
+async fn an_arrival_set_aside_is_taken_once_a_person_moves_the_place_back() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    both.building(lease, 2).await;
+    both.arrived(1, 1).await;
+    both.arrived(2, 1).await;
+    let unread = "ALTER TABLE inbox ADD COLUMN came text;
+        UPDATE inbox SET came = body, body = '{}' WHERE number = 1";
+    both.empty.kept(unread).await.unwrap();
+    let mut aside = Vec::new();
+    for seconds in [11, 12, 13] {
+        aside.push(both.fails(seconds, lease).await);
+    }
+    let second = both.takes(14, lease).await;
+    let before = [both.claims(1).await, both.claims(2).await];
+
+    let back = "UPDATE inbox SET body = came WHERE number = 1;
+        UPDATE places SET taken = 0 WHERE org = 'local'";
+    both.empty.kept(back).await.unwrap();
+    let again = both.takes(15, lease).await;
+    let after = both.takes(16, lease).await;
+    let claims = [both.claims(1).await, both.claims(2).await];
+    let left = both.next().await;
+    both.remove().await;
+
+    assert_eq!(aside, [None, None, Some(1)]);
+    assert_eq!((second, before), (Ok(taken(2)), [0, 1]));
+    assert_eq!((again, after), (Ok(taken(1)), Ok(super::Taking::Nothing)));
+    assert_eq!((claims, left), ([1, 1], None));
 }

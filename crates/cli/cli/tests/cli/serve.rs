@@ -28,16 +28,16 @@ fn answered(line: &str, variable: Option<OsString>, reading: AddressRead) -> (u8
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`;
 /// - its message says that the address holds a password, and its fix names `FIRSTORDER_DATABASE`;
-/// - the line printed holds neither the password nor the user, and its arguments are the address to listen on alone.
+/// - the line printed holds neither the password nor the user, and its arguments are the part and the address to listen on alone.
 #[test]
 fn an_address_in_an_argument_that_holds_a_password_is_refused() {
     let lines = [
         (
-            "serve --database postgresql://keeper:s3cret@db.example/firstorder",
+            "serve --part front --database postgresql://keeper:s3cret@db.example/firstorder",
             "s3cret",
         ),
         (
-            "serve --database postgres://keeper@db.example/firstorder?password=xxxx",
+            "serve --part front --database postgres://keeper@db.example/firstorder?password=xxxx",
             "xxxx",
         ),
     ];
@@ -59,7 +59,10 @@ fn an_address_in_an_argument_that_holds_a_password_is_refused() {
                 .unwrap()
                 .contains("`FIRSTORDER_DATABASE`")
         );
-        assert_eq!(said["args"], json!({"listen": "127.0.0.1:7171"}));
+        assert_eq!(
+            said["args"],
+            json!({"part": "front", "listen": "127.0.0.1:7171"})
+        );
         for secret in [password, "keeper"] {
             assert!(!text.contains(secret), "{text}");
         }
@@ -82,12 +85,12 @@ fn an_address_that_the_reader_does_not_read_is_refused() {
     };
     let address = "postgresql:keeper:s3cret@db.example/firstorder";
 
-    let line = format!("serve --database {address}");
+    let line = format!("serve --part front --database {address}");
     let runs = [None, Some("The reader's fix.")].map(|fix| {
         [
             (answered(&line, None, unread(fix)), "`--database` gives"),
             (
-                answered("serve", Some(address.into()), unread(fix)),
+                answered("serve --part front", Some(address.into()), unread(fix)),
                 "`FIRSTORDER_DATABASE` holds",
             ),
         ]
@@ -134,7 +137,7 @@ fn a_line_that_names_no_database_is_refused() {
     ];
 
     let said = variables.map(|variable| {
-        let (exit, text) = answered("serve", variable, AddressRead::Address);
+        let (exit, text) = answered("serve --part front", variable, AddressRead::Address);
         let said: Value = serde_json::from_str(&text).unwrap();
         (
             exit,
@@ -281,17 +284,16 @@ fn an_address_to_listen_on_that_is_none_is_refused_and_never_said_back() {
     }
 }
 
-/// `serve` with `--part` prints that part, and the address to listen on where that part listens: an engine that runs alone listens nowhere, so none is printed of it.
+/// `serve` prints the part that it is given, and the address to listen on where that part listens: the engine listens nowhere, so none is printed of it.
 ///
-/// Scenario: `serve` is given no part, then `--part front`, then that with `--listen`, and then `--part engine`; each names no database, so that it is refused before the server is asked to serve.
+/// Scenario: `serve` is given `--part front`, then that with `--listen`, and then `--part engine`; each names no database, so that it is refused before the server is asked to serve.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, since no database is named;
-/// - with no part, the arguments are the default address alone; the front's are its part and the default address, or the one that it was given; and the engine's are its part alone.
+/// - the front's arguments are its part and the default address, or the one that it was given; and the engine's are its part alone.
 #[test]
 fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
     let lines = [
-        ("serve", json!({"listen": "127.0.0.1:7171"})),
         (
             "serve --part front",
             json!({"part": "front", "listen": "127.0.0.1:7171"}),
@@ -341,6 +343,36 @@ fn an_address_to_listen_on_beside_the_engine_alone_is_refused() {
                 "details": {"flags": ["--listen", "--part"]},
             },
             "fix": "Give `serve` `--part engine` with no `--listen`, or `--listen` with no `--part engine`.",
+            "next_actions": [testing::describe_action()],
+        });
+        assert_eq!((exit, said), (2, refused), "{line}");
+    }
+}
+
+/// `serve` with no `--part` is refused with the two parts that it may name, and with `up` for a caller who wants both: a line names one address, which logs in as one database role, and each part runs as its own.
+///
+/// Scenario: `serve` is given nothing, and then an address to listen on alone, with `FIRSTORDER_DATABASE` naming a database.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`: the answer, whole, gives `--part` under `argument` and `front` and `engine` under `valid`, its fix names `up`, and it offers `describe` alone.
+#[test]
+fn a_line_that_names_no_part_is_refused_with_the_two_and_with_up() {
+    for line in ["serve", "serve --listen 127.0.0.1:0"] {
+        let named = Some("postgresql://keeper@db.example/firstorder".into());
+        let (exit, text) = answered(line, named, AddressRead::Address);
+        let said: Value = serde_json::from_str(&text).unwrap();
+
+        let refused = json!({
+            "ok": false,
+            "command": "firstorder serve",
+            "error": {
+                "code": "usage",
+                "class": "usage",
+                "message": "This line gives `serve` no `--part`, which it takes always.",
+                "retryable": false,
+                "details": {"argument": "--part", "valid": ["front", "engine"]},
+            },
+            "fix": "Give `serve` `--part` and one of the values that the refusal's details list under `valid`, or run `up`, which runs both parts on one machine.",
             "next_actions": [testing::describe_action()],
         });
         assert_eq!((exit, said), (2, refused), "{line}");

@@ -6,14 +6,14 @@ use std::os::unix::ffi::OsStringExt;
 
 use serde_json::json;
 
-use super::{LOOPBACK, SCHEMA, VARIABLE, serve};
+use super::{SCHEMA, VARIABLE, serve};
 use crate::running::ended;
 use crate::schema::admitted;
 use crate::unreached::NOWHERE;
 
 /// A token that no header may hold, or that is no UTF-8 text, is refused `usage` as `serve` starts, before it connects to anything, so that no forge is asked by it.
 ///
-/// Scenario: the program serves, its database named by an address that cannot be reached, once with `FIRSTORDER_FORGE_TOKEN` set to a made-up token followed by a line feed, as a file of one line gives it, and once to the one byte `0xff`.
+/// Scenario: the program runs its engine, its database named by an address that cannot be reached, once with `FIRSTORDER_FORGE_TOKEN` set to a made-up token followed by a line feed, as a file of one line gives it, and once to the one byte `0xff`.
 ///
 /// Expected behavior:
 /// - each exits 2 with one line, which the committed schema admits: the refusal `usage`, and not `away`, since it judges the token before it connects;
@@ -27,7 +27,7 @@ fn a_token_that_no_header_may_hold_or_that_is_no_text_is_refused_as_serve_starts
     ];
 
     for token in tokens {
-        let mut command = serve(&["--listen", LOOPBACK]);
+        let mut command = serve(&["--part", "engine"]);
         command
             .env(VARIABLE, NOWHERE)
             .env(cli::FORGE_TOKEN_VARIABLE, &token);

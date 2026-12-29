@@ -13,11 +13,11 @@ const FAILURES: u32 = 3;
 
 /// Keeps, for the engine whose lease is numbered `lease`, that the taking of the organisation's next arrival failed for what no later try mends by itself, as [`Failure::may_pass`] tells, in one unit of its own fenced for that lease; and sets the arrival aside at its third such failure: moves what the engine has taken past it, so that the next look takes the one after it. It returns the arrival that it set aside, or none. The inbox keeps an arrival that is set aside, with its body, as one that was not taken.
 ///
-/// Nothing is counted where the policy in force does not read, since every arrival then fails alike; where nothing is left to take; and where a later lease was claimed.
+/// Nothing is counted where the policy in force does not read, since every arrival then fails alike; where nothing is left to take; and where a later lease was claimed. Nor is anything where the read of that policy fails for a store that is busy or lost, which is answered as none too, and not as a failure: the arrival is still the next, so the count is a beat late, and nothing is lost.
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] or [`Failure::Flow`] where a store fails. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
+/// [`Failure::Board`] or [`Failure::Flow`] where a store fails once the policy was read. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
 pub async fn keep_untaken<B, F, A>(
     board: &B,
     flow: &F,

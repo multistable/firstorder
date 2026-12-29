@@ -20,7 +20,7 @@ use wire::policy;
 
 use crate::organisations::{files, made_with_token};
 use crate::running::{Running, WAIT};
-use crate::serve::{LOCAL, LOOPBACK, VARIABLE, asked, local, serve, started};
+use crate::serve::{LOCAL, asked, front_of, local, started};
 
 /// The schema of what `GET /v1/orgs/{org}/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../../contracts/card-view.json");
@@ -66,11 +66,10 @@ pub(crate) fn served(
     }
 }
 
-/// Starts `serve` on `test`, which is of the program's tables, on a port of the loopback that the system chooses, with `environment` besides, and returns it with the address that it says that it listens on, once it is ready.
+/// Starts `serve` for its front on `test`, which is of the program's tables, on a port of the loopback that the system chooses, with `environment` besides, and returns it with the address that it says that it listens on, once it is ready.
 pub(crate) fn serving(test: &TestDatabase, environment: &[(&str, &str)]) -> (Running, SocketAddr) {
-    let mut command = serve(&["--listen", LOOPBACK]);
+    let mut command = front_of(test);
     command.envs(environment.iter().copied());
-    test.hand_to(&mut command, VARIABLE);
     let (running, listen) = started(&mut command);
     assert_eq!(asked(listen, "/readyz"), 200);
     (running, listen)
@@ -164,6 +163,17 @@ pub(crate) fn settings_of(org: &str, listen: SocketAddr, token: &str) -> (u16, V
     )
 }
 
+/// Reads the page of the feed that `query` asks for, written with its `?`, of the organisation that `org` gives in the address, by `token`, and returns what it answers.
+pub(crate) fn feed_of(org: &str, listen: SocketAddr, token: &str, query: &str) -> (u16, Value) {
+    http(
+        listen,
+        "GET",
+        &format!("/v1/orgs/{org}/feed{query}"),
+        &pairs(&by(token, None)),
+        "",
+    )
+}
+
 /// Sends `method` to `path` at `listen` with `headers` and `body`, and returns the status and the JSON that it answers. Its write and its read are each bounded by [`WAIT`].
 pub(crate) fn http(
     listen: SocketAddr,
@@ -217,11 +227,16 @@ pub(crate) fn answer_unread(stream: &mut TcpStream) -> (u16, Value) {
     parsed(&String::from_utf8(bytes).unwrap())
 }
 
-/// Returns the status and the JSON of the answer `text`, which must be whole.
+/// Returns the status and the JSON of the answer `text`, which must be whole: of an answer that is lines, the list of them, each ended by a line feed.
 pub(crate) fn parsed(text: &str) -> (u16, Value) {
     let status = text.split(' ').nth(1).unwrap().parse().unwrap();
-    let (_, body) = text.split_once("\r\n\r\n").unwrap();
-    (status, serde_json::from_str(body).unwrap())
+    let (head, body) = text.split_once("\r\n\r\n").unwrap();
+    if !head.contains("content-type: application/x-ndjson") {
+        return (status, serde_json::from_str(body).unwrap());
+    }
+    let lines = body.strip_suffix('\n').unwrap().split('\n');
+    let lines = lines.map(|line| serde_json::from_str::<Value>(line).unwrap());
+    (status, lines.collect())
 }
 
 /// Returns the headers of a call by `token`, under the key `key` where there is one.

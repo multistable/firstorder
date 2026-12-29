@@ -2,11 +2,11 @@
 //! The contract of the API, against the table that it is put together from, the other contracts that it refers to, and what the endpoints read.
 
 use firstorder_wire::board::CommandKey;
-use firstorder_wire::endpoints::{LIMIT, declared, revision};
+use firstorder_wire::endpoints::{LIMIT, after, declared, revision};
 use firstorder_wire::generated;
 use serde_json::{Value, json};
 
-use crate::contracts::{API, admits, schema};
+use crate::contracts::{API, FEED, admits, schema};
 
 /// Returns each reference that `node` holds, at any depth.
 fn references(node: &Value) -> Vec<&str> {
@@ -62,7 +62,7 @@ fn published(document: &Value) -> Vec<(String, String)> {
 /// - `cards.edit` is what this test writes out: its sentence, its permission under the one scheme, its organisation, its card, its key and its query, its body's definition, and its answer and its refusal, by the contract that holds each;
 /// - `cards.read` takes no key, no query and no body, and answers the card's view;
 /// - `cards.confirm-shown` lists no permission, and says who alone calls it;
-/// - the one scheme is a bearer's token, and says that each command is judged by its permission, and no read yet.
+/// - the one scheme is a bearer's token, and says that each command is judged by its permission, and of the reads the feed's alone.
 #[test]
 fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     let api = schema(API);
@@ -136,10 +136,9 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
         (&json!("http"), &json!("bearer"))
     );
     assert!(
-        schemes["token"]["description"]
-            .as_str()
-            .unwrap()
-            .contains("Each command is judged by its permission, and no read is yet"),
+        schemes["token"]["description"].as_str().unwrap().contains(
+            "Each command is judged by its permission, and of the reads the feed's alone is yet"
+        ),
         "{schemes}"
     );
 }
@@ -165,6 +164,55 @@ fn the_contract_holds_the_read_of_the_settings() {
         settings["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
         "settings.json#/$defs/Answered"
     );
+}
+
+/// The read of the feed is published as one that answers lines, and refuses as every endpoint does.
+///
+/// Scenario: the endpoint `GET /v1/orgs/{org}/feed` of the committed contract is read, with the two parameters of its query.
+///
+/// Expected behavior:
+/// - it takes its organisation, a line's number as `after` and a card's id as `card`, the last two each one that may be left out, and declares `board.read`;
+/// - it answers lines of the feed's own shape, as `application/x-ndjson`, and a refusal as one object of JSON.
+#[test]
+fn the_contract_holds_the_read_of_the_feed() {
+    let api = schema(API);
+    let feed = &api["paths"]["/v1/orgs/{org}/feed"]["get"];
+    let parameters = &api["components"]["parameters"];
+    let shapes = |status: &str| -> Vec<(String, String)> {
+        let content = feed["responses"][status]["content"].as_object().unwrap();
+        let shape = |body: &Value| body["schema"]["$ref"].as_str().unwrap().to_owned();
+        content
+            .iter()
+            .map(|(media, body)| (media.clone(), shape(body)))
+            .collect()
+    };
+
+    assert_eq!(
+        feed["parameters"],
+        json!([
+            {"$ref": "#/components/parameters/org"},
+            {"$ref": "#/components/parameters/after"},
+            {"$ref": "#/components/parameters/of-card"},
+        ])
+    );
+    for (key, name, shape) in [("after", "after", "Seq"), ("of-card", "card", "CardId")] {
+        let one = &parameters[key];
+        assert_eq!(
+            (&one["name"], &one["in"], &one["required"], &one["schema"]),
+            (
+                &json!(name),
+                &json!("query"),
+                &json!(false),
+                &json!({"$ref": format!("feed.json#/$defs/{shape}")})
+            ),
+            "{key}"
+        );
+    }
+    assert_eq!(feed["security"], json!([{"token": ["board.read"]}]));
+    let of =
+        |media: &str, shape: &str| vec![(media.to_owned(), format!("feed.json#/$defs/{shape}"))];
+    assert_eq!(shapes("200"), of("application/x-ndjson", "FeedLine"));
+    assert_eq!(shapes("default"), of("application/json", "Refused"));
 }
 
 /// Each reference of the contract names a part of it, or a part of another contract, so that no shape is named that nothing publishes.
@@ -194,11 +242,12 @@ fn each_reference_of_the_contract_names_what_is_published() {
 
 /// The contract's parameters admit what the endpoints read, and refuse what they refuse.
 ///
-/// Scenario: texts are read as a command's key and given to the key's schema, each bound of it on both its sides; then the revision that a query expects is read, and given to its schema as the number that it writes, likewise.
+/// Scenario: texts are read as a command's key and given to the key's schema, each bound of it on both its sides; then the revision that a query expects is read, and given to its schema as the number that it writes, likewise; and so is the line after which a page of the feed begins.
 ///
 /// Expected behavior:
 /// - a key of one character, of 255, and of the first and the last visible character of ASCII is read and admitted; one that is empty, of 256, or holds a space, a line feed or a letter of another script is refused by both;
-/// - the revisions 1 and 4294967295 are read and admitted, and 0 and 4294967296 are refused by both.
+/// - the revisions 1 and 4294967295 are read and admitted, and 0 and 4294967296 are refused by both;
+/// - the lines 1 and 9007199254740991 are read and admitted, and 0 and 9007199254740992 are refused by both; and a line written with a sign, with a space or as no number is not read.
 #[test]
 fn the_contracts_parameters_admit_what_the_endpoints_read() {
     let api = schema(API);
@@ -234,5 +283,18 @@ fn the_contracts_parameters_admit_what_the_endpoints_read() {
             reads,
             "{number}"
         );
+    }
+    let seq = schema(FEED)["$defs"]["Seq"].clone();
+    for (number, reads) in [
+        (1_u64, true),
+        (9_007_199_254_740_991, true),
+        (0, false),
+        (9_007_199_254_740_992, false),
+    ] {
+        assert_eq!(after(&number.to_string()).is_some(), reads, "{number}");
+        assert_eq!(admits(&seq, &json!(number)), reads, "{number}");
+    }
+    for text in ["+1", "-1", " 1", "", "one"] {
+        assert_eq!(after(text), None, "{text:?}");
     }
 }

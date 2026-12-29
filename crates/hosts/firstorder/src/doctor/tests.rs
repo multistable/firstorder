@@ -38,7 +38,7 @@ async fn two_cards() -> Empty {
 async fn a_log_that_folds_as_kept_answers_its_counts() {
     let empty = two_cards().await;
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -61,7 +61,7 @@ async fn a_card_changed_by_hand_is_named_by_its_id() {
         .await
         .unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -84,7 +84,7 @@ async fn a_card_whose_row_is_gone_and_whose_lines_remain_is_named_by_its_id() {
         .await
         .unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -111,7 +111,7 @@ async fn the_replay_answers_where_every_transaction_only_reads() {
         .await
         .unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -137,7 +137,7 @@ async fn a_newer_programs_history_and_lines_are_counted_and_refuse_nothing() {
     };
     empty.write_in(&local_id().unwrap(), newer).await.unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -169,7 +169,7 @@ async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_i
     let first: Vec<String> = first.iter().map(i64::to_string).collect();
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     let untouched = empty
         .kept(
             "DO $$ BEGIN
@@ -215,7 +215,7 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
     held.retain(|version| *version != 3);
     empty.take_out_the_migration(3).await.unwrap();
 
-    let found = replayed(&address(&empty), TestDatabase::TIMEOUTS).await;
+    let found = replayed(&address(&empty)).await;
     let after = empty.versions().await.unwrap();
     empty.remove().await.unwrap();
 
@@ -245,10 +245,7 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
 /// - the refusal is `away`, whose fix names `doctor --replay`, and whose details name the database by its socket's folder and its name.
 #[tokio::test]
 async fn a_replay_whose_database_cannot_be_reached_is_away_and_offered_again() {
-    let refused = replayed(NOWHERE, TestDatabase::TIMEOUTS)
-        .await
-        .err()
-        .unwrap();
+    let refused = replayed(NOWHERE).await.err().unwrap();
 
     let (code, _, fix, details) = parts(&refused);
     assert_eq!(code, Code::Away);

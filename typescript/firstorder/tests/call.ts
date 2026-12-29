@@ -3,7 +3,7 @@
 // `node`: the address and the token are in `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, and standard
 // input is a list of calls in JSON, each with its endpoint's collection and act, what it is made at,
 // and its body where it has one. It makes them in order, and prints the list of their answers on one
-// line.
+// line, an answer that is lines as the list of them.
 import { json } from "node:stream/consumers";
 
 /** One call, as a test asks for it. */
@@ -25,6 +25,11 @@ const credentials = {
   token: process.env["FIRSTORDER_TOKEN"],
 };
 
+/** Returns whether an answer is lines, which are given one by one. */
+function isLines(answer: unknown): answer is AsyncIterable<unknown> {
+  return typeof answer === "object" && answer !== null && Symbol.asyncIterator in answer;
+}
+
 /** Makes a call by the function that its collection's module has for its act: `hand-back` is `handBack`. */
 async function answered({ collection, act, at, body }: Asked): Promise<unknown> {
   const calls: unknown = await import(`../src/api/${collection}.ts`);
@@ -34,7 +39,14 @@ async function answered({ collection, act, at, body }: Asked): Promise<unknown> 
     throw new TypeError(`the TypeScript client has no \`${collection}.${name}\``);
   }
   const answer: unknown = await Reflect.apply(call, undefined, [credentials, at, body]);
-  return answer;
+  if (!isLines(answer)) {
+    return answer;
+  }
+  const lines: unknown[] = [];
+  for await (const line of answer) {
+    lines.push(line);
+  }
+  return lines;
 }
 
 const answers: unknown[] = [];
