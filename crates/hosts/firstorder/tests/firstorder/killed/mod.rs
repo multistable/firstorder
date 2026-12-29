@@ -19,10 +19,11 @@ use tokio::runtime;
 use wire::board::{CardId, Committed, Seq};
 
 use self::writers::{Call, Heard, sent, writer};
-use crate::calls::{First, Served, served};
+use crate::calls::{Served, served, serving};
+use crate::organisations::log;
 use crate::policy::folder;
 use crate::running::{Running, WAIT, ended, program};
-use crate::serve::{VARIABLE, fresh, local};
+use crate::serve::{LOCAL, VARIABLE, fresh, local};
 
 mod writers;
 
@@ -121,8 +122,7 @@ fn round(heard: &Receiver<Heard>, at: usize, running: Running) -> Round {
     round
 }
 
-/// What the test knows was kept: each line that a command wrote, and how many lines each card has.
-#[derive(Default)]
+/// What the test knows was kept: each line of the organisation's making and each that a command wrote, and how many lines each card has.
 struct Kept {
     /// Each line's `seq`.
     seqs: Vec<Seq>,
@@ -240,7 +240,7 @@ async fn checked(
 
 /// The program, killed while writers send to it and started again on the same database, kill after kill, loses nothing: what it answered is kept, what it did not answer is whole or absent, the log still rebuilds every card, and it starts again by itself.
 ///
-/// Scenario: the program serves a made-up policy on an empty test database and writes the first token; four writers of the test's own send it creates, comments, edits and links, each on cards that it creates and takes at once, through the client, one call after another; once the program has answered as many calls as a seeded schedule says, the test kills it, by its process, as the writers send. It starts the program again, by one and the same line every time, on the same database, and the writers go on. Twenty kills, or the number that `FIRSTORDER_KILLS` gives; the seed and the schedule are the same for every count.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a made-up policy and a first token; four writers of the test's own send it creates, comments, edits and links, each on cards that it creates and takes at once, through the client, one call after another; once the program has answered as many calls as a seeded schedule says, the test kills it, by its process, as the writers send. It starts the program again, by one and the same line every time, on the same database, and the writers go on. Twenty kills, or the number that `FIRSTORDER_KILLS` gives; the seed and the schedule are the same for every count.
 ///
 /// Expected behavior:
 /// - after each kill the program, started again, says where it listens and is ready, with no step by hand;
@@ -259,15 +259,15 @@ fn serve_killed_while_it_writes_loses_nothing() {
         .enable_all()
         .build()
         .unwrap();
-    let (test, policy, token, mut running, mut listen) = at("the first start", || {
+    let (test, token, mut running, mut listen) = at("the first start", || {
         let test = runtime.block_on(fresh());
         let policy = folder("killed", "OPS", "grace@example.com");
         let Served {
             running,
             listen,
             token,
-        } = served(&test, &policy, "killed", First::Token, &[]);
-        (test, policy, token.unwrap(), running, listen)
+        } = served(&test, &policy, "killed", &[]);
+        (test, token, running, listen)
     });
     let store = PostgresStore::new(local(&test));
     let (told, heard) = mpsc::channel();
@@ -279,16 +279,19 @@ fn serve_killed_while_it_writes_loses_nothing() {
             order
         })
         .collect();
-    let (mut schedule, mut kept, mut fell) = (Schedule(SEED), Kept::default(), Fell::default());
+    let making = runtime.block_on(log(&test, &LOCAL.parse().unwrap()));
+    let mut kept = Kept {
+        seqs: making.iter().map(|line| line.seq).collect(),
+        cards: BTreeMap::new(),
+    };
+    let (mut schedule, mut fell) = (Schedule(SEED), Fell::default());
     for kill in 1..=kills {
         (running, listen) = at(&format!("kill {kill} of {kills}"), || {
             for order in &orders {
                 order.send(Some(server(listen, &token))).unwrap();
             }
             let round = round(&heard, schedule.next(), running);
-            let Served {
-                running, listen, ..
-            } = served(&test, &policy, "killed", First::Nothing, &[]);
+            let (running, listen) = serving(&test, &[]);
             let http = Http::new(Ok(server(listen, &token)), WAIT);
             let client = Client::new(&http);
             runtime.block_on(checked(

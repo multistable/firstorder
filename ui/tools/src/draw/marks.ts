@@ -207,10 +207,7 @@ export const EVENTS = {
   ask: { glyph: "diamond", tone: "person" },
 } as const satisfies Record<string, { glyph: Glyph; tone: Tone }>;
 
-/** A kind of event. */
-export type EventKind = keyof typeof EVENTS;
-
-/** An entry of the pinned checklist (DS-TRACE-005). */
+/** An entry of the checklist (DS-TRACE-005). */
 export const CHECKS = {
   pending: { glyph: "pending", tone: "settled" },
   doing: { glyph: "doing", tone: "running" },
@@ -244,17 +241,11 @@ export const CHANGES = {
   rewritten: { glyph: "rewritten", tone: "settled" },
 } as const satisfies Record<string, { glyph: Glyph; tone: Tone }>;
 
-/** A kind of change between two revisions. */
-export type Change = keyof typeof CHANGES;
-
 /** A decision that a revision rests on, or one that it reverses (DS-PLAN-003): a hollow diamond, an answered ask. */
 export const DECISIONS = {
   "rests on": { glyph: "decision", tone: "settled" },
   reverses: { glyph: "decision-reversed", tone: "settled" },
 } as const satisfies Record<string, { glyph: Glyph; tone: Tone }>;
-
-/** How a decision stands in a revision. */
-export type Decision = keyof typeof DECISIONS;
 
 /**
  * What a search finds that is not a piece, each with a mark outside the roles' and a plan's pieces'

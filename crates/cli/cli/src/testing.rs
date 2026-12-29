@@ -59,7 +59,7 @@ static UNNAMED: Named = Named {
     reading: AddressRead::Address,
 };
 
-/// A server that serves nothing. No test of the command line reaches it: it is reached only once a policy is read from a folder, and no folder that these tests name holds one. Reached, it refuses with `bug`.
+/// A server that serves nothing. No test of the command line reaches it but the censuses, which run its examples. Reached, it refuses with `bug`.
 pub struct NoServer;
 
 impl Serve for NoServer {
@@ -71,7 +71,7 @@ impl Serve for NoServer {
         Err(Refused::new(
             Code::Bug,
             "No test of the command line serves.",
-            "Read the policy in a test of the built program.",
+            "Serve in a test of the built program.",
         ))
     }
 }

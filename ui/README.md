@@ -45,7 +45,7 @@ Each a set of `k-` parts in `ui/design-system/components/additions.css`, from to
 - A link (`k-link`), a lock (`k-lock`), a control of two (`k-two`), and out of reach (`k-out`).
 - Phone sizes: the `phone` value of 21 size tokens, under `[data-size='phone']`.
 
-**Set aside.** The canvas's `19-not-in-the-first-release` lists the additions that no screen of the first release draws, such as the stations and a pull request's track of steps. Their classes stay in the sheet, and the functions that draw their parts in `ui/tools/src/draw/`; nothing of the first release is built with them.
+**Set aside.** The canvas's `19-not-in-the-first-release` lists the additions that no screen of the first release draws, such as the stations and a pull request's track of steps. A part that a board still draws, or that a rule still asks for, keeps its classes and its function in `ui/tools/src/draw/`: the stations, a pull request's track, a replay's scrubber, an act sending and, while boards 11 and 16 draw them, the band of what is in force and the keep control out of reach. The others have left the sheet, and the history keeps them.
 
 The kit's own parts gain the stop's phone sizes, the reading cell's width, a phone's multi-line field and a figures column's head that stands right (`.k-table th.k-num`). Every figure is kept whole, its unit with it ("22 h 20 min"), and a day whole in every month; an id in a sentence is one word, as a figure is (`k-mono`: a piece's key, a pull request's number, a handle, a repository's name), and each id of a mono text has its own `k-mono` (`idsHeld`); a separator holds to the word before it. A text that is cut by design has its whole text in its title, and the cut is declared (`data-cut`).
 

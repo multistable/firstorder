@@ -12,10 +12,10 @@ import { type Role, type Station, STATIONS } from "./marks.ts";
 /**
  * The plans of the project, the pieces of no plan last, each with how much of it closed, held once:
  * how many of its pieces are done and how many were dropped, and how many of its landings were
- * reverted (each a landing's line and a revert's in its record). Its progress to its next milestone,
- * the board's quiet link and the records' "and N more" are worked out from these. Then what it has
- * spent, and how long a revision of it has waited for acceptance, which puts it at the station plan
- * ("" where none waits: its accepted revision is worked).
+ * reverted (each a landing's line and a revert's in its record). Its progress to its next milestone
+ * and the board's quiet link are worked out from these. Then what it has spent, and how long a
+ * revision of it has waited for acceptance, which puts it at the station plan ("" where none waits:
+ * its accepted revision is worked).
  */
 export const PLANS = {
   signIn: {

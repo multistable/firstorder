@@ -17,8 +17,6 @@ mod doctor;
 #[cfg(test)]
 mod endpoints;
 #[cfg(test)]
-mod first_token;
-#[cfg(test)]
 mod killed;
 #[cfg(test)]
 mod launched;

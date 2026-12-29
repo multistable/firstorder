@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own and a made-up policy's folder, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`, and the organisation that it makes as it starts in `organisation`.
+//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. Its refusal of the forge's token as it starts is in `token`, and what it does on a database that nobody made ready for it in `unfit`.
 
-pub(crate) mod organisation;
 mod token;
+mod unfit;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::os::unix::process::ExitStatusExt;
-use std::path::Path;
 use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
@@ -15,10 +14,11 @@ use std::time::Instant;
 
 use board_application::Store;
 use board_infrastructure::PostgresStore;
-use pg::{Bound, TestDatabase};
+use pg::{Bound, DatabaseRoles, TestDatabase};
 use serde_json::{Value, json};
 
 use crate::logged::lost;
+use crate::organisations::{log, made, migrated};
 use crate::policy::folder;
 use crate::running::{Running, WAIT, ended, program};
 use crate::schema::admitted;
@@ -36,15 +36,18 @@ pub(crate) const LOOPBACK: &str = "127.0.0.1:0";
 /// The variable that names the database to serve on.
 pub(crate) use cli::DATABASE_VARIABLE as VARIABLE;
 
-/// Makes an empty test database of its own.
+/// Makes an empty test database of its own, whose server holds the two database roles that the tests name to `migrate`.
 pub(crate) async fn fresh() -> TestDatabase {
-    TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap()
+    let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
+    TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
+        .await
+        .unwrap()
 }
 
-/// The id of the organisation that `serve` makes as it starts, as access names it.
+/// The id of the organisation that `up` makes, as access names it, which the tests make by `org create` for a program to serve.
 pub(crate) const LOCAL: &str = access_infrastructure::LOCAL;
 
-/// Returns `test` as its migrations' database role takes it, bound to the organisation that `serve` makes as it starts, [`LOCAL`]: what a test builds access's store, and the board's units that it hands that store, from.
+/// Returns `test` as its migrations' database role takes it, bound to the organisation [`LOCAL`]: what a test builds access's store, and the board's units that it hands that store, from.
 pub(crate) fn local(test: &TestDatabase) -> Bound {
     access_infrastructure::bound(test.database().clone(), &LOCAL.parse().unwrap())
 }
@@ -54,16 +57,6 @@ pub(crate) fn serve(words: &[&str]) -> Command {
     let mut command = program(&["serve"]);
     command.args(words);
     command
-}
-
-/// Returns the words that serve the policy in `policy` on `listen`.
-pub(crate) fn on(policy: &Path, listen: &str) -> [String; 4] {
-    [
-        "--policy".to_owned(),
-        policy.to_str().unwrap().to_owned(),
-        "--listen".to_owned(),
-        listen.to_owned(),
-    ]
 }
 
 /// Starts `command`, which runs `serve`, and returns it with the address that it says that it listens on, once it says so, within [`WAIT`]. It fails the test, by the words for where it listens, where the program does not say so in time, or says another line first; and where the line is not one that the committed schema of what `serve` says admits, or names an address that is not the loopback's, which another machine might reach.
@@ -199,23 +192,32 @@ pub(crate) fn heard_out(running: Running) -> (Option<i32>, Value, Vec<Value>, Ve
     )
 }
 
-/// `serve` brings its database's tables to the board's, takes its policy, answers its health and its readiness, and stops on a request to end or an interrupt, saying where it listened and the policy's number.
+/// A statement that fails where the database keeps other than what the making of `local` with no first token kept: no token, two actors and one grant.
+const AS_MADE: &str = "DO $$ BEGIN
+    IF ((SELECT count(*) FROM tokens), (SELECT count(*) FROM actors), (SELECT count(*) FROM grants))
+        <> (0, 2, 1) THEN
+        RAISE EXCEPTION 'a token, an actor or a grant was kept or lost since the making';
+    END IF;
+END $$";
+
+/// `serve` answers its health and its readiness, and stops on a request to end or an interrupt, saying where it listened; and it writes nothing of an organisation's as it starts.
 ///
-/// Scenario: the program serves a made-up policy that holds on an empty test database, named by `FIRSTORDER_DATABASE`, on a port of the loopback that the system chooses, and is asked `/healthz` and `/readyz` where it says that it listens, then sent a request to end; then it serves the same policy on the same database again, now migrated, and is sent an interrupt.
+/// Scenario: the organisation `local` is made on an empty test database with a made-up policy; the program serves there, the database named by `FIRSTORDER_DATABASE`, on a port of the loopback that the system chooses, and is asked `/healthz` and `/readyz` where it says that it listens, then sent a request to end; then it serves on the same database again, and is sent an interrupt.
 ///
 /// Expected behavior:
-/// - each time, both paths answer 200, and the board's store then reads the policy kept, number 1: the second run, whose files are the same, keeps none;
+/// - each time, both paths answer 200, and the board's store then reads the policy that `local` was made with, still its number 2;
 /// - each time, it first says, on a line that the committed schema of what it says admits, the address of the loopback that it listens on;
 /// - neither time does it say that its engine stands by, the second no more than the first, since the first gave its lease back as it stopped;
-/// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said and the policy 1, its arguments are the folder and the address that it was given, port 0, and it offers nothing to run next.
+/// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said, its one argument is the address that it was given, port 0, and it offers nothing to run next;
+/// - after both, the log of `local` holds the two lines of its making alone, and the database keeps what that making kept: no token, two actors, the platform's and its first admin's, and that admin's grant.
 #[tokio::test]
-async fn serve_migrates_answers_and_stops_on_a_signal() {
+async fn serve_answers_and_stops_on_a_signal() {
     let test = fresh().await;
-    let policy = folder("served", "OPS", "grace@example.com");
+    made(&test, &folder("served", "OPS", "grace@example.com"));
     let store = PostgresStore::new(local(&test));
 
     for signal in ["TERM", "INT"] {
-        let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+        let mut command = serve(&["--listen", LOOPBACK]);
         test.hand_to(&mut command, VARIABLE);
         let (running, listen) = started(&mut command);
         let health = asked(listen, "/healthz");
@@ -224,7 +226,7 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
         let kept = kept.map(|kept| kept.number.get().get());
         let (exit, answer, said, errors) = halted(running, signal);
 
-        assert_eq!((health, ready, kept), (200, 200, Some(1)), "{signal}");
+        assert_eq!((health, ready, kept), (200, 200, Some(2)), "{signal}");
         assert_eq!((said, errors), (vec![], vec![]), "{signal}");
         assert_eq!(exit, Some(0), "{signal}: {answer}");
         assert!(admitted(SCHEMA, &answer), "{answer}");
@@ -233,47 +235,18 @@ async fn serve_migrates_answers_and_stops_on_a_signal() {
             json!({
                 "ok": true,
                 "command": "firstorder serve",
-                "args": {"policy": policy.to_str().unwrap(), "listen": LOOPBACK},
-                "result": {"listened": listen.to_string(), "policy": 1},
+                "args": {"listen": LOOPBACK},
+                "result": {"listened": listen.to_string()},
                 "next_actions": [],
             })
         );
     }
-    test.remove().await.unwrap();
-}
-
-/// `serve` runs access's migrations before the board's, bottom-up, so that a table of the board may name one of access's.
-///
-/// Scenario: the program serves a made-up policy on an empty test database, and is sent a request to end once ready.
-///
-/// Expected behavior:
-/// - it was ready, and exits 0;
-/// - each history holds its migrations, and every migration of access's was installed before any of the board's.
-#[tokio::test]
-async fn serve_runs_accesss_migrations_before_the_boards() {
-    let test = fresh().await;
-    let policy = folder("served in order", "OPS", "grace@example.com");
-    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
-    test.hand_to(&mut command, VARIABLE);
-    let (running, listen) = started(&mut command);
-    let ready = asked(listen, "/readyz");
-    let (exit, answer) = stopped(running, "TERM");
-    let access = test
-        .installed(access_infrastructure::HISTORY)
-        .await
-        .unwrap();
-    let board = test.installed(board_infrastructure::HISTORY).await.unwrap();
+    let lines = log(&test, &LOCAL.parse().unwrap()).await;
+    let as_made = test.kept(AS_MADE).await;
     test.remove().await.unwrap();
 
-    assert_eq!(ready, 200);
-    assert_eq!(exit, Some(0), "{answer}");
-    let (Some(access), Some(board)) = (access.iter().max(), board.iter().min()) else {
-        panic!("a history holds no migration: {access:?}, {board:?}");
-    };
-    assert!(
-        access < board,
-        "access's at {access}, the board's at {board}"
-    );
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(as_made, Ok(()));
 }
 
 /// A test database's address reaches a program's environment alone, under the variable that the test names, and no argument of it.
@@ -312,7 +285,7 @@ async fn a_test_databases_address_reaches_the_environment_alone() {
 
 /// `serve` answers that it is not ready once its database is gone, though it runs.
 ///
-/// Scenario: the program serves a test database, which answers `/readyz`; the test database is then removed, and `/readyz` and `/healthz` are asked again.
+/// Scenario: the program serves on a test database of its tables that holds no organisation, and answers `/readyz`; the test database is then removed, and `/readyz` and `/healthz` are asked again.
 ///
 /// Expected behavior:
 /// - `/readyz` answers 200, then 503; `/healthz` answers 200;
@@ -321,8 +294,8 @@ async fn a_test_databases_address_reaches_the_environment_alone() {
 #[tokio::test]
 async fn serve_is_not_ready_once_its_database_is_gone() {
     let test = fresh().await;
-    let policy = folder("served unready", "OPS", "grace@example.com");
-    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    migrated(&test);
+    let mut command = serve(&["--listen", LOOPBACK]);
     test.hand_to(&mut command, VARIABLE);
     let (running, listen) = started(&mut command);
 
@@ -339,21 +312,20 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
 
 /// A signal that comes while the program starts ends it at once, as the system ends a program, whatever it waits on.
 ///
-/// Scenario: the program serves a made-up policy on a database at a port of the loopback where a test's socket accepts a connection and never answers; once the program has connected, it is sent `TERM`.
+/// Scenario: the program serves on a database at a port of the loopback where a test's socket accepts a connection and never answers; once the program has connected, it is sent `TERM`.
 ///
 /// Expected behavior:
 /// - it ends within the test's wait, by the signal, with no status of its own;
 /// - it prints nothing.
 #[test]
 fn a_signal_while_serve_starts_ends_it() {
-    let policy = folder("stopped while starting", "OPS", "grace@example.com");
     let database = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = database.local_addr().unwrap().port();
     let (accepted, connected) = mpsc::channel();
     thread::spawn(move || {
         let _ = accepted.send(database.accept());
     });
-    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
+    let mut command = serve(&["--listen", LOOPBACK]);
     command.env(
         VARIABLE,
         format!("postgresql://keeper@127.0.0.1:{port}/served"),
@@ -385,12 +357,7 @@ fn a_signal_while_serve_starts_ends_it() {
 fn an_address_that_another_program_holds_is_taken() {
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
     let listen = held.local_addr().unwrap();
-    let policy = folder("served taken", "OPS", "grace@example.com");
-    let mut command = serve(
-        &on(&policy, &listen.to_string())
-            .each_ref()
-            .map(String::as_str),
-    );
+    let mut command = serve(&["--listen", &listen.to_string()]);
     command.env(VARIABLE, NOWHERE);
 
     let (exit, answer) = ended(&mut command);
@@ -416,13 +383,8 @@ fn an_address_that_another_program_holds_is_taken() {
 /// - its details give the address, under `listen`.
 #[test]
 fn an_address_that_is_not_this_machines_is_usage() {
-    let policy = folder("served elsewhere", "OPS", "grace@example.com");
     let listen: SocketAddr = "192.0.2.1:7171".parse().unwrap();
-    let mut command = serve(
-        &on(&policy, &listen.to_string())
-            .each_ref()
-            .map(String::as_str),
-    );
+    let mut command = serve(&["--listen", &listen.to_string()]);
     command.env(VARIABLE, NOWHERE);
 
     let (exit, answer) = ended(&mut command);
@@ -439,29 +401,33 @@ fn an_address_that_is_not_this_machines_is_usage() {
     );
 }
 
-/// A policy that does not hold is refused `bad_policy` before anything connects, with `policy check` of its folder to run next.
+/// What `--listen` is given that is no address to listen on is said back in neither stream, since it may be a database's address with its password, given to the wrong flag.
 ///
-/// Scenario: the program serves a made-up policy whose second board repeats the first's prefix, its database named by an address that cannot be reached.
+/// Scenario: the program is told to listen on a database's address whose user's part holds a password, with `FIRSTORDER_LOG` at `trace`, and its two streams are kept whole.
 ///
 /// Expected behavior:
-/// - it exits 6 with one line, which the committed schema admits: the refusal `bad_policy`, and not `away`, since it judges the policy before it connects;
-/// - it offers `policy check` of the folder.
+/// - it exits 2 with one line, which the committed schema admits: the refusal `usage`, which names `--listen`;
+/// - neither stream holds the password, the user or the host.
 #[test]
-fn a_policy_that_does_not_hold_is_refused_before_anything_connects() {
-    let policy = folder("served refused policy", "FO", "grace@example.com");
-    let mut command = serve(&on(&policy, LOOPBACK).each_ref().map(String::as_str));
-    command.env(VARIABLE, NOWHERE);
+fn an_address_to_listen_on_that_holds_a_password_is_said_in_neither_stream() {
+    let mut command = serve(&[
+        "--listen",
+        "postgresql://keeper:s3cret@db.example/firstorder",
+    ]);
+    command
+        .env(VARIABLE, NOWHERE)
+        .env(cli::LOG_VARIABLE, "trace");
 
-    let (exit, answer) = ended(&mut command);
+    let output = Running::spawn(&mut command).output();
 
-    assert_eq!(exit, Some(6), "{answer}");
+    let [out, err] = [output.stdout, output.stderr].map(|text| String::from_utf8(text).unwrap());
+    let answer: Value = serde_json::from_str(&out).unwrap();
+    assert_eq!(output.status.code(), Some(2), "{answer}");
     assert!(admitted(SCHEMA, &answer), "{answer}");
-    assert_eq!(answer["error"]["code"], json!("bad_policy"));
-    assert_eq!(
-        answer["next_actions"][0]["command"],
-        json!(format!(
-            "firstorder policy check '{}'",
-            policy.to_str().unwrap()
-        ))
-    );
+    assert_eq!(answer["error"]["code"], "usage");
+    assert_eq!(answer["error"]["details"]["argument"], "--listen");
+    for held in ["s3cret", "keeper", "db.example"] {
+        assert!(!out.contains(held), "standard output holds {held}: {out}");
+        assert!(!err.contains(held), "standard error holds {held}: {err}");
+    }
 }

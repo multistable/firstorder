@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The organisation that `serve` makes as it starts, as the stores that it builds then are bound to it.
+//! The organisation that `up` makes, as the stores that are built for it are bound to it.
 
 use pg::TestDatabase;
 use wire::access::OrganisationId;
 
 use super::local;
 
-/// The program binds the database that it builds stores from as it starts to one organisation, `local`, whose id is a key, and each transaction of it sets that key.
+/// The program binds the database that it builds the stores of the organisation that `up` makes from to one organisation, `local`, whose id is a key, and each transaction of it sets that key.
 ///
-/// Scenario: an empty test database is bound as `serve` and `doctor --replay` bind theirs, and a transaction of it is begun.
+/// Scenario: an empty test database is bound as `up` and `doctor --replay` bind theirs, and a transaction of it is begun.
 ///
 /// Expected behavior:
 /// - the bound database's key is `local`, which reads as an organisation's id;

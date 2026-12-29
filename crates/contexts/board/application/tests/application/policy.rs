@@ -11,7 +11,7 @@ use crate::given::files;
 
 /// Files that differ from the last policy kept are kept as the next, and the same files again keep nothing.
 ///
-/// Scenario: on a store that keeps no policy, a program starts with the files of the board `main`, then with the same files again, then with the files of the boards `main` and `side`, then with those again.
+/// Scenario: on a store that keeps no policy, a program keeps the files of the board `main`, then the same files again, then the files of the boards `main` and `side`, then those again.
 ///
 /// Expected behavior:
 /// - the first two answer the policy 1, and the last two the policy 2;
@@ -40,7 +40,7 @@ async fn files_that_differ_are_kept_as_the_next_policy_and_the_same_files_keep_n
 
 /// A program that finds another keeping other files waits for it: it compares its files with the policy that the other kept, keeps its own after it, and answers its own policy's number.
 ///
-/// Scenario: on a store that keeps no policy, a unit keeps the policy of the board `main` and holds before it finishes; meanwhile a program starts with the files of the boards `main` and `side`, and its unit comes to wait for the first's; the first finishes.
+/// Scenario: on a store that keeps no policy, a unit keeps the policy of the board `main` and holds before it finishes; meanwhile a program keeps the files of the boards `main` and `side`, and its unit comes to wait for the first's; the first finishes.
 ///
 /// Expected behavior:
 /// - the program answers the policy 2;
@@ -70,7 +70,7 @@ async fn a_program_that_waits_for_another_keeping_other_files_keeps_its_own_afte
 
 /// A program that finds another keeping the same files waits for it, and answers the policy that the other kept.
 ///
-/// Scenario: on a store that keeps no policy, a unit keeps the policy of the board `main` and holds before it finishes; meanwhile a program starts with the same files, and its unit comes to wait for the first's; the first finishes.
+/// Scenario: on a store that keeps no policy, a unit keeps the policy of the board `main` and holds before it finishes; meanwhile a program keeps the same files, and its unit comes to wait for the first's; the first finishes.
 ///
 /// Expected behavior:
 /// - the program answers the policy 1, which the first unit kept, and the store keeps no second.

@@ -3,7 +3,7 @@
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use access_application::{Store as _, Token, TokenType};
 use access_infrastructure::bound;
@@ -15,20 +15,25 @@ use pg::TestDatabase;
 use serde_json::{Value, json};
 use wire::Credentials;
 
-use super::{ACME, ORG_CREATE, acme, answered, empty, listed, migrate};
+use super::{ACME, ORG_CREATE, acme, answered, listed, migrate};
 use crate::policy::folder;
 use crate::running::{Running, program};
 use crate::schema::admitted;
-use crate::serve::VARIABLE;
+use crate::serve::{VARIABLE, fresh};
 
 /// The address of the server that each line names.
 pub(super) const SERVER: &str = "http://127.0.0.1:7171";
 
+/// Returns the folder where the first token of the test `name` goes, made or not.
+fn spot(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
+        .join("firstorder-org-create")
+        .join(name)
+}
+
 /// Returns where the first token of the test `name` goes, in an empty folder of its own.
 pub(super) fn file(name: &str) -> PathBuf {
-    let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR"))
-        .join("firstorder-org-create")
-        .join(name);
+    let place = spot(name);
     if place.exists() {
         fs::remove_dir_all(&place).unwrap();
     }
@@ -61,7 +66,7 @@ pub(super) async fn keeps_no_token(test: &TestDatabase) -> bool {
 /// - standard error holds log lines, and neither stream holds the token.
 #[tokio::test]
 async fn org_create_writes_its_first_admins_token_to_a_file_alone() {
-    let test = empty().await;
+    let test = fresh().await;
     let (migrated, _) = migrate(&test, "token", &[]);
     let path = file("once");
     let mut command = program(&giving(path.to_str().unwrap(), &[]));
@@ -111,7 +116,7 @@ async fn org_create_writes_its_first_admins_token_to_a_file_alone() {
 /// - the file holds its line alone, `org list` lists nothing, and the database keeps no token.
 #[tokio::test]
 async fn a_file_that_exists_is_refused_and_no_organisation_is_made() {
-    let test = empty().await;
+    let test = fresh().await;
     let (migrated, _) = migrate(&test, "exists", &[]);
     let path = file("exists");
     fs::write(&path, "kept = true\n").unwrap();
@@ -153,7 +158,7 @@ async fn a_file_that_exists_is_refused_and_no_organisation_is_made() {
 /// - the database keeps no token at the end.
 #[tokio::test]
 async fn an_organisation_that_is_there_already_leaves_no_file() {
-    let test = empty().await;
+    let test = fresh().await;
     let (migrated, _) = migrate(&test, "there", &[]);
     let path = file("there");
     let words = giving(path.to_str().unwrap(), &[]);
@@ -192,7 +197,7 @@ async fn an_organisation_that_is_there_already_leaves_no_file() {
 /// - the second exits 0, leaves the file, and the folder's policy is `acme`'s number 2.
 #[tokio::test]
 async fn a_making_that_fails_keeps_no_organisation_no_policy_and_no_file() {
-    let test = empty().await;
+    let test = fresh().await;
     let (migrated, _) = migrate(&test, "failing", &[]);
     test.kept("ALTER TABLE places ADD CONSTRAINT planted CHECK (followed > 0)")
         .await
@@ -226,4 +231,75 @@ async fn a_making_that_fails_keeps_no_organisation_no_policy_and_no_file() {
     assert_eq!(exit, Some(0), "{made}");
     assert!(path.exists(), "the file is there");
     assert_eq!(kept.map(|kept| kept.number.get().get()), Some(2));
+}
+
+/// Gives a folder its owner's mode, 0700, when it is dropped, so that a run that fails after shutting the folder leaves it readable, and the next run can remove it.
+struct Reopened<'a>(&'a Path);
+
+impl Drop for Reopened<'_> {
+    fn drop(&mut self) {
+        let _ = fs::set_permissions(self.0, fs::Permissions::from_mode(0o700));
+    }
+}
+
+/// `org create --first-token` naming a file in a folder that its user may write in but not read is refused `usage`, since the folder cannot be synced after the file, removes the file, and keeps no token.
+///
+/// Scenario: a folder of mode 0300, which its user may write in and enter but not list; the test first sees that it cannot read the folder, and fails in words where it can, as a user that reads every folder does, since the case could not then be shown; then `org create acme` is run with a first token to a new file in that folder.
+///
+/// Expected behavior:
+/// - it exits 2, refused `usage`, with a message that says that the file was written, names the folder that could not be synced, and says that the file is removed and no token kept;
+/// - its fix names a new file in a folder that this user may read and write in;
+/// - the folder is left empty, `org list` lists nothing, and the database keeps no token.
+#[tokio::test]
+async fn a_first_tokens_folder_that_cannot_be_read_is_refused_and_no_token_is_kept() {
+    // A run that the test runner ended runs no destructor and leaves the folder at 0300, which
+    // `file` cannot remove: its mode is given back first. This test alone shuts a folder.
+    let stale = spot("unread");
+    if stale.exists() {
+        fs::set_permissions(&stale, fs::Permissions::from_mode(0o700)).unwrap();
+    }
+    let path = file("unread");
+    let shut = path.parent().unwrap();
+    fs::set_permissions(shut, fs::Permissions::from_mode(0o300)).unwrap();
+    let reopened = Reopened(shut);
+    assert!(
+        fs::read_dir(shut).is_err(),
+        "this test's user reads a folder of mode 0300, so the test cannot show a folder that cannot be read: run it as a user that the folder's mode binds"
+    );
+    let test = fresh().await;
+    let (migrated, _) = migrate(&test, "unread", &[]);
+
+    let (exit, answer) = answered(&test, &giving(path.to_str().unwrap(), &[]), ORG_CREATE);
+    drop(reopened);
+    let left = fs::read_dir(shut).unwrap().count();
+    let organisations = listed(&test);
+    let no_token = keeps_no_token(&test).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(migrated, Some(0));
+    assert_eq!(
+        (exit, &answer["error"]["code"]),
+        (Some(2), &json!("usage")),
+        "{answer}"
+    );
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(
+        message.starts_with(&format!(
+            "The first token was written to `{}`, and its folder, `{}`, could not be synced: ",
+            path.display(),
+            shut.display()
+        )),
+        "{message}"
+    );
+    assert!(
+        message.ends_with("The file is removed, and no token is kept."),
+        "{message}"
+    );
+    assert_eq!(
+        answer["fix"],
+        "Give `--first-token` a new file in a folder that this user may read and write in."
+    );
+    assert_eq!(left, 0, "the folder is left empty");
+    assert_eq!(organisations, []);
+    assert!(no_token, "a token was kept");
 }

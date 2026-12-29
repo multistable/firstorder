@@ -326,3 +326,28 @@ async fn files_that_the_board_does_not_keep_make_no_organisation() {
     assert!(message.contains("The organisation's making"), "{message}");
     assert_eq!((ran.file, ran.kept), (None, Kept::default()));
 }
+
+/// Two first tokens drawn differ, since each is drawn from the system's randomness: a token of the same text for every program would sign in whoever read the code.
+///
+/// Scenario: `org create acme` is run twice through the command line with a first token, each on a database of its own, where the board's store keeps the unit and then answers that the connection went, so that each file is left.
+///
+/// Expected behavior:
+/// - both files are left, each with a token of the type `laptop` and of the organisation `acme`;
+/// - the two tokens differ.
+#[tokio::test]
+async fn two_first_tokens_drawn_differ() {
+    let (first, second) = tokio::join!(
+        ran(Ends::KeptThenLost, Asks::FirstToken, None),
+        ran(Ends::KeptThenLost, Asks::FirstToken, None)
+    );
+
+    let tokens = [first, second].map(|ran| ran.file.unwrap().token);
+    for token in &tokens {
+        assert!(
+            token.starts_with("fo_laptop_acme_"),
+            "a laptop's token of the organisation that the line makes"
+        );
+    }
+    let [first, second] = tokens;
+    assert_ne!(first, second, "two tokens drawn are the same");
+}
