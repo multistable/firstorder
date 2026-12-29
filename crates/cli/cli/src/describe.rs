@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `describe`: what the program is, and the parts that it is made of, or one command whole, which `--help` after the command's words answers too; and `describe` as the next action that a refusal offers last, after the line run again where that may mend it, or `card show` where a card command's refusal sends its caller to the card, but for a policy's problems, which offer `policy check` of its folder alone.
+//! `describe`: what the program is, and the parts that it is made of, or one command whole, which `--help` after the command's words answers too; and `describe` as the next action that a refusal offers last, after the line run again where that may mend it, or `card show` where a card command's refusal sends its caller to the card, or `org list` where `org create` is refused `answer_lost`, but for a policy's problems, which offer `policy check` of its folder alone.
 
 use wire::{
     CommandEither, CommandFlag, CommandPlace, CommandWhole, Description, Envelope, NextAction,

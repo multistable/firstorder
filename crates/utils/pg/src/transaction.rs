@@ -23,7 +23,7 @@ pub enum Isolation {
 ///
 /// A failure with no code is the driver's own, such as no row where one was asked, or a value that does not read as its type: Postgres saw no failed statement, so the transaction stands, and `finish` keeps what it wrote.
 ///
-/// It keeps two more things, in the program and not on the server, for every caller that writes in it: the order of its steps and its one time. A step is a rank and a key (of a step) that the caller names, as a lock that it takes: each comes after the last, so that callers that take their locks in one order never wait on each other. Its time is read once from the server's clock, or is the time that its database's handle fixed, as [`Database::fixed`](crate::Database::fixed) says. Each caller that writes in one transaction names this type, so what they all need of it is kept here. Neither knows whether a statement failed: after one, the steps and a time already read or fixed answer as before, and a time first asked of the server then fails, as the statements and [`Transaction::finish`] do.
+/// It keeps three more things, in the program and not on the server, for every caller that writes in it: the order of its steps, the rows that it holds by one of them, and its one time. A step is a rank and a key (of a step) that the caller names, as a lock that it takes: each comes after the last, so that callers that take their locks in one order never wait on each other. A step that locks many rows, some of them only where no other transaction has them, does not say which it locked: its caller notes each. Its time is read once from the server's clock, or is the time that its database's handle fixed, as [`Database::fixed`](crate::Database::fixed) says. Each caller that writes in one transaction names this type, so what they all need of it is kept here. None knows whether a statement failed: after one, the steps, the rows held and a time already read or fixed answer as before, and a time first asked of the server then fails, as the statements and [`Transaction::finish`] do.
 ///
 /// It is one span, the call outward to the database, which says how it ended in its field `outcome`: `kept`; `dropped`, where it was dropped unfinished; `failed`, where it could not be begun, bound or finished; or `unknown`, where its commit was asked and not answered. A statement that a caller runs on its connection, or by `isolate`, `read_only` or `time`, has no span: where one fails and the transaction is then let go, it is `dropped`, with no code, and why is the caller's to tell.
 ///
@@ -33,6 +33,8 @@ pub struct Transaction {
     inner: sqlx::Transaction<'static, Postgres>,
     /// The steps taken, each a rank and a key (of a step); the last one taken is the greatest.
     steps: BTreeSet<(u16, Vec<u8>)>,
+    /// The rows that its callers noted as locked, each by the rank of the step that locked it and a key of the caller's.
+    held: BTreeSet<(u16, Vec<u8>)>,
     /// Its one time, in microseconds since the Unix epoch, once it has been read.
     time: Option<i64>,
     /// The key (of a database) that it is bound to: by its first statement, where a [`Bound`](crate::Bound) database began it, or by [`Transaction::bind_to`]; none until then.
@@ -51,6 +53,7 @@ impl Transaction {
         Self {
             inner,
             steps: BTreeSet::new(),
+            held: BTreeSet::new(),
             time,
             key: None,
             span,
@@ -117,6 +120,19 @@ impl Transaction {
         self.steps
             .iter()
             .any(|(taken_rank, taken_key)| *taken_rank == rank && taken_key == key)
+    }
+
+    /// Notes that it holds the row that `key` names, which a step at `rank` locked until it ends, so that a later call can tell a row that it locked from one that it did not. Rows are noted in any order, and one noted twice is held once; the server is asked nothing.
+    pub fn hold(&mut self, rank: u16, key: &[u8]) {
+        self.held.insert((rank, key.to_vec()));
+    }
+
+    /// Returns whether the row that `key` names was noted as locked by a step at `rank`.
+    #[must_use]
+    pub fn holds(&self, rank: u16, key: &[u8]) -> bool {
+        self.held
+            .iter()
+            .any(|(held_rank, held_key)| *held_rank == rank && held_key == key)
     }
 
     /// Returns its one time, in microseconds since the Unix epoch. The first call reads the server's clock as it is then, not as it was when the transaction began; each later call answers the same, and asks the server nothing. Where its database's handle fixed a time, every call answers it, and none asks the server.

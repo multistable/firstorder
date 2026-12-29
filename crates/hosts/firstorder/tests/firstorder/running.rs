@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-/// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the folders where it looks for its credentials file, the user's name, which `up` reads, and the proxies that the client is built to take none of.
-pub(crate) const READ: [&str; 11] = [
+/// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the folders where it looks for its credentials file, those where `up` keeps a Postgres of its own, the user's name, which `up` reads, and the proxies that the client is built to take none of.
+pub(crate) const READ: [&str; 14] = [
     cli::LOG_VARIABLE,
     cli::DATABASE_VARIABLE,
     cli::FORGE_TOKEN_VARIABLE,
@@ -18,6 +18,9 @@ pub(crate) const READ: [&str; 11] = [
     client::TOKEN_VARIABLE,
     "HOME",
     "XDG_CONFIG_HOME",
+    "XDG_DATA_HOME",
+    "XDG_CACHE_HOME",
+    "XDG_RUNTIME_DIR",
     "USER",
     "LOGNAME",
     "NO_PROXY",
@@ -36,6 +39,28 @@ pub(crate) fn program(words: &[&str]) -> Command {
         command.env_remove(variable);
     }
     command
+}
+
+/// Starts `command`, a run of the built program. Every such run is started here, and `up` with no database named is refused, since it would fetch a build of Postgres and run it.
+///
+/// # Panics
+///
+/// Where `command` is `up`, and neither its `--database` nor a variable that the test set on it names a database.
+fn begun(command: &mut Command) -> Child {
+    let words: Vec<_> = command.get_args().collect();
+    let flagged = words.iter().any(|word| {
+        word.to_str()
+            .is_some_and(|word| word.starts_with("--database"))
+    });
+    let set = command.get_envs().any(|(name, value)| {
+        name == cli::DATABASE_VARIABLE && value.is_some_and(|value| !value.is_empty())
+    });
+    let up = words.first().is_some_and(|word| *word == "up");
+    assert!(
+        !up || flagged || set,
+        "`up` with no database named fetches a build of Postgres and runs it, which no test of this program may do: name one, or write the test in `tests/postgres`."
+    );
+    command.spawn().unwrap()
 }
 
 /// Returns the JSON that `output` holds, or none where it is not one line, or where standard error holds anything.
@@ -78,7 +103,7 @@ impl Running {
     /// Starts `command`.
     pub(crate) fn spawn(command: &mut Command) -> Self {
         Self {
-            child: command.spawn().unwrap(),
+            child: begun(command),
             lines: None,
             heard: Vec::new(),
         }
@@ -86,7 +111,7 @@ impl Running {
 
     /// Starts `command`, whose standard output is piped, and reads its lines as they come.
     pub(crate) fn reading(command: &mut Command) -> Self {
-        let mut child = command.spawn().unwrap();
+        let mut child = begun(command);
         let out = BufReader::new(child.stdout.take().unwrap());
         let (tell, lines) = mpsc::channel();
         thread::spawn(move || {

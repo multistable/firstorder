@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `up` where no run of the built program can show it: roles that the server lacks, which every other test of the server may have made. What `up` leaves on a database is held by the built program's tests.
+//! `up` where no run of the built program can show it: roles that the server lacks, which every other test of the server may have made. What `up` leaves on a database is held by the built program's tests, and what it does with a Postgres of its own by `machine`.
+
+mod machine;
 
 use pg::{Address, DatabaseRoles, Failure, TestDatabase};
 use serde_json::json;

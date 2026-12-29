@@ -4,6 +4,7 @@
 //! A file of values that helm refuses with the schema held, and renders with it passed, breaks the schema. One that helm refuses either way is a finding of CHART-004, at that file, which `rendered` names.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::io::ErrorKind;
 use std::path::Path;
 
 use serde_json::{Map, Value};
@@ -11,6 +12,7 @@ use serde_json::{Map, Value};
 use super::{Chart, Helm, Schema, misnamed, yaml};
 use crate::finding::{Failure, Finding, sentence};
 use crate::registry;
+use crate::tool::unreadable;
 
 /// The keywords of a schema whose value is a schema, or a list of them.
 const ONE: [&str; 11] = [
@@ -74,7 +76,7 @@ pub(super) fn check(root: &Path, helm: &Helm, charts: &[Chart]) -> Result<Vec<Fi
     let mut found = Vec::new();
     for chart in charts {
         let schema = format!("{}/values.schema.json", chart.folder);
-        for (line, what) in closed(root, &schema) {
+        for (line, what) in closed(root, &schema)? {
             found.push(finding(schema.clone(), line, what, taken)?);
         }
         for values in chart.values(root)? {
@@ -112,7 +114,8 @@ fn unrefused(
     chart: &Chart,
     file: &str,
 ) -> Result<Option<(u32, String)>, Failure> {
-    let text = std::fs::read_to_string(root.join(file)).unwrap_or_default();
+    let text =
+        std::fs::read_to_string(root.join(file)).map_err(|error| unreadable(file, &error))?;
     let says = text
         .lines()
         .zip(1..)
@@ -132,29 +135,32 @@ fn unrefused(
 }
 
 /// Returns each fault of the schema `file`, at its line: that it is not there or is no JSON, or each object of it, by its pointer, that takes keys it does not name.
-fn closed(root: &Path, file: &str) -> Vec<(u32, String)> {
+fn closed(root: &Path, file: &str) -> Result<Vec<(u32, String)>, Failure> {
     let text = match std::fs::read_to_string(root.join(file)) {
         Ok(text) => text,
-        Err(error) => return vec![(1, format!("the chart has no schema of its values: {error}"))],
+        Err(error) if error.kind() == ErrorKind::NotFound => {
+            let what = format!("the chart has no schema of its values: {error}");
+            return Ok(vec![(1, what)]);
+        }
+        Err(error) => return Err(unreadable(file, &error)),
     };
     let schema: Value = match serde_json::from_str(&text) {
         Ok(schema) => schema,
         Err(error) => {
             let line = u32::try_from(error.line()).unwrap_or(1).max(1);
-            return vec![(line, format!("the schema is no JSON: {error}"))];
+            return Ok(vec![(line, format!("the schema is no JSON: {error}"))]);
         }
     };
     let mut open = Vec::new();
     opened(&schema, "", &mut open);
-    open.into_iter()
-        .map(|(at, opening)| {
-            let what = match opening {
-                Opening::Unclosed => format!("the object at `{at}` of the schema takes keys that it does not name, as it gives no `additionalProperties` of `false` or a schema"),
-                Opening::EveryKey => format!("the object at `{at}` of the schema takes every key, as its `additionalProperties` of `true` counts each as evaluated where `unevaluatedProperties` closes it: take the `true` away, since a `false` would refuse the keys that are named beside it"),
-            };
-            (1, what)
-        })
-        .collect()
+    let open = open.into_iter().map(|(at, opening)| {
+        let what = match opening {
+            Opening::Unclosed => format!("the object at `{at}` of the schema takes keys that it does not name, as it gives no `additionalProperties` of `false` or a schema"),
+            Opening::EveryKey => format!("the object at `{at}` of the schema takes every key, as its `additionalProperties` of `true` counts each as evaluated where `unevaluatedProperties` closes it: take the `true` away, since a `false` would refuse the keys that are named beside it"),
+        };
+        (1, what)
+    });
+    Ok(open.collect())
 }
 
 /// Why an object of a schema takes keys that it does not name.

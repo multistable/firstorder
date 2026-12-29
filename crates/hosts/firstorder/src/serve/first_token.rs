@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The first token, where `serve` is asked for one: drawn at random and written to its new file first, then kept for the first owner by the board's use case where no owner holds a live one. The file is removed where nothing was kept, and left where it is not known whether the token was kept, so that a token is never kept that nobody was given.
 
-use std::fs::{self, File, OpenOptions};
-use std::io::{ErrorKind, Write};
 use std::net::SocketAddr;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-use access_application::{First, Token, TokenType, When, owners};
+use access_application::{First, When, owners};
 use board_application::{Store, Unkept};
 use cli::{Refused, SERVE};
 use pg::Address;
 use serde_json::Value;
+use wire::Code;
 use wire::policy::People;
-use wire::{Code, Credentials};
 
+use crate::credentials::{self, removed};
 use crate::database::local_id;
-use crate::machine::{drawn, random};
+use crate::machine::drawn;
 use crate::refusals::unstored;
 
 #[cfg(test)]
@@ -39,13 +37,9 @@ where
     S: Store,
     A: access_application::Store<Unit = S::Unit>,
 {
-    let token = Token::made(TokenType::Laptop, &local_id()?, &random()?);
+    let (token, credentials) = credentials::made(&local_id()?, format!("http://{listened}"))?;
     let id = drawn()?;
-    let credentials = Credentials {
-        url: format!("http://{listened}"),
-        token: token.written().to_owned(),
-    };
-    written(file, &credentials)?;
+    credentials::given(file, &credentials, || there(file))?;
     let owners = owners(people);
     match board_application::first_token(board, access, &owners, When::NoneIsLive, id, &token).await
     {
@@ -74,6 +68,20 @@ where
     }
 }
 
+/// The refusal `usage` of `file`, which exists already, as a run of `serve` whose answer was lost may have left it.
+fn there(file: &Path) -> Box<Refused> {
+    Refused::usage(
+        &format!(
+            "The file `{}` exists already, and the first token goes to a new file alone. An earlier `serve` may have written a first token there and kept it, and its answer been lost.",
+            file.display()
+        ),
+        &format!(
+            "Run `{}` without `--first-token`, and call it with the token in that file where it holds one; or give `--first-token` a file that does not exist.",
+            SERVE.words
+        ),
+    )
+}
+
 /// The refusal `away` where the database at `address` went as the first token's unit was being kept: whether the token was kept is not known, and `file`, which holds it, is left, since a token that is kept and that nobody holds would keep out any other that `serve` is asked for, until it ends.
 fn unknown(file: &Path, address: &Address) -> Box<Refused> {
     let shown = file.display();
@@ -88,79 +96,4 @@ fn unknown(file: &Path, address: &Address) -> Box<Refused> {
         ),
     )
     .told([("database", Value::from(address.to_string()))])
-}
-
-/// Removes `file`, whose token was not kept.
-///
-/// # Errors
-///
-/// `bug` where it is not removed.
-fn removed(file: &Path) -> Result<(), Box<Refused>> {
-    fs::remove_file(file).map_err(|error| {
-        Refused::bug(&format!(
-            "The file `{}` holds a token that was not kept, and was not removed: {error}.",
-            file.display()
-        ))
-    })
-}
-
-/// Returns the folder that holds `file`: its parent, or the working folder where the path names none.
-fn folder(file: &Path) -> &Path {
-    match file.parent() {
-        Some(parent) if !parent.as_os_str().is_empty() => parent,
-        Some(_) | None => Path::new("."),
-    }
-}
-
-/// Writes `credentials` to `file`, which it makes, readable and writable by the user that it belongs to alone, then syncs the file, its text and its mode, and then the folder that holds it, so that the file's entry is on the disk before the token's unit begins: a machine that stops after the unit was kept still holds the file.
-///
-/// # Errors
-///
-/// `usage` where `file` exists or cannot be made, or where its folder cannot be opened or synced, as a folder that this user may write in and not read, the file then being removed; `bug` where it was made and not written, and it is then removed.
-fn written(file: &Path, credentials: &Credentials) -> Result<(), Box<Refused>> {
-    let shown = file.display();
-    let text = toml::to_string(credentials).map_err(|error| {
-        Refused::bug(&format!("The credentials did not write as TOML: {error}."))
-    })?;
-    let mut made = OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(file)
-        .map_err(|error| {
-            if error.kind() == ErrorKind::AlreadyExists {
-                return Refused::usage(
-                    &format!("The file `{shown}` exists already, and the first token goes to a new file alone. An earlier `serve` may have written a first token there and kept it, and its answer been lost."),
-                    &format!(
-                        "Run `{}` without `--first-token`, and call it with the token in that file where it holds one; or give `--first-token` a file that does not exist.",
-                        SERVE.words
-                    ),
-                );
-            }
-            Refused::usage(
-                &format!("The file `{shown}` cannot be made: {error}."),
-                "Give `--first-token` a new file in a folder that exists and that this user may write in.",
-            )
-        })?;
-    made.write_all(text.as_bytes())
-        .and_then(|()| made.sync_all())
-        .map_err(|error| {
-            let _ = fs::remove_file(file);
-            Refused::bug(&format!(
-                "The first token was not written to `{shown}`: {error}."
-            ))
-        })?;
-    let folder = folder(file);
-    File::open(folder)
-        .and_then(|opened| opened.sync_all())
-        .map_err(|error| {
-            let _ = fs::remove_file(file);
-            Refused::usage(
-                &format!(
-                    "The first token was written to `{shown}`, and its folder, `{}`, could not be synced: {error}. The file is removed, and no token is kept.",
-                    folder.display()
-                ),
-                "Give `--first-token` a new file in a folder that this user may read and write in.",
-            )
-        })
 }

@@ -132,6 +132,31 @@ fn a_weakened_test_is_a_finding_until_a_commit_says_why() {
     assert_eq!(found(), (Some(0), Vec::new()));
 }
 
+/// A file of tests, or a planted fault, that cannot be read is a failure, and is never told as a test that the change takes away.
+///
+/// Scenario: on a branch, the tests are compared while nobody may open a file of two tests; then a planted fault is a link to itself, which the machine cannot follow, and they are compared again.
+///
+/// Expected behavior:
+/// - the first exits 2, with no finding, and says in one line that the file cannot be read, and to see that it can be;
+/// - so does the second, of the planted fault.
+#[test]
+fn a_test_that_cannot_be_read_is_never_told_as_taken_away() {
+    let planted = "tools/xtask/planted/rust/TEST-017/main.rs";
+    let files = [("src/a.rs", TESTS), (planted, "fn main() {}\n")];
+    let tree = branch("weakened-unread", &files);
+
+    let closed = tree.closed("src/a.rs", || tree.xtask("tests")).whole();
+    tree.run(&format!("ln -sf main.rs {planted}"));
+    let (exit, out, err) = tree.xtask("tests").whole();
+
+    assert_eq!(closed, unread("src/a.rs"));
+    assert_eq!((exit, out.as_str()), (Some(2), ""));
+    let opening = format!("tool `xtask` failed: `{planted}` cannot be read: ");
+    assert!(err.starts_with(&opening), "{err}");
+    let fix = " — fix: See that it can be read.\n";
+    assert!(err.ends_with(fix), "{err}");
+}
+
 /// Tests that cannot be copied to be compared are a failure of the folder that would hold the copy, and not of the tool that would read it.
 ///
 /// Scenario: on a branch, a file stands in the place of `target/xtask`, and the tests are compared.
