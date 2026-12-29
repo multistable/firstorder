@@ -33,7 +33,7 @@ pub enum Target {
 pub struct Board {
     /// The board's id.
     pub id: BoardId,
-    /// Whether the board is open to the organisation: a closed one is read by those granted on it, and by admins.
+    /// Whether the board is open to the organisation: on a closed one the role `member`, and a guest's given at the organisation, give nothing, and every other grant gives what it gives on an open one.
     pub open: bool,
 }
 

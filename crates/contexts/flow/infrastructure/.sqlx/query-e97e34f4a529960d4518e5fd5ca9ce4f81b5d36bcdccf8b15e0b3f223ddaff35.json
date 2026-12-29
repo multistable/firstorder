@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT taken FROM places WHERE org = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "taken",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "places",
+            "name": "taken"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e97e34f4a529960d4518e5fd5ca9ce4f81b5d36bcdccf8b15e0b3f223ddaff35"
+}

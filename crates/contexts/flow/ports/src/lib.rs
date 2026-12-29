@@ -6,6 +6,7 @@
 mod attempts;
 mod cell;
 mod failure;
+mod place;
 mod pools;
 mod store;
 #[cfg(feature = "suite")]
@@ -14,5 +15,6 @@ pub mod suite;
 pub use attempts::{Attempts, NOT_THE_ATTEMPTS_ORGANISATIONS};
 pub use cell::Cell;
 pub use failure::Failure;
+pub use place::{Place, Taken};
 pub use pools::{NOT_THE_POOLS_ORGANISATIONS, Pools};
 pub use store::{NOT_ITS_ORGANISATIONS, Store};

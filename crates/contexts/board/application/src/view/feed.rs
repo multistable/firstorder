@@ -15,7 +15,7 @@ use wire::log::{Event, FeedEnd, FeedItem, FeedLine, FeedWhy};
 use wire::{Code, Refusal};
 
 use super::{Said, Words};
-use crate::act::permitted::open;
+use crate::act::permitted::as_checked;
 use crate::commit::Sender;
 use crate::failed::before_finish;
 use crate::in_force::access_failed;
@@ -154,7 +154,7 @@ fn end(why: FeedWhy, after: Option<Seq>) -> FeedEnd {
     }
 }
 
-/// Asks access's check, on the grants that a unit of its own reads by `access`, of the readers of each of `lines` that were not asked of yet, whether the reader is one of them: a board's hold `board.read` on it, and the administrators hold `audit.read` at the organisation.
+/// Asks access's check, on the grants that a unit of its own reads by `access`, of the readers of each of `lines` that were not asked of yet, whether the reader is one of them: a board's hold `board.read` on it, and the administrators hold `audit.read` at the organisation. A board is asked of as [`as_checked`] reads it for a command, open or closed by the policy of `judging`.
 async fn ask<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
@@ -182,7 +182,10 @@ async fn ask<S: Store, A: Grants<S::Unit>>(
     for readers in new {
         let (permission, target) = match &readers {
             Readers::Administrators => (Permission::AuditRead, Target::Organisation),
-            Readers::OfBoard(board) => (Permission::BoardRead, Target::Board(open(board))),
+            Readers::OfBoard(board) => {
+                let board = as_checked(board, judging);
+                (Permission::BoardRead, Target::Board(board))
+            }
         };
         let resource = Resource {
             organisation: sender.organisation.clone(),
@@ -229,7 +232,7 @@ async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Paged]) -> Result
     Ok(())
 }
 
-/// Returns `paged` as its reader may see it, decided on `facts`, as this function alone decides it: none where they may not read it; its number, its card and its kind alone, where a newer program wrote it; without its words, where a view of its card would not show them; and else whole.
+/// Returns `paged` as its reader may see it, decided on `facts`, as this function alone decides it: none where they may not read it, as nobody reads a line of a closed board who holds nothing there; its number, its card and its kind alone, where a newer program wrote it; without its words, where a view of its card would not show them; and else whole.
 fn told(paged: Paged, facts: &Facts) -> Option<FeedItem> {
     if !facts.reads(&paged) {
         return None;
@@ -340,7 +343,7 @@ impl Written {
     }
 }
 
-/// Returns who reads the lines of the kind of `event`. Each kind is named, so that a new one has no reader until it is given one here.
+/// Returns who reads the lines of the kind of `event`. Who reads a board, open or closed, is the check's to say, and no kind's. Each kind is named, so that a new one has no reader until it is given one here.
 const fn sort(event: &Event) -> Sort {
     match event {
         Event::CommentAdded(added) if added.private => Sort::Words(Written::Comment(added.comment)),

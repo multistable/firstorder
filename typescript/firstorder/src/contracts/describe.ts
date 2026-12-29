@@ -209,7 +209,7 @@ export interface CommandEither {
 }
 
 /**
- * What a command does to what it reaches, said of the worst that it can do. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `reads`: It changes nothing. `writes`: It makes or changes something, and removes nothing. `destroys`: It removes something that was there.
+ * What a command does to what it reaches, said of the worst that it can do. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `reads`: It changes nothing. `writes`: It makes or changes something, and destroys nothing: what it takes away, a later command can add again. `destroys`: It takes away something that no later command can add again.
  */
 export type Effect = string;
 

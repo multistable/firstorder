@@ -2,11 +2,10 @@
 //! The cell's side of the store on Postgres: the port's calls of the cell, each in a transaction of its own on a database bound to no organisation.
 
 use flow_domain::{Lease, LeaseNumber};
-use flow_ports::{Cell, Failure};
+use flow_ports::{Cell, Failure, Place};
 use pg::{Database, Transaction};
 use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::Seq;
 
 use crate::failures::read;
 use crate::{fleet, places, runs};
@@ -75,7 +74,7 @@ impl Cell for PostgresCell {
         unit.finish().await.map_err(read)
     }
 
-    async fn places(&self) -> Result<Vec<(OrganisationId, Seq)>, Failure> {
+    async fn places(&self) -> Result<Vec<(OrganisationId, Place)>, Failure> {
         let mut reading = self.reading().await?;
         let every = places::every(&mut reading).await?;
         reading.finish().await.map_err(read)?;

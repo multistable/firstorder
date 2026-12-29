@@ -284,6 +284,47 @@ fn every_way_out_of_a_role_that_waits_for_a_yes_meets_its_cell_of_the_table() {
     }
 }
 
+/// A turn that cites an owner who is an engineer, and who did not report the card, accepts it as one that cites an engineer does, and withdraws it as one that cites the reporter does.
+///
+/// Scenario: a guest reports the bug, and ada gives it to grace, an engineer, whose comment 32 it carries; in intake and in waiting for a yes, a build's turn that cites that comment sends `accept`, a move into waiting to start and a move into dropped, where nothing was decided and after ada's `decline`.
+///
+/// Expected behavior:
+/// - where nothing was decided, `accept` and the move into waiting to start fold into an accepted card, and the move into dropped leaves it awaiting a decision;
+/// - after the no, they are refused `person_only` and `person_acceptance`, and the move into dropped is written, and leaves the card declined.
+#[test]
+fn a_turn_that_cites_an_owner_who_is_an_engineer_accepts_and_withdraws() {
+    let citing = Column {
+        caller: turn(Kind::Build, Attempt::Live),
+        on_graces: true,
+        cites: Some((32, PersonRole::Engineer)),
+    };
+    let expected = |started: &'static str| {
+        [
+            ("accept", "card.accepted=accepted"),
+            ("accept, after a no", "person_only"),
+            ("move into waiting to start", started),
+            (
+                "move into waiting to start, after a no",
+                "person_acceptance",
+            ),
+            ("move into dropped", "card.moved=awaited"),
+            ("move into dropped, after a no", "card.moved=declined"),
+        ]
+    };
+    for (from, rows) in [
+        (Role::Intake, expected("card.moved+card.assigned=accepted")),
+        (Role::WaitingForYes, expected("card.moved=accepted")),
+    ] {
+        for (row, cell_of_it) in rows {
+            assert_eq!(
+                cell(from, row, &citing, By::Owning),
+                cell_of_it,
+                "{from:?}: {row}"
+            );
+        }
+    }
+}
+
 /// An owner who did not report the card meets the reporter's cells of the page's table of yes and no, by themselves, by their laptop and by a turn that cites them, and an owner who is an engineer those of a reporter who is one: owning a card gives its owner the withdrawal, and no other way out of a role that waits for a yes.
 ///
 /// Scenario: a guest reports the bug, and ada gives it to the person who reported it in [`every_way_out_of_a_role_that_waits_for_a_yes_meets_its_cell_of_the_table`], whose comment 32 it then carries; each command and move of that test is sent again, by each sort of caller.

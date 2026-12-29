@@ -29,7 +29,7 @@ fn spec(root: &mut Value) -> &mut Map<String, Value> {
 /// Scenario: the contracts are written, and judged.
 ///
 /// Expected behavior:
-/// - a board's contract is among them, and names where the default of each of its spec's five fields comes from;
+/// - a board's contract is among them, and names where the default of each of its spec's six fields comes from;
 /// - no field owes anything.
 #[test]
 fn the_contract_of_a_board_states_what_each_field_must() {
@@ -44,7 +44,7 @@ fn the_contract_of_a_board_states_what_each_field_must() {
         .values()
         .map(|field| &field["x-default-from"])
         .collect();
-    assert_eq!(from, [&json!("binary"); 5]);
+    assert_eq!(from, [&json!("binary"); 6]);
     assert_eq!(unstated(&files), Vec::<String>::new());
 }
 
