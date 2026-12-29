@@ -77,7 +77,9 @@ fn a_page_is_printed_as_the_server_wrote_it() {
 ///
 /// Scenario: `feed --help` is answered.
 ///
-/// Expected behavior: it reads, and is met first by those of level 2; and it takes `--after`, `--card` and `--limit` alone, each of which a line may leave out.
+/// Expected behavior:
+/// - it reads, and is met first by those of level 2;
+/// - it takes `--after`, `--card` and `--limit` alone, each of which a line may leave out.
 #[test]
 fn it_reads_and_is_met_first_by_a_team() {
     let (exit, said) = answered("feed --help", &answering(Vec::new()));
