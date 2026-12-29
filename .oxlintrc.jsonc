@@ -90,7 +90,7 @@
             "patterns": [
               { "group": ["**/node_modules/**"] },
               {
-                "regex": "^(\\.\\./)+(bundle|contracts|crates|design-system|packages|tools|typescript|ui)/",
+                "regex": "^(\\./)?(\\.\\./)+(bundle|contracts|crates|design-system|packages|tools|typescript|ui)/",
                 "message": "Import the package by its name, and name it in the app's manifest.",
               },
             ],
