@@ -12,10 +12,10 @@ use serde::Deserialize;
 use crate::checks::tree::there;
 use crate::checks::workspace::{self, Crate, Part};
 use crate::finding::{Failure, Finding, sentence};
-use crate::tool::unreadable;
+use crate::tool::{malformed, unreadable};
 
 /// The map's file, from the root.
-const FILE: &str = "crates/map.toml";
+pub(crate) const FILE: &str = "crates/map.toml";
 
 /// The workspace's manifest, from the root.
 const MANIFEST: &str = "Cargo.toml";
@@ -101,7 +101,7 @@ enum Place<'a> {
     Layer(&'a str, &'a str),
 }
 
-/// Returns each fault of the workspace against the map.
+/// Returns each fault of the workspace against the map, or, where the map is of its form and is wrong in itself, each fault of the map alone. One that is not of its form judges nothing, so it is a failure.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let unread = |error: Error| {
         // A map that is gone is put back, which is a better fix than to see that it can be read.
@@ -113,13 +113,11 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         }
     };
     let text = std::fs::read_to_string(root.join(FILE)).map_err(unread)?;
+    let fix = "correct the file, whose comments say its form";
+    let map: Map = toml::from_str(&text).map_err(|error| malformed(FILE, &error, fix))?;
     let wrong = |what: &str| {
         let fix = format!("correct `{FILE}`, whose comments say its form");
         finding(FILE, 1, "map", what, &fix)
-    };
-    let map: Map = match toml::from_str(&text) {
-        Ok(map) => map,
-        Err(error) => return Ok(vec![wrong(&format!("the map has another form: {error}"))]),
     };
     let unknown: Vec<Finding> = map.unknown().iter().map(|what| wrong(what)).collect();
     if !unknown.is_empty() {
