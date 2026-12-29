@@ -9,7 +9,7 @@ use std::time::Duration;
 use client::{CALL, Client, Filed, Http, Stop, found};
 use serde_json::{Value, json};
 use wire::board::{CardView, Command, CommandKey, Create};
-use wire::{Code, Credentials, Envelope, Refusal, Sample};
+use wire::{Code, Credentials, CredentialsFile, Envelope, Refusal, Sample};
 
 /// The token that every call of these tests carries, but where a test says another: one that names the organisation `acme`.
 const TOKEN: &str = "fo_laptop_acme_xxxx";
@@ -193,9 +193,12 @@ fn a_tokens_organisation_goes_with_that_token() {
         let listener = Canned::answering(answer("200 OK", "{}"));
         let file = Filed::Read {
             path: "/home/ada/.config/firstorder/credentials.toml".to_owned(),
-            credentials: Credentials {
-                url: listener.address.clone(),
-                token: TOKEN.to_owned(),
+            credentials: CredentialsFile {
+                first: Credentials {
+                    url: listener.address.clone(),
+                    token: TOKEN.to_owned(),
+                },
+                others: Vec::new(),
             },
         };
         let url = variables.then(|| listener.address.clone().into());

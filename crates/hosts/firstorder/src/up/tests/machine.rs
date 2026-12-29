@@ -63,10 +63,10 @@ impl Place {
         Self(folder.canonicalize().unwrap())
     }
 
-    /// Returns the variables of a home that is this folder.
+    /// Returns the folders of a person whose home is this folder.
     fn homes(&self) -> Homes {
         Homes {
-            home: Some(self.0.clone().into_os_string()),
+            home: Some(self.0.clone()),
             ..Homes::default()
         }
     }
