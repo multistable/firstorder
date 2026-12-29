@@ -30,12 +30,14 @@ pub enum Saying {
         #[serde(flatten)]
         whom: Option<Whom>,
     },
-    /// Another program's engine holds the lease, so this one's engine stands by: the program serves, and its engine takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after `listening`. Taking the lease is not said: silence after this line does not mean that the engine still stands by.
+    /// Its engine beats, from this line until it answers, whether or not it holds the lease: a program that runs the engine alone, and so listens nowhere, says it once, as its first line, in the place of `listening`.
+    Beating,
+    /// Another program's engine holds the lease, so this one's engine stands by, and takes up the work once that lease runs out. Said once each time the engine begins to stand by, and always after the program's first line, `listening` or `beating`. Taking the lease is not said: silence after this line does not mean that the engine still stands by.
     StandingBy,
 }
 
 impl Sample for Saying {
-    /// Returns the line of each command that listens on a port of the loopback, `serve`'s and then `up`'s, which says whom it serves, and the line that an engine stands by.
+    /// Returns the line of each command that listens on a port of the loopback, `serve`'s and then `up`'s, which says whom it serves, the line that an engine which runs alone beats, and the line that an engine stands by.
     fn samples() -> Vec<Self> {
         vec![
             Self::Listening {
@@ -49,6 +51,7 @@ impl Sample for Saying {
                     person: Email::named("ada@localhost"),
                 }),
             },
+            Self::Beating,
             Self::StandingBy,
         ]
     }

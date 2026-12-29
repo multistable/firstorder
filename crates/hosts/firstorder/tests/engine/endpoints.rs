@@ -153,7 +153,8 @@ async fn a_body_that_holds_a_nul_is_refused_before_the_call_is_handed_on() {
 ///
 /// Expected behavior:
 /// - the third alone is answered and handed on;
-/// - each other is 422 `bad_request`, which is not to be made again as it is.
+/// - each other is 422 `bad_request`, which is not to be made again as it is;
+/// - the fix of the first two says to send the call's fields, and that of the last to send no more than the limit, since its fields are the call's.
 #[tokio::test]
 async fn a_body_that_is_not_the_calls_is_refused_before_the_call_is_handed_on() {
     let (answers, asked) = stood(Does::Answers, |listen, said| {
@@ -166,17 +167,56 @@ async fn a_body_that_is_not_the_calls_is_refused_before_the_call_is_handed_on() 
                 filled.clone(),
                 filled + " ",
             ]
-            .map(|body| refusal(&main_pool(listen, name, &body)))
+            .map(|body| {
+                let answer = main_pool(listen, name, &body);
+                (refusal(&answer), answer.1["fix"].clone())
+            })
         });
         (answers, said.try_iter().count())
     })
     .await;
 
-    let refused = || (422, json!("bad_request"), json!(false));
-    let taken = (200, Value::Null, Value::Null);
-    let each = [refused(), refused(), taken, refused()];
+    let refused = |fix: &str| ((422, json!("bad_request"), json!(false)), json!(fix));
+    let fields = "Send the call's fields as JSON, as the contract of a pool's calls states them.";
+    let each = [
+        refused(fields),
+        refused(fields),
+        ((200, Value::Null, Value::Null), Value::Null),
+        refused("Send a body of 262144 bytes at most, whole."),
+    ];
     assert_eq!(answers, [(); 4].map(|()| each.clone()));
     assert_eq!(asked, 4);
+}
+
+/// A call that breaks two steps at once is refused by the step that comes first, in the order in which an endpoint reads a request: its address, its body, and then the call, which alone finds whether the organisation has the pool.
+///
+/// Scenario: each of the four calls is made with the words `no JSON`, at an address whose pool is no id, a space; with the same words, of a pool `other`, which `local` has not; and of `local`'s pool `main`, with a body that holds a NUL character in a field that the call does not know, and none of the fields that the call takes.
+///
+/// Expected behavior:
+/// - the first is 404 `no_pool`, before its body is read;
+/// - the second is 422 `bad_request`, which says nothing of whether the pool is there;
+/// - the third is 422 `holds_nul`, before its fields are looked for;
+/// - none is handed on.
+#[tokio::test]
+async fn a_call_that_breaks_two_steps_is_refused_by_the_first() {
+    let spoilt = json!({ "newer": "a\0b" }).to_string();
+    let (answers, asked) = stood(Does::Answers, move |listen, said| {
+        let answers = calls().map(|(name, _)| {
+            [
+                ("%20", "no JSON"),
+                ("other", "no JSON"),
+                ("main", spoilt.as_str()),
+            ]
+            .map(|(pool, body)| refusal(&post(listen, &address("local", pool, name), body)))
+        });
+        (answers, said.try_iter().count())
+    })
+    .await;
+
+    let each = [(404, "no_pool"), (422, "bad_request"), (422, "holds_nul")]
+        .map(|(status, code)| (status, json!(code), json!(false)));
+    assert_eq!(answers, [(); 4].map(|()| each.clone()));
+    assert_eq!(asked, 0);
 }
 
 /// A call that fails is answered so that its runner (of a pool) makes it again where the failure may pass, and as the program's own failure otherwise, which says its code and nothing more.

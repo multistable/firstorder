@@ -281,6 +281,100 @@ fn an_address_to_listen_on_that_is_none_is_refused_and_never_said_back() {
     }
 }
 
+/// `serve` with `--part` prints that part, and the address to listen on where that part listens: an engine that runs alone listens nowhere, so none is printed of it.
+///
+/// Scenario: `serve` is given no part, then `--part front`, then that with `--listen`, and then `--part engine`; each names no database, so that it is refused before the server is asked to serve.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, since no database is named;
+/// - with no part, the arguments are the default address alone; the front's are its part and the default address, or the one that it was given; and the engine's are its part alone.
+#[test]
+fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
+    let lines = [
+        ("serve", json!({"listen": "127.0.0.1:7171"})),
+        (
+            "serve --part front",
+            json!({"part": "front", "listen": "127.0.0.1:7171"}),
+        ),
+        (
+            "serve --part front --listen 127.0.0.1:0",
+            json!({"part": "front", "listen": "127.0.0.1:0"}),
+        ),
+        ("serve --part engine", json!({"part": "engine"})),
+    ];
+
+    for (line, args) in lines {
+        let (exit, text) = answered(line, None, AddressRead::Address);
+        let said: Value = serde_json::from_str(&text).unwrap();
+
+        assert_eq!(exit, 2, "{line}");
+        let message = said["error"]["message"].as_str().unwrap();
+        assert!(message.starts_with("No database is named"), "{message}");
+        assert_eq!(said["args"], args, "{line}");
+    }
+}
+
+/// `--listen` beside `--part engine` is refused, since the engine listens nowhere, and is never said back.
+///
+/// Scenario: `serve` is given `--part engine` and then an address to listen on, and then the two the other way round, with `FIRSTORDER_DATABASE` naming a database.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`: the answer, whole, names both flags under `flags`, says how each is given, has no `args`, offers `describe` alone, and holds the address nowhere.
+#[test]
+fn an_address_to_listen_on_beside_the_engine_alone_is_refused() {
+    for line in [
+        "serve --part engine --listen 127.0.0.1:7272",
+        "serve --listen 127.0.0.1:7272 --part engine",
+    ] {
+        let named = Some("postgresql://keeper@db.example/firstorder".into());
+        let (exit, text) = answered(line, named, AddressRead::Address);
+        let said: Value = serde_json::from_str(&text).unwrap();
+
+        let refused = json!({
+            "ok": false,
+            "command": "firstorder serve",
+            "error": {
+                "code": "usage",
+                "class": "usage",
+                "message": "This line gives `serve` `--listen` beside `--part engine`, and it takes no `--listen` then.",
+                "retryable": false,
+                "details": {"flags": ["--listen", "--part"]},
+            },
+            "fix": "Give `serve` `--part engine` with no `--listen`, or `--listen` with no `--part engine`.",
+            "next_actions": [testing::describe_action()],
+        });
+        assert_eq!((exit, said), (2, refused), "{line}");
+    }
+}
+
+/// A `--part` that is none of the two parts is refused with the words that it takes, and is never said back.
+///
+/// Scenario: `serve` is given a part named `worker`, with `FIRSTORDER_DATABASE` naming a database.
+///
+/// Expected behavior:
+/// - it is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`: the answer, whole, gives `--part` under `argument` and `front` and `engine` under `valid`, has no `args`, offers `describe` alone, and holds `worker` nowhere.
+#[test]
+fn a_part_that_is_neither_of_the_two_is_refused_with_the_words_that_it_takes() {
+    let named = Some("postgresql://keeper@db.example/firstorder".into());
+    let (exit, text) = answered("serve --part worker", named, AddressRead::Address);
+    let said: Value = serde_json::from_str(&text).unwrap();
+
+    let refused = json!({
+        "ok": false,
+        "command": "firstorder serve",
+        "error": {
+            "code": "usage",
+            "class": "usage",
+            "message": "This line gives `--part` a value that `serve` does not take for it.",
+            "retryable": false,
+            "details": {"argument": "--part", "valid": ["front", "engine"]},
+        },
+        "fix": "Give `serve` one of the values of `--part` that the refusal's details list under `valid`.",
+        "next_actions": [testing::describe_action()],
+    });
+    assert_eq!((exit, said), (2, refused));
+}
+
 /// `serve` declares that it writes: it serves the API, whose commands write, and its engine acts on the cards.
 ///
 /// Scenario: the command whose words are `serve` is found among every command.

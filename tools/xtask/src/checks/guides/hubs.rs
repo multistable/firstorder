@@ -7,10 +7,12 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::markdown::{self, Block};
-use super::{CORRECT, HUB, Tree, folder_of, hub_of};
+use super::{HUB, Tree, folder_of, hub_of};
+use crate::checks::map;
 use crate::checks::tree::there;
 use crate::finding::Failure;
-use crate::tool::{malformed, unreadable};
+use crate::members;
+use crate::tool::{CORRECT, malformed, unreadable};
 
 /// The mark that opens a hub's map.
 pub(super) const BEGIN: &str = "<!-- begin generated map -->";
@@ -41,8 +43,8 @@ impl Lines {
                 })
                 .collect()
         };
-        let mut lines = said(&table("members.toml")?, "member", "holds");
-        let map = table("crates/map.toml")?;
+        let mut lines = said(&table(members::FILE)?, "member", "holds");
+        let map = table(map::FILE)?;
         lines.extend(
             said(&map, "row", "says")
                 .into_iter()

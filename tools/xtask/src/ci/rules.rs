@@ -4,7 +4,7 @@
 use serde_json::{Map, Value};
 
 use crate::finding::{Failure, Finding};
-use crate::tool::malformed;
+use crate::tool::{CORRECT, malformed};
 
 /// The file that names the rules, from the root.
 pub(crate) const FILE: &str = ".github/rules.toml";
@@ -22,9 +22,8 @@ pub(crate) fn judge(named: &str, live: &str, fix: &str) -> Result<Vec<Finding>, 
         .map(|(at, _)| at + 1)
         .collect();
     let named: toml::Table =
-        toml::from_str(named).map_err(|error| malformed(FILE, &error, "correct the file"))?;
-    let named =
-        serde_json::to_value(named).map_err(|error| malformed(FILE, &error, "correct the file"))?;
+        toml::from_str(named).map_err(|error| malformed(FILE, &error, CORRECT))?;
+    let named = serde_json::to_value(named).map_err(|error| malformed(FILE, &error, CORRECT))?;
     let named = named
         .get("rule")
         .and_then(Value::as_array)
