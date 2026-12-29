@@ -4,9 +4,11 @@
 use std::net::Ipv6Addr;
 use std::time::Duration;
 
-use firstorder_pg::{Address, Asker, Database, Failure, Timeouts, Unread};
+use firstorder_pg::{Address, Asker, Database, Failure, TestServer, Timeouts, Unread};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
+
+use crate::tls;
 
 /// An address is written as its host and its database's name alone, whatever else its text holds.
 ///
@@ -285,4 +287,27 @@ async fn a_database_whose_socket_is_not_found_is_lost() {
     let opened = Database::open(&address, timeouts).await.err();
 
     assert_eq!(opened, Some(Failure::Lost));
+}
+
+/// An address with another user names the same database, by the same password, and what is opened there logs in as that user.
+///
+/// Scenario: the address of a stand-in server, whose user is `keeper`, is given the user `front`, and the database is opened there.
+///
+/// Expected behavior:
+/// - the two addresses are written alike, and neither holds a password;
+/// - the database opens, and its role is `front`.
+#[tokio::test]
+async fn an_address_with_another_user_opens_the_same_database_as_that_user() {
+    let server = TestServer::start(None).await.unwrap();
+    let given = tls::address(&server, "");
+
+    let front = given.with_user("front");
+    let database = tls::opened(&front).await.unwrap();
+
+    assert_eq!(front.to_string(), given.to_string());
+    assert_eq!(
+        (front.holds_password(), given.holds_password()),
+        (false, false)
+    );
+    assert_eq!(database.role(), "front");
 }

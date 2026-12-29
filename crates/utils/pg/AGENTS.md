@@ -1,4 +1,4 @@
-The plumbing of Postgres, which decides nothing and knows no part of the program: a database and its address, bound to no key or to one, its transactions with the order of their steps, the rows that they hold and their one time, how long a connection waits, the failures that a caller tells apart and the one reading of a failure as a store's, the run of a context's migrations under a history of its own, told the names of the roles that the caller keys, and the reading of whether a history fits them, the catalogue check of the roles that a row rule binds and of the tables that it keeps apart, and an empty database for each test, taken as the database role that the test names.
+The plumbing of Postgres, which decides nothing and knows no part of the program: a database and its address, bound to no key or to one, its transactions with the order of their steps, the rows that they hold and their one time, how long a connection waits, the failures that a caller tells apart and the one reading of a failure as a store's, the run of a context's migrations under a history of its own, told the names of the roles that the caller keys, and the reading of whether a history fits them, the catalogue check of the roles that a row rule binds and of the tables that it keeps apart, the reading of what keeps a database's role from serving, and an empty database for each test, taken as the database role that the test names.
 
 The crate `pg/`, the package `firstorder-pg`, of the row `utils`, whose [hub](../AGENTS.md) its rules join. Why sqlx, and why one crate: [the record](../../../docs/decisions/2026-12-20-postgres-is-reached-through-sqlx-and-one-crate-of-utils.md).
 
@@ -15,10 +15,10 @@ The crate `pg/`, the package `firstorder-pg`, of the row `utils`, whose [hub](..
 <!-- begin generated map -->
 <!-- end generated map -->
 
-- [`src/address.rs`](src/address.rs): `Address`. [`src/tls.rs`](src/tls.rs): whom a connection over TLS believes. [`src/database.rs`](src/database.rs): `Database`, the connections, their clock and the role they log in as. [`src/bound.rs`](src/bound.rs): `Bound`. [`src/key.rs`](src/key.rs): `Key`, and `NoKey`. [`src/timeouts.rs`](src/timeouts.rs): `Timeouts`.
-- [`src/transaction.rs`](src/transaction.rs): `Transaction`, and `Isolation`. [`src/transaction/span.rs`](src/transaction/span.rs): its span. [`src/failure.rs`](src/failure.rs): `Failure`, and `Reading`.
+- [`src/address.rs`](src/address.rs): `Address`. [`src/tls.rs`](src/tls.rs): whom a connection over TLS believes. [`src/database.rs`](src/database.rs): `Database`, the connections, their clock and the role they log in as. [`src/bound.rs`](src/bound.rs): `Bound`. [`src/key.rs`](src/key.rs): `Key`. [`src/timeouts.rs`](src/timeouts.rs): `Timeouts`.
+- [`src/transaction.rs`](src/transaction.rs): `Transaction`. [`src/transaction/span.rs`](src/transaction/span.rs): its span. [`src/failure.rs`](src/failure.rs): `Failure`, and `Reading`.
 - [`src/migrations.rs`](src/migrations.rs): `migrate`, `fits` and `Unmigrated`, of a context's migrations; `made_roles`.
-- [`src/catalogue.rs`](src/catalogue.rs): the catalogue check, `catalogue` and `Flaw`, `keyed` and `Gap`, `keyed_across` and `Across`.
+- [`src/catalogue.rs`](src/catalogue.rs): the catalogue check. [`src/unready.rs`](src/unready.rs): `unready`.
 - [`src/test_database.rs`](src/test_database.rs): `TestDatabase`, and the reading of the tests' server. [`src/store_database.rs`](src/store_database.rs): `StoreDatabase`, and `DatabaseRole`. [`src/test_server.rs`](src/test_server.rs): `TestServer`.
 
 ## Language

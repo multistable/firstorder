@@ -213,7 +213,7 @@ fn person(users: &[Option<OsString>; 2]) -> Result<policy::Email, Box<Refused>> 
         })
 }
 
-/// Makes on `database`, which `address` names, for `command`, the two roles `roles` where its server lacks them, and then the program's tables, whose migrations grant to both and so come after.
+/// Makes on `database`, which `address` names, for `command`, the two roles `roles` where its server lacks them, each of which may log in and waits as the program's own connections do, and then the program's tables, whose migrations grant to both and so come after.
 ///
 /// # Errors
 ///
@@ -224,7 +224,7 @@ async fn prepared(
     address: &Address,
     command: &str,
 ) -> Result<(), Box<Refused>> {
-    pg::made_roles(database, roles)
+    pg::made_roles(database, roles, crate::serve::SETTINGS.timeouts)
         .await
         .map_err(|failure| unmade(failure, roles, address, command))?;
     tables::migrated(database, roles, address, command).await

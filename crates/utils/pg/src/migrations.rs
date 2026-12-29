@@ -4,9 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use sqlx::AssertSqlSafe;
 use sqlx::migrate::{Migrate, MigrateError, Migrator};
 
-use crate::{Bound, Database, Failure, Reading, Transaction};
+use crate::{Bound, Database, Failure, Reading, Timeouts, Transaction};
 
 /// The start of each setting under which a run of migrations tells them a role's name: the caller's key follows it.
 pub const TOLD: &str = "firstorder.";
@@ -28,26 +29,43 @@ impl<'a> DatabaseRoles<'a> {
     }
 }
 
-/// Makes the role that the transaction's setting `firstorder.made` names, where the server holds none: one that may not log in, and that is given no password and no right. A maker that comes second waits for the first's transaction to end, and then finds the role a duplicate, which is no fault.
+/// Makes the role that the transaction's setting `firstorder.made` names, where the server holds none: one that may log in, with no password and no right, whose own two timeouts are those of the settings `firstorder.made_lock` and `firstorder.made_idle`. One that the server holds and that may not log in is made so, with the same two, where the role that asks may alter it, and is left as it is where it may not. A maker that comes second waits for the first's transaction to end, and then finds the role a duplicate, which is no fault.
 const MADE: &str = "DO $$ DECLARE
     made text := current_setting('firstorder.made');
+    missing boolean := NOT EXISTS (SELECT FROM pg_roles WHERE rolname = made);
 BEGIN
-    IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = made) THEN
-        EXECUTE format('CREATE ROLE %I NOLOGIN', made);
+    IF missing THEN
+        BEGIN
+            EXECUTE format('CREATE ROLE %I NOLOGIN', made);
+        EXCEPTION WHEN duplicate_object OR unique_violation THEN missing := false;
+        END;
     END IF;
-EXCEPTION WHEN duplicate_object OR unique_violation THEN NULL;
+    IF EXISTS (SELECT FROM pg_roles WHERE rolname = made AND NOT rolcanlogin) THEN
+        EXECUTE format('ALTER ROLE %I LOGIN', made);
+        EXECUTE format('ALTER ROLE %I SET lock_timeout = %L', made, current_setting('firstorder.made_lock'));
+        EXECUTE format('ALTER ROLE %I SET idle_in_transaction_session_timeout = %L', made, current_setting('firstorder.made_idle'));
+    END IF;
+EXCEPTION WHEN insufficient_privilege THEN
+    IF missing THEN RAISE; END IF;
 END $$";
 
-/// Makes each of the two roles of `roles` that the server of `database` does not hold, the callers' first, both in one transaction, so that a run of migrations can be told them: each may not log in, and has no password and no right, but what the migrations then grant it. A role that the server holds already is left as it is, with its rights, and asks no right of the role that `database` logs in as. Two makers at once both end well, since the second waits for the first's transaction, as long as its connection waits for a lock.
+/// Makes each of the two roles of `roles` that the server of `database` does not hold, the callers' first, both in one transaction, so that a run of migrations can be told them and a program can log in as each: each may log in, waits as `timeouts` say by its own settings, and has no password and no right, but what the migrations then grant it. A role that the server holds already and that may log in is left as it is, with its rights and its settings, and asks no right of the role that `database` logs in as; one that may not is let log in and given `timeouts`, where that role may alter it, and is left as it is where it may not. Two makers of a missing role at once both end well, since the second waits for the first's transaction, as long as its connection waits for a lock; of two that at once let one role log in, Postgres may refuse the second, which ends well when it is run again.
 ///
 /// # Errors
 ///
 /// [`Failure::Reported`] with Postgres's code `42501` where a role is missing and the role that `database` logs in as may make none; [`Failure::Busy`] where another maker held a role past the connection's wait; and the [`Failure`] of Postgres otherwise. Neither role is made then, but that a connection lost as the transaction is being kept, [`Failure::Lost`], leaves it unknown whether the two were.
-pub async fn made_roles(database: &Database, roles: DatabaseRoles<'_>) -> Result<(), Failure> {
+pub async fn made_roles(
+    database: &Database,
+    roles: DatabaseRoles<'_>,
+    timeouts: Timeouts,
+) -> Result<(), Failure> {
     let mut transaction = database.begin().await?;
+    let [(_, lock), (_, idle)] = timeouts.settings();
     for (_, name) in roles.told() {
-        sqlx::query("SELECT set_config('firstorder.made', $1, true)")
+        sqlx::query("SELECT set_config('firstorder.made', $1, true), set_config('firstorder.made_lock', $2, true), set_config('firstorder.made_idle', $3, true)")
             .bind(name)
+            .bind(&lock)
+            .bind(&idle)
             .execute(transaction.connection())
             .await
             .map_err(|error| Failure::of(&error))?;
@@ -158,7 +176,7 @@ impl From<Unmigrated> for Reading {
     }
 }
 
-/// Runs each of `migrations` that `database` has not run, in one transaction, and keeps them together with their history, in the table `history`. The transaction is told the roles of `told`, each a key of the caller's and a role's name, as the setting `firstorder.` and the key, for itself alone, so that a migration reads a name with Postgres's `current_setting` and writes its policies and its grants for that role with `format('%I', …)`. No migration makes a role: the roles, the database and the right to connect to it are the administrator's, or [`made_roles`] makes the two roles first.
+/// Runs each of `migrations` that `database` has not run, in one transaction, and keeps them together with their history, in the table `history`. The transaction is told the roles of `told`, each a key of the caller's and a role's name, as the setting `firstorder.` and the key, for itself alone, so that a migration reads a name with Postgres's `current_setting` and writes its policies and its grants for that role with `format('%I', …)`. No migration makes a role: the roles, the database and the right to connect to it are the administrator's, or [`made_roles`] makes the two roles first. Each role that is told may then read `history`, and write nothing of it, so that a program that logs in as it finds whether the tables fit, as [`fits`] reads them: the run grants that, and no migration, since the run makes that table.
 ///
 /// Two runs at once take turns: each first takes a lock of the transaction's own, named by `history`, which it holds until the transaction ends, whether it ends well or not. The second then finds the first's history, and runs nothing again.
 ///
@@ -198,7 +216,7 @@ pub async fn migrate(
         .unzip();
     sqlx::query("SELECT set_config(key, name, true) FROM unnest($1::text[], $2::text[]) AS told (key, name)")
         .bind(keys)
-        .bind(names)
+        .bind(&names)
         .execute(transaction.connection())
         .await
         .map_err(|error| Unmigrated::Failed(Failure::of(&error)))?;
@@ -206,7 +224,34 @@ pub async fn migrate(
         .run(transaction.connection())
         .await
         .map_err(|error| unmigrated(history, &error))?;
+    read_by(&mut transaction, history, &names)
+        .await
+        .map_err(Unmigrated::Failed)?;
     transaction.finish().await.map_err(Unmigrated::Failed)
+}
+
+/// Grants each role of `names` the reading of the history `history`, and nothing where there is none.
+async fn read_by(
+    transaction: &mut Transaction,
+    history: &str,
+    names: &[&str],
+) -> Result<(), Failure> {
+    let grant: Option<String> = sqlx::query_scalar(
+        "SELECT format('GRANT SELECT ON %I TO ', $1::text) || string_agg(format('%I', name), ', ') FROM unnest($2::text[]) AS told (name)",
+    )
+    .bind(history)
+    .bind(names)
+    .fetch_one(transaction.connection())
+    .await
+    .map_err(|error| Failure::of(&error))?;
+    let Some(grant) = grant else {
+        return Ok(());
+    };
+    sqlx::raw_sql(AssertSqlSafe(grant))
+        .execute(transaction.connection())
+        .await
+        .map(|_| ())
+        .map_err(|error| Failure::of(&error))
 }
 
 /// What a database's history of migrations says of a context's migrations, as [`fits`] reads it.

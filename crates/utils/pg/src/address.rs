@@ -56,6 +56,15 @@ impl Address {
         self.password
     }
 
+    /// Returns the same address with the user `user`, and nothing else of it changed: its host, its database, its parameters and any password stay, so that `user` logs in there as this address's own user does.
+    #[must_use]
+    pub fn with_user(&self, user: &str) -> Self {
+        Self {
+            options: self.options.clone().username(user),
+            password: self.password,
+        }
+    }
+
     /// Returns what to connect to.
     pub(crate) const fn options(&self) -> &PgConnectOptions {
         &self.options
