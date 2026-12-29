@@ -148,7 +148,7 @@ where
         let (board, pools) = (&self.board, &self.pools);
         let unit = begin(board).await.map_err(Failure::Board)?;
         match return_attempt(board, pools, unit, id, &call.runner, attempt, call.how).await? {
-            Returning::Gone(unit, gone) => self.keep(unit, &[returned(gone)]).await?,
+            Returning::Gone(unit, gone) => self.keep(unit, returned(gone).as_slice()).await?,
             Returning::NotClaimed => tracing::info!(
                 event = "flow.return",
                 outcome = "not_claimed",
@@ -294,11 +294,9 @@ fn gone(gone: GoneAttempt) -> Arrival {
     Arrival::of_attempt(ArrivalKind::Gone, gone.attempt, body.to_string(), None)
 }
 
-/// Returns the arrival that says that an attempt is gone, as its `return` says: what took it, or, of one that went as it was asked, what a `claim` would show.
-fn returned(back: GoneAttempt) -> Arrival {
-    let Some(how) = back.how else {
-        return gone(back);
-    };
+/// Returns the arrival that says that an attempt is gone, as its `return` says, with what took it. It is never none: the domain gives a loss for each claimed attempt that is returned, one that is stopping among them.
+fn returned(back: GoneAttempt) -> Option<Arrival> {
+    let how = back.how.map(Open::Known)?;
     let AttemptRef {
         card,
         turn,
@@ -308,7 +306,8 @@ fn returned(back: GoneAttempt) -> Arrival {
         card,
         turn,
         attempt,
-        how: Open::Known(how),
+        how,
     });
-    Arrival::of_attempt(ArrivalKind::Return, back.attempt, body.to_string(), None)
+    let (kind, body) = (ArrivalKind::Return, body.to_string());
+    Some(Arrival::of_attempt(kind, back.attempt, body, None))
 }
