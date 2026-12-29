@@ -54,6 +54,19 @@ pub fn decide(
     decided(card, command, caller, given, now).map_err(|refused| Box::new(refused.into()))
 }
 
+/// Refuses a turn what it is refused whatever it may do, as [`decide`] does before any other reason, so that whoever checks what a caller may do asks this first: a command to `card` that is not its own, or that it no longer works on; and, where there is no card, the create of a turn whose attempt has ended. Every other caller passes.
+///
+/// # Errors
+///
+/// Returns, to a card, `not_yours`, `not_live` or `taken`, the first that holds; and for a create, `not_yours` where the turn's kind creates none, and else `not_live`.
+pub fn guard(card: Option<&Card>, caller: &Caller) -> Result<(), Box<Refusal>> {
+    card.map_or_else(
+        || create::by_an_ended_turn(caller),
+        |card| who::turn_guard(caller, card),
+    )
+    .map_err(|refused| Box::new(refused.into()))
+}
+
 /// Decides a command, as [`decide`] says.
 fn decided(
     card: Option<&Card>,

@@ -4,7 +4,7 @@
 use pg::TestDatabase;
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 37] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 39] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order; and `keep_listed`, which finds each attempt.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
@@ -15,6 +15,8 @@ pub(crate) const GRANTED: [(&str, &str, &str); 37] = [
     // `keep_claim`, which names the runner that claimed an attempt; and the locks of
     // `lock_claims` and `lock_offers`, which ask one of the three.
     (TestDatabase::ROLES.callers, "attempts.runner", "UPDATE"),
+    // The program's start, which reads whether the tables fit its migrations.
+    (TestDatabase::ROLES.callers, "flow_migrations", "SELECT"),
     // `keep_pool`, `lock_organisation` and `share_organisation`, which make the
     // organisation's row where there is none.
     (TestDatabase::ROLES.callers, "organisation_flow", "INSERT"),
@@ -76,6 +78,8 @@ pub(crate) const GRANTED: [(&str, &str, &str); 37] = [
     // The cell's `claim`, `renew` and `give_back`, which write the lease into it; and its
     // lock, which asks it.
     (TestDatabase::ROLES.platform, "fleet", "UPDATE"),
+    // The program's start, which reads whether the tables fit its migrations.
+    (TestDatabase::ROLES.platform, "flow_migrations", "SELECT"),
     // The cell's `claim`, which draws the lease's number.
     (TestDatabase::ROLES.platform, "leases", "USAGE"),
     // `offer_to`, which reads whether the organisation is paused.

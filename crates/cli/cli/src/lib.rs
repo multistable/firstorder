@@ -42,5 +42,5 @@ pub use org::operate::{Asked, FirstToken, Granted, KeptWith, Operate, Uncreated}
 pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
-pub use serve::{Serve, Serving};
+pub use serve::{Parts, Serve, Serving};
 pub use serving::up::{Start, UP};

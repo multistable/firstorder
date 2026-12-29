@@ -67,9 +67,11 @@ An entry names a rule, a file, how many findings of that rule the file holds, an
 - **An entry that names more than there is to find is a finding itself,** where every check ran, so that the list shrinks as the code is mended.
 - **A file that holds more findings than its entry names shows them all,** since nobody can say which of them is the new one.
 
+An entry whose rule opens with `render/` names faults of the design system's boards: the render, `ui/tools/render.ts`, holds them back and counts them by the last two rules, and `verify` asks for the trailer alone.
+
 **The list and a suppression are for a rule on code, never for a test:** not for `test`, a test that fails; not for TEST-016, one that is skipped or weakened; and not for TEST-027, one that is slow. A test is mended at its cause, as this file's first section says. Nothing refuses such an entry, or a suppression of TEST-016: review does.
 
-Held by KNOWN-001: `the_known_findings_only_shrink`, in the same file of tests. What the list is never for is held by review.
+Held by KNOWN-001: `the_known_findings_only_shrink`, in the same file of tests, and `an_entry_of_the_render_s_is_left_to_the_render`, in [`change/rendered.rs`](../../../../tools/xtask/tests/xtask/change/rendered.rs) beside it; by the tests of [`known.test.ts`](../../../../ui/tools/tests/render/known.test.ts), for what the render does with one. What the list is never for is held by review.
 
 ## A generated file
 
