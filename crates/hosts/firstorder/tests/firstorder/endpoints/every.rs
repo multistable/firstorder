@@ -100,12 +100,15 @@ struct Answers {
     gone: String,
     /// To a token of the organisation that the address names.
     own: String,
+    /// To the token of `own`, once the database is gone: a refusal, and so an envelope, whatever the endpoint's result is.
+    own_gone: String,
 }
 
-/// Returns what is wrong with `answers`, those of the endpoint `name`, each fault as a sentence. The two answers to the other organisation's token are held to every byte of [`REFUSED`] and of its head, whatever the order of the head's lines; the word in them is the one that the endpoint gives its own organisation.
+/// Returns what is wrong with `answers`, those of the endpoint `name`, each fault as a sentence. The two answers to the other organisation's token are held to every byte of [`REFUSED`] and of its head, whatever the order of the head's lines; the word in them is the one by which the endpoint refuses its own organisation, since a result may be lines, which hold none.
 fn faults(name: &str, answers: &Answers) -> Vec<String> {
     let (_, own) = parsed(&answers.own);
-    let body = REFUSED.replace("WORD", own["command"].as_str().unwrap_or_default());
+    let (_, own_gone) = parsed(&answers.own_gone);
+    let body = REFUSED.replace("WORD", own_gone["command"].as_str().unwrap_or_default());
     let refused = format!(
         "HTTP/1.1 404 Not Found\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
         body.len()
@@ -140,7 +143,7 @@ fn lines(answer: &str) -> Vec<&str> {
 
 /// A live token of another organisation is refused at every endpoint that the table declares, in the same bytes at each, before the database is asked anything.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created there; the organisation `beta` is made, with a live token of its own, which reads `beta`'s settings; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, at the address of `local` and of what it holds; `beta`'s token sends each, and the card 1 is read; then `local`'s first token sends each; last, the test database is removed, and `beta`'s token sends each again.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created there; the organisation `beta` is made, with a live token of its own, which reads `beta`'s settings; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, at the address of `local` and of what it holds; `beta`'s token sends each, and the card 1 is read; then `local`'s first token sends each; last, the test database is removed, and `beta`'s token sends each again, and then `local`'s.
 ///
 /// Expected behavior:
 /// - a request is made for every row of the table, and there is one row at least;
@@ -185,12 +188,20 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
     let own = sent(&ours);
     test.remove().await.unwrap();
     let gone = sent(&theirs);
+    let own_gone = sent(&ours);
     drop(server);
 
-    for (request, ((theirs, gone), own)) in
-        requests.iter().zip(refused.into_iter().zip(gone).zip(own))
+    let to_theirs = refused.into_iter().zip(gone);
+    let to_ours = own.into_iter().zip(own_gone);
+    for (request, ((theirs, gone), (own, own_gone))) in requests.iter().zip(to_theirs.zip(to_ours))
     {
-        found.extend(faults(&request.name, &Answers { theirs, gone, own }));
+        let answers = Answers {
+            theirs,
+            gone,
+            own,
+            own_gone,
+        };
+        found.extend(faults(&request.name, &answers));
     }
     assert_ne!(requests, Vec::<Asked>::new());
     assert_eq!(live.0, 200, "{}", live.1);
@@ -248,10 +259,10 @@ fn a_row_that_no_request_is_made_from_is_said() {
 
 /// An endpoint that answers another organisation's token by anything but the one refusal is found, and so is one whose request was never read.
 ///
-/// Scenario: the answers of an endpoint that names itself `edit` are written out: the one refusal, twice, and a result for its own organisation; then each is planted with one fault at a time: the refusal with another status, with a header more, with another sentence and with another endpoint's word; the refusal of a store that is gone, once it is; and, for its own organisation, each refusal of a request for its form or its token.
+/// Scenario: the answers of an endpoint that names itself `edit` are written out: the one refusal, twice, and for its own organisation a result, as an envelope and as lines, and the refusal of a store that is gone; then each is planted with one fault at a time: the refusal with another status, with a header more, with another sentence and with another endpoint's word; the refusal of a store that is gone, once it is; and, for its own organisation, each refusal of a request for its form or its token.
 ///
 /// Expected behavior:
-/// - the answers as they stand have no fault;
+/// - the answers as they stand have no fault, whether the result is an envelope or lines;
 /// - each planted one has one fault, which names the endpoint and says which answer is wrong, and quotes it.
 #[test]
 fn an_endpoint_that_answers_anothers_token_otherwise_is_found() {
@@ -267,12 +278,28 @@ fn an_endpoint_that_answers_anothers_token_otherwise_is_found() {
         of(head, &body),
         of("200 OK", r#"{"ok":true,"command":"edit"}"#),
     );
+    let lined = of(
+        "200 OK\r\ncontent-type: application/x-ndjson",
+        "{\"end\":{}}\n",
+    );
+    let busy = of(
+        "503 Service Unavailable",
+        r#"{"ok":false,"command":"edit","error":{"code":"busy"}}"#,
+    );
     let said = |theirs: &str, gone: &str, own: &str| {
-        let [theirs, gone, own] = [theirs, gone, own].map(str::to_owned);
-        faults("cards.edit", &Answers { theirs, gone, own })
+        let [theirs, gone, own, own_gone] = [theirs, gone, own, &busy].map(str::to_owned);
+        let answers = Answers {
+            theirs,
+            gone,
+            own,
+            own_gone,
+        };
+        faults("cards.edit", &answers)
     };
 
-    assert_eq!(said(&right, &right, &own), Vec::<String>::new());
+    for own in [&own, &lined] {
+        assert_eq!(said(&right, &right, own), Vec::<String>::new());
+    }
     for planted in [
         of(&head.replace("404 Not Found", "403 Forbidden"), &body),
         of(&format!("{head}\r\nx-organisation: local"), &body),
@@ -286,10 +313,6 @@ fn an_endpoint_that_answers_anothers_token_otherwise_is_found() {
             )]
         );
     }
-    let busy = of(
-        "503 Service Unavailable",
-        r#"{"ok":false,"command":"edit","error":{"code":"busy"}}"#,
-    );
     assert_eq!(
         said(&right, &busy, &own),
         [format!(
