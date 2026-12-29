@@ -122,7 +122,7 @@ fn rows() -> Vec<Case> {
         .collect()
 }
 
-/// Returns the creates that ask more than `card.create`.
+/// Returns the creates that ask more than `card.create`, and one on another board than the one where the callers hold what they hold and a turn's card is.
 fn creates() -> Vec<Case> {
     let tagged = |name: &str| {
         Command::Create(Create {
@@ -135,7 +135,17 @@ fn creates() -> Vec<Case> {
         ..a_bug()
     });
     let reporters = guarded(vec![Setter::Actor(reporter())]);
+    let elsewhere = Command::Create(Create {
+        board: Some("side".parse().unwrap()),
+        ..a_bug()
+    });
     vec![
+        case(
+            "create, on another board than its card's",
+            None,
+            elsewhere,
+            BTreeMap::new(),
+        ),
         case("create, taking it", None, taking, BTreeMap::new()),
         case(
             "create, with a plain tag",

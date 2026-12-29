@@ -1,20 +1,66 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests give the board's application: a store on an empty database of the board's shape, with a policy kept; the same policy as a caller holds it; a person who sends commands; and the commands.
+//! What the tests give the board's application: a store on an empty database of the board's shape, with a policy kept; the same policy as a caller holds it; a person who sends commands; the commands; and a stand-in for access's store, which holds the grants that the check reads.
 
 use std::collections::BTreeMap;
+use std::future::{Future, ready};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr;
+use std::sync::Mutex;
 
 use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::Empty;
-use firstorder_board_application::{Judging, Sender, Sent, Store, follow};
+use firstorder_board_application::{Judging, Sender, Sent, Store, access, follow};
 use wire::Refusal;
-use wire::access::{Caller, Role, Surface};
+use wire::access::{At, Caller, GrantGiven, GrantId, OrganisationId, Role, Surface, To};
 use wire::board::{
     ActorId, BoardId, CardId, Command, CommandKey, Comment, CommentId, Committed, Create,
     PolicyNumber, Seq,
 };
 use wire::policy::Policy;
+
+/// The organisation of every caller of the tests.
+pub(crate) const ORGANISATION: &str = "acme";
+
+/// A stand-in for access's store, which no crate of the board's reaches: the grants of the organisation [`ORGANISATION`], given and revoked by the test, at once, whatever unit reads them.
+#[derive(Debug, Default)]
+pub(crate) struct Granted {
+    /// The live grants of each person who holds some.
+    live: Mutex<BTreeMap<ActorId, Vec<GrantGiven>>>,
+}
+
+impl Granted {
+    /// Gives `member` the role `role` at the organisation.
+    pub(crate) fn give(&self, member: ActorId, role: &str) {
+        let given = GrantGiven {
+            grant: GrantId::numbered(0xa0),
+            to: To::Member(member).into(),
+            role: role.parse().unwrap(),
+            at: At::Organisation.into(),
+        };
+        let mut live = self.live.lock().unwrap();
+        live.entry(member).or_default().push(given);
+    }
+
+    /// Revokes every grant of `member`.
+    pub(crate) fn revoke(&self, member: ActorId) {
+        self.live.lock().unwrap().remove(&member);
+    }
+}
+
+impl<Unit: Send> access::Grants<Unit> for Granted {
+    fn is_of(&self, organisation: &OrganisationId) -> bool {
+        organisation.as_str() == ORGANISATION
+    }
+
+    fn grants(
+        &self,
+        unit: Unit,
+        member: ActorId,
+    ) -> impl Future<Output = Result<(Unit, Vec<GrantGiven>), access::Failure>> + Send {
+        let live = self.live.lock().unwrap().get(&member).cloned();
+        ready(Ok((unit, live.unwrap_or_default())))
+    }
+}
 
 /// The roles of a board's columns, one column each, as `board.toml` writes them.
 const ROLES: [&str; 9] = [
@@ -72,6 +118,7 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
         boards: policy.boards.board,
         tags: BTreeMap::new(),
         engineers: Vec::new(),
+        listed: BTreeMap::from([(person(), Role::Engineer), (first_owner(), Role::Owner)]),
         roles: BTreeMap::from([(person(), Role::Engineer), (first_owner(), Role::Owner)]),
         first_owner: Some(first_owner()),
     }
@@ -165,7 +212,7 @@ pub(crate) fn comment_id(n: u8) -> CommentId {
     CommentId::numbered(COMMENTS + u128::from(n))
 }
 
-/// Commits `command` to `card` under `key`, sent by `caller`, who expects the revision `expect` where it is given, judged by `judging`.
+/// Commits `command` to `card` under `key`, sent by `caller`, who expects the revision `expect` where it is given, judged by `judging`, where nobody holds a grant but the one that the policy implies.
 pub(crate) async fn commit<S: Store>(
     store: &S,
     judging: &Judging,
@@ -175,13 +222,17 @@ pub(crate) async fn commit<S: Store>(
     key: &CommandKey,
     expect: Option<NonZeroU32>,
 ) -> Result<Committed, Box<Refusal>> {
+    let sender = Sender {
+        organisation: &ORGANISATION.parse().unwrap(),
+        caller,
+    };
     let sent = Sent {
         card,
         command,
         key,
         expect,
     };
-    firstorder_board_application::commit(store, judging, &Sender { caller }, &sent).await
+    firstorder_board_application::commit(store, &Granted::default(), judging, &sender, &sent).await
 }
 
 /// Commits `command` to `card` under the key `text`, by the person of [`person`], under the policy that states the board `main`, expecting no revision.

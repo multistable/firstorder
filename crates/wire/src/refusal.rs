@@ -87,6 +87,8 @@ pub enum Code {
     NotYours,
     /// Only a person may ask this, never an agent.
     PersonOnly,
+    /// No grant or relation gives the caller what was asked, or their credential does not hold it, whoever they are; `details` names the permission, the step that refused and the roles whose holders can grant it.
+    NotPermitted,
     /// No one may waive this check: continuous integration, a sign-off or an approval.
     NeverWaivable,
     /// The actor named, or the author of the cited words, is no engineer of the policy.
@@ -203,6 +205,7 @@ impl Code {
         Self::TokenEnded,
         Self::NotYours,
         Self::PersonOnly,
+        Self::NotPermitted,
         Self::NeverWaivable,
         Self::NotAnEngineer,
         Self::NotAnOwner,
@@ -283,6 +286,7 @@ impl Code {
             Self::NotSignedIn | Self::TokenEnded => Class::Unauthenticated,
             Self::NotYours
             | Self::PersonOnly
+            | Self::NotPermitted
             | Self::NeverWaivable
             | Self::NotAnEngineer
             | Self::NotAnOwner

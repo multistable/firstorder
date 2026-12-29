@@ -43,6 +43,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::DatabaseDown, "database_down", "conflict"),
     (Code::NotYours, "not_yours", "forbidden"),
     (Code::PersonOnly, "person_only", "forbidden"),
+    (Code::NotPermitted, "not_permitted", "forbidden"),
     (Code::NeverWaivable, "never_waivable", "forbidden"),
     (Code::NotAnEngineer, "not_an_engineer", "forbidden"),
     (Code::NotAnOwner, "not_an_owner", "forbidden"),

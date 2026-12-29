@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What access's check would answer each command, beside what the board answers it today. The table is a file of the board's tests, read here by its path: board's own test holds what each command asks and the board's answer, and this one the check's, since a context's domain reaches no other's and the program reaches both. No command calls the check yet.
+//! What access's check answers each command, beside what the board's own tables answer it. The table is a file of the board's tests, read here by its path: board's own test holds what each command asks and the board's answer, and this one the check's, since a context's domain reaches no other's and the program reaches both. The board's application asks the check of each command, and its own tests hold how it words each refusal.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -124,9 +124,14 @@ fn declared(name: &str) -> BTreeSet<Permission> {
     }
 }
 
-/// Returns the board of every case.
+/// Returns the board where the callers hold what they hold, and a turn's card is.
 fn board() -> BoardId {
     "main".parse().unwrap()
+}
+
+/// Returns the other board, where nobody holds anything but by the organisation.
+fn another() -> BoardId {
+    "side".parse().unwrap()
 }
 
 /// A case of the table, as it opens: its name, what access is told of its card, and whose words its command cites.
@@ -171,6 +176,10 @@ impl<'a> Case<'a> {
         }
         let target = match fact("on=") {
             "board" => Target::Board(on),
+            "another_board" => Target::Board(Board {
+                id: another(),
+                ..on
+            }),
             _ => Target::Card(Card {
                 board: on,
                 id: CardId::numbered(100),
@@ -208,36 +217,49 @@ impl<'a> Case<'a> {
                 }),
             };
             if let Err(denied) = check(&asker, permission, &self.resource) {
-                return code(&asker, &denied);
+                return self.code(&asker, &denied);
             }
         }
         "ok"
     }
-}
 
-/// Returns the code that a refusal of the check is to have: `person_only` where the reason is that the act is a person's own, which the personal step says, and a ceiling that withholds a personal permission from a laptop, or from a turn that cites nobody for it; and else `not_permitted`.
-fn code(asker: &CallerGrants, denied: &Denied) -> &'static str {
-    let agent = match asker.caller {
-        Caller::Laptop { actor: _, role: _ } => true,
-        Caller::Turn(_) => asker.cited.is_none(),
-        Caller::Person {
-            actor: _,
-            role: _,
-            surface: _,
+    /// Returns the code that a refusal of the check has: that of a card or a board that is not there where it is hidden from the caller; `person_only` where the act is a person's own, which the personal step says, and a laptop's ceiling that withholds a personal permission; and else `not_permitted`, a turn's whose kind does not declare the act among them.
+    fn code(&self, asker: &CallerGrants, denied: &Denied) -> &'static str {
+        let laptop = match asker.caller {
+            Caller::Laptop { actor: _, role: _ } => true,
+            Caller::Turn(_)
+            | Caller::Person {
+                actor: _,
+                role: _,
+                surface: _,
+            }
+            | Caller::Connector {
+                connector: _,
+                actor: _,
+                role: _,
+            }
+            | Caller::Extension { actor: _ }
+            | Caller::Platform { actor: _ } => false,
+        };
+        let withheld = denied.missing == Missing::Ceiling && denied.permission.personal() && laptop;
+        if denied.missing == Missing::Resource {
+            match &self.resource.target {
+                Target::Board(_) => "bad_ref",
+                Target::Card(_) | Target::Organisation | Target::FirstPool => "no_card",
+            }
+        } else if denied.missing == Missing::OwnAct || withheld {
+            "person_only"
+        } else {
+            "not_permitted"
         }
-        | Caller::Connector {
-            connector: _,
-            actor: _,
-            role: _,
+    }
+
+    /// Returns what an answer to an ask of a sort that this program does not know gets of the check, from the caller `name`: `newer_card`, but where the card is hidden from them.
+    fn of_no_known_sort(&self, name: &str) -> &'static str {
+        match self.answers(name, "card.read") {
+            hidden @ "no_card" => hidden,
+            _ => "newer_card",
         }
-        | Caller::Extension { actor: _ }
-        | Caller::Platform { actor: _ } => false,
-    };
-    let withheld = denied.missing == Missing::Ceiling && denied.permission.personal() && agent;
-    if denied.missing == Missing::OwnAct || withheld {
-        "person_only"
-    } else {
-        "not_permitted"
     }
 }
 
@@ -257,7 +279,7 @@ fn differ(today: &str, answer: &str) -> &'static str {
 /// Scenario: the table is read by its path. Each of its lines names callers, what they are asked, and the board's answer today, under a case that says who the card's owner is, to whom its ask is put and whose words are cited; each caller asks the check for each permission of it, with the grants that the table's head states.
 ///
 /// Expected behavior:
-/// - each line has five columns, and its fourth is the check's answer, `ok` or the code that its refusal is to have: `-` where no permission is asked, since a connector's door makes no check, and `refused` where what is asked cannot be said;
+/// - each line has five columns, and its fourth is the check's answer, `ok` or the code that its refusal has: `-` where no permission is asked, since a connector's door makes no check; `newer_card` where what is asked cannot be said; and `taken` for a turn on a card that a person holds, whose guard comes before the check;
 /// - its fifth says how the board's answer and the check's differ.
 #[test]
 fn the_check_answers_every_command_as_the_golden_file_says() {
@@ -286,7 +308,11 @@ fn the_check_answers_every_command_as_the_golden_file_says() {
         for name in callers.split(' ') {
             let expected = match asked {
                 "a connector alone" => ("-", "a door of its own"),
-                "unknown" => ("refused", differ(today, "refused")),
+                "unknown" => {
+                    let answer = case.of_no_known_sort(name);
+                    (answer, differ(today, answer))
+                }
+                _ if today == "taken" => ("taken", "-"),
                 permissions => {
                     let answer = case.answers(name, permissions);
                     (answer, differ(today, answer))
@@ -296,5 +322,5 @@ fn the_check_answers_every_command_as_the_golden_file_says() {
             answered += 1;
         }
     }
-    assert_eq!(answered, 131 * CALLERS.len());
+    assert_eq!(answered, 132 * CALLERS.len());
 }

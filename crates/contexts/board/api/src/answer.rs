@@ -114,11 +114,14 @@ const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this
 /// The fix of `not_yours`.
 const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this token is refused again.";
 
+/// The fix of `not_permitted`.
+const NOT_PERMITTED: &str = "Ask someone who holds one of the roles that the refusal's `details` list under `ask` for a grant that gives the `permission` named there, and send the command again under a new key; where `ask` is empty, no grant would allow it: leave it.";
+
 /// The fix of `never_waivable`.
 const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that it is not needed, and it settles as its own runs say.";
 
 /// The fix of `not_an_engineer`.
-const NOT_AN_ENGINEER: &str = "Name an engineer of the policy in force: cite words that one wrote, or assign the card to one, and send the command again under a new key.";
+const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as an `engineer`: assign the card to one, or cite words that one wrote, for which an `owner`'s serve too, and those of whoever holds `admin` at the organisation; and send the command again under a new key.";
 
 /// The fix of `not_an_owner`.
 const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, or who holds `admin` at the organisation, and send the command again under a new key.";
@@ -192,6 +195,7 @@ const fn known(code: Code, method: Method) -> &'static str {
         Code::NotSignedIn => NOT_SIGNED_IN,
         Code::TokenEnded => TOKEN_ENDED,
         Code::NotYours => NOT_YOURS,
+        Code::NotPermitted => NOT_PERMITTED,
         Code::NeverWaivable => NEVER_WAIVABLE,
         Code::NotAnEngineer => NOT_AN_ENGINEER,
         Code::NotAnOwner => NOT_AN_OWNER,
