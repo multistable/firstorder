@@ -1,18 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An arrival that the engine keeps failing to take, set aside at its third failure: what is counted as one, what a claim that is set aside costs its turn, and how a person has an arrival taken again.
+//! An arrival that the engine keeps failing to take, set aside at its third failure: what is counted as one, what a claim, a return and a word that an attempt is gone each cost their turn once set aside, and how a person has an arrival taken again.
 
 use flow_application::{
-    Advanced, ArrivalNumber, Attempt, Failure, LeaseNumber, Turned, keep_untaken,
+    Advanced, ArrivalNumber, Attempt, Begin, Failure, LeaseNumber, Step, Taking, Turned, Unable,
+    keep_untaken,
 };
+use wire::Sample;
+use wire::access::Kind;
+use wire::board::CommentAdded;
+use wire::flow::{Ending, Loss, Occasion, ReturnedLoss, SessionNumber, TurnNumber};
+use wire::log::Event;
 
-use super::{CLAIM, attempt, reference, taken};
+use super::kinds::{counted, loss};
+use super::{AS_IT_CAME, CLAIM, attempt, reference, taken};
 use crate::engine::advance::accepted;
 use crate::engine::claims::begun;
-use crate::engine::{Both, MANY};
+use crate::engine::offers::LAPSES_AFTER;
+use crate::engine::{Both, MANY, at};
 use crate::policy::policy;
 
 /// A day, in seconds.
 const DAY: u32 = 86_400;
+
+/// Moves what the engine has taken in the organisation `local` back to none, as a person does by hand.
+const BACK: &str = "UPDATE places SET taken = 0 WHERE org = 'local'";
 
 impl Both {
     /// Fails to take the organisation's next arrival at `seconds` for the lease `lease`, and has the engine keep that it did; returns the number of the arrival that this set aside, or none.
@@ -20,6 +31,16 @@ impl Both {
         assert!(self.takes(seconds, lease).await.is_err());
         let aside = self.untaken(seconds, lease).await.unwrap();
         aside.map(|aside| aside.get().get())
+    }
+
+    /// Fails as [`Both::fails`] does three times, a second apart from `seconds` on; returns what each set aside, with the engine's place after it.
+    async fn fails_thrice(&self, seconds: u32, lease: LeaseNumber) -> Vec<(Option<u64>, u64)> {
+        let mut failed = Vec::new();
+        for seconds in seconds..seconds + 3 {
+            let aside = self.fails(seconds, lease).await;
+            failed.push((aside, self.last_taken().await));
+        }
+        failed
     }
 
     /// Has the engine keep, at `seconds` for the lease `lease`, that the organisation's next arrival was not taken.
@@ -30,6 +51,11 @@ impl Both {
     ) -> Result<Option<ArrivalNumber>, Failure> {
         keep_untaken(&self.board(seconds), &self.flow(), &self.access(), lease).await
     }
+}
+
+/// Returns what [`Both::fails_thrice`] does where the third failure, and none before it, sets the arrival `n` aside, the first past the engine's place.
+fn set_aside(n: u64) -> [(Option<u64>, u64); 3] {
+    [(None, n - 1), (None, n - 1), (Some(n), n)]
 }
 
 /// An arrival that keeps failing is set aside at its third failure: the inbox holds it still, as one that was not taken, and the later ones of its organisation are taken.
@@ -46,23 +72,18 @@ async fn an_arrival_that_keeps_failing_is_set_aside_at_its_third_failure() {
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 2).await;
     both.arrived(1, 1).await;
+    both.unread().await;
     both.arrived(2, 1).await;
-    let unread = "UPDATE inbox SET body = '{}' WHERE number = 1";
-    both.empty.kept(unread).await.unwrap();
 
-    let mut failed = Vec::new();
-    for seconds in [11, 12, 13] {
-        let aside = both.fails(seconds, lease).await;
-        failed.push((aside, both.last_taken().await));
-    }
+    let failed = both.fails_thrice(11, lease).await;
     let next = both.takes(14, lease).await;
     let after = both.takes(15, lease).await;
     let claims = [both.claims(1).await, both.claims(2).await];
     let left = both.next().await;
     both.remove().await;
 
-    assert_eq!(failed, [(None, 0), (None, 0), (Some(1), 1)]);
-    assert_eq!((next, after), (Ok(taken(2)), Ok(super::Taking::Nothing)));
+    assert_eq!(failed, set_aside(1));
+    assert_eq!((next, after), (Ok(taken(2)), Ok(Taking::Nothing)));
     assert_eq!((claims, left), ([0, 1], Some(1)));
 }
 
@@ -79,8 +100,7 @@ async fn a_failure_that_is_not_the_arrivals_own_is_not_counted() {
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 1).await;
     both.arrived(1, 1).await;
-    let unread = "UPDATE inbox SET body = '{}'";
-    both.empty.kept(unread).await.unwrap();
+    both.unread().await;
 
     let mut aside = vec![both.fails(11, lease).await, both.fails(12, lease).await];
     let later = both.hold(60, None).await.unwrap().number;
@@ -118,24 +138,20 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
 
     both.empty.kept(CLAIM).await.unwrap();
     both.arrived(1, 1).await;
-    let unread = "UPDATE inbox SET body = '{}'";
-    both.empty.kept(unread).await.unwrap();
-    let mut aside = Vec::new();
-    for seconds in [11, 12, 13] {
-        aside.push(both.fails(seconds, lease).await);
-    }
+    both.unread().await;
+    let aside = both.fails_thrice(11, lease).await;
     both.follow(14, lease, MANY).await;
     let due = both.due(DAY).await;
 
     // The claim was last heard of as the attempt was offered, at 8 s.
-    let lapsed = both.advance_unread(8 + 900, lease, made).await;
+    let lapsed = both.advance_unread(8 + LAPSES_AFTER, lease, made).await;
     let (kept, after) = (both.kept_of(1).await, both.due(DAY).await);
     let entries = both.entries(made).await;
     let kinds: Vec<_> = entries.iter().map(|entry| entry.event.kind()).collect();
     both.remove().await;
 
     assert_eq!(waits, Advanced::Waits { until: None });
-    assert_eq!((aside, due), (vec![None, None, Some(1)], vec![]));
+    assert_eq!((aside, due), (set_aside(1).to_vec(), vec![]));
     assert_eq!(lapsed, Advanced::Turned(Turned::Lapsed(reference(1, 1))));
     assert_eq!(
         (kept, after),
@@ -150,13 +166,113 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     assert_eq!(kinds, lines);
 }
 
-/// An arrival that was set aside is taken once a person moves what the engine has taken back to before it, and none that was taken is taken twice.
+/// A return that is set aside is made good by its pool's next call, which names the attempt no more: the loss is written as vanished, and not as its runner (of a pool) gave it, so that it counts against the turn, whose next attempt is then offered.
 ///
-/// Scenario: the attempts of two cards are told to be claimed, and the body of the first arrival is written by hand as `{}`. The engine fails to take it three times, and then takes the second. By hand, as the migrations' database role, the first arrival's body is written as it came, and what the engine has taken is moved back to none. The engine takes twice.
+/// Scenario: a card's turn is begun and claimed, the claim taken, and a call names the attempt. The runner returns it, preempted, which counts none, and the body of the arrival that tells it, the second, is written by hand as `{}`: the engine fails to take it three times. The pool then claims, naming none, and the engine takes what arrived and advances the card.
 ///
 /// Expected behavior:
-/// - before the move, the claim is written on the second card alone;
-/// - the engine then takes the arrival 1, and the claim is written on the first card;
+/// - the third failure sets the arrival 2 aside: the inbox holds it still, no loss is counted, and the attempt is kept, claimed;
+/// - the pool's call is handed nothing, and what it tells writes one loss, vanished, which counts;
+/// - the attempt 2 is offered, and is the one that is kept.
+#[tokio::test]
+async fn a_return_set_aside_is_made_good_by_its_pools_next_call_and_counts_as_vanished() {
+    let (both, lease) = begun(1).await;
+    let mut program = both.driven(lease, 1);
+    let (card, one) = (program.created().await, reference(1, 1));
+    program.advances(card).await;
+    let claimed = program.hands(&[]).await;
+    program.takes(card).await;
+    program.hands(&[one]).await;
+    program.returns(one, ReturnedLoss::Preempted).await;
+    program.both.unread().await;
+    let aside = program.both.fails_thrice(20, lease).await;
+    program.seconds = 22;
+
+    let left = (program.both.next().await, program.both.kept_of(1).await);
+    let before = counted(&program.both, 1).await;
+    let handed = program.hands(&[]).await;
+    let wrote = program.takes(card).await;
+    let after = counted(&program.both, 1).await;
+    let next = program.advances(card).await;
+    let kept = program.both.kept_of(1).await;
+    program.both.remove().await;
+
+    assert_eq!((claimed, aside), (vec![one], set_aside(2).to_vec()));
+    assert_eq!(left, (Some(2), vec![(attempt(1), Attempt::Claimed)]));
+    assert_eq!((handed, wrote), (vec![], vec![loss(1, Loss::Vanished)]));
+    assert_eq!((before, after), (0, 1));
+    assert_eq!(next, Advanced::Turned(Turned::Offered(reference(1, 2))));
+    assert_eq!(kept, [(attempt(2), Attempt::Offered)]);
+}
+
+/// An arrival set aside that says that an attempt is gone is not told again: the attempt keeps its row and its pool's slot, its turn goes on with no next attempt and ends at its limit, and after that end too the slot stays taken, and the card begins no other turn.
+///
+/// Scenario: a card's investigation is begun and claimed, by a pool of one slot of an investigation, and the claim taken; a call names the attempt, and the next names none, which tells that it is gone. The body of that arrival, the second, is written by hand as `{}`: the engine fails to take it three times. The investigation of a second card is begun. The pool claims, naming none, the engine takes, and advances the first card; at the turn's limit it advances that card twice. A person comments on it, the engine advances it once that news has gathered, and the pool claims and the engine takes once more.
+///
+/// Expected behavior:
+/// - the third failure sets the arrival 2 aside;
+/// - before the limit and after the turn's end alike, the pool's call is handed nothing, though the second card's attempt is offered, and tells nothing that the engine takes; the first card's attempt is kept, claimed before and leaving after;
+/// - the first card waits until the claim would lapse, and no next attempt is offered; at the limit its turn ends over its deadline, and the card is handed on;
+/// - the turn 2 is owed for the news, and is left, since an attempt stands.
+#[tokio::test]
+async fn a_gone_set_aside_keeps_its_attempt_and_its_slot_and_its_card_begins_no_other_turn() {
+    let (both, lease) = begun(1).await;
+    let mut program = both.driven(lease, 1);
+    let (card, one) = (program.created().await, reference(1, 1));
+    program.advances(card).await;
+    program.hands(&[]).await;
+    program.takes(card).await;
+    program.hands(&[one]).await;
+    let heard = program.seconds;
+    program.hands(&[]).await;
+    program.both.unread().await;
+    let aside = program.both.fails_thrice(20, lease).await;
+    program.seconds = 22;
+    let second = program.created().await;
+    let offered = program.advances(second).await;
+
+    let (handed, took) = (program.hands(&[]).await, program.takes_next().await);
+    let before = (handed, took, program.both.kept_of(1).await);
+    let waits = program.advances(card).await;
+    program.waits_out_the_limit();
+    let ends = [program.advances(card).await, program.advances(card).await];
+    let mut comment = CommentAdded::samples().swap_remove(0);
+    comment.reply_to = None;
+    program.writes(Event::CommentAdded(comment), card).await;
+    program.waits_out_the_limit();
+    let held = program.advances(card).await;
+    let (handed, took) = (program.hands(&[]).await, program.takes_next().await);
+    let after = (handed, took, program.both.kept_of(1).await);
+    program.both.remove().await;
+
+    assert_eq!(aside, set_aside(2));
+    assert_eq!(offered, Advanced::Turned(Turned::Began(reference(2, 1))));
+    let stood = |is| (vec![], Ok(Taking::Nothing), vec![(attempt(1), is)]);
+    assert_eq!(before, stood(Attempt::Claimed));
+    assert_eq!(after, stood(Attempt::Leaving));
+    let until = Some(at(heard + LAPSES_AFTER));
+    assert_eq!(waits, Advanced::Waits { until });
+    let ended = Turned::Ended(one, Ending::OverDeadline);
+    let handed_on = Turned::HandedOn(TurnNumber::FIRST);
+    assert_eq!(ends, [ended, handed_on].map(Advanced::Turned));
+    let begin = Step::Begin(Begin {
+        turn: TurnNumber::FIRST.next(),
+        session: SessionNumber::FIRST,
+        kind: Kind::Investigate,
+        occasion: Occasion::News,
+    });
+    let why = Unable::AttemptStands;
+    assert_eq!(held, Advanced::Left { step: begin, why });
+}
+
+/// An arrival that was set aside is taken once a person moves what the engine has taken back to before it, and none that was taken is taken twice; one that fails again then is set aside at that failure.
+///
+/// Scenario: the attempts of two cards are told to be claimed, and the body of the first arrival is written by hand as `{}`. The engine fails to take it three times, and then takes the second. By hand, as the migrations' database role, what the engine has taken is moved back to none, and the engine fails to take the first once more; then the first arrival's body is written as it came, and what the engine has taken is moved back again. The engine takes twice.
+///
+/// Expected behavior:
+/// - before the first move, the claim is written on the second card alone;
+/// - after it, the one failure sets the arrival 1 aside again, and the place is at 1;
+/// - after the second move, the engine takes the arrival 1, and the claim is written on the first card;
 /// - it passes over the arrival 2, which it had taken, and finds nothing: each card holds one claim, and the inbox none that was not taken.
 #[tokio::test]
 async fn an_arrival_set_aside_is_taken_once_a_person_moves_the_place_back() {
@@ -164,28 +280,25 @@ async fn an_arrival_set_aside_is_taken_once_a_person_moves_the_place_back() {
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 2).await;
     both.arrived(1, 1).await;
+    both.unread().await;
     both.arrived(2, 1).await;
-    let unread = "ALTER TABLE inbox ADD COLUMN came text;
-        UPDATE inbox SET came = body, body = '{}' WHERE number = 1";
-    both.empty.kept(unread).await.unwrap();
-    let mut aside = Vec::new();
-    for seconds in [11, 12, 13] {
-        aside.push(both.fails(seconds, lease).await);
-    }
+    let aside = both.fails_thrice(11, lease).await;
     let second = both.takes(14, lease).await;
     let before = [both.claims(1).await, both.claims(2).await];
 
-    let back = "UPDATE inbox SET body = came WHERE number = 1;
-        UPDATE places SET taken = 0 WHERE org = 'local'";
-    both.empty.kept(back).await.unwrap();
-    let again = both.takes(15, lease).await;
-    let after = both.takes(16, lease).await;
+    both.empty.kept(BACK).await.unwrap();
+    let failed = (both.fails(15, lease).await, both.last_taken().await);
+    both.empty.kept(AS_IT_CAME).await.unwrap();
+    both.empty.kept(BACK).await.unwrap();
+    let again = both.takes(16, lease).await;
+    let after = both.takes(17, lease).await;
     let claims = [both.claims(1).await, both.claims(2).await];
     let left = both.next().await;
     both.remove().await;
 
-    assert_eq!(aside, [None, None, Some(1)]);
+    assert_eq!(aside, set_aside(1));
     assert_eq!((second, before), (Ok(taken(2)), [0, 1]));
-    assert_eq!((again, after), (Ok(taken(1)), Ok(super::Taking::Nothing)));
+    assert_eq!(failed, (Some(1), 1));
+    assert_eq!((again, after), (Ok(taken(1)), Ok(Taking::Nothing)));
     assert_eq!((claims, left), ([1, 1], None));
 }

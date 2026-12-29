@@ -3,6 +3,7 @@
 
 use board_ports::Store as _;
 use flow_application::{AfterStop, Attempts, LeaseNumber, Offering, Store as _, offer, stop};
+use flow_domain::LAPSES_AFTER_MINUTES;
 use pg::Transaction;
 use wire::access::Kind;
 use wire::flow::WorkOrder;
@@ -12,6 +13,9 @@ use super::{Both, card};
 
 /// The pool that every order of [`order`] is for.
 pub(super) const POOL: &str = "main";
+
+/// How long after a claim was last heard of it lapses, in seconds.
+pub(super) const LAPSES_AFTER: u32 = LAPSES_AFTER_MINUTES * 60;
 
 /// Returns the work order of the attempt `a` of the turn 1 of the card `n`, in the organisation of `both`, a build for the pool [`POOL`].
 pub(super) fn order(both: &Both, n: u32, a: u32) -> WorkOrder {

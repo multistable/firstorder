@@ -346,7 +346,7 @@ async fn a_turns_fourth_counted_loss_ends_it_and_a_late_word_drops_no_later_atte
 }
 
 /// Returns how many losses count against the turn that runs on the card `n`.
-async fn counted(both: &Both, n: u32) -> u32 {
+pub(super) async fn counted(both: &Both, n: u32) -> u32 {
     let entries = both.entries(card(n)).await;
     match entries.iter().fold(Run::default(), fold).turn {
         Turn::Running(running) => running.counted,

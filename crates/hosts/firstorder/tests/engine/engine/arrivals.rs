@@ -28,6 +28,14 @@ use crate::policy::policy;
 const CLAIM: &str =
     "UPDATE attempts SET runner = 'one', heard_at = offered_at WHERE runner IS NULL";
 
+/// Writes `{}` as the body of the last arrival of each organisation, and keeps what came beside it.
+const UNREAD: &str = "ALTER TABLE inbox ADD COLUMN IF NOT EXISTS came text;
+    UPDATE inbox SET came = body, body = '{}'
+        WHERE number = (SELECT max(number) FROM inbox AS each WHERE each.org = inbox.org)";
+
+/// Writes the body of each arrival that [`UNREAD`] wrote over as it came.
+const AS_IT_CAME: &str = "UPDATE inbox SET body = came WHERE came IS NOT NULL";
+
 /// Refuses each line (of the log) as its unit is finished, once every statement of the unit has run.
 const REFUSE: &str = "CREATE FUNCTION refused() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
         RAISE EXCEPTION 'refused';
@@ -87,6 +95,11 @@ impl Both {
         let unit = board.begin().await.unwrap();
         let unit = board.keep_arrivals(unit, &[arrival]).await.unwrap();
         board.finish(unit).await.unwrap();
+    }
+
+    /// Writes the body of the organisation's last arrival by hand as `{}`, which does not read, until [`AS_IT_CAME`] writes it back.
+    async fn unread(&self) {
+        self.empty.kept(UNREAD).await.unwrap();
     }
 
     /// Takes the organisation's next arrival at `seconds` for the lease `lease`.
