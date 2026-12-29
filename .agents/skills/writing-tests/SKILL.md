@@ -1,6 +1,6 @@
 ---
 name: writing-tests
-description: "How a test is written here: the kinds of test and where each stands, the three parts that every test says, where an expected value comes from, what a test may reach and how long it may run, how a rule is shown to refuse a planted fault, and what a change owes when a test goes or asserts less. Use when you plan or write a test, change code that a test holds, add a rule, a lint or a check, or when `cargo xtask verify` prints TEST-002, TEST-005, TEST-016, TEST-017, TEST-027 or `test`."
+description: "How a test is written here: the kinds of test and where each stands, the three parts that every test says, where an expected value comes from, what a test may reach and how long it may run, how a rule is shown to refuse a planted fault, and what a change owes when a test goes or asserts less. Use when you plan or write a test, change code that a test holds, add a rule, a lint or a check, or when `cargo xtask verify` prints TEST-002, TEST-005, TEST-016, TEST-017, TEST-027, TEST-030 or `test`."
 ---
 
 # Writing tests
@@ -23,7 +23,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 
 | You are about to | Open |
 |---|---|
-| write any test; choose where it stands; write a census, a test that holds every member of one list | [`kinds-and-places.md`](references/kinds-and-places.md) |
+| write any test; choose where it stands; write a census, a test that holds every member of one list; meet TEST-030 | [`kinds-and-places.md`](references/kinds-and-places.md) |
 | write a test's name, its three parts or its body; state an expected value; meet TEST-002, TEST-005, TEST-017 or TEST-027 | [`form.md`](references/form.md) |
 | add a rule, a lint, a census, a member of a list or a bound; hand a change over | [`planted-faults.md`](references/planted-faults.md) |
 | change, rename, move or remove a test; meet TEST-016 or KNOWN-001; believe that a failing test is wrong | [`changing-a-test.md`](references/changing-a-test.md) |
@@ -41,6 +41,7 @@ A test is code: [`coding-style`](../coding-style/SKILL.md) holds for it, but for
 | A test asks its crate as a caller does: through what the crate publishes, or by running the program | review |
 | A host's tests run the built program, and hold what only a process shows, or a use case, or an order, that holds over the stores of several contexts | review |
 | An example in a doc comment runs | the check `examples` |
+| An example that must not compile stands beside its twin, which compiles, in one doc comment | TEST-030; review, for whether the twin is of the same names and one difference away |
 
 [`form.md`](references/form.md):
 
