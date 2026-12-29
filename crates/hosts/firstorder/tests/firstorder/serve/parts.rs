@@ -23,7 +23,7 @@ use crate::served_engine::held;
 /// The card that the first is linked to as its duplicate.
 const OTHER: &str = "00000000-0000-4000-8000-000000000002";
 
-/// The front alone serves the API and runs no engine: it takes no lease, and reads no token of a forge's, so that one which `serve` refuses keeps it from nothing.
+/// The front alone serves the API and runs no engine: it takes no lease, and builds no forge, and so judges no token of one's, so that one which `serve` refuses keeps it from nothing.
 ///
 /// Scenario: a test database is brought to the program's tables; `serve --part front` runs there with `FIRSTORDER_FORGE_TOKEN` set to the one byte `0xff`, which a program that runs the engine refuses as it starts; it is asked `/healthz` and `/readyz`, and then sent a request to end; last, the test claims the engine's lease.
 ///
