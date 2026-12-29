@@ -110,9 +110,9 @@ fn a_word_that_every_command_says_tells_them_apart_by_little() {
     assert_eq!(first, ["three", "common"]);
 }
 
-/// The closest commands of a line that names none are found by the words that should name one, so that a misspelt group finds its commands, and so does a command typed with no space; and nothing else of the line is weighed.
+/// The closest commands of a line that names none are found by the words that should name one, so that a misspelt group finds its commands, and so does a command typed with no space; or, where those words are close to none, by the first flag; and nothing else of the line is weighed.
 ///
-/// Scenario: the closest commands are asked of `crd`, alone and before the flag `--policy`, of `crad shwo`, of `cardshow`, `cardlink`, `policycheck` and `devread`, of `card shwo policy`, of `docter --replay`, of a line whose body says `policy`, and of a word that only a sentence holds, `forge`.
+/// Scenario: the closest commands are asked of `crd`, alone and before the flag `--policy`, of `crad shwo`, of `cardshow`, `cardlink`, `policycheck` and `devread`, of `card shwo policy`, of `docter --replay`, of a line whose body says `policy`, and of a word that only a sentence holds, `forge`, alone, before the flag `--read`, and before `--body` and then `--read`.
 ///
 /// Expected behavior:
 /// - `crd` finds three commands of `card`, and the same three before `--policy`, since a flag names no command; `crad shwo` finds `card show` first;
@@ -120,7 +120,7 @@ fn a_word_that_every_command_says_tells_them_apart_by_little() {
 /// - `card shwo policy` finds what `card shwo` finds, since no command has a third word;
 /// - `docter --replay` finds `doctor --replay` alone;
 /// - `card crate --body policy` finds `card create` first, and nothing of `policy`;
-/// - `forge` finds none, since no command's own word is more alike to it than the bound, and `org` stands exactly at it.
+/// - `forge` finds none, since no command's own word is more alike to it than the bound, and `org` stands exactly at it; before `--read` it finds `dev read` alone, and before `--body` none, since the first flag alone is read.
 #[test]
 fn a_misspelt_group_finds_its_commands() {
     let group = nearest(COMMANDS, &["crd"]);
@@ -154,4 +154,9 @@ fn a_misspelt_group_finds_its_commands() {
     assert_eq!(created[0], "card create");
     assert!(!created.contains(&"policy check"), "{created:?}");
     assert_eq!(nearest(COMMANDS, &["forge"]), Vec::<&str>::new());
+    assert_eq!(nearest(COMMANDS, &["forge", "--read"]), ["dev read"]);
+    assert_eq!(
+        nearest(COMMANDS, &["forge", "--body", "--read"]),
+        Vec::<&str>::new()
+    );
 }
