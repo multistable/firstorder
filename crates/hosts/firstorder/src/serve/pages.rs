@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program's pages: the app's built files, which [`pages::FILES`] holds, each at its own path, and the app's index at each of the app's addresses, where the app then draws the page. Each is answered alike to every caller, whatever token it shows or none, since a file holds no fact of any organisation: the app asks the board's endpoints for those. A wrong address is no page, and is answered as the board's endpoints answer it.
+//! The program's pages: the app's built files, which [`pages::FILES`] holds, the index at each of the app's addresses, where the app then draws the page, and every other file at its own path. Each is answered alike to every caller, whatever token it shows or none, since a file holds no fact of any organisation: the app asks the board's endpoints for those. A wrong address is no page, and is answered as the board's endpoints answer it.
 
 use std::future::ready;
 
