@@ -38,5 +38,5 @@ What the canvas draws is what was signed off. The design system's own files, its
 - A fault in the kit names the file that holds it; a class of the kit is listed under its own heading, a heading of several lines too; `draw.ts` refuses a word that it does not take; and a count of what landed is held to the plans' counts wherever a board draws one.
 - The index of the leaves names each of them, and the hub states the second sense of _sheet_ and of _lock_.
 - The comments say what the code does; three of `additions.css` are among them.
-- The render takes the browser that the repository pins, and proves each of its checks in every run. It and `draw.ts` say each line by `say`, which `ui/tools/src/findings.ts` holds beside what it took from kinegraph's.
+- The render takes the browser that the repository pins, and proves each of its checks in every run; a fault that is known and not mended yet it reads from the root's `known.toml`. It and `draw.ts` say each line by `say`, which `ui/tools/src/findings.ts` holds beside what it took from kinegraph's.
 - The program that builds the design system into one page is not here yet. Half of it is: `ui/tools/src/artifact.ts`, `ui/tools/src/cover.ts`, and `artifactSources` of `ui/tools/src/files.ts`, wait for it. No program calls them, and the script that `artifact.ts` names, `artifact`, is in no manifest.

@@ -3,6 +3,8 @@
 // `additions` in the browser that the repository pins, measures its height, and looks for what is
 // wrong with how it is laid out, as `src/render/inspect.ts` says it. Every run proves the checks too:
 // it plants the faults of `src/render/planted.ts` in copies of a board, and each must be found.
+// A fault that the root's `known.toml` lists is known: it is said with its reason, counted, and
+// fails no run, and `src/render/known.ts` reads the list.
 //
 // The browser is the one that `cargo xtask doctor --install` puts under `target/tools/bin/`; where it
 // is not there, the program says so and stops. It opens files alone and fetches nothing: the boards
@@ -16,9 +18,10 @@
 //   each board and `canvas.json` its new height;
 // - with `--check` it writes no height, and says each one that is stale as a finding, with both numbers.
 //
-// It exits 1 on a fault of a board, a plant that is not found, or a stale height. Under
-// `target/render/` it writes each board's picture, the picture's slices in `slices/`, and what it
-// found in `findings.json`. It takes no other word: given one, it writes nothing and exits 1.
+// It exits 1 on a fault of a board that is not known, an entry of the list that names more than
+// there is, a plant that is not found, or a stale height. Under `target/render/` it writes each
+// board's picture, the picture's slices in `slices/`, and all that it found in `findings.json`. It
+// takes no other word: given one, it writes nothing and exits 1.
 import { cpSync, existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { argv, exit } from "node:process";
 import { fileURLToPath } from "node:url";
@@ -26,10 +29,10 @@ import { fileURLToPath } from "node:url";
 import { type Browser, type BrowserContext, chromium, type Page } from "playwright-core";
 
 import { heightFor, HEIGHTS_FILE, measured, moved } from "./src/draw/heights.ts";
-import { BOARD_WIDTH } from "./src/draw/html.ts";
 import { boards, CANVAS, textOf } from "./src/files.ts";
 import { finding, say } from "./src/findings.ts";
-import { inspect, type Inspected, MEND, mendOf, PATTERNS } from "./src/render/inspect.ts";
+import { inspect, type Inspected, MEND, mendOf, PATTERNS, WINDOW } from "./src/render/inspect.ts";
+import { entries, type Found, judged, KNOWN_FILE } from "./src/render/known.ts";
 import { copies, missed, PLANTED_BOARD } from "./src/render/planted.ts";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -66,9 +69,8 @@ async function confined(
   browser: Browser,
   tell: (address: string) => void,
 ): Promise<BrowserContext> {
-  const viewport = { width: BOARD_WIDTH, height: 900 };
   const context = await browser.newContext({
-    viewport,
+    viewport: WINDOW,
     deviceScaleFactor: 1,
     serviceWorkers: "block",
   });
@@ -106,7 +108,7 @@ async function pictured(page: Page, name: string, shown: number): Promise<void> 
   for (let part = 1; (part - 1) * SLICE < shown; part += 1) {
     const y = (part - 1) * SLICE;
     const path = fileURLToPath(new URL(`slices/${name}-${part}.png`, OUT));
-    const clip = { x: 0, y, width: BOARD_WIDTH, height: Math.min(SLICE, shown - y) };
+    const clip = { x: 0, y, width: WINDOW.width, height: Math.min(SLICE, shown - y) };
     // oxlint-disable-next-line eslint/no-await-in-loop -- a page takes one picture at a time
     await page.screenshot({ path, fullPage: true, clip });
   }
@@ -187,16 +189,31 @@ function settled(heights: Readonly<Record<string, number>>, check: boolean): str
   return [];
 }
 
+/** Returns a finding for each fault that is not known, of each board as many as are said, then how many more it has. */
+function faulty(left: readonly Found[]): string[] {
+  return [...Map.groupBy(left, ({ path }) => path)].flatMap(([path, all]) =>
+    all
+      .slice(0, SAID + 1)
+      .map(({ says }, at) =>
+        at < SAID
+          ? finding(path, "render", says, mendOf(says))
+          : finding(path, "render", `… ${all.length - SAID} more`, MEND.board),
+      ),
+  );
+}
+
 /** Renders every board and plants the faults. Returns how the program exits: 1 if anything is wrong. */
 async function main(words: readonly string[]): Promise<number> {
   const check = words.length === 1 && words[0] === "--check";
   if (!check && words.length > 0) {
     throw new Error("give nothing, which writes the heights, or `--check`");
   }
+  const list = entries(textOf(ROOT, KNOWN_FILE) ?? "");
   const browser = await started();
   const heights: Record<string, number> = {};
   const faults: Record<string, readonly string[]> = {};
-  const wrong: string[] = [];
+  const seen: Found[] = [];
+  const unheld: string[] = [];
   try {
     rmSync(OUT, { recursive: true, force: true });
     mkdirSync(new URL("slices/", OUT), { recursive: true });
@@ -209,24 +226,30 @@ async function main(words: readonly string[]): Promise<number> {
       if (found.length > 0) {
         faults[file] = found;
       }
-      wrong.push(
-        ...found.slice(0, SAID).map((says) => finding(path, "render", says, mendOf(says))),
-        ...(found.length > SAID
-          ? [finding(path, "render", `… ${found.length - SAID} more`, MEND.board)]
-          : []),
-      );
+      seen.push(...found.map((says) => ({ path, says })));
     }
-    wrong.push(...(await unproved(browser)));
+    unheld.push(...(await unproved(browser)));
   } finally {
     await browser.close();
   }
   writeFileSync(new URL("findings.json", OUT), `${JSON.stringify(faults, null, 1)}\n`);
-  wrong.push(...settled(heights, check));
+  const { left, known, stale } = judged(seen, list);
+  const wrong = [
+    ...faulty(left),
+    ...unheld,
+    ...stale.map(({ says, help }) => finding(KNOWN_FILE, "stale", says, help)),
+    ...settled(heights, check),
+  ];
+  for (const { path, says, reason } of known) {
+    say(`render: known, ${path}: ${says} (${reason})`);
+  }
   for (const line of wrong) {
     say(line);
   }
-  const count = Object.keys(faults).length;
-  say(`render: ${Object.keys(heights).length} boards rendered, ${count} with faults`);
+  const count = new Set(left.map(({ path }) => path)).size;
+  say(
+    `render: ${Object.keys(heights).length} boards rendered, ${count} with faults, ${known.length} known faults held back`,
+  );
   return wrong.length === 0 ? 0 : 1;
 }
 

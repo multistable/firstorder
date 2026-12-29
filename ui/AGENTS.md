@@ -18,7 +18,7 @@ The design system, its kit and its tools.
 <!-- end generated map -->
 
 - `ui/design-system/`: the design tokens, the leaves, the kit in CSS, the faces and the canvas.
-- `ui/tools/`: the programs, their modules in `src/` and their tests in `tests/`. `generate.ts` writes the generated files; `draw.ts` the canvas, from `src/draw/`; `render.ts` measures its boards in a browser; `boards.ts` checks each board of a canvas.
+- `ui/tools/`: the programs that the commands below run, their modules in `src/` and their tests in `tests/`. `draw.ts` draws from `src/draw/`. `render.ts` fails for a board's fault, but for a known one, which the root's `known.toml` lists: [how](README.md#run-it).
 - `ui/packages/kit/`: the kit in React, by area in `src/<area>/`. `src/state/` draws a state.
 
 ## Language

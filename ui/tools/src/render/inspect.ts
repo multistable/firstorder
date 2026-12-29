@@ -18,7 +18,10 @@
 // a link inside a sentence (DS-SHAPE-004, DS-KIT-008), or a field's text under 16 px
 // (`phone-targets`). A still picture of a screen (`.still`) that declares its cut is cut at its
 // right edge by design: what passes it is not read as past the edge (DS-LIST-001).
-import { FIGURE, KEY, NAME } from "../draw/html.ts";
+import { BOARD_WIDTH, FIGURE, KEY, NAME } from "../draw/html.ts";
+
+/** The window that a board is opened in, as wide as a board. */
+export const WINDOW = { width: BOARD_WIDTH, height: 900 } as const;
 
 /** What the page finds of a board: its faults, its drawn height, and the height its content needs, down to its lowest part. */
 export interface Inspected {
