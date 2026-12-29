@@ -37,7 +37,7 @@ enum Meanwhile {
 }
 
 /// What a `claim` takes of its program, as a test gives it: seconds that pass at once, as one of which something may come, and bytes that are the count of the draws.
-struct Given<'a> {
+pub(in crate::engine) struct Given<'a> {
     /// The program's database, with the engine's lease.
     of: (&'a Both, LeaseNumber),
     /// The second, from 1, as which something comes, and what.
@@ -52,7 +52,7 @@ struct Given<'a> {
 
 impl<'a> Given<'a> {
     /// Returns what a call takes that nothing comes to as it waits.
-    fn new(both: &'a Both, lease: LeaseNumber) -> Self {
+    pub(in crate::engine) fn new(both: &'a Both, lease: LeaseNumber) -> Self {
         Self {
             of: (both, lease),
             meanwhile: None,
@@ -96,7 +96,7 @@ impl Means for &Given<'_> {
 }
 
 /// Returns the `claim` of the runner `id`, which names `names` and waits `wait` seconds.
-fn claiming(id: &str, names: Option<&[AttemptRef]>, wait: u32) -> ClaimCall {
+pub(in crate::engine) fn claiming(id: &str, names: Option<&[AttemptRef]>, wait: u32) -> ClaimCall {
     let by = runner(id);
     ClaimCall {
         runner: by.id,
@@ -108,7 +108,7 @@ fn claiming(id: &str, names: Option<&[AttemptRef]>, wait: u32) -> ClaimCall {
 }
 
 /// Returns the calls of the organisation's pools, in units at `seconds`, with what `given` gives.
-fn calls<'a>(
+pub(in crate::engine) fn calls<'a>(
     both: &Both,
     seconds: u32,
     given: &'a Given<'a>,

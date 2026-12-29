@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, and a second unit waits for the lock of a card's attempts, and holds those that it then reads.
+//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, and a second unit waits for the lock of a card's attempts, and holds those that it then reads; and where an offer goes.
 
 use flow_domain::{Attempt, KeptAttempt};
 use wire::Time;
+use wire::access::OrganisationId;
 use wire::flow::AttemptRef;
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, at, attempts_in, card, engine, offer, order, organisation, ready, sure, turn,
+    ORGANISATION, OTHER, a_pause, at, attempts_in, by_token, card, engine, offer, order,
+    organisation, pool_id, ready, sure, turn,
 };
-use crate::{Attempts, Store};
+use crate::{Attempts, OfferTo, Store};
 
 /// Returns the attempt that `order(card, turn, attempt)` names, which is as `is` says, stopped since `stopped`.
 fn kept(names: (u8, u32, u32), is: Attempt, stopped: Option<Time>) -> KeptAttempt {
@@ -207,4 +209,43 @@ pub async fn a_second_unit_waits_for_the_lock_of_a_cards_attempts<S: Stores>(sto
         .await;
     let (_, read) = sure(locked, "lock_attempts");
     assert_eq!(read, offered);
+}
+
+/// An offer (of an attempt) goes to the organisation's default pool, the first one made, whatever its id and its slots; to none while the organisation is paused, which is answered before the pools are asked, or where it has no pool; and another organisation's pools and pause change nothing of it.
+///
+/// Scenario: `beta` makes the pool `zeta`. Where an offer goes is read in `acme` as it is; once `acme` is paused; once it has made, paused still, the pool `main` with no slot and then the pool `alpha` with two of a build; and once it is resumed. It is read in `beta` while `acme` is paused, and last.
+///
+/// Expected behavior:
+/// - `acme`'s goes nowhere for want of a pool, then nowhere twice for its pause, and then to `main`;
+/// - `beta`'s goes to `zeta` each time.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn an_offer_goes_to_the_first_pool_made_unless_the_organisation_is_paused<S: Stores>(
+    stores: &S,
+) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
+    stores.make_pool(&beta, &by_token("zeta", 1)).await;
+
+    let mut ours = vec![goes(stores, &acme).await];
+    stores.make_pause(&acme, Some(&a_pause())).await;
+    ours.push(goes(stores, &acme).await);
+    stores.make_pool(&acme, &by_token("main", 0)).await;
+    stores.make_pool(&acme, &by_token("alpha", 2)).await;
+    ours.push(goes(stores, &acme).await);
+    let mut theirs = vec![goes(stores, &beta).await];
+    stores.make_pause(&acme, None).await;
+    ours.push(goes(stores, &acme).await);
+    theirs.push(goes(stores, &beta).await);
+
+    let (paused, main) = (OfferTo::Paused, OfferTo::Pool(pool_id("main")));
+    assert_eq!(ours, [OfferTo::NoPool, paused.clone(), paused, main]);
+    assert_eq!(theirs, vec![OfferTo::Pool(pool_id("zeta")); 2]);
+}
+
+/// Returns where an offer (of an attempt) goes in the organisation `id`, as a unit that writes nothing reads it.
+async fn goes<S: Stores>(stores: &S, id: &OrganisationId) -> OfferTo {
+    let unit = stores.begin_in(id.clone(), at(9, 0)).await;
+    sure(stores.attempts_of(id).offer_to(unit).await, "offer_to").1
 }

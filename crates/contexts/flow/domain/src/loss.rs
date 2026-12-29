@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the loss of an attempt makes of its turn, which says which kind of line (of the log) the loss is: `attempt.lost`, where the turn goes on, or `turn.ended`, where it ends.
 
+use wire::Open;
 use wire::flow::{Ending, Loss};
 
 use crate::turn::{Phase, Running};
@@ -38,5 +39,17 @@ pub const fn judge_loss(running: &Running, how: Loss) -> AfterLoss {
                 AfterLoss::GoesOn
             }
         }
+    }
+}
+
+/// Judges the loss of the attempt of `running` that runs now, as [`judge_loss`] does, taken in a way that this program may not know: one that it does not know counts none.
+#[must_use]
+pub(crate) const fn judge_open_loss(running: &Running, how: &Open<Loss>) -> AfterLoss {
+    match how {
+        Open::Known(how) => judge_loss(running, *how),
+        Open::Unknown(_) => match running.phase {
+            Phase::Stopping => AfterLoss::Ends(Ending::Stopped),
+            Phase::Going => AfterLoss::GoesOn,
+        },
     }
 }

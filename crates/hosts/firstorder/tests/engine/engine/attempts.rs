@@ -3,12 +3,12 @@
 
 use std::sync::Mutex;
 
-use flow_application::{Attempt, Attempts, KeptAttempt, LeaseNumber, Store as _};
+use flow_application::{Attempt, Attempts, KeptAttempt, LeaseNumber, OfferTo, Store as _};
 use flow_infrastructure::PostgresAttempts;
 use flow_ports::Failure;
 use wire::Time;
 use wire::board::CardId;
-use wire::flow::{TurnNumber, WorkOrder};
+use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
 
 use super::{Both, at, card, offered, order, stopped};
 
@@ -34,6 +34,10 @@ impl Attempts for Noted {
         self.real.lock_attempts(unit, card).await
     }
 
+    async fn offer_to(&self, unit: Unit) -> Result<(Unit, OfferTo), Failure> {
+        self.real.offer_to(unit).await
+    }
+
     async fn keep_offer(
         &self,
         unit: Unit,
@@ -51,6 +55,10 @@ impl Attempts for Noted {
         turn: TurnNumber,
     ) -> Result<Unit, Failure> {
         self.real.remove_offer(unit, card, turn).await
+    }
+
+    async fn remove_gone(&self, unit: Unit, attempt: AttemptRef) -> Result<Unit, Failure> {
+        self.real.remove_gone(unit, attempt).await
     }
 
     async fn keep_stopped(

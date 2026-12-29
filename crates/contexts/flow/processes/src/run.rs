@@ -18,7 +18,7 @@ use crate::ticks::Ticks;
 pub enum NotTaken {
     /// The taking failed so, or panicked.
     Failed(Failure),
-    /// The arrival, of this number, is of a kind that this program does not take: one that it does not know, or an attempt that is gone or given back, whose lines nothing writes yet.
+    /// The arrival, of this number, is of a kind that this program does not know.
     UnknownKind(Taken),
     /// The card of the arrival, of this number, holds a line that a newer program wrote.
     NewerLine(Taken),
@@ -29,7 +29,7 @@ pub enum NotTaken {
 pub enum Told {
     /// Another engine's lease stands, and this one stands by: told once each time it begins to.
     StandsBy,
-    /// The organisation's next arrival was not taken: told once each beat that meets it. It is tried again at the next beat, and the later ones wait behind it.
+    /// The organisation's next arrival was not taken: told once each beat that meets it, but where a policy was kept meanwhile, which nobody is told. It is tried again at the next beat, and the later ones wait behind it.
     NotTaken {
         /// The organisation.
         organisation: OrganisationId,
@@ -164,6 +164,7 @@ fn tell_work(
             Ok(
                 Advanced::Moved { to: _, why: _ }
                 | Advanced::Waits { until: _ }
+                | Advanced::Turned(_)
                 | Advanced::Retired
                 | Advanced::Left { step: _, why: _ }
                 | Advanced::Newer { kind: _, v: _ }

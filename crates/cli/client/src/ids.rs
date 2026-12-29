@@ -2,7 +2,7 @@
 //! The ids that a run of the command line makes, each made from the run's key, so that the same line sent again under its key is the same command.
 
 use sha2::{Digest, Sha256};
-use wire::board::{CardId, CommandKey, CommentId, LinkId};
+use wire::board::{AskId, CardId, CommandKey, CommentId, LinkId};
 
 /// The namespace that each id is made in: the one of URLs, as RFC 9562 names it.
 const NAMESPACE: [u8; 16] = [
@@ -25,6 +25,12 @@ pub fn comment(key: &CommandKey) -> CommentId {
 #[must_use]
 pub fn link(key: &CommandKey) -> LinkId {
     LinkId::of_bytes(made("link", key))
+}
+
+/// Returns the id of the ask that an `ask` under `key` makes.
+#[must_use]
+pub fn ask(key: &CommandKey) -> AskId {
+    AskId::of_bytes(made("ask", key))
 }
 
 /// Returns the bytes of a UUID of version 8, in the name-based form over SHA-256 that RFC 9562 shows (its appendix B.2): the first 16 bytes of the SHA-256 of [`NAMESPACE`] and the name `<of> <key>`, with the version and the variant set. `of` says what the id is of, so that the ids of one key differ.
