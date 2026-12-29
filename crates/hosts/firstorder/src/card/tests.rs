@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Where the program looks for the credentials file, and how it finds the file there.
 
+use std::ffi::OsString;
 use std::fs::{self, OpenOptions, Permissions};
 use std::io::Write;
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt, symlink};
 use std::path::PathBuf;
 
 use client::{Filed, Reach};
-use wire::Credentials;
+use wire::{Credentials, CredentialsFile};
 
 use super::{filed, place};
+use crate::machine::Homes;
 
 /// Returns a new folder of its own under the system's folder of temporary files, for the test named `test`.
 fn folder(test: &str) -> PathBuf {
@@ -34,20 +36,27 @@ fn written(folder: &std::path::Path, name: &str, text: &str, mode: u32) -> PathB
     path
 }
 
-/// The program looks for the credentials file in the user's folder of settings: `XDG_CONFIG_HOME`'s, else `.config` in `HOME`, and nowhere where neither is set.
+/// The program looks for the credentials file in the user's folder of settings: `XDG_CONFIG_HOME`'s, else `.config` in `HOME`, and nowhere where neither names a path from the root.
 ///
-/// Scenario: the place is asked with both variables set, with `HOME` alone, with an empty `XDG_CONFIG_HOME` and `HOME`, with a relative `XDG_CONFIG_HOME` and `HOME`, and with neither.
+/// Scenario: the place is asked with both variables set, with `HOME` alone, with an empty `XDG_CONFIG_HOME` and `HOME`, with a relative `XDG_CONFIG_HOME` and `HOME`, with a relative `HOME` alone, with an empty one, and with neither.
 ///
 /// Expected behavior:
 /// - `XDG_CONFIG_HOME`'s folder wins over `HOME`'s;
 /// - `HOME` alone gives its `.config`, as an empty or a relative `XDG_CONFIG_HOME` does;
-/// - neither gives no place.
+/// - a relative `HOME`, an empty one and neither give no place.
 #[test]
 fn the_credentials_file_is_looked_for_in_the_users_folder_of_settings() {
-    let both = place(Some("/settings".into()), Some("/home/ada".into()));
-    let home = place(None, Some("/home/ada".into()));
-    let empty = place(Some("".into()), Some("/home/ada".into()));
-    let relative = place(Some("settings".into()), Some("/home/ada".into()));
+    let place = |config: Option<&str>, home: Option<&str>| {
+        place(&Homes::read(|name| {
+            let set = [("XDG_CONFIG_HOME", config), ("HOME", home)];
+            let (_, value) = set.into_iter().find(|(set, _)| *set == name)?;
+            value.map(OsString::from)
+        }))
+    };
+    let both = place(Some("/settings"), Some("/home/ada"));
+    let home = place(None, Some("/home/ada"));
+    let empty = place(Some(""), Some("/home/ada"));
+    let relative = place(Some("settings"), Some("/home/ada"));
 
     assert_eq!(both, Some("/settings/firstorder/credentials.toml".into()));
     assert_eq!(
@@ -56,7 +65,9 @@ fn the_credentials_file_is_looked_for_in_the_users_folder_of_settings() {
     );
     assert_eq!(empty, home);
     assert_eq!(relative, home);
-    assert_eq!(place(None, None), None);
+    for home in [Some("home/ada"), Some(""), None] {
+        assert_eq!(place(None, home), None, "{home:?}");
+    }
 }
 
 /// A credentials file is read only where its owner alone may read and write it, and only where it holds an address and a token.
@@ -86,9 +97,12 @@ fn a_credentials_file_is_read_only_where_its_owner_alone_may_read_it() {
     );
     let nowhere = folder.join("nowhere.toml");
     let shown = |path: &PathBuf| path.display().to_string();
-    let credentials = Credentials {
-        url: "http://127.0.0.1:7171".to_owned(),
-        token: "fo_laptop_xxxx".to_owned(),
+    let credentials = CredentialsFile {
+        first: Credentials {
+            url: "http://127.0.0.1:7171".to_owned(),
+            token: "fo_laptop_xxxx".to_owned(),
+        },
+        others: Vec::new(),
     };
 
     assert_eq!(
@@ -111,6 +125,50 @@ fn a_credentials_file_is_read_only_where_its_owner_alone_may_read_it() {
     assert_eq!(filed(Some(&nowhere)), Filed::Missing(Some(shown(&nowhere))));
     assert_eq!(filed(None), Filed::Missing(None));
     fs::remove_dir_all(&folder).unwrap();
+}
+
+/// A credentials file is answered whole; and one of whose others is no credentials still gives its first, told apart, since a card command calls with the first alone and `up` keeps them all.
+///
+/// Scenario: a file that holds an address and a token, and another of each among its `others`; and the same file, whose other holds no token.
+///
+/// Expected behavior:
+/// - the first is read whole, with both;
+/// - the second is read in its first credentials alone.
+#[test]
+fn a_credentials_file_is_answered_whole_or_by_its_first_alone() {
+    let folder = folder("others");
+    let first = "url = \"http://127.0.0.1:7171\"\ntoken = \"fo_laptop_xxxx\"\n";
+    let other = "\n[[others]]\nurl = \"http://127.0.0.1:7272\"\n";
+    let whole = format!("{first}{other}token = \"fo_laptop_yyyy\"\n");
+    let paths = [
+        written(&folder, "whole.toml", &whole, 0o600),
+        written(&folder, "broken.toml", &format!("{first}{other}"), 0o600),
+    ];
+    let credentials = |port: u16, token: &str| Credentials {
+        url: format!("http://127.0.0.1:{port}"),
+        token: token.to_owned(),
+    };
+
+    let found = [&paths[0], &paths[1]].map(|path| filed(Some(path)));
+    fs::remove_dir_all(&folder).unwrap();
+
+    let [whole, broken] = paths.map(|path| path.display().to_string());
+    assert_eq!(
+        found,
+        [
+            Filed::Read {
+                path: whole,
+                credentials: CredentialsFile {
+                    first: credentials(7171, "fo_laptop_xxxx"),
+                    others: vec![credentials(7272, "fo_laptop_yyyy")],
+                },
+            },
+            Filed::FirstAlone {
+                path: broken,
+                first: credentials(7171, "fo_laptop_xxxx"),
+            },
+        ]
+    );
 }
 
 /// A credentials file that cannot be read is told apart by whether anything can be reached at its path, since only what is reached can be moved away.
@@ -150,7 +208,8 @@ fn a_credentials_file_whose_folder_cannot_be_entered_is_barred() {
         | Filed::Read {
             path: _,
             credentials: _,
-        } => None,
+        }
+        | Filed::FirstAlone { path: _, first: _ } => None,
     });
     let shown = |path: &PathBuf| path.display().to_string();
     assert_eq!(
