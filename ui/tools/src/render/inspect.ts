@@ -187,7 +187,7 @@ export function inspect(patterns: Patterns): Inspected {
       // on a phone a tile and its column are the screen's width, less their insets: the floor is a desk's
       if (!phone && width > 0 && width < floor - 0.5) {
         found.push(
-          `narrower than its least width, ${Math.round(width)} of ${floor} px: ${said}, ${name(element)}`,
+          `${said}, narrower than its least width, ${Math.round(width)} of ${floor} px: ${name(element)}`,
         );
       }
     }

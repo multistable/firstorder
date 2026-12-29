@@ -70,10 +70,15 @@ export function entries(text: string): Known[] {
   return LIST.parse(tables);
 }
 
-/** Returns whether a rule names a fault: its words open what the fault says, and only a measure or what it is of follows. */
+/**
+ * Returns whether a rule names a fault: its words open what the fault says, and only a measure or
+ * what it is of follows. Where a colon comes before more words and then a measure, the rule holds
+ * those words too: `phone-targets` alone would name both a target and a field's text.
+ */
 function names(rule: string, says: string): boolean {
   const words = rule.slice(RENDER.length);
-  return says.startsWith(words) && /^(?::|,? (?:by )?["(\d])/u.test(says.slice(words.length));
+  const rest = says.slice(words.length);
+  return says.startsWith(words) && /^(?::(?! [a-z' ]+ \d)|,? (?:by )?["(\d])/u.test(rest);
 }
 
 /**

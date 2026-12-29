@@ -82,7 +82,7 @@ test("an entry that names more than there is to find is stale", () => {
   const list = [
     entry("render/overlap", 2),
     entry("render/overlap", 1),
-    entry("render/phone-targets", 1),
+    entry("render/phone-targets: a target of", 1),
     entry("STRUCT-001", 1),
   ];
 
@@ -99,7 +99,7 @@ test("an entry that names more than there is to find is stale", () => {
         help: "take the entry out",
       },
       {
-        says: "the entry of `render/phone-targets` in `a.dc.html` names 1, and there are 0",
+        says: "the entry of `render/phone-targets: a target of` in `a.dc.html` names 1, and there are 0",
         help: "take the entry out",
       },
     ],
@@ -110,29 +110,40 @@ test("an entry that names more than there is to find is stale", () => {
  * An entry names a fault of its own kind on its own board alone.
  *
  * Scenario: for a fault of each form that the page says one in (a measure, a measure after "by" or a
- * comma, what it is of in quotes or brackets, a colon), an entry is judged by the whole of its
- * opening words; then entries by a part of them, by nothing, by another board, and by no `render/`.
+ * comma, what it is of in quotes or brackets, a colon, a colon with more words before the measure),
+ * an entry is judged by the whole of its opening words; then entries by a part of them, by nothing,
+ * by another board, and by no `render/`. One part, `phone-targets`, opens the faults of two checks.
  *
  * Expected behavior:
  * - the whole of the opening words holds each fault back;
- * - each of the others leaves its fault.
+ * - each of the others leaves its fault, and `phone-targets` leaves a target's and a field's.
  */
 test("an entry names a fault of its own kind on its own board alone", () => {
   const forms = [
     ["overlap", ' 12×17: span "one" / button ""'],
     ['a line opens with a bare "·"', ': span "one"'],
     ["past a phone's frame's right edge", ' by 1 px: button ""'],
-    ["narrower than its least width", ', 165 of 172 px: a tile, article "one"'],
+    ["a tile, narrower than its least width", ', 165 of 172 px: article "one"'],
     ["an id on two lines", ', "OR-129": span "one"'],
     ["the mono face joins letters", ' (font-variant-ligatures: normal): span "one"'],
-    ["phone-targets", ': a target of 59×17 px, under 44: button "one"'],
+    ["cut off sideways", ': a "11 landed"'],
+    ["fonts not loaded", ": Azeret Mono, B612"],
+    ["phone-targets: a target of", ' 59×17 px, under 44: button "one"'],
+    ["phone-targets: a field's text of", ' 14 px, under 16: textarea "one"'],
   ] as const;
   const whole = forms.map(
     ([kind, rest]) =>
       judged([{ path: "a.dc.html", says: kind + rest }], [entry(`render/${kind}`, 1)]).left,
   );
   const cut = { path: "a.dc.html", says: 'cut off sideways, by an ellipsis: span "one"' };
+  const field = {
+    path: "a.dc.html",
+    says: 'phone-targets: a field\'s text of 14 px, under 16: textarea "one"',
+  };
   const others = [
+    judged([TARGET], [entry("render/phone-targets", 1)]).left,
+    judged([field], [entry("render/phone-targets", 1)]).left,
+    judged([field], [entry("render/phone-targets: a target of", 1)]).left,
     judged([cut], [entry("render/cut off", 1)]).left,
     judged([cut], [entry("render/cut off sideways", 1)]).left,
     judged([cut], [entry("render/", 1)]).left,
@@ -141,7 +152,7 @@ test("an entry names a fault of its own kind on its own board alone", () => {
   ];
 
   expect(whole).toEqual(forms.map(() => []));
-  expect(others).toEqual([[cut], [cut], [cut], [OVERLAP], [OVERLAP]]);
+  expect(others).toEqual([[TARGET], [field], [field], [cut], [cut], [cut], [OVERLAP], [OVERLAP]]);
 });
 
 /**
