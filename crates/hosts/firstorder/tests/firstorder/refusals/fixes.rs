@@ -70,7 +70,7 @@ fn met() -> Vec<Met> {
 }
 
 /// The fix of a command that names what is not there: a board that the policy does not state, and a channel that the board does not have.
-const NAMES_NOTHING: &str = "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a channel that the board has, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.";
+const NAMES_NOTHING: &str = "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states and that this caller sees, a channel that the board has, a card by its id or its key, an option that the ask offers. A caller who sees no board has none to name: leave it until a person lists them in the policy's people file, as an `engineer` or a `reporter`. No endpoint stores a file's bytes yet, so `attach` is not sent here.";
 
 /// The requests of a token, of an organisation, of a read and of a create that each meet one refusal.
 fn read_and_create() -> Vec<Met> {

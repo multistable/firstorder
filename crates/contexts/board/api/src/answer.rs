@@ -169,7 +169,7 @@ const NO_CARD: (&str, &str) = (
 
 /// The fixes of `bad_ref`: where a command is sent, and where a card is read.
 const BAD_REF: (&str, &str) = (
-    "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a channel that the board has, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.",
+    "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states and that this caller sees, a channel that the board has, a card by its id or its key, an option that the ask offers. A caller who sees no board has none to name: leave it until a person lists them in the policy's people file, as an `engineer` or a `reporter`. No endpoint stores a file's bytes yet, so `attach` is not sent here.",
     "Read the card by its id or by its key, as its card view gives both.",
 );
 

@@ -14,7 +14,7 @@ use crate::words::{Flag, Form, Given, Place, Places, Unread, Values};
 /// A new card, made on the server.
 pub(crate) const CARD_CREATE: Command = Command {
     words: "card create",
-    says: "Create a card of the title given after these words, with the body of `--body` and on the board of `--board` where they are given, under the key of `--key` or a new one that it prints, and give what the create wrote. A title that opens with `--` is read as a flag, and refused: create the card with another, and give it that one by `card edit --title`.",
+    says: "Create a card of the title given after these words, with the body of `--body` and on the board of `--board` where they are given, under the key of `--key` or a new one that it prints, and give what the create wrote. Without `--board` the card goes to the one board that you see, and where you see none, or several, the create is refused, and says how many. A title that opens with `--` is read as a flag, and refused: create the card with another, and give it that one by `card edit --title`.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
@@ -53,7 +53,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
     let made = key(given.value("--key"), program.keys).and_then(|key| {
         let board = given.value("--board").map(str::parse::<BoardId>);
         let board = board.transpose().map_err(refusing(
-            "Give `--board` a board's id, or leave it out where the install has one board.",
+            "Give `--board` a board's id, or leave it out where you see one board alone.",
         ))?;
         Ok((key, board))
     });
