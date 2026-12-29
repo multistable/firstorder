@@ -27,7 +27,7 @@ import { between, measure } from "./src/screens/picture.ts";
 import { PLANTED_BOARD, PLANTS } from "./src/screens/planted.ts";
 import { rawFiles } from "./src/screens/raw.ts";
 import { asPage, asSigned, boardsOf, CANVAS, signedBoards } from "./src/screens/signed.ts";
-import { asBuilt, fileOf, type State, statesOf } from "./src/screens/states.ts";
+import { asBuilt, fileOf, type State, statesOf, unlisted } from "./src/screens/states.ts";
 
 const ROOT = new URL("../../", import.meta.url);
 /** The file whose plants prove the check. */
@@ -126,8 +126,10 @@ async function held(browser: Browser, blank: Page, state: State, file: string): 
 
 /** Holds each state of each page to its boards. */
 async function states(browser: Browser, blank: Page): Promise<string[]> {
-  const wrong: string[] = [];
   const every = await statesOf(ROOT, browser);
+  const wrong = unlisted(ROOT, every).map((path) =>
+    said(path, "screen-state", "it gives the check no state, so its page is held to no board"),
+  );
   for (const state of every) {
     const path = fileOf(state);
     const files = boardsOf(ROOT, state.board);
