@@ -41,7 +41,7 @@ pub struct Program<'a> {
     pub version: &'static str,
     /// What answers the cases of `dev cases`.
     pub rules: &'a dyn Rules,
-    /// What judges the policy that `policy check`, `serve` and `org create` read.
+    /// What judges the policy that `policy check` and `org create` read.
     pub judgements: &'a dyn Judgements,
     /// What names and reads the database that a command opens.
     pub database: &'a dyn Addresses,
@@ -124,13 +124,13 @@ pub fn run(
 /// assert!(!firstorder_cli::takes(&words("card --detail more")));
 /// assert!(firstorder_cli::takes(&words("policy check policy")));
 /// assert!(!firstorder_cli::takes(&words("policy check")));
-/// assert!(firstorder_cli::takes(&words("serve --listen 127.0.0.1:0 --policy policy")));
+/// assert!(firstorder_cli::takes(&words("serve --listen 127.0.0.1:0")));
 /// assert!(firstorder_cli::takes(&words("dev read multistable/firstorder#12")));
 /// assert!(!firstorder_cli::takes(&words("dev read")));
 /// assert!(firstorder_cli::takes(&words("dev read --help")));
 /// assert!(firstorder_cli::takes(&words("describe dev read")));
 /// assert!(!firstorder_cli::takes(&words("describe dev")));
-/// assert!(!firstorder_cli::takes(&words("serve --listen 127.0.0.1:0")));
+/// assert!(!firstorder_cli::takes(&words("serve --listen nowhere")));
 /// ```
 #[must_use]
 pub fn takes(words: &[OsString]) -> bool {

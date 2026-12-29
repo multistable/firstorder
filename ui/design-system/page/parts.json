@@ -121,15 +121,7 @@
     { "heading": "a key", "classes": ["k-kbd"] },
     {
       "heading": "tile: a piece on the board, as wide as its column; at a desk never narrower than its least width (DS-AGENT-001)",
-      "classes": [
-        "k-tile",
-        "k-tile-key",
-        "k-tile-live",
-        "k-tile-foot",
-        "k-tile--quiet",
-        "k-tile--out",
-        "k-tile-person"
-      ]
+      "classes": ["k-tile", "k-tile-key", "k-tile-live", "k-tile-foot"]
     },
     {
       "heading": "who: the engineer, with the agent's mark beneath",
@@ -152,7 +144,7 @@
     },
     {
       "heading": "needs you: an item, a flood, what is in force",
-      "classes": ["k-items", "k-item", "k-item--leads", "k-item-body", "k-item-acts", "k-force"]
+      "classes": ["k-items", "k-item", "k-item-body", "k-item-acts", "k-force"]
     },
     {
       "heading": "range: a value against where it should be; a trend with its wanted range",
@@ -199,15 +191,10 @@
         "k-event",
         "k-event--note",
         "k-event--thinking",
-        "k-event-status",
         "k-event--failed",
         "k-event--running",
         "k-event-fold",
         "k-event-open",
-        "k-event-foot",
-        "k-event-sep",
-        "k-boundary",
-        "k-boundary--session",
         "k-terminal",
         "k-terminal-head",
         "k-terminal-line",
@@ -219,10 +206,8 @@
         "k-diff-line--removed",
         "k-files",
         "k-file",
-        "k-checklist",
         "k-check",
         "k-check--done",
-        "k-follow",
         "k-scrubber",
         "k-scrubber-track",
         "k-scrubber-turn",
@@ -247,13 +232,11 @@
         "k-preview",
         "k-preview-acts",
         "k-sheet",
-        "k-sheet-head",
         "k-sheet-grip",
         "k-entries",
         "k-entry",
         "k-entry-kind",
         "k-entry-hit",
-        "k-entry-was",
         "k-entry--selected",
         "k-chooser",
         "k-chooser-option"
@@ -272,8 +255,6 @@
       "classes": [
         "k-track-who",
         "k-outcomes",
-        "k-outcomes-head",
-        "k-outcomes-more",
         "k-outcome",
         "k-outcome-line",
         "k-outcome-nofold",
@@ -281,7 +262,6 @@
         "k-outcome-meta",
         "k-outcome-when",
         "k-outcome-tracks",
-        "k-outcome-taught",
         "k-track-ask"
       ]
     },

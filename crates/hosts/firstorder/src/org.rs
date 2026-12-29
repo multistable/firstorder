@@ -67,16 +67,15 @@ impl Operate for Operator {
         self.on(database, command, async |database, address| {
             tables::migrated(&database, roles, address, command).await?;
             let mut migrated = Migrated::default();
+            let fix = "Take the organisation out of the file of `--organisations`, or list it there by another id; then run `migrate` again.";
             for asked in asked {
                 match made(&database, asked, address, command).await? {
                     MadeWhole::New(made) => migrated.made.push(made.organisation),
                     MadeWhole::Kept => migrated.kept.push(asked.id.clone()),
                     MadeWhole::Removed => {
-                        let fix = "Take the organisation out of the file of `--organisations`, or list it there by another id; then run `migrate` again.";
                         return Err(taken(&asked.id, REMOVED, fix, address));
                     }
                     MadeWhole::PolicyKept => {
-                        let fix = "Take the organisation out of the file of `--organisations`, and run `migrate` again; `serve`, given a policy that names an owner, makes that organisation as it starts.";
                         return Err(taken(&asked.id, HOLDS_A_POLICY, fix, address));
                     }
                 }
@@ -147,10 +146,7 @@ async fn created<B: Store<Unit = Transaction>>(
         Ok(MadeWhole::New(created)) => return Ok(created),
         Ok(MadeWhole::Kept) => taken(&asked.id, KEPT, another, address),
         Ok(MadeWhole::Removed) => taken(&asked.id, REMOVED, another, address),
-        Ok(MadeWhole::PolicyKept) => {
-            let fix = "Run `serve` with a policy that names an owner, which makes that organisation as it starts; or make one under another id.";
-            taken(&asked.id, HOLDS_A_POLICY, fix, address)
-        }
+        Ok(MadeWhole::PolicyKept) => taken(&asked.id, HOLDS_A_POLICY, another, address),
         Err(Unmade::Unknown) if let Some(file) = file => {
             return Err(Uncreated::Unknown(unknown(file, &asked.id, address)));
         }
@@ -282,7 +278,7 @@ pub(crate) const KEPT: &str = "is there already";
 /// What is said of an organisation that was removed.
 pub(crate) const REMOVED: &str = "was removed, and its id is never given again";
 
-/// What is said of an organisation that is not there, whose id holds a policy that a run of `serve` kept.
+/// What is said of an organisation that is not there, whose id holds a policy.
 pub(crate) const HOLDS_A_POLICY: &str = "is not made: its id already holds a policy";
 
 /// The refusal `already_exists` of the id `id`, which the database at `address` holds already, for an organisation or for a policy alone, saying `why` of its organisation, with `fix`.

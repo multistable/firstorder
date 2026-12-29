@@ -9,9 +9,9 @@ import { join } from "node:path";
 import { type DefaultTreeAdapterMap, parse } from "parse5";
 
 import { classList, elements, nodeText, SHEET } from "../../src/boards.ts";
-import { DECIDED, PEOPLE, PIECES, type PlanKey, PLANS } from "../../src/draw/content.ts";
+import { DECIDED, PEOPLE, PIECES, PLANS } from "../../src/draw/content.ts";
 import { seconds } from "../../src/draw/parts-record.ts";
-import { doneCount, RECORD, recordLength } from "../../src/draw/record.ts";
+import { doneCount, RECORD } from "../../src/draw/record.ts";
 import { ADDITIONS_FILE, boards, CANVAS, GENERATED, KIT_FILE } from "../../src/files.ts";
 import { record as objectOf } from "../../src/json.ts";
 import { committed, holding, ROOT, run, taking } from "./repository.ts";
@@ -267,7 +267,7 @@ function initialed(named: string): string {
   return initials === undefined ? named : `by ${initials}`;
 }
 
-/** Returns how each close is told: "OR-121 landed 20 Dec 14:30" from a line of what closed or a closed tile, "OR-118 dropped" from a plan's closed entry. */
+/** Returns how each close is told: "OR-121 landed 20 Dec 14:30" from a line of what closed, "OR-118 dropped" from a plan's closed entry. */
 export function told(source: string): string[] {
   const lines = all(source)
     .filter((element) => has(element, "k-outcome-line"))
@@ -296,21 +296,6 @@ export function told(source: string): string[] {
               .join(" "),
           ];
     });
-  const tiles = all(source)
-    .filter((element) => has(element, "k-tile--quiet"))
-    .flatMap((tile) => {
-      const key = elements(tile).find((child) => has(child, "k-tile-key"));
-      // the foot's clock, before its checklist: "landed 20 Dec 14:30"
-      const foot = elements(tile).find((child) => has(child, "k-tile-foot"));
-      const clock =
-        foot === undefined
-          ? undefined
-          : elements(foot).find((child) => child !== foot && child.tagName === "span");
-      const said = (clock === undefined ? "" : plain(clock)).split(" · ")[0]?.trim() ?? "";
-      return key === undefined || !/^(landed|answered|dropped) /u.test(said)
-        ? []
-        : [`${plain(key)} ${said}`];
-    });
   const entries = all(source)
     .filter((element) => has(element, "k-entry"))
     .flatMap((entry) => {
@@ -322,7 +307,7 @@ export function told(source: string): string[] {
         ? []
         : [`${key} ${state === "closed" ? "dropped" : "landed"}`];
     });
-  return [...lines, ...tiles, ...entries];
+  return [...lines, ...entries];
 }
 
 /** Returns each close that a board tells and Orchard's record does not hold as told (`RECORD`): another time, person or kind. */
@@ -389,9 +374,7 @@ export function landings(source: string): Landing[] {
 
 /**
  * Returns each count of what closed that a board tells and Orchard's content does not hold (`PLANS`):
- * what landed (`landings`), a plan's progress to its milestone ("11 of 30 · beta"), and a record's
- * length, its lines drawn and the "and N more" it folds, which must be the project's or a plan's
- * whole record.
+ * what landed (`landings`), and a plan's progress to its milestone ("11 of 30 · beta").
  */
 export function miscounted(source: string): string[] {
   const plans = Object.values(PLANS).flatMap(({ milestone, done: landed }) =>
@@ -410,27 +393,10 @@ export function miscounted(source: string): string[] {
         : [`a plan's progress: ${said}`];
     }),
   );
-  const lengths = new Set([
-    recordLength(),
-    ...Object.keys(PLANS)
-      .filter((key): key is PlanKey => key in PLANS)
-      .map((plan) => recordLength(plan)),
-  ]);
-  const records = all(source)
-    .filter((element) => has(element, "k-outcomes"))
-    .flatMap((record) => {
-      const more = elements(record).find((child) => has(child, "k-outcomes-more"));
-      if (more === undefined) {
-        return [];
-      }
-      const lines = elements(record).filter((child) => has(child, "k-outcome")).length;
-      const folded = Number(/and (\d+) more/u.exec(plain(more))?.[1] ?? Number.NaN);
-      return lengths.has(lines + folded) ? [] : [`a record of ${lines} lines and ${folded} more`];
-    });
   const landed = landings(source)
     .filter(({ count, held }) => !held.includes(count))
     .map(({ whose, count }) => `what landed of ${whose}: ${count}`);
-  return [...landed, ...progress, ...records];
+  return [...landed, ...progress];
 }
 
 /** A small board: one frame at a phone's width, and what a test plants in it. */

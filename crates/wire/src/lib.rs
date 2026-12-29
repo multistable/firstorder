@@ -93,7 +93,7 @@ mod problem {
     pub use sentence::capital;
 }
 
-/// What `serve` and `up` say before their answer, what each answers, and the credentials file that each writes a token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
+/// What `serve` and `up` say before their answer, what each answers, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
     mod saying;
