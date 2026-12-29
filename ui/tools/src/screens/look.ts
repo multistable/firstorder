@@ -21,7 +21,7 @@ export interface Part {
   readonly element: string;
   /** The kit's classes, in the order that the element names them. */
   readonly classes: readonly string[];
-  /** What it says of itself: whether it leads anywhere, its `role`, its `aria-` and its title. */
+  /** What it says of itself: whether it leads anywhere, its `role`, its `type`, its `aria-` and its title. */
   readonly attributes: Readonly<Record<string, string>>;
   /** Its opening words, by which a finding names it. */
   readonly opens: string;
@@ -55,7 +55,7 @@ export function look(): Seen | undefined {
   }
   // an element that says nothing of what it is: a box, or a run of text
   const plain = new Set("div span b i em strong small br label".split(" "));
-  const said = new Set(["role", "title", "placeholder", "disabled", "href", "data-cut"]);
+  const said = new Set("role title type placeholder disabled href data-cut".split(" "));
   // these name another element by its id, which is the page's own to choose
   const ids = new Set(
     ["controls", "describedby", "labelledby", "owns", "activedescendant"].map(

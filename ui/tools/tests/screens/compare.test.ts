@@ -135,7 +135,7 @@ test("a departure that the list names passes, and no other", () => {
   });
   const button = part("button", {
     classes: ["k-link"],
-    attributes: { "aria-expanded": "false" },
+    attributes: { type: "button", "aria-expanded": "false" },
     box: [0, -100, 1000, 1230],
   });
   const plain = part("a", { classes: ["k-link"], attributes: { href: "/" } });
@@ -143,10 +143,10 @@ test("a departure that the list names passes, and no other", () => {
 
   expect(found(seen([link]), seen([button]))).toEqual([]);
   expect(found(seen([link]), seen([{ ...button, inner: [0, 200, 1000, 1000] }]))).toEqual([
-    'screen-place: 2 px lower: <button class="k-link" aria-expanded="false">',
+    'screen-place: 2 px lower: <button class="k-link" aria-expanded="false" type="button">',
   ]);
   expect(found(seen([link]), seen([link]))).toEqual([
-    'screen-part: the page lacks <button class="k-link" aria-expanded="false">',
+    'screen-part: the page lacks <button class="k-link" aria-expanded="false" type="button">',
     'screen-part: the board does not have <a class="k-link" aria-expanded="false" href>',
   ]);
   expect(found(seen([plain]), seen([press]))).toEqual([

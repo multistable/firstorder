@@ -142,6 +142,14 @@ export const PLANTS: readonly Plant[] = [
     names: 'the board does not have <svg class="k-mark',
   },
   {
+    fault: "a button of no type, which would send a form",
+    plant: () => {
+      document.querySelector(".k-button--person")?.removeAttribute("type");
+    },
+    title: "screen-part",
+    names: 'k-button--small" type="button"> "Accept"',
+  },
+  {
     fault: "a control with no name for a screen reader",
     plant: () => {
       document.querySelector("textarea")?.removeAttribute("aria-label");

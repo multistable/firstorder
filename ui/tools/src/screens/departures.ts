@@ -14,8 +14,8 @@ export interface Departure {
    */
   readonly board: string;
   /**
-   * What the page draws in its place. A class or an attribute that both name is the board's own, and
-   * one that this leaves out is not on the page.
+   * What the page draws in its place, with every class that the board's element has. An attribute
+   * that both name is the board's own, and one that this leaves out is not on the page.
    */
   readonly page: string;
   readonly rule: string;
@@ -26,13 +26,13 @@ export interface Departure {
 export const DEPARTURES: readonly Departure[] = [
   {
     board: '<a class="k-link" href="…" aria-expanded="…">',
-    page: '<button class="k-link" aria-expanded="…">',
+    page: '<button class="k-link" type="button" aria-expanded="…">',
     rule: "DS-KIT-008",
     reason: "a press that unfolds something where it stands is a button, drawn as a link",
   },
   {
     board: '<a class="k-link" href="#earlier">',
-    page: '<button class="k-link">',
+    page: '<button class="k-link" type="button">',
     rule: "DS-KIT-008",
     reason: "the press that brings the earlier events in where they stand is a button too",
   },
