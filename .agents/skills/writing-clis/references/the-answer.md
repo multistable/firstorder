@@ -40,7 +40,7 @@ Held by the check `gen`, for a schema that is not what its type writes; by OUT-0
 
 Exemplar: `run`, in [`crates/cli/cli/src/answers.rs`](../../../../crates/cli/cli/src/answers.rs), writes a command's lines, its sayings and then its answer, to the output that it is handed, and [`crates/hosts/firstorder/src/main.rs`](../../../../crates/hosts/firstorder/src/main.rs) hands it standard output.
 
-Held by OUT-001, and by `disallowed_methods` for the two standard streams; by the tests `describe_says_what_the_program_is`, for one line and a silent standard error, `a_panic_is_one_log_line_and_its_words_are_nowhere`, `a_closed_output_ends_the_program_quietly`, and `serve_migrates_answers_and_stops_on_a_signal`, for a saying and then the answer.
+Held by OUT-001, and by `disallowed_methods` for the two standard streams; by the tests `describe_says_what_the_program_is`, for one line and a silent standard error, `a_panic_is_one_log_line_and_its_words_are_nowhere`, `a_closed_output_ends_the_program_quietly`, and `serve_answers_and_stops_on_a_signal`, for a saying and then the answer.
 
 ## What to run next travels with the answer
 

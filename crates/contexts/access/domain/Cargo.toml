@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-domain"
-description = "Access's rules: a token of ours, its type and its hash; a person's address as access keeps it; the owners, to whom the first token goes; the default roles and what each relation gives; a request to sign in, with what its return and its identity token are judged by; and a member's invitation and binding, by which they sign in."
+description = "Access's rules: a token of ours, its type and its hash; a person's address as access keeps it; the owners, for the first of whom a first token can be kept, though no command asks for that, since `org create` has one kept for its first admin and `up` for the person who runs it; the default roles and what each relation gives; a request to sign in, with what its return and its identity token are judged by; and a member's invitation and binding, by which they sign in."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

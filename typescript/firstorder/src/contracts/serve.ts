@@ -47,16 +47,7 @@ export interface Served {
    * The address that it listened on, as a host and a port: the one that it was given, or the port that the system chose where it was given `0`.
    */
   listened: string;
-  /**
-   * The number of the policy that it served under: the one that it took as it started, kept as the next policy where its files differ from the last kept's.
-   */
-  policy: PolicyNumber;
 }
-
-/**
- * The number of a policy that the install took, from 1. A policy with a greater number was taken later.
- */
-export type PolicyNumber = number;
 
 /**
  * A command that can be run next.

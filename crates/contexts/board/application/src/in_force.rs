@@ -19,7 +19,7 @@ use crate::policy::kept_last;
 ///
 /// # Errors
 ///
-/// `busy` where a store did not answer in time or its connection went; `bug` where the store keeps no policy, which the start keeps before it serves, or one that does not read, and where the row of an actor or of a grant does not read.
+/// `busy` where a store did not answer in time or its connection went; `bug` where the store keeps no policy, which the making of an organisation keeps, or one that does not read, and where the row of an actor or of a grant does not read.
 pub async fn judging<S: Store, A: access_application::Store>(
     store: &S,
     access: &A,
@@ -37,7 +37,7 @@ pub async fn judging<S: Store, A: access_application::Store>(
 ///
 /// # Errors
 ///
-/// The store's failure, or access's as the board's store words the same case; [`Failure::Corrupt`] where the store keeps no policy, which the start keeps before it serves, or one that does not read.
+/// The store's failure, or access's as the board's store words the same case; [`Failure::Corrupt`] where the store keeps no policy, which the making of an organisation keeps, or one that does not read.
 pub async fn read_judging<S: Store, A: access_application::Store>(
     store: &S,
     access: &A,

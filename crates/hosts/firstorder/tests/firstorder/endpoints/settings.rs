@@ -5,7 +5,7 @@ use std::fs;
 
 use serde_json::{Value, json};
 
-use crate::calls::{BETA, First, beta, served, settings_of};
+use crate::calls::{BETA, beta, served, settings_of};
 use crate::policy::folder;
 use crate::schema::admitted;
 use crate::serve::{LOCAL, fresh};
@@ -32,7 +32,7 @@ fn answered(etag: &str, spec: &Value, defaults: &Value) -> Value {
 
 /// Whoever shows a live token of an organisation reads its settings, what it wrote and each value in force that it left out, and reads no other's.
 ///
-/// Scenario: the program serves on an empty test database a policy with no `settings.toml`, and writes the first token, of `local`; the organisation `beta` is made there, whose `settings.toml` gives a name and two working days, with a live token of its own; each token reads its own organisation's settings, and then the other's.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy with no `settings.toml` and with a first token; the organisation `beta` is made there, whose `settings.toml` gives a name and two working days, with a live token of its own; each token reads its own organisation's settings, and then the other's.
 ///
 /// Expected behavior:
 /// - both answers are 200, are admitted by the contract, and are what this test writes out: `local`'s spec is empty, and its four defaults are the program's, its id its name; `beta`'s spec holds the two that it wrote, and its defaults the other two; each etag is the digest that `shasum` gives of the object's canonical text;
@@ -47,8 +47,8 @@ async fn an_organisations_settings_are_read_by_its_own_token_alone() {
         "name = \"Beta Works\"\nworking_days = [\"monday\", \"tuesday\"]\n",
     )
     .unwrap();
-    let server = served(&test, &ours, "settings", First::Token, &[]);
-    let (listen, local) = (server.listen, server.token.clone().unwrap());
+    let server = served(&test, &ours, "settings", &[]);
+    let (listen, local) = (server.listen, server.token.clone());
     let beta = beta(&test, &theirs).await;
 
     let own = [(LOCAL, &local), (BETA, &beta)].map(|(org, token)| settings_of(org, listen, token));

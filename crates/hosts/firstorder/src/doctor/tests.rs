@@ -17,7 +17,7 @@ use crate::handed::address;
 use crate::refused::parts;
 use crate::unreached::NOWHERE;
 
-/// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each, in the organisation that `serve` makes as it starts, whose rows `doctor --replay` reads.
+/// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each, in the organisation that `up` makes, whose rows `doctor --replay` reads.
 async fn two_cards() -> Empty {
     let empty = Empty::create().await.unwrap();
     let store = PostgresStore::new(local(empty.database()).unwrap());
@@ -160,7 +160,7 @@ async fn the_boards() -> Vec<i64> {
 ///
 /// Expected behavior:
 /// - the refusal is `usage`, whose message says that the database keeps none of the board's history and that each of the board's migrations has not run, by its number, the last after an `and`, and whose details name the database and those numbers;
-/// - its fix says to name the database that `serve` serves on, that `serve` brings a database to the program's tables as it starts, and that `doctor --replay` writes nothing;
+/// - its fix says to name the database that `serve` serves on, that `migrate` brings a database to the program's tables, and that `doctor --replay` writes nothing;
 /// - the database holds no table after it.
 #[tokio::test]
 async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_is_made() {
@@ -195,18 +195,18 @@ async fn a_database_that_keeps_no_history_of_the_boards_is_refused_and_nothing_i
     assert!(details["database"].is_string(), "{details}");
     assert_eq!(
         fix,
-        "Name the database that `serve` serves on: `serve` brings a database to the program's tables as it starts, and `doctor --replay` writes nothing."
+        "Name the database that `serve` serves on: `migrate` brings a database to the program's tables, and `doctor --replay` writes nothing."
     );
     assert_eq!(untouched, Ok(()));
 }
 
-/// A database whose history lacks a migration of the board's is the program's, which an earlier program brought where it is: it is refused `usage`, naming the migration, with a fix that says that `serve` brings it to the program's tables unless it refuses it, and that `doctor --replay` writes nothing, and it is left as it was.
+/// A database whose history lacks a migration of the board's is the program's, which an earlier program brought where it is: it is refused `usage`, naming the migration, with a fix that says that `migrate` brings it to the program's tables unless it refuses it, and that `doctor --replay` writes nothing, and it is left as it was.
 ///
 /// Scenario: two cards are created on a database of the board's shape, and its history is listed; the history's row of the migration 3 is taken out by hand, and the database is replayed; then its history is listed again.
 ///
 /// Expected behavior:
 /// - the refusal is `usage`, whose message says that the database is behind this program's tables and that the board's migration 3 has not run, and whose details name the database and the migrations `[3]`;
-/// - its fix says that this program's `serve` brings the database to the program's tables as it starts, unless it refuses it, that its refusal then says what to do, and that `doctor --replay` writes nothing, and names no other database;
+/// - its fix says that this program's `migrate` brings the database to the program's tables, unless it refuses it, that its refusal then says what to do, and that `doctor --replay` writes nothing, and names no other database;
 /// - the history still lists every migration that it listed but the 3.
 #[tokio::test]
 async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refused() {
@@ -232,7 +232,7 @@ async fn a_database_whose_history_lacks_a_migration_is_the_programs_and_is_refus
     assert!(details["database"].is_string(), "{details}");
     assert_eq!(
         fix,
-        "This program's `serve` brings the database to the program's tables as it starts, unless it refuses the database, and its refusal then says what to do. `doctor --replay` writes nothing: run `doctor --replay` again once `serve` has started on the database."
+        "This program's `migrate` brings the database to the program's tables, unless it refuses the database, and its refusal then says what to do. `doctor --replay` writes nothing: run `doctor --replay` again once `migrate` has run on the database."
     );
     assert_eq!(after, held);
 }

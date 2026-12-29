@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A person's address as access keeps it, the owners to whom the first token goes, and each actor's role.
+//! A person's address as access keeps it, the owners, and each actor's role. A first token can be kept for the first owner, and no command asks for that: `org create` has one kept for its first admin, and `up` for the person who runs it.
 
 use std::collections::BTreeMap;
 

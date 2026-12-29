@@ -305,7 +305,7 @@ pub const DOCTOR_REPLAY: Command = Command {
     },
 };
 
-/// The policy in a folder, read and judged. Its level is `serve`'s, which offers it where the policy that it is given does not hold.
+/// The policy in a folder, read and judged. Its level is `org create`'s, which offers it where the policy that it is given does not hold.
 pub(crate) const POLICY_CHECK: Command = Command {
     words: "policy check",
     says: "Read the policy in the folder named after these words, and refuse it with each problem that keeps it from holding, or say the files that it read; it is given no card, so it lists none.",
@@ -326,35 +326,27 @@ pub(crate) const POLICY_CHECK: Command = Command {
 /// The API, served until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `doctor --replay`. Those who run a deployment meet it first; one person on one machine has `up`, which runs the same server.
 pub const SERVE: Command = Command {
     words: "serve",
-    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, take the policy in the folder of `--policy`, write the first token to the new file of `--first-token` where no owner that the policy lists holds a live one, serve the API on them and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight, and say the address that it listened on and the policy's number. A signal that comes while it starts ends it, with no line.",
+    says: "Serve the API on the database that `--database` or `FIRSTORDER_DATABASE` names, for each organisation that it keeps, and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, or its engine's loop ends, which is a fault, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight and the give-back of its lease, and say the address that it listened on. A database that lacks one of this program's migrations is refused and left as it was, for `migrate` to bring to its tables, and one that keeps no organisation is served with none, for `org create` to make. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
     reversible: false,
     external: true,
     level: Level::Three,
     examples: &[
-        "serve --policy policy",
-        "serve --listen 127.0.0.1:0 --policy policy",
-        "serve --policy policy --database postgresql://db.example/firstorder --first-token token",
+        "serve",
+        "serve --listen 127.0.0.1:0",
+        "serve --database postgresql://db.example/firstorder",
     ],
-    given: "and `--policy` with its folder",
+    given: "and at most `--listen` with its address and `--database` with its own",
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag::valued("--policy").required(),
-            Flag::valued("--listen"),
-            Flag::valued("--first-token"),
+            Flag::written("--listen", serve::ADDRESS),
             Flag::valued("--database").withheld(),
         ],
         either: None,
     },
     run: |program, given, _, say| {
-        Answer::of(&serve::answer(
-            program.database,
-            program.serve,
-            program.judgements,
-            given,
-            say,
-        ))
+        Answer::of(&serve::answer(program.database, program.serve, given, say))
     },
 };
 

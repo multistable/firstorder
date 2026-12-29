@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The built program's card commands against a served program, by the first token that it wrote: what a command expects of its card, and a command sent again under its key; the query of a command's endpoint; and what the served program's HTTP itself answers.
+//! The built program's card commands against a served program, by its organisation's first token: what a command expects of its card, and a command sent again under its key; the query of a command's endpoint; and what the served program's HTTP itself answers.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -7,7 +7,7 @@ use std::net::{SocketAddr, TcpStream};
 use serde_json::{Value, json};
 use wire::endpoints::{COMMAND, CREATE, EXPECT};
 
-use crate::calls::{CARD, First, Served, by, http, pairs, read, served};
+use crate::calls::{CARD, Served, by, http, pairs, read, served};
 use crate::policy::folder;
 use crate::running::{WAIT, ended, program};
 use crate::serve::{LOCAL, fresh};
@@ -15,23 +15,19 @@ use crate::serve::{LOCAL, fresh};
 /// The fix of `stale`, as every endpoint that takes a command words it.
 const STALE: &str = "Read the card again and decide on it as it stands; send what is still wanted under a new key, expecting the revision that its card view now shows.";
 
-/// Runs the built program with `words` against `server`, as its first owner's laptop: the address where it listens and the token that it wrote, in `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, with no folder of settings of the machine's. Returns the status that it exits with and the one line that it printed, and fails the test where it printed anything else or wrote to standard error. The tests that run a command of the program against a served one run it through this.
+/// Runs the built program with `words` against `server`, as the laptop of its organisation's first admin: the address where it listens and that admin's token, in `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, with no folder of settings of the machine's. Returns the status that it exits with and the one line that it printed, and fails the test where it printed anything else or wrote to standard error. The tests that run a command of the program against a served one run it through this.
 pub(crate) fn commanded(server: &Served, words: &[&str]) -> (Option<i32>, Value) {
-    let token = server
-        .token
-        .as_deref()
-        .expect("the program wrote its first token");
     ended(
         program(words)
             .env("FIRSTORDER_URL", format!("http://{}", server.listen))
-            .env("FIRSTORDER_TOKEN", token)
+            .env("FIRSTORDER_TOKEN", &server.token)
             .env("HOME", env!("CARGO_TARGET_TMPDIR")),
     )
 }
 
 /// The card commands of the built program act on a served card: a create sent again under its key writes once, and a move or a link that expects the card's revision commits, while one that expects an older revision is refused `stale`, writing nothing.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; `card create` runs twice under the key `create-1`; `card show` reads the card by its id; `card move` moves it to `waiting_for_yes`, by its key, expecting the revision 1; `card link` links it to a pull, expecting the revision 1, then the revision 2; `card show` reads it again.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; `card create` runs twice under the key `create-1`; `card show` reads the card by its id; `card move` moves it to `waiting_for_yes`, by its key, expecting the revision 1; `card link` links it to a pull, expecting the revision 1, then the revision 2; `card show` reads it again.
 ///
 /// Expected behavior:
 /// - both creates exit 0 with one answer, and the card stands at the revision 1;
@@ -43,7 +39,7 @@ pub(crate) fn commanded(server: &Served, words: &[&str]) -> (Option<i32>, Value)
 async fn the_card_commands_act_on_a_served_card_as_far_as_it_expects() {
     let test = fresh().await;
     let policy = folder("commands expect", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "commands expect", First::Token, &[]);
+    let server = served(&test, &policy, "commands expect", &[]);
     let create = [
         "card",
         "create",
@@ -112,7 +108,7 @@ async fn the_card_commands_act_on_a_served_card_as_far_as_it_expects() {
 
 /// A key sent again with another revision expected is answered from its receipt, as the command was the first time: one refused `stale` stays `stale` under its key, and one committed stays committed.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; `card create` makes a card; `card move` moves it to `waiting_for_yes` under the key `move-1` expecting the revision 5, then again under `move-1` expecting the revision 1, its own; then under `move-2` expecting the revision 1, and again under `move-2` expecting the revision 7; `card show` reads the card.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; `card create` makes a card; `card move` moves it to `waiting_for_yes` under the key `move-1` expecting the revision 5, then again under `move-1` expecting the revision 1, its own; then under `move-2` expecting the revision 1, and again under `move-2` expecting the revision 7; `card show` reads the card.
 ///
 /// Expected behavior:
 /// - both moves under `move-1` are refused `stale`, exit 4, with one error;
@@ -122,7 +118,7 @@ async fn the_card_commands_act_on_a_served_card_as_far_as_it_expects() {
 async fn a_key_sent_again_with_another_expect_is_answered_from_its_receipt() {
     let test = fresh().await;
     let policy = folder("commands receipt", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "commands receipt", First::Token, &[]);
+    let server = served(&test, &policy, "commands receipt", &[]);
     let created = commanded(
         &server,
         &["card", "create", "Export the log", "--board", "fo"],
@@ -166,7 +162,7 @@ async fn a_key_sent_again_with_another_expect_is_answered_from_its_receipt() {
 
 /// A command's query holds `expect` alone, at most once, with a whole number from 1: any other query is refused `bad_request` and writes nothing, while a create's query is not read.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created with the query `expect=9`; a comment is sent to it under a key of its own with each query of [`queries`]; then with `expect=1`, and with an empty query; the card is read.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created with the query `expect=9`; a comment is sent to it under a key of its own with each query of [`queries`]; then with `expect=1`, and with an empty query; the card is read.
 ///
 /// Expected behavior:
 /// - the create is answered 200;
@@ -176,8 +172,8 @@ async fn a_key_sent_again_with_another_expect_is_answered_from_its_receipt() {
 async fn a_query_that_is_not_one_expect_is_refused_and_writes_nothing() {
     let test = fresh().await;
     let policy = folder("commands query", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "commands query", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "commands query", &[]);
+    let token = server.token.clone();
     let listen = server.listen;
     let create = json!({ "id": CARD, "title": "Export the log", "board": "fo", "tags": [] });
     let comment = |n: usize| {
@@ -251,7 +247,7 @@ fn queries() -> [(&'static str, &'static str); 8] {
 
 /// What the served program's HTTP itself answers to a request that it cannot read is no envelope: a status of the 4xx kind and no body, which the client reads as `usage`, as its own tests over a listener of their own hold.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; it is sent a command whose stated length is no number, a read with 120 headers, and a read of a path of 70,000 bytes.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; it is sent a command whose stated length is no number, a read with 120 headers, and a read of a path of 70,000 bytes.
 ///
 /// Expected behavior:
 /// - the three are answered 400, 431 and 414, each with no body.
@@ -259,7 +255,7 @@ fn queries() -> [(&'static str, &'static str); 8] {
 async fn what_the_served_programs_http_itself_answers_is_no_envelope() {
     let test = fresh().await;
     let policy = folder("commands http", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "commands http", First::Token, &[]);
+    let server = served(&test, &policy, "commands http", &[]);
     let listen = server.listen;
     let path = COMMAND
         .replace("{org}", LOCAL)
@@ -303,7 +299,7 @@ async fn what_the_served_programs_http_itself_answers_is_no_envelope() {
 
 /// A card's name that no request of HTTP can carry is the caller's to mend: the command line refuses it `usage` before any call, and never as its own fault.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; `card show` runs with a card's name of 70,000 letters, which no address of a request can hold.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; `card show` runs with a card's name of 70,000 letters, which no address of a request can hold.
 ///
 /// Expected behavior:
 /// - it is refused `usage`, exit 2, with no status in its details, since nothing was sent.
@@ -311,7 +307,7 @@ async fn what_the_served_programs_http_itself_answers_is_no_envelope() {
 async fn a_card_name_that_no_request_can_carry_is_usage() {
     let test = fresh().await;
     let policy = folder("commands long", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "commands long", First::Token, &[]);
+    let server = served(&test, &policy, "commands long", &[]);
 
     let (exit, said) = commanded(&server, &["card", "show", &"a".repeat(70_000)]);
     drop(server);

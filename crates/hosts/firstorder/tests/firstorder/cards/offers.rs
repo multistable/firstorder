@@ -9,7 +9,7 @@ use serde_json::Value;
 use wire::endpoints::{CARD_AT, COMMAND_AT};
 use wire::{Code, Envelope, Level, Open, Refusal};
 
-use crate::calls::{First, served};
+use crate::calls::served;
 use crate::endpoints::past_limit;
 use crate::policy::folder;
 use crate::refusals::{each_class, two_steps};
@@ -81,18 +81,18 @@ fn quoted(fix: &str) -> [Vec<&'static str>; 2] {
 
 /// The card commands pass the server's fix on as it came, and most of them are of level 0, so no fix of the server's names a command of a higher level: whoever runs one machine is never sent to a command of those who run a deployment.
 ///
-/// Scenario: for each code of the published language, the fix that the board's API gives it, where a command is sent and where a card is read, is read for the commands that it quotes; so is the fix of each answer of a program that serves on an empty test database to the requests of `each_class`, `two_steps` and `past_limit`, which are refused by each step that reads a request and words a fix of its own: the path, the command's name, its key, its query, and its body, past the limit or no arguments of its command; and so is a planted fix that quotes `serve --first-token` beside `up`.
+/// Scenario: for each code of the published language, the fix that the board's API gives it, where a command is sent and where a card is read, is read for the commands that it quotes; so is the fix of each answer of a program that serves the organisation `local`, made on an empty test database with a first token, to the requests of `each_class`, `two_steps` and `past_limit`, which are refused by each step that reads a request and words a fix of its own: the path, the command's name, its key, its query, and its body, past the limit or no arguments of its command; and so is a planted fix that quotes `org create --first-token` beside `up`.
 ///
 /// Expected behavior:
 /// - no fix that a code is given, and none that a step words, quotes a command of a higher level than 0;
 /// - those of `not_signed_in` and `token_ended` quote `up`;
-/// - each answer holds a fix, and the planted one is found to quote `serve`.
+/// - each answer holds a fix, and the planted one is found to quote `org create`.
 #[tokio::test]
 async fn no_fix_of_the_servers_names_a_command_of_a_higher_level() {
     let test = fresh().await;
     let policy = folder("offers levels", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "levels", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "levels", &[]);
+    let token = server.token.clone();
     let mut answers = Vec::from(each_class(server.listen, &token));
     answers.extend(two_steps(server.listen, &token));
     answers.extend(past_limit(server.listen, &token));
@@ -115,6 +115,6 @@ async fn no_fix_of_the_servers_names_a_command_of_a_higher_level() {
 
         assert_eq!(higher, [""; 0], "{answer}");
     }
-    let planted = "Use the token of `up`, or the one that `serve --first-token` writes.";
-    assert_eq!(quoted(planted), [["up"], ["serve"]]);
+    let planted = "Use the token of `up`, or the one that `org create --first-token` writes.";
+    assert_eq!(quoted(planted), [["up"], ["org create"]]);
 }
