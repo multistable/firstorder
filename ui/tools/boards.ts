@@ -14,7 +14,7 @@
 // that is refused is said reason by reason; it then reads no board, and exits 1.
 import { boardFaults, MEND_SIGNED, MENDS, signedFaults } from "./src/boards.ts";
 import { boards, drawnWith, signedWith } from "./src/files.ts";
-import { finding } from "./src/findings.ts";
+import { finding, say } from "./src/findings.ts";
 
 /** The repository's root, from which every path here is named. */
 const ROOT = new URL("../../", import.meta.url);
@@ -38,8 +38,6 @@ if (said.length > 0) {
   process.exitCode = 1;
 }
 for (const line of said) {
-  // oxlint-disable-next-line eslint/no-console -- this is a program, and the line is what it says
-  console.log(line);
+  say(line);
 }
-// oxlint-disable-next-line eslint/no-console -- this is a program, and the line is what it says
-console.log(`boards: ${read.length} read, ${said.length} faults`);
+say(`boards: ${read.length} read, ${said.length} faults`);
