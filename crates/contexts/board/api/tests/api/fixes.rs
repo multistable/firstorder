@@ -56,7 +56,7 @@ const UNMET: &[Code] = &[
     Code::Usage,
 ];
 
-/// The codes that a read can meet: a token's, an organisation's, a card named, and a store's.
+/// The codes that a read can meet, of a card, of a page of the feed or of an organisation's settings: a token's, an organisation's, a card named, a query, and a store's.
 const READ: &[Code] = &[
     Code::NotSignedIn,
     Code::TokenEnded,
