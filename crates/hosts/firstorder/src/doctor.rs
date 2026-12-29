@@ -81,13 +81,13 @@ struct Lacking {
 /// A database that keeps no history of the board's: most likely, the caller named another database than the program's.
 const UNKEPT: Lacking = Lacking {
     is: "keeps none of the board's history, so it is not of this program's tables",
-    fix: "Name the database that `serve` serves on: `serve` brings a database to the program's tables as it starts, and `doctor --replay` writes nothing.",
+    fix: "Name the database that `serve` serves on: `migrate` brings a database to the program's tables, and `doctor --replay` writes nothing.",
 };
 
 /// A database whose history of the board's lacks some of its migrations: the program's database, which an earlier program brought where it is.
 const BEHIND: Lacking = Lacking {
     is: "is behind this program's tables",
-    fix: "This program's `serve` brings the database to the program's tables as it starts, unless it refuses the database, and its refusal then says what to do. `doctor --replay` writes nothing: run `doctor --replay` again once `serve` has started on the database.",
+    fix: "This program's `migrate` brings the database to the program's tables, unless it refuses the database, and its refusal then says what to do. `doctor --replay` writes nothing: run `doctor --replay` again once `migrate` has run on the database.",
 };
 
 /// The refusal `usage` of a database at `address` that lacks the board's migrations of `versions`, saying what it is as `lacking` does: `doctor --replay` writes nothing to bring it to the program's tables. Its details name the database, by its host and its name alone, and the migrations.

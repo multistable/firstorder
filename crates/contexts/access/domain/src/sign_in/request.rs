@@ -214,13 +214,21 @@ pub enum NotReturned {
 
 /// A request whose return was judged to be its own, on which alone an identity token's claims are judged.
 ///
-/// Only [`Request::returned`] makes one: no code outside it can build it, so no claims are judged for a return that was not.
+/// Only [`Request::returned`] makes one: no code outside it can build it, so no claims are judged for a return that was not. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
+///
+/// ```
+/// use firstorder_access_domain::sign_in::Returned;
+///
+/// fn given(one: Returned<'_>) -> Returned<'_> {
+///     one
+/// }
+/// ```
 ///
 /// ```compile_fail,E0451
-/// use firstorder_access_domain::sign_in::{Request, Returned};
+/// use firstorder_access_domain::sign_in::Returned;
 ///
-/// fn forged(request: &Request) -> Returned<'_> {
-///     Returned { request }
+/// fn given(one: Returned<'_>) -> Returned<'_> {
+///     Returned { ..one }
 /// }
 /// ```
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

@@ -39,13 +39,13 @@ function lightness(name: string, theme: Theme): number {
  * Scenario: each text pair of `contrast.json` is measured in the light and the dark theme.
  *
  * Expected behavior:
- * - there are 33 text pairs, each needing 4.5 : 1: kinegraph's 16 and 17 of the additions;
+ * - there are 31 text pairs, each needing 4.5 : 1: kinegraph's 16 and 15 of the additions;
  * - none is below it, in either theme.
  */
 test("every text pair holds 4.5 : 1 in both themes", () => {
   const text = LISTED.filter(({ draws }) => draws === "text");
 
-  expect(text.map(({ need }) => need)).toEqual(Array.from({ length: 33 }, () => TEXT_BAR));
+  expect(text.map(({ need }) => need)).toEqual(Array.from({ length: 31 }, () => TEXT_BAR));
   expect(below(text)).toEqual([]);
 });
 
@@ -55,13 +55,13 @@ test("every text pair holds 4.5 : 1 in both themes", () => {
  * Scenario: each mark of `contrast.json` is measured in the light and the dark theme.
  *
  * Expected behavior:
- * - there are 31 marks that need 3 : 1, kinegraph's 12 and 19 of the additions, and 4 of decoration;
+ * - there are 30 marks that need 3 : 1, kinegraph's 12 and 18 of the additions, and 4 of decoration;
  * - none is below its need, in either theme.
  */
 test("every mark that a person needs holds 3 : 1 in both themes", () => {
   const marks = LISTED.filter(({ draws }) => draws !== "text");
 
-  expect(marks.filter(({ need }) => need === 3)).toHaveLength(31);
+  expect(marks.filter(({ need }) => need === 3)).toHaveLength(30);
   expect(marks.filter(({ need }) => need === 0)).toHaveLength(4);
   expect(below(marks)).toEqual([]);
 });

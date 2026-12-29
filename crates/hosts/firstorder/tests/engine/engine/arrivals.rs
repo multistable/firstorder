@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`. A test keeps an arrival by the board's port, since no door keeps one yet.
+//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
 
 mod kinds;
 
@@ -57,7 +57,7 @@ impl Both {
         self.empty.kept(CLAIM).await.unwrap();
     }
 
-    /// Keeps in the organisation's inbox that the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`, as a pool's door is to.
+    /// Keeps in the organisation's inbox that the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`, as that pool's `claim` does.
     async fn arrived(&self, n: u32, a: u32) {
         let AttemptRef {
             card,

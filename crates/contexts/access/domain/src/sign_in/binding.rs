@@ -53,14 +53,21 @@ pub struct Unlinked {
 
 /// Who is signed in, and what is to be kept of it.
 ///
-/// Only [`admit`] makes one: no code outside it can build it, so nobody is taken for signed in who was not judged.
+/// Only [`admit`] makes one: no code outside it can build it, so nobody is taken for signed in who was not judged. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
+///
+/// ```
+/// use firstorder_access_domain::sign_in::Admitted;
+///
+/// fn given(one: Admitted) -> Admitted {
+///     one
+/// }
+/// ```
 ///
 /// ```compile_fail,E0451
 /// use firstorder_access_domain::sign_in::Admitted;
-/// use wire::board::ActorId;
 ///
-/// fn forged(member: ActorId) -> Admitted {
-///     Admitted { member, first: None }
+/// fn given(one: Admitted) -> Admitted {
+///     Admitted { ..one }
 /// }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -154,13 +161,21 @@ pub fn admit(
 
 /// A member who was unbound, and what is to be kept of it.
 ///
-/// Only [`unbind`] makes one: no code outside it can build it.
+/// Only [`unbind`] makes one: no code outside it can build it. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
+///
+/// ```
+/// use firstorder_access_domain::sign_in::Unbound;
+///
+/// fn given(one: Unbound) -> Unbound {
+///     one
+/// }
+/// ```
 ///
 /// ```compile_fail,E0451
-/// use firstorder_access_domain::sign_in::{Binding, Unbound, Unlinked};
+/// use firstorder_access_domain::sign_in::Unbound;
 ///
-/// fn forged(binding: Binding, owed: Unlinked) -> Unbound {
-///     Unbound { binding, owed }
+/// fn given(one: Unbound) -> Unbound {
+///     Unbound { ..one }
 /// }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]

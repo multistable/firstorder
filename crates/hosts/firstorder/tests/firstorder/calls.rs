@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the endpoints call: a program that serves with its first token, a token that has ended, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
+//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
 
-use std::collections::BTreeMap;
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -17,10 +16,11 @@ use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
 use wire::board::ActorId;
-use wire::{Credentials, policy};
+use wire::policy;
 
+use crate::organisations::{files, made_with_token};
 use crate::running::{Running, WAIT};
-use crate::serve::{LOCAL, LOOPBACK, VARIABLE, asked, local, on, serve, started};
+use crate::serve::{LOCAL, LOOPBACK, VARIABLE, asked, local, serve, started};
 
 /// The schema of what `GET /v1/orgs/{org}/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../../contracts/card-view.json");
@@ -40,46 +40,25 @@ pub(crate) const BETA: &str = "beta";
 /// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
 const LONG_AGO: i64 = 978_307_200_000_000;
 
-/// A program that serves, with where it listens and the token that it wrote.
+/// A program that serves, with where it listens and a token to call it by.
 pub(crate) struct Served {
     /// The program.
     pub(crate) running: Running,
     /// Where it listens.
     pub(crate) listen: SocketAddr,
-    /// The first token, as its file holds it, where it wrote one.
-    pub(crate) token: Option<String>,
+    /// The first token of `local`, its first admin's.
+    pub(crate) token: String,
 }
 
-/// Whether a program that a test starts writes the first token.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum First {
-    /// It writes it, with `--first-token`.
-    Token,
-    /// It writes none.
-    Nothing,
-}
-
-/// Starts `serve` of `policy` on `test`, on a port of the loopback that the system chooses, with `--first-token` where `first` says so and `environment` besides, and returns it with the address that it says that it listens on, once it is ready.
+/// Makes `local` on `test`, which is empty, with the files of the folder `policy` and a first token, as [`made_with_token`] does, and then serves on it, as [`serving`] does with `environment`. The files of the test `name` go to a folder of its own.
 pub(crate) fn served(
     test: &TestDatabase,
     policy: &Path,
     name: &str,
-    first: First,
     environment: &[(&str, &str)],
 ) -> Served {
-    let mut command = serve(&on(policy, LOOPBACK).each_ref().map(String::as_str));
-    let file = place(name).join("credentials.toml");
-    if first == First::Token {
-        command.arg("--first-token").arg(&file);
-    }
-    command.envs(environment.iter().copied());
-    test.hand_to(&mut command, VARIABLE);
-    let (running, listen) = started(&mut command);
-    assert_eq!(asked(listen, "/readyz"), 200);
-    let token = (first == First::Token).then(|| {
-        let credentials: Credentials = toml::from_str(&fs::read_to_string(&file).unwrap()).unwrap();
-        credentials.token
-    });
+    let token = made_with_token(test, policy, &place(name).join("credentials.toml"));
+    let (running, listen) = serving(test, environment);
     Served {
         running,
         listen,
@@ -87,7 +66,17 @@ pub(crate) fn served(
     }
 }
 
-/// Keeps on `test`, which a program has brought to access's shape, a laptop's token of `local`, the organisation that `serve` makes as it starts, for the policy's reporter, `alan@example.com`, made on 1 January 2001, so that it has ended; returns its text, as a request shows it.
+/// Starts `serve` on `test`, which is of the program's tables, on a port of the loopback that the system chooses, with `environment` besides, and returns it with the address that it says that it listens on, once it is ready.
+pub(crate) fn serving(test: &TestDatabase, environment: &[(&str, &str)]) -> (Running, SocketAddr) {
+    let mut command = serve(&["--listen", LOOPBACK]);
+    command.envs(environment.iter().copied());
+    test.hand_to(&mut command, VARIABLE);
+    let (running, listen) = started(&mut command);
+    assert_eq!(asked(listen, "/readyz"), 200);
+    (running, listen)
+}
+
+/// Keeps on `test`, which a program has brought to access's shape, a laptop's token of the organisation `local`, for the policy's reporter, `alan@example.com`, made on 1 January 2001, so that it has ended; returns its text, as a request shows it.
 pub(crate) async fn ended_token(test: &TestDatabase) -> String {
     let at = local(test).fixed(LONG_AGO);
     kept_token(&at, LOCAL, "alan@example.com").await
@@ -100,7 +89,7 @@ pub(crate) fn made_up(org: &str) -> String {
         .to_owned()
 }
 
-/// Makes the organisation `beta` on `test`, which a program has brought to its shape and serves, beside the one that the program made: Grace is named first in it, the files of the folder `policy` are its policy, and she holds a live laptop's token of it, whose text it returns, as a request shows it.
+/// Makes the organisation `beta` on `test`, which is of the program's tables, beside any that it holds: Grace is named first in it, the files of the folder `policy` are its policy, and she holds a live laptop's token of it, whose text it returns, as a request shows it.
 pub(crate) async fn beta(test: &TestDatabase, policy: &Path) -> String {
     let bound = access_infrastructure::bound(test.database().clone(), &BETA.parse().unwrap());
     let access = access_infrastructure::PostgresStore::new(bound.clone());
@@ -122,16 +111,8 @@ pub(crate) async fn beta(test: &TestDatabase, policy: &Path) -> String {
         Made::Kept | Made::Removed => panic!("the organisation `beta` was there already"),
     };
     unit.finish().await.unwrap();
-    let files: BTreeMap<String, String> = fs::read_dir(policy)
-        .unwrap()
-        .map(|entry| {
-            let entry = entry.unwrap();
-            let content = fs::read_to_string(entry.path()).unwrap();
-            (entry.file_name().into_string().unwrap(), content)
-        })
-        .collect();
     let board = board_infrastructure::PostgresStore::new(bound.clone());
-    board_application::keep_policy_files(&board, &files)
+    board_application::keep_policy_files(&board, &files(policy))
         .await
         .unwrap();
     kept_token(&bound, BETA, "grace@example.com").await

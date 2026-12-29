@@ -66,7 +66,7 @@ fn written<R: Serialize>(status: StatusCode, envelope: &Envelope<R>) -> Response
 /// The fix of a refusal that this program did not expect, or of a bug.
 const REPORT: &str = "Report the refusal, with the request that met it.";
 
-/// The fix of a code that no endpoint refuses with today.
+/// The fix of a code that no endpoint that a program serves refuses with today.
 const NO_ENDPOINT: &str =
     "No endpoint refuses with this code today: report the refusal, with the request that met it.";
 
@@ -209,6 +209,8 @@ pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
         | Code::BeforeBrief
         | Code::NotTheReporter
         | Code::NoCheck
+        | Code::NoPool
+        | Code::HoldsNul
         | Code::TagConflict
         | Code::OverCap
         | Code::Away

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `up` where no run of the built program can show it: roles that the server lacks, which every other test of the server may have made. What `up` leaves on a database is held by the built program's tests, and what it does with a Postgres of its own by `machine`.
+//! `up` where no run of the built program can show it: roles that the server lacks, which every other test of the server may have made, and a log that an earlier release kept without digests. What `up` leaves on a database is held by the built program's tests, and what it does with a Postgres of its own by `machine`.
 
 mod machine;
 
@@ -8,8 +8,10 @@ use serde_json::json;
 use wire::Code;
 
 use super::{ROLES, prepared};
+use crate::handed::address;
 use crate::refusals::unmade;
 use crate::refused::parts;
+use crate::tables::tests::{both, undigested};
 
 /// Two roles that could not be made are refused by why: where the role of the address may make none, as a wrong line that says which two are missing; and where the database was busy or went, as anywhere.
 ///
@@ -72,4 +74,39 @@ async fn the_roles_are_made_before_the_tables() {
     assert_eq!(code, Code::Usage, "{message}");
     assert_eq!(details["roles"], json!([callers, platform]));
     assert!(tables.is_empty(), "{tables:?}");
+}
+
+/// A database whose log holds a line kept without a digest is refused by `up` as by `migrate`, before any context's migrations run on it, and is left as it was.
+///
+/// Scenario: a database whose log an earlier release kept without digests is prepared for `up`, for the role that the test connects as; the names of its tables and its history are listed before and after.
+///
+/// Expected behavior:
+/// - it is refused `usage`, whose message says that the log holds lines kept without a digest, and why they are given none, and whose fix says to begin the log again on a new, empty database;
+/// - the database holds the tables that it held, and its history the migrations that it held.
+#[tokio::test]
+async fn up_refuses_a_log_kept_without_digests_and_makes_nothing() {
+    let empty = undigested().await;
+    let before = (
+        empty.tables().await.unwrap(),
+        empty.versions().await.unwrap(),
+    );
+    let at = Address::read(&address(&empty)).unwrap();
+
+    let database = empty.database();
+    let answer = prepared(database, both(&database.role()), &at, "up").await;
+    let after = (
+        empty.tables().await.unwrap(),
+        empty.versions().await.unwrap(),
+    );
+    empty.remove().await.unwrap();
+
+    let (code, message, fix, _) = parts(&answer.err().unwrap());
+    assert_eq!(code, Code::Usage, "{message} {fix}");
+    assert!(
+        message.ends_with("Its log holds lines that were kept without a digest, and a digest given to them now would vouch for nothing."),
+        "{message}"
+    );
+    assert!(fix.starts_with("Name a new, empty database, "), "{fix}");
+    assert!(fix.contains("begin the log again there"), "{fix}");
+    assert_eq!(after, before);
 }

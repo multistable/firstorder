@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use wire::board::CardId;
 
 use crate::calls::{
-    CARD, First, Served, by, create, ended_token, http, made_up, pairs, read, read_in, served,
+    CARD, Served, by, create, ended_token, http, made_up, pairs, read, read_in, served,
 };
 use crate::logged::{logged, ours};
 use crate::policy::folder;
@@ -30,14 +30,8 @@ async fn the_server_prints_no_token_and_no_words() {
     let due = CardId::from_str("00000000-0000-0000-0000-000000000097").unwrap();
     due_long_ago(&test, &[(LOCAL, due)]).await;
     let policy = folder("endpoints quiet", "OPS", "grace@example.com");
-    let server = served(
-        &test,
-        &policy,
-        "quiet",
-        First::Token,
-        &[(LOG_VARIABLE, "trace")],
-    );
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "quiet", &[(LOG_VARIABLE, "trace")]);
+    let token = server.token.clone();
     let listen = server.listen;
     let made_up = made_up(LOCAL);
     let ended = ended_token(&test).await;

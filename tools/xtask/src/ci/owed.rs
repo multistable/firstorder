@@ -92,8 +92,7 @@ impl Owed {
 pub(crate) fn of(root: &Path, base: &str, head: &str) -> Result<Owed, Failure> {
     let changed = super::plan::files(root, base, head)?;
     let judging = hook::held(root, "mend it")?;
-    let members = members::chosen(root, None)
-        .map_err(|why| Failure::new("xtask", &why, "mend `members.toml`"))?;
+    let members = members::all(root)?;
     let crates = workspace::crates(root)?;
     let included = includes(root, &crates)?;
     let locked = if changed.iter().any(|file| file == LOCK) {

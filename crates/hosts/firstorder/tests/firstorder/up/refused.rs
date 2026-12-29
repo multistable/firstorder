@@ -10,12 +10,12 @@ use serde_json::{Value, json};
 use super::credentials::{ONE_TOKEN, written};
 use super::{Folder, SCHEMA, brought_up, empty, kept};
 use crate::calls::made_up;
-use crate::organisations::log;
+use crate::organisations::{log, policy_kept};
 use crate::policy::folder;
 use crate::running::{Running, ended};
 use crate::schema::admitted;
-use crate::serve::organisation::{served_from, unowned};
 use crate::serve::{LOCAL, VARIABLE};
+use crate::shaped::shaped;
 use crate::unreached::NOWHERE;
 
 /// The statement that fails unless the database keeps no token.
@@ -40,64 +40,50 @@ fn refused(test: &TestDatabase, folder: &Folder, user: &str) -> (Option<i32>, Va
     (output.status.code(), answer)
 }
 
-/// An organisation that is there already, whose admin is not the person who runs `up`, is refused before anything is served, and that person is given no token: one that another person made, and one that `serve` made, which gives nobody a grant, though it names this person first.
+/// An organisation that is there already, whose admin is not the person who runs `up`, is refused before anything is served, and that person is given no token.
 ///
-/// Scenario: `ada` runs `up` on an empty database, and then `grace` does, with the same credentials file; and on another database, `serve` takes a policy whose owner is `ada@localhost`, and then `ada` runs `up`.
+/// Scenario: `ada` runs `up` on an empty database, and then `grace` does, with the same credentials file.
 ///
 /// Expected behavior:
-/// - the credentials file is as ada's first run left it, after `grace`'s run and after ada's second; the first database keeps one token, and the second none;
-/// - each is refused `already_exists`, exit 4, with one line, whose details give the database, the organisation and the person;
+/// - the credentials file is as ada's run left it, and the database keeps one token;
+/// - `grace`'s run is refused `already_exists`, exit 4, with one line, whose details give the database, the organisation and the person;
 /// - its message says that the person is not the organisation's admin, and its fix to name a new database, or, where another user's `up` made the organisation, to run it as that user.
 #[tokio::test]
 async fn an_organisation_of_another_person_is_refused() {
     let repository = Folder::repository("another");
-    let (theirs, served) = (empty().await, empty().await);
-    let owned = folder("up served", "OPS", "ada@localhost");
-    let people = fs::read_to_string(owned.join("people.toml")).unwrap();
-    let people = people.replace("grace@example.com", "ada@localhost");
-    fs::write(owned.join("people.toml"), people).unwrap();
+    let test = empty().await;
 
     let file = || fs::read_to_string(repository.credentials()).unwrap();
-    brought_up(&theirs, &repository, "ada");
+    brought_up(&test, &repository, "ada");
     let before = file();
-    let by_another = refused(&theirs, &repository, "grace");
-    let after_another = file();
-    served_from(&served, &owned);
-    let by_serve = refused(&served, &repository, "ada");
-    let after_serve = file();
-    let tokens = [theirs.kept(ONE_TOKEN).await, served.kept(NO_TOKEN).await];
-    let names = [theirs.name().to_owned(), served.name().to_owned()];
-    theirs.remove().await.unwrap();
-    served.remove().await.unwrap();
+    let (exit, answer) = refused(&test, &repository, "grace");
+    let after = file();
+    let one = test.kept(ONE_TOKEN).await;
+    let name = test.name().to_owned();
+    test.remove().await.unwrap();
 
-    assert!(after_another == before, "grace's run wrote the file");
-    assert!(after_serve == before, "ada's second run wrote the file");
-    assert_eq!(tokens, [Ok(()), Ok(())]);
-    let runs = [(by_another, "grace@localhost"), (by_serve, "ada@localhost")];
-    for (((exit, answer), person), name) in runs.into_iter().zip(names) {
-        let error = &answer["error"];
-        assert_eq!(
-            (exit, &error["code"]),
-            (Some(4), &json!("already_exists")),
-            "{answer}"
-        );
-        assert_eq!(
-            error["message"],
-            json!(format!(
-                "The organisation `local` is there already, and `{person}` is not its admin."
-            ))
-        );
-        let database = error["details"]["database"].as_str().unwrap();
-        assert!(database.ends_with(&format!("/{name}")), "{database}");
-        assert_eq!(
-            error["details"],
-            json!({"database": database, "organisation": "local", "person": person})
-        );
-        assert_eq!(
-            answer["fix"],
-            "Name a new, empty database, and run `up` again; or, where another user's `up` made the organisation, run it as that user."
-        );
-    }
+    assert!(after == before, "grace's run wrote the file");
+    assert_eq!(one, Ok(()));
+    let error = &answer["error"];
+    assert_eq!(
+        (exit, &error["code"]),
+        (Some(4), &json!("already_exists")),
+        "{answer}"
+    );
+    assert_eq!(
+        error["message"],
+        "The organisation `local` is there already, and `grace@localhost` is not its admin."
+    );
+    let database = error["details"]["database"].as_str().unwrap();
+    assert!(database.ends_with(&format!("/{name}")), "{database}");
+    assert_eq!(
+        error["details"],
+        json!({"database": database, "organisation": "local", "person": "grace@localhost"})
+    );
+    assert_eq!(
+        answer["fix"],
+        "Name a new, empty database, and run `up` again; or, where another user's `up` made the organisation, run it as that user."
+    );
 }
 
 /// Only a live grant of the role `admin`, at the organisation, makes a person the admin whom `up` goes on for: a revoked one does not, nor another role there, nor `admin` at one board.
@@ -157,7 +143,7 @@ async fn only_a_live_grant_of_admin_at_the_organisation_counts() {
 
 /// An organisation that was removed, and an id that holds a policy and no organisation, are refused, and nothing is made there.
 ///
-/// Scenario: `ada` runs `up` on an empty database, the organisation is marked removed by hand, and `ada` runs it again; and on another database, `serve` takes a policy that names no owner, and then `ada` runs `up`.
+/// Scenario: `ada` runs `up` on an empty database, the organisation is marked removed by hand, and `ada` runs it again; and on another database, of the program's tables and with no organisation, a made-up policy is kept under the id `local`, and then `ada` runs `up`.
 ///
 /// Expected behavior:
 /// - each is refused `already_exists`, exit 4, the first saying that the id is never given again, and the second that it holds a policy;
@@ -174,7 +160,8 @@ async fn an_id_that_cannot_be_made_is_refused() {
         .await
         .unwrap();
     let was_removed = refused(&removed, &repository, "ada");
-    served_from(&held, &unowned("up held"));
+    shaped(held.database()).await;
+    policy_kept(&held, &folder("up held", "OPS", "grace@example.com")).await;
     let holds_a_policy = refused(&held, &repository, "ada");
     let lines = log(&held, &LOCAL.parse().unwrap()).await;
     removed.remove().await.unwrap();

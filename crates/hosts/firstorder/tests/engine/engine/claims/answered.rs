@@ -1,0 +1,470 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, that a call and what it tells the inbox are kept together in `together`, and the calls made over HTTP in `served`.
+
+mod served;
+mod together;
+mod waiting;
+
+use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
+
+use board_infrastructure::PostgresStore as BoardStore;
+use board_ports::{ArrivalKind, Inbox as _, Store as _};
+use flow_application::{Failure, LeaseNumber, Means, PoolCalls as _, PoolParts, Pools as _};
+use flow_infrastructure::PostgresPools;
+use serde_json::{Value, json};
+use wire::Open;
+use wire::board::Seconds;
+use wire::flow::{
+    Acknowledged, AttemptRef, ClaimAnswer, ClaimCall, ClaimedArrival, Claims, GoneArrival,
+    HandedClaim, Loss, NotActive, RegisterCall, RetireCall, ReturnAnswer, ReturnArrival,
+    ReturnCall, ReturnedLoss, RunnerId, WorkOrder,
+};
+
+use super::{Both, LAPSE, POOL, begun, begun_with, offered, order, registered, runner, stopped};
+use crate::captured::Captured;
+
+/// What comes as a second of a `claim`'s wait passes.
+enum Meanwhile {
+    /// The first attempt of the card of this number is offered.
+    Offered(u32),
+    /// The attempt of the card 1 is stopped.
+    Stopped,
+    /// Every claim lapses.
+    Lapsed,
+    /// The runner `two` registers with the pool `main`.
+    Registered,
+}
+
+/// What a `claim` takes of its program, as a test gives it: seconds that pass at once, as one of which something may come, and bytes that are the count of the draws.
+struct Given<'a> {
+    /// The program's database, with the engine's lease.
+    of: (&'a Both, LeaseNumber),
+    /// The second, from 1, as which something comes, and what.
+    meanwhile: Option<(u32, Meanwhile)>,
+    /// How many seconds passed.
+    passed: AtomicU32,
+    /// How many times bytes were drawn.
+    draws: AtomicU8,
+    /// The draw, from 1, from which on none is given.
+    dry_from: u8,
+}
+
+impl<'a> Given<'a> {
+    /// Returns what a call takes that nothing comes to as it waits.
+    fn new(both: &'a Both, lease: LeaseNumber) -> Self {
+        Self {
+            of: (both, lease),
+            meanwhile: None,
+            passed: AtomicU32::new(0),
+            draws: AtomicU8::new(0),
+            dry_from: u8::MAX,
+        }
+    }
+
+    /// Returns how many seconds passed.
+    fn waited(&self) -> u32 {
+        self.passed.load(Ordering::Relaxed)
+    }
+}
+
+impl Means for &Given<'_> {
+    async fn second(&self) {
+        let now = self.passed.fetch_add(1, Ordering::Relaxed) + 1;
+        let (both, lease) = self.of;
+        match &self.meanwhile {
+            Some((at, comes)) if *at == now => match comes {
+                Meanwhile::Offered(n) => {
+                    assert!(offered(both, &both.attempts(), 5, lease, &order(both, *n, 1)).await);
+                }
+                Meanwhile::Stopped => {
+                    stopped(both, 5, lease, 1).await;
+                }
+                Meanwhile::Lapsed => both.empty.kept(LAPSE).await.unwrap(),
+                Meanwhile::Registered => {
+                    assert!(registered(both, &both.pools(), 5, POOL, "two").await);
+                }
+            },
+            Some(_) | None => {}
+        }
+    }
+
+    fn drawn(&self) -> Option<[u8; 32]> {
+        let draw = self.draws.fetch_add(1, Ordering::Relaxed) + 1;
+        (draw < self.dry_from).then_some([draw; 32])
+    }
+}
+
+/// Returns the `claim` of the runner `id`, which names `names` and waits `wait` seconds.
+fn claiming(id: &str, names: Option<&[AttemptRef]>, wait: u32) -> ClaimCall {
+    let by = runner(id);
+    ClaimCall {
+        runner: by.id,
+        version: by.version,
+        build: by.build,
+        attempts: names.map(<[_]>::to_vec),
+        wait_s: Seconds::new(NonZeroU32::new(wait).unwrap()),
+    }
+}
+
+/// Returns the calls of the organisation's pools, in units at `seconds`, with what `given` gives.
+fn calls<'a>(
+    both: &Both,
+    seconds: u32,
+    given: &'a Given<'a>,
+) -> PoolParts<BoardStore, PostgresPools, &'a Given<'a>> {
+    PoolParts {
+        organisation: both.organisation.clone(),
+        board: both.board(seconds),
+        pools: both.pools(),
+        means: given,
+    }
+}
+
+/// Answers `call` of the pool `main`, in units at 6 s.
+async fn answered(
+    both: &Both,
+    given: &Given<'_>,
+    call: &ClaimCall,
+) -> Result<Option<ClaimAnswer>, Failure> {
+    let main = POOL.parse().unwrap();
+    calls(both, 6, given).claim(&main, call).await
+}
+
+/// Answers the `return` of `attempt` as [`tried`] does, where no store fails.
+async fn returning(given: &Given<'_>, id: &str, attempt: AttemptRef) -> Option<ReturnAnswer> {
+    tried(given, id, attempt).await.unwrap()
+}
+
+/// Answers the `return` of `attempt` by the runner `id` of the pool `main`, crashed, in a unit at 7 s.
+async fn tried(
+    given: &Given<'_>,
+    id: &str,
+    attempt: AttemptRef,
+) -> Result<Option<ReturnAnswer>, Failure> {
+    let (main, by) = (POOL.parse().unwrap(), runner(id));
+    let call = ReturnCall {
+        runner: by.id,
+        version: by.version,
+        build: by.build,
+        card: attempt.card,
+        turn: attempt.turn,
+        attempt: attempt.attempt,
+        how: ReturnedLoss::Crashed,
+    };
+    let (both, _) = given.of;
+    calls(both, 7, given).take_return(&main, &call).await
+}
+
+/// Answers the `retire` of the runner `id` of the pool `main`, in a unit at 8 s.
+async fn retiring(given: &Given<'_>, id: &str) -> Option<Acknowledged> {
+    let (main, by) = (POOL.parse().unwrap(), runner(id));
+    let call = RetireCall {
+        runner: by.id,
+        version: by.version,
+        build: by.build,
+    };
+    let (both, _) = given.of;
+    calls(both, 8, given).retire(&main, &call).await.unwrap()
+}
+
+/// Answers the `register` of the runner `id` with the pool `main`, in a unit at 9 s.
+async fn registering(given: &Given<'_>, id: &str) -> Option<Acknowledged> {
+    let (main, by) = (POOL.parse().unwrap(), runner(id));
+    let call = RegisterCall {
+        runner: by.id,
+        version: by.version,
+        build: by.build,
+    };
+    let (both, _) = given.of;
+    calls(both, 9, given).register(&main, call).await.unwrap()
+}
+
+/// Returns the active runner (of a pool) of the pool `main`.
+async fn active(both: &Both) -> Option<RunnerId> {
+    let unit = both.board(9).begin().await.unwrap();
+    let locked = both.pools().lock_pool(unit, &POOL.parse().unwrap()).await;
+    locked.unwrap().1.unwrap().active
+}
+
+/// Returns each arrival that the organisation's inbox holds, in order, by its kind and its body.
+async fn inbox(both: &Both) -> Vec<(Open<ArrivalKind>, Value)> {
+    let board = both.board(9);
+    let (mut unit, mut past, mut held) = (board.begin().await.unwrap(), None, Vec::new());
+    loop {
+        let (after, arrival) = board.next_arrival(unit, past).await.unwrap();
+        let Some(arrival) = arrival else {
+            return held;
+        };
+        (unit, past) = (after, Some(arrival.number));
+        held.push((arrival.kind, serde_json::from_str(&arrival.body).unwrap()));
+    }
+}
+
+/// Returns `order`'s attempt as a claim hands it, with the token that the draw `draw` gives.
+fn handing(order: &WorkOrder, draw: u8) -> HandedClaim {
+    HandedClaim {
+        card: order.card,
+        turn: order.turn,
+        attempt: order.attempt,
+        attempt_token: format!("{draw:02x}").repeat(32).try_into().unwrap(),
+        work_order: serde_json::from_value(json!(order)).unwrap(),
+    }
+}
+
+/// Returns the answer that hands `claims` and removes nothing.
+fn hands(claims: Vec<HandedClaim>) -> ClaimAnswer {
+    ClaimAnswer::Claims(Claims {
+        claims,
+        stopped: Vec::new(),
+        lapsed: Vec::new(),
+    })
+}
+
+/// Returns the arrival that says that `main`'s runner `one` claimed `order`'s attempt.
+fn claimed(order: &WorkOrder) -> (Open<ArrivalKind>, Value) {
+    let body = ClaimedArrival {
+        card: order.card,
+        turn: order.turn,
+        attempt: order.attempt,
+        pool: POOL.parse().unwrap(),
+        runner: runner("one").id,
+    };
+    (Open::Known(ArrivalKind::Claimed), json!(body))
+}
+
+/// Each claim that a call takes, and each attempt that a call or a return shows to be gone, is told the inbox once, however often the call is made; and a claim that is handed out again is told by no second arrival, and bears another attempt token.
+///
+/// Scenario: three attempts are offered to a pool of 3 slots, and a `claim` takes them all. Its answer is lost: the runner says again that the pool holds nothing. It then names the three; then the last two alone, twice; and returns the second, twice, and the third, once it is stopped.
+///
+/// Expected behavior:
+/// - the first two calls hand the three, with six tokens between them, and each call after nothing;
+/// - each return is taken;
+/// - the inbox holds one arrival that each was claimed, by the pool `main` and the runner `one`, then one that the first is gone, vanished, and one that each of the two others was returned, crashed, the one that was stopping too.
+#[tokio::test]
+async fn each_claim_and_each_attempt_that_is_gone_is_told_the_inbox_once() {
+    let (both, lease) = begun(3).await;
+    let orders = [1, 2, 3].map(|n| order(&both, n, 1));
+    for (seconds, order) in (2..).zip(&orders) {
+        assert!(offered(&both, &both.attempts(), seconds, lease, order).await);
+    }
+    let [one, two, three] = orders.each_ref().map(WorkOrder::attempt_ref);
+    let given = Given::new(&both, lease);
+
+    let (mut answers, last) = (Vec::new(), vec![two, three]);
+    for names in [vec![], vec![], vec![one, two, three], last.clone(), last] {
+        let call = claiming("one", Some(&names), 1);
+        answers.push(answered(&both, &given, &call).await.unwrap());
+    }
+    let mut taken = vec![returning(&given, "one", two).await];
+    taken.push(returning(&given, "one", two).await);
+    stopped(&both, 7, lease, 3).await;
+    taken.push(returning(&given, "one", three).await);
+    let held = inbox(&both).await;
+    both.remove().await;
+
+    let all_from = |draw| {
+        let each = orders.iter().zip(draw..);
+        Some(hands(each.map(|(one, draw)| handing(one, draw)).collect()))
+    };
+    assert_eq!(
+        answers,
+        [
+            all_from(1),
+            all_from(4),
+            Some(hands(vec![])),
+            Some(hands(vec![])),
+            Some(hands(vec![])),
+        ]
+    );
+    let acknowledged = Some(ReturnAnswer::Acknowledged(Acknowledged::default()));
+    assert_eq!(taken, [acknowledged; 3]);
+    let gone = GoneArrival {
+        card: one.card,
+        turn: one.turn,
+        attempt: one.attempt,
+        how: Some(Open::Known(Loss::Vanished)),
+    };
+    let returned = |back: AttemptRef| {
+        let body = ReturnArrival {
+            card: back.card,
+            turn: back.turn,
+            attempt: back.attempt,
+            how: Open::Known(Loss::Crashed),
+        };
+        (Open::Known(ArrivalKind::Return), json!(body))
+    };
+    let mut told = orders.each_ref().map(claimed).to_vec();
+    told.push((Open::Known(ArrivalKind::Gone), json!(gone)));
+    told.extend([returned(two), returned(three)]);
+    assert_eq!(held, told);
+}
+
+/// A runner (of a pool) that is not its pool's active one is told to retire by its `claim`, at once, and by its `return`, and is handed nothing; its `retire` is taken, and leaves the active one active.
+///
+/// Scenario: an attempt is offered to the pool `main`. The runner `two` registers after `one`. `one` claims, with a wait of 30 seconds, returns the attempt, and retires. Then `two` retires, and `one` registers.
+///
+/// Expected behavior:
+/// - `one`'s claim and return are each answered to retire, before any second passed, and the inbox holds nothing;
+/// - `one`'s retire is taken, and `two` is active still; `two`'s leaves none active; and `one`'s register makes it active.
+#[tokio::test]
+async fn a_runner_that_is_not_active_is_told_to_retire_and_its_own_retire_changes_nothing() {
+    let (both, lease) = begun(1).await;
+    let first = order(&both, 1, 1);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    assert!(registered(&both, &both.pools(), 3, POOL, "two").await);
+    let given = Given::new(&both, lease);
+
+    let claim = answered(&both, &given, &claiming("one", Some(&[]), 30)).await;
+    let back = returning(&given, "one", first.attempt_ref()).await;
+    let (waited, held) = (given.waited(), inbox(&both).await);
+    let mut taken = vec![(retiring(&given, "one").await, active(&both).await)];
+    taken.push((retiring(&given, "two").await, active(&both).await));
+    taken.push((registering(&given, "one").await, active(&both).await));
+    both.remove().await;
+
+    assert_eq!(
+        claim,
+        Ok(Some(ClaimAnswer::NotActive(NotActive::default())))
+    );
+    assert_eq!(back, Some(ReturnAnswer::NotActive(NotActive::default())));
+    assert_eq!((waited, held), (0, vec![]));
+    let acknowledged = Some(Acknowledged::default());
+    assert_eq!(
+        taken,
+        [
+            (acknowledged, Some(runner("two").id)),
+            (acknowledged, None),
+            (acknowledged, Some(runner("one").id)),
+        ]
+    );
+}
+
+/// A call that names a pool that its organisation does not have is answered none, whichever of the four it is, though another organisation has a pool of that id, with an offer (of an attempt) that waits for it; and changes nothing.
+///
+/// Scenario: an attempt is offered to `local`'s pool `main`, whose active runner is `one`. In the organisation `beta`, which has no pool, the runner `two` makes each of the four calls of the pool `main`.
+///
+/// Expected behavior:
+/// - each is answered none, the claim before any second passed, and `beta`'s inbox holds nothing;
+/// - `local`'s active runner is `one` still, whose claim is handed the attempt.
+#[tokio::test]
+async fn a_call_of_another_organisations_pool_is_answered_as_of_no_pool() {
+    let (mut both, lease) = begun(1).await;
+    let first = order(&both, 1, 1);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    both.within("beta");
+    let given = Given::new(&both, lease);
+
+    let claim = answered(&both, &given, &claiming("two", Some(&[]), 30)).await;
+    let waited = given.waited();
+    let back = returning(&given, "two", first.attempt_ref()).await;
+    let others = [
+        registering(&given, "two").await,
+        retiring(&given, "two").await,
+    ];
+    let held = inbox(&both).await;
+    both.within("local");
+    let still = active(&both).await;
+    let given = Given::new(&both, lease);
+    let own = answered(&both, &given, &claiming("one", Some(&[]), 1)).await;
+    both.remove().await;
+
+    assert_eq!((claim, waited), (Ok(None), 0));
+    assert_eq!((back, others), (None, [None; 2]));
+    assert_eq!(held, []);
+    assert_eq!(still, Some(runner("one").id));
+    assert_eq!(own, Ok(Some(hands(vec![handing(&first, 1)]))));
+}
+
+/// A `return` of an attempt that its pool has not claimed is taken, so that its runner (of a pool) removes it, and nothing is kept of it: one log line says that it named no claim of the pool's.
+///
+/// Scenario: an attempt is offered to the pool `main` and returned before any call claimed it, while the flow's log lines are kept; then a call claims it, and it is returned.
+///
+/// Expected behavior:
+/// - both returns are taken;
+/// - the first alone writes a log line, at `info`, with the organisation, the pool and the attempt;
+/// - the claim is handed the attempt, and the inbox holds that it was claimed, and that it was returned after.
+#[tokio::test]
+async fn a_return_of_an_attempt_that_is_not_claimed_is_taken_and_is_one_log_line() {
+    let (both, lease) = begun(1).await;
+    let first = order(&both, 1, 1);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    let given = Given::new(&both, lease);
+    let logged = Captured::by(|kept| {
+        let logger = tracing_subscriber::fmt().json().flatten_event(true);
+        logger.with_writer(kept).finish()
+    });
+
+    let early = returning(&given, "one", first.attempt_ref()).await;
+    let claim = answered(&both, &given, &claiming("one", Some(&[]), 1)).await;
+    let late = returning(&given, "one", first.attempt_ref()).await;
+    let lines = logged.lines();
+    drop(logged);
+    let held = inbox(&both).await;
+    both.remove().await;
+
+    let acknowledged = Some(ReturnAnswer::Acknowledged(Acknowledged::default()));
+    assert_eq!([early, late], [acknowledged; 2]);
+    assert_eq!(claim, Ok(Some(hands(vec![handing(&first, 1)]))));
+    let lines: Vec<Value> = lines
+        .iter()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap())
+        .filter(|line| line["event"] == "flow.return")
+        .map(|mut line| {
+            line.as_object_mut().unwrap().remove("timestamp").unwrap();
+            line
+        })
+        .collect();
+    assert_eq!(
+        lines,
+        [json!({
+            "level": "INFO",
+            "event": "flow.return",
+            "outcome": "not_claimed",
+            "org": "local",
+            "pool": "main",
+            "card": first.card.to_string(),
+            "turn": "1",
+            "attempt": "1",
+            "target": "firstorder_flow_application::pool::calls",
+        })]
+    );
+    let kinds: Vec<_> = held.into_iter().map(|(kind, _)| kind).collect();
+    assert_eq!(
+        kinds,
+        [ArrivalKind::Claimed, ArrivalKind::Return].map(Open::Known)
+    );
+}
+
+/// A `claim` for which no attempt token can be drawn claims nothing: neither the claims nor their arrivals are kept, those before the draw that failed among them.
+///
+/// Scenario: two attempts are offered to a pool of 2 slots; a call draws a token for the first and none for the second; then a call draws both.
+///
+/// Expected behavior:
+/// - the first call fails, for want of a token, and the inbox holds nothing after it;
+/// - the second is handed both, and the inbox holds that each was claimed.
+#[tokio::test]
+async fn a_claim_that_no_token_is_drawn_for_keeps_nothing() {
+    let (both, lease) = begun(2).await;
+    let [first, second] = [1, 2].map(|n| order(&both, n, 1));
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 3, lease, &second).await);
+    let dry = Given {
+        dry_from: 2,
+        ..Given::new(&both, lease)
+    };
+    let given = Given::new(&both, lease);
+    let call = claiming("one", Some(&[]), 1);
+
+    let failed = answered(&both, &dry, &call).await;
+    let before = inbox(&both).await;
+    let answer = answered(&both, &given, &call).await;
+    let held = inbox(&both).await;
+    both.remove().await;
+
+    assert_eq!(failed, Err(Failure::NoToken));
+    assert_eq!(before, []);
+    let both_claims = vec![handing(&first, 1), handing(&second, 2)];
+    assert_eq!(answer, Ok(Some(hands(both_claims))));
+    assert_eq!(held, [claimed(&first), claimed(&second)]);
+}

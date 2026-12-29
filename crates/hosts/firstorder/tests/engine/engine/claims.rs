@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The use cases of a pool's `claim` and `return`, each in a unit of the board's store that the test begins and finishes, as the pools' door is to do, over attempts that the engine's use cases offer and stop. No use case lapses a claim yet, and the engine drops the row of an attempt that is gone as it takes what arrived for it: a test here does both by hand.
+//! The use cases of a pool's `claim` and `return`, each in a unit of the board's store that the test begins and finishes, as those that answer a pool's calls whole do, which `answered` holds, over attempts that the engine's use cases offer and stop. No use case lapses a claim yet, and the engine drops the row of an attempt that is gone as it takes what arrived for it: a test here does both by hand.
 
+mod answered;
 mod meeting;
 mod walk;
 
@@ -9,6 +10,7 @@ use flow_application::{
     ClaimedAttempt, Claiming, GoneAttempt, Judged, LeaseNumber, Pools as _, Returning, Runner,
     claim, return_attempt,
 };
+use pg::{TestDatabase, Timeouts};
 use wire::flow::{AttemptRef, Loss, ReturnedLoss};
 
 use super::pools::{made, pool, registered, runner};
@@ -30,9 +32,14 @@ const HEARD: &str = "DO $$ BEGIN
     );
 END $$";
 
-/// Makes the program's database, with the pool `main` of `slots` slots of a build and its active runner `one`, and a lease of the engine's, and returns them.
+/// Begins as [`begun_with`] does, on a database whose units wait for a lock and sit idle as every test's do.
 async fn begun(slots: u16) -> (Both, LeaseNumber) {
-    let both = Both::create().await;
+    begun_with(TestDatabase::TIMEOUTS, slots).await
+}
+
+/// Makes the program's database, whose units wait for a lock and sit idle as `timeouts` say, with the pool `main` of `slots` slots of a build and its active runner `one`, and a lease of the engine's, and returns them.
+async fn begun_with(timeouts: Timeouts, slots: u16) -> (Both, LeaseNumber) {
+    let both = Both::create_with(timeouts).await;
     let lease = both.hold(0, None).await.unwrap().number;
     made(&both, &pool(POOL, slots)).await.unwrap();
     assert!(registered(&both, &both.pools(), 1, POOL, "one").await);
@@ -96,12 +103,14 @@ async fn returns(
     }
 }
 
-/// Returns what the pool `main` claimed, as the store keeps it.
+/// Returns what the pool `main` claimed, as the store keeps it, once the unit that locked it to read it has ended.
 async fn held(both: &Both) -> Vec<ClaimedAttempt> {
-    let (pools, main) = (both.pools(), POOL.parse().unwrap());
-    let unit = both.board(9).begin().await.unwrap();
+    let (board, pools, main) = (both.board(9), both.pools(), POOL.parse().unwrap());
+    let unit = board.begin().await.unwrap();
     let (unit, _) = pools.lock_pool(unit, &main).await.unwrap();
-    pools.lock_claims(unit, &main).await.unwrap().1
+    let (unit, claims) = pools.lock_claims(unit, &main).await.unwrap();
+    board.finish(unit).await.unwrap();
+    claims
 }
 
 /// Returns what [`HEARD`] reads.

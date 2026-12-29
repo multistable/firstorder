@@ -41,8 +41,9 @@ export function overviewBoard(): Board {
 
 /**
  * The additions of the system's own that no screen of the first release draws: each its parts or its
- * mark set, what it was, and the signed board that holds it. Their source stays, and so do their
- * classes in the sheet; they are not built for the first release.
+ * mark set, what it was, and where it was signed. A part that a board still draws, or that a rule
+ * still asks for, keeps its classes; the others have left the sheet, and the history keeps them. The
+ * mark sets of the last row stay in `marks.ts`.
  */
 export const SET_ASIDE: readonly (readonly [string, string, string])[] = [
   [
@@ -98,7 +99,7 @@ export const SET_ASIDE: readonly (readonly [string, string, string])[] = [
     'what closed: its caption "newest first", the press "and N more", what a piece taught',
     "17-what-closed",
   ],
-  ["k-item--leads", "an ask past its wait, its edge in amber, leading", "04-needs-you"],
+  ["k-item--leads", "an ask past its wait, a thick edge at its left, leading", "04-needs-you"],
   ["k-keep--out", "the keep control out of reach, hatched", "16-objects-and-reach"],
   [
     "k-force",
@@ -114,7 +115,7 @@ export const SET_ASIDE: readonly (readonly [string, string, string])[] = [
 
 /** Board 19: what the system holds and the first release does not draw. */
 export function asideBoard(): Board {
-  const head = `<div class="line" style="grid-template-columns:3fr 3fr 2fr"><span class="k-caption">parts</span><span class="k-caption">what it was</span><span class="k-caption">the signed board that holds it</span></div>`;
+  const head = `<div class="line" style="grid-template-columns:3fr 3fr 2fr"><span class="k-caption">parts</span><span class="k-caption">what it was</span><span class="k-caption">where it was signed</span></div>`;
   const lines = SET_ASIDE.map(
     // each part's name is one word, held whole on its line, as an id is (DS-TYPE-005)
     ([parts, what, where]) =>
@@ -129,9 +130,9 @@ export function asideBoard(): Board {
     file: "19-not-in-the-first-release.dc.html",
     title: "19 · Not in the first release",
     heading: "Not in the first release",
-    sub: "Additions of this system's own that no screen of the first release draws. Their source and their classes stay; they are not built for the first release. Nothing of kinegraph's kit is set aside.",
+    sub: "Additions of this system's own that no screen of the first release draws. A part that a board still draws, or that a rule still asks for, keeps its classes; the others have left the sheet, and the repository's history keeps them. Nothing of kinegraph's kit is set aside.",
     body: section(
-      "each part, what it was, and the signed board that holds it",
+      "each part, what it was, and where it was signed",
       "README.md of ui",
       `${head}${lines}`,
     ),

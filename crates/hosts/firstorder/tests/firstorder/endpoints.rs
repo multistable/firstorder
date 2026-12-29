@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints, as `serve` answers them: asked over HTTP of the built program, on a test database of its own, by the caller whose token `--first-token` wrote. What they answer by the organisation that the address names is in `organisations`, what the read of an organisation's settings answers in `settings`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, and what the router mounts, against the table that declares it, in `mounted`.
+//! The board's endpoints, as `serve` answers them: asked over HTTP of the built program, on a test database of its own, by the first admin of the organisation `local`, whose token `org create` wrote. What they answer by the organisation that the address names is in `organisations`, what the read of an organisation's settings answers in `settings`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, and what the router mounts, against the table that declares it, in `mounted`.
 
 mod mounted;
 mod organisations;
@@ -15,10 +15,11 @@ use serde_json::{Value, json};
 use wire::endpoints::LIMIT;
 
 use crate::calls::{
-    BETA, CARD, CARD_VIEW, COMMITTED, First, OTHER, answer, answer_unread, by, create, http,
-    made_up, pairs, read, read_in, request, served, settings_of,
+    BETA, CARD, CARD_VIEW, COMMITTED, OTHER, answer, answer_unread, by, create, http, made_up,
+    pairs, read, read_in, request, served, serving, settings_of,
 };
 use crate::logged::lost;
+use crate::organisations::policy_kept;
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::schema::admitted;
@@ -26,7 +27,7 @@ use crate::serve::{LOCAL, fresh, stopped_with_errors};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
 ///
-/// Scenario: the program serves on an empty test database and writes the first token; the card 1 is created by it; then the card 1 is read with no token, with a text that is no token of ours, with the first token's text whose checksum's last character is changed, and with a laptop's token of `local`, the organisation of the address, that the program does not keep; the card 2 is created with no token; a command that the program does not know is sent to the card 1 with no token, no key and a body that is no JSON; the card 1 is read with no token at an address whose organisation is a text that is no id, and at the address of `beta` with the text whose checksum was changed; last, the cards 1 and 2 are read by the first token.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created by it; then the card 1 is read with no token, with a text that is no token of ours, with the first token's text whose checksum's last character is changed, and with a laptop's token of `local`, the organisation of the address, that the program does not keep; the card 2 is created with no token; a command that the program does not know is sent to the card 1 with no token, no key and a body that is no JSON; the card 1 is read with no token at an address whose organisation is a text that is no id, and at the address of `beta` with the text whose checksum was changed; last, the cards 1 and 2 are read by the first token.
 ///
 /// Expected behavior:
 /// - each call without a live token is answered 401 `not_signed_in`, whatever its address gives for the organisation, in an envelope that the contract admits, with no card in it;
@@ -35,8 +36,8 @@ use crate::serve::{LOCAL, fresh, stopped_with_errors};
 async fn a_call_with_no_live_token_reads_and_writes_nothing() {
     let test = fresh().await;
     let policy = folder("endpoints no token", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "no token", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "no token", &[]);
+    let token = server.token.clone();
     let (listen, path) = (server.listen, format!("/v1/orgs/local/cards/{CARD}"));
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
     let mut summed = token.clone();
@@ -104,7 +105,7 @@ async fn a_call_with_no_live_token_reads_and_writes_nothing() {
 
 /// A card reads alike by its id and by its key, and its view is all of the card but what a person decided, shown as its gate.
 ///
-/// Scenario: the program serves on an empty test database; the card 1 is created on the board `ops`; it is read by its id, then by the key that the first read answers.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created on the board `ops`; it is read by its id, then by the key that the first read answers.
 ///
 /// Expected behavior:
 /// - both reads answer 200 with one view, which the contract admits;
@@ -113,8 +114,8 @@ async fn a_call_with_no_live_token_reads_and_writes_nothing() {
 async fn a_card_reads_alike_by_its_id_and_its_key() {
     let test = fresh().await;
     let policy = folder("endpoints alike", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "alike", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "alike", &[]);
+    let token = server.token.clone();
     let created = create(
         server.listen,
         &token,
@@ -152,7 +153,7 @@ async fn a_card_reads_alike_by_its_id_and_its_key() {
 
 /// A command sent again under its key writes once, and is answered as it was the first time, though the first answer was lost.
 ///
-/// Scenario: the program serves on an empty test database; the card 1 is created; the comment 1 is sent to it under the key `comment-1`, twice; the comment 2 is written under the key `comment-2`, with `Expect: 100-continue`, on a connection that is shut once the request is written, before any answer, so that the server, which reads no body until the request's work asks for it, meets the shut connection while the work runs; the card is read until it holds the comment 2, 200 times at most; then the comment 2 is sent again under its key; last, the card is read.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created; the comment 1 is sent to it under the key `comment-1`, twice; the comment 2 is written under the key `comment-2`, with `Expect: 100-continue`, on a connection that is shut once the request is written, before any answer, so that the server, which reads no body until the request's work asks for it, meets the shut connection while the work runs; the card is read until it holds the comment 2, 200 times at most; then the comment 2 is sent again under its key; last, the card is read.
 ///
 /// Expected behavior:
 /// - the two answers of the comment 1 are one, 200, and the contract admits it;
@@ -163,8 +164,8 @@ async fn a_card_reads_alike_by_its_id_and_its_key() {
 async fn a_command_sent_again_under_its_key_writes_once() {
     let test = fresh().await;
     let policy = folder("endpoints once", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "once", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "once", &[]);
+    let token = server.token.clone();
     let listen = server.listen;
     create(listen, &token, "create-1", CARD, "fo", "Export the log");
     let comment = |n: u8| {
@@ -236,9 +237,9 @@ fn written(listen: SocketAddr, token: &str, revision: u32) -> Value {
     card
 }
 
-/// A command is judged by the policy that the store holds when it is sent: one that another program kept since judges it, with no restart.
+/// A command is judged by the policy that the store holds when it is sent: one kept since the program started judges it, with no restart.
 ///
-/// Scenario: on one test database, a first program serves a policy whose board `ops` has the prefix `OPS`, writes the first token, and is asked to read the card 1, which no one created; a second program then serves a policy whose board `ops` has the prefix `OPX`, and keeps it; the first program is asked to create the card 1 on `ops`, then to read it.
+/// Scenario: on one test database, a first program serves the organisation `local`, made with a policy whose board `ops` has the prefix `OPS`, and is asked to read the card 1, which no one created; a policy whose board `ops` has the prefix `OPX` is then kept there, and a second program serves beside the first; the first program is asked to create the card 1 on `ops`, then to read it.
 ///
 /// Expected behavior:
 /// - the first read is 404 `no_card`;
@@ -249,10 +250,11 @@ async fn a_command_is_judged_by_the_policy_kept_last() {
     let test = fresh().await;
     let first_policy = folder("endpoints first policy", "OPS", "grace@example.com");
     let second_policy = folder("endpoints second policy", "OPX", "grace@example.com");
-    let first = served(&test, &first_policy, "first policy", First::Token, &[]);
-    let token = first.token.clone().unwrap();
+    let first = served(&test, &first_policy, "first policy", &[]);
+    let token = first.token.clone();
     let before = read(first.listen, &token, CARD);
-    let second = served(&test, &second_policy, "second policy", First::Nothing, &[]);
+    policy_kept(&test, &second_policy).await;
+    let (second, second_at) = serving(&test, &[]);
 
     let created = create(
         first.listen,
@@ -263,7 +265,7 @@ async fn a_command_is_judged_by_the_policy_kept_last() {
         "Export the log",
     );
     let (_, by_first) = read(first.listen, &token, CARD);
-    let (_, by_second) = read(second.listen, &token, CARD);
+    let (_, by_second) = read(second_at, &token, CARD);
     drop((first, second));
     test.remove().await.unwrap();
 
@@ -282,7 +284,7 @@ async fn a_command_is_judged_by_the_policy_kept_last() {
 
 /// A body past its endpoint's limit is refused before it is read: one whose stated length is past it before any byte comes, and one whose length is not stated at its first byte past it, though it is a create that would be kept were it read whole.
 ///
-/// Scenario: the program serves on an empty test database; a create states a length one byte past the limit and sends no byte of its body, and the answer is read while the connection stays open; then a create of the card 1 sends its body in chunks, JSON whose title runs past the limit.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; a create states a length one byte past the limit and sends no byte of its body, and the answer is read while the connection stays open; then a create of the card 1 sends its body in chunks, JSON whose title runs past the limit.
 ///
 /// Expected behavior:
 /// - the first is answered within the test's wait, though no byte of the body came: 422 `bad_request`, that its body is past the limit;
@@ -292,8 +294,8 @@ async fn a_command_is_judged_by_the_policy_kept_last() {
 async fn a_body_past_its_endpoints_limit_is_refused_unread() {
     let test = fresh().await;
     let policy = folder("endpoints limit", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "limit", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "limit", &[]);
+    let token = server.token.clone();
     let listen = server.listen;
 
     let [unread, streamed] = past_limit(listen, &token);
@@ -370,7 +372,7 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
 
 /// A store that went away answers that it is busy, 503, with no words of the driver's, and the program goes on serving.
 ///
-/// Scenario: the program serves on a test database and writes the first token; the test database is then removed; the card 1 is read, then created, and the settings of `local` are read.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the test database is then removed; the card 1 is read, then created, and the settings of `local` are read.
 ///
 /// Expected behavior:
 /// - the three are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
@@ -381,8 +383,8 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
 async fn a_store_that_went_away_answers_busy() {
     let test = fresh().await;
     let policy = folder("endpoints away", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "away", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "away", &[]);
+    let token = server.token.clone();
     let listen = server.listen;
     test.remove().await.unwrap();
 

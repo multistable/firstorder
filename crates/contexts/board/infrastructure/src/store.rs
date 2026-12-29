@@ -30,7 +30,14 @@ pub struct PostgresStore {
 }
 
 impl PostgresStore {
-    /// Returns the store of the organisation that `database` is bound to, by its id as its key, so that each of its units and reads sets that key first. It is built from a bound database alone: one bound to none is refused as it is built.
+    /// Returns the store of the organisation that `database` is bound to, by its id as its key, so that each of its units and reads sets that key first. It is built from a bound database alone: one bound to none is refused as it is built. Of these two, the first compiles, since it binds the database first, and the second, which does not, is refused:
+    ///
+    /// ```
+    /// fn built(database: pg::Database) -> firstorder_board_infrastructure::PostgresStore {
+    ///     let database = pg::Bound::new(database, pg::Key::read("acme").unwrap());
+    ///     firstorder_board_infrastructure::PostgresStore::new(database)
+    /// }
+    /// ```
     ///
     /// ```compile_fail,E0308
     /// fn built(database: pg::Database) -> firstorder_board_infrastructure::PostgresStore {

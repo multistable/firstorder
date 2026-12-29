@@ -176,13 +176,21 @@ pub enum NotProven {
 
 /// What the claims of an identity token proved: who the issuer says the person is, and their address where the issuer verified it.
 ///
-/// Only [`judge`] makes one: no code outside it can build it, so nobody is known by an identity that was not judged.
+/// Only [`judge`] makes one: no code outside it can build it, so nobody is known by an identity that was not judged. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
+///
+/// ```
+/// use firstorder_access_domain::sign_in::Proven;
+///
+/// fn given(one: Proven) -> Proven {
+///     one
+/// }
+/// ```
 ///
 /// ```compile_fail,E0451
-/// use firstorder_access_domain::sign_in::{Identity, Proven};
+/// use firstorder_access_domain::sign_in::Proven;
 ///
-/// fn forged(identity: Identity) -> Proven {
-///     Proven { identity, verified: None }
+/// fn given(one: Proven) -> Proven {
+///     Proven { ..one }
 /// }
 /// ```
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -12,6 +12,7 @@ use std::process::Command;
 use serde_json::Value;
 
 use crate::checks::change::Change;
+use crate::checks::tree;
 use crate::finding::{Failure, Finding};
 use crate::pins;
 use crate::tool::{self, Scratch, unheld};
@@ -115,7 +116,8 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     for file in &files {
         let [before, now] = &mut sides;
         before.push(change.before(file)?.unwrap_or_default());
-        now.push(fs::read_to_string(root.join(file)).unwrap_or_default());
+        // A file that is gone holds no test now.
+        now.push(tree::text(root, file)?.unwrap_or_default());
     }
     let [before, now] = sides;
     let was = read(root, "before", &files, &before)?;
@@ -156,7 +158,8 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         found(what, path.clone(), line, format!("{path}::{name}"))?;
     }
     for file in change.files(&[PLANTED])? {
-        if !root.join(&file).exists() && change.before(&file)?.is_some() {
+        let gone = tree::there(&root.join(&file), &file)?.is_none();
+        if gone && change.before(&file)?.is_some() {
             found(
                 format!("The change removes the planted fault `{file}`"),
                 file.clone(),

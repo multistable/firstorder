@@ -3,7 +3,7 @@
 // of a project's columns (02).
 import { type Held, OPEN, PIECES, type PlanKey, PLANS } from "../content.ts";
 import { type Board, everywhere, grid, named, PHONE, postit, section, zone } from "../html.ts";
-import { closedCounts } from "../record.ts";
+import { doneCount } from "../record.ts";
 import { two } from "../second.ts";
 import { filterNow } from "./bar.ts";
 import { boardNow, type ColumnNow, headNow, quietLink, rowNow, tileNow } from "./board.ts";
@@ -39,9 +39,8 @@ export function columnsOf(plan?: PlanKey): ColumnNow[] {
  * shut; and at its right end what landed, as quiet link text that opens Delivered.
  */
 export function boardHead(filterOpen = false, phone = false, shown: 0 | 1 = 0): string {
-  const { done } = closedCounts();
   // one line at every width: the two, the filter, and at its end what landed, with one gap between them
-  return `<div class="row" style="flex-wrap: nowrap; gap: var(--space-12)">${two(["Board", "Table"], shown)}${filterNow([PLANS.signIn.name, PLANS.billing.name], filterOpen, phone)}<div style="margin-left: auto; flex: none; white-space: nowrap">${quietLink(`${done} landed`, "delivered")}</div></div>`;
+  return `<div class="row" style="flex-wrap: nowrap; gap: var(--space-12)">${two(["Board", "Table"], shown)}${filterNow([PLANS.signIn.name, PLANS.billing.name], filterOpen, phone)}<div style="margin-left: auto; flex: none; white-space: nowrap">${quietLink(`${doneCount()} landed`, "delivered")}</div></div>`;
 }
 
 /** Returns a tile in its column, the column's name above it. */

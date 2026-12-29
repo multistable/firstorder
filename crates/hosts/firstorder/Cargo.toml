@@ -55,13 +55,13 @@ sha2 = { version = "0.11.3", default-features = false }
 # The runtime that `serve` runs on: its threads, its sockets, the signals that stop it, and
 # the bound of a stop.
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal", "sync", "time"] }
-# The credentials file that `serve`, `org create` and `up` write a token to, and that the card commands read.
+# The credentials file that `org create` and `up` write a token to, and that the card commands read.
 toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "serde"] }
 # The program's log lines, and its one logger, which writes each as JSON to standard error.
 tracing.workspace = true
 tracing-subscriber.workspace = true
-# Each id drawn at random: `serve`'s for an actor, the platform's, the first owner's and the
-# first token's; and those of an organisation that a command makes, its first grant's too.
+# Each id drawn at random: the platform's actor's, the engine's among them, and those of an
+# organisation that a command makes, its first admin's and its first grant's.
 uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true
 
@@ -69,7 +69,7 @@ wire.workspace = true
 # The tests read an address as access keeps it, and what its store finds of a token.
 access-domain.workspace = true
 access-ports.workspace = true
-# The tests hand the first token's step, and `org create`'s, a board's store whose unit ends
+# The tests hand `up`'s credential's step, and `org create`'s, a board's store whose unit ends
 # as they choose, and the engine a board's store whose lock reads a newer program's line, as
 # the suite twists one.
 board-ports = { workspace = true, features = ["suite"] }
@@ -77,12 +77,14 @@ board-ports = { workspace = true, features = ["suite"] }
 # which landing's use cases give under `testing`.
 landing-application = { workspace = true, features = ["testing"] }
 # The engine's tests run its use cases on an empty database, which the board's store gives
-# under `testing`, and bring it to access's shape, the board's and the flow's, as `serve` does.
+# under `testing`, and bring it to access's shape, the board's and the flow's, as `migrate` does.
 board-infrastructure = { workspace = true, features = ["testing"] }
 # The test that holds what the card commands offer to the board's fixes runs them against
 # the client's stand-in server, with the command line's stand-ins for the program's parts.
 cli = { workspace = true, features = ["testing"] }
 client = { workspace = true, features = ["testing"] }
+# The endpoints of a pool's runner, over the program's own stores: tests alone mount them yet.
+flow-api.workspace = true
 # The program that stands in for this one in a runner's tests is held to flow's own table of
 # an attempt.
 flow-domain.workspace = true
@@ -97,5 +99,5 @@ jsonschema = { version = "0.64.1", default-features = false }
 # named pipe; and `signal`, the signals that a runner blocks, and the hangup that a test of
 # `up` sends its own process. Both with no `unsafe`.
 nix = { version = "0.32.0", default-features = false, features = ["fs", "signal"] }
-# The tests read back the credentials file that `serve` or `org create` writes.
+# The tests read back the credentials file that `org create` or `up` writes.
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }

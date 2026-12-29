@@ -292,11 +292,12 @@ fn manifests(root: &Path, path: &OsString, charts: &[Chart]) -> Result<Vec<Findi
     let mut copies = Vec::new();
     for chart in charts {
         let kept = format!("{}/ci/rendered", chart.folder);
-        copies.extend(
-            yaml(root, &kept)?
-                .into_iter()
-                .map(|name| format!("{kept}/{name}")),
-        );
+        for name in yaml(root, &kept)? {
+            let copy = format!("{kept}/{name}");
+            // It is read before kubeconform runs, which would tell a copy that cannot be read as a manifest that its schema refuses.
+            fs::read(root.join(&copy)).map_err(|error| unreadable(&copy, &error))?;
+            copies.push(copy);
+        }
     }
     if copies.is_empty() {
         return Ok(Vec::new());
