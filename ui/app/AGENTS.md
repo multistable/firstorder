@@ -1,4 +1,4 @@
-The app: the web pages, built into a bundle that no program embeds or serves yet.
+The app's web pages, built into a bundle that no program embeds or serves yet.
 
 `src/shell/` holds what every page shares, the table of addresses first; each page stands in a folder of its own under `src/pages/`. [`../AGENTS.md`](../AGENTS.md) states the workspace's rules and words, which join these.
 

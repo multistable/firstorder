@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
-# The workspace of the web pages: `app`, the pages that the program serves; `tools`, the
-# programs that write and check the design system, and hold a page to its boards;
+# The workspace of the web pages: `app`, the pages themselves; `tools`, the programs that
+# write and check the design system, and hold a page to its boards;
 # `design-system`, which gives a page its stylesheet and the list of the kit's parts; and
 # `packages/kit`, its kit of parts in React. It follows kinegraph's at bf926c90.
 packages:
