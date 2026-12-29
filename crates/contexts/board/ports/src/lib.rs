@@ -21,7 +21,7 @@ pub use chained::{Chained, LineAsKept};
 pub use facts::{Facts, Wanted};
 pub use failure::{Busy, Failure};
 pub use inbox::{Arrival, ArrivalKind, ArrivalNumber, Inbox, KeptArrival, TraceContext};
-pub use lines::{Fed, Followed, Line, Read, Replay};
+pub use lines::{Fed, Followed, Line, Paged, Read, Replay};
 pub use objects::{KeptObject, PolicyAndObject};
 pub use policies::KeptPolicy;
 pub use receipts::KeptReceipt;

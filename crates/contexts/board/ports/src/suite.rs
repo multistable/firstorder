@@ -34,6 +34,7 @@ pub use facts::{
 pub use follow::{
     a_follower_beside_writers_reads_every_line_once_in_seq_order,
     a_follower_reads_the_kept_lines_after_its_place_within_its_limit,
+    a_page_gives_each_line_with_its_board_or_one_cards_lines_alone,
     the_cells_side_reads_every_organisations_head,
 };
 pub use given::{board, card, created, created_on, incompressible, organisation};

@@ -11,7 +11,7 @@ use firstorder_wire::flow::{
     ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
 };
 use firstorder_wire::landing::ForgeAnswers;
-use firstorder_wire::log::Entry;
+use firstorder_wire::log::{Entry, FeedLine};
 use firstorder_wire::object::{BoardSpec, Object, SettingsSpec};
 use firstorder_wire::policy::{self, Checked};
 use firstorder_wire::{
@@ -196,6 +196,15 @@ fn served() -> Vec<Served> {
         .to_vec()
 }
 
+/// Returns each sample line of the feed, beside a refusal.
+fn feed() -> Vec<Value> {
+    [
+        json_of(FeedLine::samples()),
+        envelopes(Vec::<FeedLine>::new(), vec![usage()]),
+    ]
+    .concat()
+}
+
 /// Returns each sample of what a pool's four calls take and answer.
 fn pool_calls() -> Vec<Value> {
     [
@@ -260,6 +269,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<Up>("contracts/up.json"),
         plain::<CardView>("contracts/card-view.json"),
         plain::<Committed>("contracts/committed.json"),
+        ("contracts/feed.json", feed()),
         (
             "contracts/doctor-replay.json",
             envelopes(Replayed::samples(), drifted),
