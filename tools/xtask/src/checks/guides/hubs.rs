@@ -7,10 +7,10 @@ use std::collections::BTreeSet;
 use std::path::Path;
 
 use super::markdown::{self, Block};
-use super::{HUB, Tree, folder_of, hub_of, malformed};
+use super::{CORRECT, HUB, Tree, folder_of, hub_of};
 use crate::checks::tree::there;
 use crate::finding::Failure;
-use crate::tool::unreadable;
+use crate::tool::{malformed, unreadable};
 
 /// The mark that opens a hub's map.
 pub(super) const BEGIN: &str = "<!-- begin generated map -->";
@@ -27,7 +27,7 @@ impl Lines {
         let table = |path: &str| -> Result<toml::Table, Failure> {
             let text = std::fs::read_to_string(root.join(path))
                 .map_err(|error| unreadable(path, &error))?;
-            toml::from_str(&text).map_err(|error| malformed(path, &error))
+            toml::from_str(&text).map_err(|error| malformed(path, &error, CORRECT))
         };
         let said = |table: &toml::Table, group: &str, key: &str| -> Vec<(String, String)> {
             let entries = table

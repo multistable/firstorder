@@ -21,7 +21,7 @@ use super::{Both, at};
 type Unit = <PostgresPools as Pools>::Unit;
 
 /// Returns the pool `id`, with `build` slots of a build, which a pool token proves.
-fn pool(id: &str, build: u16) -> Pool {
+pub(super) fn pool(id: &str, build: u16) -> Pool {
     Pool {
         id: id.parse().unwrap(),
         slots: Slots {
@@ -33,7 +33,7 @@ fn pool(id: &str, build: u16) -> Pool {
 }
 
 /// Returns the runner (of a pool) `id`.
-fn runner(id: &str) -> Runner {
+pub(super) fn runner(id: &str) -> Runner {
     Runner {
         id: id.parse().unwrap(),
         version: "1.2.3".parse().unwrap(),
@@ -42,7 +42,7 @@ fn runner(id: &str) -> Runner {
 }
 
 /// Makes `pool` in a unit at 1 s, keeps the unit where the pool is made, and returns what was made.
-async fn made(both: &Both, pool: &Pool) -> Option<KeptPool> {
+pub(super) async fn made(both: &Both, pool: &Pool) -> Option<KeptPool> {
     let board = both.board(1);
     let unit = board.begin().await.unwrap();
     match make_pool(&both.pools(), unit, pool).await.unwrap() {
@@ -150,7 +150,7 @@ impl Pools for Noted {
 }
 
 /// Registers the runner (of a pool) `id` with the pool `pool`, by the store `pools`, in a unit at `seconds`, keeps the unit where it is registered, and returns whether it was.
-async fn registered(
+pub(super) async fn registered(
     both: &Both,
     pools: &impl Pools<Unit = Unit>,
     seconds: u32,
