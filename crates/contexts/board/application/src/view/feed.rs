@@ -15,7 +15,7 @@ use wire::log::{Event, FeedEnd, FeedItem, FeedLine, FeedWhy};
 use wire::{Code, Refusal};
 
 use super::{Said, Words};
-use crate::act::permitted::open;
+use crate::act::permitted::as_checked;
 use crate::commit::Sender;
 use crate::failed::before_finish;
 use crate::in_force::access_failed;
@@ -182,7 +182,10 @@ async fn ask<S: Store, A: Grants<S::Unit>>(
     for readers in new {
         let (permission, target) = match &readers {
             Readers::Administrators => (Permission::AuditRead, Target::Organisation),
-            Readers::OfBoard(board) => (Permission::BoardRead, Target::Board(open(board))),
+            Readers::OfBoard(board) => {
+                let board = as_checked(board, judging);
+                (Permission::BoardRead, Target::Board(board))
+            }
         };
         let resource = Resource {
             organisation: sender.organisation.clone(),

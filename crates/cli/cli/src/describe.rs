@@ -108,8 +108,8 @@ fn whole(command: &Command) -> CommandWhole {
 fn held(values: Values) -> (Option<Vec<String>>, Option<String>) {
     match values {
         Values::OneOf(choice) => (Some((choice.valid)()), None),
-        Values::Written(written) => (None, Some(written.as_written.to_owned())),
-        Values::Any | Values::Withheld | Values::Read(_) => (None, None),
+        Values::Written(written) => (None, Some(written.how.to_owned())),
+        Values::Any | Values::Withheld => (None, None),
     }
 }
 
@@ -118,7 +118,7 @@ pub(crate) fn describe() -> NextAction {
     NextAction::literal(&DESCRIBE.line(), DESCRIBE.says)
 }
 
-/// Returns what a command refused with `refusal` offers to run next: `again`, the line run again, first where there is one and running it again may mend the refusal, and then `describe`. A part's refusal is offered by it, and a server's, but for one that sends its caller to the card, whether the server's or a card command's of its own line, which `looking` in `card.rs` offers.
+/// Returns what a command refused with `refusal` offers to run next: `again`, the line run again, first where there is one and running it again may mend the refusal, and then `describe`. A part's refusal is offered by it, and a server's, but for one that sends its caller to the card, which `called` in `card.rs` answers.
 pub(crate) fn offered(refusal: &Refusal, again: Option<NextAction>) -> Vec<NextAction> {
     match again {
         Some(again) if refusal.retryable() => vec![again, describe()],

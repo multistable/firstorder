@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's place in an organisation's log: read under its row's lock, and moved on, or made, by one statement; and every organisation's, read bound to none.
+//! The engine's place in an organisation: how far it followed the log, read under its row's lock, and moved on, or made, by one statement; how far it took the arrivals, moved on by another; and every organisation's place, read bound to none.
 
-use flow_ports::Failure;
+use flow_ports::{Failure, Place, Taken};
 use pg::Transaction;
 use wire::access::OrganisationId;
 use wire::board::Seq;
 
-use crate::columns::{organisation, place};
+use crate::columns::{arrival, organisation, place};
 use crate::failures::of;
 use crate::steps::fenced;
 
@@ -46,22 +46,26 @@ pub(crate) async fn followed(
     Ok((unit, place))
 }
 
-/// Returns the engine's place in each organisation's log where it has followed a line there, by ascending id, as the cell's `places` says, in `reading`, which is bound to no organisation, so that it gives every organisation's row to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds. A row at 0, which is no place, is left out.
+/// Returns the engine's place in each organisation where it has followed a line or taken an arrival, by ascending id, as the cell's `places` says, in `reading`, which is bound to no organisation, so that it gives every organisation's row to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds. A row at 0 in both, which is no place, is left out.
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a place is no line's number, or a row's organisation is no organisation's id; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Corrupt`] where a place is no line's number or no arrival's, or a row's organisation is no organisation's id; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn every(
     reading: &mut Transaction,
-) -> Result<Vec<(OrganisationId, Seq)>, Failure> {
-    let rows = sqlx::query!("SELECT org, followed FROM places ORDER BY org")
+) -> Result<Vec<(OrganisationId, Place)>, Failure> {
+    let rows = sqlx::query!("SELECT org, followed, taken FROM places ORDER BY org")
         .fetch_all(reading.connection())
         .await
         .map_err(|error| of(&error))?;
     let mut every = Vec::new();
     for row in rows {
-        if let Some(followed) = place(row.followed)? {
-            every.push((organisation(&row.org)?, followed));
+        let stands = Place {
+            followed: place(row.followed)?,
+            taken: arrival(row.taken)?,
+        };
+        if stands != Place::default() {
+            every.push((organisation(&row.org)?, stands));
         }
     }
     Ok(every)
@@ -90,5 +94,53 @@ pub(crate) async fn follow_to(
     .map_err(|error| of(&error))?;
     moved.map(|_| ()).ok_or(Failure::Misused(
         "`mark_due` would leave the engine's place where it is, or move it back.",
+    ))
+}
+
+/// Returns the last arrival that the engine took in the organisation `org`, as the port's `taken` says, and locks nothing. An organisation that has no row has taken none.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no arrival's number; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn taken(
+    mut unit: Transaction,
+    org: &str,
+) -> Result<(Transaction, Option<Taken>), Failure> {
+    let taken = sqlx::query_scalar!("SELECT taken FROM places WHERE org = $1", org)
+        .fetch_optional(unit.connection())
+        .await
+        .map_err(|error| of(&error))?
+        .unwrap_or(0);
+    let taken = arrival(taken)?;
+    Ok((unit, taken))
+}
+
+/// Keeps `last` as the last arrival that the engine took in the organisation `org`, as the port's `take_to` says, and makes the row where there is none, at no line followed.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] before the fence, or where `last` is not past the last taken; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn take_to(
+    mut unit: Transaction,
+    org: &str,
+    last: Taken,
+) -> Result<Transaction, Failure> {
+    fenced(&unit, "`take_to` came in a unit that was not fenced.")?;
+    let last = i64::try_from(last.get().get()).map_err(|_| {
+        Failure::Misused("`take_to` came with a number past those that the store keeps.")
+    })?;
+    let moved = sqlx::query_scalar!(
+        "INSERT INTO places AS kept (org, followed, taken) VALUES ($1, 0, $2)
+        ON CONFLICT (org) DO UPDATE SET taken = EXCLUDED.taken
+        WHERE kept.taken < EXCLUDED.taken
+        RETURNING taken",
+        org,
+        last
+    )
+    .fetch_optional(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    moved.map(|_| unit).ok_or(Failure::Misused(
+        "`take_to` would leave the last arrival taken where it is, or move it back.",
     ))
 }

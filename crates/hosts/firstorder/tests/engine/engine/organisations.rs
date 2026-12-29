@@ -83,7 +83,10 @@ impl Both {
 
     /// Returns the engine's place in each organisation where it followed a line, by the organisation's id.
     async fn places(&self) -> Vec<(OrganisationId, Seq)> {
-        self.cell(0).places().await.unwrap()
+        let places = self.cell(0).places().await.unwrap().into_iter();
+        places
+            .filter_map(|(organisation, place)| Some((organisation, place.followed?)))
+            .collect()
     }
 }
 

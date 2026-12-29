@@ -13,7 +13,7 @@ use wire::object::Id;
 use wire::{Sample, Time};
 
 use crate::suite::Stores;
-use crate::{Attempts, Cell, Failure, Pools, Store};
+use crate::{Attempts, Cell, Failure, Pools, Store, Taken};
 
 /// The instant from which the clauses count their times: 20 December 2026, 10:00:00 UTC, in seconds since the Unix epoch.
 const START: i64 = 1_797_760_800;
@@ -79,6 +79,14 @@ pub fn card(n: u8) -> CardId {
 /// Returns the line's number `n`, which is not 0.
 pub(super) fn seq(n: u64) -> Seq {
     sure(Seq::new(n).ok_or("zero"), "a line's number")
+}
+
+/// Returns the arrival numbered `n`, which is not 0, as the last taken.
+pub(super) fn taken(n: u64) -> Taken {
+    Taken::new(sure(
+        NonZeroU64::new(n).ok_or("zero"),
+        "an arrival's number",
+    ))
 }
 
 /// Returns the lease numbered `n`, which is not 0. A store's own tests take it too.

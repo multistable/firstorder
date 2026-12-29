@@ -159,7 +159,7 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
     Ok((unit, answer))
 }
 
-/// Returns whether `caller`, of `organisation`, may see a card that holds a newer program's line, asking the check on the grants that `unit` reads by `access`. Such a card says neither its board nor who anyone is to it, so it is hidden from whoever may not read the cards of every board that the policy states: a guest, who sees the cards that they reported alone, and an extension among them. A turn sees its own card, by the card's id, `id`, which a card found by its key does not say.
+/// Returns whether `caller`, of `organisation`, may see a card that holds a newer program's line, asking the check on the grants that `unit` reads by `access`. Such a card says neither its board nor who anyone is to it, so it is hidden from whoever may not read the cards of every board that the policy states: a guest, who sees the cards that they reported alone, an extension, and whoever holds nothing on a closed board among them. A turn sees its own card, by the card's id, `id`, which a card found by its key does not say.
 ///
 /// # Errors
 ///
@@ -179,7 +179,7 @@ pub(crate) async fn sees_newer<Unit, G: Grants<Unit>>(
         board: None,
     };
     for board in &judging.boards {
-        let board = open(&board.id);
+        let board = as_checked(&board.id, judging);
         let (permission, target) = match id {
             Some(id) => {
                 let relations = Vec::new();
@@ -220,13 +220,14 @@ fn resource(checking: &Checking<'_>, card: Option<&Card>) -> Result<Resource, Bo
         (Makes::Card(create), _) => {
             guard(None, checking.caller)?;
             newer(checking.own).map_or(Ok(()), Err)?;
-            Target::Board(open(&named::board(create, checking.judging)?.id))
+            let named = named::board(create, checking.judging)?;
+            Target::Board(as_checked(&named.id, checking.judging))
         }
         (Makes::Nothing | Makes::Pieces(_), None) => return Err(no_card()),
         (Makes::Nothing | Makes::Pieces(_), Some(card)) => {
             guard(Some(card), checking.caller)?;
             Target::Card(Checked {
-                board: open(&card.board),
+                board: as_checked(&card.board, checking.judging),
                 id: card.id,
                 relations: relations(card, checking.command, *checking.caller.actor()),
             })
@@ -238,11 +239,11 @@ fn resource(checking: &Checking<'_>, card: Option<&Card>) -> Result<Resource, Bo
     })
 }
 
-/// Returns the board `id` as the check reads it: open to its organisation, as every board is, since no policy closes one.
-pub(crate) fn open(id: &BoardId) -> Board {
+/// Returns the board `id` as the check reads it: open to its organisation where the policy of `judging` says so, and closed where it says not, or does not state the board, of which it then says nothing.
+pub(crate) fn as_checked(id: &BoardId, judging: &Judging) -> Board {
     Board {
         id: id.clone(),
-        open: true,
+        open: judging.board(id).is_some_and(|board| board.open),
     }
 }
 

@@ -12,10 +12,10 @@ use access_infrastructure::PostgresStore as AccessStore;
 use board_application::Read;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{
-    Chained, Facts, Failure as Board, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
-    Paged, PolicyAndObject, Replay, Wanted,
+    Arrival, ArrivalNumber, Chained, Facts, Failure as Board, Followed, KeptArrival, KeptObject,
+    KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, Replay, Wanted,
 };
-use flow_application::{EngineParts, Failure, Lease, LeaseNumber, Organisations};
+use flow_application::{EngineParts, Failure, Lease, LeaseNumber, Organisations, Place, Taken};
 use flow_infrastructure::PostgresStore as FlowStore;
 use flow_ports::Failure as Flow;
 use tokio::sync::Notify;
@@ -279,8 +279,38 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
     }
 }
 
+impl<S: board_ports::Inbox> board_ports::Inbox for Stalled<S> {
+    async fn keep_arrivals(&self, unit: S::Unit, arrivals: &[Arrival]) -> Result<S::Unit, Board> {
+        let acting = self.store.keep_arrivals(unit, arrivals);
+        self.stall.through("keep_arrivals", acting).await
+    }
+
+    async fn next_arrival(
+        &self,
+        unit: S::Unit,
+        past: Option<ArrivalNumber>,
+    ) -> Result<(S::Unit, Option<KeptArrival>), Board> {
+        let acting = self.store.next_arrival(unit, past);
+        self.stall.through("next_arrival", acting).await
+    }
+
+    async fn take_arrival(&self, unit: S::Unit, number: ArrivalNumber) -> Result<S::Unit, Board> {
+        let acting = self.store.take_arrival(unit, number);
+        self.stall.through("take_arrival", acting).await
+    }
+}
+
 impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
     type Unit = S::Unit;
+
+    async fn taken(&self, unit: S::Unit) -> Result<(S::Unit, Option<Taken>), Flow> {
+        self.stall.through("taken", self.store.taken(unit)).await
+    }
+
+    async fn take_to(&self, unit: S::Unit, last: Taken) -> Result<S::Unit, Flow> {
+        let acting = self.store.take_to(unit, last);
+        self.stall.through("take_to", acting).await
+    }
 
     async fn fence(&self, unit: S::Unit, number: LeaseNumber) -> Result<S::Unit, Flow> {
         let acting = self.store.fence(unit, number);
@@ -361,7 +391,7 @@ impl<S: flow_ports::Cell> flow_ports::Cell for Stalled<S> {
         self.stall.through("give_back", acting).await
     }
 
-    async fn places(&self) -> Result<Vec<(OrganisationId, Seq)>, Flow> {
+    async fn places(&self) -> Result<Vec<(OrganisationId, Place)>, Flow> {
         self.stall.through("places", self.store.places()).await
     }
 
