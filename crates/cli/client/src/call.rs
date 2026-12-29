@@ -98,12 +98,12 @@ impl Stop {
     }
 }
 
-/// What answered a call: its body, and what the client says where that body is no envelope, which the transport alone can word, since it knows its door.
+/// What answered a call: its body, and what the client says where that body is no envelope and, where the feed was read, no page of it either, which the transport alone can word, since it knows its door.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Response {
     /// The body of the answer, as it came.
     pub body: Vec<u8>,
-    /// What the client says where the body is no envelope: `away` where trying again may help, as where a gateway answered for the server, and `usage` where it cannot.
+    /// What the client says where the body is neither: `away` where trying again may help, as where a gateway answered for the server, and `usage` where it cannot.
     pub unread: Stop,
 }
 

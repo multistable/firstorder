@@ -241,7 +241,7 @@ fn serving(server: &Server) -> String {
     )
 }
 
-/// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope: `away` for a status of the 5xx kind, as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
+/// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope and no page of the feed: `away` for a status of the 5xx kind, as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
 fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
     let details = Map::from_iter([("status".to_owned(), Value::from(status))]);
     if (500..600).contains(&status) {
