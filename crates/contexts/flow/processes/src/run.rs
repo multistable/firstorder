@@ -8,7 +8,7 @@ use flow_application::{Advanced, Engine, Failed, Failure, Taken, Taking};
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
-use crate::beat::{Beat, NotAdvanced, Worked, beat};
+use crate::beat::{Beat, NotAdvanced, NotWorked, Worked, beat};
 use crate::holding::Unrenewed;
 use crate::portion::Rotation;
 use crate::ticks::Ticks;
@@ -125,15 +125,16 @@ pub async fn run<E: Engine>(
     }
 }
 
-/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or the failure that ended the organisation's portion.
+/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or, after the arrival, the failure that ended the organisation's portion.
 fn tell_work(
     organisation: &OrganisationId,
-    did: Result<Worked, Failure>,
+    did: Result<Worked, NotWorked>,
     tell: &mut impl FnMut(Told),
 ) {
     let worked = match did {
         Ok(worked) => worked,
-        Err(failure) => {
+        Err(NotWorked { taken, failure }) => {
+            tell_taken(organisation, taken, tell);
             tell(Told::NotWorked {
                 organisation: organisation.clone(),
                 failure,
@@ -141,22 +142,7 @@ fn tell_work(
             return;
         }
     };
-    for took in worked.taken {
-        let organisation = organisation.clone();
-        let why = match took {
-            Err(failure) => NotTaken::Failed(failure),
-            Ok(Taking::Unknown(arrival)) => NotTaken::UnknownKind(arrival),
-            Ok(Taking::Newer(arrival)) => NotTaken::NewerLine(arrival),
-            Ok(Taking::PassedOver(card)) => {
-                tell(Told::PassedOver { organisation, card });
-                continue;
-            }
-            Ok(Taking::Nothing | Taking::Taken(_) | Taking::Superseded | Taking::Overtaken) => {
-                continue;
-            }
-        };
-        tell(Told::NotTaken { organisation, why });
-    }
+    tell_taken(organisation, worked.taken, tell);
     if let Some((card, failed)) = worked.rested {
         tell(Told::NotRead {
             organisation: organisation.clone(),
@@ -186,5 +172,29 @@ fn tell_work(
                 | Advanced::Overtaken,
             ) => {}
         }
+    }
+}
+
+/// Tells `tell` what a person reads of what the takings in `organisation` answered, `taken`: the arrival that was not taken, or its card that was passed over.
+fn tell_taken(
+    organisation: &OrganisationId,
+    taken: Vec<Result<Taking, Failure>>,
+    tell: &mut impl FnMut(Told),
+) {
+    for took in taken {
+        let organisation = organisation.clone();
+        let why = match took {
+            Err(failure) => NotTaken::Failed(failure),
+            Ok(Taking::Unknown(arrival)) => NotTaken::UnknownKind(arrival),
+            Ok(Taking::Newer(arrival)) => NotTaken::NewerLine(arrival),
+            Ok(Taking::PassedOver(card)) => {
+                tell(Told::PassedOver { organisation, card });
+                continue;
+            }
+            Ok(Taking::Nothing | Taking::Taken(_) | Taking::Superseded | Taking::Overtaken) => {
+                continue;
+            }
+        };
+        tell(Told::NotTaken { organisation, why });
     }
 }

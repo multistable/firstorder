@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU64;
 
-use firstorder_flow_processes::{Beat, NotAdvanced, Unrenewed, Worked};
+use firstorder_flow_processes::{Beat, NotAdvanced, NotWorked, Unrenewed, Worked};
 use flow_application::testing::found;
 use flow_application::{Advanced, Failing, Failure, Lease, LeaseNumber};
 use serde_json::json;
@@ -23,7 +23,7 @@ pub(crate) fn acme() -> OrganisationId {
 }
 
 /// What the engine did in each organisation of a beat, in order.
-pub(crate) type Each = Vec<(OrganisationId, Result<Worked, Failure>)>;
+pub(crate) type Each = Vec<(OrganisationId, Result<Worked, NotWorked>)>;
 
 /// What the advance of each card of an organisation's portion answered, in order.
 pub(crate) type Answers = Vec<(CardId, Result<Advanced, NotAdvanced>)>;

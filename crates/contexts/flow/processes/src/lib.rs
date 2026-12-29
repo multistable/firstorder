@@ -10,8 +10,8 @@ mod run;
 mod ticks;
 
 pub use beat::{
-    Beat, CARDS_A_BEAT, LINES_A_BEAT, NotAdvanced, READS_A_BEAT, REST_SECONDS, Worked, beat,
-    rest_until,
+    Beat, CARDS_A_BEAT, LINES_A_BEAT, NotAdvanced, NotWorked, READS_A_BEAT, REST_SECONDS, Worked,
+    beat, rest_until,
 };
 pub use holding::Unrenewed;
 pub use portion::Rotation;

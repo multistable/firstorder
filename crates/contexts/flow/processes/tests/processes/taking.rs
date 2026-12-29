@@ -6,7 +6,7 @@ use std::num::NonZeroU64;
 use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run};
 use flow_application::{Failure, Following, Taken, Taking};
 
-use crate::stand_in::{BUSY, Call, StandIn, acme, card, lease, worked};
+use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, worked};
 use crate::ticking::Ticking;
 
 /// Returns that the arrival `n` was taken.
@@ -188,6 +188,43 @@ async fn a_beat_renews_its_lease_between_two_arrivals_or_takes_no_more() {
         let did = worked(beaten);
         assert_eq!((did.taken.len(), did.advanced.len()), (takes, advanced));
     }
+}
+
+/// What was not taken is told though the follow, or the read of the cards due, then fails and ends the organisation's portion: that failure is told too, after it.
+///
+/// Scenario: an engine loops for two beats. In the first it meets the arrival 1, of a kind not known, and its follow fails; in the second its taking fails, `no_such_card`, and its read of the cards due fails.
+///
+/// Expected behavior:
+/// - the loop tells the arrival 1 of a kind not known and then the failed portion, and in the second beat the failed taking and then the failed portion, each with its organisation, and nothing more.
+#[tokio::test(start_paused = true)]
+async fn an_arrival_not_taken_is_told_though_its_organisations_portion_then_fails() {
+    let missing = Failure::NoSuchCard(card(9));
+    let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None)
+        .arrived(&[Ok(Taking::Unknown(number(1))), Err(missing.clone())], 0)
+        .failing_in(&[Some(Step::Follow), Some(Step::Due)]);
+    let mut ticks = Ticking::only(2);
+    let stop = ticks.stop();
+    let mut told = Vec::new();
+
+    run(&engine, &mut ticks, stop, |said| told.push(said)).await;
+
+    let not_taken = |why| Told::NotTaken {
+        organisation: acme(),
+        why,
+    };
+    let not_worked = Told::NotWorked {
+        organisation: acme(),
+        failure: BUSY,
+    };
+    assert_eq!(
+        told,
+        [
+            not_taken(NotTaken::UnknownKind(number(1))),
+            not_worked.clone(),
+            not_taken(NotTaken::Failed(missing)),
+            not_worked,
+        ]
+    );
 }
 
 /// The loop tells each arrival that is not taken, for a failure, for a kind that is not known or for a newer program's line on its card, once each beat that meets it, and none that is taken.
