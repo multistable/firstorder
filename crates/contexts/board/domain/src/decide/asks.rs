@@ -5,7 +5,8 @@
 
 use wire::access::Caller;
 use wire::board::{
-    Answer, Ask, AskAnswered, AskPut, AskShown, AskWithdrawn, ConfirmShown, OptionKey, WithdrawAsk,
+    Answer, Ask, AskAnswered, AskKind, AskPut, AskShown, AskWithdrawn, ConfirmShown, OptionKey,
+    WithdrawAsk,
 };
 use wire::log::Event;
 use wire::{Code, Open};
@@ -54,7 +55,22 @@ pub(super) fn ask(card: &Card, command: &Ask, caller: &Caller) -> Result<Vec<Eve
     })])
 }
 
-/// Decides an answer, by a person alone: the ask's addressee, or an engineer.
+/// Returns who may answer an ask of `kind`, before it is said whom the ask is for: a question, a person or their laptop's session; an acceptance, a sign-off and a trial, each a person's own act, and an ask of a kind that this program does not know, which may be one, a person alone.
+const fn answerers(kind: &Open<AskKind>) -> &'static [Who] {
+    match kind {
+        Open::Known(AskKind::Question) => &[
+            Who::Engineer,
+            Who::Reporter,
+            Who::Laptop,
+            Who::ReportersLaptop,
+        ],
+        Open::Known(AskKind::Acceptance | AskKind::Signoff | AskKind::Trial) | Open::Unknown(_) => {
+            &[Who::Engineer, Who::Reporter]
+        }
+    }
+}
+
+/// Decides an answer, by the ask's addressee or an engineer, each a person, or, to a question, their laptop's session.
 pub(super) fn answer(
     card: &Card,
     command: &Answer,
@@ -62,7 +78,7 @@ pub(super) fn answer(
 ) -> Result<Vec<Event>, Refused> {
     let put = open(card, command.ask)?;
     let who = Who::of(caller);
-    may(who, &[Who::Engineer, Who::Reporter], "answer an ask")?;
+    may(who, answerers(&put.put.kind), "answer this ask")?;
     if !who.engineer() && !addressed(card, put, caller) {
         return Err(refuse(
             Code::NotYours,
