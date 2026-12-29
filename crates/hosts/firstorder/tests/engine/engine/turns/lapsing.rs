@@ -18,12 +18,12 @@ fn until(seconds: u32) -> Advanced {
     }
 }
 
-/// A claim that is heard of does not lapse: the engine looks at its card when it would, and waits on, until 900 s after it was last heard of.
+/// A claim that is heard of does not lapse: the engine looks at its card when it would, and waits on, until [`LAPSES_AFTER`] seconds after it was last heard of.
 ///
 /// Scenario: a card's turn is begun and claimed, the claim taken, and the card advanced. The pool claims 600 s later, naming the attempt. The engine advances the card at the second at which the claim would have lapsed, unheard; a second before the claim lapses now; and at the second at which it does.
 ///
 /// Expected behavior:
-/// - the card waits until 900 s after the claim, and, once the pool named the attempt, twice until 900 s after that;
+/// - the card waits until [`LAPSES_AFTER`] seconds after the claim, and, once the pool named the attempt, twice until as long after that;
 /// - the last look answers that the claim lapsed.
 #[tokio::test]
 async fn a_claim_that_is_heard_of_waits_on_until_it_is_heard_of_no_more() {
@@ -56,7 +56,7 @@ async fn a_claim_that_is_heard_of_waits_on_until_it_is_heard_of_no_more() {
 
 /// A claim that is not heard of for fifteen minutes lapses at the first look from then on, which writes no line; its pool is told to remove the attempt, and once it is gone, it is lost, and the turn's next is offered.
 ///
-/// Scenario: a card's turn is begun and claimed, and the claim taken. The engine advances the card 900 s after the claim, and once more. The pool then claims, naming the attempt, and once more, naming none; the engine takes what arrived, and advances the card.
+/// Scenario: a card's turn is begun and claimed, and the claim taken. The engine advances the card [`LAPSES_AFTER`] seconds after the claim, and once more. The pool then claims, naming the attempt, and once more, naming none; the engine takes what arrived, and advances the card.
 ///
 /// Expected behavior:
 /// - the first look answers that the claim lapsed: the attempt is kept, leaving and stopped at no time, no line is written, and the card is not due; the look after it waits until the turn's limit;

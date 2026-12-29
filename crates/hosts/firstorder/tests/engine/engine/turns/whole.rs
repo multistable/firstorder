@@ -289,7 +289,7 @@ fn heavy() -> std::collections::BTreeMap<String, String> {
 ///
 /// Expected behavior:
 /// - the first order says all of that, 240 minutes, and that it may be started for a day from its offer;
-/// - with the attempt claimed, the card waits until the claim would lapse, 900 s after the pool made it;
+/// - with the attempt claimed, the card waits until the claim would lapse, [`LAPSES_AFTER`] seconds after the pool made it;
 /// - the second order is of the attempt 2, with 139 minutes and a day from its own offer, and is else as the first.
 #[tokio::test]
 async fn each_attempts_work_order_says_its_turn_and_what_is_left_of_the_limit() {

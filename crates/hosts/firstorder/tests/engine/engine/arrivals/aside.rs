@@ -120,7 +120,7 @@ async fn a_failure_that_is_not_the_arrivals_own_is_not_counted() {
 
 /// A claim whose arrival is set aside leaves its turn without a limit, and its card is not due when the claim would lapse.
 ///
-/// Scenario: the engine begins a card's turn, follows its log and advances the card, which no pool has claimed yet. The pool claims the attempt, and the body of the arrival that tells it is written by hand as `{}`: the engine fails to take it three times. The pool is not heard again, no other line is written, and the engine advances the card once, 900 s after the claim.
+/// Scenario: the engine begins a card's turn, follows its log and advances the card, which no pool has claimed yet. The pool claims the attempt, and the body of the arrival that tells it is written by hand as `{}`: the engine fails to take it three times. The pool is not heard again, no other line is written, and the engine advances the card once, [`LAPSES_AFTER`] seconds after the claim.
 ///
 /// Expected behavior:
 /// - before the claim, the card waits until no time;
