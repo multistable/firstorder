@@ -67,7 +67,7 @@ pub enum Fed {
 
 /// One line of a page, with its board, by which a caller decides who reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Placed {
+pub struct Paged {
     /// The board of the card that it is about. Absent from a line about the organisation.
     pub board: Option<BoardId>,
     /// The line, as a follower reads it.

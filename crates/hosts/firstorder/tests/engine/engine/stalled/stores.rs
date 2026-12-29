@@ -13,7 +13,7 @@ use board_application::Read;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{
     Chained, Facts, Failure as Board, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
-    Placed, PolicyAndObject, Replay, Wanted,
+    Paged, PolicyAndObject, Replay, Wanted,
 };
 use flow_application::{EngineParts, Failure, Lease, LeaseNumber, Organisations};
 use flow_infrastructure::PostgresStore as FlowStore;
@@ -264,7 +264,7 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
         after: Option<Seq>,
         card: Option<CardId>,
         limit: NonZeroU16,
-    ) -> Result<Vec<Placed>, Board> {
+    ) -> Result<Vec<Paged>, Board> {
         let acting = self.store.page(after, card, limit);
         self.stall.through("page", acting).await
     }

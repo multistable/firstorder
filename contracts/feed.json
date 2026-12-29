@@ -45,19 +45,19 @@
           "format": "uint32",
           "minimum": 1,
           "maximum": 4294967295,
-          "description": "The card's revision after the line. Absent from a line about the organisation, and from one of a kind that the program does not know."
+          "description": "The card's revision after the line. Absent from a line about the organisation, and from one of a kind, or a shape of its kind, that the program does not know."
         },
         "at": {
           "$ref": "#/$defs/Time",
-          "description": "When the line was written, by the database's clock. Absent from a line of a kind that the program does not know."
+          "description": "When the line was written, by the database's clock. Absent from a line of a kind, or a shape of its kind, that the program does not know."
         },
         "actor": {
           "$ref": "#/$defs/ActorId",
-          "description": "Who did what the line says. Absent from a line of a kind that the program does not know."
+          "description": "Who did what the line says. Absent from a line of a kind, or a shape of its kind, that the program does not know."
         },
         "via": {
           "$ref": "#/$defs/Via",
-          "description": "Through which door the act came. Absent from a line of a kind that the program does not know."
+          "description": "Through which door the act came. Absent from a line of a kind, or a shape of its kind, that the program does not know."
         },
         "kind": {
           "type": "string",
@@ -66,7 +66,7 @@
         "payload": {
           "type": "object",
           "additionalProperties": true,
-          "description": "The kind's own fields, as the definition of `events.json` named for the kind says. Absent where the line holds private words that this reader may not see, or may hold some and the program cannot read its card, and from a line of a kind that the program does not know."
+          "description": "The kind's own fields, as the definition of `events.json` named for the kind says. Absent where the line holds private words that this reader may not see, or may hold some and the program cannot read its card, and from a line of a kind, or a shape of its kind, that the program does not know."
         },
         "to": {
           "$ref": "#/$defs/Addressee",
@@ -74,18 +74,18 @@
         },
         "policy": {
           "$ref": "#/$defs/PolicyNumber",
-          "description": "The number of the policy that judged the act. Absent from a line of a kind that the program does not know."
+          "description": "The number of the policy that judged the act. Absent from a line of a kind, or a shape of its kind, that the program does not know."
         },
         "cause": {
           "$ref": "#/$defs/Seq",
-          "description": "The `seq` of the line that led to this one. Absent from a line that no other line led to, and from one of a kind that the program does not know."
+          "description": "The `seq` of the line that led to this one. Absent from a line that no other line led to, and from one of a kind, or a shape of its kind, that the program does not know."
         }
       },
       "required": [
         "seq",
         "kind"
       ],
-      "description": "A line of the log, as its reader may see it: whole, as an entry is written; without its payload, where it holds private words that the reader may not see; or by its kind and its place alone, where a newer program wrote its kind."
+      "description": "A line of the log, as its reader may see it: whole, as an entry is written; without its payload, where it holds private words that the reader may not see; or by its number, its card and its kind alone, where a newer program wrote it, of a kind, or a shape of its kind, that the program does not know."
     },
     "Seq": {
       "type": "integer",
@@ -165,7 +165,7 @@
         },
         "after": {
           "$ref": "#/$defs/Seq",
-          "description": "How far the log was read for this page, as a line's number, after which the next page is asked for: the last line read, whether it was shown or passed over; and, of a page of one card that ended for `closed`, how far the whole log had come. It says how far the log has come, and nothing of what it holds. Absent where the request named no line and the log holds none."
+          "description": "How far the log was read for this page, as a line's number, after which the next page is asked for: the last line read, whether it was shown or passed over; where no line was read, the `after` that the request named; and, of a page of one card that ended for `closed`, how far the whole log had come, where that is further. It says nothing of what the log holds. Absent where the request named no line and the log holds none."
         }
       },
       "required": [
@@ -174,7 +174,7 @@
       "description": "The end of a page of the feed."
     },
     "FeedWhy": {
-      "description": "Why a page of the feed ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `limit`: The page holds as many items as a page may, or as many lines were read for it as may be for one, and lines may stand past them. `closed`: The log held no more for this reader when it was read.",
+      "description": "Why a page of the feed ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `limit`: The page holds as many items as a page may, or as many lines were read for it as may be for one, and lines may stand past them. `closed`: The log held no more for this reader when it was read. It says nothing of a card that is closed, nor of a board that is.",
       "type": "string",
       "examples": [
         "limit",
@@ -182,7 +182,7 @@
       ],
       "x-known-values": {
         "limit": "The page holds as many items as a page may, or as many lines were read for it as may be for one, and lines may stand past them.",
-        "closed": "The log held no more for this reader when it was read."
+        "closed": "The log held no more for this reader when it was read. It says nothing of a card that is closed, nor of a board that is."
       }
     },
     "Refused": {

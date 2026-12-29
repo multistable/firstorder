@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The feed read page after page: each from the place that the end of the page before says, together the log read whole, and no request reading more of it than one may.
+//! The feed read page after page: each after the line that the end of the page before says, together the log read whole, and no request paging through more of it than one may.
 
 use board_ports::suite::created_on;
 use wire::access::Role;
@@ -10,7 +10,7 @@ use crate::given::{board, card, kept};
 
 /// The feed read a page at a time is the log read whole, each line once and in its order, 500 at most in a page, however many lines its reader may not see stand between.
 ///
-/// Scenario: a log holds 1300 lines: 400 of a card on `main`, 600 of one on `other`, and 300 of another on `main`. An engineer of every board, and a person who is an engineer on `main` alone, each read the feed from its start, each page after the place that the end of the page before says, until a page says that the log held no more.
+/// Scenario: a log holds 1300 lines: 400 of a card on `main`, 600 of one on `other`, and 300 of another on `main`. An engineer of every board, and a person who is an engineer on `main` alone, each read the feed from its start, each page after the line that the end of the page before says, until a page says that the log held no more.
 ///
 /// Expected behavior:
 /// - the engineer's pages hold 500, 500 and 300 items, and together the log as a follower reads it whole;
@@ -72,9 +72,9 @@ const LONG: &str = r"
     UPDATE head SET seq = 5102 WHERE org = 'test'
 ";
 
-/// One request reads 5,000 lines of the log at most, whatever it finds, and says how far it read, so that a reader of few lines goes on from there and reads no line twice.
+/// One request pages through 5,000 lines at most, beside the cards that it folds to judge private words, whatever it finds, and says how far it read, so that a reader of few lines goes on from there and pages through no line twice.
 ///
-/// Scenario: a log holds a line on `main`, 5,100 on `other` and one on `main` again. A person who is an engineer on `main` alone reads the feed from its start, then after the place that the end says, and then so again; and asks for the lines of the card on `other`.
+/// Scenario: a log holds a line on `main`, 5,100 on `other` and one on `main` again. A person who is an engineer on `main` alone reads the feed from its start, then after the line that the end says, and then so again; and asks for the lines of the card on `other`.
 ///
 /// Expected behavior:
 /// - the first page holds the first line, and ends for its limit after the line 5,000;

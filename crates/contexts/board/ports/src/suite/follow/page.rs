@@ -14,11 +14,11 @@ use crate::suite::given::{
     sure, written,
 };
 use crate::suite::{ByHand, Stores};
-use crate::{Fed, Placed, Store};
+use crate::{Fed, Paged, Store};
 
-/// A page gives the lines after its place, in `seq` order and no more than it is asked for, each with the board of its card, or with none where it names no card; asked for one card, it gives that card's lines and no other's; and it gives none of another organisation's.
+/// A page gives the lines after the one that it is asked after, in `seq` order and no more than it is asked for, each with the board of its card, or with none where it names no card; asked for one card, it gives that card's lines and no other's; and it gives none of another organisation's.
 ///
-/// Scenario: a policy keeps the boards `main` and `other`. The card 1 is created on `main` and the card 2 on `other`, the card 1 is noted, a grant is given, and a line of a kind that this program does not know is written by hand on the card 1. Another organisation creates a card 1 of its own on `other`. Pages are asked for of the whole log and of a card, whole, after a place and within a limit.
+/// Scenario: a policy keeps the boards `main` and `other`. The card 1 is created on `main` and the card 2 on `other`, the card 1 is noted, a grant is given, and a line of a kind that this program does not know is written by hand on the card 1. Another organisation creates a card 1 of its own on `other`. Pages are asked for of the whole log and of a card, whole, after a line and within a limit.
 ///
 /// Expected behavior:
 /// - the whole log is the five lines as a follower reads them, on `main`, `other`, `main`, none and `main`;
@@ -90,13 +90,13 @@ pub async fn a_page_gives_each_line_with_its_board_or_one_cards_lines_alone<S: S
 }
 
 /// Returns the board of each line of `page`, in their order.
-fn boards(page: &[Placed]) -> Vec<Option<String>> {
+fn boards(page: &[Paged]) -> Vec<Option<String>> {
     page.iter()
-        .map(|placed| placed.board.as_ref().map(|board| board.as_str().to_owned()))
+        .map(|paged| paged.board.as_ref().map(|board| board.as_str().to_owned()))
         .collect()
 }
 
 /// Returns the lines of `page` as a follower reads them.
-fn fed(page: Vec<Placed>) -> Vec<Fed> {
-    page.into_iter().map(|placed| placed.line).collect()
+fn fed(page: Vec<Paged>) -> Vec<Fed> {
+    page.into_iter().map(|paged| paged.line).collect()
 }

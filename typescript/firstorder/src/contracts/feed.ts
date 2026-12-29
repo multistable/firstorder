@@ -26,7 +26,7 @@ export interface FeedLine {
 }
 
 /**
- * A line of the log, as its reader may see it: whole, as an entry is written; without its payload, where it holds private words that the reader may not see; or by its kind and its place alone, where a newer program wrote its kind.
+ * A line of the log, as its reader may see it: whole, as an entry is written; without its payload, where it holds private words that the reader may not see; or by its number, its card and its kind alone, where a newer program wrote it, of a kind, or a shape of its kind, that the program does not know.
  */
 export interface FeedItem {
   /**
@@ -38,19 +38,19 @@ export interface FeedItem {
    */
   card?: CardId;
   /**
-   * The card's revision after the line. Absent from a line about the organisation, and from one of a kind that the program does not know.
+   * The card's revision after the line. Absent from a line about the organisation, and from one of a kind, or a shape of its kind, that the program does not know.
    */
   revision?: number;
   /**
-   * When the line was written, by the database's clock. Absent from a line of a kind that the program does not know.
+   * When the line was written, by the database's clock. Absent from a line of a kind, or a shape of its kind, that the program does not know.
    */
   at?: Time;
   /**
-   * Who did what the line says. Absent from a line of a kind that the program does not know.
+   * Who did what the line says. Absent from a line of a kind, or a shape of its kind, that the program does not know.
    */
   actor?: ActorId;
   /**
-   * Through which door the act came. Absent from a line of a kind that the program does not know.
+   * Through which door the act came. Absent from a line of a kind, or a shape of its kind, that the program does not know.
    */
   via?: Via;
   /**
@@ -58,7 +58,7 @@ export interface FeedItem {
    */
   kind: string;
   /**
-   * The kind's own fields, as the definition of `events.json` named for the kind says. Absent where the line holds private words that this reader may not see, or may hold some and the program cannot read its card, and from a line of a kind that the program does not know.
+   * The kind's own fields, as the definition of `events.json` named for the kind says. Absent where the line holds private words that this reader may not see, or may hold some and the program cannot read its card, and from a line of a kind, or a shape of its kind, that the program does not know.
    */
   payload?: {
     [k: string]: unknown;
@@ -68,11 +68,11 @@ export interface FeedItem {
    */
   to?: Addressee;
   /**
-   * The number of the policy that judged the act. Absent from a line of a kind that the program does not know.
+   * The number of the policy that judged the act. Absent from a line of a kind, or a shape of its kind, that the program does not know.
    */
   policy?: PolicyNumber;
   /**
-   * The `seq` of the line that led to this one. Absent from a line that no other line led to, and from one of a kind that the program does not know.
+   * The `seq` of the line that led to this one. Absent from a line that no other line led to, and from one of a kind, or a shape of its kind, that the program does not know.
    */
   cause?: Seq;
 }
@@ -121,13 +121,13 @@ export interface FeedEnd {
    */
   why: FeedWhy;
   /**
-   * How far the log was read for this page, as a line's number, after which the next page is asked for: the last line read, whether it was shown or passed over; and, of a page of one card that ended for `closed`, how far the whole log had come. It says how far the log has come, and nothing of what it holds. Absent where the request named no line and the log holds none.
+   * How far the log was read for this page, as a line's number, after which the next page is asked for: the last line read, whether it was shown or passed over; where no line was read, the `after` that the request named; and, of a page of one card that ended for `closed`, how far the whole log had come, where that is further. It says nothing of what the log holds. Absent where the request named no line and the log holds none.
    */
   after?: Seq;
 }
 
 /**
- * Why a page of the feed ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `limit`: The page holds as many items as a page may, or as many lines were read for it as may be for one, and lines may stand past them. `closed`: The log held no more for this reader when it was read.
+ * Why a page of the feed ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `limit`: The page holds as many items as a page may, or as many lines were read for it as may be for one, and lines may stand past them. `closed`: The log held no more for this reader when it was read. It says nothing of a card that is closed, nor of a board that is.
  */
 export type FeedWhy = string;
 

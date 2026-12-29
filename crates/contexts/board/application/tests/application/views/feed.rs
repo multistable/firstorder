@@ -122,14 +122,15 @@ fn note(text: &str) -> Event {
     })
 }
 
-/// A line of a board that its reader may not read is passed over, and nothing says that it was there.
+/// A line of a board that its reader may not read is passed over, and nothing but numbers says that it was there.
 ///
-/// Scenario: the cards 1 and 3 are created on `main` and the card 2 on `other`, each with a note. The feed is read by an engineer of every board, by a person who is an engineer on `main` alone, and by a guest; and that person asks for the card 2, for the card 9, which there is none of, and for the card 3.
+/// Scenario: the cards 1 and 3 are created on `main` and the card 2 on `other`, each with a note. The feed is read by an engineer of every board, by a person who is an engineer on `main` alone, and by a guest; and that person asks for the card 2, for the card 9, which there is none of, for the card 3, and for the card 1, whose lines are not the log's last.
 ///
 /// Expected behavior:
 /// - the engineer reads the six lines, whole;
 /// - the person reads the lines of the cards 1 and 3 alone, as the engineer reads them, and the page ends as the engineer's does;
 /// - the card 2 and the card 9 answer alike, an end and nothing else, which says that the log had come to its sixth line, and not that the card 2's last is the fourth; the card 3 answers its two lines;
+/// - the card 1 answers its two lines, and ends as the card 2 and the card 9 do, after the log's sixth line and not after its own last;
 /// - the guest reads no line, and is not refused.
 #[tokio::test]
 async fn a_line_of_a_board_that_its_reader_may_not_read_is_passed_over() {
@@ -155,6 +156,9 @@ async fn a_line_of_a_board_that_its_reader_may_not_read_is_passed_over() {
     let third = read(&store, by, &reader, None, Some(card(3)))
         .await
         .unwrap();
+    let first = read(&store, by, &reader, None, Some(card(1)))
+        .await
+        .unwrap();
     let guests = read(&store, by, &guest, None, None).await.unwrap();
     let mut whole = log(&store).await;
     empty.remove().await.unwrap();
@@ -164,8 +168,10 @@ async fn a_line_of_a_board_that_its_reader_may_not_read_is_passed_over() {
     assert_eq!(every.unwrap(), whole);
     assert_eq!(told(&own), (vec![1, 2, 5, 6], "closed"));
     assert_eq!((&own[..2], &own[2..]), (&whole[..2], &whole[4..]));
-    assert_eq!((&hidden, &none, &guests), (&vec![end], &hidden, &hidden));
     assert_eq!(told(&third), (vec![5, 6], "closed"));
+    assert_eq!(told(&first), (vec![1, 2], "closed"));
+    assert_eq!(first.last(), Some(&end));
+    assert_eq!((&hidden, &none, &guests), (&vec![end], &hidden, &hidden));
 }
 
 /// Returns, of the comments and the asks here, the lines of the card 1 after its creation: a comment for everyone; one for the reporter alone, written again; an ask of the engineer alone, answered; and one of the engineer alone, withdrawn.
@@ -347,13 +353,14 @@ async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
     assert!(pages.iter().all(|page| gone(page) == Some(3)), "{pages:?}");
 }
 
-/// A line of a kind that this program does not know goes out by its kind and its place alone, to whoever reads the lines of that place.
+/// A line of a kind, or a shape of its kind, that this program does not know goes out by its number, its card and its kind alone, to whoever reads its board, or to the administrators where it is on no card.
 ///
-/// Scenario: a card is created on each board, the first with a private comment for its reporter; then a line of the kind `card.painted` is written by hand on each card, and one on none. The feed is read by a person who is an engineer on `main` alone, and by the administrator.
+/// Scenario: a card is created on each board, the first with a private comment for its reporter; then a line of the kind `card.painted` is written by hand on each card, and one on none; and last a line of a known kind, `comment.added`, in its second shape, on the first card. The feed is read by a person who is an engineer on `main` alone, by an engineer of the organisation, and by the administrator.
 ///
 /// Expected behavior:
-/// - the person is told of the line on the first card its number, its card and its kind, and nothing else; and of neither of the others;
-/// - the administrator is told so of each of the three, the last with no card;
+/// - the person is told of each of the two lines on the first card its number, its card and its kind, and nothing else; and of neither of the others;
+/// - the engineer is told so of the three lines on a card, and not of the one on none;
+/// - the administrator is told so of each of the four, the one on none with no card;
 /// - the comment's line stands without its words, since the program cannot read a card that holds such a line, and so cannot tell whom it may show them.
 #[tokio::test]
 async fn a_newer_programs_line_is_told_by_its_kind_and_its_place_alone() {
@@ -362,34 +369,42 @@ async fn a_newer_programs_line_is_told_by_its_kind_and_its_place_alone() {
     let private = &words()[1..2];
     created_on(&store, &board("main"), card(1), 1, private).await;
     created_on(&store, &board("other"), card(2), 1, &[]).await;
-    for on in [Some(card(1)), Some(card(2)), None] {
+    let first = NonZeroU16::MIN;
+    for (on, kind, v) in [
+        (Some(card(1)), "card.painted", first),
+        (Some(card(2)), "card.painted", first),
+        (None, "card.painted", first),
+        (Some(card(1)), "comment.added", first.saturating_add(1)),
+    ] {
+        let kind = kind.to_owned();
         empty
-            .write_by_hand(ByHand::Line {
-                card: on,
-                kind: "card.painted".to_owned(),
-                v: NonZeroU16::MIN,
-            })
+            .write_by_hand(ByHand::Line { card: on, kind, v })
             .await;
     }
-    let judging = judging(&BOARDS);
+    let judging = listing(&[WRITER]);
     let on_main = on_main();
     let by = (&on_main, &judging);
 
     let own = read(&store, by, &on_page(OTHER, Role::Guest), None, None)
         .await
         .unwrap();
+    let engineer = on_page(WRITER, Role::Engineer);
+    let engineers = read(&store, by, &engineer, None, None).await.unwrap();
     let administrator = on_page(first_owner(), Role::Owner);
     let every = read(&store, by, &administrator, None, None).await.unwrap();
     empty.remove().await.unwrap();
 
-    let painted = [
+    let newer = [
         json!({"item": {"seq": 4, "card": card(1), "kind": "card.painted"}}),
         json!({"item": {"seq": 5, "card": card(2), "kind": "card.painted"}}),
         json!({"item": {"seq": 6, "kind": "card.painted"}}),
+        json!({"item": {"seq": 7, "card": card(1), "kind": "comment.added"}}),
     ];
-    assert_eq!(told(&own), (vec![1, 2, 4], "closed"));
-    assert_eq!(own[2], painted[0]);
-    assert_eq!(every[3..6], painted);
+    assert_eq!(told(&own), (vec![1, 2, 4, 7], "closed"));
+    assert_eq!((&own[2], &own[3]), (&newer[0], &newer[3]));
+    assert_eq!(told(&engineers), (vec![1, 2, 3, 4, 5, 7], "closed"));
+    assert_eq!((&engineers[3..5], &engineers[5]), (&newer[..2], &newer[3]));
+    assert_eq!(every[3..7], newer);
     let comment = &own[1]["item"];
     assert_eq!(comment["actor"], json!(WRITER));
     assert_eq!((comment.get("payload"), comment.get("to")), (None, None));
