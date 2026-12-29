@@ -181,7 +181,16 @@ async fn a_laptops_answer_settles_a_question_and_no_other_ask() {
         assert!(!said.to_string().contains("Agreed"), "{said}");
     }
     let asks = shown["result"]["asks"].as_array().unwrap();
-    let settled: Vec<&Value> = asks.iter().map(|ask| &ask["settled"]).collect();
-    let open = &Value::Null;
-    assert_eq!(settled, [&json!("answered"), open, open, open], "{shown}");
+    let mut settled: Vec<(Option<&str>, Option<&str>)> = asks
+        .iter()
+        .map(|ask| (ask["put"]["kind"].as_str(), ask["settled"].as_str()))
+        .collect();
+    settled.sort_unstable();
+    let expected = [
+        (Some("acceptance"), None),
+        (Some("question"), Some("answered")),
+        (Some("signoff"), None),
+        (Some("trial"), None),
+    ];
+    assert_eq!(settled, expected, "{shown}");
 }
