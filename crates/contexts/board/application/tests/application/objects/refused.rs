@@ -27,7 +27,7 @@ fn refusal(answer: Result<Object<SettingsSpec>, Box<Refusal>>) -> Value {
 ///
 /// Expected behavior:
 /// - the first is refused `stale` both times;
-/// - the second is refused `managed_elsewhere` both times, with the workspace in its details;
+/// - the second is refused `managed_elsewhere` both times, with the workspace as its details;
 /// - the store holds what it held after the workspace's first write.
 #[tokio::test]
 async fn a_write_at_an_old_etag_or_by_another_than_the_manager_writes_nothing() {
@@ -57,7 +57,7 @@ async fn a_write_at_an_old_etag_or_by_another_than_the_manager_writes_nothing() 
     }
     for refused in &elsewhere {
         assert_eq!(refused["code"], "managed_elsewhere", "{refused}");
-        assert_eq!(refused["details"], json!({"managed_by": infra}));
+        assert_eq!(refused["details"], json!(infra));
     }
     assert_eq!(after, before);
 }
@@ -199,7 +199,7 @@ async fn a_caller_read_under_other_people_is_told_to_send_the_write_again() {
     let empty = holding().await;
     let store = empty.store();
     let mut files = default_policy();
-    let people = "[[person]]\nemail = \"ada@acme.example\"\nrole = \"engineer\"\n";
+    let people = "[[person]]\nemail = \"ada@example.com\"\nname = \"Ada\"\nrole = \"engineer\"\n";
     files.insert("people.toml".to_owned(), people.to_owned());
     keep_policy_files(&store, &files).await.unwrap();
     let before = held(&empty).await;
