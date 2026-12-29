@@ -13,7 +13,7 @@ use crate::answers::{Answer, PROGRAM, Program, misread, search};
 use crate::org::{create::ORG_CREATE, list::ORG_LIST, migrate::MIGRATE};
 use crate::serving::up::UP;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
-use crate::{card, cases, describe, doctor, policy, read, serve};
+use crate::{card, cases, describe, policy, read, replay, serve};
 
 /// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that serves says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
@@ -170,7 +170,7 @@ pub const COMMANDS: &[Command] = &[
     SEARCH,
     DEV_CASES,
     DEV_READ,
-    DOCTOR_REPLAY,
+    DEV_REPLAY,
     MIGRATE,
     ORG_CREATE,
     ORG_LIST,
@@ -287,16 +287,16 @@ pub(crate) const DEV_READ: Command = Command {
 };
 
 /// The board's log replayed, and each card's fold compared with the card as kept. The host's replay names it by its words.
-pub const DOCTOR_REPLAY: Command = Command {
-    words: "doctor --replay",
+pub const DEV_REPLAY: Command = Command {
+    words: "dev replay",
     says: "Fold every card of the board from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, writing nothing; say how many cards it folded, how many lines it read and how many hold a line of a newer program, or refuse naming by id each card as kept that differs.",
     effect: Effect::Reads,
     reversible: true,
     external: false,
     level: Level::Three,
     examples: &[
-        "doctor --replay",
-        "doctor --replay --database postgresql://db.example/firstorder",
+        "dev replay",
+        "dev replay --database postgresql://db.example/firstorder",
     ],
     given: "and at most `--database` with its address",
     form: Form {
@@ -305,11 +305,7 @@ pub const DOCTOR_REPLAY: Command = Command {
         either: None,
     },
     run: |program, given, _, _| {
-        Answer::of(&doctor::answer(
-            program.doctor_replay,
-            program.database,
-            given,
-        ))
+        Answer::of(&replay::answer(program.dev_replay, program.database, given))
     },
 };
 
@@ -331,7 +327,7 @@ pub(crate) const POLICY_CHECK: Command = Command {
     run: |program, given, _, _| Answer::of(&policy::answer(program.judgements, given)),
 };
 
-/// One of the program's two parts, the front, which serves the API, or the engine, run until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `doctor --replay`. Those who run a deployment meet it first; one person on one machine has `up`, which runs both parts.
+/// One of the program's two parts, the front, which serves the API, or the engine, run until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `dev replay`. Those who run a deployment meet it first; one person on one machine has `up`, which runs both parts.
 pub const SERVE: Command = Command {
     words: "serve",
     says: "Run one of the program's two parts on the database that `--database` or `FIRSTORDER_DATABASE` names, as the database role that the address logs in as: with `--part front` the front, which serves the API for each organisation that the database keeps, and with `--part engine` the engine, which listens nowhere; `up` runs both on one machine. It says on a line of its own, once it serves, where the front listens or that the engine beats, and on another each time the engine begins to stand by while another program's holds the lease, until a signal stops it, or the engine's loop ends, which is a fault, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight and the give-back of its lease, and its answer says the address that the front listened on, and none of the engine. A role that passes the program's row rule by, or whose waits for a lock or in an idle transaction have no limit, is refused before anything is served. A database that lacks one of this program's migrations is refused and left as it was, for `migrate` to bring to its tables, and one that keeps no organisation is served with none, for `org create` to make. A signal that comes while it starts ends it, with no line.",

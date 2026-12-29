@@ -20,7 +20,7 @@ The crate `cli/`, the package `firstorder-cli`, of the row `cli`, whose [hub](..
 - [`answers.rs`](src/answers.rs): `Program`, `run` and `takes`; [`listing.rs`](src/answers/listing.rs), the listings.
 - [`words.rs`](src/words.rs): the one reader of the words after a command's own.
 - [`database.rs`](src/database.rs): `Addresses`. [`refused.rs`](src/refused.rs): `Refused`. [`testing.rs`](src/testing.rs): the stand-ins.
-- Each leaf, with its part: [`describe.rs`](src/describe.rs), [`search.rs`](src/answers/search.rs), [`cases.rs`](src/cases.rs), [`read.rs`](src/read.rs), [`doctor.rs`](src/doctor.rs), [`policy.rs`](src/policy.rs), [`serve.rs`](src/serve.rs), [`up.rs`](src/serving/up.rs), [`card.rs`](src/card.rs), the card commands', and [`org/`](src/org/operate.rs), the commands of organisations'.
+- Each leaf, with its part: [`describe.rs`](src/describe.rs), [`search.rs`](src/answers/search.rs), [`cases.rs`](src/cases.rs), [`read.rs`](src/read.rs), [`replay.rs`](src/replay.rs), [`policy.rs`](src/policy.rs), [`serve.rs`](src/serve.rs), [`up.rs`](src/serving/up.rs), [`card.rs`](src/card.rs), the card commands', and [`org/`](src/org/operate.rs), the commands of organisations'.
 - [`census.rs`](tests/cli/census.rs): the census.
 
 ## Language
@@ -33,9 +33,9 @@ Owns:
 - **`search`**: the command that lists those that fit an **intent**, a caller's aim, best first.
 - **`dev cases`**: the command that answers each case of standard input by its rule.
 - **`dev read`**: the command that asks the forge for each pull named, as `read.rs` says.
-- **`doctor --replay`**: the command that replays the board's log, writing nothing.
+- **`dev replay`**: the command that replays the board's log, writing nothing.
 - **commands of organisations**: `migrate`, `org create` and `org list`.
-- **`DevRead`, `Serve`, `Start`, `Addresses`, `DoctorReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
+- **`DevRead`, `Serve`, `Start`, `Addresses`, `DevReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
 - **`policy check`**: the command that reads a folder's policy, as `policy::held` says whole.
 - **`serve`**: the command that runs one `Part`, as its sentence says whole.
 - **`up`**: the command that brings the program up on one machine, as its sentence says whole.
