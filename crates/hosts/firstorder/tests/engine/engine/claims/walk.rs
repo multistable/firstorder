@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use flow_application::{Judged, LeaseNumber};
 use wire::flow::AttemptRef;
 
-use super::{Both, DROP, LAPSE, begun, claims, named, offered, order, returns};
+use super::{Both, DROP, LAPSE, begun, claims, offered, order, returns};
 
 /// One thing that happens to the pool or in the program.
 #[derive(Clone, Copy, Debug)]
@@ -62,7 +62,16 @@ impl Walk {
         self.a += 1;
         let next = order(&self.both, 1, self.a);
         let seconds = self.next();
-        assert!(offered(&self.both, seconds, self.lease, &next).await);
+        assert!(
+            offered(
+                &self.both,
+                &self.both.attempts(),
+                seconds,
+                self.lease,
+                &next
+            )
+            .await
+        );
     }
 
     /// Calls `claim`, naming `names`, and returns its answer, once the engine went on from an attempt that it shows to be gone.
@@ -141,7 +150,7 @@ async fn walked(first: usize) -> (usize, Vec<String>) {
         let mut works = false;
         for _ in 0..3 {
             walk.play(Happens::Claims).await;
-            works = walk.jobs == [named(&order(&walk.both, 1, walk.a))].into();
+            works = walk.jobs == [order(&walk.both, 1, walk.a).attempt_ref()].into();
             if works {
                 break;
             }

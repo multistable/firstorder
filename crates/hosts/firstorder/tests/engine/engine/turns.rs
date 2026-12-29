@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. Nothing in the program writes them yet, so the test does what a unit of the engine's is to do: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board.
+//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. The engine writes the claim as it takes what arrived, and nothing in the program writes the others yet, so the test does what a unit of the engine's is to do: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board.
 
 use board_application::{Act, Read, TurnLine, act, begin, finish, lines, lock, read_judging};
 use flow_application::{Advanced, LeaseNumber, Step, Unable};

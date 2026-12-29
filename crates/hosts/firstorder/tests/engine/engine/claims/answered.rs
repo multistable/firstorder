@@ -21,9 +21,7 @@ use wire::flow::{
     ReturnCall, ReturnedLoss, RunnerId, WorkOrder,
 };
 
-use super::{
-    Both, LAPSE, POOL, begun, begun_with, named, offered, order, registered, runner, stopped,
-};
+use super::{Both, LAPSE, POOL, begun, begun_with, offered, order, registered, runner, stopped};
 use crate::captured::Captured;
 
 /// What comes as a second of a `claim`'s wait passes.
@@ -77,9 +75,11 @@ impl Means for &Given<'_> {
         match &self.meanwhile {
             Some((at, comes)) if *at == now => match comes {
                 Meanwhile::Offered(n) => {
-                    assert!(offered(both, 5, lease, &order(both, *n, 1)).await);
+                    assert!(offered(both, &both.attempts(), 5, lease, &order(both, *n, 1)).await);
                 }
-                Meanwhile::Stopped => stopped(both, 5, lease, 1).await,
+                Meanwhile::Stopped => {
+                    stopped(both, 5, lease, 1).await;
+                }
                 Meanwhile::Lapsed => both.empty.kept(LAPSE).await.unwrap(),
                 Meanwhile::Registered => {
                     assert!(registered(both, &both.pools(), 5, POOL, "two").await);
@@ -246,9 +246,9 @@ async fn each_claim_and_each_attempt_that_is_gone_is_told_the_inbox_once() {
     let (both, lease) = begun(3).await;
     let orders = [1, 2, 3].map(|n| order(&both, n, 1));
     for (seconds, order) in (2..).zip(&orders) {
-        assert!(offered(&both, seconds, lease, order).await);
+        assert!(offered(&both, &both.attempts(), seconds, lease, order).await);
     }
-    let [one, two, three] = orders.each_ref().map(named);
+    let [one, two, three] = orders.each_ref().map(WorkOrder::attempt_ref);
     let given = Given::new(&both, lease);
 
     let (mut answers, last) = (Vec::new(), vec![two, three]);
@@ -311,12 +311,12 @@ async fn each_claim_and_each_attempt_that_is_gone_is_told_the_inbox_once() {
 async fn a_runner_that_is_not_active_is_told_to_retire_and_its_own_retire_changes_nothing() {
     let (both, lease) = begun(1).await;
     let first = order(&both, 1, 1);
-    assert!(offered(&both, 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
     assert!(registered(&both, &both.pools(), 3, POOL, "two").await);
     let given = Given::new(&both, lease);
 
     let claim = answered(&both, &given, &claiming("one", Some(&[]), 30)).await;
-    let back = returning(&given, "one", named(&first)).await;
+    let back = returning(&given, "one", first.attempt_ref()).await;
     let (waited, held) = (given.waited(), inbox(&both).await);
     let mut taken = vec![(retiring(&given, "one").await, active(&both).await)];
     taken.push((retiring(&given, "two").await, active(&both).await));
@@ -351,13 +351,13 @@ async fn a_runner_that_is_not_active_is_told_to_retire_and_its_own_retire_change
 async fn a_call_of_another_organisations_pool_is_answered_as_of_no_pool() {
     let (mut both, lease) = begun(1).await;
     let first = order(&both, 1, 1);
-    assert!(offered(&both, 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
     both.within("beta");
     let given = Given::new(&both, lease);
 
     let claim = answered(&both, &given, &claiming("two", Some(&[]), 30)).await;
     let waited = given.waited();
-    let back = returning(&given, "two", named(&first)).await;
+    let back = returning(&given, "two", first.attempt_ref()).await;
     let others = [
         registering(&given, "two").await,
         retiring(&given, "two").await,
@@ -388,16 +388,16 @@ async fn a_call_of_another_organisations_pool_is_answered_as_of_no_pool() {
 async fn a_return_of_an_attempt_that_is_not_claimed_is_taken_and_is_one_log_line() {
     let (both, lease) = begun(1).await;
     let first = order(&both, 1, 1);
-    assert!(offered(&both, 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
     let given = Given::new(&both, lease);
     let logged = Captured::by(|kept| {
         let logger = tracing_subscriber::fmt().json().flatten_event(true);
         logger.with_writer(kept).finish()
     });
 
-    let early = returning(&given, "one", named(&first)).await;
+    let early = returning(&given, "one", first.attempt_ref()).await;
     let claim = answered(&both, &given, &claiming("one", Some(&[]), 1)).await;
-    let late = returning(&given, "one", named(&first)).await;
+    let late = returning(&given, "one", first.attempt_ref()).await;
     let lines = logged.lines();
     drop(logged);
     let held = inbox(&both).await;
@@ -447,8 +447,8 @@ async fn a_return_of_an_attempt_that_is_not_claimed_is_taken_and_is_one_log_line
 async fn a_claim_that_no_token_is_drawn_for_keeps_nothing() {
     let (both, lease) = begun(2).await;
     let [first, second] = [1, 2].map(|n| order(&both, n, 1));
-    assert!(offered(&both, 2, lease, &first).await);
-    assert!(offered(&both, 3, lease, &second).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 3, lease, &second).await);
     let dry = Given {
         dry_from: 2,
         ..Given::new(&both, lease)
