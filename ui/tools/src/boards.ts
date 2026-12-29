@@ -55,6 +55,10 @@ export const MENDS = {
   refused: "write the CSS so that a parser reads it, from the line said",
 } as const;
 
+/** What mends any fault of a signed screen, which is never mended where it stands. */
+export const MEND_SIGNED =
+  "put the signed file back, byte for byte: nothing here draws a signed screen again, and a change to one is signed off first";
+
 /** What a fault is titled. */
 export type Title = keyof typeof MENDS;
 
@@ -444,6 +448,14 @@ export function boardFaults(source: string, drawn: System): Fault[] {
     ...read.declarations.flatMap((declaration) => declarationFaults(declaration, drawn, own)),
     ...classFaults(read, drawn),
   ].toSorted((one, other) => one.line - other.line);
+}
+
+/**
+ * Returns each fault of a board of signed screens, against the sheet that was signed off with it. It
+ * may draw an addition that no post-it names: what it draws is approved as a screen.
+ */
+export function signedFaults(source: string, drawn: System): Fault[] {
+  return boardFaults(source, drawn).filter(({ title }) => title !== "board-addition");
 }
 
 /** Returns each class once, at the first line that names it. */
