@@ -139,6 +139,7 @@ fn the_program_with_no_word_lists_its_groups() {
             (&json!("dev"), &json!(3)),
             (&json!("migrate"), &json!(3)),
             (&json!("org"), &json!(3)),
+            (&json!("permission"), &json!(3)),
             (&json!("policy"), &json!(3)),
             (&json!("serve"), &json!(3)),
         ]
