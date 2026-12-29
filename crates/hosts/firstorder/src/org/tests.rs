@@ -6,7 +6,7 @@ use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
 
-use access_application::{Store as _, Token, TokenType};
+use access_application::{Bearer, Store as _, Token};
 use access_ports::Found;
 use board_infrastructure::PostgresStore;
 use board_ports::{KeptPolicy, Store as _};
@@ -243,13 +243,7 @@ async fn a_making_whose_answer_was_lost_leaves_its_file_and_offers_the_list() {
     assert_eq!(kept.kept.organisations, ["acme"]);
     let policy = kept.kept.policy.map(|policy| policy.number.get().get());
     assert_eq!((kept.kept.lines, policy), (2, Some(1)));
-    assert!(matches!(
-        kept.found,
-        Some(Found::Live {
-            actor: _,
-            r#type: TokenType::Laptop
-        })
-    ));
+    assert!(matches!(kept.found, Some(Found::Live(Bearer::Laptop(_)))));
     assert_eq!(dropped.kept, Kept::default());
     assert_eq!(dropped.found, Some(Found::NotKept));
 }

@@ -225,7 +225,8 @@ const FIRST_STEPS: [(&str, &str); 14] = [
 ];
 
 /// The message of a request that shows no token of ours.
-const SIGNED_OUT: &str = "The request shows no token of ours that the program keeps.";
+const SIGNED_OUT: &str =
+    "The request shows no token of ours that this endpoint takes and the program keeps.";
 
 /// The message of a command's request that holds no key.
 const NO_KEY: &str = "The request holds no key for its command.";

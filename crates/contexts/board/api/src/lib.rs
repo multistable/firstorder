@@ -3,7 +3,7 @@
 //!
 //! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
 //!
-//! Each request is read in one order: its path, and one that no endpoint reads is refused before anything else; the token that it shows, held first to the organisation that its path names, before any store is made or asked, and then read, before the board is touched; then what it asks, the command's name, its key, the revision of the card that a command's query expects, and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and the fix of its code at that endpoint, never an answer in another's words. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
+//! Each request is read in one order: its path, and one that no endpoint reads is refused before anything else; the token that it shows, a laptop's and no other type's, held first to the organisation that its path names, before any store is made or asked, and then read, before the board is touched; then what it asks, the command's name, its key, the revision of the card that a command's query expects, and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and the fix of its code at that endpoint, never an answer in another's words. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
 //!
 //! Nothing here writes a line to either stream: no header's value and no body is printed, at any level.
 
@@ -24,7 +24,7 @@ use board_application::{
     Sender, Sent, Store, access, bearer, caller, card_named, commit, judging, token_at, view,
 };
 use wire::access::OrganisationId;
-use wire::board::{CardId, Command};
+use wire::board::{ActorId, CardId, Command};
 use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, SETTINGS_AT, commands};
 use wire::{Code, Refusal};
 
@@ -129,20 +129,20 @@ fn filter(method: wire::endpoints::Method) -> MethodFilter {
     }
 }
 
-/// Returns the bearer of the token that `headers` show, and the stores of its organisation, which `stores` makes. The token is held to `org`, the text of the path's `{org}`, before any store is made, and is the one thing that the stores are asked here.
+/// Returns the actor whose token `headers` show, and the stores of the token's organisation, which `stores` makes. The token is held to `org`, the text of the path's `{org}`, before any store is made, and is the one thing that the stores are asked here.
 ///
 /// # Errors
 ///
-/// `not_signed_in` where `headers` show no token of ours, one that is not kept, or one of an organisation that was removed, live or ended; `no_organisation` where it is a token of ours and `org` is not its organisation's id; `token_ended` where any other has ended; `busy` or `bug` where access's store failed.
+/// `not_signed_in` where `headers` show no token of ours, one of another type than a laptop's, one that is not kept, or one of an organisation that was removed, live or ended; `no_organisation` where it is a token of ours and `org` is not its organisation's id; `token_ended` where any other has ended; `busy` or `bug` where access's store failed.
 async fn entered<S: Store, A: access::Store>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
     org: &str,
     headers: &HeaderMap,
-) -> Result<(access::Bearer, Stores<S, A>), Stop> {
+) -> Result<(ActorId, Stores<S, A>), Stop> {
     let token = token_at(org, token(headers))?;
     let stores = stores(token.organisation());
-    let bearer = bearer(&stores.access, &token).await?;
-    Ok((bearer, stores))
+    let actor = bearer(&stores.access, &token).await?;
+    Ok((actor, stores))
 }
 
 /// Runs `work` to its end in a task of its own, so that it ends though its caller goes, and returns its answer, as the command `command` answers it at an endpoint of `method`. Work that did not end is a `bug`, whose sentence says whether it panicked or was cancelled and never writes `error`, whose own text holds the panic's message, which may hold a value from outside.
@@ -175,14 +175,14 @@ async fn created<S: Store, A: access::Store>(
     args: Body,
 ) -> Response {
     let work = async {
-        let (bearer, stores) = entered(stores, &org, &headers).await?;
+        let (actor, stores) = entered(stores, &org, &headers).await?;
         let key = key(&headers)?;
         let args = body(&headers, args).await?;
         let create =
             wire::endpoints::create(&args).map_err(|why| not_the_arguments("create", &why))?;
         let judging = judging(&stores.board, &stores.access).await?;
         let sender = Sender {
-            caller: &caller(bearer, &judging),
+            caller: &caller(actor, &judging),
         };
         let sent = Sent {
             card: create.id,
@@ -208,7 +208,7 @@ async fn sent<S: Store, A: access::Store>(
     args: Body,
 ) -> Response {
     let work = async {
-        let (bearer, stores) = entered(stores, &org, &headers).await?;
+        let (actor, stores) = entered(stores, &org, &headers).await?;
         if !commands().contains(&name.as_str()) {
             return Err(unknown(&name));
         }
@@ -219,7 +219,7 @@ async fn sent<S: Store, A: access::Store>(
             wire::endpoints::read(&name, &args).map_err(|why| not_the_arguments(&name, &why))?;
         let judging = judging(&stores.board, &stores.access).await?;
         let sender = Sender {
-            caller: &caller(bearer, &judging),
+            caller: &caller(actor, &judging),
         };
         let sent = Sent {
             card: match card.parse::<CardId>() {
@@ -246,9 +246,9 @@ async fn shown<S: Store, A: access::Store>(
     headers: HeaderMap,
 ) -> Response {
     let work = async {
-        let (bearer, stores) = entered(stores, &org, &headers).await?;
+        let (actor, stores) = entered(stores, &org, &headers).await?;
         let judging = judging(&stores.board, &stores.access).await?;
-        let caller = caller(bearer, &judging);
+        let caller = caller(actor, &judging);
         let read = card_named(&stores.board, &judging, &card).await?;
         Ok::<_, Stop>(view(read, &judging, &caller)?)
     };

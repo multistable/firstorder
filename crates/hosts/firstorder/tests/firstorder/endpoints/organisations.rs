@@ -90,7 +90,7 @@ fn not_signed_in() -> (u16, Value, Value) {
         json!({
             "code": "not_signed_in",
             "class": "unauthenticated",
-            "message": "The request shows no token of ours that the program keeps.",
+            "message": "The request shows no token of ours that this endpoint takes and the program keeps.",
             "retryable": false,
         }),
         json!(

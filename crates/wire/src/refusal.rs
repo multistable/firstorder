@@ -81,7 +81,7 @@ pub enum Code {
     AlreadyExists,
     /// The making of an organisation was sent with a first token, and its answer was lost: the organisation may have been made and its token kept, or nothing was kept, and which it was is not known. The token's file is left, so the same line again is refused for that file: list the organisations first, to see whether it was made.
     AnswerLost,
-    /// The request shows no token of ours that the program keeps: none, one that does not read as a token, or one that it does not know.
+    /// The request shows no token of ours that its endpoint takes and the program keeps: none, one that does not read as a token, one of another type than the endpoint takes, or one that the program does not know.
     NotSignedIn,
     /// The token that the request shows has ended.
     TokenEnded,

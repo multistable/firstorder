@@ -9,7 +9,7 @@ use std::slice;
 use std::str::FromStr;
 
 use access_application::{
-    Founders, Made, NewOrganisation, Store, Token, TokenType, make_organisation,
+    Bearer, Founders, Made, NewOrganisation, Store, Token, TokenType, make_organisation,
 };
 use access_domain::Email;
 use pg::{Bound, TestDatabase};
@@ -129,7 +129,7 @@ pub(crate) async fn kept_token(bound: &Bound, org: &str, address: &str) -> Strin
     let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();
     let (unit, actor) = store.actor(unit, &address, id).await.unwrap();
     let unit = store
-        .keep_token(unit, &token.hash(), actor, TokenType::Laptop)
+        .keep_token(unit, &token.hash(), &Bearer::Laptop(actor))
         .await
         .unwrap();
     unit.finish().await.unwrap();
