@@ -645,6 +645,14 @@ each = "test"
 sees = "calls"
 where = "{crates/**/*.rs,tools/semantic/TEST-028/*.rs}"
 
+[TEST-030]
+rule = "An example that must not compile, marked `compile_fail`, has a twin in the same doc comment, with no line of anything else between the two: an example that compiles, whose mark is empty or holds no word but `rust`, `no_run`, `should_panic` and an edition."
+because = "since the toolchain passes the first whatever stops it, so that where a name which both use is changed elsewhere, the twin alone fails"
+fix = "Put its twin in the same doc comment: an example that compiles, of the same names, which differs from it in the one thing that is refused."
+held = ["tools/xtask/src/checks/shape/examples.rs"]
+case = "tools/xtask/tests/xtask/shape/examples.rs::an_example_that_must_not_compile_has_a_twin"
+unseen = "Whether the twin is of the same names and one difference away from the example, which review holds: so one twin counts for every such example of its comment. A name that no twin can hold, as a private field's. An example in a `/** */` comment, in a `#[doc = …]` or in a page that one includes; and one under `tools/semantic/` or `tools/xtask/planted/`, which hold cases and faults. That an example is run at all: cargo runs none of a program's own files. A string of several lines is read as a comment where its lines open with `///` or `//!`."
+
 # The lints of the design system's stylesheets, each by the name that its design rules give it.
 
 [no-looping-animation]

@@ -399,8 +399,9 @@ run = "xtask secrets --format json"
 report = "own"
 fix = "Revoke the secret."
 
-# The tree's shape: how many files of Rust and of TypeScript a folder holds, and whose
-# lints each crate takes. It counts the files of every member, so it is no member's.
+# The tree's shape: how many files of Rust and of TypeScript a folder holds, whose lints
+# each crate takes, and whether each example that must not compile has a twin that does. It
+# counts the files of every member, so it is no member's.
 [repository.check.shape]
 run = "xtask shape --format json"
 report = "own"
