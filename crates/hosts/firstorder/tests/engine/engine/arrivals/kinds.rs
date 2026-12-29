@@ -74,7 +74,7 @@ impl Both {
     }
 
     /// Returns each attempt that the store keeps of the card `n`, by its number, and where it stands.
-    async fn kept_of(&self, n: u32) -> Vec<(AttemptNumber, Attempt)> {
+    pub(super) async fn kept_of(&self, n: u32) -> Vec<(AttemptNumber, Attempt)> {
         let unit = self.locked(0, &[card(n)]).await;
         let (_, kept) = self.attempts().lock_attempts(unit, card(n)).await.unwrap();
         kept.iter()
