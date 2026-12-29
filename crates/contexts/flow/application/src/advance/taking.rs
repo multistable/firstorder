@@ -27,13 +27,6 @@ pub enum Taking {
     Taken(Taken),
     /// The next arrival, of this number, is of a kind that this program does not know: it is not taken, and every later one of the organisation waits behind it.
     Unknown(ArrivalNumber),
-    /// The policy in force states no board of the card of the next arrival, so the board writes nothing on the card: the arrival is set aside at once, whatever its kind and whatever it owes. Nothing is written on the card, which the advance leaves as [`Advanced::Unjudged`](crate::Advanced::Unjudged); what the engine has taken moves past the arrival, which the inbox keeps with its body, as one that was not taken; and the organisation's later arrivals wait behind it no longer.
-    Unjudged {
-        /// The arrival, by its number.
-        arrival: ArrivalNumber,
-        /// The card.
-        card: CardId,
-    },
     /// Another unit holds the lock of the next arrival's card, for which the engine does not wait. Nothing was kept, and the arrival waits for a later look.
     PassedOver(CardId),
     /// The card of the next arrival, of this number, holds a line that a newer program wrote, so this program cannot read what the arrival owes it. It is not taken, and every later one of the organisation waits behind it, as behind one that is [`Taking::Unknown`].
@@ -58,11 +51,11 @@ enum Told {
 ///
 /// The policy in force judges what the unit writes, read as [`advance`](crate::advance) reads it: before the unit, and once more where a policy was kept between the two, so that the unit never asks the store for a second connection while it holds its first. A look in a unit of its own comes before, and finds whether anything arrived that this program knows: where nothing did, that look is all that the taking does, and no policy is read.
 ///
-/// An arrival whose card is on a board that the policy in force does not state is set aside at once, by [`Taking::Unjudged`]. Any other that is not taken, for whatever reason, is the next at the next look: this skips none, and one that keeps failing is set aside by [`keep_untaken`](crate::keep_untaken) alone.
+/// An arrival whose card is on a board that the policy in force does not state is taken as any other, but that the card makes no move. One that is not taken, for whatever reason, is the next at the next look: this skips none, and one that keeps failing is set aside by [`keep_untaken`](crate::keep_untaken) alone.
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read, or where the arrival's body does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Taking::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card that the arrival names; and [`Failure::Refused`] where the board refuses the line, or the move that it offered, which it cannot where the policy that the unit holds states the card's board. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
+/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read, or where the arrival's body does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Taking::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card that the arrival names; and [`Failure::Refused`] where the board refuses the line, or the move that it offered, and it refuses neither. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
 pub async fn take_once<B, F, T, A>(
     board: &B,
     flow: &F,
@@ -138,12 +131,6 @@ where
         Err(Flow::Superseded) => return Ok(Taking::Superseded),
         Err(failure) => return Err(Failure::Flow(failure)),
     };
-    if situation(&held, judging).is_none() {
-        // The arrival is not marked taken, so that the inbox keeps its body.
-        let unit = flow.take_to(unit, last).await.map_err(Failure::Flow)?;
-        finish(board, unit).await.map_err(Failure::Board)?;
-        return Ok(Taking::Unjudged { arrival, card });
-    }
     let (unit, entries) = lines(board, unit, card).await.map_err(Failure::Board)?;
     let run = entries.iter().fold(Run::default(), fold);
     // An arrival is taken at the unit's time, and before the log's head is locked.
@@ -320,7 +307,7 @@ fn owed(turn: &Turn, attempt: AttemptRef, told: Told) -> Option<TurnLine> {
     })
 }
 
-/// Writes `line` on `card`, whose run before it is `run`, as `platform`, and then moves the card for `begun` where that is its next step; returns the unit.
+/// Writes `line` on `card`, whose run before it is `run`, as `platform`, and then moves the card for `begun` where that is its next step, and never where the policy of `judging` states no board of the card's; returns the unit.
 ///
 /// # Errors
 ///

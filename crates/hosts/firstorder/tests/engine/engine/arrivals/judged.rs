@@ -1,105 +1,67 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The policy in force as a taking reads it, before its unit and in no second connection, and an arrival whose card is on a board that this policy does not state, which is set aside at once.
+//! The policy in force as a taking reads it, before its unit and in no second connection, and the arrivals of a card on a board that this policy does not state, which are taken as any others, though the card makes no move.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
 
 use board_ports::Store as _;
 use board_ports::suite::{Twist, Twisted};
-use flow_application::{Advanced, ArrivalNumber, LeaseNumber, Taking};
+use flow_application::{Advanced, LeaseNumber, PoolCalls as _, Taking, Turned};
 use flow_domain::Attempt;
-use wire::access::Kind;
-use wire::board::BoardId;
-use wire::flow::{Loss, Occasion, SessionNumber, TurnNumber, TurnStarted};
+use wire::board::{Role, Why};
+use wire::flow::{AttemptRef, ClaimAnswer, HandedClaim, Loss};
 use wire::log::Event;
 
-use super::{attempt, claim, taken};
+use super::kinds::loss;
+use super::{attempt, claim, reference, taken};
 use crate::engine::advance::{elsewhere, unheld};
-use crate::engine::{Both, card, creation, line};
+use crate::engine::claims::answered::{Given, calls, claiming};
+use crate::engine::claims::begun;
+use crate::engine::{Both, POOL, card, offered, order};
 use crate::policy::policy;
 
 /// How many connections the store of the tests' database has: the driver's own number, which `firstorder-pg` keeps.
 const CONNECTIONS: usize = 10;
 
 impl Both {
-    /// Makes the card `n` on the board `ot`, once a policy of [`elsewhere`] is kept, and starts its turn 1, whose attempt 1 is offered and claimed, by the lease `lease`. Two lines stand on it.
-    async fn building_elsewhere(&self, lease: LeaseNumber, n: u32) {
-        let ot: BoardId = "ot".parse().unwrap();
-        let store = self.board(5);
-        let unit = store.begin().await.unwrap();
-        let (unit, number) = store.lock_board(unit, &ot).await.unwrap();
-        let (unit, _) = store.lock(unit, card(n)).await.unwrap();
-        let mut made = creation(n);
-        if let Event::CardCreated(created) = &mut made.event {
-            created.board = ot;
-            created.number = number;
+    /// Returns what was written on the card `n` past the four lines that [`Both::building`] leaves on it: each line's event, with the number of the policy that it was written under.
+    async fn since_built(&self, n: u32) -> Vec<(Event, u32)> {
+        let entries = self.entries(card(n)).await.into_iter().skip(4);
+        entries
+            .map(|entry| (entry.event, entry.policy.get().get()))
+            .collect()
+    }
+
+    /// Answers a `claim` of the runner `one` in units at `seconds`, which says that its pool holds `names`, and returns the attempts that it is handed.
+    async fn hands(
+        &self,
+        seconds: u32,
+        lease: LeaseNumber,
+        names: &[AttemptRef],
+    ) -> Vec<AttemptRef> {
+        let (given, call) = (Given::new(self, lease), claiming("one", Some(names), 1));
+        let pools = calls(self, seconds, &given);
+        match pools.claim(&POOL.parse().unwrap(), &call).await.unwrap() {
+            Some(ClaimAnswer::Claims(claims)) => {
+                claims.claims.iter().map(HandedClaim::attempt_ref).collect()
+            }
+            answer @ (Some(ClaimAnswer::NotActive(_)) | None) => panic!("no claims: {answer:?}"),
         }
-        let (unit, _) = store.now(unit).await.unwrap();
-        let (unit, _) = store.append(unit, &[made]).await.unwrap();
-        store.finish(unit).await.unwrap();
-        let started = Event::TurnStarted(TurnStarted {
-            turn: TurnNumber::FIRST,
-            session: SessionNumber::FIRST,
-            kind: Kind::Investigate.into(),
-            occasion: Occasion::First.into(),
-        });
-        self.written(8, &[line(card(n), started)]).await;
-        self.claimed(9, lease, n, 1).await;
     }
 }
 
-/// Returns that the arrival `arrival` was set aside, since the policy in force states no board of the card `n`.
-fn unjudged(arrival: u64, n: u32) -> Taking {
-    Taking::Unjudged {
-        arrival: ArrivalNumber::new(arrival).unwrap(),
-        card: card(n),
-    }
-}
-
-/// A claim on a card whose board the policy in force does not state is set aside at once, and holds back none: the next arrival, of a card whose board it states, is taken in the same beat.
+/// An arrival of each kind on a card whose board the policy in force does not state is taken: its line is written, by that policy, the card makes no move, and the row of an attempt that is gone is dropped.
 ///
-/// Scenario: the attempt of the card 1, on the board `fo`, is claimed. A policy that states the board `ot` alone is kept, and the attempt of the card 2, on `ot`, is claimed. The claim of the card 1 is told, and then that of the card 2, and the engine beats once.
+/// Scenario: the attempt of the card 1 is told to be claimed, that of the card 2 to have vanished, and that of the card 3 is returned, crashed. A second policy, which does not state their board, is kept, and the engine takes four times.
 ///
 /// Expected behavior:
-/// - the beat sets the arrival 1 aside, with its card, and takes the arrival 2; no taking failed;
-/// - the claim is written on the card 2 alone, and the place is at 2;
-/// - the inbox still holds the arrival 1, as one that was not taken;
-/// - the beat's advance leaves the card 1 as unjudged.
+/// - the first three takings take the arrivals 1, 2 and 3, and the fourth finds nothing;
+/// - each card gains its one line, under the policy 2: the claim, the loss as vanished and the loss as crashed;
+/// - the card 1's attempt is still kept, claimed, and the two others' are not;
+/// - the inbox holds none that was not taken, and the place is at 3.
 #[tokio::test]
-async fn a_claim_on_a_card_of_a_lost_board_is_set_aside_and_anothers_is_taken_in_the_same_beat() {
-    let mut both = Both::create().await;
-    let lease = both.hold(0, None).await.unwrap().number;
-    both.building(lease, 1).await;
-    both.keep(&elsewhere()).await;
-    both.building_elsewhere(lease, 2).await;
-    both.arrived(1, 1).await;
-    both.arrived(2, 1).await;
-
-    let beaten = both.beaten(60).await;
-    let claims = [both.claims(1).await, both.claims(2).await];
-    let left = (both.next().await, both.last_taken().await);
-    both.remove().await;
-
-    let [(_, did)] = &beaten[..] else {
-        panic!("one organisation has work: {beaten:?}")
-    };
-    assert_eq!(did.taken, [Ok(unjudged(1, 1)), Ok(taken(2))]);
-    assert_eq!(did.set_aside, None);
-    assert_eq!((claims, left), ([0, 1], (Some(1), 2)));
-    let first = did.advanced.iter().find(|(made, _)| *made == card(1));
-    assert_eq!(first, Some(&(card(1), Ok(Advanced::Unjudged))));
-}
-
-/// An arrival of each kind is set aside where the policy in force does not state its card's board, and leaves its card's log and its attempt as they were.
-///
-/// Scenario: the attempt of the card 1 is told to be claimed, that of the card 2 to have vanished, and that of the card 3 is returned, crashed. A policy that does not state their board is kept, and the engine takes four times.
-///
-/// Expected behavior:
-/// - the first three takings set the arrivals 1, 2 and 3 aside, each with its card, and the fourth finds nothing;
-/// - each card holds the four lines that it held, and its attempt is still kept, claimed;
-/// - the inbox still holds the arrival 1, as one that was not taken, and the place is at 3.
-#[tokio::test]
-async fn an_arrival_of_each_kind_on_a_card_of_a_lost_board_is_set_aside() {
+async fn an_arrival_of_each_kind_on_a_card_of_a_lost_board_is_taken_and_a_gone_attempts_row_is_dropped()
+ {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 3).await;
@@ -112,18 +74,121 @@ async fn an_arrival_of_each_kind_on_a_card_of_a_lost_board_is_set_aside() {
     for seconds in 11..=14 {
         took.push(both.takes(seconds, lease).await.unwrap());
     }
-    let mut stood = Vec::new();
+    let (mut wrote, mut kept) = (Vec::new(), Vec::new());
     for n in 1..=3 {
-        stood.push((both.entries(card(n)).await.len(), both.kept_of(n).await));
+        wrote.push(both.since_built(n).await);
+        kept.push(both.kept_of(n).await);
     }
     let left = (both.next().await, both.last_taken().await);
     both.remove().await;
 
-    let aside = [1, 2, 3].map(|n| unjudged(n.into(), n));
-    assert_eq!(took[..3], aside);
-    assert_eq!(took[3..], [Taking::Nothing]);
-    assert_eq!(stood, vec![(4, vec![(attempt(1), Attempt::Claimed)]); 3]);
-    assert_eq!(left, (Some(1), 3));
+    assert_eq!(took, [taken(1), taken(2), taken(3), Taking::Nothing]);
+    let lines = [claim(1), loss(1, Loss::Vanished), loss(1, Loss::Crashed)];
+    assert_eq!(wrote, lines.map(|event| vec![(event, 2)]));
+    let claimed = vec![(attempt(1), Attempt::Claimed)];
+    assert_eq!(kept, [claimed, vec![], vec![]]);
+    assert_eq!(left, (None, 3));
+}
+
+/// A claim and a loss of one attempt, both told while the policy in force does not state the card's board, are taken in one beat and write both lines; the lines make the card due, and it is left due at no time, so that no later beat works for it.
+///
+/// Scenario: the attempt of a card is told to be claimed, and then to have vanished. A second policy, which does not state the card's board, is kept, and the engine beats twice.
+///
+/// Expected behavior:
+/// - the first beat takes the arrivals 1 and 2, sets none aside, and leaves the card as unjudged;
+/// - the card gains the claim and then the loss, and no move, and no attempt of it is kept;
+/// - the card is due at no time after, and the second beat finds no organisation that has work.
+#[tokio::test]
+async fn a_claim_and_a_loss_told_on_a_lost_board_write_both_lines_and_leave_the_card_due_at_no_time()
+ {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    both.building(lease, 1).await;
+    both.arrived(1, 1).await;
+    both.goes(1, 1, Some(Loss::Vanished)).await;
+    both.keep(&elsewhere()).await;
+
+    let beaten = both.beaten(60).await;
+    let (wrote, kept) = (both.since_built(1).await, both.kept_of(1).await);
+    let due = both.due(1_000).await;
+    let again = both.beaten(120).await;
+    both.remove().await;
+
+    let [(_, did)] = &beaten[..] else {
+        panic!("one organisation has work: {beaten:?}")
+    };
+    assert_eq!(did.taken, [Ok(taken(1)), Ok(taken(2))]);
+    assert_eq!(did.set_aside, None);
+    assert_eq!(did.advanced, [(card(1), Ok(Advanced::Unjudged))]);
+    assert_eq!(wrote, [(claim(1), 2), (loss(1, Loss::Vanished), 2)]);
+    assert_eq!((kept, due, again), (vec![], vec![], vec![]));
+}
+
+/// The slot of an attempt that is gone while the policy in force does not state its card's board is free once the engine took that it is gone: the pool's next claim is handed another card's attempt.
+///
+/// Scenario: a pool of 1 slot holds the attempt of the card 1, and that of the card 2 is offered to it. A policy that does not state their board is kept. The pool claims, naming the card 1's attempt, and then naming none, which tells that it is gone; the engine takes; and the pool claims, naming none.
+///
+/// Expected behavior:
+/// - the first two claims are handed nothing;
+/// - the engine takes the arrival 1, and the card 1's loss is written, vanished;
+/// - the last claim is handed the attempt of the card 2.
+#[tokio::test]
+async fn the_slot_of_an_attempt_gone_on_a_lost_board_is_free_at_its_pools_next_claim() {
+    let (mut both, lease) = begun(1).await;
+    both.building(lease, 1).await;
+    both.created(5, 1).await;
+    let second = order(&both, 2, 1);
+    assert!(offered(&both, &both.attempts(), 10, lease, &second).await);
+    both.keep(&elsewhere()).await;
+
+    let mut handed = vec![both.hands(11, lease, &[reference(1, 1)]).await];
+    handed.push(both.hands(12, lease, &[]).await);
+    let took = both.takes(13, lease).await;
+    handed.push(both.hands(14, lease, &[]).await);
+    let wrote = both.since_built(1).await;
+    both.remove().await;
+
+    assert_eq!(took, Ok(taken(1)));
+    assert_eq!(wrote, [(loss(1, Loss::Vanished), 2)]);
+    assert_eq!(handed, [vec![], vec![], vec![reference(2, 1)]]);
+}
+
+/// A turn whose attempt was claimed and lost while the policy in force did not state its card's board goes on once a policy states the board again and a line names the card: the card makes the move that its claim owed, and the turn's next attempt is offered.
+///
+/// Scenario: a program has a pool. The attempt of a card's build is told to be claimed, and then to have vanished; a policy that does not state the card's board is kept, and the engine beats once. The policy that states it is kept again, and the engine beats; a note is added to the card, and the engine beats twice.
+///
+/// Expected behavior:
+/// - the beat after the policy alone finds no organisation that has work;
+/// - of the two after the note, the first moves the card into work, for `begun`, and the second offers the turn's attempt 2, which is kept.
+#[tokio::test]
+async fn a_turn_claimed_and_lost_while_its_board_was_lost_goes_on_with_its_next_attempt() {
+    let (mut both, lease) = begun(1).await;
+    both.building(lease, 1).await;
+    both.arrived(1, 1).await;
+    both.goes(1, 1, Some(Loss::Vanished)).await;
+    both.keep(&elsewhere()).await;
+    both.beaten(60).await;
+
+    both.keep(&policy()).await;
+    let waits = both.beaten(120).await;
+    both.noted(130, card(1)).await;
+    let mut advanced = Vec::new();
+    for seconds in [180, 240] {
+        for (_, did) in both.beaten(seconds).await {
+            advanced.extend(did.advanced);
+        }
+    }
+    let kept = both.kept_of(1).await;
+    both.remove().await;
+
+    assert_eq!(waits, []);
+    let begins = Advanced::Moved {
+        to: Role::Working,
+        why: Why::Begun,
+    };
+    let offers = Advanced::Turned(Turned::Offered(reference(1, 2)));
+    assert_eq!(advanced, [begins, offers].map(|did| (card(1), Ok(did))));
+    assert_eq!(kept, [(attempt(2), Attempt::Offered)]);
 }
 
 /// A policy kept once between a taking's read of the one in force and its unit's has the taking read once more, and judge what it writes by the policy kept last.

@@ -62,10 +62,6 @@ impl Both {
             Ok(
                 Taking::Nothing
                 | Taking::Unknown(_)
-                | Taking::Unjudged {
-                    arrival: _,
-                    card: _,
-                }
                 | Taking::PassedOver(_)
                 | Taking::Newer(_)
                 | Taking::Superseded

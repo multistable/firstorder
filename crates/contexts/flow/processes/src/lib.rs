@@ -15,5 +15,5 @@ pub use beat::{
 };
 pub use holding::Unrenewed;
 pub use portion::Rotation;
-pub use run::{Aside, NotTaken, Told, run};
+pub use run::{NotTaken, Told, run};
 pub use ticks::{Every, Ticks};

@@ -110,10 +110,6 @@ impl Program {
                 Taking::Taken(_) => {}
                 Taking::Nothing => break,
                 taking @ (Taking::Unknown(_)
-                | Taking::Unjudged {
-                    arrival: _,
-                    card: _,
-                }
                 | Taking::PassedOver(_)
                 | Taking::Newer(_)
                 | Taking::Superseded
