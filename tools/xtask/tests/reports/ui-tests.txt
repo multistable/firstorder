@@ -1,0 +1,59 @@
+Scope: 4 of 5 workspace projects
+tools test$ vitest run --dir tests --testTimeout=4000 --reporter=default --reporter=github-actions
+packages/kit test$ vitest run --dir tests --testTimeout=4000 --reporter=default --reporter=github-actions
+tools test: 
+tools test:  RUN  v5.1.2 {root}/ui/tools
+tools test: 
+packages/kit test: 
+packages/kit test:  RUN  v5.1.2 {root}/ui/packages/kit
+packages/kit test: 
+tools test:  ✓ tests/leaves.test.ts (6 tests) 5ms
+packages/kit test:  ✓ tests/mark.test.tsx (1 test) 22ms
+packages/kit test: 
+packages/kit test:  Test Files  1 passed (1)
+packages/kit test:       Tests  1 passed (1)
+packages/kit test:    Duration  258ms (import 43%, transform 36%, tests 18%, worker 2%)
+packages/kit test: 
+packages/kit test: Done
+tools test:  ❯ tests/contrast.test.ts (6 tests | 1 failed) 13ms
+tools test:    ✓ every text pair holds 4.5 : 1 in both themes 4ms
+tools test:    ✓ every mark that a person needs holds 3 : 1 in both themes 1ms
+tools test:    ✓ a readout's plate is darker than its figures, in both themes 0ms
+tools test:    × the ratio is WCAG's 3ms
+tools test:    ✓ a pair below its bar is a failure 1ms
+tools test:    ✓ contrast pairs that lack a colour, or name one that the table lacks, are refused 0ms
+tools test: 
+tools test: ⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
+tools test: 
+tools test:  FAIL  tests/contrast.test.ts > the ratio is WCAG's
+tools test: AssertionError: expected 1 to be 2 // Object.is equality
+tools test: 
+tools test: - Expected
+tools test: + Received
+tools test: 
+tools test: - 2
+tools test: + 1
+tools test: 
+tools test:  ❯ tests/contrast.test.ts:99:39
+tools test:      97| test("the ratio is WCAG's", () => {
+tools test:      98|   expect([ratio("#000000", "#ffffff"), ratio("#ffffff", "#000000")]).t…
+tools test:      99|   expect(ratio("#5a5a5a", "#5a5a5a")).toBe(2);
+tools test:        |                                       ^
+tools test:     100|   expect(ratio("#767676", "#ffffff").toFixed(2)).toBe("4.54");
+tools test:     101| });
+tools test: 
+tools test: ⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+tools test: 
+tools test: 
+tools test:  Test Files  1 failed | 24 passed (25)
+tools test:       Tests  1 failed | 113 passed (114)
+tools test:    Duration  3.10s (tests 57%, import 27%, transform 16%)
+tools test: 
+tools test: 
+tools test: ::error file={root}/ui/tools/tests/contrast.test.ts,title=tests/contrast.test.ts > the ratio is WCAG's,line=99,column=39::AssertionError: expected 1 to be 2 // Object.is equality%0A%0A- Expected%0A+ Received%0A%0A- 2%0A+ 1%0A%0A ❯ tests/contrast.test.ts:99:39%0A%0A
+tools test: Failed
+[ELIFECYCLE] Test failed. See above for more details.
+Error: ERR_PNPM_RECURSIVE_RUN_FIRST_FAIL
+
+  × "pnpm recursive run" failed in {root}/ui/tools
+

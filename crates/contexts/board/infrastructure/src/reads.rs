@@ -13,7 +13,7 @@ use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, fold, folded, head, of_card, readable, seq};
+use crate::lines::{Folded, Readable, Row, fold, folded, head, of_card, readable, seq};
 use crate::links::{self, KeptLink};
 
 pub(crate) use chain::chained;
@@ -39,18 +39,22 @@ struct Kept {
 pub(crate) async fn card(database: &Bound, card: CardId) -> Result<Option<Read>, Failure> {
     let (org, id) = (database.key().as_str(), card.as_uuid());
     let mut reading = database.begin().await.map_err(read)?;
-    let kept = sqlx::query_scalar!("SELECT id FROM cards WHERE org = $1 AND id = $2", org, id)
-        .fetch_optional(reading.connection())
-        .await
-        .map_err(|error| of(&error))?;
+    let kept = sqlx::query_scalar!(
+        "SELECT board FROM cards WHERE org = $1 AND id = $2",
+        org,
+        id
+    )
+    .fetch_optional(reading.connection())
+    .await
+    .map_err(|error| of(&error))?;
     // A card's row and its first line are kept by one unit, so the lines that a later
     // statement reads hold its creation.
     let rows = match kept {
-        Some(_) => Some(of_card(&mut reading, org, id).await?),
+        Some(board) => Some((board, of_card(&mut reading, org, id).await?)),
         None => None,
     };
     reading.finish().await.map_err(read)?;
-    rows.map(|rows| fold(id, rows)).transpose()
+    rows.map(|(board, rows)| fold(id, &board, rows)).transpose()
 }
 
 /// Returns the card numbered `number` on `board`, folded from its lines, as the port's `read_numbered` says.
@@ -80,7 +84,8 @@ pub(crate) async fn numbered(
         None => None,
     };
     reading.finish().await.map_err(read)?;
-    rows.map(|(id, rows)| fold(id, rows)).transpose()
+    rows.map(|(id, rows)| fold(id, board.as_str(), rows))
+        .transpose()
 }
 
 /// Returns the lines of the organisation's log after `after`, at most `limit` of them, and its head, as the port's `follow` says: 0, which reads as none, where the organisation has no row of the head. Both are read in one snapshot, which holds every line of each unit kept before it and none of the others: a unit numbers its lines under its organisation's head's lock, which it holds until it is kept, so the lines kept are always those from 1 to the head.
@@ -209,10 +214,10 @@ fn compare(
     id: Uuid,
     kept: Option<&Kept>,
     held: &BTreeSet<KeptLink>,
-    read: Option<Read>,
+    read: Option<Folded>,
 ) -> Result<(), Failure> {
     let same = match read {
-        Some(Read::Card(card)) => {
+        Some(Folded::Card(card)) => {
             replayed.cards = replayed.cards.saturating_add(1);
             match kept {
                 Some(kept) => {
@@ -225,7 +230,7 @@ fn compare(
                 None => false,
             }
         }
-        Some(Read::Newer { kind: _, v: _ }) => {
+        Some(Folded::Newer { kind: _, v: _ }) => {
             replayed.newer = replayed.newer.saturating_add(1);
             kept.is_some()
         }

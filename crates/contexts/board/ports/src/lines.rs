@@ -31,6 +31,8 @@ pub enum Read {
     Card(Box<Card>),
     /// The card holds a line that a newer program wrote, of a kind or a shape that this program does not know: no command is decided on it until this program is newer too.
     Newer {
+        /// The card's board, as the store keeps it beside the card's lines, by which a caller decides who is told of the card.
+        board: BoardId,
         /// The line's kind.
         kind: String,
         /// The shape of its kind that the line was written in.
