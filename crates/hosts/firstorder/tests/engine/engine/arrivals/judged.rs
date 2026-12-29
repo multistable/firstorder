@@ -2,26 +2,31 @@
 //! The policy in force as a taking reads it, before its unit and in no second connection, and the arrivals of a card on a board that this policy does not state, which are taken as any others, though the card makes no move.
 
 use std::collections::VecDeque;
+use std::num::NonZeroU32;
 use std::sync::Mutex;
 
-use board_ports::Store as _;
+use access_infrastructure::PostgresStore as AccessStore;
+use board_infrastructure::PostgresStore as BoardStore;
+use board_infrastructure::testing::bound_to;
 use board_ports::suite::{Twist, Twisted};
-use flow_application::{Advanced, LeaseNumber, PoolCalls as _, Taking, Turned};
+use board_ports::{Arrival, ArrivalKind, Inbox as _, Store as _};
+use flow_application::{
+    Advanced, LeaseNumber, PoolCalls as _, Taking, Turned, hold_lease, take_once,
+};
 use flow_domain::Attempt;
-use wire::board::{Role, Why};
+use flow_infrastructure::{PostgresAttempts, PostgresCell as FlowCell, PostgresStore as FlowStore};
+use pg::TestDatabase;
+use wire::board::{CardMoved, Grounds, Role, Why};
 use wire::flow::{AttemptRef, ClaimAnswer, HandedClaim, Loss};
 use wire::log::Event;
 
 use super::kinds::loss;
-use super::{attempt, claim, reference, taken};
-use crate::engine::advance::{elsewhere, unheld};
+use super::{attempt, claim, claimed_body, reference, started, taken};
+use crate::engine::advance::{accepted, elsewhere, platform, unheld};
 use crate::engine::claims::answered::{Given, calls, claiming};
 use crate::engine::claims::begun;
-use crate::engine::{Both, POOL, card, offered, order};
+use crate::engine::{Both, POOL, card, creation, fo, line, micros, offered, order};
 use crate::policy::policy;
-
-/// How many connections the store of the tests' database has: the driver's own number, which `firstorder-pg` keeps.
-const CONNECTIONS: usize = 10;
 
 impl Both {
     /// Returns what was written on the card `n` past the four lines that [`Both::building`] leaves on it: each line's event, with the number of the policy that it was written under.
@@ -237,29 +242,64 @@ async fn a_taking_that_finds_nothing_reads_no_policy() {
     assert_eq!(next.get().get(), 2);
 }
 
+/// Keeps through `board`, a store that holds nothing, the tests' policy, the card 1 in wait for its start with its turn 1 started, and the arrival that says that the turn's attempt 1 was claimed; each unit ends before the next begins, so that one connection serves them.
+async fn told_of_a_claim(board: &BoardStore) {
+    let unit = board.begin().await.unwrap();
+    let unit = board.lock_policy(unit).await.unwrap();
+    let (unit, _) = board.keep_policy(unit, &policy()).await.unwrap();
+    board.finish(unit).await.unwrap();
+    let waits = Event::CardMoved(CardMoved {
+        from: Role::Intake.into(),
+        to: Role::WaitingToStart.into(),
+        grounds: Grounds::Platform(Why::Accepted.into()),
+    });
+    let lines = [
+        creation(1),
+        accepted(card(1)),
+        line(card(1), waits),
+        line(card(1), started()),
+    ];
+    let unit = board.begin().await.unwrap();
+    let (unit, _) = board.lock_board(unit, &fo()).await.unwrap();
+    let (unit, _) = board.lock(unit, card(1)).await.unwrap();
+    let (unit, _) = board.now(unit).await.unwrap();
+    let (unit, _) = board.append(unit, &lines).await.unwrap();
+    board.finish(unit).await.unwrap();
+    let body = claimed_body(1, 1);
+    let arrival = Arrival::of_attempt(ArrivalKind::Claimed, reference(1, 1), body, None);
+    let unit = board.begin().await.unwrap();
+    let unit = board.keep_arrivals(unit, &[arrival]).await.unwrap();
+    board.finish(unit).await.unwrap();
+}
+
 /// A taking needs one connection of the store and no second: its unit never asks for another while it holds its first, which would leave as many takings at once as the store has connections each waiting for one.
 ///
-/// Scenario: the attempt of a card is told to be claimed. Units of the test's own hold every connection of the store but one, and the engine takes.
+/// Scenario: a database whose stores all share one connection. The attempt of a card is told to be claimed, and the engine takes.
 ///
 /// Expected behavior:
 /// - the taking takes the arrival 1, within the test's time, since it waits for no connection.
 #[tokio::test]
 async fn a_taking_needs_one_connection_of_the_store_and_no_second() {
-    let mut both = Both::create().await;
-    let lease = both.hold(0, None).await.unwrap().number;
-    both.building(lease, 1).await;
-    both.arrived(1, 1).await;
-    let board = both.board(11);
-    let mut held = Vec::new();
-    for _ in 1..CONNECTIONS {
-        held.push(board.begin().await.unwrap());
-    }
+    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    crate::shaped::shaped(test.database()).await;
+    let alone = test.connected(NonZeroU32::MIN, TestDatabase::TIMEOUTS);
+    let alone = alone.await.unwrap();
+    let cell = FlowCell::new(alone.fixed(micros(0)));
+    let lease = hold_lease(&cell, None).await.unwrap().unwrap().number;
+    let bound = bound_to(alone, &"local".parse().unwrap());
+    let board = BoardStore::new(bound.fixed(micros(10)));
+    told_of_a_claim(&board).await;
 
-    let took = both.takes(11, lease).await;
-    for unit in held {
-        board.finish(unit).await.unwrap();
-    }
-    both.remove().await;
+    let took = take_once(
+        &board,
+        &FlowStore::new(bound.clone()),
+        &PostgresAttempts::new(bound.clone()),
+        &AccessStore::new(bound),
+        platform(),
+        lease,
+    )
+    .await;
+    test.remove().await.unwrap();
 
     assert_eq!(took, Ok(taken(1)));
 }

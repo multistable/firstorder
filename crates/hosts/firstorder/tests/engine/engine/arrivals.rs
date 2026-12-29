@@ -52,13 +52,7 @@ impl Both {
         for (n, made) in (1..).zip(self.created(5, count).await) {
             self.written(6, &[accepted(made)]).await;
             self.advance_unread(7, lease, made).await;
-            let started = Event::TurnStarted(TurnStarted {
-                turn: TurnNumber::FIRST,
-                session: SessionNumber::FIRST,
-                kind: Kind::Build.into(),
-                occasion: Occasion::First.into(),
-            });
-            self.written(8, &[line(made, started)]).await;
+            self.written(8, &[line(made, started())]).await;
             self.claimed(9, lease, n, 1).await;
         }
     }
@@ -72,20 +66,8 @@ impl Both {
 
     /// Keeps in the organisation's inbox that the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`, as that pool's `claim` does.
     async fn arrived(&self, n: u32, a: u32) {
-        let AttemptRef {
-            card,
-            turn,
-            attempt,
-        } = reference(n, a);
-        let body = ClaimedArrival {
-            card,
-            turn,
-            attempt,
-            pool: POOL.parse().unwrap(),
-            runner: "one".parse().unwrap(),
-        };
-        let body = serde_json::to_string(&body).unwrap();
-        self.arrives(ArrivalKind::Claimed, n, a, body).await;
+        self.arrives(ArrivalKind::Claimed, n, a, claimed_body(n, a))
+            .await;
     }
 
     /// Keeps in the organisation's inbox an arrival of `kind` and `body` of the attempt `a` of the card `n`.
@@ -174,6 +156,33 @@ pub(super) fn reference(n: u32, a: u32) -> AttemptRef {
 /// Returns that the arrival `n` was taken.
 pub(super) fn taken(n: u64) -> Taking {
     Taking::Taken(Taken::new(NonZeroU64::new(n).unwrap()))
+}
+
+/// Returns the event that starts the turn 1 of a card, a build.
+fn started() -> Event {
+    Event::TurnStarted(TurnStarted {
+        turn: TurnNumber::FIRST,
+        session: SessionNumber::FIRST,
+        kind: Kind::Build.into(),
+        occasion: Occasion::First.into(),
+    })
+}
+
+/// Returns the body of the arrival that says that the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`.
+fn claimed_body(n: u32, a: u32) -> String {
+    let AttemptRef {
+        card,
+        turn,
+        attempt,
+    } = reference(n, a);
+    let body = ClaimedArrival {
+        card,
+        turn,
+        attempt,
+        pool: POOL.parse().unwrap(),
+        runner: "one".parse().unwrap(),
+    };
+    serde_json::to_string(&body).unwrap()
 }
 
 /// Returns the line of the claim of the attempt `a`, as [`Both::arrived`] tells it.
