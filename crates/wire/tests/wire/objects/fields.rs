@@ -72,7 +72,9 @@ fn a_spec_field_that_does_not_state_its_purpose_or_its_default_is_found() {
         }),
         planted(|root| spec(root)["types"]["x-default-from"] = json!("nowhere")),
         planted(|root| root["$defs"]["Object"]["properties"]["spec"] = json!({"type": "object"})),
-        planted(|root| root["$defs"]["Object"]["properties"]["spec"]["$ref"] = json!("#/$defs/Missing")),
+        planted(|root| {
+            root["$defs"]["Object"]["properties"]["spec"]["$ref"] = json!("#/$defs/Missing");
+        }),
     ];
 
     let silent = "[OUT-004] contracts/boards.json:1: `Object`'s spec field `hidden` does not say what it is for. — fix: Give the field a doc comment of one sentence or more.";
@@ -115,7 +117,9 @@ fn a_field_that_takes_a_name_that_terraform_reserves_is_found() {
             let hidden = spec(root)["hidden"].clone();
             spec(root).insert(name.to_owned(), hidden);
         });
-        let on_object = planted(|root| root["$defs"]["Object"]["properties"][name] = json!({"type": "integer"}));
+        let on_object = planted(|root| {
+            root["$defs"]["Object"]["properties"][name] = json!({"type": "integer"});
+        });
 
         let said = [format!(
             "[OUT-005] contracts/boards.json:1: `Object`'s field `{name}` takes a name that Terraform reserves in a resource. — fix: Give the field another name."

@@ -142,7 +142,10 @@ pub fn generated() -> Vec<Generated> {
 fn objects() -> [Generated; 2] {
     [
         Generated::of("contracts/boards.json", answered::<Object<BoardSpec>>()),
-        Generated::of("contracts/settings.json", answered::<Object<SettingsSpec>>()),
+        Generated::of(
+            "contracts/settings.json",
+            answered::<Object<SettingsSpec>>(),
+        ),
     ]
 }
 

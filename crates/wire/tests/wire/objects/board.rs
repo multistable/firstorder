@@ -216,7 +216,8 @@ fn an_id_is_a_slug_of_63_characters_at_most() {
 ///
 /// Expected behavior:
 /// - 1 and 9007199254740991 are read and admitted, and 1 is the first generation;
-/// - 0 and 9007199254740992 are refused and not admitted.
+/// - 0 and 9007199254740992 are refused and not admitted;
+/// - the generation after the first is 2, and there is none after the greatest.
 #[test]
 fn a_generation_runs_from_1_to_the_greatest_exact_number() {
     let contract = definition(&schema(BOARDS), "Generation");
@@ -230,4 +231,10 @@ fn a_generation_runs_from_1_to_the_greatest_exact_number() {
         assert!(!admits(&contract, &json!(bad)), "{bad}");
     }
     assert_eq!(Generation::try_from(1).unwrap(), Generation::FIRST);
+    assert_eq!(
+        Generation::FIRST.next(),
+        Some(Generation::try_from(2).unwrap())
+    );
+    let greatest = Generation::try_from(9_007_199_254_740_991).unwrap();
+    assert_eq!(greatest.next(), None);
 }
