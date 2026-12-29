@@ -27,7 +27,7 @@ impl Address {
     ///
     /// # Errors
     ///
-    /// [`Unread::NotAnAddress`] where `text` is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, is one that the driver does not read, or gives a host, a socket's folder or a database's name that holds what it may not, as a user and a password that slipped out of place do; and each other case of [`Unread`] where the address, or `PGSSLMODE` for one that names no `sslmode`, asks for TLS and the server would not be checked by its name against an authority's certificate, or where the address names that certificate and no such check is asked for. It reads the file of the certificate that the address names, and no other. No case keeps anything of the text.
+    /// [`Unread::NotAnAddress`] where `text` is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, is one that the driver does not read, or gives a host, a socket's folder or a database's name that holds what it may not, as a user and a password that slipped out of place do; and each other case of [`Unread`] but [`Unread::NoDatabase`], which [`Address::with_user`] alone gives, where the address, or `PGSSLMODE` for one that names no `sslmode`, asks for TLS and the server would not be checked by its name against an authority's certificate, or where the address names that certificate and no such check is asked for. It reads the file of the certificate that the address names, and no other. No case keeps anything of the text.
     pub fn read(text: &str) -> Result<Self, Unread> {
         let url = Url::parse(text).map_err(|_| Unread::NotAnAddress)?;
         if !matches!(url.scheme(), "postgres" | "postgresql") || !url.has_authority() {
@@ -57,12 +57,18 @@ impl Address {
     }
 
     /// Returns the same address with the user `user`, and nothing else of it changed: its host, its database, its parameters and any password stay, so that `user` logs in there as this address's own user does.
-    #[must_use]
-    pub fn with_user(&self, user: &str) -> Self {
-        Self {
+    ///
+    /// # Errors
+    ///
+    /// [`Unread::NoDatabase`] where the address names no database, or gives it the empty name: Postgres takes the user's name for the database's there, so the same address with another user would reach another database. A name that the driver takes from `PGDATABASE`, where the address gives none, is one that it names.
+    pub fn with_user(&self, user: &str) -> Result<Self, Unread> {
+        if self.options.get_database().is_none_or(str::is_empty) {
+            return Err(Unread::NoDatabase);
+        }
+        Ok(Self {
             options: self.options.clone().username(user),
             password: self.password,
-        }
+        })
     }
 
     /// Returns what to connect to.
@@ -132,7 +138,7 @@ impl fmt::Debug for Address {
     }
 }
 
-/// Why a text is not read as a database's address, from a closed set. None keeps anything of the text, which may hold a password.
+/// Why a text is not read as a database's address, or an address is not given another user, from a closed set. None keeps anything of the text, which may hold a password.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unread {
     /// It is no URL of the scheme `postgres` or `postgresql`, has no `//` after its scheme, is one that the driver does not read, or gives a host, a socket's folder or a database's name that holds what it may not.
@@ -145,6 +151,8 @@ pub enum Unread {
     AuthorityUnread,
     /// The address names an authority's certificate, and no mode that checks the server against it is asked for, so that the connection would be plain.
     AuthorityUnasked,
+    /// The address names no database, and another user was asked for: Postgres takes the user's name for the database's, so that the other user would reach another database. An address that names none is read all the same, and [`Address::with_user`] alone gives this.
+    NoDatabase,
 }
 
 /// What asked for TLS: the address, or the environment, which the driver reads where the address does not say.
@@ -180,6 +188,9 @@ impl Unread {
             Self::AuthorityUnasked => Some(
                 "Set `sslmode` to `verify-full` in the database's address; or leave `sslrootcert` out for a connection with no TLS.",
             ),
+            Self::NoDatabase => Some(
+                "Name the database in the database's address, after its host, as `postgresql://<user>@<host>:<port>/<database>` does.",
+            ),
         }
     }
 }
@@ -207,6 +218,9 @@ impl fmt::Display for Unread {
             }
             Self::AuthorityUnasked => {
                 "The address names an authority's certificate, by its `sslrootcert`, and does not ask for the server to be checked against it."
+            }
+            Self::NoDatabase => {
+                "The address names no database, so Postgres takes the user's name for the database's, and the same address with another user would reach another database."
             }
         })
     }
