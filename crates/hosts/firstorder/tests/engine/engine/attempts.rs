@@ -8,7 +8,7 @@ use flow_infrastructure::PostgresAttempts;
 use flow_ports::Failure;
 use wire::Time;
 use wire::board::CardId;
-use wire::flow::{TurnNumber, WorkOrder};
+use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
 
 use super::{Both, at, card, offered, order, stopped};
 
@@ -51,6 +51,10 @@ impl Attempts for Noted {
         turn: TurnNumber,
     ) -> Result<Unit, Failure> {
         self.real.remove_offer(unit, card, turn).await
+    }
+
+    async fn remove_gone(&self, unit: Unit, attempt: AttemptRef) -> Result<Unit, Failure> {
+        self.real.remove_gone(unit, attempt).await
     }
 
     async fn keep_stopped(

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the engine has taken, as the store on Postgres keeps it: how far it took each organisation's arrivals, held to the clause of the port's suite; and the migration that keeps the first, and lets the callers' database role read it.
+//! What the engine has taken, as the store on Postgres keeps it: how far it took each organisation's arrivals and the attempt that it removes once it is gone, held to each clause of the port's suite; and the migration that keeps the first, and lets the callers' database role read it.
 
 use firstorder_flow_infrastructure::{HISTORY, migrate};
 use flow_ports::suite;
@@ -31,6 +31,32 @@ async fn what_the_engine_has_taken_moves_only_forward_beside_what_it_followed_as
  {
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
     suite::what_the_engine_has_taken_moves_only_forward_beside_what_it_followed(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A claimed attempt that is known to be gone is removed by its number, and no other with it.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_attempt_that_is_gone_is_removed_by_its_number() {
+    let empty = Empty::create().await.unwrap();
+    suite::an_attempt_that_is_gone_is_removed_by_its_number(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A claimed attempt that is known to be gone is removed by its number, and no other with it, by the store's own statements, as the migrations' database role runs them, which no row rule binds, so that the store's own filters are what keeps the organisations apart.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_attempt_that_is_gone_is_removed_by_its_number_as_the_migrations_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::an_attempt_that_is_gone_is_removed_by_its_number(&empty).await;
     empty.remove().await.unwrap();
 }
 
