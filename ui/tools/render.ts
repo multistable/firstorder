@@ -22,42 +22,29 @@
 //
 // It exits 1 on a fault of a board that is not known, an entry of the list that names more than
 // there is, a plant that is not found, or a stale height. Under `target/render/` it writes each
-// board's picture, the picture's slices in `slices/`, and all that it found in `findings.json`. It
-// takes no other word: given one, it writes nothing and exits 1.
+// board's picture, the picture's slices in `slices/`, and all that it found in `findings.json`. A
+// picture that the browser refuses is asked for once more, as `src/browser/camera.ts` says; where it
+// is refused again the run stops, names the board, says no finding, and exits 1. It takes no other
+// word: given one, it writes nothing and exits 1.
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { argv, exit } from "node:process";
-import { fileURLToPath } from "node:url";
 
-import { type Browser, confined, open, type Page, started } from "./src/browser.ts";
+import { type Browser, confined, open, started } from "./src/browser.ts";
 import { heightFor, HEIGHTS_FILE, measured, moved } from "./src/draw/heights.ts";
 import { boards, CANVAS, textOf } from "./src/files.ts";
 import { finding, say } from "./src/findings.ts";
 import { inspect, type Inspected, MEND, mendOf, PATTERNS, WINDOW } from "./src/render/inspect.ts";
 import { entries, type Found, judged, KNOWN_FILE } from "./src/render/known.ts";
+import { pictured } from "./src/render/picture.ts";
 import { copies, missed, PLANTED_BOARD } from "./src/render/planted.ts";
 
 const ROOT = new URL("../../", import.meta.url);
 /** Where the program writes its pictures and what it found. */
 const OUT = new URL("target/render/", ROOT);
-/** The height of each slice of a board's picture, for a reader who cannot open one so tall. */
-const SLICE = 1600;
 /** How many of a board's faults are said; `findings.json` holds them all. */
 const SAID = 12;
 /** How long the addresses planted in a board are waited for, in milliseconds; then they are not caught. */
 const PATIENCE = 5000;
-
-/** Takes the picture of a board, whole and in slices, each named by the board. */
-async function pictured(page: Page, name: string, shown: number): Promise<void> {
-  const picture = fileURLToPath(new URL(`${name}.png`, OUT));
-  await page.screenshot({ path: picture, fullPage: true });
-  for (let part = 1; (part - 1) * SLICE < shown; part += 1) {
-    const y = (part - 1) * SLICE;
-    const path = fileURLToPath(new URL(`slices/${name}-${part}.png`, OUT));
-    const clip = { x: 0, y, width: WINDOW.width, height: Math.min(SLICE, shown - y) };
-    // oxlint-disable-next-line eslint/no-await-in-loop -- a page takes one picture at a time
-    await page.screenshot({ path, fullPage: true, clip });
-  }
-}
 
 /** What a board is opened for: the name of its picture, where one is taken, and the addresses planted in it. */
 interface Look {
@@ -89,7 +76,7 @@ async function inspected(
   const page = await open(context, board.href);
   const seen = await page.evaluate(inspect, PATTERNS);
   if (name !== undefined) {
-    await pictured(page, name, Math.min(seen.needed, seen.drawn));
+    await pictured(page, OUT, name, Math.min(seen.needed, seen.drawn));
   }
   if (asks.length > 0) {
     await Promise.race([heard.promise, page.waitForTimeout(PATIENCE)]);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The use cases of a turn's attempt: one offered, and one stopped, each in a unit of the board's store that the test begins, fences and finishes, as the engine is to do.
+//! The use cases of a turn's attempt: one offered, and one stopped, each in a unit of the board's store that the test begins, fences and finishes, as the engine does with its own.
 
 use std::sync::Mutex;
 

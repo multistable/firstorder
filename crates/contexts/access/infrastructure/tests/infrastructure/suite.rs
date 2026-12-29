@@ -56,6 +56,19 @@ async fn a_token_is_live_until_its_type_has_lasted_by_the_units_time() {
     empty.remove().await.unwrap();
 }
 
+/// A pool's token is read as its pool's, by the database's clock, and is no person's.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_pools_token_is_its_pools_until_it_ends_and_no_persons() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::a_pools_token_is_its_pools_until_it_ends_and_no_persons(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// A token kept in a unit that has not locked the tokens is misused, and keeps nothing.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.

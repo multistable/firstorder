@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, as those of `migrate`, `org create`, `org list` and `up` do, and each other's here. Its group (of commands) is read from its words.
+//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, as those of `migrate`, `org create`, `org list`, `up` and `feed` do, and each other's here. Its group (of commands) is read from its words.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead};
@@ -10,10 +10,11 @@ use wire::landing::PullRef;
 use wire::{Effect, Level, NextAction, Param, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program, misread, search};
+use crate::feed::page::FEED;
 use crate::org::{create::ORG_CREATE, list::ORG_LIST, migrate::MIGRATE};
 use crate::serving::up::UP;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
-use crate::{card, cases, describe, policy, read, replay, serve};
+use crate::{card, cases, describe, permission, policy, read, replay, serve};
 
 /// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that serves says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
@@ -174,9 +175,11 @@ pub const COMMANDS: &[Command] = &[
     MIGRATE,
     ORG_CREATE,
     ORG_LIST,
+    PERMISSION_LIST,
     POLICY_CHECK,
     SERVE,
     UP,
+    FEED,
     card::create::CARD_CREATE,
     card::show::CARD_SHOW,
     card::moves::CARD_MOVE,
@@ -307,6 +310,24 @@ pub const DEV_REPLAY: Command = Command {
     run: |program, given, _, _| {
         Answer::of(&replay::answer(program.dev_replay, program.database, given))
     },
+};
+
+/// The permissions that the program publishes. Who owns what the program does for a whole organisation reads them, to say what a role may do, so its level is the policy's.
+pub(crate) const PERMISSION_LIST: Command = Command {
+    words: "permission list",
+    says: "List the permissions that the program publishes, in the published order, as many as `--limit` says, and at most 100 where it is left out: each with whether only a person's own act may do it, whether it changes the organisation's configuration and whether a relation to a card may give it; it does not say which of them you hold.",
+    effect: Effect::Reads,
+    reversible: true,
+    external: false,
+    level: Level::Three,
+    examples: &["permission list", "permission list --limit 10"],
+    given: "and at most `--limit` with a whole number from 1 to 100",
+    form: Form {
+        places: Places::These(&[]),
+        flags: &[Flag::written("--limit", permission::LIMIT)],
+        either: None,
+    },
+    run: |_, given, _, _| Answer::of(&permission::answer(given)),
 };
 
 /// The policy in a folder, read and judged. Its level is `org create`'s, which offers it where the policy that it is given does not hold.

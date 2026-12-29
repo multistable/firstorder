@@ -1,4 +1,4 @@
-What the program asks of AWS, through its SDK, which decides nothing and knows no part of the program: a database's login token, signed for a login with the credentials and at the time that its caller gives; a key's signature of a digest by the key service, as the service gives it and in the fixed form that a JSON web token signed with ES256 carries, and the key's public key; and the chain that finds a workload's credentials.
+What the program asks of AWS, through its SDK: a database's login token, signed for a login with the credentials and at the time that its caller gives; a key's signature of a digest by the key service, as the service gives it and in the fixed form that a JSON web token signed with ES256 carries, and the key's public key; and the chain that finds a workload's credentials.
 
 The crate `aws/`, the package `firstorder-aws`, of the row `utils`, whose [hub](../AGENTS.md) its rules join.
 

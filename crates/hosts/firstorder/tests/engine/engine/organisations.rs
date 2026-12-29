@@ -77,7 +77,7 @@ impl Both {
     }
 
     /// Beats once at `seconds` for an engine with no lease before, and returns what it did in each organisation, in order.
-    async fn beaten(&self, seconds: u32) -> Vec<(OrganisationId, Worked)> {
+    pub(super) async fn beaten(&self, seconds: u32) -> Vec<(OrganisationId, Worked)> {
         let engine = self.engine(seconds, &Scripted::default());
         let rotation = &mut Rotation::default();
         each(beat(&engine, &mut None, &mut None, rotation).await)

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The configured objects, as a door reads them: each is taken from the policy kept last, which holds what was written of it, and from what the store keeps of it beside the policy, with each value in force that it left out.
 //!
-//! An organisation's settings are the organisation's own and no board's, so [`settings`] is asked of an organisation and is handed no board; a collection whose objects are a board's, or are boards, hands its reader the board too. No permission is asked of a reader yet: who may read an object is whoever shows a live token of its organisation. [`write_settings`] writes them, and asks access's check of its caller first.
+//! An organisation's settings are the organisation's own and no board's, so [`settings`] is asked of an organisation and is handed no board; a collection whose objects are a board's, or are boards, hands its reader the board too. No permission is asked of a reader yet: who may read an object is whoever shows a laptop's live token of its organisation. [`write_settings`] writes them, and asks access's check of its caller first.
 
 mod written;
 

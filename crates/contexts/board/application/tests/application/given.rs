@@ -13,7 +13,7 @@ use firstorder_board_application::{Addressed, Judging, Sender, Sent, Store, acce
 use wire::Refusal;
 use wire::access::{At, Caller, GrantGiven, GrantId, OrganisationId, Role, Surface, To};
 use wire::board::{
-    ActorId, BoardId, CardId, Command, CommandKey, Comment, CommentId, Committed, Create,
+    ActorId, BoardId, CardId, CardView, Command, CommandKey, Comment, CommentId, Committed, Create,
     PolicyNumber, Seq,
 };
 use wire::policy::Policy;
@@ -253,6 +253,20 @@ pub(crate) async fn sent(
         None,
     )
     .await
+}
+
+/// Returns the view of the card that `named` names, by its id or its key, as `caller` reads it under `judging`, where `access` holds the grants.
+pub(crate) async fn viewed<S: Store>(
+    store: &S,
+    (access, judging): (&Granted, &Judging),
+    named: &str,
+    caller: &Caller,
+) -> Result<CardView, Box<Refusal>> {
+    let sender = Sender {
+        organisation: &ORGANISATION.parse().unwrap(),
+        caller,
+    };
+    firstorder_board_application::view(store, access, judging, &sender, named).await
 }
 
 /// Returns the log's head, as a follower reads it.

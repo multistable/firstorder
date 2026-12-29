@@ -1,22 +1,84 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the whole router that `serve` serves mounts, which no caller could show, since a request finds only the path that it asks for. No program runs and no database is asked.
 
+use std::collections::BTreeSet;
+
+use ::pages::FILES;
+
 use super::mounts::{addresses, mounted, unasked};
 use crate::serve::{HEALTH, READY, router};
 
-/// The program mounts the addresses that the table of the endpoints declares, its two paths of health, and nothing else, so that nothing is answered that no row declares, wherever it was mounted.
-///
-/// Scenario: what the router that `serve` serves mounts is read beside the address of each row of the table and the two paths of its health.
-///
-/// Expected behavior:
-/// - each address of the table is mounted, by its method and its path, and each path of health by `get`;
-/// - nothing else is, under any method or under all of them.
-#[test]
-fn the_program_mounts_the_addresses_of_the_table_and_its_health_and_no_other() {
+/// The app's own table of its addresses, whose rows each open with a pattern.
+const TABLE: &str = include_str!("../../../../../../ui/app/src/shell/addresses.ts");
+
+/// Returns the address of each row of `table`, a table of the app's addresses, as the router reads a pattern: `/plans/{plan}` for the app's `/plans/:plan`.
+fn app(table: &str) -> BTreeSet<String> {
+    table
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("[\"")?.split('"').next())
+        .map(|pattern| {
+            let words = pattern.split('/').map(|word| {
+                word.strip_prefix(':')
+                    .map_or_else(|| word.to_owned(), |name| format!("{{{name}}}"))
+            });
+            words.collect::<Vec<_>>().join("/")
+        })
+        .collect()
+}
+
+/// Returns what the program owes to mount: the address of each row of the table of the endpoints, its two paths of health, and its pages, which are the address of each row of `table` and the path of each embedded file but the index.
+fn owed(table: &str) -> BTreeSet<String> {
+    let files = FILES
+        .iter()
+        .filter(|file| file.path != "index.html")
+        .map(|file| format!("/{}", file.path));
     let mut owed = addresses();
     owed.extend([HEALTH, READY].map(|path| format!("get {path}")));
+    owed.extend(
+        app(table)
+            .into_iter()
+            .chain(files)
+            .map(|path| format!("get {path}")),
+    );
+    owed
+}
 
-    assert_eq!(mounted(&router(unasked)), owed);
+/// The program mounts the addresses that the table of the endpoints declares, its two paths of health, its pages, and nothing else, so that nothing is answered that no row declares, wherever it was mounted. Its pages stand at the addresses of the app's own table, to which this holds the program's list of them, and at the paths of its files.
+///
+/// Scenario: what the router that `serve` serves mounts is read beside the address of each row of the table, the two paths of its health, the address of each row of the app's table in `ui/app/src/shell/addresses.ts`, and the path of each embedded file but the index.
+///
+/// Expected behavior:
+/// - each address of the table is mounted, by its method and its path, and each path of health and each page by `get`;
+/// - nothing else is, under any method or under all of them;
+/// - what is mounted under `/v1` is the table's alone.
+#[test]
+fn the_program_mounts_the_table_its_health_and_its_pages_and_no_other() {
+    let mounted = mounted(&router(unasked));
+
+    assert_eq!(mounted, owed(TABLE));
+    let under: BTreeSet<String> = mounted
+        .into_iter()
+        .filter(|address| address.contains(" /v1"))
+        .collect();
+    assert_eq!(under, addresses());
+}
+
+/// An address that the app's table gains, and the program's list does not, is found.
+///
+/// Scenario: a row is planted in the app's table, of a page at an address that holds a word; what the program then owes is read beside what it mounts.
+///
+/// Expected behavior:
+/// - it owes one address more than it mounts, by `get`, its word read as the router reads one.
+#[test]
+fn an_address_that_the_apps_table_gains_is_found() {
+    let row = "  [\"/settings\", settings],\n";
+    let planted = TABLE.replace(row, &format!("{row}  [\"/planted/:word\", settings],\n"));
+
+    let owed = owed(&planted);
+    let mounted = mounted(&router(unasked));
+    let gained: Vec<&String> = owed.difference(&mounted).collect();
+
+    assert_eq!(gained, ["get /planted/{word}"]);
 }
 
 /// A path that is mounted under every method at once is seen, and is the address of no row.

@@ -26,7 +26,14 @@ pub mod log {
 
     pub use entry::Entry;
     pub use event::Event;
-    pub use feed::{FeedAnswer, FeedEnd, FeedItem, FeedLine, FeedWhy};
+    pub use feed::{FeedAnswer, FeedEnd, FeedItem, FeedLine, FeedPage, FeedWhy};
+}
+
+/// The page that a list is answered in, whatever it lists. Its file stands in `src/list/`, and it has no file of its own, as the log has none.
+mod list {
+    mod page;
+
+    pub use page::Page;
 }
 
 /// Landing's shapes: a pull as the forge was read; a pull as found, or the failure (of the forge) that says why it was not found, which `dev read` answers; and the names that they are written in.
@@ -129,6 +136,7 @@ pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
 pub use description::Description;
 pub use envelope::{Answered, Envelope, Refused};
 pub use generated::{Generated, generated};
+pub use list::Page;
 pub use map::{Context, Layer, Row};
 pub use next::{NextAction, Param, Scalar};
 pub use open::{Grows, Open};

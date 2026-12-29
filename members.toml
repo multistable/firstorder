@@ -42,8 +42,10 @@ holds = "The crates of the program: the program itself, its commands and the pub
 publishes = ["contracts", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolchain.toml", "tools/xtask/tools.toml", "crates/hosts/firstorder/Cargo.toml"]
 # The host's tests run the TypeScript client against the built program, and one of them,
 # `organisations/addresses.rs`, asks the chart's schema of values what it takes for the
-# address of an organisation's first admin.
-reads = ["typescript", "charts"]
+# address of an organisation's first admin. The crate `pages` embeds the app's built files
+# from `ui/bundle/`, and a test of the host holds the addresses that the program answers a
+# page at to the app's own table.
+reads = ["typescript", "charts", "ui"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"
@@ -149,7 +151,9 @@ fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
 holds = "What packs the built program into its wheels and its image, and the placeholders that hold the packages' names until the first release."
-reads = ["crates", "python"]
+# The notices of a wheel carry those of the app's pages: the list of their packages, from the
+# bundle, and their fonts' licences.
+reads = ["crates", "python", "ui"]
 
 # The tools of Python run from `python/`, which holds their lock and the rules of all Python.
 [member.packaging.check.layout]
@@ -226,6 +230,9 @@ fix = "Do as `cargo xtask explain test` says. `pnpm --dir typescript/firstorder 
 
 [member.ui]
 holds = "The app, its design system, kit and tools."
+# The bundle, which git does not hold, the app's table of addresses, the lock of the packages
+# that the bundle holds, and its fonts with their licences.
+publishes = ["ui/bundle", "ui/app/src/shell/addresses.ts", "ui/pnpm-lock.yaml", "ui/design-system/fonts"]
 # The app takes the TypeScript client by its name, in its manifest, and its tests import the client's
 # code, so a change to what the client publishes owes this member's tests too.
 reads = ["typescript"]

@@ -4,19 +4,19 @@
 use std::num::NonZeroU64;
 
 use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run};
-use flow_application::{Failure, Following, Taken, Taking};
+use flow_application::{ArrivalNumber, Failure, Following, Taken, Taking};
 
 use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, worked};
 use crate::ticking::Ticking;
 
 /// Returns that the arrival `n` was taken.
 fn taken(n: u64) -> Taking {
-    Taking::Taken(number(n))
+    Taking::Taken(Taken::new(NonZeroU64::new(n).unwrap()))
 }
 
 /// Returns the number of the arrival `n`.
-fn number(n: u64) -> Taken {
-    Taken::new(NonZeroU64::new(n).unwrap())
+fn number(n: u64) -> ArrivalNumber {
+    ArrivalNumber::new(n).unwrap()
 }
 
 /// A beat takes an organisation's arrivals one by one until none is left, and only then follows its log and advances its cards.

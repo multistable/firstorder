@@ -39,8 +39,9 @@ pub(crate) const GRANTED: [(&str, &str, &str); 40] = [
         "organisation_flow.paused_why",
         "UPDATE",
     ),
-    // The read of what the engine has taken, by its organisation: `taken`, as a call of a
-    // pool's is to make it, to learn that what it told was acted on.
+    // The read of what the engine has taken, by its organisation: `taken`. No call of a
+    // pool's makes it yet; and the number passes an arrival that was set aside too, so it
+    // does not show by itself that what a call told was acted on.
     (TestDatabase::ROLES.callers, "places.org", "SELECT"),
     (TestDatabase::ROLES.callers, "places.taken", "SELECT"),
     // `keep_pool`, which makes a pool.

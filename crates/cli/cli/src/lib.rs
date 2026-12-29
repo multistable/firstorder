@@ -9,6 +9,10 @@ mod cases;
 mod commands;
 mod database;
 mod describe;
+/// The command that reads the feed, whose leaf's file stands in `src/feed/`.
+mod feed {
+    pub(crate) mod page;
+}
 /// The commands of those who run the program on a database: `migrate`, `org create` and `org list`, each a leaf's file in `src/org/`.
 mod org {
     pub(crate) mod create;
@@ -16,6 +20,7 @@ mod org {
     pub(crate) mod migrate;
     pub(crate) mod operate;
 }
+mod permission;
 mod policy;
 mod read;
 mod refused;

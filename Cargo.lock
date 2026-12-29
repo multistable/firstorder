@@ -1203,6 +1203,7 @@ dependencies = [
  "firstorder-landing-application",
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
+ "firstorder-pages",
  "firstorder-pg",
  "firstorder-postgres-server",
  "firstorder-runner",
@@ -1522,6 +1523,10 @@ dependencies = [
  "tokio",
  "uuid",
 ]
+
+[[package]]
+name = "firstorder-pages"
+version = "0.1.0-alpha.1"
 
 [[package]]
 name = "firstorder-pg"

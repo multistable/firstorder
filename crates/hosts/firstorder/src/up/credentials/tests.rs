@@ -9,7 +9,7 @@ use std::str::FromStr;
 use std::sync::Barrier;
 use std::thread;
 
-use access_application::{Email, Found, Store as _, Token, TokenType};
+use access_application::{Bearer, Email, Found, Store as _, Token};
 use board_infrastructure::PostgresStore;
 use cli::{Refused, UP};
 use client::{Filed, found};
@@ -322,10 +322,10 @@ async fn asked(name: &str, ends: Ends) -> Asked {
 }
 
 /// Returns whether `found` is a live token of the type `laptop`.
-fn live(found: Found) -> bool {
+fn live(found: &Found) -> bool {
     match found {
-        Found::Live { actor: _, r#type } => r#type == TokenType::Laptop,
-        Found::Ended | Found::NotKept => false,
+        Found::Live(Bearer::Laptop(_)) => true,
+        Found::Live(Bearer::Pool(_)) | Found::Ended | Found::NotKept => false,
     }
 }
 
@@ -346,8 +346,11 @@ async fn a_token_whose_keeping_failed_stays_in_the_file() {
         asked("refused", Ends::Refused)
     );
 
-    assert!(live(held.found), "{:?}", held.found);
-    assert_eq!([dropped.found, refused.found], [Found::NotKept; 2]);
+    assert!(live(&held.found), "{:?}", held.found);
+    assert_eq!(
+        [&dropped.found, &refused.found],
+        [&Found::NotKept, &Found::NotKept]
+    );
     assert!(held.again == held.left, "the file is as it was");
     assert!(dropped.again != dropped.left && refused.again != refused.left);
     for (asked, expected, again) in [
@@ -357,7 +360,7 @@ async fn a_token_whose_keeping_failed_stays_in_the_file() {
     ] {
         let (code, message, fix, _) = parts(&asked.answer.err().unwrap());
         assert_eq!(code, expected);
-        assert!(live(asked.mended), "{:?}", asked.mended);
+        assert!(live(&asked.mended), "{:?}", asked.mended);
         assert_eq!(fix.ends_with("and run `up` again."), again, "{fix}");
         assert!(!format!("{message}{fix}").contains("fo_laptop_"));
         let file: CredentialsFile = toml::from_str(&asked.left).unwrap();

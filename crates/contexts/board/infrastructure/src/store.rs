@@ -138,20 +138,20 @@ impl Store for PostgresStore {
         })?;
         let id = card.as_uuid();
         let kept = sqlx::query_scalar!(
-            "SELECT id FROM cards WHERE org = $1 AND id = $2 FOR UPDATE",
+            "SELECT board FROM cards WHERE org = $1 AND id = $2 FOR UPDATE",
             org,
             id
         )
         .fetch_optional(unit.connection())
         .await
         .map_err(|error| of(&error))?;
-        if kept.is_none() {
+        let Some(board) = kept else {
             return Ok((unit, None));
-        }
+        };
         // The lines are read in a statement after the lock's, so that a unit that waited
         // for the lock reads the lines that the unit before it kept.
         let rows = of_card(&mut unit, org, id).await?;
-        let folded = fold(id, rows)?;
+        let folded = fold(id, &board, rows)?;
         Ok((unit, Some(folded)))
     }
 
@@ -171,7 +171,7 @@ impl Store for PostgresStore {
         // locked it, skipping a row that another unit holds rather than waiting for it.
         let found = sqlx::query!(
             r#"SELECT EXISTS (SELECT 1 FROM cards WHERE org = $1 AND id = $2) AS "kept!",
-                      (SELECT id FROM cards WHERE org = $1 AND id = $2 FOR UPDATE SKIP LOCKED) AS mine"#,
+                      (SELECT board FROM cards WHERE org = $1 AND id = $2 FOR UPDATE SKIP LOCKED) AS mine"#,
             org,
             id
         )
@@ -181,8 +181,7 @@ impl Store for PostgresStore {
         // Which step the unit takes hangs on what it found, so the order is checked after the
         // statement, which waited for nothing: a unit out of order is dropped with its failure,
         // and the lock that it took with it.
-        let skipped = found.kept && found.mine.is_none();
-        let step = if skipped {
+        let step = if found.kept && found.mine.is_none() {
             steps::skipped(card)
         } else {
             steps::card(card)
@@ -192,14 +191,15 @@ impl Store for PostgresStore {
                 "`lock_if_free` came after a card of a greater id, after the time was read, or after the head.",
             )
         })?;
-        if skipped {
-            return Ok(Locking::Elsewhere(unit));
-        }
-        if !found.kept {
-            return Ok(Locking::NoCard(unit));
-        }
+        let Some(board) = found.mine else {
+            return Ok(if found.kept {
+                Locking::Elsewhere(unit)
+            } else {
+                Locking::NoCard(unit)
+            });
+        };
         let rows = of_card(&mut unit, org, id).await?;
-        let folded = fold(id, rows)?;
+        let folded = fold(id, &board, rows)?;
         Ok(Locking::Locked(unit, folded))
     }
 

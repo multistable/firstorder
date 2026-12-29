@@ -333,7 +333,12 @@ pub(super) async fn locked<S: Store>(store: &S, card: CardId) -> Option<Read> {
 pub(super) fn revision(read: Option<&Read>) -> Option<u32> {
     match read {
         Some(Read::Card(card)) => Some(card.revision.get()),
-        Some(Read::Newer { kind: _, v: _ }) | None => None,
+        Some(Read::Newer {
+            board: _,
+            kind: _,
+            v: _,
+        })
+        | None => None,
     }
 }
 
