@@ -170,6 +170,17 @@ export const PLANTS: readonly Plant[] = [
     names: "`background` is written raw in a `<style>`",
   },
   {
+    fault: "a part that is hidden in dark alone, and keeps its box",
+    plant: () => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync('[data-theme="dark"] .k-button--person { visibility: hidden; }');
+      document.adoptedStyleSheets.push(sheet);
+    },
+    theme: "dark",
+    title: "screen-part",
+    names: 'the page lacks <button class="k-button k-button--person',
+  },
+  {
     fault: "a corner of another radius, which the picture alone tells",
     plant: () => {
       document

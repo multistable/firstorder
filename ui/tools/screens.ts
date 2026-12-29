@@ -3,8 +3,9 @@
 // pins, it opens a page in each state that its `states.tsx` names, at each width that the state's
 // board was signed at, and that board beside it, and sets the two side by side: the words, the parts,
 // where each stands, its colours, then the two pictures. It holds the same page in dark to the light
-// board in all but its colours, since no board of a page was signed in dark, and asks an
-// accessibility checker of both.
+// board's words, its parts and where each stands, and to no picture, since no board of a page was
+// signed in dark: a colour, a radius or a weight that is another in dark alone is not told. It asks
+// an accessibility checker of both.
 //
 // Every run proves itself first. It draws each signed board twice, which must be the same picture.
 // It draws each as a page would, with the design system's present sheet, and says which boards that

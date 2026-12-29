@@ -4,7 +4,7 @@ The web pages that the program serves: the app.
 
 ## Rules
 
-- **A built page draws what its signed boards draw:** their words in their order, their parts, where each stands, its colours, then the picture itself, at each width that a board was signed at; in dark, all but the colours. Held by `pnpm --dir ui run screens`, for each state that a page's `states.tsx` names. That a page names every state that was signed is held by review.
+- **A built page draws what its signed boards draw:** their words in their order, their parts, where each stands, its colours, then the picture itself, at each width that a board was signed at. In dark, where no board was signed, it is held to the words, the parts and where each stands, and to no picture. Held by `pnpm --dir ui run screens`, for each state that a page's `states.tsx` names. That a page names every state that was signed is held by review.
 - **A board that cannot be built as it is drawn goes back to the maintainer with both pictures,** and neither the board nor the page is bent to pass. Held by review.
 - **A page's markup departs from its board's only as the list in [`departures.ts`](../tools/src/screens/departures.ts) says,** each departure with the rule that asks for it, and shown to the maintainer before it is added. Held by the same command, which refuses any other.
 - **A page is built in its own folder, and writes in no other page's:** its `page.ts` says how it is drawn, and its `states.tsx` in which states it is held to a board. The table names every page already, so that building one leaves the table as it is. Held by review.

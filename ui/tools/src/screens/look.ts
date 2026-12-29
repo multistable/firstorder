@@ -62,6 +62,8 @@ export function look(): Seen | undefined {
       (name) => `aria-${name}`,
     ),
   );
+  // what `visibility` or `opacity` hides keeps its box, and is not seen all the same
+  const shown = { visibilityProperty: true, opacityProperty: true };
   // one text a run, however the page's code cut it
   root.normalize();
   // oxlint-disable-next-line unicorn/consistent-function-scoping -- as above
@@ -114,7 +116,8 @@ export function look(): Seen | undefined {
     const classes = [...element.classList].filter((name) => name.startsWith("k-"));
     const tag = element.tagName.toLowerCase();
     const meant = classes.length > 0 || !plain.has(tag) || Object.keys(attributes).length > 0;
-    if (!meant || !element.checkVisibility() || element.parentElement?.closest("svg") !== null) {
+    const inside = element.parentElement?.closest("svg") !== null;
+    if (!meant || inside || !element.checkVisibility(shown)) {
       continue;
     }
     range.selectNodeContents(element);
@@ -132,7 +135,7 @@ export function look(): Seen | undefined {
   const words: Word[] = [];
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    if (node.parentElement?.checkVisibility() !== true) {
+    if (node.parentElement?.checkVisibility(shown) !== true) {
       continue;
     }
     let holder: Element | null = node.parentElement;
