@@ -6,6 +6,7 @@
 //! What judges a change is this repository, so a check does not see the variables by which cargo, Rust or git would be told otherwise from outside.
 
 use std::ffi::OsStr;
+use std::fmt::Display;
 use std::fs::{self, DirBuilder, File};
 use std::io;
 use std::os::unix::fs::DirBuilderExt as _;
@@ -139,6 +140,7 @@ pub(crate) fn run_with(
     let streams = ["out", "err"].map(|stream| root.join(&log).with_extension(stream));
     let status = ended(&mut tool, &streams, limit, (program, &log));
     let [stdout, stderr] = streams.map(|stream| {
+        // The run's own file, which `ended` made, or failed and says so below.
         let bytes = fs::read(&stream).unwrap_or_default();
         let _ = fs::remove_file(stream);
         String::from_utf8_lossy(&bytes).into_owned()
@@ -269,7 +271,7 @@ pub(crate) fn unheld(what: &str, error: &io::Error) -> Failure {
     Failure::new("xtask", &why, &fix)
 }
 
-/// Returns the failure of a run that cannot read the file or the folder `path`, from the root, as the machine's `error` says. Each check takes it where a read failed, so that one fault has one sentence and one fix: the file may be right, so nobody is told to correct it. A file that was read for its text and is no UTF-8 text is wrong itself: it is said here too, in a sentence of its own, and there the fix is to correct the file. Two faults are the check's own to word: a file that is not there, where the check has a better fix for it, and one that is text and is not of its form. What the run cannot make or write in its own folder is [`unheld`]'s.
+/// Returns the failure of a run that cannot read the file or the folder `path`, from the root, as the machine's `error` says. Each check takes it where a read failed, so that one fault has one sentence and one fix: the file may be right, so nobody is told to correct it. A file that was read for its text and is no UTF-8 text is wrong itself: it is said here too, in a sentence of its own, and there the fix is to correct the file. One that is text and is not of its form is [`malformed`]'s, and one that is not there is the check's own to word, where it has a better fix for it. What the run cannot make or write in its own folder is [`unheld`]'s.
 pub(crate) fn unreadable(path: &str, error: &io::Error) -> Failure {
     // It is what a read of text answers for bytes that are none, and no error of the machine's.
     if error.kind() == io::ErrorKind::InvalidData {
@@ -278,6 +280,15 @@ pub(crate) fn unreadable(path: &str, error: &io::Error) -> Failure {
     }
     let why = format!("`{path}` cannot be read: {error}");
     Failure::new("xtask", &why, "see that it can be read")
+}
+
+/// Returns the failure of a run that read the file `path`, from the root, and found it not of its form, as the parser's `error` says. Here the file itself is wrong, so `fix` is to correct it, in the words of the check that reads it: where the file's form is said, or whom to ask.
+pub(crate) fn malformed(path: &str, error: &dyn Display, fix: &str) -> Failure {
+    Failure::new(
+        "xtask",
+        &format!("`{path}` is not of its form: {error}"),
+        fix,
+    )
 }
 
 /// Runs git at `at` with `words`, in the C locale, as the tool runs git everywhere, and returns what it printed, or what it said where it failed.

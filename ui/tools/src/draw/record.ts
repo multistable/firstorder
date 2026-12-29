@@ -114,13 +114,9 @@ export const RECORD: readonly Closed[] = [
   },
 ];
 
-/** Returns how many of Orchard's pieces are done and how many were dropped, over its plans and outside them, for the one quiet line that opens its board. */
-export function closedCounts(): { readonly done: number; readonly dropped: number } {
-  const plans = Object.values(PLANS);
-  return {
-    done: plans.reduce((sum, { done }) => sum + done, 0),
-    dropped: plans.reduce((sum, { dropped }) => sum + dropped, 0),
-  };
+/** Returns how many of Orchard's pieces are done, over its plans and outside them. */
+export function doneCount(): number {
+  return Object.values(PLANS).reduce((sum, { done }) => sum + done, 0);
 }
 
 /**

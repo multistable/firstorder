@@ -53,7 +53,16 @@ pub struct Unlinked {
 
 /// Who is signed in, and what is to be kept of it.
 ///
-/// Only [`admit`] makes one: no code outside it can build it, so nobody is taken for signed in who was not judged.
+/// Only [`admit`] makes one: no code outside it can build it, so nobody is taken for signed in who was not judged. Of these two, the first compiles, since it reads the member of one that it is given, and the second, which builds one of a member, is refused:
+///
+/// ```
+/// use firstorder_access_domain::sign_in::Admitted;
+/// use wire::board::ActorId;
+///
+/// fn read(admitted: &Admitted) -> ActorId {
+///     admitted.member()
+/// }
+/// ```
 ///
 /// ```compile_fail,E0451
 /// use firstorder_access_domain::sign_in::Admitted;
@@ -154,7 +163,15 @@ pub fn admit(
 
 /// A member who was unbound, and what is to be kept of it.
 ///
-/// Only [`unbind`] makes one: no code outside it can build it.
+/// Only [`unbind`] makes one: no code outside it can build it. Of these two, the first compiles, since it reads what one that it is given holds, and the second, which builds one of the same, is refused:
+///
+/// ```
+/// use firstorder_access_domain::sign_in::{Binding, Unbound, Unlinked};
+///
+/// fn read(unbound: &Unbound) -> (&Binding, &Unlinked) {
+///     (unbound.binding(), unbound.owed())
+/// }
+/// ```
 ///
 /// ```compile_fail,E0451
 /// use firstorder_access_domain::sign_in::{Binding, Unbound, Unlinked};

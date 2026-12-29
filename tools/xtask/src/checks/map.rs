@@ -17,6 +17,9 @@ use crate::tool::unreadable;
 /// The map's file, from the root.
 const FILE: &str = "crates/map.toml";
 
+/// The workspace's manifest, from the root.
+const MANIFEST: &str = "Cargo.toml";
+
 /// The row whose folder holds the contexts.
 const CONTEXTS: &str = "contexts";
 
@@ -101,6 +104,7 @@ enum Place<'a> {
 /// Returns each fault of the workspace against the map.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let unread = |error: Error| {
+        // A map that is gone is put back, which is a better fix than to see that it can be read.
         if error.kind() == ErrorKind::NotFound {
             let what = format!("`{FILE}` cannot be read: {error}");
             Failure::new("xtask", &what, "put the map back")
@@ -123,7 +127,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     }
     let crates = workspace::crates(root)?;
     let members: BTreeSet<&str> = crates.iter().map(|one| one.folder.as_str()).collect();
-    let mut found = swapped(root);
+    let mut found = swapped(root)?;
     found.extend(unlisted(root, &members)?);
     found.extend(crates.iter().flat_map(|one| map.faults(one, &members)));
     Ok(found)
@@ -170,8 +174,9 @@ fn unlisted(root: &Path, members: &BTreeSet<&str>) -> Result<Vec<Finding>, Failu
 }
 
 /// Returns a finding for each table of the root manifest that puts another crate in the place of one.
-fn swapped(root: &Path) -> Vec<Finding> {
-    let manifest = std::fs::read_to_string(root.join("Cargo.toml")).unwrap_or_default();
+fn swapped(root: &Path) -> Result<Vec<Finding>, Failure> {
+    let manifest = std::fs::read_to_string(root.join(MANIFEST))
+        .map_err(|error| unreadable(MANIFEST, &error))?;
     let tables = (1..).zip(manifest.lines()).filter_map(|(number, line)| {
         let name = line.strip_prefix('[')?.split([']', '.']).next()?;
         ["patch", "replace"]
@@ -182,14 +187,14 @@ fn swapped(root: &Path) -> Vec<Finding> {
     for (number, name) in tables {
         first.entry(name).or_insert(number);
     }
-    first
+    let found = first
         .into_iter()
         .map(|(name, number)| {
             let what = format!("`[{name}]` puts another crate in the place of one, which no check sees");
             let fix = "take it out, and depend on the release that holds the change, or make the crate a member";
-            finding("Cargo.toml", number, "MAP-001", &what, fix)
-        })
-        .collect()
+            finding(MANIFEST, number, "MAP-001", &what, fix)
+        });
+    Ok(found.collect())
 }
 
 /// Returns a finding, with its words as full sentences.

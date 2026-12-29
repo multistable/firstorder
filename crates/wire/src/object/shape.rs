@@ -230,9 +230,17 @@ pub struct Object<S> {
 impl<S> Object<S> {
     /// Returns the object of `spec`, with `defaults` beside it, as kept under `id` at `etag` and `generation`, managed by `managed_by`. The server acts on a write in the unit that makes it, so its status has observed its generation and waits on nothing.
     ///
-    /// Its status is the server's. This is the one way to build one by hand, as the example shows that no code outside this crate can; outside it, a status is read from what the server answered. A client's write never sets one: it is read by [`Write::read`](crate::object::Write::read), whose type holds no status.
+    /// Its status is the server's. This is the one way to build one by hand, as the second example shows that no code outside this crate can; outside it, a status is read from what the server answered. A client's write never sets one: it is read by [`Write::read`](crate::object::Write::read), whose type holds no status. Of these two, the first compiles, since it asks a status for each value that it holds, and the second, which builds one of the same values, is refused:
     ///
-    /// ```compile_fail
+    /// ```
+    /// use firstorder_wire::object::{Generation, Status};
+    ///
+    /// fn holds(status: &Status) -> bool {
+    ///     status.observed() == Generation::FIRST && status.conditions().is_empty()
+    /// }
+    /// ```
+    ///
+    /// ```compile_fail,E0451
     /// use firstorder_wire::object::{Generation, Status};
     ///
     /// let status = Status { observed: Generation::FIRST, conditions: Vec::new() };
