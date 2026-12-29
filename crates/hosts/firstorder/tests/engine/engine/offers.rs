@@ -31,7 +31,7 @@ impl Both {
         self.empty.kept(CLAIM).await.unwrap();
     }
 
-    /// Pauses the organisation, in a unit at `seconds`.
+    /// Pauses the organisation, in a unit at `seconds`; fails the test where it was paused already.
     pub(super) async fn paused(&self, seconds: u32) {
         let (board, by) = (self.board(seconds), ActorId::numbered(1));
         let unit = board.begin().await.unwrap();
@@ -44,7 +44,7 @@ impl Both {
         }
     }
 
-    /// Resumes the organisation, in a unit at `seconds`.
+    /// Resumes the organisation, in a unit at `seconds`; fails the test where it was not paused.
     pub(super) async fn resumed(&self, seconds: u32) {
         let board = self.board(seconds);
         let unit = board.begin().await.unwrap();
