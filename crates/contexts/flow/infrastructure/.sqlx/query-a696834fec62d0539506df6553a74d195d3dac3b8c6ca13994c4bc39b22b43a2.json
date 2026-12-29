@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT card, turn, attempt, kind, listed, lapsed_at IS NOT NULL AS \"lapsed!\",\n            (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped\n        FROM attempts WHERE org = $1 AND pool = $2 AND runner IS NOT NULL\n        ORDER BY card, turn FOR UPDATE",
+  "query": "SELECT card, turn, attempt, kind, listed, lapsed_at IS NOT NULL AS \"lapsed!\",\n            (extract(epoch FROM heard_at) * 1000000)::bigint AS heard,\n            (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped\n        FROM attempts WHERE org = $1 AND pool = $2 AND runner IS NOT NULL\n        ORDER BY card, turn FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -66,6 +66,12 @@
       },
       {
         "ordinal": 6,
+        "name": "heard",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
         "name": "stopped",
         "type_info": "Int8",
         "origin": "Expression"
@@ -84,8 +90,9 @@
       false,
       false,
       null,
+      null,
       null
     ]
   },
-  "hash": "3661701e4e70d6181be083e4207937f8824d5ff94be1946286bdf1edce29a9e8"
+  "hash": "a696834fec62d0539506df6553a74d195d3dac3b8c6ca13994c4bc39b22b43a2"
 }

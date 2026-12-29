@@ -17,6 +17,8 @@ pub(crate) enum Call {
     Working,
     /// `take`, for the lease.
     Take(LeaseNumber),
+    /// `keep_untaken`, for the lease.
+    Untaken(LeaseNumber),
     /// `follow`, for the lease, at most the lines given.
     Follow(LeaseNumber, NonZeroU16),
     /// `due`, at most the cards given.
@@ -37,6 +39,7 @@ impl Call {
             Self::Renew(_)
             | Self::Working
             | Self::Take(_)
+            | Self::Untaken(_)
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Advance(_, _)
@@ -53,6 +56,7 @@ impl Call {
             | Self::Renew(_)
             | Self::Working
             | Self::Take(_)
+            | Self::Untaken(_)
             | Self::Due(_)
             | Self::Advance(_, _)
             | Self::Keep(_, _)
@@ -68,6 +72,7 @@ impl Call {
             | Self::Renew(_)
             | Self::Working
             | Self::Take(_)
+            | Self::Untaken(_)
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Keep(_, _)
@@ -83,6 +88,7 @@ impl Call {
             | Self::Renew(_)
             | Self::Working
             | Self::Take(_)
+            | Self::Untaken(_)
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Advance(_, _)
@@ -98,6 +104,7 @@ impl Call {
             | Self::Renew(_)
             | Self::Working
             | Self::Take(_)
+            | Self::Untaken(_)
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Advance(_, _)

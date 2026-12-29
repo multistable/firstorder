@@ -27,12 +27,19 @@ pub enum NotTaken {
 pub enum Told {
     /// Another engine's lease stands, and this one stands by: told once each time it begins to.
     StandsBy,
-    /// The organisation's next arrival was not taken: told once each beat that meets it. It is tried again at the next beat, and the later ones wait behind it.
+    /// The organisation's next arrival was not taken: told once each beat that meets it. It is tried again at the next beat, and the later ones wait behind it, unless the engine set it aside, which is told after it.
     NotTaken {
         /// The organisation.
         organisation: OrganisationId,
         /// Why it was not taken.
         why: NotTaken,
+    },
+    /// The engine set the organisation's arrival aside, since it failed to take it once too often, and goes on with the later ones: told once. Nothing takes it again, and a person is to look at it.
+    SetAside {
+        /// The organisation.
+        organisation: OrganisationId,
+        /// The arrival, by its number.
+        arrival: Taken,
     },
     /// The look at the organisation's card, or its advance, failed, or the card's step panicked: told each time, and the card is tried again, later the longer it has failed.
     NotAdvanced {
@@ -123,7 +130,7 @@ pub async fn run<E: Engine>(
     }
 }
 
-/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or the failure that ended the organisation's portion.
+/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the one that was set aside, the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or the failure that ended the organisation's portion.
 fn tell_work(
     organisation: &OrganisationId,
     did: Result<Worked, Failure>,
@@ -153,6 +160,12 @@ fn tell_work(
             }
         };
         tell(Told::NotTaken { organisation, why });
+    }
+    if let Some(arrival) = worked.set_aside {
+        tell(Told::SetAside {
+            organisation: organisation.clone(),
+            arrival,
+        });
     }
     if let Some((card, failed)) = worked.rested {
         tell(Told::NotRead {

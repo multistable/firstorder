@@ -83,7 +83,7 @@ impl Both {
 }
 
 /// Returns the line of the loss of the attempt `a`, taken as `how` says.
-fn loss(a: u32, how: impl Into<Open<Loss>>) -> Event {
+pub(in crate::engine) fn loss(a: u32, how: impl Into<Open<Loss>>) -> Event {
     Event::AttemptLost(AttemptLost {
         turn: TurnNumber::FIRST,
         attempt: attempt(a),

@@ -47,7 +47,7 @@ enum Told {
 ///
 /// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where it writes nothing, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go. What it spent is given as not known, since nothing tells the program yet.
 ///
-/// An arrival that is not taken, for whatever reason, is the next at the next look: none is skipped.
+/// An arrival that is not taken, for whatever reason, is the next at the next look: this skips none, and one that keeps failing is set aside by [`keep_untaken`](crate::keep_untaken) alone.
 ///
 /// # Errors
 ///
@@ -133,7 +133,7 @@ where
 /// # Errors
 ///
 /// [`Failure::Flow`] where the store keeps a number that no arrival has.
-fn numbered(taken: Taken) -> Result<ArrivalNumber, Failure> {
+pub(super) fn numbered(taken: Taken) -> Result<ArrivalNumber, Failure> {
     let number = taken.get();
     ArrivalNumber::new(number.get()).ok_or_else(|| {
         Failure::Flow(Flow::Corrupt(format!(

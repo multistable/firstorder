@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's place in an organisation: how far it followed the log, read under its row's lock, and moved on, or made, by one statement; how far it took the arrivals, moved on by another; and every organisation's place, read bound to none.
+//! The engine's place in an organisation: how far it followed the log, read under its row's lock, and moved on, or made, by one statement; how far it took the arrivals, moved on by another, and how often it failed to take the next, counted by a third; and every organisation's place, read bound to none.
 
 use flow_ports::{Failure, Place, Taken};
 use pg::Transaction;
@@ -126,9 +126,10 @@ pub(crate) async fn take_to(
     last: Taken,
 ) -> Result<Transaction, Failure> {
     fenced(&unit, "`take_to` came in a unit that was not fenced.")?;
-    let last = i64::try_from(last.get().get()).map_err(|_| {
-        Failure::Misused("`take_to` came with a number past those that the store keeps.")
-    })?;
+    let last = number(
+        last,
+        "`take_to` came with a number past those that the store keeps.",
+    )?;
     let moved = sqlx::query_scalar!(
         "INSERT INTO places AS kept (org, followed, taken) VALUES ($1, 0, $2)
         ON CONFLICT (org) DO UPDATE SET taken = EXCLUDED.taken
@@ -143,4 +144,43 @@ pub(crate) async fn take_to(
     moved.map(|_| unit).ok_or(Failure::Misused(
         "`take_to` would leave the last arrival taken where it is, or move it back.",
     ))
+}
+
+/// Counts one more failure of the taking of `arrival` in the organisation `org`, as the port's `count_failure` says, and makes the row where there is none, at no line followed; returns the count.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] before the fence; [`Failure::Corrupt`] where the count is below 0; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn count_failure(
+    mut unit: Transaction,
+    org: &str,
+    arrival: Taken,
+) -> Result<(Transaction, u32), Failure> {
+    fenced(&unit, "`count_failure` came in a unit that was not fenced.")?;
+    let arrival = number(
+        arrival,
+        "`count_failure` came with a number past those that the store keeps.",
+    )?;
+    let failures = sqlx::query_scalar!(
+        "INSERT INTO places AS kept (org, followed, failing, failures) VALUES ($1, 0, $2, 1)
+        ON CONFLICT (org) DO UPDATE SET failing = EXCLUDED.failing,
+            failures = CASE WHEN kept.failing = EXCLUDED.failing THEN kept.failures + 1 ELSE 1 END
+        RETURNING failures",
+        org,
+        arrival
+    )
+    .fetch_one(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    let failures = u32::try_from(failures).map_err(|_| {
+        Failure::Corrupt(format!(
+            "An arrival's failures are counted as {failures}, which counts none."
+        ))
+    })?;
+    Ok((unit, failures))
+}
+
+/// Returns the number of `arrival` as a column keeps it, and [`Failure::Misused`] with `misused` where it is past what one keeps.
+fn number(arrival: Taken, misused: &'static str) -> Result<i64, Failure> {
+    i64::try_from(arrival.get().get()).map_err(|_| Failure::Misused(misused))
 }

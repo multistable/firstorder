@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use flow_application::{
     Advanced, Asking, Failing, Failure, Following, InOrganisation, Landing, LeaseNumber, Look,
-    Reading, Taking,
+    Reading, Taken, Taking,
 };
 use wire::access::OrganisationId;
 use wire::board::{CardId, LinkAdded};
@@ -34,6 +34,15 @@ impl InOrganisation for Within {
             (answer, Some(takes))
         });
         after(takes, answer)
+    }
+
+    fn keep_untaken(
+        &self,
+        lease: LeaseNumber,
+    ) -> impl Future<Output = Result<Option<Taken>, Failure>> + Send {
+        self.script
+            .called(Some(&self.organisation), Call::Untaken(lease));
+        ready(self.script.untaken.clone())
     }
 
     fn follow(

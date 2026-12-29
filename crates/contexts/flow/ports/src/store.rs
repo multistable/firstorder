@@ -96,6 +96,17 @@ pub trait Store: Send + Sync {
         last: Taken,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
+    /// Counts one more failure of the taking of `arrival`, and returns how many are counted of it. The store counts of one arrival at a time in an organisation, the last that failed: the count of another begins at 1. It leaves what is taken as it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before `fence`; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn count_failure(
+        &self,
+        unit: Self::Unit,
+        arrival: Taken,
+    ) -> impl Future<Output = Result<(Self::Unit, u32), Failure>> + Send;
+
     /// Makes each of `cards` due at `at`, where it is due at no earlier time, whether or not its step has failed, and moves the engine's place on to `through`, in the one unit, so that a line (of the log) that the engine followed has made its card due by the time that its place is past the line. A card named twice is made due once.
     ///
     /// # Errors

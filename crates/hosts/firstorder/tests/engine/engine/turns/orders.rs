@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A pool whose runner keeps the protocol, and the engine that takes what it tells and advances the card, played in every order of a claim, a return and a stop: two attempts of a card are never at work at once.
+//! A pool whose runner keeps the protocol, and the engine that takes what it tells and advances the card, played in every order of a claim, a return, a lapse and a stop: two attempts of a card are never at work at once.
 
 use std::collections::BTreeSet;
 
@@ -16,12 +16,19 @@ enum Happens {
     Claims,
     /// The Job that stands crashes, and the runner returns its attempt.
     Returns,
+    /// Fifteen minutes pass, in which nothing is heard of a claim, and the engine advances the card.
+    Lapses,
     /// A person holds the card's turns, the engine advances the card, and the person lets them go on.
     Stops,
 }
 
 /// The things that happen, in each order.
-const EACH: [Happens; 3] = [Happens::Claims, Happens::Returns, Happens::Stops];
+const EACH: [Happens; 4] = [
+    Happens::Claims,
+    Happens::Returns,
+    Happens::Lapses,
+    Happens::Stops,
+];
 
 /// Returns every order of `rest`, each after `before`.
 fn orders(before: &[Happens], rest: &[Happens]) -> Vec<Vec<Happens>> {
@@ -58,6 +65,10 @@ async fn play(
                 program.returns(attempt, ReturnedLoss::Crashed).await;
                 jobs.remove(&attempt);
             }
+        }
+        Happens::Lapses => {
+            program.seconds += 900;
+            program.advances(card).await;
         }
         Happens::Stops => {
             program.tagged(card, "paused").await;
@@ -108,41 +119,54 @@ async fn walked(first: usize) -> (usize, Vec<String>) {
     (played.len(), faults)
 }
 
-/// Two attempts of a card are never at work at once, in whatever order its pool's calls and a stop come, where a claim begins the order; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once, in whatever order its pool's calls, a lapse and a stop come, where a claim begins the order; and one is at work within three more claims.
 ///
-/// Scenario: of the six orders of a claim, a return and a stop, the two that begin with the claim are played, as [`walked`] says.
+/// Scenario: of the twenty-four orders of a claim, a return, a lapse and a stop, the six that begin with the claim, which is handed the card's first offer, are played, as [`walked`] says.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - six orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
 async fn two_attempts_of_a_card_are_never_at_work_in_an_order_that_a_claim_begins() {
     let walked = walked(0).await;
 
-    assert_eq!(walked, (2, vec![]));
+    assert_eq!(walked, (6, vec![]));
 }
 
-/// Two attempts of a card are never at work at once, in whatever order its pool's calls and a stop come, where a return begins the order; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once, in whatever order its pool's calls, a lapse and a stop come, where a return begins the order; and one is at work within three more claims.
 ///
-/// Scenario: of the six orders of a claim, a return and a stop, the two that begin with the return, which finds no Job yet, are played, as [`walked`] says.
+/// Scenario: of the twenty-four orders of a claim, a return, a lapse and a stop, the six that begin with the return, which finds no Job yet, are played, as [`walked`] says.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - six orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
 async fn two_attempts_of_a_card_are_never_at_work_in_an_order_that_a_return_begins() {
     let walked = walked(1).await;
 
-    assert_eq!(walked, (2, vec![]));
+    assert_eq!(walked, (6, vec![]));
 }
 
-/// Two attempts of a card are never at work at once, in whatever order its pool's calls and a stop come, where a stop begins the order; and one is at work within three more claims.
+/// Two attempts of a card are never at work at once, in whatever order its pool's calls, a lapse and a stop come, where a lapse begins the order; and one is at work within three more claims.
 ///
-/// Scenario: of the six orders of a claim, a return and a stop, the two that begin with the stop, of an offer that no pool claimed, are played, as [`walked`] says.
+/// Scenario: of the twenty-four orders of a claim, a return, a lapse and a stop, the six that begin with the lapse, which finds no claim yet, are played, as [`walked`] says.
 ///
 /// Expected behavior:
-/// - two orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+/// - six orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
 #[tokio::test]
-async fn two_attempts_of_a_card_are_never_at_work_in_an_order_that_a_stop_begins() {
+async fn two_attempts_of_a_card_are_never_at_work_in_an_order_that_a_lapse_begins() {
     let walked = walked(2).await;
 
-    assert_eq!(walked, (2, vec![]));
+    assert_eq!(walked, (6, vec![]));
+}
+
+/// Two attempts of a card are never at work at once, in whatever order its pool's calls, a lapse and a stop come, where a stop begins the order; and one is at work within three more claims.
+///
+/// Scenario: of the twenty-four orders of a claim, a return, a lapse and a stop, the six that begin with the stop, of an offer that no pool claimed, are played, as [`walked`] says.
+///
+/// Expected behavior:
+/// - six orders are played; after each thing that happens at most one Job stands, and after the last claim that of the card's attempt stands, and no other.
+#[tokio::test]
+async fn two_attempts_of_a_card_are_never_at_work_in_an_order_that_a_stop_begins() {
+    let walked = walked(3).await;
+
+    assert_eq!(walked, (6, vec![]));
 }

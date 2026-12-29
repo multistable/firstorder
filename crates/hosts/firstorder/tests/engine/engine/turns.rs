@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. Here the test does by hand what a unit of the engine's does: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board. The engine's own units do so in the files beside: a whole turn in `whole`, the ends that the engine decides in `stopping`, and every order of a pool's calls and a stop in `orders`.
+//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. Here the test does by hand what a unit of the engine's does: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board. The engine's own units do so in the files beside: a whole turn in `whole`, the ends that the engine decides in `stopping`, the lapse of a claim in `lapsing`, and every order of a pool's calls, a lapse and a stop in `orders`.
 
+mod lapsing;
 mod orders;
 mod stopping;
 mod whole;
@@ -87,6 +88,7 @@ fn line_of(run: &Run, happens: &Happens) -> Option<TurnLine> {
                     attempt: running().attempt,
                 },
                 is: *is,
+                heard: None,
                 stopped: None,
             },
         )
