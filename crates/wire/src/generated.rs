@@ -138,17 +138,11 @@ pub fn generated() -> Vec<Generated> {
     files
 }
 
-/// Returns the files of the configured objects, one for each collection.
+/// Returns the files of the configured objects, one for each collection, each in the one form that a read of the object is answered in: the object under `Object`, in the envelope.
 fn objects() -> [Generated; 2] {
     [
-        Generated {
-            path: "contracts/boards.json",
-            text: written(object::<BoardSpec>("Board")),
-        },
-        Generated {
-            path: "contracts/settings.json",
-            text: written(answered::<Object<SettingsSpec>>()),
-        },
+        Generated::of("contracts/boards.json", answered::<Object<BoardSpec>>()),
+        Generated::of("contracts/settings.json", answered::<Object<SettingsSpec>>()),
     ]
 }
 
@@ -282,14 +276,6 @@ fn replayed() -> Map<String, Value> {
     let mut root = schema::<Envelope<Replayed>>();
     detailed(&mut root, "drifted", "Drifted", schema::<Drifted>());
     own_bounded(&mut root);
-    said(root, KEPT)
-}
-
-/// Returns the schema of an object whose spec is `S`, titled `kind`, the name of its collection's kind: every whole number bounded, as the board's contracts are.
-fn object<S: JsonSchema>(kind: &str) -> Map<String, Value> {
-    let mut root = schema::<Object<S>>();
-    root.insert("title".to_owned(), kind.into());
-    root.values_mut().for_each(bounded);
     said(root, KEPT)
 }
 

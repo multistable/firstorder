@@ -63,7 +63,7 @@ pub(crate) const ORGANISATION_ID: &str = include_str!("../../../../contracts/org
 /// The schema of a permission, with what each known one is, as the repository holds it.
 pub(crate) const PERMISSIONS: &str = include_str!("../../../../contracts/permissions.json");
 
-/// The schema of a board as an object, as the repository holds it.
+/// The schema of an answer that holds a board as an object, as the repository holds it.
 pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json");
 
 /// The schema of what `GET /v1/orgs/{org}/settings` answers, as the repository holds it.

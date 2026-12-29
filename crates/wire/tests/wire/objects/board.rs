@@ -6,7 +6,7 @@ use firstorder_wire::object::{BoardSpec, Generation, Id, Object};
 use firstorder_wire::policy::{Board, Boards};
 use serde_json::{Value, json};
 
-use crate::contracts::{BOARDS, admits, schema};
+use crate::contracts::{BOARDS, admits, definition, schema};
 
 /// Returns the default board that the tests hand over: the policy's sample, of the prefix `FO`, nine columns, three types of card and a reopen window of 14 days.
 fn default() -> Board {
@@ -120,7 +120,7 @@ fn a_value_that_the_spec_gives_is_in_force_and_never_a_default() {
 
 /// The contract of a board as an object admits each sample, and each reads back as it was written.
 ///
-/// Scenario: the two samples, a board made by hand from its id alone and one that a Terraform workspace manages whose removal has begun, are each written, checked against `contracts/boards.json` and read again; the first is read field by field.
+/// Scenario: the two samples, a board made by hand from its id alone and one that a Terraform workspace manages whose removal has begun, are each written, checked against the object that `contracts/boards.json` defines and read again; the first is read field by field.
 ///
 /// Expected behavior:
 /// - each is admitted by the contract, and reads as the one that was written;
@@ -128,7 +128,7 @@ fn a_value_that_the_spec_gives_is_in_force_and_never_a_default() {
 /// - the second names its manager, `terraform` and `infra-main`, and its one condition, `Removing`.
 #[test]
 fn the_contract_admits_each_sample_and_each_reads_back() {
-    let contract = schema(BOARDS);
+    let contract = definition(&schema(BOARDS), "Object");
     let samples = Object::<BoardSpec>::samples();
     let written: Vec<Value> = samples
         .iter()
@@ -191,7 +191,7 @@ fn the_contract_admits_each_sample_and_each_reads_back() {
 /// - the rest are refused `bad_ref`, and the contract admits none.
 #[test]
 fn an_id_is_a_slug_of_63_characters_at_most() {
-    let contract = crate::contracts::definition(&schema(BOARDS), "Id");
+    let contract = definition(&schema(BOARDS), "Id");
     let longest = format!("a{}", "b".repeat(62));
     let longer = format!("a{}", "b".repeat(63));
 
@@ -219,7 +219,7 @@ fn an_id_is_a_slug_of_63_characters_at_most() {
 /// - 0 and 9007199254740992 are refused and not admitted.
 #[test]
 fn a_generation_runs_from_1_to_the_greatest_exact_number() {
-    let contract = crate::contracts::definition(&schema(BOARDS), "Generation");
+    let contract = definition(&schema(BOARDS), "Generation");
 
     for good in [1_u64, 9_007_199_254_740_991] {
         assert!(Generation::try_from(good).is_ok(), "{good}");

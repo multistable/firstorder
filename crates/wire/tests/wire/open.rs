@@ -27,7 +27,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/migrate.json", &["Envelope"]),
     ("contracts/org-create.json", &["Envelope"]),
     ("contracts/org-list.json", &["Envelope"]),
-    ("contracts/boards.json", &["Holds"]),
+    ("contracts/boards.json", &["Envelope", "Holds"]),
     ("contracts/settings.json", &["Envelope", "Weekday", "Holds"]),
     ("contracts/plan.json", &["Size"]),
     ("contracts/work-order.json", &["ConversationStart"]),

@@ -284,7 +284,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/permissions.json", json_of(Permission::ALL)),
         (
             "contracts/boards.json",
-            json_of(Object::<BoardSpec>::samples()),
+            envelopes(Object::<BoardSpec>::samples(), vec![usage()]),
         ),
         (
             "contracts/settings.json",

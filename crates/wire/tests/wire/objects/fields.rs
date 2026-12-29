@@ -71,22 +71,22 @@ fn a_spec_field_that_does_not_state_its_purpose_or_its_default_is_found() {
                 .remove("x-default-from");
         }),
         planted(|root| spec(root)["types"]["x-default-from"] = json!("nowhere")),
-        planted(|root| root["properties"]["spec"] = json!({"type": "object"})),
-        planted(|root| root["properties"]["spec"]["$ref"] = json!("#/$defs/Missing")),
+        planted(|root| root["$defs"]["Object"]["properties"]["spec"] = json!({"type": "object"})),
+        planted(|root| root["$defs"]["Object"]["properties"]["spec"]["$ref"] = json!("#/$defs/Missing")),
     ];
 
-    let silent = "[OUT-004] contracts/boards.json:1: `Board`'s spec field `hidden` does not say what it is for. — fix: Give the field a doc comment of one sentence or more.";
-    let unread = "[OUT-004] contracts/boards.json:1: `Board`'s `spec` names no definition of its contract, so its fields cannot be judged. — fix: Give the spec a type of its own, whose definition the contract holds.";
+    let silent = "[OUT-004] contracts/boards.json:1: `Object`'s spec field `hidden` does not say what it is for. — fix: Give the field a doc comment of one sentence or more.";
+    let unread = "[OUT-004] contracts/boards.json:1: `Object`'s `spec` names no definition of its contract, so its fields cannot be judged. — fix: Give the spec a type of its own, whose definition the contract holds.";
     assert_eq!(
         found,
         [
             [silent],
             [silent],
             [
-                "[OUT-004] contracts/boards.json:1: `Board`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists."
+                "[OUT-004] contracts/boards.json:1: `Object`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists."
             ],
             [
-                "[OUT-004] contracts/boards.json:1: `Board`'s spec field `types` takes its default from \"nowhere\", which is no source that the program knows. — fix: Name in `x-default-from` one of the sources that `Source` lists."
+                "[OUT-004] contracts/boards.json:1: `Object`'s spec field `types` takes its default from \"nowhere\", which is no source that the program knows. — fix: Name in `x-default-from` one of the sources that `Source` lists."
             ],
             [unread],
             [unread],
@@ -115,10 +115,10 @@ fn a_field_that_takes_a_name_that_terraform_reserves_is_found() {
             let hidden = spec(root)["hidden"].clone();
             spec(root).insert(name.to_owned(), hidden);
         });
-        let on_object = planted(|root| root["properties"][name] = json!({"type": "integer"}));
+        let on_object = planted(|root| root["$defs"]["Object"]["properties"][name] = json!({"type": "integer"}));
 
         let said = [format!(
-            "[OUT-005] contracts/boards.json:1: `Board`'s field `{name}` takes a name that Terraform reserves in a resource. — fix: Give the field another name."
+            "[OUT-005] contracts/boards.json:1: `Object`'s field `{name}` takes a name that Terraform reserves in a resource. — fix: Give the field another name."
         )];
         assert_eq!(in_spec, said, "{name}");
         assert_eq!(on_object, said, "{name}");
@@ -185,20 +185,24 @@ fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
     );
 }
 
-/// An object that a contract holds as a definition, as an answer or a page does, is judged as one that is a contract itself.
+/// An object is judged under whatever name a contract defines it, as an answer or a page may name one, and one that is a contract itself is judged by its title.
 ///
-/// Scenario: a contract of an answer whose `result` refers to a definition `Board`, a board's contract with a spec field `columns` that does not say where its default comes from.
+/// Scenario: a contract of an answer whose `result` refers to a definition `Board`, a board's with a spec field `columns` that does not say where its default comes from; and that board as a contract of its own, titled `Board`.
 ///
 /// Expected behavior:
-/// - it is found once, by OUT-004, at the answer's contract, with the kind that the definition is named by.
+/// - each is found once, by OUT-004, at its own contract, with the kind `Board`.
 #[test]
 fn an_object_that_an_answer_holds_is_judged() {
-    let mut board = schema(BOARDS);
-    let mut definitions = board["$defs"].take();
+    let mut definitions = schema(BOARDS)["$defs"].take();
+    let board = definitions["Object"].take();
+    definitions.as_object_mut().unwrap().remove("Object");
     definitions["BoardSpec"]["properties"]["columns"]
         .as_object_mut()
         .unwrap()
         .remove("x-default-from");
+    let mut alone = board.clone();
+    alone["title"] = json!("Board");
+    alone["$defs"] = definitions.clone();
     definitions["Board"] = board;
     let answer = json!({
         "title": "Answered",
@@ -206,15 +210,22 @@ fn an_object_that_an_answer_holds_is_judged() {
         "$defs": definitions,
     });
 
-    let found = unstated(&[Generated {
-        path: "contracts/board-answer.json",
-        text: answer.to_string(),
-    }]);
+    let found = unstated(&[
+        Generated {
+            path: "contracts/board-answer.json",
+            text: answer.to_string(),
+        },
+        Generated {
+            path: "contracts/board.json",
+            text: alone.to_string(),
+        },
+    ]);
 
     assert_eq!(
         found,
         [
-            "[OUT-004] contracts/board-answer.json:1: `Board`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists."
+            "[OUT-004] contracts/board-answer.json:1: `Board`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists.",
+            "[OUT-004] contracts/board.json:1: `Board`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists.",
         ]
     );
 }
