@@ -34,10 +34,11 @@ const PHONE = [
   '<pre class="k-code k-mono-s" style="width:23ch;padding:0;text-wrap-style:auto">a planted command, OR-142</pre>',
   // a terminal's head whose command is not held, in a head that breaks it at its hyphen
   '<div class="k-terminal"><div class="k-terminal-head k-mono-s" style="width:min-content"><span>$ a planted head, test-sessions</span><span style="font-weight:700">exit 0</span></div></div>',
-  // an empty column's strip held to the token's width, whose name holds a word wider than the strip
-  '<div class="k-lanes" style="--columns:1"><header class="k-column-head k-lanes-head k-lanes-head--empty" style="min-width:0;width:var(--strip-width)"><h3 class="k-caption">a planted strip, unsurpassable</h3><span class="k-mono-s">0</span></header></div>',
+  // an empty column's strip held to the token's width, whose name holds a word wider than the strip; the sheet has no
+  // such part and no such token, so this plant and the next bring the token
+  '<div class="k-lanes" style="--columns:1;--strip-width:80px"><header class="k-column-head k-lanes-head k-lanes-head--empty" style="min-width:0;width:var(--strip-width)"><h3 class="k-caption">a planted strip, unsurpassable</h3><span class="k-mono-s">0</span></header></div>',
   // an empty column's strip narrower than the token
-  '<div class="k-lanes" style="--columns:1"><header class="k-column-head k-lanes-head k-lanes-head--empty" style="min-width:0;width:40px"><h3 class="k-caption">a planted sliver</h3><span class="k-mono-s">0</span></header></div>',
+  '<div class="k-lanes" style="--columns:1;--strip-width:80px"><header class="k-column-head k-lanes-head k-lanes-head--empty" style="min-width:0;width:40px"><h3 class="k-caption">a planted sliver</h3><span class="k-mono-s">0</span></header></div>',
   // two strips of a board whose counts follow their names, of one line and of more
   '<div class="k-lanes" style="--columns:2"><header class="k-column-head k-lanes-head k-lanes-head--empty"><h3 class="k-caption">a planted count</h3><span class="k-mono-s" style="margin-top:0">0</span></header><header class="k-column-head k-lanes-head k-lanes-head--empty"><h3 class="k-caption">a planted count, its name set in more lines</h3><span class="k-mono-s" style="margin-top:0">0</span></header></div>',
   // a phone's row whose two lines stand at its rules, far apart, as the grid's rows stretched them
