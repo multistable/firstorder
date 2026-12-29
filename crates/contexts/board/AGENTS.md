@@ -25,7 +25,7 @@ Owns:
 
 - **page (of the feed)**: what one request for the feed is answered, as its reader may see it: items, each one line of the log, and last its end, which says why it ended and `after` which line the next begins.
 - **paged (of a line)**: a line of the log as the store's `page` reads it, with the board of its card, by which its readers are decided. `Paged`.
-- **readers (of a line)**: who reads it, where not every member does: those who read the board of its card, by the check that a command there is judged by, on an open board and a closed one; or the organisation's administrators; and, of its private words, who wrote them, whom they are for, and those who hold `private.read` on that board. `Readers`.
+- **readers (of a line)**: who reads it, where not every member does: those who read the board of its card, by the check that a command there is judged by, on an open board and a closed one; or the organisation's administrators; and, of its private words, who wrote them, those who hold `private.read` on that board, and whom they are for, but for the reporters of duplicates. `Readers`.
 
 Reads from board's page: every other word that board uses, card, move, role (of a column), event and a command's card, `Addressed`, among them, as [`docs/spec/board.md`](../../../docs/spec/board.md) states it; each keeps the page's sense.
 
