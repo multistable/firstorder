@@ -4,7 +4,7 @@
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
 
-use pg::TestDatabase;
+use pg::{DatabaseRoles, TestDatabase};
 use serde_json::{Value, json};
 
 use super::credentials::{ONE_TOKEN, written};
@@ -14,7 +14,7 @@ use crate::organisations::{log, policy_kept};
 use crate::policy::folder;
 use crate::running::{Running, ended, program};
 use crate::schema::admitted;
-use crate::serve::{LOCAL, VARIABLE};
+use crate::serve::{LOCAL, VARIABLE, WAITS};
 use crate::shaped::shaped;
 use crate::unreached::NOWHERE;
 
@@ -152,7 +152,10 @@ async fn only_a_live_grant_of_admin_at_the_organisation_counts() {
 #[tokio::test]
 async fn an_id_that_cannot_be_made_is_refused() {
     let repository = Folder::repository("removed");
-    let (removed, held) = (empty().await, empty().await);
+    let removed = empty().await;
+    let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
+    let roles = [callers, platform, "firstorder_front", "firstorder_engine"];
+    let held = TestDatabase::create_with(WAITS, &roles).await.unwrap();
 
     brought_up(&removed, &repository, "ada");
     removed
