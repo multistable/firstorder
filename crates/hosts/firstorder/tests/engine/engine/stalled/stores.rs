@@ -355,6 +355,17 @@ impl<S: flow_ports::Attempts> flow_ports::Attempts for Stalled<S> {
         let acting = self.store.keep_stopped(unit, card, turn, since);
         self.stall.through("keep_stopped", acting).await
     }
+
+    async fn keep_lapsed(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+        turn: TurnNumber,
+        since: Time,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.keep_lapsed(unit, card, turn, since);
+        self.stall.through("keep_lapsed", acting).await
+    }
 }
 
 impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
@@ -367,6 +378,11 @@ impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
     async fn take_to(&self, unit: S::Unit, last: Taken) -> Result<S::Unit, Flow> {
         let acting = self.store.take_to(unit, last);
         self.stall.through("take_to", acting).await
+    }
+
+    async fn count_failure(&self, unit: S::Unit, arrival: Taken) -> Result<(S::Unit, u32), Flow> {
+        let acting = self.store.count_failure(unit, arrival);
+        self.stall.through("count_failure", acting).await
     }
 
     async fn fence(&self, unit: S::Unit, number: LeaseNumber) -> Result<S::Unit, Flow> {

@@ -954,7 +954,7 @@ export interface AttemptLost {
 }
 
 /**
- * The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it.
+ * The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it, where its writer names one: the engine names none yet.
  */
 export interface TurnStopping {
   /**

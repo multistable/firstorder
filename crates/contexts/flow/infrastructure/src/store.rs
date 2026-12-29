@@ -78,6 +78,15 @@ impl Store for PostgresStore {
         places::take_to(unit, org, last).await
     }
 
+    async fn count_failure(
+        &self,
+        unit: Transaction,
+        arrival: Taken,
+    ) -> Result<(Transaction, u32), Failure> {
+        let org = self.ours(&unit)?;
+        places::count_failure(unit, org, arrival).await
+    }
+
     async fn mark_due(
         &self,
         unit: Transaction,

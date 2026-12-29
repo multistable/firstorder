@@ -102,9 +102,8 @@ impl Program {
         self.both.advance_unread(seconds, self.lease, card).await
     }
 
-    /// Has the engine take each arrival that waits, and returns the lines that this wrote on `card`.
-    pub(super) async fn takes(&mut self, card: CardId) -> Vec<Event> {
-        let before = self.both.entries(card).await.len();
+    /// Has the engine take each arrival that waits, and reads no log.
+    pub(super) async fn takes_all(&mut self) {
         loop {
             let seconds = self.next();
             match self.both.takes(seconds, self.lease).await.unwrap() {
@@ -117,6 +116,12 @@ impl Program {
                 | Taking::Overtaken) => panic!("an arrival was not taken: {taking:?}"),
             }
         }
+    }
+
+    /// Has the engine take each arrival that waits, and returns the lines that this wrote on `card`.
+    pub(super) async fn takes(&mut self, card: CardId) -> Vec<Event> {
+        let before = self.both.entries(card).await.len();
+        self.takes_all().await;
         let entries = self.both.entries(card).await.into_iter().skip(before);
         entries.map(|entry| entry.event).collect()
     }
@@ -282,7 +287,7 @@ fn heavy() -> std::collections::BTreeMap<String, String> {
 ///
 /// Expected behavior:
 /// - the first order says all of that, 240 minutes, and that it may be started for a day from its offer;
-/// - with the attempt claimed, the card waits until the turn's limit, 14,400 s after its claim was taken;
+/// - with the attempt claimed, the card waits until the claim would lapse, 900 s after the pool made it;
 /// - the second order is of the attempt 2, with 139 minutes and a day from its own offer, and is else as the first.
 #[tokio::test]
 async fn each_attempts_work_order_says_its_turn_and_what_is_left_of_the_limit() {
@@ -336,7 +341,8 @@ async fn each_attempts_work_order_says_its_turn_and_what_is_left_of_the_limit() 
         not_after: at(began + day),
     };
     assert_eq!(first.read().unwrap(), order);
-    let until = Some(at(claimed + LIMIT));
+    // The pool claimed a second before the claim was taken.
+    let until = Some(at(claimed - 1 + 900));
     assert_eq!(waits, Advanced::Waits { until });
     assert_eq!(next, Advanced::Turned(Turned::Offered(reference(1, 2))));
     let again = WorkOrder {
