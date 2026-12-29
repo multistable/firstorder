@@ -3,11 +3,13 @@
 
 use std::num::NonZeroU16;
 
+use wire::access::OrganisationId;
+
 use crate::suite::Stores;
 use crate::suite::given::{
     ORGANISATION, OTHER, at, card, engine, fenced_in, kept_in, organisation, seq, sure,
 };
-use crate::{Cell, Store};
+use crate::{Cell, Place, Store};
 
 /// The cell's side reads the engine's place in every organisation where it has followed a line, by id, and each organisation that holds a card due by its call's time, once and by id, of what units kept alone; beside it, each organisation's own store reads its own place and cards due alone, though the three share cards' ids.
 ///
@@ -90,7 +92,7 @@ pub async fn the_cells_side_reads_every_organisations_place_and_which_hold_cards
     drop(open);
 
     assert_eq!(before, []);
-    assert_eq!(places, [(acme.clone(), seq(3)), (beta.clone(), seq(1))]);
+    assert_eq!(places, [stands(&acme, 3), stands(&beta, 1)]);
     assert_eq!(
         due,
         [
@@ -106,4 +108,13 @@ pub async fn the_cells_side_reads_every_organisations_place_and_which_hold_cards
     );
     assert_eq!(in_beta, (Some(seq(1)), vec![Some(at(20, 0)), None]));
     assert_eq!(in_gamma, (None, vec![Some(at(8, 0)), Some(at(8, 0))]));
+}
+
+/// Returns the place of an organisation, `id`, whose log is followed to the line `n`, and of whose inbox nothing is taken.
+fn stands(id: &OrganisationId, n: u64) -> (OrganisationId, Place) {
+    let place = Place {
+        followed: Some(seq(n)),
+        taken: None,
+    };
+    (id.clone(), place)
 }

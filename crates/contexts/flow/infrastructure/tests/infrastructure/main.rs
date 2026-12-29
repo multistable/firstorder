@@ -24,4 +24,6 @@ mod shape;
 #[cfg(test)]
 mod suite;
 #[cfg(test)]
+mod taken;
+#[cfg(test)]
 mod times;

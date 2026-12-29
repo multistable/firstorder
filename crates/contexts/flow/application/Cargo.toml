@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-application"
-description = "The flow's use cases: the engine holds its lease and reads which organisations have work, and in one organisation follows the log once, reads the cards due and advances one, offered as two values, the traits `Engine` and `InOrganisation`; an organisation is made whole; an organisation's pools are made, their runners registered, their claims and returns judged, and each of their calls answered whole, and the organisation paused; and a turn's attempt is offered and stopped."
+description = "The flow's use cases: the engine holds its lease and reads which organisations have work, and in one organisation takes what arrived for an attempt, follows the log once, reads the cards due and advances one, offered as two values, the traits `Engine` and `InOrganisation`; an organisation is made whole; an organisation's pools are made, their runners registered, their claims and returns judged, and each of their calls answered whole, and the organisation paused; and a turn's attempt is offered and stopped."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -22,7 +22,7 @@ board-application.workspace = true
 flow-domain.workspace = true
 flow-ports.workspace = true
 landing-application.workspace = true
-# The bodies of an attempt's arrivals, written as JSON.
+# The bodies of an attempt's arrivals, written and read as JSON.
 serde_json.workspace = true
 # The one log line of a `return` that names no claim of its pool's.
 tracing.workspace = true
