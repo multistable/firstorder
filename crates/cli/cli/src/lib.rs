@@ -16,6 +16,7 @@ mod org {
     pub(crate) mod migrate;
     pub(crate) mod operate;
 }
+mod permission;
 mod policy;
 mod read;
 mod refused;

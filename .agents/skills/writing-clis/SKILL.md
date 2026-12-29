@@ -33,6 +33,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 | You are about to | Open |
 |---|---|
 | shape what a command answers; give a result its type; offer a command to run next; print anything; write a command that goes on | [`the-answer.md`](references/the-answer.md) |
+| write a command that lists things; take `--limit`; say what an empty list says | [`a-command.md`](references/a-command.md#a-list-answers-in-a-page) |
 | refuse; word a message or a fix; add a code; decide an exit status; handle a wrong command line | [`refusals-and-exits.md`](references/refusals-and-exits.md) |
 | add a command; change its words, its sentence or its effect; add a rule that every command owes; meet a failing census | [`a-command.md`](references/a-command.md) |
 | write a command that destroys, or that acts on an outside system | [`look-before-you-act.md`](../../patterns/look-before-you-act.md) |
@@ -69,6 +70,7 @@ cargo test --package firstorder-cli  # the crate's tests, the census of commands
 | A command declares what it does: its effect, whether it can be undone, whether it reaches outside, its level, and one to three examples that the program takes; it needs nothing of a higher level | CLI-003: the type `Command`; the census, for the examples, a reach that its examples show, the levels that its answers name and the undoing of a command that reads; review, for the rest |
 | The program with no word, and a group alone, list their groups and commands from the one list: whole levels, the lowest first, in `Listing::MOST` entries at most, and what `--detail full` adds | the census; CLI-004 |
 | `describe` with a command's words, and `--help` after them, say that command whole in the same line; `search` lists the commands that fit an intent, the best first, and offers none of them to run next | the census; CLI-004 |
+| A command that lists things answers in a page, `wire::Page`, which says how many there are and whether it was cut; `--limit` takes 1 to 100, and is 100 where it is left out | the tests `a_page_lists_as_many_as_it_is_asked_for_and_a_hundred_at_the_most`, `a_cut_list_holds_its_limit_and_says_how_to_see_the_rest` and `a_limit_is_a_whole_number_from_1_to_100`; review, for a list that answers in another shape |
 | A rule that every command owes enters the census, with a planted answer that breaks it | the test `a_planted_answer_is_refused`, for the rules that the census has; review |
 | A command never prints, never ends the process, and never tries again by itself | OUT-001; `clippy/exit`; review |
 
