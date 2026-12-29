@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or the code of the failure to keep it, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; and each card passed over is one, by its `event`, its organisation and its card, with no code.
+//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or the code of the failure to keep it, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside, with its card where the policy states no board of it; and each card passed over is one, by its `event`, its organisation and its card, with no code.
 
-use flow_application::{Failing, read_code};
-use flow_processes::{NotAdvanced, NotTaken, Told};
+use flow_application::{ArrivalNumber, Failing, read_code};
+use flow_processes::{Aside, NotAdvanced, NotTaken, Told};
 use tracing::field::display;
 use wire::Saying;
 use wire::access::OrganisationId;
@@ -19,13 +19,9 @@ pub(crate) fn told(told: &Told) -> Option<Saying> {
         Told::SetAside {
             organisation,
             arrival,
+            why,
         } => {
-            tracing::error!(
-                event = "engine.take",
-                outcome = "set_aside",
-                org = %organisation,
-                arrival = arrival.get().get()
-            );
+            set_aside(organisation, *arrival, *why);
             None
         }
         Told::NotAdvanced {
@@ -105,6 +101,21 @@ fn not_advanced(organisation: &OrganisationId, card: CardId, why: &NotAdvanced) 
         code = why.failure.code(),
         failing_since = since,
         unkept
+    );
+}
+
+/// Writes the log line, at `error`, of `arrival` of `organisation`, which the engine set aside, for `why`.
+fn set_aside(organisation: &OrganisationId, arrival: ArrivalNumber, why: Aside) {
+    let card = match why {
+        Aside::Failing => None,
+        Aside::Unjudged(card) => Some(display(card)),
+    };
+    tracing::error!(
+        event = "engine.take",
+        outcome = "set_aside",
+        org = %organisation,
+        arrival = arrival.get().get(),
+        card
     );
 }
 

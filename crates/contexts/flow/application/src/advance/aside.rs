@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The engine keeps that it failed to take an organisation's next arrival, and sets aside one that keeps failing, so that the later ones wait for it no longer.
 
-use board_application::{Inbox, access, begin, finish, next_arrival, read_judging};
+use board_application::{ArrivalNumber, Inbox, access, begin, finish, read_judging};
 use flow_domain::LeaseNumber;
 use flow_ports::{Failure as Flow, Taken};
 
-use super::taking::numbered;
+use super::taking::next;
 use crate::Failure;
 
 /// How often the engine fails to take one arrival before it sets it aside: at the failure of this number.
@@ -23,7 +23,7 @@ pub async fn keep_untaken<B, F, A>(
     flow: &F,
     access: &A,
     lease: LeaseNumber,
-) -> Result<Option<Taken>, Failure>
+) -> Result<Option<ArrivalNumber>, Failure>
 where
     B: Inbox,
     F: flow_ports::Store<Unit = B::Unit>,
@@ -33,10 +33,7 @@ where
         return Ok(None);
     }
     let unit = begin(board).await.map_err(Failure::Board)?;
-    let (unit, taken) = flow.taken(unit).await.map_err(Failure::Flow)?;
-    let past = taken.map(numbered).transpose()?;
-    let next = next_arrival(board, unit, past).await;
-    let (unit, Some(next)) = next.map_err(Failure::Board)? else {
+    let (unit, Some(next)) = next(board, flow, unit).await? else {
         return Ok(None);
     };
     let failed = Taken::new(next.number.get());
@@ -51,7 +48,7 @@ where
         (unit, None)
     } else {
         let past = flow.take_to(unit, failed).await;
-        (past.map_err(Failure::Flow)?, Some(failed))
+        (past.map_err(Failure::Flow)?, Some(next.number))
     };
     finish(board, unit).await.map_err(Failure::Board)?;
     Ok(aside)

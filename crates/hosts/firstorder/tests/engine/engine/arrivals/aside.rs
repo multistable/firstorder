@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An arrival that the engine keeps failing to take, set aside at its third failure, and what is counted as one.
 
-use flow_application::{Failure, LeaseNumber, Taken, keep_untaken};
+use flow_application::{ArrivalNumber, Failure, LeaseNumber, keep_untaken};
 
 use super::taken;
 use crate::engine::Both;
@@ -16,7 +16,11 @@ impl Both {
     }
 
     /// Has the engine keep, at `seconds` for the lease `lease`, that the organisation's next arrival was not taken.
-    async fn untaken(&self, seconds: u32, lease: LeaseNumber) -> Result<Option<Taken>, Failure> {
+    async fn untaken(
+        &self,
+        seconds: u32,
+        lease: LeaseNumber,
+    ) -> Result<Option<ArrivalNumber>, Failure> {
         keep_untaken(&self.board(seconds), &self.flow(), &self.access(), lease).await
     }
 }

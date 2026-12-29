@@ -4,7 +4,7 @@
 use std::future::Future;
 use std::pin::pin;
 
-use flow_application::{Advanced, Engine, Failed, Failure, Taken, Taking};
+use flow_application::{Advanced, ArrivalNumber, Engine, Failed, Failure, Taking};
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
@@ -19,9 +19,18 @@ pub enum NotTaken {
     /// The taking failed so, or panicked.
     Failed(Failure),
     /// The arrival, of this number, is of a kind that this program does not know.
-    UnknownKind(Taken),
+    UnknownKind(ArrivalNumber),
     /// The card of the arrival, of this number, holds a line that a newer program wrote.
-    NewerLine(Taken),
+    NewerLine(ArrivalNumber),
+}
+
+/// Why the engine set an organisation's arrival aside.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aside {
+    /// It failed to take it once too often.
+    Failing,
+    /// The policy in force states no board of this card, the arrival's.
+    Unjudged(CardId),
 }
 
 /// What the loop tells its caller, for a person to read.
@@ -36,12 +45,14 @@ pub enum Told {
         /// Why it was not taken.
         why: NotTaken,
     },
-    /// The engine set the organisation's arrival aside, since it failed to take it once too often, and goes on with the later ones: told once. Nothing takes it again, and a person is to look at it.
+    /// The engine set the organisation's arrival aside, and goes on with the later ones: told once. Nothing takes it again, and a person is to look at it.
     SetAside {
         /// The organisation.
         organisation: OrganisationId,
         /// The arrival, by its number.
-        arrival: Taken,
+        arrival: ArrivalNumber,
+        /// Why it was set aside.
+        why: Aside,
     },
     /// The look at the organisation's card, or its advance, failed, or the card's step panicked: told each time, and the card is tried again, later the longer it has failed.
     NotAdvanced {
@@ -132,7 +143,7 @@ pub async fn run<E: Engine>(
     }
 }
 
-/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the one that was set aside, the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or, after those arrivals, the failure that ended the organisation's portion.
+/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, each that was set aside, the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or, after those arrivals, the failure that ended the organisation's portion.
 fn tell_work(
     organisation: &OrganisationId,
     did: Result<Worked, NotWorked>,
@@ -187,11 +198,11 @@ fn tell_work(
     }
 }
 
-/// Tells `tell` what a person reads of what the takings in `organisation` answered, `taken`: the arrival that was not taken, or its card that was passed over; and then the arrival that was set aside, `set_aside`, where one was.
+/// Tells `tell` what a person reads of what the takings in `organisation` answered, `taken`, in their order: each arrival that was set aside since the policy states no board of its card's, and the arrival that was not taken, or its card that was passed over; and then the arrival that was set aside since it kept failing, `set_aside`, where one was.
 fn tell_taken(
     organisation: &OrganisationId,
     taken: Vec<Result<Taking, Failure>>,
-    set_aside: Option<Taken>,
+    set_aside: Option<ArrivalNumber>,
     tell: &mut impl FnMut(Told),
 ) {
     for took in taken {
@@ -204,6 +215,14 @@ fn tell_taken(
                 tell(Told::PassedOver { organisation, card });
                 continue;
             }
+            Ok(Taking::Unjudged { arrival, card }) => {
+                tell(Told::SetAside {
+                    organisation,
+                    arrival,
+                    why: Aside::Unjudged(card),
+                });
+                continue;
+            }
             Ok(Taking::Nothing | Taking::Taken(_) | Taking::Superseded | Taking::Overtaken) => {
                 continue;
             }
@@ -214,6 +233,7 @@ fn tell_taken(
         tell(Told::SetAside {
             organisation: organisation.clone(),
             arrival,
+            why: Aside::Failing,
         });
     }
 }

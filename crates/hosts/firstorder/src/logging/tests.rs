@@ -3,14 +3,13 @@
 
 use std::ffi::OsString;
 use std::io;
-use std::num::NonZeroU64;
 use std::os::unix::ffi::OsStringExt as _;
 use std::process::Command;
 use std::str::FromStr;
 
 use board_application::Failure;
-use flow_application::{Failing, Taken};
-use flow_processes::{NotAdvanced, NotTaken, Told};
+use flow_application::{ArrivalNumber, Failing};
+use flow_processes::{Aside, NotAdvanced, NotTaken, Told};
 use landing_application::Failed;
 use serde_json::{Value, json};
 use tracing::Level;
@@ -273,7 +272,7 @@ fn a_card_passed_over_is_one_line_that_names_no_failure() {
 /// - none is anything that the program says to its caller.
 #[test]
 fn an_arrival_not_taken_is_one_line_with_the_code_or_the_number() {
-    let seventh = Taken::new(NonZeroU64::new(7).unwrap());
+    let seventh = ArrivalNumber::new(7).unwrap();
     let told = [
         NotTaken::Failed(flow_application::Failure::Board(Failure::Lost)),
         NotTaken::UnknownKind(seventh),
@@ -304,28 +303,31 @@ fn an_arrival_not_taken_is_one_line_with_the_code_or_the_number() {
     );
 }
 
-/// An arrival that the engine set aside is one log line at `error`, which names its organisation by its id and the arrival by its number, since a person is to look at it.
+/// An arrival that the engine set aside is one log line at `error`, which names its organisation by its id and the arrival by its number, and its card where the policy states no board of it, since a person is to look at it.
 ///
-/// Scenario: the engine's loop tells that it set aside the arrival 7 of an organisation.
+/// Scenario: the engine's loop tells that it set aside the arrival 7 of an organisation: once since it kept failing, and once since the policy states no board of its card.
 ///
 /// Expected behavior:
-/// - one log line at `error` of the program's own target: `engine.take`, whose outcome is `set_aside`, with both, no code and nothing else;
-/// - it is nothing that the program says to its caller.
+/// - each is one log line at `error` of the program's own target: `engine.take`, whose outcome is `set_aside`, with both, no code and nothing else, but that the second has the card's id;
+/// - neither is anything that the program says to its caller.
 #[test]
 fn an_arrival_set_aside_is_one_line_at_error_with_its_number() {
-    let told = [Told::SetAside {
+    let card = CardId::from_str(CARD).unwrap();
+    let told = [Aside::Failing, Aside::Unjudged(card)].map(|why| Told::SetAside {
         organisation: ORG.parse().unwrap(),
-        arrival: Taken::new(NonZeroU64::new(7).unwrap()),
-    }];
+        arrival: ArrivalNumber::new(7).unwrap(),
+        why,
+    });
 
     let (answered, lines) = written(&told);
 
     let line = json!({
-        "level": "ERROR", "target": ENGINE,
-        "event": "engine.take", "outcome": "set_aside",
-        "org": ORG, "arrival": 7,
+        "level": "ERROR", "target": ENGINE, "event": "engine.take",
+        "outcome": "set_aside", "org": ORG, "arrival": 7,
     });
-    assert_eq!((answered, lines), (vec![None], vec![line]));
+    let mut carded = line.clone();
+    carded["card"] = json!(CARD);
+    assert_eq!((answered, lines), (vec![None, None], vec![line, carded]));
 }
 
 /// The log line of a reading that the forge itself failed follows a failed beat's: it names the organisation and the card each by its id and the failure by its code, and nothing that the forge said, nor the time that it named.

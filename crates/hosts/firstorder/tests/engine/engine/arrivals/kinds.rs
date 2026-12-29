@@ -20,7 +20,7 @@ const AGAIN: &str = "UPDATE inbox SET key = number::text";
 
 impl Both {
     /// Keeps in the organisation's inbox that the attempt `a` of the card `n` is gone, taken as `how` says, or as its stopping turn asked.
-    async fn goes(&self, n: u32, a: u32, how: Option<Loss>) {
+    pub(super) async fn goes(&self, n: u32, a: u32, how: Option<Loss>) {
         let AttemptRef {
             card,
             turn,
@@ -37,7 +37,7 @@ impl Both {
     }
 
     /// Keeps in the organisation's inbox that its runner (of a pool) gave the attempt `a` of the card `n` back, taken as `how` says.
-    async fn returned(&self, n: u32, a: u32, how: Open<Loss>) {
+    pub(super) async fn returned(&self, n: u32, a: u32, how: Open<Loss>) {
         let AttemptRef {
             card,
             turn,
@@ -62,6 +62,10 @@ impl Both {
             Ok(
                 Taking::Nothing
                 | Taking::Unknown(_)
+                | Taking::Unjudged {
+                    arrival: _,
+                    card: _,
+                }
                 | Taking::PassedOver(_)
                 | Taking::Newer(_)
                 | Taking::Superseded
@@ -74,7 +78,7 @@ impl Both {
     }
 
     /// Returns each attempt that the store keeps of the card `n`, by its number, and where it stands.
-    async fn kept_of(&self, n: u32) -> Vec<(AttemptNumber, Attempt)> {
+    pub(super) async fn kept_of(&self, n: u32) -> Vec<(AttemptNumber, Attempt)> {
         let unit = self.locked(0, &[card(n)]).await;
         let (_, kept) = self.attempts().lock_attempts(unit, card(n)).await.unwrap();
         kept.iter()

@@ -3,20 +3,22 @@
 
 use std::num::NonZeroU64;
 
-use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run};
-use flow_application::{Failure, Following, Taken, Taking};
+use firstorder_flow_processes::{
+    Aside, CARDS_A_BEAT, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run,
+};
+use flow_application::{ArrivalNumber, Failure, Following, Taken, Taking};
 
 use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, worked};
 use crate::ticking::Ticking;
 
 /// Returns that the arrival `n` was taken.
 fn taken(n: u64) -> Taking {
-    Taking::Taken(number(n))
+    Taking::Taken(Taken::new(NonZeroU64::new(n).unwrap()))
 }
 
 /// Returns the number of the arrival `n`.
-fn number(n: u64) -> Taken {
-    Taken::new(NonZeroU64::new(n).unwrap())
+fn number(n: u64) -> ArrivalNumber {
+    ArrivalNumber::new(n).unwrap()
 }
 
 /// A beat takes an organisation's arrivals one by one until none is left, and only then follows its log and advances its cards.
@@ -75,6 +77,43 @@ async fn an_arrival_not_taken_holds_back_the_later_ones_alone() {
         assert_eq!(did.taken, [first]);
         assert_eq!(did.advanced.len(), 1);
     }
+}
+
+/// An arrival whose card's board the policy does not state holds back none: the later ones are taken in the same beat, nothing is kept as failed, and the loop tells it once, as set aside, with its number and its card.
+///
+/// Scenario: an engine loops for two beats. Three arrivals wait: the arrivals 1 and 2 are set aside, for the cards 1 and 2, whose board the policy does not state, and the arrival 3 is taken. No card is due.
+///
+/// Expected behavior:
+/// - the first beat takes until nothing is left, four times, and then follows the log; it keeps no failed taking; the second takes nothing;
+/// - the loop tells the arrivals 1 and 2 set aside, in that order, each with its card and its organisation, and nothing more.
+#[tokio::test(start_paused = true)]
+async fn an_arrival_whose_cards_board_is_lost_holds_back_none_and_is_told_once_with_its_card() {
+    let unjudged = |n: u32| Taking::Unjudged {
+        arrival: number(n.into()),
+        card: card(n),
+    };
+    let takings = [unjudged(1), unjudged(2), taken(3), Taking::Nothing].map(Ok);
+    let engine = StandIn::new(&[Some(lease(1))], &[], None).arrived(&takings, 0);
+    let mut ticks = Ticking::only(2);
+    let stop = ticks.stop();
+    let mut told = Vec::new();
+
+    run(&engine, &mut ticks, stop, |said| told.push(said)).await;
+
+    let holder = lease(1).number;
+    let (take, follow) = (Call::Take(holder), Call::Follow(holder, LINES_A_BEAT));
+    let due = Call::Due(CARDS_A_BEAT);
+    let within = engine.calls_within().into_iter().map(|(_, call)| call);
+    assert_eq!(
+        within.collect::<Vec<_>>(),
+        [take, take, take, take, follow, due, follow, due]
+    );
+    let aside = |n: u32| Told::SetAside {
+        organisation: acme(),
+        arrival: number(n.into()),
+        why: Aside::Unjudged(card(n)),
+    };
+    assert_eq!(told, [aside(1), aside(2)]);
 }
 
 /// A taking that panics is a failed taking, and ends neither its beat nor the loop: the log is followed and the card that is due is advanced, in that beat and in the next.
@@ -221,6 +260,7 @@ async fn an_arrival_not_taken_is_told_though_its_organisations_portion_then_fail
     let aside = Told::SetAside {
         organisation: acme(),
         arrival: number(1),
+        why: Aside::Failing,
     };
     assert_eq!(
         told,
@@ -324,6 +364,7 @@ async fn the_loop_tells_an_arrival_set_aside_or_that_its_failure_was_not_kept() 
     let aside = Told::SetAside {
         organisation: acme(),
         arrival: number(1),
+        why: Aside::Failing,
     };
     for (kept, then) in [(Ok(Some(number(1))), aside), (Err(BUSY), not_taken(BUSY))] {
         let missing = Failure::NoSuchCard(card(1));
