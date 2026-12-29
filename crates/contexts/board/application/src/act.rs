@@ -64,7 +64,7 @@ pub enum Act<'a> {
         /// The platform's actor.
         actor: ActorId,
     },
-    /// The lines of the card's turn that flow gives, to `card` as the caller's lock read it, or as the unit's last act on it left it, made by the platform's actor. They are no command, and nothing decides them: each is written as given, in the order given, where the policy that judges them states the card's board, as [`act`] says.
+    /// The lines of the card's turn that flow gives, its hand-on once the turn has ended among them, to `card` as the caller's lock read it, or as the unit's last act on it left it, made by the platform's actor. They are no command, and nothing decides them: each is written as given, in the order given, where the policy that judges them states the card's board, as [`act`] says.
     Turn {
         /// The card, as the lock read it or the last act left it.
         card: &'a Card,

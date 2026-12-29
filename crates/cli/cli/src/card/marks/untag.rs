@@ -14,7 +14,7 @@ use crate::words::{Flag, Form, Given, Place, Places, Unread};
 /// A tag taken off a card, on the server. A tag added again does not always put the card back whole: one that the card carried plain takes the effects that the policy has declared of its name since.
 pub(crate) const CARD_UNTAG: Command = Command {
     words: "card untag",
-    says: "Untag the card named after these words, by its id or the card's key: remove the tag of `--name` from it, and the tag's effects with it, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the untag wrote.",
+    says: "Untag the card named after these words, by its id or the card's key: remove the tag of `--name` from it, and the tag's effects with it, but for a type that the tag gave the card, which stays, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the untag wrote.",
     effect: Effect::Writes,
     reversible: false,
     external: false,

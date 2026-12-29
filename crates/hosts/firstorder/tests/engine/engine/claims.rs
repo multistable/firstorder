@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The use cases of a pool's `claim` and `return`, each in a unit of the board's store that the test begins and finishes, as those that answer a pool's calls whole do, which `answered` holds, over attempts that the engine's use cases offer and stop. No use case lapses a claim or drops the row of an attempt that is gone yet: a test does both by hand.
+//! The use cases of a pool's `claim` and `return`, each in a unit of the board's store that the test begins and finishes, as those that answer a pool's calls whole do, which `answered` holds, over attempts that the engine's use cases offer and stop. No use case lapses a claim yet, and the engine drops the row of an attempt that is gone as it takes what arrived for it: a test here does both by hand.
 
-mod answered;
+pub(super) mod answered;
 mod meeting;
 mod walk;
 
@@ -19,7 +19,7 @@ use super::{Both, POOL, offered, order, stopped};
 /// Lapses every claim.
 const LAPSE: &str = "UPDATE attempts SET lapsed_at = heard_at WHERE runner IS NOT NULL";
 
-/// Drops the row of every attempt that a pool claimed, as the engine is to once it is gone.
+/// Drops the row of every attempt that a pool claimed, as the engine does once it is gone.
 const DROP: &str = "DELETE FROM attempts WHERE runner IS NOT NULL";
 
 /// Reads the row of the one runner (of a pool) and that of the one attempt, and fails, with what it read as the failure's words, since the host's tests name no driver that could read a row: the runner's version and build, the second at which it was last heard, and the one at which the attempt's claim was, or `-` where it has none.
@@ -33,7 +33,7 @@ const HEARD: &str = "DO $$ BEGIN
 END $$";
 
 /// Begins as [`begun_with`] does, on a database whose units wait for a lock and sit idle as every test's do.
-async fn begun(slots: u16) -> (Both, LeaseNumber) {
+pub(super) async fn begun(slots: u16) -> (Both, LeaseNumber) {
     begun_with(TestDatabase::TIMEOUTS, slots).await
 }
 

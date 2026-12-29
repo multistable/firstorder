@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                    SELECT FROM organisation_flow WHERE org = $1 AND paused_since IS NOT NULL\n                ) AS \"paused!\",\n                (\n                    SELECT id FROM pools WHERE org = $1 ORDER BY made LIMIT 1\n                ) AS pool",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "paused!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "pool",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "90baf5be4f60fe492c411b258a56415999106d101c565cd3b14064d46075e4a7"
+}

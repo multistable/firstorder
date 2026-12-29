@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU32;
 
-use firstorder_flow_domain::{Decided, Gate, Run, Situation, fold};
+use firstorder_flow_domain::{Attempt, Decided, Gate, KeptAttempt, Run, Situation, fold};
 use serde_json::json;
 use wire::Sample;
 use wire::access::Kind;
@@ -12,8 +12,8 @@ use wire::board::{
     PolicyNumber, Role, Seq, Spot, Via, Why,
 };
 use wire::flow::{
-    AttemptClaimed, AttemptLost, AttemptNumber, AttemptStarted, Ending, Loss, Occasion, RunnerId,
-    SessionNumber, Spend, TurnEnded, TurnNumber, TurnStarted, TurnStopping, UsdMicros,
+    AttemptClaimed, AttemptLost, AttemptNumber, AttemptRef, AttemptStarted, Ending, Loss, Occasion,
+    RunnerId, SessionNumber, Spend, TurnEnded, TurnNumber, TurnStarted, TurnStopping, UsdMicros,
 };
 use wire::log::{Entry, Event};
 use wire::object::Id;
@@ -27,6 +27,19 @@ pub(crate) fn turn(n: u32) -> TurnNumber {
 /// Returns the attempt numbered `n`.
 pub(crate) fn attempt(n: u32) -> AttemptNumber {
     AttemptNumber::new(NonZeroU32::new(n).unwrap())
+}
+
+/// Returns the attempt `a` of turn `n` as the store keeps it, where it is as `is` says, stopped at no time.
+pub(crate) fn kept(n: u32, a: u32, is: Attempt) -> KeptAttempt {
+    KeptAttempt {
+        attempt: AttemptRef {
+            card: CardId::numbered(1),
+            turn: turn(n),
+            attempt: attempt(a),
+        },
+        is,
+        stopped: None,
+    }
 }
 
 /// Returns the session numbered `n`.

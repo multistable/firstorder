@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Law 19, the judging of a loss: which kind of line (of the log) the loss of a turn's attempt is, as the way of the loss, the turn's counted losses and its phase decide.
 
-use firstorder_flow_domain::{AfterLoss, Running, Turn, counts, judge_loss};
+use firstorder_flow_domain::{AfterLoss, GoneLine, Running, Turn, counts, judge_loss, lost_line};
 use proptest::prelude::*;
 use serde_json::json;
 use wire::Open;
@@ -9,7 +9,7 @@ use wire::access::Kind;
 use wire::flow::{AttemptLost, Ending, Loss};
 use wire::log::Event;
 
-use crate::fixtures::{attempt, folded, lost, started, stopping, turn};
+use crate::fixtures::{attempt, claimed, folded, lost, started, stopping, turn};
 
 /// Returns the turn that runs after `events`.
 fn running(events: &[Event]) -> Running {
@@ -134,6 +134,39 @@ fn each_way_of_a_loss_counts_as_the_word_says() {
         };
         assert_eq!(judge_loss(&now, how), judged, "{how:?}");
     }
+}
+
+/// A loss taken in a way that the program does not know is written as it came, and counts none: it never ends a going turn, and it ends a stopping one, stopped.
+///
+/// Scenario: a turn's attempt is lost in the way `newer`: its first, then its fourth, the three before it crashed, and then its first once the turn is stopping.
+///
+/// Expected behavior:
+/// - the first and the fourth are each written as the attempt's loss, `newer`, and the run that folds the fourth has three counted;
+/// - the stopping turn's is its end, stopped.
+#[test]
+fn a_loss_in_a_way_not_known_is_written_as_it_came_and_counts_none() {
+    let newer = || Open::Unknown("newer".into());
+    let start = started(1, 1, Kind::Build);
+    let mut worn = vec![start.clone()];
+    worn.extend([1, 2, 3].map(|a| lost(1, a, Loss::Crashed)));
+    let asked = vec![start.clone(), claimed(1, 1), stopping(1, 1)];
+    let gone = |log: &[Event], a| lost_line(&folded(log).turn, turn(1), attempt(a), newer(), None);
+    let loss = |a| AttemptLost {
+        turn: turn(1),
+        attempt: attempt(a),
+        how: newer(),
+        spend: None,
+    };
+
+    assert_eq!(gone(&[start], 1), Some(GoneLine::Lost(loss(1))));
+    assert_eq!(gone(&worn, 4), Some(GoneLine::Lost(loss(4))));
+    worn.push(Event::AttemptLost(loss(4)));
+    assert_eq!(running(&worn).counted, 3);
+    let ends = gone(&asked, 1).and_then(|line| match line {
+        GoneLine::Ended(ended) => Some(ended.how),
+        GoneLine::Lost(_) => None,
+    });
+    assert_eq!(ends, Some(Open::Known(Ending::Stopped)));
 }
 
 proptest! {

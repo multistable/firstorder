@@ -34,9 +34,11 @@ async fn every_role_waits_and_sits_idle_as_its_own_settings_say_and_in_utc() {
     );
     let (briefest, rounded) = (briefest.unwrap(), rounded.unwrap());
 
-    let settings = [shown(&briefest).await, shown(&rounded).await];
-    briefest.remove().await.unwrap();
-    rounded.remove().await.unwrap();
+    let (first, second) = tokio::join!(shown(&briefest), shown(&rounded));
+    let settings = [first, second];
+    let (first, second) = tokio::join!(briefest.remove(), rounded.remove());
+    first.unwrap();
+    second.unwrap();
 
     let [first, second] = ["1ms 0 UTC database user", "2ms 2001ms UTC database user"];
     assert_eq!(settings, [[first; 5], [second; 5]]);
@@ -174,19 +176,23 @@ async fn marked(database: &Database, n: i32) -> Transaction {
     transaction
 }
 
-/// Returns the settings that two connections of `test`'s migrations' database role, open at once, and one of each of two roles that it names and of its superuser each show.
+/// Returns the settings that two connections of `test`'s migrations' database role, open at once, and one of each of two roles that it names and of its superuser each show. The roles are asked at once, since most of the time goes to opening each one's connection.
 async fn shown(test: &TestDatabase) -> [String; 5] {
-    let mut both = (
-        test.database().begin().await.unwrap(),
-        test.database().begin().await.unwrap(),
+    let owners = async {
+        let mut both = (
+            test.database().begin().await.unwrap(),
+            test.database().begin().await.unwrap(),
+        );
+        (show(&mut both.0).await, show(&mut both.1).await)
+    };
+    let [bound, other] = NAMED.map(|role| test.as_role(role).unwrap());
+    let ((first, second), bound, other, superuser) = tokio::join!(
+        owners,
+        alone(&bound),
+        alone(&other),
+        alone(test.superuser())
     );
-    [
-        show(&mut both.0).await,
-        show(&mut both.1).await,
-        alone(&test.as_role(NAMED[0]).unwrap()).await,
-        alone(&test.as_role(NAMED[1]).unwrap()).await,
-        alone(test.superuser()).await,
-    ]
+    [first, second, bound, other, superuser]
 }
 
 /// Returns what a transaction of its own of `database` shows.
