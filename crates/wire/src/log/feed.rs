@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The feed's lines: what a reader outside is answered of the log, one JSON object a line, each an item or the page's end.
+//! The feed's lines: what a reader outside is answered of the log, one JSON object a line, each an item or the page's end; and a page of it as one object, which the command line answers.
 //!
 //! An item is an entry as this reader may see it. The entry's own shape requires a payload, and a reader is told of some lines without it, so an item is a shape of its own, whose whole form is written as the entry is.
 
@@ -122,7 +122,7 @@ impl Serialize for Payload {
 }
 
 /// The end of a page of the feed.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct FeedEnd {
     /// Why the page ended.
     pub why: Open<FeedWhy>,
@@ -143,6 +143,21 @@ pub enum FeedWhy {
 }
 
 impl Grows for FeedWhy {}
+
+// Its two parts are `FeedItem` and `FeedEnd`, which it is published with; a client that keeps what a newer server wrote puts there what it kept of each.
+/// A page of the feed as one object, 100 items at the most: its items, and its end, which says why it ended and after which line the next page begins. How many lines the log holds is not said, since a feed has no total.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+pub struct FeedPage<I = FeedItem, E = FeedEnd> {
+    /// The page's items, in the log's order.
+    pub items: Vec<I>,
+    /// The page's end.
+    pub end: E,
+}
+
+impl FeedPage {
+    /// The most items that a page holds as one object, and how many it holds at the most where its caller names no number.
+    pub const MOST: usize = 100;
+}
 
 /// What a request for the feed is answered: the lines of a page, each on a line of its own, or one refusal alone.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
@@ -182,5 +197,29 @@ impl Sample for FeedLine {
             .map(|item| Self::Item(Box::new(item)))
             .chain(ends)
             .collect()
+    }
+}
+
+impl Sample for FeedPage {
+    /// Returns a page that ended for its limit, of each sample item, and one with no item, of a log that holds none.
+    fn samples() -> Vec<Self> {
+        let items: Vec<FeedItem> = FeedLine::samples()
+            .into_iter()
+            .filter_map(|line| match line {
+                FeedLine::Item(item) => Some(*item),
+                FeedLine::End(_) => None,
+            })
+            .collect();
+        let page = |items: Vec<FeedItem>, why: FeedWhy| Self {
+            end: FeedEnd {
+                why: Open::Known(why),
+                after: items.last().map(|item| item.seq),
+            },
+            items,
+        };
+        vec![
+            page(items, FeedWhy::Limit),
+            page(Vec::new(), FeedWhy::Closed),
+        ]
     }
 }

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-client"
-description = "The typed client of firstorder's server: each call carried once, and its answer read as the envelope of the published language."
+description = "The typed client of firstorder's server: each call carried once, and its answer read as the envelope of the published language, but a page of the feed, which is lines, each one object of JSON."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

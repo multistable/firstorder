@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where a contract's refusal is written as a reference, and where it is left as it is. Held here since no type that this crate publishes writes a refusal other than the shared one, so no caller can show what `shared` does with one.
+//! Where a contract's refusal, or another shape that another contract states, is written as a reference, and where it is left as it is. Held here since no type that this crate publishes writes a refusal other than the shared one, or an item of the feed other than the feed's own, so no caller can show what is done with one.
 
 use serde_json::{Map, Value, json};
 
-use super::{refusal, shared};
+use super::{referred, refusal, shared};
 
 /// Returns the definitions of a contract that holds the shared refusal, its code and its class, its refusal saying `details` for one code beside them.
 fn holding() -> Map<String, Value> {
@@ -59,4 +59,43 @@ fn a_refusal_is_referred_to_only_where_it_is_the_shared_one() {
         })
     );
     assert_eq!(differing, before);
+}
+
+/// A shape that another contract states is written as a reference to it, and what only that shape led to is dropped; where the two differ, the contract is left as it is.
+///
+/// Scenario: a contract whose root is a `Page` of an `Item`, which holds a `Number`, beside a `Note` that the page leads to by a list, refers to another contract for its `Item`; first where the other states the same item, and then where the other's holds one more sentence.
+///
+/// Expected behavior:
+/// - the first is left with its `Page`, its `Note` and an `Item` that is the reference alone, and no `Number`;
+/// - the second is as it was.
+#[test]
+fn a_shape_is_referred_to_only_where_the_other_contract_states_the_same() {
+    let item = json!({"properties": {"seq": {"$ref": "#/$defs/Number"}}});
+    let page = json!({"properties": {
+        "items": {"type": "array", "items": {"$ref": "#/$defs/Item"}},
+        "notes": {"anyOf": [{"$ref": "#/$defs/Note"}]},
+    }});
+    let contract = |item: &Value| -> Map<String, Value> {
+        Map::from_iter([
+            ("$ref".to_owned(), json!("#/$defs/Page")),
+            (
+                "$defs".to_owned(),
+                json!({"Page": page, "Item": item, "Number": {"type": "integer"}, "Note": {"type": "string"}}),
+            ),
+        ])
+    };
+    let mut root = contract(&item);
+    let mut other = item.clone();
+    other["description"] = json!("Another sentence.");
+    let mut differing = contract(&item);
+
+    referred(&mut root, &contract(&item), "other.json", &["Item"]);
+    referred(&mut differing, &contract(&other), "other.json", &["Item"]);
+
+    assert_eq!(root["$ref"], "#/$defs/Page");
+    assert_eq!(
+        root["$defs"],
+        json!({"Page": page, "Item": {"$ref": "other.json#/$defs/Item"}, "Note": {"type": "string"}})
+    );
+    assert_eq!(differing, contract(&item));
 }
