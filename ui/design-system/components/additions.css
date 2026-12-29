@@ -13,17 +13,10 @@
 .k-tile-key { color: var(--ink-muted); }
 .k-tile-live { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 /* what a piece is doing is cut at two lines by design, since an agent's note has no length: its whole text stays in its
-   title and on the piece's own page, and `data-cut` declares the cut, so that a render tells it from a fault; under a
-   person's wait, the turn's live line has the second line alone */
+   title and on the piece's own page, and `data-cut` declares the cut, so that a render tells it from a fault */
 .k-tile-live [data-cut] { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .k-tile-live [data-cut='1'] { -webkit-line-clamp: 1; }
-/* a wait on a person beside a running turn: the amber diamond and the wait, then the turn's lamp and its live line */
-.k-tile-live:has(.k-tile-live-part) { flex-wrap: wrap; row-gap: var(--space-4); }
-.k-tile-live > .k-tile-live-part { display: inline-flex; align-items: center; gap: var(--space-8); min-width: 0; }
 .k-tile-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-8); }
-.k-tile--quiet { color: var(--ink-muted); }
-.k-tile--out { border-style: dashed; color: var(--ink-muted); }
-.k-tile-person { color: var(--lamp-person-text); }
 
 /* who: the engineer, with the agent's mark beneath */
 .k-who { display: inline-flex; flex-direction: column; align-items: center; flex: none; }
@@ -43,66 +36,9 @@
   padding: 0 var(--space-8) var(--space-8); background: var(--column-fill); border-radius: var(--radius-panel); }
 .k-column-head { position: sticky; top: 0; display: flex; align-items: baseline; gap: var(--space-8); min-height: var(--row-regular);
   padding: var(--space-8) 0; background: var(--column-fill); }
-.k-lane { display: flex; flex-direction: column; gap: var(--space-8); padding-top: var(--space-8); border-top: var(--line-quiet) solid var(--lane-edge); }
-.k-lane-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
-.k-pager { display: flex; align-items: center; gap: var(--space-8); }
-.k-pager > button { min-width: var(--target-min); }
 [data-size='phone'] .k-column { min-width: 0; }
-/* a project's board on a desk: a lane is one row across the columns, its head once, as wide as the board */
-/* a board is no box that scrolls: wider or longer than its screen, it scrolls with the page, so that its column heads stay
-   in view at the screen's top and a lane's name at its left (DS-LIST-001) */
-/* each track as wide as its head: a column's least width, or an empty column's strip; never stretched to fill the screen */
-.k-lanes { display: grid; grid-template-columns: repeat(var(--columns), auto); justify-content: start; column-gap: var(--space-12); }
-.k-lanes > .k-lanes-head { width: var(--column-width); }
-/* an empty column's strip: never narrower than its token, and as wide as its longest word needs, with its padding, so that
-   a word is never cut nor turned; its name breaks only between words. A plan's eight stations, three of them full, fit a
-   desk's board of 1376 at the worst, investigate a strip: 3 × 288 + 102 + 4 × 80 + 7 × 12 = 1370 */
-.k-lanes > .k-lanes-head--empty { width: min-content; min-width: var(--strip-width); }
-/* the heads of a board stand as tall as the tallest: a strip's count stands at its foot, so that the strips' counts share
-   one line, whatever the lines their names take */
-.k-lanes-head--empty > :last-child { margin-top: auto; }
-.k-lanes > .k-lanes-head { position: sticky; top: 0; z-index: 1; }
-.k-lane-across > .k-lane-name { position: sticky; left: var(--space-8); display: inline-flex; align-items: center; gap: var(--space-12); }
-.k-lanes-head { flex-direction: column; align-items: flex-start; padding: var(--space-8); border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
-.k-lane-across { grid-column: 1 / -1; display: flex; align-items: center; gap: var(--space-12); padding: var(--space-8);
-  background: var(--surface); border-top: var(--line-quiet) solid var(--lane-edge); border-bottom: var(--line-hair) solid var(--lane-edge); }
-.k-lane-cell { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-8); background: var(--column-fill); }
-/* the one quiet line that opens a project's board: how many are done and dropped, which are never its columns (DS-LIST-001) */
-.k-board-closed { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); margin: 0; color: var(--ink-muted); }
 
-/* group head: a table's group, which stays in view and folds */
-.k-group { display: flex; flex-direction: column; min-width: 0; }
-.k-group-head { position: sticky; top: 0; display: flex; align-items: center; gap: var(--space-12); min-height: var(--row-regular);
-  padding: 0 var(--space-8); background: var(--group-head-fill); border-bottom: var(--line-regular) solid var(--group-head-edge); }
-.k-group-head--sub { padding-left: var(--space-32); }
-.k-group-figures { display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
-[data-size='phone'] .k-group-head { flex-wrap: wrap; row-gap: 0; padding-top: var(--space-4); padding-bottom: var(--space-4); }
-[data-size='phone'] .k-group-figures { flex-basis: 100%; flex-wrap: wrap; padding-left: calc(var(--target-min) + var(--space-12)); }
-/* the group head as a row of one table whose columns line up (DS-LIST-002, DS-LIST-004): the group
-   head's fill and edge, its fold, its figures in the table's own columns, its rows set in beneath */
-.k-table tr.k-group-row > * { position: sticky; top: 0; height: var(--row-regular); background: var(--group-head-fill);
-  border-bottom: var(--line-regular) solid var(--group-head-edge); }
-.k-group-row-name { display: flex; align-items: center; gap: var(--space-12); min-width: 0; }
-.k-table tr.k-group-member > :first-child { padding-left: var(--space-32); }
-.k-cell-said { display: none; }
-/* a figure is a value: the mono face, its figures of one width, at both sizes (DS-TYPE-002), by `k-mono-s` in its cell */
-.k-table--groups td.k-num { font-variant-numeric: tabular-nums; }
-[data-size='phone'] .k-table--groups thead { display: none; }
-[data-size='phone'] .k-table--groups tr { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-4);
-  padding: var(--space-4) var(--space-8); border-bottom: var(--line-hair) solid var(--rule); }
-[data-size='phone'] .k-table--groups tr.k-group-row { background: var(--group-head-fill); border-bottom: var(--line-regular) solid var(--group-head-edge); }
-[data-size='phone'] .k-table--groups tr > * { position: static; height: auto; padding: 0; border-bottom: 0; text-align: left; }
-[data-size='phone'] .k-table--groups tr > :first-child { flex-basis: 100%; }
-/* under a name its figures stand two to a line, the same two in every head and row: the pieces and the oldest, then
-   the working and the spent (DS-LIST-002); a break as wide as the row stands after the second, the rest after it */
-[data-size='phone'] .k-table--groups tr::after { content: ''; flex-basis: 100%; }
-[data-size='phone'] .k-table--groups tr > :nth-child(n+4) { order: 1; }
-/* on a phone a head's figures stand under its name, past its fold; a group's rows are set in */
-[data-size='phone'] .k-table--groups tr.k-group-row { padding-left: calc(var(--target-min) + var(--space-12) + var(--space-8)); }
-[data-size='phone'] .k-table--groups tr.k-group-row > :first-child { margin-left: calc(-1 * (var(--target-min) + var(--space-12))); }
-[data-size='phone'] .k-table--groups tr.k-group-member { padding-left: calc(var(--space-32) + var(--space-8)); }
-[data-size='phone'] .k-table--groups tr.k-group-member > :first-child { padding-left: 0; }
-[data-size='phone'] .k-table--groups .k-cell-said { display: inline; }
+/* a line of a list: the chevron that folds it, and a piece's row in a table */
 .k-group-fold { flex: none; display: inline-flex; align-items: center; justify-content: center; width: var(--target-min); height: var(--target-min);
   padding: 0; color: var(--ink); background: transparent; border: 0; border-radius: var(--radius-control); }
 .k-row { display: grid; grid-template-columns: minmax(var(--space-64), max-content) var(--mark) minmax(0, 1fr) minmax(0, 1fr)
@@ -120,8 +56,8 @@
 [data-size='phone'] .k-row { grid-template-columns: var(--mark) minmax(0, 1fr) auto; grid-template-rows: var(--avatar) auto;
   row-gap: var(--space-4); align-content: center; }
 [data-size='phone'] .k-row-wide { display: none; }
-/* on a phone a row is two lines, a regular row high (DS-LIST-002): its key and title, then its state, each cut at one line
-   where it must be, the cut declared; the clock and the checklist end the second line, never cut and never wrapped */
+/* on a phone a row is two lines, a regular row high (DS-LIST-002): its key and title, cut at one line where they must be,
+   the cut declared, with its age at the line's end, never cut and never wrapped; then its state */
 [data-size='phone'] .k-row-first { display: flex; align-items: baseline; gap: var(--space-8); grid-column: 2; grid-row: 1; }
 .k-row-first > [data-cut] { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-size='phone'] .k-row-second { display: flex; align-items: baseline; grid-column: 2 / -1; grid-row: 2; overflow: visible; }
@@ -129,14 +65,12 @@
 [data-size='phone'] .k-row-second { white-space: normal; }
 /* so that a row grown by its state keeps the same space above its first line as below its last */
 [data-size='phone'] .k-row { box-sizing: border-box; padding-top: calc(var(--space-4) * 1.5); padding-bottom: calc(var(--space-4) * 1.5); }
-.k-row-second > [data-cut] { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .k-row-end { flex: none; margin-left: auto; white-space: nowrap; }
 
 /* needs you: an item, a flood, what is in force */
 .k-items { display: flex; flex-direction: column; gap: var(--space-8); }
 .k-item { display: grid; grid-template-columns: var(--mark) minmax(0, 1fr) auto; align-items: start; gap: var(--space-12);
   padding: var(--space-12) var(--space-16); background: var(--surface); border: var(--line-regular) solid var(--frame); border-radius: var(--radius-control); }
-.k-item--leads { border-left: var(--line-closing) solid var(--item-person-edge); }
 .k-item-body { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .k-item-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8); }
 [data-size='phone'] .k-item { grid-template-columns: var(--mark) minmax(0, 1fr); }
@@ -251,21 +185,13 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-event--note { grid-template-columns: calc(var(--target-min) + var(--space-8) + var(--mark)) minmax(0, 1fr) auto; min-height: var(--row-regular); border-bottom-color: var(--frame); }
 [data-size='phone'] .k-event--note { grid-template-columns: var(--mark) minmax(0, 1fr) auto; }
 .k-event--thinking { color: var(--ink-muted); }
-.k-event-status { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--ink-muted); }
-.k-event--failed .k-event-status { color: var(--ink); }
-.k-event--running .k-event-status { color: var(--ink); }
+/* a call that failed and the live line are told by their mark and their words, in the ink of any other line (DS-TRACE-001) */
+.k-event--failed, .k-event--running { color: inherit; }
 .k-event-fold { display: flex; flex-direction: column; padding-left: var(--space-32); }
 [data-size='phone'] .k-event-fold:has(> .k-event) { padding-left: 0; }
 .k-event-open { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-8) var(--space-8) var(--space-12) var(--space-32);
   border-bottom: var(--line-hair) solid var(--rule); }
 [data-size='phone'] .k-event-open { padding-left: var(--space-8); }
-/* its foot: at a desk one line, its facts apart by the separator; on a phone a fact to a line, the separators hidden */
-.k-event-foot { display: block; }
-[data-size='phone'] .k-event-foot { display: flex; flex-direction: column; }
-[data-size='phone'] .k-event-sep { display: none; }
-.k-boundary { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-12) var(--space-8) var(--space-4); }
-.k-boundary::before, .k-boundary::after { content: ''; flex: 1; height: var(--line-hair); background: var(--frame); }
-.k-boundary--session::before, .k-boundary--session::after { height: var(--line-regular); background: var(--ink); }
 .k-terminal { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding: var(--space-8) var(--space-12);
   color: var(--terminal-ink); background: var(--terminal-fill); border-radius: var(--radius-control); }
 .k-terminal-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-8); color: var(--terminal-muted); }
@@ -285,11 +211,8 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-file { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-8); min-height: var(--row-dense);
   padding: 0 var(--space-8); border-bottom: var(--line-hair) solid var(--rule); }
 .k-file > :first-child { overflow-wrap: anywhere; }
-.k-checklist { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-8) var(--space-12);
-  background: var(--surface); border: var(--line-regular) solid var(--frame); border-radius: var(--radius-control); }
 .k-check { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 .k-check--done { color: var(--ink-muted); }
-.k-follow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .k-scrubber { position: relative; display: flex; align-items: center; height: var(--target-min); min-width: 0; }
 .k-scrubber-track { flex: 1; height: var(--line-regular); background: var(--frame); }
 .k-scrubber-turn { position: absolute; top: var(--space-8); bottom: var(--space-8); left: var(--at); width: var(--line-regular); background: var(--ink); }
@@ -297,13 +220,11 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-scrubber-head { position: absolute; top: 0; left: var(--at); width: var(--target-min); height: var(--target-min); padding: 0;
   margin-left: calc(-1 * var(--target-min) / 2); background: var(--surface); border: var(--line-regular) solid var(--ink); border-radius: var(--radius-control); }
 
-/* comment: who, when, its words, held for whom; a planner's summary marked as one */
+/* comment: who, when, its words, held for whom */
 .k-comment { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--space-8);
   padding: var(--space-8) 0; border-bottom: var(--line-hair) solid var(--rule); }
 .k-comment-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8); }
 .k-comment-reaches { color: var(--ink-muted); }
-.k-comment--summary { padding: var(--space-8) var(--space-12); background: var(--surface); border: var(--line-regular) solid var(--frame);
-  border-radius: var(--radius-control); }
 .k-comment--held { padding: var(--space-8) var(--space-12); background: var(--ground); border: var(--line-regular) dashed var(--frame);
   border-radius: var(--radius-control); }
 .k-comment-acts { display: flex; flex-wrap: wrap; gap: var(--space-8); }
@@ -312,12 +233,9 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 /* over the page: an act previewed, the overlay or a phone's sheet, an entry of a list, an open chooser */
 .k-preview { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-12) var(--space-16); background: var(--surface);
   border: var(--line-regular) dashed var(--ink); border-radius: var(--radius-control); }
-.k-preview-list { display: flex; flex-direction: column; gap: var(--space-4); margin: 0; padding-left: var(--space-16); }
 .k-preview-acts { display: flex; flex-wrap: wrap; gap: var(--space-8); }
-.k-preview-working { display: flex; align-items: center; gap: var(--space-8); margin-left: calc(-1 * var(--space-16)); list-style: none; }
 .k-sheet { display: flex; flex-direction: column; gap: var(--space-12); width: var(--sheet-width); max-width: 100%; padding: var(--space-16);
   background: var(--panel-fill); border: var(--line-regular) solid var(--ink); border-radius: var(--radius-panel); }
-.k-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
 .k-sheet-grip { display: none; align-self: center; width: var(--space-48); height: var(--space-4); background: var(--frame); border-radius: var(--radius-plate); }
 [data-size='phone'] .k-sheet { width: 100%; border-bottom: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
 [data-size='phone'] .k-sheet-grip { display: block; }
@@ -326,7 +244,6 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
   min-height: var(--row-regular); padding: var(--space-4) var(--space-8); border-bottom: var(--line-hair) solid var(--rule); }
 .k-entry-kind { color: var(--ink-muted); }
 .k-entry-hit { color: inherit; background: none; font-weight: 700; text-decoration: underline; text-decoration-thickness: var(--line-regular); }
-.k-entry-was { color: var(--ink-muted); }
 .k-entry--selected { background: var(--ground); box-shadow: inset var(--line-closing) 0 0 var(--ink); }
 .k-chooser { display: flex; flex-direction: column; width: var(--column-width); max-width: 100%; padding: var(--space-4);
   background: var(--panel-fill); border: var(--line-regular) solid var(--ink); border-radius: var(--radius-control); }
@@ -353,9 +270,6 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-track-who { color: var(--ink-muted); }
 /* what closed: the record of what was delivered, a line for each close, its tracks folded beneath */
 .k-outcomes { display: flex; flex-direction: column; min-width: 0; }
-.k-outcomes-head { padding: var(--space-8) 0; border-bottom: var(--line-regular) solid var(--ink); }
-/* the record's newest lines, then a press for the rest, which says how many it folds: "and 15 more" */
-.k-outcomes-more { align-self: flex-start; margin-top: var(--space-8); }
 .k-outcome { border-bottom: var(--line-hair) solid var(--rule); }
 .k-outcome-line { display: grid; grid-template-columns: var(--target-min) auto minmax(0, 1fr) auto; align-items: center;
   column-gap: var(--space-8); row-gap: var(--space-4); min-height: var(--row-regular); padding: var(--space-4) 0; }
@@ -364,8 +278,6 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-outcome-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-4) var(--space-12); }
 .k-outcome-when { width: var(--clock-width); text-align: right; white-space: nowrap; color: var(--ink-muted); }
 .k-outcome-tracks { padding-left: calc(var(--target-min) + var(--space-8)); }
-/* on a plan's page, what the piece taught: one line beneath its line, set in under its words */
-.k-outcome-taught { display: flex; align-items: baseline; gap: var(--space-8); margin: 0; padding: 0 0 var(--space-8) calc(var(--target-min) + var(--space-8) + var(--mark) + var(--space-8)); color: var(--ink-muted); }
 [data-size='phone'] .k-outcome-line { grid-template-columns: var(--target-min) auto minmax(0, 1fr); }
 [data-size='phone'] .k-outcome-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-size='phone'] .k-outcome-meta { grid-column: 3; justify-content: flex-start; }
@@ -398,8 +310,6 @@ ul.k-items { margin: 0; padding: 0; list-style: none; }
 /* out of reach, the hatch is drawn on a box, never line by line through an inline run (DS-COND-001) */
 span.k-out { display: inline-block; }
 span.k-inline.k-out { display: inline-flex; }
-/* at the end of a phone's row a clock's hatch hangs beneath its line, inside the row's own space below its second line */
-.k-row-end > span.k-out { padding-bottom: var(--space-4); margin-bottom: calc(-1 * var(--space-4)); }
 /* an ask's answer that takes a value, pressed: in its answers' place one field, then the filled act and Cancel */
 .k-ask-value { display: flex; flex-direction: column; gap: var(--space-8); width: var(--tile-width); max-width: 100%; }
 [data-size='phone'] .k-ask-value { width: 100%; }

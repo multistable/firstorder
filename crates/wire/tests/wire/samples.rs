@@ -2,16 +2,13 @@
 //! The samples: each field that a case may leave out left out by one of them, and none of any published root written with null.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::num::NonZeroU32;
 
 use firstorder_wire::access::{Migrated, OrgCreated, OrganisationId, Organisations, Permission};
 use firstorder_wire::board::plan::Plan;
-use firstorder_wire::board::{
-    CardView, Command, Committed, Drifted, PolicyNumber, Receipt, Replayed,
-};
+use firstorder_wire::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use firstorder_wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, RegisterCall, RetireCall, ReturnAnswer, ReturnCall,
-    WorkOrder,
+    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, GoneArrival, RegisterCall, RetireCall,
+    ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
 };
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::Entry;
@@ -196,7 +193,6 @@ fn plain<R: Sample + Serialize>(path: &'static str) -> (&'static str, Vec<Value>
 fn served() -> Served {
     Served {
         listened: "127.0.0.1:7171".to_owned(),
-        policy: PolicyNumber::new(NonZeroU32::MIN),
     }
 }
 
@@ -210,6 +206,16 @@ fn pool_calls() -> Vec<Value> {
         json_of(ReturnAnswer::samples()),
         json_of(RetireCall::samples()),
         json_of(Acknowledged::samples()),
+    ]
+    .concat()
+}
+
+/// Returns each sample of the bodies of an attempt's arrivals.
+fn arrivals() -> Vec<Value> {
+    [
+        json_of(ClaimedArrival::samples()),
+        json_of(GoneArrival::samples()),
+        json_of(ReturnArrival::samples()),
     ]
     .concat()
 }
@@ -280,6 +286,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
         ("contracts/pool-runner.json", pool_calls()),
+        ("contracts/attempt-arrivals.json", arrivals()),
         (
             "contracts/refusal.json",
             json_of([usage(), usage().with_details(details)]),

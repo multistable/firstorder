@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The use cases of a pool's `claim` and `return`, each in a unit of the board's store that the test begins and finishes, as the pools' door is to do, over attempts that the engine's use cases offer and stop. No use case lapses a claim or drops the row of an attempt that is gone yet: a test does both by hand.
+//! The use cases of a pool's `claim` and `return`, each in a unit of the board's store that the test begins and finishes, as those that answer a pool's calls whole do, which `answered` holds, over attempts that the engine's use cases offer and stop. No use case lapses a claim or drops the row of an attempt that is gone yet: a test does both by hand.
 
+mod answered;
 mod meeting;
 mod walk;
 
@@ -9,6 +10,7 @@ use flow_application::{
     Attempts as _, ClaimedAttempt, Claiming, GoneAttempt, Judged, LeaseNumber, Offering,
     Pools as _, Returning, Runner, Store as _, claim, offer, return_attempt, stop,
 };
+use pg::{TestDatabase, Timeouts};
 use wire::Sample;
 use wire::access::Kind;
 use wire::flow::{AttemptRef, Loss, ReturnedLoss, WorkOrder};
@@ -57,9 +59,14 @@ fn named(order: &WorkOrder) -> AttemptRef {
     }
 }
 
-/// Makes the program's database, with the pool `main` of `slots` slots of a build and its active runner `one`, and a lease of the engine's, and returns them.
+/// Begins as [`begun_with`] does, on a database whose units wait for a lock and sit idle as every test's do.
 async fn begun(slots: u16) -> (Both, LeaseNumber) {
-    let both = Both::create().await;
+    begun_with(TestDatabase::TIMEOUTS, slots).await
+}
+
+/// Makes the program's database, whose units wait for a lock and sit idle as `timeouts` say, with the pool `main` of `slots` slots of a build and its active runner `one`, and a lease of the engine's, and returns them.
+async fn begun_with(timeouts: Timeouts, slots: u16) -> (Both, LeaseNumber) {
+    let both = Both::create_with(timeouts).await;
     let lease = both.hold(0, None).await.unwrap().number;
     made(&both, &pool(POOL, slots)).await.unwrap();
     assert!(registered(&both, &both.pools(), 1, POOL, "one").await);

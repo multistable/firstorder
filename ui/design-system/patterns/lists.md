@@ -16,8 +16,8 @@ A board's column has a head: its name, engraved, and its count; at zero, its nam
 ### DS-LIST-002 A group's head says its plan and its count
 
 A project's table is grouped by plan, the pieces outside any plan last: a group's head is its plan's title in bold, a link (the pieces outside any plan, its words alone), and its count, quiet. It neither folds nor stays in view, and a table has no sub-group. On a phone each row is two lines, a regular row high, and a line more for each that its state wraps to: its key and title, with its age at the line's end, then its state, whole: it wraps and is never cut. The two lines stand together, at the row's middle: the same space above the first as below the second, and less between them than either, so that a row's state is read with its own title and never with the next row's. A row never cuts what it must show: its age is never cut and never wraps, and the title before it gives way. What a row may cut, a desk row's state and a phone row's title, it cuts at one line as a tile cuts its live line: the cut declared (`data-cut`), its whole text in its title (DS-AGENT-001).
-**Why:** a grouped list is read by its heads; a head that scrolls away loses what its rows are. A clock cut to an ellipsis says nothing of how long a piece has waited. Figures that break wherever a line ends set one row's money alone and the next one's beside its work, so a column of rows cannot be read down.
-**Held by:** on the canvas, the render (`render.ts`): on a phone a grouped table's figures stand two to a line, the first two then the rest, and a piece's row is two lines a regular row high, its clock and checklist whole at the second's end, its lines nearer each other than its rules, with plants that show each caught; the rest, a reader.
+**Why:** a grouped list is read by its heads. A clock cut to an ellipsis says nothing of how long a piece has waited.
+**Held by:** on the canvas, the render (`render.ts`): on a phone a piece's row is two lines a regular row high, and a line more for each that its state wraps to, its age whole at the first's end, its lines nearer each other than its rules, with plants that show each caught; the rest, a reader.
 
 ### DS-LIST-003 The stations stand in order, the slowest marked
 
@@ -27,6 +27,6 @@ The nine stations stand in their order: plan, intake, queue, investigate, build,
 
 ### DS-LIST-004 A list's figures stand in columns
 
-In the rows of one list each figure stands in the same column, whatever the row holds: a row's clock has a column of one width in every row (`k-row-clock`, `clock-width`), and figures are set in the mono face in tabular numerals, as every value is (DS-TYPE-002), so that ages, counts and amounts line up from row to row; a grouped table's figures too, at both sizes (`k-table--groups`, each figure's cell in `k-mono-s`). A column of figures stands right, and so does its head (`.k-table th.k-num`), over its figures.
+In the rows of one list each figure stands in the same column, whatever the row holds: a row's clock has a column of one width in every row (`k-row-clock`, `clock-width`), and figures are set in the mono face in tabular numerals, as every value is (DS-TYPE-002), so that ages, counts and amounts line up from row to row. A column of figures stands right, and so does its head (`.k-table th.k-num`), over its figures.
 **Why:** a list is read down its columns; a figure that moves with its neighbour's words cannot be compared.
 **Held by:** a reader.

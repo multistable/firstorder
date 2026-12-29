@@ -9,7 +9,7 @@ Holds the space scale, the radii, the lines, the one raise, the two densities, t
 
 ### DS-SHAPE-001 Space, radius and line from the scale
 
-Space comes from an 8 px unit, in steps of 4, 8, 12, 16, 24, 32, 48 and 64. Radius is 3 px on controls, tabs, tiles, modules and a terminal block, 6 px on panels, 2 px on the smallest plates: a readout's, an agent's mark, a sheet's grip, a small tag. Lines are 1, 1.5 and 2 px. The 4 px edge has five uses and no other: a selected row or entry, in ink at its left; the slowest station, at its foot; a value out of its range; an item that leads, in amber at its left; and a session's mark on the scrubber. What is off in a trace has its own marks, and a line added to a difference its plus, each with no 4 px edge.
+Space comes from an 8 px unit, in steps of 4, 8, 12, 16, 24, 32, 48 and 64. Radius is 3 px on controls, tabs, tiles, modules and a terminal block, 6 px on panels, 2 px on the smallest plates: a readout's, an agent's mark, a sheet's grip, a small tag. Lines are 1, 1.5 and 2 px. The 4 px edge has four uses and no other: a selected row or entry, in ink at its left; the slowest station, at its foot; a value out of its range; and a session's mark on the scrubber. What is off in a trace has its own marks, and a line added to a difference its plus, each with no 4 px edge.
 **Why:** few values, so a page lines up.
 **Held by:** a reader, until the lint `space-scale`, over the screens' own lengths; the kit's lengths that depart from the scale as signed off stand in `ui/design-system/canvases/departures.md`; the additions write every length by a design token, which the test "an addition reads design tokens alone" in `ui/tools/tests/additions.test.ts` holds.
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, and what its router mounts in `mounted`. A start on a log kept without digests is in `undigested`. How the program ends with its engine's loop is in `looped`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, and what its router mounts in `mounted`. How the program ends with its engine's loop is in `looped`.
 
 mod forge;
 mod looped;
@@ -7,10 +7,6 @@ mod mounted;
 /// What a router mounts, which these tests and the built program's both read: one file, which both reach.
 #[path = "../../tests/shared/mounts.rs"]
 mod mounts;
-/// The made-up policy that these tests serve and the engine's tests keep: one file, which both reach. The built program's tests serve one of their own.
-#[path = "../../tests/shared/policy.rs"]
-mod policy;
-mod undigested;
 
 use std::cell::Cell;
 use std::io::{Read, Write};
@@ -22,15 +18,16 @@ use board_application::{Busy, Failure};
 use cli::Serving;
 use landing_application::Landing;
 use landing_infrastructure::GitHub;
-use pg::{Address, TestDatabase, Timeouts};
+use pg::{Address, DatabaseRoles, TestDatabase, Timeouts};
 use serde_json::json;
 use tokio::sync::oneshot;
 use wire::{Code, Saying};
 
 use super::{SETTINGS, Settings, served};
-use crate::handed::{Handed, address};
+use crate::handed::address;
 use crate::refusals::{unopened, unstored};
 use crate::refused::parts;
+use crate::tables::migrated;
 
 /// How long a test waits at most, for an answer or for the server to end: under the time that a test may run.
 const WAIT: Duration = Duration::from_secs(2);
@@ -49,23 +46,28 @@ fn nowhere() -> Landing {
     Landing::new(GitHub::new("http://127.0.0.1:1", None).unwrap())
 }
 
-/// Makes an empty test database of its own.
+/// Makes a test database of its own, brought to the program's tables, which holds no organisation.
 async fn fresh() -> TestDatabase {
-    TestDatabase::create(QUICK.timeouts).await.unwrap()
+    let test = TestDatabase::create(QUICK.timeouts).await.unwrap();
+    let shown = Address::read("postgresql://keeper@db.example/served").unwrap();
+    let role = test.database().role();
+    let roles = DatabaseRoles {
+        callers: &role,
+        platform: &role,
+    };
+    let brought = migrated(test.database(), roles, &shown, "migrate").await;
+    brought.ok().unwrap();
+    test
 }
 
 /// The address that a test's server is asked to listen on: a port of the loopback that the system chooses, which the server says.
 const LOOPBACK: &str = "127.0.0.1:0";
 
-/// Returns what `serve` is asked to serve: the test database, under the tests' made-up policy, listening on `listen`.
-fn serving(test: &impl Handed, listen: SocketAddr) -> Serving {
-    let files = policy::policy();
+/// Returns what `serve` is asked to serve: the test database, listening on `listen`.
+fn serving(test: &TestDatabase, listen: SocketAddr) -> Serving {
     Serving {
         database: address(test),
-        people: wire::policy::Policy::read(&files).unwrap().people,
-        policy: files,
         listen,
-        first_token: None,
     }
 }
 
@@ -214,59 +216,6 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
     assert_eq!(answer.ok().unwrap().listened, listen.to_string());
 }
 
-/// A lock of the board's migrations that another program holds past the wait is `busy`, which may pass once run again, and neither `away` nor a `bug`.
-///
-/// Scenario: a test holds the lock that a run of the board's migrations takes first, on a test database whose own connections wait 10 s; the server starts on it under settings whose connections wait 200 ms for a lock.
-///
-/// Expected behavior:
-/// - the server does not serve: it says nothing, and the refusal is `busy`;
-/// - its message says that another program holds the lock, and its fix says to run `serve` again;
-/// - its details give the database by its host and its name, under `database`.
-#[tokio::test]
-async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
-    let wait = Duration::from_secs(10);
-    let test = TestDatabase::create(Timeouts {
-        lock: wait,
-        idle: wait,
-    })
-    .await
-    .unwrap();
-    // The board's history names the lock that a run of its migrations takes first.
-    let holding = test.hold(board_infrastructure::HISTORY).await.unwrap();
-    let name = test.name().to_owned();
-    let settings = Settings {
-        timeouts: Timeouts {
-            lock: Duration::from_millis(200),
-            idle: wait,
-        },
-        stop: QUICK.stop,
-    };
-
-    let mut said = Vec::new();
-    let ended = served(
-        serving(&test, LOOPBACK.parse().unwrap()),
-        settings,
-        nowhere(),
-        || Ok(std::future::pending::<()>()),
-        &mut |saying| {
-            said.push(saying.clone());
-            true
-        },
-    )
-    .await;
-    holding.finish().await.unwrap();
-    test.remove().await.unwrap();
-
-    assert_eq!(said, []);
-    let refused = ended.err().unwrap();
-    let (code, message, fix, details) = parts(&refused);
-    assert_eq!(code, Code::Busy, "{message}");
-    assert!(message.contains("another program holds"), "{message}");
-    assert!(fix.contains("Run `serve` again"), "{fix}");
-    let database = details["database"].as_str().unwrap();
-    assert!(database.ends_with(&format!("/{name}")), "{details}");
-}
-
 /// The program's own settings are those that `serve`'s description says, so that a change to one is a change to a test too.
 ///
 /// Scenario: the settings that the composition gives `serve` are read.
@@ -290,12 +239,13 @@ fn the_programs_settings_are_its_own_numbers() {
     );
 }
 
-/// `serve`'s published sentence names the seconds that the program's stop waits, so that a change to the setting cannot leave what `describe` lists false.
+/// `serve`'s published sentence names the seconds that the program's stop waits, and what its second wait of as many is for, so that a change to the setting, or to what a stop waits for, cannot leave what `describe` lists false.
 ///
-/// Scenario: the sentence of `serve` that the commands publish is read for each number of seconds that it says a wait takes at most, in the form `waiting <n> s at most`.
+/// Scenario: the sentence of `serve` that the commands publish is read for each number of seconds that it says a wait takes at most, in the form `waiting <n> s at most`, and for the wait that it says after it is as long again.
 ///
 /// Expected behavior:
-/// - it names one such wait, of whole seconds, which is the stop of the program's own settings.
+/// - it names one wait by its seconds, whole, which is the stop of the program's own settings;
+/// - it says one wait that is as long again: for the engine's beat in flight and the give-back of its lease.
 #[test]
 fn serves_sentence_names_the_seconds_that_its_stop_waits() {
     let said: Vec<Duration> = cli::SERVE
@@ -306,12 +256,23 @@ fn serves_sentence_names_the_seconds_that_its_stop_waits() {
         .map(Duration::from_secs)
         .collect();
 
+    let again: Vec<&str> = cli::SERVE
+        .says
+        .split("as long again for ")
+        .skip(1)
+        .filter_map(|after| Some(after.split_once(", ")?.0))
+        .collect();
+
     assert_eq!(said, [SETTINGS.stop]);
+    assert_eq!(
+        again,
+        ["the engine's beat in flight and the give-back of its lease"]
+    );
 }
 
-/// A failure of the database or of its store reads as the case that it is: a database that cannot be reached, or whose connections each wait out the pool, is `away`; a lock or a connection not given in time while the tables are brought or the policy kept is `busy`; neither is `usage` nor a `bug`.
+/// A failure of the database or of its store reads as the case that it is: a database that cannot be reached, or whose connections each wait out the pool, is `away`; a lock or a connection not given in time while the tables are read or the organisation made is `busy`; neither is `usage` nor a `bug`.
 ///
-/// Scenario: the database at an address fails to open as `Busy`, then as `Lost`; the board's store fails the migrations and the policy's keeping as `Busy`, then as `Lost`.
+/// Scenario: the database at an address fails to open as `Busy`, then as `Lost`; the board's store fails its migrations and an organisation's making as `Busy`, then as `Lost`.
 ///
 /// Expected behavior:
 /// - each failure to open is `away`;
@@ -319,7 +280,7 @@ fn serves_sentence_names_the_seconds_that_its_stop_waits() {
 #[test]
 fn a_failure_of_the_database_reads_as_its_case() {
     let address = Address::read("postgresql://keeper@db.example/served").unwrap();
-    let doings = ["The board's migrations", "The policy's keeping"];
+    let doings = ["The board's migrations", "The organisation's making"];
 
     let opened = [pg::Failure::Busy, pg::Failure::Lost]
         .map(|failure| unopened(&failure, &address, "serve").refusal.code());
@@ -334,27 +295,27 @@ fn a_failure_of_the_database_reads_as_its_case() {
 
 /// A policy's number that another writer kept first is `busy`, and is said as what happened: no wait and no lock, which a reader would look for in vain.
 ///
-/// Scenario: the board's store fails the policy's keeping since another writer kept a policy of its number first.
+/// Scenario: the board's store fails an organisation's making for `org create` since another writer kept a policy of its number first.
 ///
 /// Expected behavior:
 /// - the refusal is `busy`, and says that nothing was kept, since another writer kept a policy first under the number that this one was to take;
-/// - its fix says to run `serve` again, which then reads that policy.
+/// - its fix says to run `org create` again, which then reads that policy.
 #[test]
 fn a_policys_number_that_another_writer_kept_first_is_busy_and_said_so() {
     let address = Address::read("postgresql://keeper@db.example/served").unwrap();
     let taken = Failure::Busy(Busy::NumberTaken);
 
-    let refused = unstored(taken, &address, "The policy's keeping", "serve");
+    let refused = unstored(taken, &address, "The organisation's making", "org create");
 
     let (code, message, fix, _) = parts(&refused);
     assert_eq!(code, Code::Busy);
     assert_eq!(
         message,
-        "The policy's keeping on the database at `db.example/served` kept nothing: another writer kept a policy first, under the number that this one was to take."
+        "The organisation's making on the database at `db.example/served` kept nothing: another writer kept a policy first, under the number that this one was to take."
     );
     assert_eq!(
         fix,
-        "Run `serve` again: it then reads the policy that the other writer kept."
+        "Run `org create` again: it then reads the policy that the other writer kept."
     );
 }
 

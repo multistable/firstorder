@@ -1,0 +1,144 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "The bodies of an attempt's arrivals in the inbox, each a definition named for its type. The arrival's kind says which it is: `claimed`, `ClaimedArrival`; `gone`, `GoneArrival`; `return`, `ReturnArrival`.",
+  "title": "AttemptArrivals",
+  "$defs": {
+    "CardId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "A card's id."
+    },
+    "TurnNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The number of a turn on its card, from 1. A turn with a greater number began later."
+    },
+    "AttemptNumber": {
+      "type": "integer",
+      "format": "uint32",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "description": "The number of an attempt at its turn, from 1. Each attempt after the first has the number after the one before it."
+    },
+    "Id": {
+      "type": "string",
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "An object's id: a slug that its maker chooses and that never changes, of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most."
+    },
+    "RunnerId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A runner (of a pool), by the id that it gives itself."
+    },
+    "ClaimedArrival": {
+      "type": "object",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "The attempt's card."
+        },
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "Its turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt."
+        },
+        "pool": {
+          "$ref": "#/$defs/Id",
+          "description": "The pool that claimed it, by its id."
+        },
+        "runner": {
+          "$ref": "#/$defs/RunnerId",
+          "description": "The runner (of a pool) that made the call."
+        }
+      },
+      "required": [
+        "card",
+        "turn",
+        "attempt",
+        "pool",
+        "runner"
+      ],
+      "description": "The body of an arrival of the kind `claimed`: a pool claimed an attempt, by one of its runners (of a pool)."
+    },
+    "Loss": {
+      "description": "What took an attempt, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `crashed`: Where it ran crashed: the attempt counts against its turn. `preempted`: Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn. `never_started`: It was handed out to run, and never began to: the attempt counts against its turn. `vanished`: It went with no word of what took it: the attempt counts against its turn. `unreachable`: It gave up, since it could not reach the program: the attempt counts nothing against its turn. `lapsed`: Nothing was heard of it for as long as a claim lasts, and it was then removed: the attempt counts nothing against its turn.",
+      "type": "string",
+      "examples": [
+        "crashed",
+        "preempted",
+        "never_started",
+        "vanished",
+        "unreachable",
+        "lapsed"
+      ],
+      "x-known-values": {
+        "crashed": "Where it ran crashed: the attempt counts against its turn.",
+        "preempted": "Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn.",
+        "never_started": "It was handed out to run, and never began to: the attempt counts against its turn.",
+        "vanished": "It went with no word of what took it: the attempt counts against its turn.",
+        "unreachable": "It gave up, since it could not reach the program: the attempt counts nothing against its turn.",
+        "lapsed": "Nothing was heard of it for as long as a claim lasts, and it was then removed: the attempt counts nothing against its turn."
+      }
+    },
+    "GoneArrival": {
+      "type": "object",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "The attempt's card."
+        },
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "Its turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt."
+        },
+        "how": {
+          "$ref": "#/$defs/Loss",
+          "description": "What took it. Absent where it went as its stopping turn asked, for which no loss is written."
+        }
+      },
+      "required": [
+        "card",
+        "turn",
+        "attempt"
+      ],
+      "description": "The body of an arrival of the kind `gone`: a call of its pool that names every attempt that the pool holds does not name the attempt, so that nothing of it runs."
+    },
+    "ReturnArrival": {
+      "type": "object",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "The attempt's card."
+        },
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "Its turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt."
+        },
+        "how": {
+          "$ref": "#/$defs/Loss",
+          "description": "What took it, as its runner (of a pool) said."
+        }
+      },
+      "required": [
+        "card",
+        "turn",
+        "attempt",
+        "how"
+      ],
+      "description": "The body of an arrival of the kind `return`: its runner (of a pool) handed the attempt back, so that nothing of it runs."
+    }
+  }
+}

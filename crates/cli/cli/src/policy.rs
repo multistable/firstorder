@@ -37,7 +37,7 @@ pub(crate) fn answer(judgements: &dyn Judgements, given: &Given<'_>) -> Envelope
     }
 }
 
-/// Returns the refusal of `command`, run with `args`, whose policy in `folder` does not hold, as `refusal` says each of its problems: its fix is to mend each, and the one command that it offers is `policy check` of the folder, the line that says each problem, a folder that opens with `--`, which `serve` and `org create` take as `--policy`'s value, given as `./--…`. `policy check`, `serve` and `org create` each refuse so.
+/// Returns the refusal of `command`, run with `args`, whose policy in `folder` does not hold, as `refusal` says each of its problems: its fix is to mend each, and the one command that it offers is `policy check` of the folder, the line that says each problem, a folder that opens with `--`, which `org create` takes as `--policy`'s value, given as `./--…`. `policy check` and `org create` each refuse so.
 pub(crate) fn refused<R>(
     command: &str,
     refusal: Refusal,

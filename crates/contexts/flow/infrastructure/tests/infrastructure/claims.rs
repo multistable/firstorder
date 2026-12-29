@@ -24,6 +24,32 @@ async fn a_pool_claims_the_offers_first_made_of_each_kind() {
     empty.remove().await.unwrap();
 }
 
+/// A pool could claim while an offer (of an attempt) waits for it that it has a free slot for, and its organisation is not paused.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_pool_could_claim_an_offer_that_it_has_a_free_slot_for() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::a_pool_could_claim_an_offer_that_it_has_a_free_slot_for(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// Whether a pool could claim is read of its own organisation alone, by the store's own statement, as the migrations' database role runs it, which no row rule binds, so that the store's own filters are what keeps the organisations apart.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_pool_could_claim_an_offer_that_it_has_a_free_slot_for_as_the_migrations_database_role() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::a_pool_could_claim_an_offer_that_it_has_a_free_slot_for(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// One pool's id, one card's id and one turn's number name an attempt in each of two organisations: what a pool claims and lists of the one changes nothing of the other.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.

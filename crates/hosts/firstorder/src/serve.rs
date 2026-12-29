@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that `serve` runs, and that `up` runs on a database that it made ready: its runtime, its database and the database's migrations, the organisation that `serve` makes as it starts, the first token where it is asked for one, its health, the board's endpoints, which answer for each organisation of the database, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server that `serve` runs, and that `up` runs on a database that it made ready: its runtime, its database, whose tables `serve` finds the program's or refuses, its health, the board's endpoints, which answer for each organisation of the database, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod engine;
-mod first_token;
-mod organisation;
 
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
@@ -20,7 +18,7 @@ use cli::{Refused, Serve, Serving};
 use flow_application::RENEW_SECONDS;
 use flow_processes::Every;
 use landing_application::Landing;
-use pg::{Database, DatabaseRoles, Timeouts};
+use pg::{Database, Timeouts};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
@@ -30,7 +28,7 @@ use wire::{Code, Saying, Served};
 
 use crate::machine::runtime;
 use crate::read::OnGitHub;
-use crate::refusals::{unopened, unstored};
+use crate::refusals::unopened;
 use crate::tables;
 
 /// The command, as a refusal's fix names it.
@@ -82,9 +80,9 @@ impl Serve for Server<'_> {
     }
 }
 
-/// Listens where `serving` says, opens its database, brings its tables to the program's, builds the board's store and access's on it bound to the organisation that `serve` makes as it starts, makes that organisation where its policy names an owner and it is not kept already, and takes its policy, writes and keeps the first token where it is asked for one, then serves by [`run`], which says to `saying` that it listens, and where, until what `stops` gives ends, and answers where it listened and the number of the policy that it took.
+/// Listens where `serving` says, opens its database, asks [`tables::fitting`] whether its tables are the program's, and then serves by [`run`], which says to `saying` that it listens, and where, until what `stops` gives ends, and answers where it listened. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
-/// It listens first, so that an address that it cannot take is refused before anything connects. The policy was read and judged before it is handed here.
+/// It listens first, so that an address that it cannot take is refused before anything connects.
 async fn served<S, F>(
     serving: Serving,
     settings: Settings,
@@ -96,13 +94,7 @@ where
     S: FnOnce() -> Result<F, Box<Refused>>,
     F: Future<Output = ()> + Send + 'static,
 {
-    let Serving {
-        database,
-        policy: files,
-        people,
-        listen,
-        first_token,
-    } = serving;
+    let Serving { database, listen } = serving;
     let address = crate::database::address(&database)?;
     let socket = TcpListener::bind(listen)
         .await
@@ -113,23 +105,8 @@ where
     let database = Database::open(&address, settings.timeouts)
         .await
         .map_err(|failure| unopened(&failure, &address, COMMAND))?;
-    // The server runs every context's store today as the one database role that it connects as, the migrations', which owns the tables, and so holds every right on them, whatever is granted, and is bound by no row rule; so each context's migrations are told that role for the callers' and for the platform's alike. That a store is run as either of those two is designed and not built. `doctor --replay`, `migrate`, `org create` and `org list` run their stores too as whatever database role the address that they are given names.
-    let role = database.role();
-    let roles = DatabaseRoles {
-        callers: &role,
-        platform: &role,
-    };
-    tables::migrated(&database, roles, &address, COMMAND).await?;
-    let bound = crate::database::local(&database)?;
-    let store = PostgresStore::new(bound.clone());
-    let access = access_infrastructure::PostgresStore::new(bound);
-    organisation::made(&access, &database, &people, &address).await?;
-    let policy = board_application::keep_policy_files(&store, &files)
-        .await
-        .map_err(|failure| unstored(failure, &address, "The policy's keeping", COMMAND))?;
-    if let Some(file) = first_token {
-        first_token::given(&store, &access, &people, listened, &file, &address).await?;
-    }
+    // The server runs every context's store today as the one database role that it connects as, the migrations', which owns the tables, and so holds every right on them, whatever is granted, and is bound by no row rule. That a store is run as the callers' role or as the platform's, which the migrations grant what each may do, is designed and not built. `up`, `doctor --replay`, `migrate`, `org create` and `org list` run their stores too as whatever database role the address that they are given names.
+    tables::fitting(&database, &address, COMMAND).await?;
     let line = Saying::Listening {
         address: listened.to_string(),
         whom: None,
@@ -144,7 +121,6 @@ where
     run(ready, stops, saying).await?;
     Ok(Served {
         listened: listened.to_string(),
-        policy,
     })
 }
 

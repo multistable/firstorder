@@ -3,8 +3,8 @@
 // boards and its `canvas.json`, from `ui/tools/src/draw/`, and never the stylesheet that the boards
 // link, which is the signed-off one: a person moves it, with a sign-off. Each board's post-it
 // headed "Addition to the system" names the parts of `additions.css` that the board draws, from
-// `ADDED` below; a part that has no entry there stops the program. A board's height is the one that a
-// browser measured, in `src/draw/heights.json`; a board that has none there, and a height there of no
+// `ADDED` below; a part that has no entry there stops the program. A board's height is the one that
+// `render.ts` measured in a browser, in `src/draw/heights.json`; a board that has none there, and a height there of no
 // board, stop the program.
 //
 // Run from the repository's root:
@@ -16,18 +16,17 @@
 //
 // It takes no other word: given one, or a word after `--check`, it writes nothing, says what it
 // takes, and exits 1.
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { argv, exit } from "node:process";
 
 import { addedParts } from "./src/boards.ts";
 import { allBoards } from "./src/draw/boards.ts";
+import { measured } from "./src/draw/heights.ts";
 import { additions, BOARD_WIDTH, page } from "./src/draw/html.ts";
 import { ADDITIONS_FILE, CANVAS, KIT_FILE, textOf } from "./src/files.ts";
-import { finding } from "./src/findings.ts";
-import { record } from "./src/json.ts";
+import { finding, say } from "./src/findings.ts";
 
 const ROOT = new URL("../../", import.meta.url);
-const HEIGHTS = new URL("src/draw/heights.json", import.meta.url);
 /** The command that writes the canvas again, from the repository's root. */
 const COMMAND = "pnpm --dir ui run draw";
 
@@ -38,9 +37,6 @@ const ADDED: Readonly<Record<string, string>> = {
   "k-tile-live":
     "its one line of state: the words below its column's name, a mark only where a person is needed or an agent is at work",
   "k-tile-foot": "its plan's name and its age",
-  "k-tile--quiet": "a piece done or dropped",
-  "k-tile--out": "a piece out of reach, its edge dashed",
-  "k-tile-person": "words that ask for a person",
   "k-who": "who works it",
   "k-who-person": "the engineer's initials",
   "k-who-line": "the line from the engineer to their agent",
@@ -48,29 +44,14 @@ const ADDED: Readonly<Record<string, string>> = {
   "k-columns": "a project's board: four columns that share its width",
   "k-column": "one of the four columns: Waiting, Working, Needs a person, Landing",
   "k-column-head": "its name and its count; at zero its name alone",
-  "k-lane": "a plan's lane, or the lane of the pieces outside any plan",
-  "k-lane-head": "the plan's name and its progress",
-  "k-pager": "a phone's one column, and the columns beside it",
-  "k-group": "a table's group",
-  "k-group-head": "its head, which stays in view",
-  "k-group-head--sub": "a sub-group's head",
   "k-group-fold": "the chevron that folds and opens a line",
-  "k-group-figures": "its count, oldest age and progress, a line of their own on a phone",
-  "k-group-row":
-    "a group's head as a row of a table: its fill and edge, its fold, its figures in the table's columns",
-  "k-group-row-name": "its fold and name, in the table's first column",
-  "k-group-member": "a row of the group, set in beneath its head",
-  "k-cell-said": "a figure's word, which a phone shows in place of the column's head",
-  "k-table--groups":
-    "one table whose groups' heads are rows of it; on a phone a head's name stands alone, its figures beneath",
   "k-row": "a piece's row",
   "k-row-wide": "what a phone's row leaves out",
   "k-row-first": "a phone's first line: the key and the title, cut at one line where it must be",
-  "k-row-second": "a phone's second line",
-  "k-row-end": "the clock and the checklist that end the second line, never cut and never wrapped",
+  "k-row-second": "a phone's second line: its state, whole",
+  "k-row-end": "its age, at the first line's end, never cut and never wrapped",
   "k-items": "the list of Needs you",
   "k-item": "an item that needs you",
-  "k-item--leads": "one that waits past its wanted wait, or a flood",
   "k-item-body": "what is asked, why, and its wait",
   "k-item-acts": "one press for each answer",
   "k-force": "what is in force for everyone",
@@ -105,16 +86,10 @@ const ADDED: Readonly<Record<string, string>> = {
     "one line of the stream: a mark only on a failure or the live line, its words, its time",
   "k-event--note": "the agent's note: on the trace a head in bold, with its calls folded under it",
   "k-event--thinking": "a thought by its first words, dimmed and cut at its line",
-  "k-event-status": "how long a call took, or that it runs now, or that it failed",
   "k-event--running": "the live line: the working mark",
   "k-event--failed": "a call that failed: the bare X, and the word",
   "k-event-fold": "the calls under a note",
   "k-event-open": "a call opened in place: its terminal and its difference, no foot",
-  "k-event-foot":
-    "its foot, three facts: its address; when it began and how long; its tokens and cost; on a phone a fact to a line",
-  "k-event-sep": "the separator between two facts of the foot, at a desk alone",
-  "k-boundary": "where a turn begins or ends on the timeline",
-  "k-boundary--session": "where a session begins",
   "k-terminal": "a command's output: its last lines on a plate",
   "k-terminal-head": "its command and exit code",
   "k-terminal-line": "a line of output, which wraps",
@@ -126,11 +101,9 @@ const ADDED: Readonly<Record<string, string>> = {
   "k-diff-line--removed": "a line removed: a dashed edge and a minus",
   "k-files": "the files changed so far",
   "k-file": "one file and its lines added and removed",
-  "k-checklist": "the agent's checklist, pinned, with what it is doing now",
   "k-check":
     "one entry of the agent's checklist, open under the piece's head: a tick done, the working mark in hand, else plain",
   "k-check--done": "an entry done",
-  "k-follow": "follow: at the tail, or let go with the way back to live",
   "k-scrubber": "a piece's past, replayed, marked at its turns",
   "k-scrubber-track": "the scrubber's line",
   "k-scrubber-turn": "a turn's mark on it",
@@ -139,32 +112,20 @@ const ADDED: Readonly<Record<string, string>> = {
   "k-comment": "a comment: who, when, its words, and when it reaches the agent",
   "k-comment-head": "its author and instant",
   "k-comment-reaches": "when it reaches the agent, or that it wakes one",
-  "k-comment--summary": "a planner's summary, marked as one",
   "k-comment--held":
     "an agent's words held for a member to pass on, private to the piece's engineers",
   "k-comment-acts": "Pass on, and Edit, then pass on",
   "k-comment-box": "the box docked under the timeline, which says when its words arrive",
   "k-preview": "an act previewed: what it will do, before Confirm",
-  "k-preview-list": "what it would close or change",
   "k-preview-acts": "Confirm and Back",
-  "k-preview-working":
-    "a piece it would close whose turn runs now: its lamp, its own role's mark lit, and that its turn is stopped",
   "k-two": "a control of two, such as Board and Table",
   "k-two-side": "one side; the pressed one filled in ink, with a tick",
-  "k-lanes": "a project's board on a desk: lanes across its columns",
-  "k-lanes-head": "a column's head above the lanes",
-  "k-lane-across": "a lane's head, once, as wide as the board",
-  "k-lane-cell": "a lane's pieces under one column",
-  "k-lane-name": "a lane's name and progress, kept at the board's left when it scrolls sideways",
-  "k-tile-live-part": "a wait on a person, then the running turn's lamp and live line",
   "k-sheet": "the overlay over a page; on a phone a sheet from the foot",
-  "k-sheet-head": "its title and its close",
   "k-sheet-grip": "a phone's sheet's grip",
   "k-entries": "a list of entries: what a search found, a plan's pieces, a revision's changes",
   "k-entry": "one entry: its mark, its key and words, its kind or state",
   "k-entry-kind": "its kind or its state, in a word",
   "k-entry-hit": "the words that a search matched",
-  "k-entry-was": "what a rewritten entry said before",
   "k-entry--selected": "the entry in focus, which Enter opens",
   "k-chooser":
     "a small menu: of acts and facts, which ticks nothing, or of choices, the one in force ticked",
@@ -179,8 +140,6 @@ const ADDED: Readonly<Record<string, string>> = {
   "k-code": "a block of mono text that wraps: a query or a command",
   "k-outcomes":
     "what closed, the record of what was delivered: a list of lines, newest first, with no caption",
-  "k-outcomes-head": "the list's one caption, newest first, which counts nothing",
-  "k-outcomes-more": "the press for the lines not drawn, which says how many: and N more",
   "k-outcome":
     "one close of a piece, landed, answered or dropped, or a revert, which reopens it; its tracks folded beneath",
   "k-outcome-line":
@@ -192,13 +151,8 @@ const ADDED: Readonly<Record<string, string>> = {
     "the pull requests whose merge it is, a revert's the one that reverted, each its repository and number; who closed it, where a person did; when",
   "k-outcome-when": "its day and time, in a column of one width; under the words on a phone",
   "k-outcome-tracks": "its pull requests' tracks, open beneath it",
-  "k-outcome-taught": "on a plan's page, what the piece taught, one line beneath its line",
-  "k-board-closed":
-    "the one quiet line that opens a project's board: how many are done and dropped, which are never its columns",
   "k-station-oldest": "its oldest, one line with its age, at every width",
   "k-station-past": "how far past its usual wait its oldest is, on the line beneath",
-  "k-lanes-head--empty":
-    "an empty column's head: a narrow strip, its name and its count, no tile's width",
   "k-code-flag":
     "a command's flag, held whole and with its value: no line breaks after its hyphens or before its value",
   "k-lock": "what a manager manages: its lock and the manager's name",
@@ -224,26 +178,15 @@ function sourceOf(path: string): string {
   return text;
 }
 
-/** Returns the height that a browser measured for each board, by its file; none where it measured none. */
-function measured(): Readonly<Record<string, unknown>> {
-  return existsSync(HEIGHTS) ? (record(JSON.parse(readFileSync(HEIGHTS, "utf8"))) ?? {}) : {};
-}
-
-/** Returns a board's height, by its file, or stops the program where none was measured. */
+/** Returns a board's height, by its file, or stops the program where it has none, with the steps that give it one. */
 function heightOf(file: string, heights: Readonly<Record<string, unknown>>): number {
   const height = heights[file];
   if (typeof height !== "number") {
     throw new TypeError(
-      `no height for ${file}: measure it in a browser, and write it in \`ui/tools/src/draw/heights.json\``,
+      `no height for ${file}: write 8000 for it in \`ui/tools/src/draw/heights.json\`, then run \`draw\`, \`render\` and \`draw\`, each as \`pnpm --dir ui run <name>\``,
     );
   }
   return height;
-}
-
-/** Says a line of what the program did. */
-function say(line: string): void {
-  // oxlint-disable-next-line eslint/no-console -- this is a program, and the line is what it says
-  console.log(line);
 }
 
 /** Returns each file of the canvas, by its path from the root, and its text. */
@@ -254,7 +197,7 @@ function files(): Map<string, string> {
     throw new Error(`no post-it entry for ${unsaid.join(", ")}`);
   }
   const boards = allBoards();
-  const heights = measured();
+  const heights = measured(ROOT);
   const undrawn = Object.keys(heights).filter(
     (file) => !boards.some((board) => board.file === file),
   );

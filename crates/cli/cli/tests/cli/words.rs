@@ -301,10 +301,10 @@ fn a_flag_given_to_a_command_that_takes_none_is_refused_with_what_it_takes() {
 
 /// A line that leaves out what its command's form requires, gives both or neither of an either, or a word not written as the form holds it, is refused with what is wrong as data, before the command runs; and the program does not take it.
 ///
-/// Scenario: `serve` with no `--policy`, `card create` with no title, `card link` with no `--kind`, and with neither and with both of `--card` and `--address`, and `dev read` with a word that is no pull, are each answered by a program whose server keeps each call that it is given.
+/// Scenario: `migrate` with no `--callers-role`, `card create` with no title, `card link` with no `--kind`, and with neither and with both of `--card` and `--address`, and `dev read` with a word that is no pull, are each answered by a program whose server keeps each call that it is given.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, for its command, with the facts under `details`: `--policy` and `--kind` under `flag`; how many words by place `card create` was given, none, under `places`; the two of an either under `flags`; `pull` and `owner/name#number` under `argument` and `written`;
+/// - each is refused `usage`, exit 2, for its command, with the facts under `details`: `--callers-role` and `--kind` under `flag`; how many words by place `card create` was given, none, under `places`; the two of an either under `flags`; `pull` and `owner/name#number` under `argument` and `written`;
 /// - each fix names its command and what to give; `describe` alone is offered to run next; no line is taken, and the server is never called.
 #[test]
 fn a_line_that_leaves_out_what_its_form_requires_is_refused_with_it_as_data() {
@@ -312,10 +312,10 @@ fn a_line_that_leaves_out_what_its_form_requires_is_refused_with_it_as_data() {
     let either = json!({"flags": ["--card", "--address"]});
     let lines = [
         (
-            "serve --listen 127.0.0.1:0",
-            "firstorder serve",
-            json!({"flag": "--policy"}),
-            "Give `serve` `--policy` and its value.",
+            "migrate --platform-role engine",
+            "firstorder migrate",
+            json!({"flag": "--callers-role"}),
+            "Give `migrate` `--callers-role` and its value.",
         ),
         (
             "card create --body Why",

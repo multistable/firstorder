@@ -3,13 +3,13 @@
 
 use serde_json::json;
 
-use super::{ACME, ORG_CREATE, acme, answered, empty};
-use crate::calls::{CARD, First, by, cards_of, http, kept_token, pairs, read_in, served};
-use crate::serve::organisation::unowned;
+use super::{ACME, ORG_CREATE, acme, answered, migrated};
+use crate::calls::{CARD, by, cards_of, http, kept_token, pairs, read_in, serving};
+use crate::serve::fresh;
 
 /// An organisation that `org create` made takes a card from its first admin, who owns it, though no policy names them, and with no `serve` started again.
 ///
-/// Scenario: `serve` runs on an empty database, on a policy that names no owner, and goes on serving; `org create acme` is then run with Grace's address, whose policy is the default one, which lists nobody; a laptop's token of Grace is kept through access's own store, as `org create` with no `--first-token` gives a first admin none; by it, a card is created on the board `main` of `acme`, and read.
+/// Scenario: `serve` runs on a database that `migrate` brought to the tables with no organisation, and goes on serving; `org create acme` is then run with Grace's address, whose policy is the default one, which lists nobody; a laptop's token of Grace is kept through access's own store, as `org create` with no `--first-token` gives a first admin none; by it, a card is created on the board `main` of `acme`, and read.
 ///
 /// Expected behavior:
 /// - `org create` exits 0, and answers Grace's actor as the first admin;
@@ -17,15 +17,9 @@ use crate::serve::organisation::unowned;
 /// - the card came through `direct`, and Grace's actor is its owner and its reporter.
 #[tokio::test]
 async fn an_organisation_that_a_command_made_takes_a_card_from_its_first_admin() {
-    let test = empty().await;
-    let policy = unowned("organisations first admin");
-    let server = served(
-        &test,
-        &policy,
-        "organisations first admin",
-        First::Nothing,
-        &[],
-    );
+    let test = fresh().await;
+    migrated(&test);
+    let (running, listen) = serving(&test, &[]);
     let organisation = acme();
     let org = organisation.as_str();
 
@@ -34,14 +28,14 @@ async fn an_organisation_that_a_command_made_takes_a_card_from_its_first_admin()
     let token = kept_token(&bound, org, "grace@example.com").await;
     let card = json!({ "id": CARD, "title": "Export the log", "board": "main", "tags": [] });
     let (created, answer) = http(
-        server.listen,
+        listen,
         "POST",
         &cards_of(org),
         &pairs(&by(&token, Some("create-1"))),
         &card.to_string(),
     );
-    let (read, view) = read_in(org, server.listen, &token, CARD);
-    drop(server);
+    let (read, view) = read_in(org, listen, &token, CARD);
+    drop(running);
     test.remove().await.unwrap();
 
     assert_eq!(exit, Some(0), "{made}");

@@ -61,24 +61,12 @@
         "listened": {
           "type": "string",
           "description": "The address that it listened on, as a host and a port: the one that it was given, or the port that the system chose where it was given `0`."
-        },
-        "policy": {
-          "$ref": "#/$defs/PolicyNumber",
-          "description": "The number of the policy that it served under: the one that it took as it started, kept as the next policy where its files differ from the last kept's."
         }
       },
       "required": [
-        "listened",
-        "policy"
+        "listened"
       ],
       "description": "What `serve` answers once a signal stops it."
-    },
-    "PolicyNumber": {
-      "type": "integer",
-      "format": "uint32",
-      "minimum": 1,
-      "maximum": 4294967295,
-      "description": "The number of a policy that the install took, from 1. A policy with a greater number was taken later."
     },
     "NextAction": {
       "type": "object",
