@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`, and one that keeps failing in `aside`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
+//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`, one that keeps failing in `aside`, and the policy that judges a taking, with one that states no board of an arrival's card, in `judged`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
 
 mod aside;
+mod judged;
 pub(super) mod kinds;
 
-use std::collections::VecDeque;
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::Mutex;
 
 use board_ports::suite::{Twist, Twisted};
-use board_ports::{Arrival, ArrivalKind, Inbox, Store as _};
+use board_ports::{Arrival, ArrivalKind, ArrivalNumber, Inbox, Store as _};
 use flow_application::{Engine as _, Failure, LeaseNumber, Taken, Taking, take_once};
 use landing_application::testing::Scripted;
 use pg::Transaction;
@@ -280,20 +280,21 @@ async fn a_claim_whose_turn_has_ended_is_taken_with_no_line_written() {
     assert_eq!(second, (Ok(taken(2)), 1));
 }
 
-/// A policy kept between the taking's read of the one in force and its unit's leaves the arrival for the next look, which writes its line by the policy kept last.
+/// A policy kept after each of the taking's two reads of the one in force, before its unit's, leaves the arrival for the next look, which writes its line by the policy kept last.
 ///
-/// Scenario: the attempt of a card is told to be claimed. The engine takes through the board's store twisted so that a second policy is kept right after its first read of the policy; then it takes again, through the store as it is.
+/// Scenario: the attempt of a card is told to be claimed. The engine takes through the board's store twisted so that a second policy is kept right after its first read of the policy, and a third right after its second; then it takes again, through the store as it is.
 ///
 /// Expected behavior:
 /// - the first taking answers that it was overtaken: no claim is written, the arrival is still the inbox's next, and the place is at none;
-/// - the second takes the arrival 1, and the claim's line carries the number of the second policy, 2.
+/// - the second takes the arrival 1, and the claim's line carries the number of the third policy, 3.
 #[tokio::test]
 async fn a_taking_overtaken_by_a_kept_policy_keeps_nothing_and_the_next_look_takes() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 1).await;
     both.arrived(1, 1).await;
-    let kept = Mutex::new(VecDeque::from([Some(unheld())]));
+    // The unit after each read asks for the policy too, where none is kept.
+    let kept = Mutex::new([Some(policy()), None, Some(unheld())].into());
     let late = Twisted::new(both.board(11), Twist::KeptAfterThePolicy(kept));
 
     let overtaken = both.takes_on(&late, lease).await;
@@ -307,7 +308,7 @@ async fn a_taking_overtaken_by_a_kept_policy_keeps_nothing_and_the_next_look_tak
     assert_eq!((claims, left), (0, (Some(1), 0)));
     assert_eq!(took, Ok(taken(1)));
     let claimed = lines.iter().find(|line| line.event == claim(1)).unwrap();
-    assert_eq!(claimed.policy.get().get(), 2);
+    assert_eq!(claimed.policy.get().get(), 3);
 }
 
 /// An arrival whose card holds a newer program's line is not taken, and is answered by its number, as one of a kind that the program does not know is.
@@ -330,7 +331,7 @@ async fn an_arrival_whose_card_holds_a_newer_programs_line_waits_and_is_answered
     let left = (both.next().await, both.last_taken().await);
     both.remove().await;
 
-    let first = Taken::new(NonZeroU64::MIN);
+    let first = ArrivalNumber::new(1).unwrap();
     assert_eq!(waits, Ok(Taking::Newer(first)));
     assert_eq!((claims, left), (0, (Some(1), 0)));
 }
@@ -407,7 +408,7 @@ async fn an_arrival_of_a_kind_not_known_holds_back_its_organisations_later_ones_
     let other = both.takes(13, lease).await;
     both.remove().await;
 
-    let unknown = Ok(Taking::Unknown(Taken::new(NonZeroU64::MIN)));
+    let unknown = Ok(Taking::Unknown(ArrivalNumber::new(1).unwrap()));
     assert_eq!(takings, [unknown.clone(), unknown]);
     assert_eq!((first, second, left), (4, 4, (Some(1), 0)));
     assert_eq!(other, Ok(taken(1)));

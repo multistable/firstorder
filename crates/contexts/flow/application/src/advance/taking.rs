@@ -3,7 +3,7 @@
 
 use board_application::{
     ArrivalKind, ArrivalNumber, Card, Inbox, Judging, KeptArrival, TurnLine, access, begin, finish,
-    lines, next_arrival, now, read_judging, still_in_force, take_arrival,
+    lines, next_arrival, now, take_arrival,
 };
 use flow_domain::{
     Afterwards, Attempt, GoneLine, LeaseNumber, Run, Step, Turn, claim_line, fold, gone_line,
@@ -15,7 +15,7 @@ use wire::flow::{AttemptClaimed, AttemptRef, ClaimedArrival, GoneArrival, Loss, 
 use wire::{Open, Time};
 
 use super::stepping::{moved, told as line_told};
-use super::{Locked, free, locked, situation};
+use super::{Locked, free, judged, locked, situation};
 use crate::Failure;
 
 /// What one taking did.
@@ -26,14 +26,14 @@ pub enum Taking {
     /// The arrival of this number was taken, and what it owes the card's log is written, or it owes nothing.
     Taken(Taken),
     /// The next arrival, of this number, is of a kind that this program does not know: it is not taken, and every later one of the organisation waits behind it.
-    Unknown(Taken),
+    Unknown(ArrivalNumber),
     /// Another unit holds the lock of the next arrival's card, for which the engine does not wait. Nothing was kept, and the arrival waits for a later look.
     PassedOver(CardId),
     /// The card of the next arrival, of this number, holds a line that a newer program wrote, so this program cannot read what the arrival owes it. It is not taken, and every later one of the organisation waits behind it, as behind one that is [`Taking::Unknown`].
-    Newer(Taken),
+    Newer(ArrivalNumber),
     /// The lease is no longer the engine's: a later one was claimed. Nothing of the unit was kept.
     Superseded,
-    /// A policy was kept after the taking read the one in force. Nothing was kept, and the arrival waits for a later look.
+    /// A policy was kept after each of the taking's two reads of the policy in force, before its unit read it as the last kept, so it acted by neither. Nothing was kept, and the arrival waits for a later look.
     Overtaken,
 }
 
@@ -49,11 +49,13 @@ enum Told {
 ///
 /// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where it writes nothing, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go, and has failed since when it had. What it had spent is not known, since nothing tells the program yet: a loss names none, and a turn's end counts nothing for it.
 ///
-/// An arrival that is not taken, for whatever reason, is the next at the next look: this skips none, and one that keeps failing is set aside by [`keep_untaken`](crate::keep_untaken) alone.
+/// The policy in force judges what the unit writes, read as [`advance`](crate::advance) reads it: before the unit, and once more where a policy was kept between the two, so that the unit never asks the store for a second connection while it holds its first. A look in a unit of its own comes before, and finds whether anything arrived that this program knows: where nothing did, that look is all that the taking does, and no policy is read.
+///
+/// An arrival whose card is on a board that the policy in force does not state is taken as any other, but that the card makes no move. One that is not taken, for whatever reason, is the next at the next look: this skips none, and one that keeps failing is set aside by [`keep_untaken`](crate::keep_untaken) alone.
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or where the arrival's body does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Taking::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card that the arrival names; and [`Failure::Refused`] where the policy in force states no board of the card's. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
+/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read, or where the arrival's body does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Taking::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card that the arrival names; and [`Failure::Refused`] where the board refuses the line, or the move that it offered, and it refuses neither. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
 pub async fn take_once<B, F, T, A>(
     board: &B,
     flow: &F,
@@ -69,21 +71,50 @@ where
     A: access::Store,
 {
     let unit = begin(board).await.map_err(Failure::Board)?;
-    let (unit, taken) = flow.taken(unit).await.map_err(Failure::Flow)?;
-    let past = taken.map(numbered).transpose()?;
-    let next = next_arrival(board, unit, past).await;
-    let (unit, Some(next)) = next.map_err(Failure::Board)? else {
+    let (unit, Some(next)) = next(board, flow, unit).await? else {
         return Ok(Taking::Nothing);
     };
-    let (number, last) = (next.number, Taken::new(next.number.get()));
-    let Some((attempt, told)) = read(&next)? else {
-        return Ok(Taking::Unknown(last));
-    };
-    // The unit holds no lock yet, so the policy is read beside it, and held to be the last after.
-    let judging = read_judging(board, access).await.map_err(Failure::Board)?;
-    let in_force = still_in_force(board, unit, &judging).await;
-    let (unit, true) = in_force.map_err(Failure::Board)? else {
+    if read(&next)?.is_none() {
+        return Ok(Taking::Unknown(next.number));
+    }
+    // The look ends here, so that the policy is read while the taking holds no other connection.
+    finish(board, unit).await.map_err(Failure::Board)?;
+    let judged = judged(board, access).await.map_err(Failure::Board)?;
+    let Some((judging, unit)) = judged else {
         return Ok(Taking::Overtaken);
+    };
+    // Boxed, so that a beat's future, which holds this one, stays small.
+    Box::pin(taken_by(
+        &judging, board, flow, attempts, platform, lease, unit,
+    ))
+    .await
+}
+
+/// Takes the next arrival in `unit`, which reads the policy of `judging` as the last kept, as [`take_once`] says. The look found one, which only an engine of a later lease can have taken since.
+///
+/// # Errors
+///
+/// As [`take_once`] fails in its unit.
+async fn taken_by<B, F, T>(
+    judging: &Judging,
+    board: &B,
+    flow: &F,
+    attempts: &T,
+    platform: ActorId,
+    lease: LeaseNumber,
+    unit: B::Unit,
+) -> Result<Taking, Failure>
+where
+    B: Inbox,
+    F: flow_ports::Store<Unit = B::Unit>,
+    T: Attempts<Unit = B::Unit>,
+{
+    let (unit, Some(next)) = next(board, flow, unit).await? else {
+        return Ok(Taking::Nothing);
+    };
+    let (arrival, last) = (next.number, Taken::new(next.number.get()));
+    let Some((attempt, told)) = read(&next)? else {
+        return Ok(Taking::Unknown(arrival));
     };
     let card = attempt.card;
     let Some((unit, held)) = free(board, unit, card).await.map_err(Failure::Board)? else {
@@ -91,7 +122,7 @@ where
     };
     let held = match locked(held, card)? {
         Locked::Card(held) => held,
-        Locked::Left(_) => return Ok(Taking::Newer(last)),
+        Locked::Left(_) => return Ok(Taking::Newer(arrival)),
     };
     let locked = attempts.lock_attempts(unit, card).await;
     let (unit, kept) = locked.map_err(Failure::Flow)?;
@@ -104,7 +135,7 @@ where
     let run = entries.iter().fold(Run::default(), fold);
     // An arrival is taken at the unit's time, and before the log's head is locked.
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
-    let unit = take_arrival(board, unit, number).await;
+    let unit = take_arrival(board, unit, arrival).await;
     let mut unit = unit.map_err(Failure::Board)?;
     let gone = match &told {
         Told::Gone(_) => kept
@@ -115,7 +146,7 @@ where
     let line = owed(&run.turn, attempt, told);
     let unmarked = gone && line.is_none();
     if let Some(line) = line {
-        unit = written(board, unit, &judging, platform, &held, run, line).await?;
+        unit = written(board, unit, judging, platform, &held, run, line).await?;
     }
     if gone {
         let removed = attempts.remove_gone(unit, attempt).await;
@@ -127,6 +158,26 @@ where
     let unit = flow.take_to(unit, last).await.map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
     Ok(Taking::Taken(last))
+}
+
+/// Returns the organisation's next arrival in `unit`, the first past the last that the engine took, or none where the inbox holds none, and the unit. It locks nothing.
+///
+/// # Errors
+///
+/// [`Failure::Board`] or [`Failure::Flow`] where a store fails.
+pub(super) async fn next<B, F>(
+    board: &B,
+    flow: &F,
+    unit: B::Unit,
+) -> Result<(B::Unit, Option<KeptArrival>), Failure>
+where
+    B: Inbox,
+    F: flow_ports::Store<Unit = B::Unit>,
+{
+    let (unit, taken) = flow.taken(unit).await.map_err(Failure::Flow)?;
+    let past = taken.map(numbered).transpose()?;
+    let next = next_arrival(board, unit, past).await;
+    next.map_err(Failure::Board)
 }
 
 /// Makes `card` due at `at` in `unit`, where it is due no sooner, and returns the unit. The card is due as a line (of the log) makes one due: where it was failing, it has failed since when it had, for no step of the card's succeeded here.
@@ -156,7 +207,7 @@ async fn made_due<F: flow_ports::Store>(
 /// # Errors
 ///
 /// [`Failure::Flow`] where the store keeps a number that no arrival has.
-pub(super) fn numbered(taken: Taken) -> Result<ArrivalNumber, Failure> {
+fn numbered(taken: Taken) -> Result<ArrivalNumber, Failure> {
     let number = taken.get();
     ArrivalNumber::new(number.get()).ok_or_else(|| {
         Failure::Flow(Flow::Corrupt(format!(
@@ -256,7 +307,7 @@ fn owed(turn: &Turn, attempt: AttemptRef, told: Told) -> Option<TurnLine> {
     })
 }
 
-/// Writes `line` on `card`, whose run before it is `run`, as `platform`, and then moves the card for `begun` where that is its next step; returns the unit.
+/// Writes `line` on `card`, whose run before it is `run`, as `platform`, and then moves the card for `begun` where that is its next step, and never where the policy of `judging` states no board of the card's; returns the unit.
 ///
 /// # Errors
 ///
