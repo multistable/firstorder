@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use access_domain::{Email, Hash, TokenType};
+use access_domain::{Bearer, Email, Hash};
 use access_ports::{Failure, Found, FoundGrant, NOT_ITS_ORGANISATIONS, Organisation, Store};
 use pg::{Bound, Database, Key, Transaction};
 use uuid::Uuid;
@@ -11,10 +11,7 @@ use wire::access::{GrantGiven, GrantId, OrganisationId};
 use wire::board::ActorId;
 
 use crate::failures::{of, read};
-use crate::grants;
-
-/// The rank of the tokens' lock among a unit's steps: after the grants' lock and before the unit's time, as the board's store leaves room for. It has no key: the unit's organisation names it.
-const TOKENS: u16 = 700;
+use crate::{grants, tokens};
 
 /// Access's store on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to: each unit a transaction bound to that organisation, which the board's store begins and finishes, and each read outside a unit one of its own, bound to it too. Every statement names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows. A clone is the same store: it takes its connections from the same database.
 #[derive(Clone)]
@@ -155,39 +152,7 @@ impl Store for PostgresStore {
         owners: &[Email],
     ) -> Result<(Transaction, bool), Failure> {
         let key = self.ours(&unit)?;
-        unit.take(TOKENS, &[]).map_err(|_| {
-            Failure::Misused("`live` came after a lock that comes after the tokens'.")
-        })?;
-        // The lock is the organisation's, so that one organisation's first token waits for
-        // no other's.
-        sqlx::query!(
-            "SELECT FROM pg_advisory_xact_lock(hashtextextended('access tokens ' || $1::text, 0))",
-            key
-        )
-        .execute(unit.connection())
-        .await
-        .map_err(|error| of(&error))?;
-        // The time is read after the lock, so that a unit that waited for it reads its time
-        // after the unit before it ended.
-        let now = unit.time().await.map_err(read)?;
-        let owners: Vec<String> = owners
-            .iter()
-            .map(|owner| owner.as_str().to_owned())
-            .collect();
-        let live = sqlx::query_scalar!(
-            r#"SELECT EXISTS (
-                SELECT FROM tokens
-                JOIN actors ON actors.org = tokens.org AND actors.id = tokens.actor
-                WHERE tokens.org = $1::text AND actors.email = ANY($2)
-                AND tokens.ends > timestamptz 'epoch' + $3::bigint * interval '1 microsecond'
-            ) AS "live!""#,
-            key,
-            &owners,
-            now
-        )
-        .fetch_one(unit.connection())
-        .await
-        .map_err(|error| of(&error))?;
+        let live = tokens::live(&mut unit, &key, owners).await?;
         Ok((unit, live))
     }
 
@@ -274,48 +239,10 @@ impl Store for PostgresStore {
         &self,
         mut unit: Transaction,
         hash: &Hash,
-        actor: ActorId,
-        r#type: TokenType,
+        bearer: &Bearer,
     ) -> Result<Transaction, Failure> {
         let key = self.ours(&unit)?;
-        if !unit.taken(TOKENS, &[]) {
-            return Err(Failure::Misused(
-                "`keep_token` came in a unit that has not locked the tokens by `live`.",
-            ));
-        }
-        // The token's actor is read first, so that the platform's, which holds no token, is
-        // refused; an actor that the store does not keep is left to the reference to refuse.
-        let platform = sqlx::query_scalar!(
-            r#"SELECT kind = 'platform' AS "platform!" FROM actors WHERE org = $1::text AND id = $2"#,
-            key,
-            actor.as_uuid()
-        )
-        .fetch_optional(unit.connection())
-        .await
-        .map_err(|error| of(&error))?;
-        if platform == Some(true) {
-            return Err(Failure::Corrupt(format!(
-                "A token was to be kept for the platform's actor, {actor}, which holds none."
-            )));
-        }
-        let made = unit.time().await.map_err(read)?;
-        sqlx::query!(
-            "INSERT INTO tokens (org, hash, actor, kind, made, ends) VALUES (
-                $1::text, $2, $3, $4,
-                timestamptz 'epoch' + $5::bigint * interval '1 microsecond',
-                timestamptz 'epoch' + $5::bigint * interval '1 microsecond'
-                    + $6::bigint * interval '1 second'
-            )",
-            key,
-            &hash.bytes()[..],
-            actor.as_uuid(),
-            r#type.word(),
-            made,
-            i64::from(r#type.lasts())
-        )
-        .execute(unit.connection())
-        .await
-        .map_err(|error| of(&error))?;
+        tokens::keep(&mut unit, &key, hash, bearer).await?;
         Ok(unit)
     }
 
@@ -370,36 +297,13 @@ impl Store for PostgresStore {
     async fn token(&self, hash: &Hash) -> Result<Found, Failure> {
         let key = self.database.key().as_str();
         let mut reading = self.database.begin().await.map_err(read)?;
-        let row = sqlx::query!(
-            r#"SELECT actor, kind, ends > clock_timestamp() AS "live!"
-            FROM tokens WHERE org = $1::text AND hash = $2"#,
-            key,
-            &hash.bytes()[..]
-        )
-        .fetch_optional(reading.connection())
-        .await
-        .map_err(|error| of(&error))?;
+        let row = tokens::row(&mut reading, key, hash).await?;
         // Asked after the token, so that a removal kept between the two counts, and whether
         // or not the token was found, so that each token costs the same statements.
         let removed = was_removed(&mut reading, key).await? == Some(true);
         reading.finish().await.map_err(read)?;
-        let Some(row) = row.filter(|_| !removed) else {
-            return Ok(Found::NotKept);
-        };
-        if !row.live {
-            return Ok(Found::Ended);
-        }
-        // The column keeps its first name, `kind`, and holds the token's type.
-        let r#type = TokenType::read(&row.kind).ok_or_else(|| {
-            Failure::Corrupt(format!(
-                "A token's type, `{}`, is no type's word.",
-                row.kind
-            ))
-        })?;
-        Ok(Found::Live {
-            actor: ActorId::from_uuid(row.actor),
-            r#type,
-        })
+        row.filter(|_| !removed)
+            .map_or(Ok(Found::NotKept), tokens::Row::found)
     }
 
     async fn actors(&self, addresses: &[Email]) -> Result<BTreeMap<Email, ActorId>, Failure> {

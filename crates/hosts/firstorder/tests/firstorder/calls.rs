@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
+//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
 
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
@@ -9,9 +9,10 @@ use std::slice;
 use std::str::FromStr;
 
 use access_application::{
-    Founders, Made, NewOrganisation, Store, Token, TokenType, make_organisation,
+    Bearer, Founders, Made, NewOrganisation, Store, Token, TokenType, make_organisation,
 };
 use access_domain::Email;
+use access_ports::Found;
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
@@ -133,10 +134,25 @@ async fn kept_token_of(bound: &Bound, org: &str, address: &str, bytes: &[u8; 32]
     let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();
     let (unit, actor) = store.actor(unit, &address, id).await.unwrap();
     let unit = store
-        .keep_token(unit, &token.hash(), actor, TokenType::Laptop)
+        .keep_token(unit, &token.hash(), &Bearer::Laptop(actor))
         .await
         .unwrap();
     unit.finish().await.unwrap();
+    token.written().to_owned()
+}
+
+/// Keeps on `test`, which a program has brought to access's shape, a live token of the organisation `local` for its pool `main`, of which nothing else is kept, and holds that access finds it live and that pool's; returns its text, as a request shows it.
+pub(crate) async fn pools_token(test: &TestDatabase) -> String {
+    let bound = local(test);
+    let store = access_infrastructure::PostgresStore::new(bound.clone());
+    let token = Token::made(TokenType::Pool, &LOCAL.parse().unwrap(), &[10; 32]);
+    let main = Bearer::Pool("main".parse().unwrap());
+    let unit = bound.begin().await.unwrap();
+    let (unit, _) = store.live(unit, &[]).await.unwrap();
+    let unit = store.keep_token(unit, &token.hash(), &main).await.unwrap();
+    unit.finish().await.unwrap();
+    let found = store.token(&token.hash()).await.unwrap();
+    assert_eq!(found, Found::Live(main));
     token.written().to_owned()
 }
 
