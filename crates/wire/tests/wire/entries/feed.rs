@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The feed's lines against `contracts/feed.json`: an item whole, without its words and of a newer kind, and a page's end.
+//! The feed's lines against `contracts/feed.json`: an item whole, without its words and of a newer kind, and a page's end; and a page as one object against `contracts/feed-page.json`.
 
 use std::collections::BTreeSet;
 
 use firstorder_wire::Sample;
 use firstorder_wire::board::{Addressee, CardId, Seq};
-use firstorder_wire::log::{Entry, FeedEnd, FeedItem, FeedLine, FeedWhy};
+use firstorder_wire::log::{Entry, FeedEnd, FeedItem, FeedLine, FeedPage, FeedWhy};
 use serde_json::{Value, json};
 
-use crate::contracts::{FEED, admits, definition, schema};
+use crate::contracts::{FEED, FEED_PAGE, admits, definition, schema};
 
 /// Returns the sample entry of the kind `kind`.
 fn entry(kind: &str) -> Entry {
@@ -119,4 +119,46 @@ fn a_line_of_the_feed_is_published_open() {
         ]
     );
     assert_eq!(required, BTreeSet::from(["seq", "kind"]));
+}
+
+/// A page as one object is its items and its end alone, each as the feed's own contract states it, and its contract copies neither.
+///
+/// Scenario: each sample page is written and given to the published definition of a page; then the same with an item that has no number, with an end that says no reason, and with no end; and the contract's definitions are read.
+///
+/// Expected behavior:
+/// - each sample is admitted, and holds `items` and `end` and no other field;
+/// - each malformed one is refused, by what the feed's contract says of an item and of an end;
+/// - the definitions of an item and of an end are each a reference to the feed's contract, and none of what those hold, as a line's number or why a page ended, is defined again.
+#[test]
+fn a_page_as_one_object_refers_to_the_feed_for_its_items_and_its_end() {
+    let root = schema(FEED_PAGE);
+    let page = definition(&root, "FeedPage");
+    let whole = serde_json::to_value(&FeedPage::samples()[0]).unwrap();
+    let mut unnumbered = whole.clone();
+    unnumbered["items"][0]
+        .as_object_mut()
+        .unwrap()
+        .remove("seq");
+    let mut unsaid = whole.clone();
+    unsaid["end"].as_object_mut().unwrap().remove("why");
+    let mut endless = whole;
+    endless.as_object_mut().unwrap().remove("end");
+    let defined = &root["$defs"];
+
+    for sample in FeedPage::samples() {
+        let sample = serde_json::to_value(sample).unwrap();
+        let fields: Vec<&String> = sample.as_object().unwrap().keys().collect();
+        assert!(admits(&page, &sample), "{sample}");
+        assert_eq!(fields, ["items", "end"]);
+    }
+    for malformed in [unnumbered, unsaid, endless] {
+        assert!(!admits(&page, &malformed), "{malformed}");
+    }
+    for name in ["FeedItem", "FeedEnd"] {
+        let referred = json!({"$ref": format!("feed.json#/$defs/{name}")});
+        assert_eq!(defined[name], referred, "{name}");
+    }
+    for name in ["Seq", "FeedWhy", "CardId", "Via"] {
+        assert!(defined.get(name).is_none(), "{name}");
+    }
 }
