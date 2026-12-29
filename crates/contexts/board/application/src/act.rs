@@ -303,10 +303,10 @@ fn board<'a>(judging: &'a Judging, acting: Acting<'_>) -> Result<&'a Board, Box<
     })
 }
 
-/// Returns the given facts that `acting` wants of the store: for a create, the counts of its capped tags on `board` and the reporter of the card that it grows out of; for a command that cites words, those words on its card; and none for the platform's own act.
+/// Returns the given facts that `acting` wants of the store: for a create, the counts of its capped tags on `board` and the reporter of the card that it grows out of, where its caller reads that card; for a command that cites words, those words on its card; and none for the platform's own act.
 fn wanted(judging: &Judging, acting: Acting<'_>, board: &Board) -> Wanted {
-    let (card, command, _) = match acting {
-        Acting::Command(permitted) => permitted.parts(),
+    let permitted = match acting {
+        Acting::Command(permitted) => permitted,
         Acting::Own(_) => {
             return Wanted {
                 capped: None,
@@ -315,12 +315,13 @@ fn wanted(judging: &Judging, acting: Acting<'_>, board: &Board) -> Wanted {
             };
         }
     };
+    let (card, command, _) = permitted.parts();
     match named::makes(command) {
         Makes::Card(create) => {
             let capped = named::capped(create, judging);
             Wanted {
                 capped: (!capped.is_empty()).then(|| (board.id.clone(), capped)),
-                from: create.from,
+                from: permitted.from(),
                 cites: None,
             }
         }

@@ -13,7 +13,7 @@ use crate::judging::Judging;
 pub(crate) enum Makes<'a> {
     /// None.
     Nothing,
-    /// The card that a create makes, on the board that it names or the policy's one board.
+    /// The card that a create makes, on the board that it names or the one board that its caller sees.
     Card(&'a Create),
     /// The pieces that a split makes, on its card's board.
     Pieces(&'a Split),
@@ -94,25 +94,38 @@ pub(crate) const fn cites(command: &Command) -> Option<CommentId> {
     }
 }
 
-/// Returns the board that `create` puts its card on: the board that it names, or the policy's one board where it names none.
+/// Returns the card that `command` says its card grows out of, where it is a create that says one.
+pub(crate) const fn from(command: &Command) -> Option<CardId> {
+    match makes(command) {
+        Makes::Card(create) => create.from,
+        Makes::Nothing | Makes::Pieces(_) => None,
+    }
+}
+
+/// Returns the board that `create` puts its card on, which it names: one that its caller left out was put in before this is asked.
 ///
 /// # Errors
 ///
-/// `bad_ref` where the policy states no board of the id that it names, or where it names none and the policy states more than one.
+/// `bad_ref` where the policy states no board of the id that it names, and `bug` where it names none.
 pub(crate) fn board<'a>(create: &Create, judging: &'a Judging) -> Result<&'a Board, Box<Refusal>> {
     let Some(id) = &create.board else {
-        return match judging.boards.as_slice() {
-            [one] => Ok(one),
-            boards => Err(Box::new(Refusal::new(
-                Code::BadRef,
-                &format!(
-                    "The create names no board, and the policy states {}: name one.",
-                    boards.len()
-                ),
-            ))),
-        };
+        return Err(Box::new(Refusal::new(
+            Code::Bug,
+            "The create names no board, and none was found for it before it was judged.",
+        )));
     };
     judging.board(id).ok_or_else(|| Box::new(unknown(id)))
+}
+
+/// Refuses a create that names no board where its caller sees `seen` boards, which are not one. It names none of them, and says nothing of a board that is hidden from the caller.
+pub(crate) fn unplaced(seen: usize) -> Refusal {
+    let sentence = match seen {
+        0 => "The create names no board, and this caller sees none.".to_owned(),
+        seen => {
+            format!("The create names no board, and this caller sees {seen}: name one.")
+        }
+    };
+    Refusal::new(Code::BadRef, &sentence)
 }
 
 /// Refuses a board that the policy does not state, by its id, and in the same words one that is hidden from whoever names it.

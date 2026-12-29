@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A board that the policy closes: to whoever holds nothing on it, it and its cards are as ones that are not there; to whoever holds a role on it, as an open one's; and what stays as it was once it is closed, a turn's guard and a connector's word that an ask was shown. Who reads its cards is in `views/closed.rs`.
+//! A board that the policy closes: to whoever holds nothing on it, it and its cards are as ones that are not there; to whoever holds a role on it, as an open one's; a turn learns nothing of one but its own card's; and what stays as it was once it is closed, a connector's word that an ask was shown. Who reads its cards is in `views/closed.rs`.
 
 use serde_json::{Value, json};
 use wire::Code;
-use wire::access::{At, Caller, Connector, Kind, Role};
+use wire::access::{At, Caller, Connector, Kind, Role, Turn};
 use wire::board::AskId;
 
 use super::hidden::untaken_on;
@@ -259,33 +259,60 @@ async fn a_newer_programs_card_is_hidden_with_its_own_board_alone() {
     assert_eq!(met, [told, told, told, told, hidden, told]);
 }
 
-/// A turn is held to its own card before the check, on a closed board as on an open one, so that it is told of another card there that the card is not its own, whichever way it names it.
+/// A turn learns nothing of a closed board that its own card is not on: a card there is as one that is not there, whichever way the turn names it, and a create there as one on a board that the policy does not state, whether its attempt is live or has ended and whatever its kind may do. Of its own card's board, closed too, it is told as of an open one.
 ///
-/// Scenario: an engineer creates the card 1 on `side` and the card 2 on `main`, whose key is `PA-1`; then the policy closes `main`, and a live build's turn on the card 1 comments on `PA-1`, on the card 2 by its id, and on `PA-9`, a key that no card has.
+/// Scenario: an engineer creates the card 1 on `side`, the card 2 on `main`, whose key is `PA-1`, and the card 3 on `main`; then the policy closes `main`. A live build's turn on the card 1, one whose attempt has ended, and a live investigation's, each comment on `PA-1`, on the card 2 by its id, and on `PA-9`, a key that no card has, and create a card on `main` and on `none`, which the policy does not state. A live build's turn on the card 3 comments on the card 2, on the closed board that they share, and on the card 1, on the open one.
 ///
 /// Expected behavior:
-/// - the first two are refused `not_yours`, and the third `no_card`.
+/// - each of the three is refused `no_card` of each comment, and `bad_ref` of each create, in one sentence but for the board's id;
+/// - the turn on the card 3 is refused `not_yours` of both.
 #[tokio::test]
-async fn a_turn_is_told_that_a_closed_boards_card_is_not_its_own() {
+async fn a_turn_learns_nothing_of_a_closed_board_but_its_own_cards() {
     let empty = kept(&["main", "side"]).await;
     let mut door = Door::on(empty.store(), &["main", "side"]);
-    for (n, on) in [(1, "side"), (2, "main")] {
-        door.commits(&caller(), card(n), &untaken_on(n, on), on, None)
+    for (n, on) in [(1, "side"), (2, "main"), (3, "main")] {
+        door.commits(&caller(), card(n), &untaken_on(n, on), &n.to_string(), None)
             .await
             .unwrap();
     }
     door.judging = closing(&["main", "side"], "main");
-    let build = Caller::Turn(turn(Kind::Build, 1));
+    let ended = Turn {
+        live: false,
+        ..turn(Kind::Build, 1)
+    };
+    let words = comment(1, "Seen.");
 
     let mut met = Vec::new();
-    for named in ["PA-1", card(2).to_string().as_str(), "PA-9"] {
-        let words = comment(1, "Seen.");
-        met.push(code(&door.named(&build, named, &words, named).await));
+    for (at, on_side) in [turn(Kind::Build, 1), ended, turn(Kind::Investigate, 1)]
+        .into_iter()
+        .enumerate()
+    {
+        let caller = Caller::Turn(on_side);
+        for named in ["PA-1", card(2).to_string().as_str(), "PA-9"] {
+            let key = format!("{at}-{named}");
+            met.push(written(door.named(&caller, named, &words, &key).await)["code"].clone());
+        }
+        for on in ["main", "none"] {
+            let key = format!("{at}-{on}");
+            let made = door
+                .commits(&caller, card(9), &untaken_on(9, on), &key, None)
+                .await;
+            let said = format!("The policy states no board `{on}`.");
+            assert_eq!(written(made)["message"], said, "the turn {at}");
+        }
+    }
+    let on_main = Caller::Turn(turn(Kind::Build, 3));
+    let mut others = Vec::new();
+    for n in [2, 1] {
+        let key = format!("on-main-{n}");
+        others.push(code(
+            &door.commits(&on_main, card(n), &words, &key, None).await,
+        ));
     }
     empty.remove().await.unwrap();
 
-    let (not_its_own, none) = (Some(Code::NotYours), Some(Code::NoCard));
-    assert_eq!(met, [not_its_own, not_its_own, none]);
+    assert_eq!(met, vec![json!("no_card"); 9]);
+    assert_eq!(others, [Some(Code::NotYours), Some(Code::NotYours)]);
 }
 
 /// A turn that cites a person's words is given what that person is given, on its own card too, so that the words of whoever holds nothing on a closed board withdraw no card there.

@@ -142,7 +142,7 @@ async fn a_create_sent_to_another_card_is_refused_before_its_key() {
     assert!(created.is_ok(), "{created:?}");
 }
 
-/// A create that names no board, where the policy states more than one, is refused `bad_ref`, which its key keeps, and writes nothing.
+/// A create that names no board, where its caller sees more than one, is refused `bad_ref`, which its key keeps, and writes nothing.
 ///
 /// Scenario: under the policy of the boards `main` and `side`, a create of the card 3 that names no board is sent under the key `unnamed`, twice.
 ///

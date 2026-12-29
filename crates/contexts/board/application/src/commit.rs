@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A command committed under its key: what its caller asked, permitted by access's check, decided and kept in one unit of the store with its receipt, or answered as the key's receipt says.
+//! A command committed under its key: what its caller asked, permitted by access's check, decided and kept in one unit of the store with its receipt, or answered as the key's receipt says. In `before`, what is read before that unit begins.
+
+mod before;
 
 use std::num::NonZeroU32;
 
 use access_application::Grants;
 use board_domain::Card;
-use board_ports::{Failure, KeptReceipt, Read, Store};
+use board_ports::{Failure, KeptReceipt, Store};
 use sha2::{Digest as _, Sha256};
 use wire::access::{Caller, OrganisationId};
-use wire::board::{ActorId, BoardId, CardId, CardKey, Command, CommandKey, Committed, Receipt};
+use wire::board::{ActorId, CardId, CardKey, Command, CommandKey, Committed, Receipt};
 use wire::log::Entry;
 use wire::{Code, Open, Refusal};
 
-use crate::act::permitted::{Checking, card, no_card, permitted};
+use crate::act::permitted::{Checking, Permitted, card, permitted};
 use crate::act::{Acting, body};
+use crate::commit::before::{Before, First, before};
 use crate::failed::{at_finish, before_finish};
 use crate::in_force::{access_failed, still_in_force};
 use crate::judging::Judging;
@@ -23,7 +26,7 @@ use crate::named::{self, Makes};
 enum Stop {
     /// It is answered so: a refusal, as the key's receipt holds it or as nothing kept it.
     Answer(Box<Refusal>),
-    /// Another unit kept a card of the same id first, on another board, or kept the card that a split splits after the split read it and before its lock, and the command runs once more.
+    /// Another unit kept a card of the same id first, on another board, or kept the card that a split splits after the split read it and before its lock, or revoked the grant by which the caller of a create saw the board that was found for it; and the command runs once more.
     Raced,
 }
 
@@ -139,13 +142,13 @@ pub struct Sent<'a> {
 
 /// Commits what `sender` sent, where access's check permits it on the grants that the command's unit reads by `access`, and answers what it committed: the card, its revision after the command, and the `seq` of each line that it wrote. It is the one way in for a command that a caller sends.
 ///
-/// It locks the caller's key first, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else, where `judging` is not of the policy that the unit reads as the last kept, since another was kept after it was read, it writes nothing and refuses the command `busy`. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses a command to a card that is not there; holds a turn to its own card; reads the caller's grants, with no lock of their own, and asks the check for each permission that the command asks; only then says anything of the card, `stale` first, where its caller expects a revision and the card is at another; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again, one that a newer program may decide otherwise, and a bug. A unit that another unit beat to a card of the same id runs once more, as does a split whose card another unit kept after the split read it.
+/// It locks the caller's key first, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else, where `judging` is not of the policy that the unit reads as the last kept, since another was kept after it was read, it writes nothing and refuses the command `busy`. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses a command to a card that is not there; holds a turn to its own card; reads the caller's grants, with no lock of their own, and asks the check for each permission that the command asks; only then says anything of the card, `stale` first, where its caller expects a revision and the card is at another; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again, one that a newer program may decide otherwise, and a bug. A unit that another unit beat to a card of the same id runs once more, as does a split whose card another unit kept after the split read it. A create that names no board goes to the one that its caller sees, which is found before the unit: where a policy that closes or opens a board is kept in between, the create is refused `busy` as any command is, and where the board found is hidden from its caller by then, since a grant was revoked, it runs once more, so that nobody is told the name of a board that they do not see.
 ///
 /// `judging` is the policy that judges it.
 ///
 /// # Errors
 ///
-/// The command's refusal: the domain's, as its receipt holds it; the check's, `not_permitted` or `person_only`, or `no_card` or `bad_ref` where the card or the create's board is hidden from the caller; `stale`; `key_reused`, where the key holds a receipt of another command, one that this program does not know among them, since the command sent is never that one, or of another card; `bad_ref`, where a create is sent to another card than the one that it creates, or names a board that the policy does not state, or none of several; `busy`, where the store did not answer in time or its connection went, or a policy was kept after `judging` was read, after which the same command sent again under its key may pass, and is kept once at most; and `bug`, where the program broke a bound of its own.
+/// The command's refusal: the domain's, as its receipt holds it; the check's, `not_permitted` or `person_only`, or `no_card` or `bad_ref` where the card or the create's board is hidden from the caller; `stale`; `key_reused`, where the key holds a receipt of another command, one that this program does not know among them, since the command sent is never that one, or of another card; `bad_ref`, where a create is sent to another card than the one that it creates, or names a board that the policy does not state, or none where its caller sees none or several; `busy`, where the store did not answer in time or its connection went, or a policy was kept after `judging` was read, after which the same command sent again under its key may pass, and is kept once at most; and `bug`, where the program broke a bound of its own.
 pub async fn commit<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
@@ -171,7 +174,7 @@ pub async fn commit<S: Store, A: Grants<S::Unit>>(
     })
 }
 
-/// Runs `sent` in one unit of `store`, as [`commit`] says, once. What it locks before its cards, and the card of a turn that creates, are read before the unit begins, so that the unit never asks the store for a second connection while it holds its first.
+/// Runs `sent` in one unit of `store`, as [`commit`] says, once, after what [`before`] reads for it.
 async fn attempt<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
@@ -179,8 +182,12 @@ async fn attempt<S: Store, A: Grants<S::Unit>>(
     sender: &Sender<'_>,
     sent: &Sent<'_>,
 ) -> Result<Committed, Stop> {
-    let first = first(store, judging, sent).await?;
-    let own = own_card(store, sender.caller, sent.command).await?;
+    let Before {
+        command,
+        first,
+        own,
+        from,
+    } = before(store, access, judging, sender, sent).await?;
     let actor = *sender.caller.actor();
     let unit = store.begin().await?;
     let (unit, earlier) = store.receipt(unit, actor, sent.key).await?;
@@ -220,7 +227,7 @@ async fn attempt<S: Store, A: Grants<S::Unit>>(
         }
     }
     let card = card(read.as_ref());
-    if made_since_read(sent.command, number, card) {
+    if made_since_read(&command, number, card) {
         // The unit wrote nothing, and is dropped.
         return Err(Stop::Raced);
     }
@@ -229,15 +236,20 @@ async fn attempt<S: Store, A: Grants<S::Unit>>(
         judging,
         organisation: sender.organisation,
         caller: sender.caller,
-        command: sent.command,
+        command: &command,
         id: sent.card.id(),
         read: read.as_ref(),
         own: own.as_ref(),
+        from: from.as_ref(),
         now,
     };
     let (unit, checked) = permitted(access, unit, &checking)
         .await
         .map_err(access_failed)?;
+    if hides(sent.command, &checked) {
+        // The unit wrote nothing, and is dropped.
+        return Err(Stop::Raced);
+    }
     let passed = checked.and_then(|command| {
         refused_first(sent, card, taken).map_or(Ok(Acting::Command(command)), Err)
     });
@@ -295,60 +307,21 @@ async fn kept<S: Store>(
     answer.map_err(Stop::Answer)
 }
 
-/// What a command locks before its cards.
-enum First {
-    /// The board of the cards that it makes, whose next number it takes.
-    Board(BoardId),
-    /// Nothing: it makes no card, or splits one that the store does not hold, or that holds a line that a newer program wrote, which its lock reads again.
-    Cards,
-    /// Nothing, since it is refused whatever a lock would read: a command to a card named by a key that no card has, or a create that names a board that the policy does not state, or none of several.
-    Refused(Box<Refusal>),
-}
-
-/// Returns what `sent` locks before its cards: the board of a create, and of the card that a split splits, read before its unit begins, since a card never leaves its board.
-///
-/// # Errors
-///
-/// The store's failure where it read the card that a split splits.
-async fn first<S: Store>(store: &S, judging: &Judging, sent: &Sent<'_>) -> Result<First, Stop> {
-    if let Addressed::Key { key: _, card: None } = sent.card {
-        return Ok(First::Refused(no_card()));
-    }
-    match named::makes(sent.command) {
-        Makes::Nothing => Ok(First::Cards),
-        Makes::Card(create) => Ok(match named::board(create, judging) {
-            Ok(board) => First::Board(board.id.clone()),
-            Err(refusal) => First::Refused(refusal),
-        }),
-        Makes::Pieces(_) => {
-            let read = store.read_card(sent.card.id()).await?;
-            let board = card(read.as_ref()).map(|card| card.board.clone());
-            Ok(board.map_or(First::Cards, First::Board))
-        }
-    }
-}
-
-/// Returns what the store reads of the card of the turn that `caller` is, where `command` is a create, which the check permits a turn on its own card's board alone; none for any other command, and for any other caller.
-///
-/// # Errors
-///
-/// The store's failure where it read the card.
-async fn own_card<S: Store>(
-    store: &S,
-    caller: &Caller,
-    command: &Command,
-) -> Result<Option<Read>, Failure> {
-    if let (Caller::Turn(turn), Makes::Card(_)) = (caller, named::makes(command)) {
-        return store.read_card(turn.card).await;
-    }
-    Ok(None)
-}
-
 /// Returns whether `command` is a split whose card its lock found, `card`, where its read before the unit found none, so that it locked no board and took no `number`: another unit kept the card in between, and the split runs once more, to lock its board.
 fn made_since_read(command: &Command, number: Option<NonZeroU32>, card: Option<&Card>) -> bool {
     match named::makes(command) {
         Makes::Pieces(_) => number.is_none() && card.is_some(),
         Makes::Card(_) | Makes::Nothing => false,
+    }
+}
+
+/// Returns whether `checked`, what the check said of a create, hides from its caller the board that was found for `command`, the create as they sent it, which names none: they saw that board as it was found, and see it no more, since a grant was revoked in between. Its refusal would name the board, so the create runs once more, and is told of the boards that they see now.
+fn hides(command: &Command, checked: &Result<Permitted<'_>, Box<Refusal>>) -> bool {
+    match (named::makes(command), checked) {
+        (Makes::Card(create), Err(refusal)) => {
+            create.board.is_none() && refusal.code() == Code::BadRef
+        }
+        (Makes::Card(_), Ok(_)) | (Makes::Pieces(_) | Makes::Nothing, Ok(_) | Err(_)) => false,
     }
 }
 

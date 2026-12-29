@@ -209,11 +209,11 @@ export interface Create {
    */
   tags: TagName[];
   /**
-   * The board to create it on. Absent where the install has one board.
+   * The board to create it on. Absent where its caller sees one board alone, to which it then goes: where they see none, or several, a create that names none is refused.
    */
   board?: BoardId;
   /**
-   * The card that it grows out of, which passes its reporter and its place to it. Absent where it grows out of none.
+   * The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none.
    */
   from?: CardId;
   /**

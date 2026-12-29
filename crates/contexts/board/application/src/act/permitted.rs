@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A command that its caller may send, by access's check (of a permission): what the board tells the check of the command's card, and what it answers where the check refuses.
 //!
-//! The check comes after the refusals that a turn's own guard gives and before anything is said of the card, its revision and a newer program's line among it, so that a card or a board that is hidden from the caller is answered as one that is not there. In `asking`, what the check says of a caller beside: whether they read a card, and whether they hold one permission on a board.
+//! The check comes after the refusals that a turn's own guard gives and before anything is said of the card, its revision and a newer program's line among it, so that a card or a board that is hidden from the caller is answered as one that is not there. In `asking`, what else the check says of a caller: whether they read a card, and which boards they see.
 
 pub(crate) mod asking;
 
@@ -31,12 +31,19 @@ pub(crate) struct Permitted<'a> {
     command: &'a Command,
     /// Who sent it.
     caller: &'a Caller,
+    /// The card that a create says it grows out of, where its caller reads it: of any other, and of none, nothing is taken.
+    from: Option<CardId>,
 }
 
 impl<'a> Permitted<'a> {
     /// Returns the card, the command and its caller.
     pub(crate) const fn parts(self) -> (Option<&'a Card>, &'a Command, &'a Caller) {
         (self.card, self.command, self.caller)
+    }
+
+    /// Returns the card whose reporter a create takes: the one that it says it grows out of, where its caller reads it.
+    pub(crate) const fn from(self) -> Option<CardId> {
+        self.from
     }
 
     /// Returns the sort of the author of the words that the command cites, where the card holds them.
@@ -70,8 +77,10 @@ pub(crate) struct Checking<'a> {
     pub(crate) id: CardId,
     /// What that card's lock read, absent where the store holds no such card.
     pub(crate) read: Option<&'a Read>,
-    /// What was read of the card of a turn that creates, absent for any other command and caller.
+    /// What was read of the card of a turn that creates a card, or that sent the command to another; absent for any other command and caller.
     pub(crate) own: Option<&'a Read>,
+    /// What was read of the card that a create says it grows out of, absent where the store holds no such card.
+    pub(crate) from: Option<&'a Read>,
     /// The unit's time.
     pub(crate) now: Time,
 }
@@ -91,7 +100,7 @@ enum Door {
 
 /// Returns the command of `checking` where its caller may send it, or its refusal, asking the check on the grants that `unit` reads by `access`.
 ///
-/// In this order: a card that the store does not hold is `no_card`; a turn is held by its guard; then the check is asked for each permission that [`asked`] names, on the card, or for a create on its board. What a connector alone sends asks no permission, and any other caller of it is refused `not_yours`; and an answer to an ask of a sort that this program does not know is refused `newer_card`: each once the check says that the card is not hidden from its caller. A card that holds a newer program's line is `newer_card` to whoever [`told_newer`] says is told of it, and `no_card` to anyone else.
+/// In this order: a card that the store does not hold is `no_card`; so is one on a closed board that a turn does not see, and a create of a turn's there is `bad_ref`; a turn is held by its guard; then the check is asked for each permission that [`asked`] names, on the card, or for a create on its board. What a connector alone sends asks no permission, and any other caller of it is refused `not_yours`; and an answer to an ask of a sort that this program does not know is refused `newer_card`: each once the check says that the card is not hidden from its caller. A card that holds a newer program's line is `newer_card` to whoever [`told_newer`] says is told of it, and `no_card` to anyone else. Last, a create's `from` is taken where its caller reads that card, as [`Asking::source`] says, and is else as a card that is not there.
 ///
 /// # Errors
 ///
@@ -109,19 +118,21 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
         id,
         read,
         own,
+        from,
         now: _,
     } = checking;
+    let asking = Asking {
+        judging,
+        sender: Sender {
+            organisation,
+            caller,
+        },
+        own: own.map(|own| on_board(own).clone()),
+    };
     let newer = newer(read);
     if let (Some(refusal), Some(read), Makes::Nothing | Makes::Pieces(_)) =
         (&newer, read, named::makes(command))
     {
-        let asking = Asking {
-            judging,
-            sender: Sender {
-                organisation,
-                caller,
-            },
-        };
         let (unit, judged) = asking.reads(access, unit, read, Some(id)).await?;
         let refusal = if told_newer(&judged) {
             refusal.clone()
@@ -135,35 +146,27 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
         card,
         command,
         caller,
+        from: None,
     };
     let resource = match resource(checking, card) {
         Ok(resource) => resource,
         Err(refusal) => return Ok((unit, Err(refusal))),
     };
-    let (permissions, instead) = match asked(command, card, caller, &judging.tags) {
-        Asked::Permissions { first, also } => (std::iter::once(first).chain(also).collect(), None),
-        Asked::Connector if door(caller) == Door::Connector => return Ok((unit, Ok(sent))),
-        Asked::Connector => (
-            vec![Permission::CardRead],
-            Some((
-                Code::NotYours,
-                "Only a connector says that an ask reached its addressee.",
-            )),
-        ),
-        Asked::Unknown => (
-            vec![Permission::CardRead],
-            Some((
-                Code::NewerCard,
-                "The ask is of a sort that a newer program wrote, and this program does not know what an answer to it decides.",
-            )),
-        ),
-    };
+    let (unit, held) = held(access, unit, checking, &asking, &resource).await?;
+    if let Err(refusal) = held {
+        return Ok((unit, Err(refusal)));
+    }
+    let needs = asked(command, card, caller, &judging.tags);
+    if needs == Asked::Connector && door(caller) == Door::Connector {
+        return Ok((unit, Ok(sent)));
+    }
+    let (permissions, instead) = put(needs);
     let asker = Asker {
         organisation,
         caller,
         listed: &judging.listed,
         cites: sent.cited_person(judging),
-        board: self::card(own).map(|card| card.board.clone()),
+        board: asking.own.clone(),
     };
     let (unit, judged) =
         access_application::permitted(access, unit, &asker, &permissions, &resource).await?;
@@ -173,31 +176,86 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
         (Err(refused), None) => Err(refusal(checking, sent, &refused)),
         (Ok(()), None) => newer.map_or(Ok(sent), Err),
     };
-    Ok((unit, answer))
+    let (Ok(sent), Some(named), Target::Board(on)) =
+        (&answer, named::from(command), &resource.target)
+    else {
+        return Ok((unit, answer));
+    };
+    let (unit, from) = asking.source(access, unit, named, from, on).await?;
+    Ok((unit, Ok(Permitted { from, ..*sent })))
+}
+
+/// Returns the permissions that the check is asked for a command that asks `needs`; and, where no permission gives it, `card.read`, which says whether the card is hidden from its caller, with what whoever sees the card is refused.
+fn put(needs: Asked) -> (Vec<Permission>, Option<(Code, &'static str)>) {
+    let instead = match needs {
+        Asked::Permissions { first, also } => {
+            return (std::iter::once(first).chain(also).collect(), None);
+        }
+        Asked::Connector => (
+            Code::NotYours,
+            "Only a connector says that an ask reached its addressee.",
+        ),
+        Asked::Unknown => (
+            Code::NewerCard,
+            "The ask is of a sort that a newer program wrote, and this program does not know what an answer to it decides.",
+        ),
+    };
+    (vec![Permission::CardRead], Some(instead))
+}
+
+/// Holds a turn that sent the command of `checking` to what its guard allows of `resource`, and any other caller to nothing. Where the board of `resource` is closed, and the check says that the turn, `asking`, does not see `resource`, it is told so before its guard says anything, so that it learns nothing of a closed board but its own card's.
+///
+/// # Errors
+///
+/// Access's failure, as its calls say; and inside, `no_card` or `bad_ref` in the words of what is not there; what the guard of a turn refuses; and `newer_card` where the card of a turn that creates holds a newer program's line, on which this program decides nothing.
+async fn held<Unit, G: Grants<Unit>>(
+    access: &G,
+    mut unit: Unit,
+    checking: &Checking<'_>,
+    asking: &Asking<'_>,
+    resource: &Resource,
+) -> Result<(Unit, Result<(), Box<Refusal>>), Failure> {
+    let closed = match &resource.target {
+        Target::Board(board) => !board.open,
+        Target::Card(card) => !card.board.open,
+        Target::Organisation | Target::FirstPool => false,
+    };
+    if closed && door(checking.caller) == Door::Turn {
+        let target = resource.target.clone();
+        let (asked, judged) = asking
+            .holds(access, unit, Permission::CardRead, target)
+            .await?;
+        unit = asked;
+        if judged.is_err_and(|refused| refused.missing == Missing::Resource) {
+            return Ok((unit, Err(hidden(resource))));
+        }
+    }
+    let guarded = match named::makes(checking.command) {
+        Makes::Card(_) => {
+            guard(None, checking.caller).and_then(|()| newer(checking.own).map_or(Ok(()), Err))
+        }
+        Makes::Nothing | Makes::Pieces(_) => guard(card(checking.read), checking.caller),
+    };
+    Ok((unit, guarded))
 }
 
 /// Returns what the command of `checking`, sent to `card`, is checked on: for a create, the board that it names; and for any other, its card, with who each person is to it.
 ///
 /// # Errors
 ///
-/// `no_card` where the store holds no card that a command but a create is sent to; what the guard of a turn refuses; `bad_ref` as [`named::board`] says; and `newer_card` where the card of a turn that creates holds a newer program's line, on which this program decides nothing.
+/// `no_card` where the store holds no card that a command but a create is sent to; and what [`named::board`] refuses.
 fn resource(checking: &Checking<'_>, card: Option<&Card>) -> Result<Resource, Box<Refusal>> {
     let target = match (named::makes(checking.command), card) {
         (Makes::Card(create), _) => {
-            guard(None, checking.caller)?;
-            newer(checking.own).map_or(Ok(()), Err)?;
             let named = named::board(create, checking.judging)?;
             Target::Board(as_checked(&named.id, checking.judging))
         }
         (Makes::Nothing | Makes::Pieces(_), None) => return Err(no_card()),
-        (Makes::Nothing | Makes::Pieces(_), Some(card)) => {
-            guard(Some(card), checking.caller)?;
-            Target::Card(Checked {
-                board: as_checked(&card.board, checking.judging),
-                id: card.id,
-                relations: relations(card, checking.command, *checking.caller.actor()),
-            })
-        }
+        (Makes::Nothing | Makes::Pieces(_), Some(card)) => Target::Card(Checked {
+            board: as_checked(&card.board, checking.judging),
+            id: card.id,
+            relations: relations(card, checking.command, *checking.caller.actor()),
+        }),
     };
     Ok(Resource {
         organisation: checking.organisation.clone(),
@@ -275,6 +333,18 @@ pub(crate) fn card(read: Option<&Read>) -> Option<&Card> {
             v: _,
         })
         | None => None,
+    }
+}
+
+/// Returns the board of the card that the store read as `read`.
+pub(crate) const fn on_board(read: &Read) -> &BoardId {
+    match read {
+        Read::Card(card) => &card.board,
+        Read::Newer {
+            board,
+            kind: _,
+            v: _,
+        } => board,
     }
 }
 
