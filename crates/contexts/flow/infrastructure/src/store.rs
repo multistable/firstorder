@@ -4,7 +4,7 @@
 use std::num::NonZeroU16;
 
 use flow_domain::LeaseNumber;
-use flow_ports::{Failure, NOT_ITS_ORGANISATIONS, Store};
+use flow_ports::{Failure, NOT_ITS_ORGANISATIONS, Store, Taken};
 use pg::{Bound, Transaction};
 use wire::Time;
 use wire::board::{CardId, Seq};
@@ -66,6 +66,16 @@ impl Store for PostgresStore {
     async fn place(&self, unit: Transaction) -> Result<(Transaction, Option<Seq>), Failure> {
         let org = self.ours(&unit)?;
         places::followed(unit, org).await
+    }
+
+    async fn taken(&self, unit: Transaction) -> Result<(Transaction, Option<Taken>), Failure> {
+        let org = self.ours(&unit)?;
+        places::taken(unit, org).await
+    }
+
+    async fn take_to(&self, unit: Transaction, last: Taken) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        places::take_to(unit, org, last).await
     }
 
     async fn mark_due(
