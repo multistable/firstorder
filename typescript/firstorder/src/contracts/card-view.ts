@@ -325,7 +325,7 @@ export interface CommentView {
    */
   to: Addressee;
   /**
-   * Whether it is for that person alone.
+   * Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else.
    */
   private: boolean;
   /**
@@ -415,7 +415,7 @@ export interface AskView {
    */
   to: Addressee;
   /**
-   * Whether it is for that person alone.
+   * Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else.
    */
   private: boolean;
   /**
@@ -466,7 +466,7 @@ export interface AskPut {
    */
   to: Addressee;
   /**
-   * Whether it is for that person alone.
+   * Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else.
    */
   private: boolean;
   /**

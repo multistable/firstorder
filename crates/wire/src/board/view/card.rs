@@ -130,7 +130,7 @@ pub struct CommentView {
     pub reply_to: Option<CommentId>,
     /// Whom it is for.
     pub to: Open<Addressee>,
-    /// Whether it is for that person alone.
+    /// Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else.
     pub private: bool,
     /// Its words, as last written. Absent where they are private, and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -164,7 +164,7 @@ pub struct AskView {
     pub ask: AskId,
     /// Whom it is for.
     pub to: Open<Addressee>,
-    /// Whether it is for that person alone.
+    /// Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else.
     pub private: bool,
     /// The ask, as it was put. Absent where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -53,7 +53,7 @@ Owns:
 - **body**: the words of a card or of a comment, as their author wrote them. What an entry of the log holds of an event is its payload, which wire states.
 - **reply**: a comment that answers another, which it names as `reply_to`.
 - **revision**: which state of a card or a comment, from 1, one more with each change: a card's goes up with each line of the log about it, and a comment's with each writing of it. A brief's revision is its comment's. A revision is never a version, which is a release of the program. A plan's revision is its comment's too, since a plan is a project's brief.
-- **addressee**: whom words or an ask are for, never where: everyone on the card, its reporter, its engineer, or the reporters of the cards closed as its duplicates. Words that are **private** are for that person alone.
+- **addressee**: whom words or an ask are for, never where: everyone on the card, its reporter, its engineer, or the reporters of the cards closed as its duplicates. Words that are **private** are for that person, and are shown to that person, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else, as law 33 says.
 - **note**: a step that an agent took, put on a card for people to see.
 - **text**: the words of a note, or of an option of an ask.
 - **tag**: a word on a card. One that the policy declares has a meaning in words and effects; any other is plain information.
