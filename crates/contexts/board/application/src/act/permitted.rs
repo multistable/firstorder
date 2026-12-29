@@ -176,9 +176,11 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
         (Err(refused), None) => Err(refusal(checking, sent, &refused)),
         (Ok(()), None) => newer.map_or(Ok(sent), Err),
     };
-    let (Ok(sent), Some(named), Target::Board(on)) =
-        (&answer, named::from(command), &resource.target)
-    else {
+    let on = match &resource.target {
+        Target::Board(on) => Some(on),
+        Target::Card(_) | Target::Organisation | Target::FirstPool => None,
+    };
+    let (Ok(sent), Some(named), Some(on)) = (&answer, named::from(command), on) else {
         return Ok((unit, answer));
     };
     let (unit, from) = asking.source(access, unit, named, from, on).await?;
