@@ -5,7 +5,7 @@
 
 use std::num::NonZeroU32;
 
-use super::table::{Address, Asks, Endpoint, Method, Query, Shape, Takes};
+use super::table::{Address, Answers, Asks, Endpoint, Method, Query, Shape, Takes};
 use crate::access::Permission;
 use crate::board::{Command, Create};
 
@@ -156,7 +156,7 @@ pub(super) const CARDS: &[Endpoint] = &[
         asks: Asks::Permission(Permission::CardRead),
         query: &[],
         takes: Takes::Nothing,
-        answers: "card-view.json",
+        answers: Answers::Envelope("card-view.json"),
         says: "Reads a card.",
     },
 ];
@@ -178,7 +178,7 @@ const fn sending(act: &'static str, asks: Asks, says: &'static str) -> Endpoint 
             contract: "commands.json",
             definition: act,
         }),
-        answers: "committed.json",
+        answers: Answers::Envelope("committed.json"),
         says,
     }
 }

@@ -5,9 +5,10 @@ use std::fs;
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::slice;
 
 use serde_json::{Value, json};
-use wire::endpoints::{Endpoint, Method, Takes, declared};
+use wire::endpoints::{Answers, Endpoint, Method, Takes, declared};
 use wire::{Sample as _, board};
 
 use crate::calls::{CARD, OTHER, Served, by, http, made_up, pairs, served};
@@ -17,8 +18,9 @@ use crate::schema::admitted;
 use crate::serve::{LOCAL, fresh};
 
 /// The client's code that no type of this crate knows, named so that a change to it owes these tests.
-const _: [&str; 4] = [
+const _: [&str; 5] = [
     include_str!("../../../../../../typescript/firstorder/src/api/cards.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/api/feed.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/settings.ts"),
     include_str!("../../../../../../typescript/firstorder/src/send.ts"),
     include_str!("../../../../../../typescript/firstorder/tests/call.ts"),
@@ -72,7 +74,7 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
 ///
 /// Expected behavior:
 /// - every endpoint of the table is called;
-/// - each answer is one that the contract of its row admits, a command's names the command, and none says that the request could not be read, so each was judged by what it holds;
+/// - each answer, or each line of one that is lines, is one that the contract of its row admits, a command's names the command, and none says that the request could not be read, so each was judged by what it holds;
 /// - each is the answer that the same request has when it is written byte by byte, so the client left out none of its path, its key and its body.
 #[tokio::test]
 async fn the_typescript_client_calls_each_endpoint_of_the_table() {
@@ -130,21 +132,26 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
             Takes::Nothing => {}
             Takes::Command(_) => assert_eq!(answer["command"], endpoint.act, "{answer}"),
         }
-        let schema = fs::read_to_string(contracts.join(endpoint.answers)).unwrap();
-        assert!(admitted(&schema, answer), "{answer}");
+        let schema = fs::read_to_string(contracts.join(endpoint.answers.contract())).unwrap();
+        let each = match endpoint.answers {
+            Answers::Envelope(_) => slice::from_ref(answer),
+            Answers::Lines(_) => answer.as_array().unwrap(),
+        };
+        assert!(each.iter().all(|one| admitted(&schema, one)), "{answer}");
         assert_ne!(answer["error"]["code"], "bad_request", "{answer}");
         assert_eq!(answer, written);
     }
 }
 
-/// A call of the client writes once under its key, is judged by the revision that it gives, and brings back a refusal as an answer.
+/// A call of the client writes once under its key, is judged by the revision that it gives, sends what its query holds, and brings back a refusal as an answer.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; in one run, the client creates the card 1, edits it at its revision 1 under the key `edit-1`, sends that edit again, edits it at its revision 1 under another key, and reads it; then it reads the card by a token that the program does not keep.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; in one run, the client creates the cards 1 and 2, which write the log's lines 3 and 4, edits the card 1 at its revision 1 under the key `edit-1`, sends that edit again, edits it at its revision 1 under another key, reads it, and reads the feed after the line 3, of the card 1; then it reads the card by a token that the program does not keep.
 ///
 /// Expected behavior:
-/// - the card is created, and the edit answered alike both times;
+/// - the cards are created, and the edit answered alike both times;
 /// - the edit at a revision that has passed is refused `stale`;
 /// - the card read is at its revision 2, with the title of the first edit;
+/// - the page of the feed holds the edit's line alone, the log's fifth, and its end: neither the card's own first line nor the other card's;
 /// - the call of the unknown token is refused `not_signed_in`.
 #[tokio::test]
 async fn a_call_of_the_typescript_client_writes_once_and_brings_back_a_refusal() {
@@ -162,17 +169,26 @@ async fn a_call_of_the_typescript_client_writes_once_and_brings_back_a_refusal()
     };
     let read =
         json!({ "collection": "cards", "act": "read", "at": { "org": LOCAL, "card": CARD } });
-    let calls = [
+    let create = |key: &str, card: &str| {
         json!({
             "collection": "cards",
             "act": "create",
-            "at": { "org": LOCAL, "key": "create-1" },
-            "body": { "id": CARD, "title": "Export the log", "board": "fo", "tags": [] },
-        }),
+            "at": { "org": LOCAL, "key": key },
+            "body": { "id": card, "title": "Export the log", "board": "fo", "tags": [] },
+        })
+    };
+    let calls = [
+        create("create-1", CARD),
+        create("create-2", OTHER),
         edit("edit-1", "Export the whole log"),
         edit("edit-1", "Export the whole log"),
         edit("edit-2", "Export no log"),
         read.clone(),
+        json!({
+            "collection": "feed",
+            "act": "read",
+            "at": { "org": LOCAL, "after": 3, "ofCard": CARD },
+        }),
     ];
 
     let answers = made(&server, &token, &calls);
@@ -180,10 +196,11 @@ async fn a_call_of_the_typescript_client_writes_once_and_brings_back_a_refusal()
     drop(server);
     test.remove().await.unwrap();
 
-    let [created, first, again, stale, card] = answers.as_slice() else {
+    let [created, other, first, again, stale, card, page] = answers.as_slice() else {
         panic!("an answer for each call: {answers:?}");
     };
-    assert_eq!(created["ok"], true, "{created}");
+    assert_eq!(created["result"]["seqs"], json!([3]), "{created}");
+    assert_eq!(other["result"]["seqs"], json!([4]), "{other}");
     assert_eq!(first["ok"], true, "{first}");
     assert_eq!(first, again);
     assert_eq!(stale["error"]["code"], "stale", "{stale}");
@@ -192,6 +209,14 @@ async fn a_call_of_the_typescript_client_writes_once_and_brings_back_a_refusal()
         (&view["revision"], &view["title"]),
         (&json!(2), &json!("Export the whole log")),
         "{card}"
+    );
+    assert_eq!(
+        (&page[0]["item"]["seq"], &page[1]),
+        (
+            &json!(5),
+            &json!({ "end": { "why": "closed", "after": 5 } })
+        ),
+        "{page}"
     );
     assert_eq!(unsigned[0]["error"]["code"], "not_signed_in");
 }
