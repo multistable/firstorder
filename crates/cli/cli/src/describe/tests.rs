@@ -84,7 +84,7 @@ fn each_command_is_told_as_its_entry_and_its_form_say_it() {
 
 /// The test refuses a command told otherwise than its form reads it.
 ///
-/// Scenario: `serve`, told whole, is planted with one fault at a time: its last flag left out; `--policy` said to be one that a line may leave out; a word by place that it does not take; and an either that it does not have.
+/// Scenario: `serve`, told whole, is planted with one fault at a time: its last flag left out; `--listen` said to be one that a line must give; a word by place that it does not take; and an either that it does not have.
 ///
 /// Expected behavior:
 /// - each is refused for its own fault alone.
@@ -98,13 +98,13 @@ fn a_command_told_otherwise_than_its_form_is_refused() {
     };
     let mut short = good["flags"].as_array().unwrap().clone();
     short.pop();
-    let mut optional = good["flags"].clone();
-    optional[0]["required"] = json!(false);
+    let mut required = good["flags"].clone();
+    required[0]["required"] = json!(true);
     let place = json!([{"name": "folder", "required": true, "repeated": false}]);
-    let either = json!({"name": "target", "one": "--policy", "other": "--listen"});
+    let either = json!({"name": "target", "one": "--listen", "other": "--database"});
     let planted = [
         (with("flags", json!(short)), "its flags are not the form's"),
-        (with("flags", optional), "its flags are not the form's"),
+        (with("flags", required), "its flags are not the form's"),
         (with("places", place), "its places are not the form's"),
         (with("either", either), "its either is not the form's"),
     ];

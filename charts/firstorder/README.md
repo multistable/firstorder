@@ -95,7 +95,7 @@ What the chart passes to the program, flag by flag, and whether `main` has it:
 | `/healthz` and `/readyz` on the front's port, which its probes ask | yes |
 | `--metrics 0.0.0.0:<front.metricsPort>`, to the front: `/metrics` alone, on a listener of its own | no |
 | `--part front`, `--part engine` | no |
-| no `--policy` | no: `serve` asks for one today |
+| no `--policy` | yes |
 | `--database <address>`, to each part and to `migrate`, with the database role's name as its user | yes |
 | `sslmode=verify-full` and `sslrootcert=<path>` in the address | yes: the server's certificate must name the address's host and be signed by the authority, or by one of the system's roots, those of the image, which count too. A version of the database's driver that leaves them out is taken with a test that a certificate of another root is refused |
 | the variable `PGPASSWORD`, to a workload whose database role logs in by password | yes |

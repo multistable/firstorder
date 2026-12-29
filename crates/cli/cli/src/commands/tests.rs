@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an entry of the list says twice: what its command takes, as its form reads a line and as `given` says it in a refusal's fix. Nothing else holds the two to agree, so each entry is held here, as the census holds what a command answers. And what an entry's form gives of a line: the names that its arguments are printed under, and the line to run again of a command that reads its policy from the disk before it is refused, which the tests of the command line cannot show; and a line made of a word that holds a space, which those tests, which part a line at its spaces, cannot give.
+//! What an entry of the list says twice: what its command takes, as its form reads a line and as `given` says it in a refusal's fix. Nothing else holds the two to agree, so each entry is held here, as the census holds what a command answers. And what an entry's form gives of a line: the names that its arguments are printed under, and the line to run again of a command that opens a database; and a line made of a word that holds a space, which those tests, which part a line at its spaces, cannot give.
 
 use serde_json::{Map, Value, json};
 use wire::{Code, Refusal};
@@ -8,6 +8,7 @@ use super::{COMMANDS, Command, DEV_CASES, DEV_READ, DOCTOR_REPLAY, SERVE};
 use crate::card::link::CARD_LINK;
 use crate::card::show::CARD_SHOW;
 use crate::card::{linking, moving, show};
+use crate::org::{create::ORG_CREATE, migrate::MIGRATE};
 use crate::policy::refused;
 use crate::takes;
 use crate::testing::{next_lines, words};
@@ -68,7 +69,7 @@ fn each_commands_sentence_names_what_its_form_takes() {
 
 /// The test refuses a command whose sentence of what it takes leaves out what its form takes, or says against it.
 ///
-/// Scenario: commands of the list are planted, one fault each, with a `given` that names no card for `card show`; no `--policy` for `serve`; no `--address` for `card link`; nothing for `doctor --replay`, which takes a flag; and a word by place for `dev cases`, which takes nothing.
+/// Scenario: commands of the list are planted, one fault each, with a `given` that names no card for `card show`; no `--callers-role` for `migrate`; no `--address` for `card link`; nothing for `doctor --replay`, which takes a flag; and a word by place for `dev cases`, which takes nothing.
 ///
 /// Expected behavior:
 /// - each is refused for its own fault alone.
@@ -84,8 +85,8 @@ fn a_planted_sentence_of_what_a_command_takes_is_refused() {
         ),
         (
             Command {
-                given: "and its folder",
-                ..SERVE
+                given: "and two roles",
+                ..MIGRATE
             },
             "it does not name a flag that a line must give",
         ),
@@ -156,10 +157,11 @@ fn no_two_arguments_of_a_command_are_printed_under_one_name() {
 
 /// A command that opens a database prints and offers to run again all that its line gave, each word one of a shell, but the database's address, which has a placeholder in its place and is printed nowhere.
 ///
-/// Scenario: `serve` with each of its flags, the database's first and the first token's file `it's`, which a shell would part; and `doctor --replay` with its database; each read by its form.
+/// Scenario: `serve` with each of its flags, the database's first; `org create` with a first token's file `it's`, which a shell would part, and its database in the middle; and `doctor --replay` with its database; each read by its form.
 ///
 /// Expected behavior:
-/// - `serve` prints its policy, its address to listen on and the first token's file; its line to run again gives the three as they were typed, and then `--database <database>`;
+/// - `serve` prints its address to listen on, and its line to run again gives it as it was typed, and then `--database <database>`;
+/// - `org create` prints its id, its first admin's address, the first token's file and the server's address; its line to run again gives the four as they were typed, the file between quotes, and then `--database <database>`;
 /// - `doctor --replay` prints nothing, and its line gives `--database <database>`;
 /// - each line says what running it does, and that `database` is the one that was given before.
 #[test]
@@ -169,9 +171,17 @@ fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_its_ad
     let lines = [
         (
             SERVE,
-            format!("{address} --policy policy --first-token it's --listen 127.0.0.1:0"),
-            json!({"policy": "policy", "listen": "127.0.0.1:0", "first_token": "it's"}),
-            r"firstorder serve --policy policy --listen 127.0.0.1:0 --first-token 'it'\''s' --database <database>",
+            format!("{address} --listen 127.0.0.1:0"),
+            json!({"listen": "127.0.0.1:0"}),
+            "firstorder serve --listen 127.0.0.1:0 --database <database>",
+        ),
+        (
+            ORG_CREATE,
+            format!(
+                "acme --admin ada@example.com {address} --first-token it's --server http://127.0.0.1:7171"
+            ),
+            json!({"id": "acme", "admin": "ada@example.com", "first_token": "it's", "server": "http://127.0.0.1:7171"}),
+            r"firstorder org create acme --admin ada@example.com --first-token 'it'\''s' --server http://127.0.0.1:7171 --database <database>",
         ),
         (
             DOCTOR_REPLAY,
@@ -213,7 +223,7 @@ fn a_word_that_a_shell_reads_as_something_else_is_offered_between_quotes() {
 
 /// A policy's folder that the program would read as a flag is offered to be checked as a path that it takes.
 ///
-/// Scenario: the policy in the folder `--x`, which `serve` takes as the value of `--policy`, does not hold.
+/// Scenario: the policy in the folder `--x`, which `org create` takes as the value of `--policy`, does not hold.
 ///
 /// Expected behavior:
 /// - `policy check` of `./--x` is offered, and the program takes the line.
@@ -221,7 +231,7 @@ fn a_word_that_a_shell_reads_as_something_else_is_offered_between_quotes() {
 fn a_folder_that_opens_as_a_flag_is_offered_as_a_path_that_is_taken() {
     let refusal = Refusal::new(Code::BadPolicy, "It does not hold.");
     let unheld = json!(refused::<()>(
-        "firstorder serve",
+        "firstorder org create",
         refusal,
         "--x",
         Map::new()
@@ -243,7 +253,7 @@ fn a_word_that_holds_a_space_is_one_word_of_each_line_that_is_offered() {
     let [shown, moved, linked] = [show("A 1"), moving("A 1"), linking("A 1")];
     let refusal = Refusal::new(Code::BadPolicy, "It does not hold.");
     let unheld = json!(refused::<()>(
-        "firstorder serve",
+        "firstorder org create",
         refusal,
         "my policy",
         Map::new()

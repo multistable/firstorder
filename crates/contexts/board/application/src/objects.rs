@@ -17,7 +17,7 @@ use crate::policy::{none_kept, read_whole};
 ///
 /// # Errors
 ///
-/// `busy` where the store did not answer in time or its connection went; `bug` where it keeps no policy, which the start keeps before it serves, or one that does not read.
+/// `busy` where the store did not answer in time or its connection went; `bug` where it keeps no policy, which the making of an organisation keeps, or one that does not read.
 pub async fn settings<S: Store>(
     store: &S,
     organisation: &OrganisationId,

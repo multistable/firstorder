@@ -7,10 +7,10 @@ use cli::{AddressRead, Addresses, Refused};
 use pg::{Address, Bound, Database};
 use wire::access::OrganisationId;
 
-/// The id of the organisation that `serve` or `up` makes as it starts: the one whose rows a release before this one kept, as access names it.
+/// The id of the organisation that `up` makes: the one whose rows a release before this one kept, as access names it.
 const LOCAL: &str = access_infrastructure::LOCAL;
 
-/// Returns the id of the organisation that `serve` or `up` makes as it starts, [`LOCAL`].
+/// Returns the id of the organisation that `up` makes, [`LOCAL`].
 ///
 /// # Errors
 ///
@@ -18,12 +18,12 @@ const LOCAL: &str = access_infrastructure::LOCAL;
 pub(crate) fn local_id() -> Result<OrganisationId, Box<Refused>> {
     LOCAL.parse().map_err(|refusal: wire::Refusal| {
         Refused::bug(&format!(
-            "The id of the organisation that `serve` or `up` makes as it starts, `{LOCAL}`, does not read: {refusal}"
+            "The id of the organisation that `up` makes, `{LOCAL}`, does not read: {refusal}"
         ))
     })
 }
 
-/// Returns `database` bound to the organisation that `serve` or `up` makes as it starts, [`LOCAL`], as access binds a database to an organisation: what access's, the board's and the flow's stores are built from.
+/// Returns `database` bound to the organisation that `up` makes, [`LOCAL`], as access binds a database to an organisation: what access's, the board's and the flow's stores are built from.
 ///
 /// # Errors
 ///

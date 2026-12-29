@@ -116,7 +116,7 @@ async fn the_settings_are_those_of_the_policy_kept_last() {
 
 /// The settings' generation and their manager are what the store keeps of them beside the policy, and their etag covers both.
 ///
-/// Scenario: a store keeps a policy with no `settings.toml`, and a unit keeps the settings at generation 3, managed by the Terraform workspace `infra`; the settings of the organisation `acme` are read; then the files of another policy, with no `settings.toml` either, are kept as a program's start keeps them, and the settings are read again.
+/// Scenario: a store keeps a policy with no `settings.toml`, and a unit keeps the settings at generation 3, managed by the Terraform workspace `infra`; the settings of the organisation `acme` are read; then the files of another policy, with no `settings.toml` either, are kept as a program keeps a folder's, and the settings are read again.
 ///
 /// Expected behavior:
 /// - the object is at generation 3, its status observed 3, its manager is that workspace, its spec is empty, and its etag is the digest of its canonical text, as `shasum` works it out;
@@ -182,7 +182,7 @@ async fn settings_with_no_policy_that_reads_are_a_bug() {
     assert_eq!([json!(none.code()), json!(unread.code())], ["bug", "bug"]);
     assert_eq!(
         none.to_string(),
-        "The store keeps no policy, which the program keeps before it serves."
+        "The store keeps no policy, which the making of an organisation keeps."
     );
     assert!(
         unread

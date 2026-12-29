@@ -69,7 +69,7 @@ function specimens(width: number): string {
   const sizes = phone
     ? [
         "targets 44",
-        "a row: 64, in two lines, 28 and 18, 4 apart, 6.5 above and below",
+        "a row: 64, in two lines, its age at the first's end",
         "rows: 64 each",
         "fields 48, text 16",
       ]
