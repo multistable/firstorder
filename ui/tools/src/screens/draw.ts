@@ -49,7 +49,7 @@ export async function draw(browser: Browser, opened: Opened): Promise<Drawn> {
     const why = own.map(({ says }) => says).join("; ");
     throw new Undrawn(`${opened.address} draws no \`.k-board\` (${why})`);
   }
-  const picture = await pictured(page);
+  const picture = await pictured(page, opened.address);
   if (opened.judged) {
     own.push(...rawStyles(seen.styles), ...(await accessFaults(page)));
   }
