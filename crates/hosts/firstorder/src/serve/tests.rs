@@ -293,9 +293,9 @@ fn serves_sentence_names_the_seconds_that_its_stop_waits() {
     );
 }
 
-/// A failure of the database or of its store reads as the case that it is: a database that cannot be reached, or whose connections each wait out the pool, is `away`; a lock or a connection not given in time while the tables are read or the organisation made is `busy`; neither is `usage` nor a `bug`.
+/// A failure of the database or of its store reads as the case that it is, whichever command meets it: a database that `serve` cannot reach, or whose connections each wait out the pool, is `away`; a lock or a connection not given in time while `migrate` runs the board's migrations, or `org create` makes an organisation, is `busy`, and a connection lost meanwhile is `away`; none is `usage` or a `bug`.
 ///
-/// Scenario: the database at an address fails to open as `Busy`, then as `Lost`; the board's store fails its migrations and an organisation's making as `Busy`, then as `Lost`.
+/// Scenario: the database at an address fails to open for `serve` as `Busy`, then as `Lost`; the board's store fails its migrations for `migrate`, and an organisation's making for `org create`, each as `Busy`, then as `Lost`.
 ///
 /// Expected behavior:
 /// - each failure to open is `away`;
@@ -303,13 +303,16 @@ fn serves_sentence_names_the_seconds_that_its_stop_waits() {
 #[test]
 fn a_failure_of_the_database_reads_as_its_case() {
     let address = Address::read("postgresql://keeper@db.example/served").unwrap();
-    let doings = ["The board's migrations", "The organisation's making"];
+    let doings = [
+        ("The board's migrations", "migrate"),
+        ("The organisation's making", "org create"),
+    ];
 
     let opened = [pg::Failure::Busy, pg::Failure::Lost]
         .map(|failure| unopened(&failure, &address, "serve").refusal.code());
-    let stored = doings.map(|doing| {
+    let stored = doings.map(|(doing, command)| {
         [Failure::Busy(Busy::NotGiven), Failure::Lost]
-            .map(|failure| unstored(failure, &address, doing, "serve").refusal.code())
+            .map(|failure| unstored(failure, &address, doing, command).refusal.code())
     });
 
     assert_eq!(opened, [Code::Away, Code::Away]);
