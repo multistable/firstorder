@@ -10,7 +10,7 @@ use firstorder_wire::endpoints::{Asks, Endpoint, Method, Query, Shape, Takes, de
 use serde_json::{Value, json};
 
 /// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the one permission that it asks, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 29] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 33] = [
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
     ("cards.move", "POST", "/{card}/move", Some("card.move")),
@@ -100,6 +100,15 @@ const ROWS: [(&str, &str, &str, Option<&str>); 29] = [
     ("cards.waive", "POST", "/{card}/waive", Some("card.waive")),
     ("cards.read", "GET", "/{card}", Some("card.read")),
     ("settings.read", "GET", "", Some("settings.read")),
+    (
+        "pools.runner-register",
+        "POST",
+        "/{pool}/runner/register",
+        None,
+    ),
+    ("pools.runner-claim", "POST", "/{pool}/runner/claim", None),
+    ("pools.runner-return", "POST", "/{pool}/runner/return", None),
+    ("pools.runner-retire", "POST", "/{pool}/runner/retire", None),
 ];
 
 /// The table declares each endpoint with its address and the one permission that a caller needs to call it.
@@ -107,7 +116,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 29] = [
 /// Scenario: each row of the table is read beside the list of this file.
 ///
 /// Expected behavior:
-/// - the rows are the 29 of the list, in its order, each with its name, its method, its path and its permission.
+/// - the rows are the 33 of the list, in its order, each with its name, its method, its path and its permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()
@@ -118,7 +127,7 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
             };
             let asks = match endpoint.asks {
                 Asks::Permission(permission) => Some(json!(permission)),
-                Asks::Connector => None,
+                Asks::Connector | Asks::Pool => None,
             };
             (endpoint.name(), method, endpoint.path(), asks)
         })
@@ -138,21 +147,32 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
 
 /// Every endpoint asks a permission but those that one sort of caller alone calls, which are named here, so that another that asks none is seen.
 ///
-/// Scenario: the endpoints of the table that ask no permission are listed.
+/// Scenario: the endpoints of the table that ask no permission are listed, each with the one sort of caller that it says calls it.
 ///
 /// Expected behavior:
-/// - they are `cards.confirm-shown` alone.
+/// - a connector alone calls `cards.confirm-shown`, and nothing else;
+/// - a pool's runner alone calls the four of a pool, and nothing else.
 #[test]
-fn one_endpoint_alone_asks_no_permission() {
-    let none: Vec<String> = declared()
-        .filter(|endpoint| match endpoint.asks {
-            Asks::Permission(_) => false,
-            Asks::Connector => true,
+fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
+    let none: Vec<(String, &str)> = declared()
+        .filter_map(|endpoint| match endpoint.asks {
+            Asks::Permission(_) => None,
+            Asks::Connector => Some((endpoint.name(), "connector")),
+            Asks::Pool => Some((endpoint.name(), "runner")),
         })
-        .map(Endpoint::name)
         .collect();
 
-    assert_eq!(none, ["cards.confirm-shown"]);
+    assert_eq!(
+        none,
+        [
+            ("cards.confirm-shown", "connector"),
+            ("pools.runner-register", "runner"),
+            ("pools.runner-claim", "runner"),
+            ("pools.runner-return", "runner"),
+            ("pools.runner-retire", "runner"),
+        ]
+        .map(|(name, caller)| (name.to_owned(), caller))
+    );
 }
 
 /// Every command has an endpoint, which takes the arguments of that command and no other's, and no two endpoints go by one name or by one method and path.
@@ -167,7 +187,7 @@ fn one_endpoint_alone_asks_no_permission() {
 fn every_command_has_an_endpoint_of_its_own() {
     let commands: Vec<_> = declared()
         .filter_map(|endpoint| match endpoint.takes {
-            Takes::Nothing => None,
+            Takes::Nothing | Takes::Call(_) => None,
             Takes::Command(shape) => Some((endpoint.act, shape, endpoint.query)),
         })
         .collect();
@@ -224,7 +244,7 @@ fn an_endpoint_says_first_what_its_command_says() {
     );
     for endpoint in declared() {
         match endpoint.takes {
-            Takes::Nothing => {}
+            Takes::Nothing | Takes::Call(_) => {}
             Takes::Command(_) => {
                 let (act, says) = (endpoint.act, endpoint.says);
                 let sentence = sentences[act];

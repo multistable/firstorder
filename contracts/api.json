@@ -3,7 +3,7 @@
   "info": {
     "title": "firstorder",
     "version": "v1",
-    "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform. A shape that another contract of this folder publishes is referred to there, by the contract's file."
+    "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. A shape that another contract of this folder publishes is referred to there, by the contract's file."
   },
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "paths": {
@@ -1701,6 +1701,214 @@
           }
         }
       }
+    },
+    "/v1/orgs/{org}/pools/{pool}/runner/register": {
+      "post": {
+        "operationId": "pools.runner-register",
+        "description": "Makes the runner that calls its pool's active one, in the place of the one before it. The pool's runner alone calls it, with the pool's token, and it asks no permission.",
+        "security": [
+          {
+            "pool": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/pool"
+          }
+        ],
+        "requestBody": {
+          "description": "What the call says, in 262144 bytes at most: a longer body is refused before it is read whole. The id that its `runner` gives is 255 characters at most.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "pool-runner.json#/$defs/RegisterCall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "pool-runner.json#/$defs/RegisterAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "pool-runner.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/pools/{pool}/runner/claim": {
+      "post": {
+        "operationId": "pools.runner-claim",
+        "description": "Tells the program which attempts the pool holds, and hands the pool new ones to start and those to remove. It answers at once where there is something to hand, and else waits for as long as the call says, 30 seconds at most, and answers with nothing where nothing came, or where the program stops. The pool's runner alone calls it, with the pool's token, and it asks no permission.",
+        "security": [
+          {
+            "pool": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/pool"
+          }
+        ],
+        "requestBody": {
+          "description": "What the call says, in 262144 bytes at most: a longer body is refused before it is read whole. The id that its `runner` gives is 255 characters at most.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "pool-runner.json#/$defs/ClaimCall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "pool-runner.json#/$defs/ClaimAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "pool-runner.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/pools/{pool}/runner/return": {
+      "post": {
+        "operationId": "pools.runner-return",
+        "description": "Hands an attempt back that its runner lost, with what took it. The pool's runner alone calls it, with the pool's token, and it asks no permission.",
+        "security": [
+          {
+            "pool": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/pool"
+          }
+        ],
+        "requestBody": {
+          "description": "What the call says, in 262144 bytes at most: a longer body is refused before it is read whole. The id that its `runner` gives is 255 characters at most.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "pool-runner.json#/$defs/ReturnCall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "pool-runner.json#/$defs/ReturnAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "pool-runner.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/pools/{pool}/runner/retire": {
+      "post": {
+        "operationId": "pools.runner-retire",
+        "description": "Says that the runner that calls makes no more calls, so that its pool has no active one until another registers. The pool's runner alone calls it, with the pool's token, and it asks no permission.",
+        "security": [
+          {
+            "pool": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/pool"
+          }
+        ],
+        "requestBody": {
+          "description": "What the call says, in 262144 bytes at most: a longer body is refused before it is read whole. The id that its `runner` gives is 255 characters at most.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "pool-runner.json#/$defs/RetireCall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "pool-runner.json#/$defs/RetireAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "pool-runner.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1719,6 +1927,15 @@
         "in": "path",
         "required": true,
         "description": "The card, by its id or its key.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "pool": {
+        "name": "pool",
+        "in": "path",
+        "required": true,
+        "description": "The pool, by its id: the one whose token its runner shows.",
         "schema": {
           "type": "string"
         }
@@ -1751,7 +1968,12 @@
       "token": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The caller's token. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. No endpoint is judged by its permission yet: `docs/spec/access.md` says what judges who may act on a card until then."
+        "description": "The caller's token, a laptop's: no other type of token is taken under this scheme. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. No endpoint is judged by its permission yet: `docs/spec/access.md` says what judges who may act on a card until then."
+      },
+      "pool": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "The token of the pool that the endpoint's path names, which the pool's runner shows: no other type of token is taken under this scheme, and a pool's is taken under no other. The list that an endpoint's `security` gives under it is empty: the endpoint asks no permission."
       }
     }
   }

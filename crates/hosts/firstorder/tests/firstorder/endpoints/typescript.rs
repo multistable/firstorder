@@ -7,18 +7,19 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
-use wire::endpoints::{Endpoint, Method, Takes, declared};
+use wire::endpoints::{Asks, Endpoint, Method, REFUSED, Takes, declared};
 use wire::{Sample as _, board};
 
+use super::runners::{self, defined};
 use crate::calls::{CARD, OTHER, Served, by, http, made_up, pairs, served};
 use crate::policy::folder;
 use crate::running::{Running, line};
-use crate::schema::admitted;
-use crate::serve::{LOCAL, fresh};
+use crate::serve::{LOCAL, fresh, local};
 
 /// The client's code that no type of this crate knows, named so that a change to it owes these tests.
-const _: [&str; 4] = [
+const _: [&str; 5] = [
     include_str!("../../../../../../typescript/firstorder/src/api/cards.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/api/pools.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/settings.ts"),
     include_str!("../../../../../../typescript/firstorder/src/send.ts"),
     include_str!("../../../../../../typescript/firstorder/tests/call.ts"),
@@ -42,7 +43,12 @@ fn made(server: &Served, token: &str, calls: &[Value]) -> Vec<Value> {
     answers.as_array().unwrap().clone()
 }
 
-/// Returns each request that the table's endpoints take, as its endpoint, the key that it is sent under and its body: of a command, one for each sample of its arguments, and of a read, one without a body.
+/// Returns the call of a pool's runner (of a pool) that `endpoint` takes, as its body and its answer name it: `claim` of `runner-claim`.
+fn call_of(endpoint: &Endpoint) -> &'static str {
+    endpoint.act.strip_prefix("runner-").unwrap()
+}
+
+/// Returns each request that the table's endpoints take, as its endpoint, the key that it is sent under and its body: of a command, one for each sample of its arguments, of a read, one without a body, and of a pool's runner (of a pool), its one call.
 fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
     let commands: Vec<Value> = board::Command::samples()
         .iter()
@@ -61,6 +67,15 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
                     all.push((endpoint, key, Some(command["args"].clone())));
                 }
             }
+            Takes::Call(_) => {
+                let name = call_of(endpoint);
+                let (_, body) = runners::calls()
+                    .into_iter()
+                    .find(|(call, _)| *call == name)
+                    .unwrap();
+                let body = serde_json::from_str(&body).unwrap();
+                all.push((endpoint, String::new(), Some(body)));
+            }
         }
     }
     all
@@ -68,52 +83,62 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
 
 /// The client has a call for each endpoint of the table, which reaches that endpoint and no other, and brings back what it answers.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; for each endpoint that the table declares, and each sample of its command's arguments, the client's call is made under a key of its own, at a card that is not there; then the same request of each is written byte by byte, in the same order.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, with a pool `main` and a token of its own; for each endpoint that the table declares, and each sample of its command's arguments, the client's call is made under a key of its own, at a card that is not there, or as the runner of the pool, by the pool's token; then the same request of each is written byte by byte, in the same order.
 ///
 /// Expected behavior:
 /// - every endpoint of the table is called;
-/// - each answer is one that the contract of its row admits, a command's names the command, and none says that the request could not be read, so each was judged by what it holds;
+/// - each answer is one that the definitions of its row admit, a command's names the command and a runner's the call, and none says that the request could not be read or that its caller is unknown, so each was judged by what it holds;
 /// - each is the answer that the same request has when it is written byte by byte, so the client left out none of its path, its key and its body.
 #[tokio::test]
 async fn the_typescript_client_calls_each_endpoint_of_the_table() {
     let test = fresh().await;
     let policy = folder("typescript each", "OPS", "grace@example.com");
     let server = served(&test, &policy, "typescript each", &[]);
-    let token = server.token.clone();
+    let bound = local(&test);
+    runners::pool(&bound, "main").await;
+    let pools = runners::token(&bound, LOCAL, "main", 1).await;
+    let shown = |endpoint: &Endpoint| match endpoint.asks {
+        Asks::Permission(_) | Asks::Connector => server.token.as_str(),
+        Asks::Pool => pools.as_str(),
+    };
     let requests = requests();
-    let calls: Vec<Value> = requests
-        .iter()
-        .map(|(endpoint, key, body)| {
-            json!({
-                "collection": endpoint.collection,
-                "act": endpoint.act,
-                "at": { "org": LOCAL, "card": OTHER, "key": key },
-                "body": body,
-            })
+
+    let answers: Vec<Value> = requests
+        .chunk_by(|(one, ..), (next, ..)| shown(one) == shown(next))
+        .flat_map(|same| {
+            let calls: Vec<Value> = same
+                .iter()
+                .map(|(endpoint, key, body)| {
+                    json!({
+                        "collection": endpoint.collection,
+                        "act": endpoint.act,
+                        "at": { "org": LOCAL, "card": OTHER, "pool": "main", "key": key },
+                        "body": body,
+                    })
+                })
+                .collect();
+            made(&server, shown(same[0].0), &calls)
         })
         .collect();
-
-    let answers = made(&server, &token, &calls);
     let written: Vec<Value> = requests
         .iter()
         .map(|(endpoint, key, body)| {
-            let (method, key) = match endpoint.address.method {
-                Method::Get => ("GET", None),
-                Method::Post => ("POST", Some(key.as_str())),
+            let method = match endpoint.address.method {
+                Method::Get => "GET",
+                Method::Post => "POST",
+            };
+            let key = match endpoint.takes {
+                Takes::Command(_) => Some(key.as_str()),
+                Takes::Nothing | Takes::Call(_) => None,
             };
             let path = endpoint
                 .path()
                 .replace("{org}", LOCAL)
-                .replace("{card}", OTHER);
+                .replace("{card}", OTHER)
+                .replace("{pool}", "main");
             let body = body.as_ref().map_or_else(String::new, Value::to_string);
-            http(
-                server.listen,
-                method,
-                &path,
-                &pairs(&by(&token, key)),
-                &body,
-            )
-            .1
+            let signed = by(shown(endpoint), key);
+            http(server.listen, method, &path, &pairs(&signed), &body).1
         })
         .collect();
     drop(server);
@@ -121,7 +146,7 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
 
     assert!(
         declared().all(|row| requests.iter().any(|(endpoint, ..)| *endpoint == row)),
-        "{calls:?}"
+        "{requests:?}"
     );
     assert_eq!(answers.len(), requests.len());
     let contracts = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../contracts");
@@ -129,10 +154,17 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
         match endpoint.takes {
             Takes::Nothing => {}
             Takes::Command(_) => assert_eq!(answer["command"], endpoint.act, "{answer}"),
+            Takes::Call(_) => assert_eq!(answer["command"], call_of(endpoint), "{answer}"),
         }
-        let schema = fs::read_to_string(contracts.join(endpoint.answers)).unwrap();
-        assert!(admitted(&schema, answer), "{answer}");
+        let contract = fs::read_to_string(contracts.join(endpoint.answers.contract)).unwrap();
+        assert!(
+            [endpoint.answers.definition, REFUSED]
+                .iter()
+                .any(|name| defined(&contract, name, answer)),
+            "{answer}"
+        );
         assert_ne!(answer["error"]["code"], "bad_request", "{answer}");
+        assert_ne!(answer["error"]["code"], "not_signed_in", "{answer}");
         assert_eq!(answer, written);
     }
 }

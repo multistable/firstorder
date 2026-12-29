@@ -66,9 +66,8 @@ fn written<R: Serialize>(status: StatusCode, envelope: &Envelope<R>) -> Response
 /// The fix of a refusal that this program did not expect, or of a bug.
 const REPORT: &str = "Report the refusal, with the request that met it.";
 
-/// The fix of a code that no endpoint that a program serves refuses with today.
-const NO_ENDPOINT: &str =
-    "No endpoint refuses with this code today: report the refusal, with the request that met it.";
+/// The fix of a code that none of the board's endpoints refuses with today.
+const NO_ENDPOINT: &str = "No endpoint of the board's refuses with this code today: report the refusal, with the request that met it.";
 
 /// The fix of a request whose command's key is missing or is not a key.
 pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";

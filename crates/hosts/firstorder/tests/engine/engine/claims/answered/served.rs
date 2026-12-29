@@ -1,25 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four calls made over HTTP, of the flow's endpoints over the program's own stores: tests alone mount them so.
+//! The four calls made over HTTP, of the flow's endpoints over the program's own stores, at a time that the test chooses, which the built program takes of its database alone.
 
 use std::future::ready;
 
+use access_domain::{Bearer, TokenType};
+use access_infrastructure::PostgresStore as AccessStore;
+use access_ports::Store as _;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::bound_to;
-use flow_application::{Means, PoolParts};
+use flow_application::{Means, PoolParts, Waited};
 use flow_infrastructure::PostgresPools;
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
 
 use super::super::super::micros;
-use super::{begun, claimed, claiming, handing, inbox, offered, order, runner};
-use crate::asking::{address, post, served};
+use super::{Both, POOL, begun, claimed, claiming, handing, inbox, offered, order, runner};
+use crate::asking::{address, post, served, token};
 
 /// Seconds that pass at once, and the same bytes at each draw.
 struct Same;
 
 impl Means for Same {
-    fn second(&self) -> impl Future<Output = ()> + Send {
-        ready(())
+    fn second(&self) -> impl Future<Output = Waited> + Send {
+        ready(Waited::Second)
     }
 
     fn drawn(&self) -> Option<[u8; 32]> {
@@ -37,12 +40,23 @@ fn by(id: &str, more: &[(&str, Value)]) -> String {
     body.to_string()
 }
 
+/// Keeps a live token of the organisation's pool `main`, and returns its text.
+async fn token_of_main(both: &Both) -> String {
+    let made = token(TokenType::Pool, both.organisation.as_str(), 1);
+    let (access, main) = (both.access(), Bearer::Pool(POOL.parse().unwrap()));
+    let unit = both.bound().begin().await.unwrap();
+    let (unit, _) = access.live(unit, &[]).await.unwrap();
+    let unit = access.keep_token(unit, &made.hash(), &main).await.unwrap();
+    unit.finish().await.unwrap();
+    made.written().to_owned()
+}
+
 /// A pool's runner is served over HTTP from its `register` to its `retire`, by the program's own stores.
 ///
-/// Scenario: `local`'s pool `main` has the active runner `one`, and an attempt is offered to it. `two` registers over HTTP. `one` claims; `two` claims at the address of `beta`, which has no pool; then `two` claims at `local`'s, claims again with the attempt named, returns it, retires, and claims once more.
+/// Scenario: `local`'s pool `main` has the active runner `one`, and an attempt is offered to it. Each call shows the pool's own token. `two` registers over HTTP. `one` claims; `two` claims at the address of `beta`, which has no pool; then `two` claims at `local`'s, claims again with the attempt named, returns it, retires, and claims once more.
 ///
 /// Expected behavior:
-/// - `one` is told to retire, and the call at `beta`'s address is refused `no_pool`;
+/// - `one` is told to retire, and the call at `beta`'s address is refused `no_organisation`;
 /// - `two` is handed the attempt with its token and its work order, then nothing; its return and its retire are taken, and its last claim is told to retire;
 /// - the inbox holds that `two` claimed the attempt, and that it was returned.
 #[tokio::test]
@@ -50,11 +64,13 @@ async fn a_pools_runner_is_served_from_its_register_to_its_retire() {
     let (both, lease) = begun(1).await;
     let first = order(&both, 1, 1);
     assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
+    let shown = token_of_main(&both).await;
     let database = both.empty.database().clone();
     let endpoints = flow_api::endpoints(move |organisation: &OrganisationId| {
         let bound = bound_to(database.clone(), organisation);
         PoolParts {
             organisation: organisation.clone(),
+            access: AccessStore::new(bound.clone()),
             board: BoardStore::new(bound.clone().fixed(micros(6))),
             pools: PostgresPools::new(bound),
             means: Same,
@@ -81,7 +97,8 @@ async fn a_pools_runner_is_served_from_its_register_to_its_retire() {
 
     let answers = served(endpoints, move |listen| {
         asks.map(|(org, name, body)| {
-            let (status, answer) = post(listen, &address(org, "main", name), &body);
+            let path = address(org, POOL, name);
+            let (status, answer) = post(listen, &path, Some(&shown), &body);
             (
                 status,
                 answer["result"].clone(),
@@ -102,7 +119,7 @@ async fn a_pools_runner_is_served_from_its_register_to_its_retire() {
         [
             taken(),
             retires(),
-            (404, Value::Null, json!("no_pool")),
+            (404, Value::Null, json!("no_organisation")),
             (200, handed, Value::Null),
             (200, empty, Value::Null),
             taken(),

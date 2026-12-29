@@ -3,13 +3,19 @@
 
 use serde_json::{Map, Value, json};
 
-use crate::endpoints::{Asks, EXPECT, Endpoint, KEY, LIMIT, Method, Query, Shape, Takes, declared};
+use crate::endpoints::{
+    Asks, EXPECT, Endpoint, KEY, LIMIT, LONGEST_RUNNER, Method, Query, REFUSED, Shape, Takes,
+    declared,
+};
 
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
 const VERSION: &str = "v1";
 
-/// The one security scheme, under which each endpoint lists the permission that it asks.
+/// The security scheme of a laptop's token, under which each endpoint that takes one lists the permission that it asks.
 const SCHEME: &str = "token";
+
+/// The security scheme of a pool's token, which each endpoint that a pool's runner (of a pool) calls takes, and no other.
+const POOL: &str = "pool";
 
 /// Returns the document: a path for each endpoint of the table, in its order, the parameters that they share, and how a caller shows who they are.
 pub(super) fn api() -> Value {
@@ -31,7 +37,7 @@ pub(super) fn api() -> Value {
         "info": {
             "title": "firstorder",
             "version": VERSION,
-            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
+            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
         },
         "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
         "paths": paths,
@@ -41,7 +47,12 @@ pub(super) fn api() -> Value {
                 SCHEME: {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "The caller's token. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. No endpoint is judged by its permission yet: `docs/spec/access.md` says what judges who may act on a card until then.",
+                    "description": "The caller's token, a laptop's: no other type of token is taken under this scheme. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. No endpoint is judged by its permission yet: `docs/spec/access.md` says what judges who may act on a card until then.",
+                },
+                POOL: {
+                    "type": "http",
+                    "scheme": "bearer",
+                    "description": "The token of the pool that the endpoint's path names, which the pool's runner shows: no other type of token is taken under this scheme, and a pool's is taken under no other. The list that an endpoint's `security` gives under it is empty: the endpoint asks no permission.",
                 },
             },
         },
@@ -50,12 +61,21 @@ pub(super) fn api() -> Value {
 
 /// Returns what the document says of `endpoint`.
 fn operation(endpoint: &Endpoint) -> Map<String, Value> {
-    let (permissions, says) = match endpoint.asks {
-        Asks::Permission(permission) => (json!([permission]), endpoint.says.to_owned()),
+    let (scheme, permissions, says) = match endpoint.asks {
+        Asks::Permission(permission) => (SCHEME, json!([permission]), endpoint.says.to_owned()),
         Asks::Connector => (
+            SCHEME,
             json!([]),
             format!(
                 "{} A connector alone calls it, or the platform, and it asks no permission.",
+                endpoint.says
+            ),
+        ),
+        Asks::Pool => (
+            POOL,
+            json!([]),
+            format!(
+                "{} The pool's runner alone calls it, with the pool's token, and it asks no permission.",
                 endpoint.says
             ),
         ),
@@ -77,20 +97,23 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
                 "content": content(shape),
             }))
         }
+        Takes::Call(shape) => Some(json!({
+            "description": format!("What the call says, in {LIMIT} bytes at most: a longer body is refused before it is read whole. The id that its `runner` gives is {LONGEST_RUNNER} characters at most."),
+            "required": true,
+            "content": content(shape),
+        })),
     };
     names.extend(endpoint.query.iter().map(|name| match name {
         Query::Expect => "expect",
     }));
-    let answer = |definition| {
-        content(Shape {
-            contract: endpoint.answers,
-            definition,
-        })
+    let refused = Shape {
+        definition: REFUSED,
+        ..endpoint.answers
     };
     let mut operation = Map::from_iter([
         ("operationId".to_owned(), endpoint.name().into()),
         ("description".to_owned(), says.into()),
-        ("security".to_owned(), json!([{ SCHEME: permissions }])),
+        ("security".to_owned(), json!([{ scheme: permissions }])),
         (
             "parameters".to_owned(),
             names
@@ -107,11 +130,11 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         json!({
             "200": {
                 "description": "It did what was asked.",
-                "content": answer("Answered"),
+                "content": content(endpoint.answers),
             },
             "default": {
                 "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
-                "content": answer("Refused"),
+                "content": content(refused),
             },
         }),
     );
@@ -146,6 +169,13 @@ fn parameters() -> Value {
             "in": "path",
             "required": true,
             "description": "The card, by its id or its key.",
+            "schema": { "type": "string" },
+        },
+        "pool": {
+            "name": "pool",
+            "in": "path",
+            "required": true,
+            "description": "The pool, by its id: the one whose token its runner shows.",
             "schema": { "type": "string" },
         },
         "key": {

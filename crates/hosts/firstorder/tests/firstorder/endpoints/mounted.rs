@@ -34,13 +34,18 @@ fn a_routers_print_names_each_endpoint_that_it_mounts() {
     );
 }
 
-/// The board's router mounts what the table declares and nothing else, so that no path of the board's is answered that no row declares, and no row declares one that nothing answers.
+/// The board's router mounts what the table declares of it and nothing else, so that no path of the board's is answered that no row declares, and no row but a pool's declares one that the board does not answer.
 ///
-/// Scenario: what the board's router mounts is read beside the address of each row of the table.
+/// Scenario: what the board's router mounts is read beside the address of each row of the table, but those of the collection `pools`, which are flow's.
 ///
 /// Expected behavior:
-/// - each address of the table is mounted, by its method and its path, and each that is mounted is the address of a row.
+/// - each of those addresses is mounted, by its method and its path, and each that is mounted is the address of a row.
 #[test]
 fn the_router_mounts_each_address_of_the_table_and_no_other() {
-    assert_eq!(mounted(&router()), addresses());
+    let own: BTreeSet<String> = addresses()
+        .into_iter()
+        .filter(|address| !address.contains("/pools/"))
+        .collect();
+
+    assert_eq!(mounted(&router()), own);
 }

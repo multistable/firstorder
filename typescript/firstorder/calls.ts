@@ -130,16 +130,27 @@ function content(node: unknown): unknown {
   return within(node, "content", "application/json", "schema");
 }
 
-/** Returns what an endpoint does, and the permission that it asks where it asks one, as its function's comment says them. */
+/** What an endpoint's function says of the permissions that its security scheme lists, by the scheme: a laptop's token is asked one at most, and a pool's token none, since the endpoint's own sentence says that the pool's runner calls it. */
+const SCHEMES: Record<string, (permissions: unknown[]) => string | undefined> = {
+  token: (permissions) =>
+    permissions.map((one) => ` It asks the permission \`${String(one)}\`.`).join(""),
+  pool: (permissions) => (permissions.length === 0 ? "" : undefined),
+};
+
+/** Returns what an endpoint does, and the permission that it asks where it asks one, as its function's comment says them; or fails where it names no one scheme that is read here. */
 function said(operation: unknown, what: string): string {
   const says = text(within(operation, "description"), `the sentence of ${what}`);
   const security = within(operation, "security");
-  const asked: unknown = Array.isArray(security) ? within(security[0], "token") : undefined;
-  if (!Array.isArray(asked)) {
+  const schemes = Array.isArray(security) && security.length === 1 ? entries(security[0]) : [];
+  const [[scheme, permissions] = ["", undefined], ...others] = schemes;
+  const asks =
+    others.length === 0 && Array.isArray(permissions) && Object.hasOwn(SCHEMES, scheme)
+      ? SCHEMES[scheme]?.(permissions)
+      : undefined;
+  if (asks === undefined) {
     throw new TypeError(`\`${DOCUMENT}\` does not say what ${what} asks of its caller`);
   }
-  const permissions = asked.map((one) => ` It asks the permission \`${String(one)}\`.`);
-  return `${says}${permissions.join("")}`;
+  return `${says}${asks}`;
 }
 
 /** Returns the function of an endpoint, named for its act. */

@@ -15,7 +15,8 @@ workspace = true
 [dependencies]
 access-application.workspace = true
 access-infrastructure.workspace = true
-# The health and the readiness that `serve` answers, beside the board's endpoints.
+# The health and the readiness that `serve` answers, beside the contexts' endpoints, and its
+# answer to any other path.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64.workspace = true
 # The board's endpoints, which `serve` mounts.
@@ -27,13 +28,15 @@ cli.workspace = true
 # The card commands' transport, which the program hands the commands with what it found.
 client.workspace = true
 diffs.workspace = true
-# The engine's use cases, its store on Postgres, and its loop, which `serve` runs.
+# The endpoints of a pool's runner, which `serve` mounts; and the flow's use cases, its store
+# on Postgres, and the engine's loop, which `serve` runs.
+flow-api.workspace = true
 flow-application.workspace = true
 flow-infrastructure.workspace = true
 flow-ports.workspace = true
 flow-processes.workspace = true
 # The random bytes of a first token, of each id that the program draws for an actor or a
-# grant, and of a card command's key.
+# grant, of a card command's key, and of the attempt token that a claim is handed with.
 getrandom = { version = "0.4.3", default-features = false }
 # The digits of a repository's digest, which name the folders of its Postgres.
 hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
@@ -83,8 +86,7 @@ board-infrastructure = { workspace = true, features = ["testing"] }
 # the client's stand-in server, with the command line's stand-ins for the program's parts.
 cli = { workspace = true, features = ["testing"] }
 client = { workspace = true, features = ["testing"] }
-# The endpoints of a pool's runner, over the program's own stores: tests alone mount them yet.
-flow-api.workspace = true
+
 # The program that stands in for this one in a runner's tests is held to flow's own table of
 # an attempt.
 flow-domain.workspace = true

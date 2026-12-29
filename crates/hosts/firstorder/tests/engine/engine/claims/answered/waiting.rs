@@ -137,6 +137,30 @@ async fn a_register_that_comes_while_a_claim_waits_is_told_at_the_pools_next() {
     assert_eq!(told, [(removes(&[], &[]), 4), (retire, 4)]);
 }
 
+/// A `claim` that waits is answered nothing as its program means to stop, whatever is left of its wait, and nothing more is judged of it, so that its runner (of a pool) makes it again of the program that comes after.
+///
+/// Scenario: a call that waits 30 seconds finds no offer, and the program means to stop as its third second passes.
+///
+/// Expected behavior:
+/// - the call is answered nothing, once 3 seconds passed;
+/// - the inbox holds nothing.
+#[tokio::test]
+async fn a_claim_that_waits_is_answered_nothing_as_its_program_stops() {
+    let (both, lease) = begun(1).await;
+    let given = Given {
+        meanwhile: Some((3, Meanwhile::Stopping)),
+        ..Given::new(&both, lease)
+    };
+
+    let answer = answered(&both, &given, &claiming("one", Some(&[]), 30)).await;
+    let (waited, held) = (given.waited(), inbox(&both).await);
+    both.remove().await;
+
+    assert_eq!(answer, Ok(Some(hands(vec![]))));
+    assert_eq!(waited, 3);
+    assert_eq!(held, []);
+}
+
 /// A `claim` waits as long as it asks to and thirty seconds at most, and not at all where its answer says something, or where it names nothing, since nothing is ever handed to it.
 ///
 /// Scenario: calls of a pool of 1 slot, each of which says that the pool holds none but where it is told: one that waits 2 seconds; one that waits an hour; and one that names nothing, since the pool could not be read. Then an attempt is offered and claimed, and a call names it once its claim lapsed, and another once it was stopped too.

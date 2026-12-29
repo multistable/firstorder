@@ -261,6 +261,7 @@ fn not_made(unmade: Unmade, address: &Address, command: &str) -> Box<Refused> {
         Failure::Board(failure) => unstored(failure, address, doing, command),
         Failure::Flow(failure) => unflowed(failure, address, doing, command),
         Failure::HeadBusy
+        | Failure::Access(_)
         | Failure::NoSuchCard(_)
         | Failure::Refused(_)
         | Failure::NoActor

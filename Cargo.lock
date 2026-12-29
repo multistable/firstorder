@@ -1405,6 +1405,7 @@ dependencies = [
 name = "firstorder-flow-application"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-access-application",
  "firstorder-board-application",
  "firstorder-flow-domain",
  "firstorder-flow-ports",

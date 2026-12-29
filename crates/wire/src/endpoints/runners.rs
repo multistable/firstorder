@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The addresses of the four calls that a pool's runner (of a pool) makes. No program serves them yet, so the table of the endpoints holds no row of theirs, and no contract publishes them.
+//! The endpoints of the four calls that a pool's runner (of a pool) makes: where a router mounts each, their rows of the table, and the longest id that a runner may give itself.
 //!
 //! In each path `{org}` is the id of an organisation, and `{pool}` the id of a pool of its own. Each takes `POST`, with the call's body.
 
-use super::table::{Address, Method};
+use super::table::{Address, Asks, Endpoint, Method, Shape, Takes};
+
+/// The collection of the pools, as their paths say it.
+const COLLECTION: &str = "pools";
+
+/// The contract that publishes what each call takes, and what it answers.
+const CONTRACT: &str = "pool-runner.json";
+
+/// The most characters of the id that a runner (of a pool) gives itself: the program keeps each by its id, in an index whose entries are bounded, so a call of a longer one is refused as its caller's fault.
+pub const LONGEST_RUNNER: usize = 255;
 
 /// Where a router mounts `register`, by which a runner (of a pool) asks to be its pool's active one.
 pub const REGISTER_AT: Address = Address {
@@ -28,3 +37,56 @@ pub const RETIRE_AT: Address = Address {
     method: Method::Post,
     path: "/v1/orgs/{org}/pools/{pool}/runner/retire",
 };
+
+/// The rows of the four calls, in the order in which a runner (of a pool) first makes them.
+pub(super) const ROWS: &[Endpoint] = &[
+    called(
+        "runner-register",
+        REGISTER_AT,
+        ["RegisterCall", "RegisterAnswered"],
+        "Makes the runner that calls its pool's active one, in the place of the one before it.",
+    ),
+    called(
+        "runner-claim",
+        CLAIM_AT,
+        ["ClaimCall", "ClaimAnswered"],
+        "Tells the program which attempts the pool holds, and hands the pool new ones to start and those to remove. It answers at once where there is something to hand, and else waits for as long as the call says, 30 seconds at most, and answers with nothing where nothing came, or where the program stops.",
+    ),
+    called(
+        "runner-return",
+        RETURN_AT,
+        ["ReturnCall", "ReturnAnswered"],
+        "Hands an attempt back that its runner lost, with what took it.",
+    ),
+    called(
+        "runner-retire",
+        RETIRE_AT,
+        ["RetireCall", "RetireAnswered"],
+        "Says that the runner that calls makes no more calls, so that its pool has no active one until another registers.",
+    ),
+];
+
+/// Returns the row of the call of the act `act` at `address`, which `says` what it does, and whose body and answer are the definitions `body` and `answered` of the calls' contract.
+const fn called(
+    act: &'static str,
+    address: Address,
+    [body, answered]: [&'static str; 2],
+    says: &'static str,
+) -> Endpoint {
+    Endpoint {
+        collection: COLLECTION,
+        act,
+        address,
+        asks: Asks::Pool,
+        query: &[],
+        takes: Takes::Call(Shape {
+            contract: CONTRACT,
+            definition: body,
+        }),
+        answers: Shape {
+            contract: CONTRACT,
+            definition: answered,
+        },
+        says,
+    }
+}

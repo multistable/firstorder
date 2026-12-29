@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::future::Future;
 
-use access_domain::{Email, Hash, TokenType};
+use access_domain::{Bearer, Email, Hash};
 use wire::access::{GrantGiven, GrantId, OrganisationId};
 use wire::board::ActorId;
 use wire::policy;
@@ -14,7 +14,7 @@ use crate::Failure;
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
 pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit writes and reads the actors, the tokens and the grants of its own organisation alone.";
 
-/// Access's store, of one organisation: what keeps the organisation, by its id, and its members; its actors, each person by their address and the platform by none; and its tokens of ours, each by its hash alone, with its actor, its type, when it was made and when it ends; and its grants, each by its id, with who gave it and when, and, once it is revoked, who revoked it and when. It keeps and reads no other organisation's actor, token or grant.
+/// Access's store, of one organisation: what keeps the organisation, by its id, and its members; its actors, each person by their address and the platform by none; and its tokens of ours, each by its hash alone, with its bearer, an actor or a pool, when it was made and when it ends; and its grants, each by its id, with who gave it and when, and, once it is revoked, who revoked it and when. It keeps and reads no other organisation's actor, token or grant.
 ///
 /// What a caller writes, it writes in a unit of the board's store, bound to the store's organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it; but the organisation itself, which is made in a unit that its caller begins bound to no organisation, and finishes by [`Store::finish`]. The tokens' lock, which [`Store::live`] takes, is the organisation's, comes after the board's cards and before the unit's time, and a token is kept only under it. The grants' lock, which [`Store::lock_grants`] takes, is the organisation's too, comes before the tokens' lock, and a grant is kept, and revoked, only under it. A grant is kept once and revoked once, and neither is ever changed or taken back.
 ///
@@ -90,17 +90,16 @@ pub trait Store: Send + Sync {
         id: ActorId,
     ) -> impl Future<Output = Result<(Self::Unit, ActorId), Failure>> + Send;
 
-    /// Keeps a token by its `hash` alone, of `actor` and of `type`: made at the unit's time, and ending as long after it as its type lasts. `actor` is a person's: the platform's actor holds no token.
+    /// Keeps a token by its `hash` alone, for `bearer`: made at the unit's time, and ending as long after it as its bearer's type of token lasts. An actor is a person's: the platform's actor holds no token. A pool is taken by its id alone, since access keeps no pool: whoever keeps a pool's token answers for there being that pool.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or has not locked the tokens by [`Store::live`]; [`Failure::Corrupt`] where the store keeps the token already, keeps no such actor, or `actor` is the platform's; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or has not locked the tokens by [`Store::live`]; [`Failure::Corrupt`] where the store keeps the token already, or `bearer` is an actor that the store does not keep, or the platform's; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_token(
         &self,
         unit: Self::Unit,
         hash: &Hash,
-        actor: ActorId,
-        r#type: TokenType,
+        bearer: &Bearer,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Locks the organisation's grants until the unit ends, so that whoever gives or revokes one reads the grants that it decides by, and writes, before any other does: a second unit of the organisation that asks while the first holds the lock waits until the first ends, and a unit of another organisation waits for none of its. A read of the grants alone takes no lock.
@@ -212,19 +211,14 @@ impl<S: Store> Grants<S::Unit> for S {
 }
 
 /// What a store keeps of a token, as [`Store::token`] reads it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Found {
     /// No token of the hash is kept, or the organisation was removed: its caller is not signed in.
     NotKept,
     /// The token is kept, and has ended.
     Ended,
-    /// The token is kept, and has not ended.
-    Live {
-        /// Whose token it is.
-        actor: ActorId,
-        /// Its type.
-        r#type: TokenType,
-    },
+    /// The token is kept, and has not ended: it is this bearer's.
+    Live(Bearer),
 }
 
 /// What a store keeps of a grant, as [`Store::grant`] reads it.

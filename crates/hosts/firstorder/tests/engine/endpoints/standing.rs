@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The stand-in for the calls of every organisation's pools: `local` has the pool `main`, and no other organisation has a pool. It says each call that it was asked, and does with each what its test chose.
+//! The stand-in for the calls of every organisation's pools: `local` has the pool `main`, and no other organisation has a pool. It keeps a live token of `main`'s, one of a pool `other`'s, one of a pool `gone`'s, which `local` has no longer, and one of `main`'s that has ended. It says each call that it was asked, and does with each what its test chose.
 
-use std::future::pending;
+use std::future::{pending, ready};
 use std::net::SocketAddr;
 use std::sync::mpsc::{Receiver, Sender, channel};
 
+use access_domain::TokenType;
 use flow_api::endpoints;
-use flow_application::{Failure, PoolCalls};
+use flow_application::{Failure, NoBearer, PoolCalls, Token};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
 use wire::flow::{
@@ -15,7 +16,24 @@ use wire::flow::{
 };
 use wire::object::Id;
 
-use crate::asking::served;
+use crate::asking::{served, token};
+
+/// The pools whose live tokens the stand-in keeps, each with the byte that its token is made of.
+const KEPT: [(&str, u8); 3] = [("main", 1), ("other", 2), ("gone", 3)];
+
+/// The byte that `main`'s ended token is made of.
+const ENDED: u8 = 4;
+
+/// Returns the text of the live token of `local`'s pool `pool`, one of [`KEPT`].
+pub(crate) fn shown(pool: &str) -> String {
+    let (_, byte) = KEPT.into_iter().find(|(id, _)| *id == pool).unwrap();
+    token(TokenType::Pool, "local", byte).written().to_owned()
+}
+
+/// Returns the text of the token of `main`'s that has ended.
+pub(crate) fn ended() -> String {
+    token(TokenType::Pool, "local", ENDED).written().to_owned()
+}
 
 /// The marked words of a panic.
 pub(crate) const WORDS: &str = "Tapirwords";
@@ -27,6 +45,8 @@ pub(crate) enum Does {
     Answers,
     /// It fails so.
     Fails(Failure),
+    /// It fails so before any call, as it looks the token up.
+    KnowsNobody(Failure),
     /// It panics, with the marked words.
     Panics,
     /// It never ends, and says when it is given up.
@@ -69,7 +89,7 @@ impl Standing {
         }
         match &self.does {
             Does::Answers => Ok(Some(answer)),
-            Does::Fails(failure) => Err(failure.clone()),
+            Does::Fails(failure) | Does::KnowsNobody(failure) => Err(failure.clone()),
             Does::Panics => panic!("{WORDS}"),
             Does::Waits => {
                 let _given_up = GivenUp(self.asked.clone());
@@ -80,6 +100,22 @@ impl Standing {
 }
 
 impl PoolCalls for Standing {
+    fn pool_of(
+        &self,
+        shown: &Token,
+    ) -> impl Future<Output = Result<Result<Id, NoBearer>, Failure>> + Send {
+        let made = |byte| token(TokenType::Pool, "local", byte).hash();
+        let own = KEPT
+            .into_iter()
+            .find(|(_, byte)| shown.hash() == made(*byte));
+        ready(match (&self.does, own) {
+            (Does::KnowsNobody(failure), _) => Err(failure.clone()),
+            (_, Some((pool, _))) => Ok(Ok(pool.parse().unwrap())),
+            (_, None) if shown.hash() == made(ENDED) => Ok(Err(NoBearer::Ended)),
+            (_, None) => Ok(Err(NoBearer::Unknown)),
+        })
+    }
+
     async fn register(&self, id: &Id, call: RegisterCall) -> Result<Option<Acknowledged>, Failure> {
         let taken = Acknowledged::default();
         self.played("register", id, json!(call), taken).await

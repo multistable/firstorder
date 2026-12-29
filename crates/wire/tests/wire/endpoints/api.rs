@@ -62,7 +62,7 @@ fn published(document: &Value) -> Vec<(String, String)> {
 /// - `cards.edit` is what this test writes out: its sentence, its permission under the one scheme, its organisation, its card, its key and its query, its body's definition, and its answer and its refusal, by the contract that holds each;
 /// - `cards.read` takes no key, no query and no body, and answers the card's view;
 /// - `cards.confirm-shown` lists no permission, and says who alone calls it;
-/// - the one scheme is a bearer's token, and says that no endpoint is judged by its permission yet.
+/// - the two schemes are each a bearer's token, a laptop's and a pool's, and the laptop's says that no endpoint is judged by its permission yet.
 #[test]
 fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     let api = schema(API);
@@ -129,12 +129,15 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     );
     assert_eq!(
         schemes.as_object().unwrap().keys().collect::<Vec<_>>(),
-        ["token"]
+        ["token", "pool"]
     );
-    assert_eq!(
-        (&schemes["token"]["type"], &schemes["token"]["scheme"]),
-        (&json!("http"), &json!("bearer"))
-    );
+    for scheme in [&schemes["token"], &schemes["pool"]] {
+        assert_eq!(
+            (&scheme["type"], &scheme["scheme"]),
+            (&json!("http"), &json!("bearer")),
+            "{scheme}"
+        );
+    }
     assert!(
         schemes["token"]["description"]
             .as_str()
@@ -164,6 +167,82 @@ fn the_contract_holds_the_read_of_the_settings() {
     assert_eq!(
         settings["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
         "settings.json#/$defs/Answered"
+    );
+}
+
+/// Each call of a pool's runner (of a pool) is published under the scheme of a pool's token, which no other endpoint is, with what it takes and what it answers.
+///
+/// Scenario: the endpoint of `claim` of the committed contract is read whole; then the scheme, the body's definition and the answer's of each of the four are read, and the names of the endpoints that are under the scheme of a pool's token.
+///
+/// Expected behavior:
+/// - `claim` is what this test writes out: its sentence with who alone calls it, the pool's scheme with no permission, its organisation and its pool, no key, its body with the longest id that a runner may give, and its answer and its refusal;
+/// - each of the four takes its own body and answers its own definition, all of one contract;
+/// - the four alone are under the pool's scheme.
+#[test]
+fn the_contract_holds_each_call_of_a_pools_runner_under_its_own_scheme() {
+    let api = schema(API);
+    let at = |call: &str| &api["paths"][format!("/v1/orgs/{{org}}/pools/{{pool}}/runner/{call}")]["post"];
+    let shape = |held: &Value| held["content"]["application/json"]["schema"]["$ref"].clone();
+    let under_the_pools: Vec<&Value> = api["paths"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|methods| methods.as_object().unwrap().values())
+        .filter(|operation| operation["security"][0].get("pool").is_some())
+        .map(|operation| &operation["operationId"])
+        .collect();
+
+    assert_eq!(
+        *at("claim"),
+        json!({
+            "operationId": "pools.runner-claim",
+            "description": "Tells the program which attempts the pool holds, and hands the pool new ones to start and those to remove. It answers at once where there is something to hand, and else waits for as long as the call says, 30 seconds at most, and answers with nothing where nothing came, or where the program stops. The pool's runner alone calls it, with the pool's token, and it asks no permission.",
+            "security": [{"pool": []}],
+            "parameters": [
+                {"$ref": "#/components/parameters/org"},
+                {"$ref": "#/components/parameters/pool"},
+            ],
+            "requestBody": {
+                "description": "What the call says, in 262144 bytes at most: a longer body is refused before it is read whole. The id that its `runner` gives is 255 characters at most.",
+                "required": true,
+                "content": {"application/json": {"schema": {"$ref": "pool-runner.json#/$defs/ClaimCall"}}},
+            },
+            "responses": {
+                "200": {
+                    "description": "It did what was asked.",
+                    "content": {"application/json": {"schema": {"$ref": "pool-runner.json#/$defs/ClaimAnswered"}}},
+                },
+                "default": {
+                    "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+                    "content": {"application/json": {"schema": {"$ref": "pool-runner.json#/$defs/Refused"}}},
+                },
+            },
+        })
+    );
+    for (call, takes, answers) in [
+        ("register", "RegisterCall", "RegisterAnswered"),
+        ("claim", "ClaimCall", "ClaimAnswered"),
+        ("return", "ReturnCall", "ReturnAnswered"),
+        ("retire", "RetireCall", "RetireAnswered"),
+    ] {
+        let published = at(call);
+        assert_eq!(
+            [
+                shape(&published["requestBody"]),
+                shape(&published["responses"]["200"])
+            ],
+            [takes, answers].map(|name| json!(format!("pool-runner.json#/$defs/{name}"))),
+            "{call}"
+        );
+    }
+    assert_eq!(
+        under_the_pools,
+        [
+            "pools.runner-register",
+            "pools.runner-claim",
+            "pools.runner-return",
+            "pools.runner-retire"
+        ]
     );
 }
 

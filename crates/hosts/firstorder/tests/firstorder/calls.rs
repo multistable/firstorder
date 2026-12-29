@@ -9,7 +9,7 @@ use std::slice;
 use std::str::FromStr;
 
 use access_application::{
-    Founders, Made, NewOrganisation, Store, Token, TokenType, make_organisation,
+    Bearer, Founders, Made, NewOrganisation, Store, Token, TokenType, make_organisation,
 };
 use access_domain::Email;
 use pg::{Bound, TestDatabase};
@@ -38,7 +38,10 @@ pub(crate) const OTHER: &str = "00000000-0000-4000-8000-000000000002";
 pub(crate) const BETA: &str = "beta";
 
 /// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
-const LONG_AGO: i64 = 978_307_200_000_000;
+pub(crate) const LONG_AGO: i64 = 978_307_200_000_000;
+
+/// The fix of a path or a method that no endpoint holds: the address of each endpoint, every command on a card under one.
+pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/settings`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire`.";
 
 /// A program that serves, with where it listens and a token to call it by.
 pub(crate) struct Served {
@@ -129,7 +132,7 @@ pub(crate) async fn kept_token(bound: &Bound, org: &str, address: &str) -> Strin
     let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();
     let (unit, actor) = store.actor(unit, &address, id).await.unwrap();
     let unit = store
-        .keep_token(unit, &token.hash(), actor, TokenType::Laptop)
+        .keep_token(unit, &token.hash(), &Bearer::Laptop(actor))
         .await
         .unwrap();
     unit.finish().await.unwrap();

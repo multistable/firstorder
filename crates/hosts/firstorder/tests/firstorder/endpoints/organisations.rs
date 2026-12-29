@@ -13,8 +13,8 @@ use tokio::net::TcpListener;
 use wire::access::OrganisationId;
 
 use crate::calls::{
-    BETA, CARD, COMMITTED, OTHER, beta, by, cards_of, create, ended_token, http, made_up, pairs,
-    parsed, read, read_in, request, served, serving, settings_of,
+    BETA, CARD, COMMITTED, ENDPOINTS, OTHER, beta, by, cards_of, create, ended_token, http,
+    made_up, pairs, parsed, read, read_in, request, served, serving, settings_of,
 };
 use crate::organisations::migrated;
 use crate::policy::folder;
@@ -90,7 +90,7 @@ fn not_signed_in() -> (u16, Value, Value) {
         json!({
             "code": "not_signed_in",
             "class": "unauthenticated",
-            "message": "The request shows no token of ours that the program keeps.",
+            "message": "The request shows no token of ours that this endpoint takes and the program keeps.",
             "retryable": false,
         }),
         json!(
@@ -387,7 +387,7 @@ async fn two_organisations_reach_their_own_card_of_one_id_and_one_key() {
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created; the first token then creates the card 2, comments on the card 1 and reads it, each at its address with no organisation in it; the cards are read at `local`.
 ///
 /// Expected behavior:
-/// - each of the three is 422 `bad_request`, that no endpoint answers it, by its method and its path, and its fix names the four endpoints as they are;
+/// - each of the three is 422 `bad_request`, that no endpoint answers it, by its method and its path, and its fix names each endpoint as it is;
 /// - the card 1 stands at its revision 1, and there is no card 2.
 #[tokio::test]
 async fn an_address_that_names_no_organisation_is_no_endpoints() {
@@ -431,10 +431,7 @@ async fn an_address_that_names_no_organisation_is_no_endpoints() {
                 &json!(format!("No endpoint answers `{method} {path}`."))
             )
         );
-        assert_eq!(
-            fix,
-            "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}` and `GET /v1/orgs/{org}/settings`."
-        );
+        assert_eq!(fix, ENDPOINTS);
     }
     assert_eq!(first["result"]["revision"], 1, "{first}");
     assert_eq!(second["error"]["code"], "no_card", "{second}");

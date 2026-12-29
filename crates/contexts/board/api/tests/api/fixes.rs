@@ -5,7 +5,7 @@ use firstorder_board_api::fix;
 use wire::endpoints::{Address, CARD_AT, COMMAND_AT, CREATE_AT, SETTINGS_AT};
 use wire::{Code, Open};
 
-/// The codes that no request over HTTP meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; those of a plan, which no endpoint takes yet; those of the endpoints of a pool's runner, `no_pool` and `holds_nul`, which no program serves yet; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
+/// The codes that no request to the board's endpoints meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; those of a plan, which no endpoint takes yet; those that the endpoints of a pool's runner alone refuse with, `no_pool` and `holds_nul`, whose fixes are flow's; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
 const UNMET: &[Code] = &[
     Code::Taken,
     Code::NoBrief,
@@ -72,16 +72,16 @@ const READ: &[Code] = &[
 /// The addresses at which the board's endpoints are mounted.
 const ENDPOINTS: [Address; 4] = [CREATE_AT, COMMAND_AT, CARD_AT, SETTINGS_AT];
 
-/// A code that no endpoint refuses with today says so, at each endpoint, and no other code's fix does: each has its own.
+/// A code that none of the board's endpoints refuses with today says so, at each endpoint, and no other code's fix does: each has its own.
 ///
 /// Scenario: the fix of each code that this program knows is read at each endpoint.
 ///
 /// Expected behavior:
-/// - the codes of [`UNMET`] say that no endpoint refuses with them today, and to report the refusal;
+/// - the codes of [`UNMET`] say that no endpoint of the board's refuses with them today, and to report the refusal;
 /// - no other code's fix says so.
 #[test]
 fn a_code_that_no_endpoint_meets_says_so_and_no_other_does() {
-    let unmet = "No endpoint refuses with this code today: report the refusal, with the request that met it.";
+    let unmet = "No endpoint of the board's refuses with this code today: report the refusal, with the request that met it.";
 
     for &code in Code::ALL {
         for endpoint in ENDPOINTS {

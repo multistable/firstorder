@@ -14,6 +14,11 @@ export interface Card {
   card: string;
 }
 
+/** The pool, by its id: the one whose token its runner shows. */
+export interface Pool {
+  pool: string;
+}
+
 /** The command's key, which the caller makes at random for each command: 1 to 255 visible ASCII characters. The same command sent again under it is answered as it was the first time, and writes nothing. */
 export interface Key {
   key: string;

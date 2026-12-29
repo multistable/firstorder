@@ -3,12 +3,12 @@
 
 use std::fmt::Debug;
 
-use firstorder_wire::Sample;
 use firstorder_wire::board::CardId;
 use firstorder_wire::flow::{
     Acknowledged, AttemptNumber, AttemptRef, AttemptToken, ClaimAnswer, ClaimCall, Claims,
     RegisterCall, RetireCall, ReturnAnswer, ReturnCall, TurnNumber, WorkOrder,
 };
+use firstorder_wire::{Code, Envelope, Refusal, Sample};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -92,6 +92,46 @@ fn what_the_other_calls_take_and_answer_goes_through_its_definition_and_back() {
     assert_eq!(
         ways,
         ["never_started", "crashed", "preempted", "unreachable"]
+    );
+}
+
+/// Returns, for each sample of an answer `T`, whether the definition `name` of the pool's contract admits it in the envelope that an endpoint writes, and whether it admits it bare.
+fn enveloped<T: Sample + Serialize>(name: &str) -> Vec<(bool, bool)> {
+    let defined = definition(&schema(POOL_RUNNER), name);
+    T::samples()
+        .into_iter()
+        .map(|sample| {
+            let bare = serde_json::to_value(&sample).unwrap();
+            let answered = Envelope::answered("POST /claim", sample, Vec::new());
+            let whole = serde_json::to_value(answered).unwrap();
+            (admits(&defined, &whole), admits(&defined, &bare))
+        })
+        .collect()
+}
+
+/// The whole answer of each call goes through the definition named for the call, and a refusal of any through the one of a refusal.
+///
+/// Scenario: each sample of what the four calls answer is written in the envelope that an endpoint writes, and bare, and held to the definition of its call's whole answer; then the refusal of a pool that is not there is held to the definition of a refusal, and to that of an answer.
+///
+/// Expected behavior:
+/// - each definition admits each of its answers in the envelope, and none bare;
+/// - the refusal is admitted by the definition `Refused`, and not by `ClaimAnswered`.
+#[test]
+fn each_calls_whole_answer_and_its_refusal_go_through_their_definitions() {
+    let whole = (true, false);
+    let refusal = Refusal::new(Code::NoPool, "No pool has this id.");
+    let refused =
+        Envelope::<ClaimAnswer>::refused("POST /claim", refusal, "Read the file.", Vec::new());
+    let refused = serde_json::to_value(refused).unwrap();
+
+    assert_eq!(enveloped::<Acknowledged>("RegisterAnswered"), [whole]);
+    assert_eq!(enveloped::<ClaimAnswer>("ClaimAnswered"), [whole; 3]);
+    assert_eq!(enveloped::<ReturnAnswer>("ReturnAnswered"), [whole; 2]);
+    assert_eq!(enveloped::<Acknowledged>("RetireAnswered"), [whole]);
+    assert_eq!(
+        ["Refused", "ClaimAnswered"]
+            .map(|name| admits(&definition(&schema(POOL_RUNNER), name), &refused)),
+        [true, false]
     );
 }
 

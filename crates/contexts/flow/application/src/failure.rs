@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or the engine has no actor to act by, or a claim no attempt token, or a card's step panicked.
+//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or access's failed, or the engine has no actor to act by, or a claim no attempt token, or a card's step panicked.
 
 use landing_application::Failed;
 use wire::Refusal;
@@ -17,6 +17,8 @@ pub enum Failure {
     HeadBusy,
     /// The flow's store failed.
     Flow(flow_ports::Failure),
+    /// Access's store failed as a pool's token was looked up.
+    Access(access_application::Failure),
     /// The flow's store holds a due time for a card that the board does not hold, or an arrival names one.
     NoSuchCard(CardId),
     /// The board refused the platform's move that it offered on the card in the same unit: the offer and the board's decision disagree. Out of reach while board's offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move.
@@ -47,6 +49,11 @@ impl Failure {
                 | flow_ports::Failure::Misused(_)
                 | flow_ports::Failure::Corrupt(_) => false,
             },
+            Self::Access(failure) => match failure {
+                access_application::Failure::Busy | access_application::Failure::Lost => true,
+                access_application::Failure::Misused(_)
+                | access_application::Failure::Corrupt(_) => false,
+            },
             Self::NoSuchCard(_)
             | Self::Refused(_)
             | Self::NoActor
@@ -73,6 +80,12 @@ impl Failure {
                 flow_ports::Failure::Superseded => "flow_superseded",
                 flow_ports::Failure::Misused(_) => "flow_misused",
                 flow_ports::Failure::Corrupt(_) => "flow_corrupt",
+            },
+            Self::Access(failure) => match failure {
+                access_application::Failure::Busy => "access_busy",
+                access_application::Failure::Lost => "access_lost",
+                access_application::Failure::Misused(_) => "access_misused",
+                access_application::Failure::Corrupt(_) => "access_corrupt",
             },
             Self::NoSuchCard(_) => "no_such_card",
             Self::Refused(_) => "refused",
