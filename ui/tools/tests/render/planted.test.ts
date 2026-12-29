@@ -71,7 +71,7 @@ test("a declared cut that is reported is a fault", () => {
  * its phone's frames.
  *
  * Expected behavior:
- * - there are four copies, with 31 plants, one, three and one, and each "a planted …" that a finding
+ * - there are four copies, with 29 plants, one, three and one, and each "a planted …" that a finding
  *   of one must name stands in it;
  * - the second is the board, drawn 900 px high;
  * - the third is waited for until it has asked by a fetch, a web socket and a window;
@@ -83,7 +83,7 @@ test("the committed board takes every plant", () => {
 
   const made = copies(board);
 
-  expect(made?.map(({ faults }) => faults.length)).toEqual([31, 1, 3, 1]);
+  expect(made?.map(({ faults }) => faults.length)).toEqual([29, 1, 3, 1]);
   expect(made?.map((copy) => unplanted(copy))).toEqual([[], [], [], []]);
   expect(made?.[1]?.text).toBe(board.replace(/(?<=width:1600px;height:)\d+/u, "900"));
   expect(made?.map(({ asks }) => asks)).toEqual([

@@ -7,11 +7,13 @@ use pg::TestDatabase;
 use super::{CALLERS, PLATFORM};
 
 /// What the board's migrations grant to anyone but the tables' owner, each a database role, a table, or a column of one, and a privilege, in their order: what the store's calls that each database role is to make use, and nothing else.
-const GRANTED: [(&str, &str, &str); 45] = [
+const GRANTED: [(&str, &str, &str); 47] = [
     // `keep_arrivals`, which makes an organisation's row with its first arrival, locks it, and moves it on.
     (CALLERS, "arrivals", "INSERT"),
     (CALLERS, "arrivals", "SELECT"),
     (CALLERS, "arrivals", "UPDATE"),
+    // The program's start, which reads whether the tables fit its migrations.
+    (CALLERS, "board_migrations", "SELECT"),
     // `keep_policy`, which keeps a board that the policy names.
     (CALLERS, "boards", "INSERT"),
     // `lock_board`, which locks the row, `keep_policy`, which finds a board kept already, and `append`, whose move of the next number reads it.
@@ -67,6 +69,8 @@ const GRANTED: [(&str, &str, &str); 45] = [
     (CALLERS, "policies", "SELECT"),
     // The cell's side's `newest_arrivals`.
     (PLATFORM, "arrivals", "SELECT"),
+    // The program's start, which reads whether the tables fit its migrations.
+    (PLATFORM, "board_migrations", "SELECT"),
     // `lock`, which locks a card's row, and `append`, which reads its revision and names its board in each line.
     (PLATFORM, "cards", "SELECT"),
     // `lock`, which locks a card's row, and `append`, which moves its revision on.
