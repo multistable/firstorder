@@ -31,6 +31,9 @@ import {
   valuesOf,
 } from "./values.ts";
 
+// The parser that reads a board, by which the kit's tests read and write markup too.
+export { parse, parseFragment, serialize, serializeOuter } from "parse5";
+
 type Element = DefaultTreeAdapterMap["element"];
 type ParentNode = DefaultTreeAdapterMap["parentNode"];
 type ChildNode = DefaultTreeAdapterMap["childNode"];
