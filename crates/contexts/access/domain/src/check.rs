@@ -29,7 +29,7 @@ const ON_ITS_BOARD: &[Permission] = &[Permission::CardCreate, Permission::BoardR
 
 /// Returns whether `asker` may do `permission` on `resource`: a permit, or the refusal of the first of the four steps that refuses.
 ///
-/// 1. Organisation: the caller and the resource are of one organisation, and the resource is not hidden from the caller. What has no board is seen by every caller of its organisation; a board, where a grant of the caller gives something there, at that board or at the organisation, so by an admin and by a guest whom a connector admitted at a desk of that board; a card, where a grant or a relation that counts gives the caller `card.read` on it, or such a relation the very permission that is asked, so that whom an ask is put to answers it and reads nothing. A turn sees its own card and its card's board. Anything else is refused as an unknown resource is, but a turn's command to another card of its own board, which is refused as not its own.
+/// 1. Organisation: the caller and the resource are of one organisation, and the resource is not hidden from the caller. What has no board is seen by every caller of its organisation; a board, where a grant of the caller gives something there, at that board or at the organisation, so by an admin and by a guest whom a connector admitted at a desk of that board, and a closed one by nobody through the role `member` or a guest's at the organisation; a card, where a grant or a relation that counts gives the caller `card.read` on it, or such a relation the very permission that is asked, so that whom an ask is put to answers it and reads nothing. A turn sees its own card and its card's board. Anything else is refused as an unknown resource is, but a turn's command to another card of its own board, which is refused as not its own.
 /// 2. Ceiling: the credential holds the permission. A person's, at a page, a connector or their own token, holds all; a laptop's, none that is personal or of the configuration, but the organisation's first pool; a turn's, what its kind declares while its attempt is live, and none once it has ended; an extension's, what it declares; the platform's, none, since what it does is the program's own.
 /// 3. Personal: where the permission is personal, the act is a person's own: theirs, at a page, a connector or their own token; or a turn's that cites a person's words, for an acceptance, a waiver or a withdrawal alone.
 /// 4. Given: a grant, at the organisation or at the resource's board, of a role that holds the permission there; or a relation to the card that gives it, which counts while its person reads the card's board through a grant, or is a guest there; or, for a turn, its kind: on its own card, and on its card's board a create and the board's search, and `card.tag` where the kind declares a create too. A turn that cites a person's words is given what that person is given.
@@ -339,7 +339,7 @@ fn by_relation(
         .map(Allowed::Relation)
 }
 
-/// Returns the permissions that `grant` gives `person` on `resource`. A grant at a board gives nothing on another board, nor on the organisation's own, and one of an organisation's role at a board gives nothing. `admin` gives every permission; the role `member`, the policy's reading where the resource has no board, and a viewer's permissions on a board that is open to the organisation; a guest's role, on a card, only where its person reported the card.
+/// Returns the permissions that `grant` gives `person` on `resource`. A grant at a board gives nothing on another board, nor on the organisation's own, and one of an organisation's role at a board gives nothing. `admin` gives every permission; the role `member`, the policy's reading where the resource has no board, and a viewer's permissions on a board that is open to the organisation; a guest's role, on a card, only where its person reported the card, and where it is given at the organisation, on a closed board or its cards nothing, so that whoever the policy's people file does not list is given nothing there.
 fn granted(grant: &Grant, person: ActorId, resource: &Resource) -> BTreeSet<Permission> {
     let applies = match &grant.at {
         At::Organisation => true,
@@ -347,15 +347,19 @@ fn granted(grant: &Grant, person: ActorId, resource: &Resource) -> BTreeSet<Perm
             !grant.role.organisations() && resource.board().is_some_and(|board| board.id == *id)
         }
     };
+    let open = resource.board().is_none_or(|board| board.open);
     let gives = applies
         && match grant.role {
-            DefaultRole::Member => resource.board().is_none_or(|board| board.open),
-            DefaultRole::Guest => match &resource.target {
-                Target::Card(_) => resource
-                    .relations_of(person)
-                    .any(|relation| relation == Relation::Reporter),
-                Target::Organisation | Target::FirstPool | Target::Board(_) => true,
-            },
+            DefaultRole::Member => open,
+            DefaultRole::Guest => {
+                let reported = match &resource.target {
+                    Target::Card(_) => resource
+                        .relations_of(person)
+                        .any(|relation| relation == Relation::Reporter),
+                    Target::Organisation | Target::FirstPool | Target::Board(_) => true,
+                };
+                reported && (open || grant.at != At::Organisation)
+            }
             DefaultRole::Admin
             | DefaultRole::Maintainer
             | DefaultRole::Engineer
