@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The credential that `up` leaves its admin: a token of this database, first in the user's credentials file with the server's address, before every other entry that has not ended, each kept by its address and its token. The file is read, and written whole, under a lock on its folder, so that of two runs at once neither loses what the other wrote. A token's text goes to the file alone, and no refusal holds anything of the file.
 
-use std::fs::{self, DirBuilder, File, OpenOptions};
-use std::io::{self, Write};
+use std::fs::{self, DirBuilder, File};
+use std::io;
 use std::iter;
 use std::net::SocketAddr;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::Path;
 use std::slice;
 
-use access_application::{Email, First, Found, Token, TokenType, When};
+use access_application::{Email, First, Found, Token, When};
 use board_application::{Failure, Store, Unkept};
 use cli::{Refused, UP};
-use client::{Filed, quoted};
+use client::{Filed, Reach, quoted};
 use pg::Address;
 use serde_json::Value;
 use wire::{Credentials, CredentialsFile};
 
 use crate::card::filed;
+use crate::credentials::{Unwritten, made, written};
 use crate::database::local_id;
-use crate::machine::{drawn, random};
+use crate::machine::drawn;
 use crate::refusals::unstored;
 
 #[cfg(test)]
@@ -64,7 +65,7 @@ impl Known {
 ///
 /// # Errors
 ///
-/// `usage` where there is no place, and as [`read`] refuses.
+/// `usage` where there is no place, and as [`entries`] refuses.
 pub(super) fn placed(place: Option<&Path>) -> Result<&Path, Box<Refused>> {
     let path = place.ok_or_else(|| {
         Refused::usage(
@@ -72,43 +73,45 @@ pub(super) fn placed(place: Option<&Path>) -> Result<&Path, Box<Refused>> {
             "Set `HOME` to your own folder.",
         )
     })?;
-    read(path).map(|_| path)
+    entries(filed(Some(path))).map(|_| path)
 }
 
-/// Reads the credentials that the file at `path` holds, the first first; none where there is no file.
+/// Returns the credentials that the credentials file holds, the first first, as `file` says that it was found; none where there is no file.
 ///
 /// # Errors
 ///
 /// `usage` where others than its owner may read or write it, and where it cannot be reached or read, or is no credentials file.
-fn read(path: &Path) -> Result<Vec<Credentials>, Box<Refused>> {
-    let shown = path.display().to_string();
-    let away = "Move it away, and run `up` again.".to_owned();
-    let (why, fix) = match filed(Some(path)) {
+fn entries(file: Filed) -> Result<Vec<Credentials>, Box<Refused>> {
+    let away = || "Move it away, and run `up` again.".to_owned();
+    let (shown, why, fix) = match file {
         Filed::Missing(_) => return Ok(Vec::new()),
-        Filed::Open(_) => (
-            "others than its owner may read or write it.".to_owned(),
-            format!(
-                "Let its owner alone read and write it, as `chmod 600 {}`, or move it away where others may have read it, so that `up` keeps another token, and run `up` again.",
-                quoted(&shown)
-            ),
-        ),
-        // Nothing can be moved from a path that cannot be reached: its folder is what is amiss.
-        Filed::Unread { path: _, why } if path.symlink_metadata().is_err() => {
-            (why, FOLDER.to_owned())
-        }
-        Filed::Unread { path: _, why } => (why, away),
         Filed::Read {
             path: _,
-            credentials: _,
+            credentials: CredentialsFile { first, others },
+        } => return Ok(iter::once(first).chain(others).collect()),
+        Filed::Open(shown) => {
+            let fix = format!(
+                "Let its owner alone read and write it, as `chmod 600 {}`, or move it away where others may have read it, so that `up` keeps another token, and run `up` again.",
+                quoted(&shown)
+            );
+            let why = "others than its owner may read or write it.".to_owned();
+            (shown, why, fix)
+        }
+        // Nothing can be moved from a path that cannot be reached: its folder is what is amiss.
+        Filed::Unread {
+            path: Reach::Barred(shown),
+            why,
+        } => (shown, why, FOLDER.to_owned()),
+        Filed::Unread {
+            path: Reach::Reached(shown),
+            why,
+        } => (shown, why, away()),
+        Filed::FirstAlone {
+            path: shown,
+            first: _,
         } => {
-            let text = fs::read_to_string(path).unwrap_or_default();
-            if let Ok(CredentialsFile { first, others }) = toml::from_str(&text) {
-                return Ok(iter::once(first).chain(others).collect());
-            }
-            (
-                "one of its `others` is no `url` and `token`.".to_owned(),
-                away,
-            )
+            let why = "one of its `others` is no `url` and `token`.".to_owned();
+            (shown, why, away())
         }
     };
     let message = format!("The credentials file at `{shown}` is not read: {why}");
@@ -119,7 +122,7 @@ fn read(path: &Path) -> Result<Vec<Credentials>, Box<Refused>> {
 ///
 /// # Errors
 ///
-/// `usage` where the folder cannot be made, read or locked, and as [`read`] refuses.
+/// `usage` where the folder cannot be made, read or locked, and as [`entries`] refuses.
 pub(super) fn locked(path: &Path) -> Result<Locked<'_>, Box<Refused>> {
     let place = path.parent().unwrap_or(path);
     let folder = DirBuilder::new()
@@ -129,7 +132,7 @@ pub(super) fn locked(path: &Path) -> Result<Locked<'_>, Box<Refused>> {
         .and_then(|()| File::open(place))
         .and_then(|folder| folder.lock().map(|()| folder))
         .map_err(|error| unwritten(path, &error))?;
-    let held = read(path)?;
+    let held = entries(filed(Some(path)))?;
     Ok(Locked { path, folder, held })
 }
 
@@ -169,29 +172,21 @@ impl Locked<'_> {
         Ok(known)
     }
 
-    /// Writes `file` whole over the credentials file, in one step, so that a run which ends at any moment leaves one or the other: it is written to a file beside, its user's alone, which is synced and then takes the credentials file's name.
+    /// Writes `file` whole over the credentials file, in one step, so that a run which ends at any moment leaves one or the other: it is written by [`written`] to a file beside, which then takes the credentials file's name.
     ///
     /// # Errors
     ///
     /// `usage` where it cannot be written, the credentials file being as it was, but where its folder alone was not synced.
     fn write(&self, file: &CredentialsFile) -> Result<(), Box<Refused>> {
-        let text = toml::to_string(file).map_err(|error| {
-            Refused::bug(&format!("The credentials did not write as TOML: {error}."))
-        })?;
         let beside = self.path.with_extension("toml.part");
         // A run that was killed may have left one, which nobody else writes under the lock.
         let _ = fs::remove_file(&beside);
-        OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&beside)
-            .and_then(|mut made| {
-                made.write_all(text.as_bytes())?;
-                made.sync_all()?;
-                fs::rename(&beside, self.path)?;
-                self.folder.sync_all()
-            })
+        written(&beside, file).map_err(|why| match why {
+            Unwritten::Text(refused) => refused,
+            Unwritten::Unmade(error) | Unwritten::Unfilled(error) => unwritten(self.path, &error),
+        })?;
+        fs::rename(&beside, self.path)
+            .and_then(|()| self.folder.sync_all())
             .map_err(|error| {
                 let _ = fs::remove_file(&beside);
                 unwritten(self.path, &error)
@@ -223,14 +218,12 @@ where
         let first = Credentials { url, token };
         return file.write(&CredentialsFile { first, others });
     }
-    let made = Token::made(TokenType::Laptop, &local_id()?, &random()?);
+    let (token, first) = made(&local_id()?, url)?;
     let id = drawn()?;
-    let token = made.written().to_owned();
-    let first = Credentials { url, token };
     file.write(&CredentialsFile { first, others })?;
     let admin = slice::from_ref(person);
     let unkept = |failure| unstored(failure, address, "The keeping of your token", UP.words);
-    match board_application::first_token(board, access, admin, When::Always, id, &made).await {
+    match board_application::first_token(board, access, admin, When::Always, id, &token).await {
         Ok(First::Kept(_)) => Ok(()),
         Ok(First::Held | First::NoOwner) => Err(unkept(Failure::Misused(
             "None was kept, though one was asked for whatever else is held.",

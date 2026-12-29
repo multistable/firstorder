@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A first token's credentials, and the new file that they go to, in the one home of both acts: [`made`] draws the token, and [`written`] writes a file that is its user's alone. A command that takes `--first-token` asks both, the second by [`given`], before the unit that keeps the token begins. A token's text goes to the file alone, and no refusal here holds anything of it.
+//! A first token's credentials, and the new file that they go to, in the one home of both acts: [`made`] draws the token, and [`written`] writes a file that is its user's alone. Each command that keeps a first token asks both, before the unit that keeps the token begins: one that takes `--first-token` asks the second by [`given`], for a file that must not exist, and `up` for a file beside the user's credentials file, whose name it then takes. A token's text goes to the file alone, and no refusal here holds anything of it.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};

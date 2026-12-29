@@ -36,8 +36,8 @@ pub(crate) fn build() -> PathBuf {
     let cache = cache_folder(
         "firstorder",
         env::consts::OS,
-        env::var_os("XDG_CACHE_HOME"),
-        env::var_os("HOME"),
+        env::var_os("XDG_CACHE_HOME").as_deref().map(Path::new),
+        env::var_os("HOME").as_deref().map(Path::new),
     )
     .expect("the environment names a folder for a cache");
     let build = cache.join(Archive::of(Platform::here().unwrap()).name());
@@ -112,23 +112,28 @@ impl Place {
             .collect()
     }
 
-    /// Opens the file whose lock a server holds through its standard input.
-    fn lock(&self) -> File {
-        File::open(self.folders.data.join("server.lock")).unwrap()
-    }
-
-    /// Returns whether a process holds the server's lock: its caller keeps no copy, so it is the server, or a process that the server started.
+    /// Returns whether a process holds the server's lock, as [`is_served`] reads it.
     pub(crate) fn is_served(&self) -> bool {
-        match self.lock().try_lock() {
-            Ok(()) => false,
-            Err(TryLockError::WouldBlock) => true,
-            Err(TryLockError::Error(error)) => panic!("the lock cannot be asked for: {error}"),
-        }
+        is_served(&self.folders.data)
     }
 
     /// Waits until no process holds the server's lock.
     pub(crate) fn let_go(&self) {
-        self.lock().lock().unwrap();
+        lock(&self.folders.data).lock().unwrap();
+    }
+}
+
+/// Opens the file in the data folder `data` whose lock a server holds through its standard input.
+fn lock(data: &Path) -> File {
+    File::open(data.join("server.lock")).unwrap()
+}
+
+/// Returns whether a process holds the lock of the server whose data folder is `data`: its caller keeps no copy, so it is the server, or a process that the server started. A lock that cannot be asked for fails the test, and is never read as held.
+pub(crate) fn is_served(data: &Path) -> bool {
+    match lock(data).try_lock() {
+        Ok(()) => false,
+        Err(TryLockError::WouldBlock) => true,
+        Err(TryLockError::Error(error)) => panic!("the lock cannot be asked for: {error}"),
     }
 }
 

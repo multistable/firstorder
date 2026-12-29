@@ -5,7 +5,7 @@ use super::{commit, repository};
 use crate::tree::Tree;
 
 /// What a run that owes everything prints.
-const EVERYTHING: &str = "due=verify program advisories\nwhole=yes\nmembers=\ncrates=\n";
+const EVERYTHING: &str = "due=verify program render advisories\nwhole=yes\nmembers=\ncrates=\n";
 
 /// Returns what the plan of a pull request prints, whose change `change` makes in the repository, with the base's answer `base` where there is one.
 fn planned_by(name: &str, change: impl Fn(&Tree), base: Option<&str>) -> String {
@@ -30,7 +30,7 @@ fn planned(name: &str, file: &str, base: Option<&str>) -> String {
 
 /// A pull request owes the tests of the members that it changes, and of those that read what it changes of what they publish; the tests of a member that holds crates are those of the crates that it reaches, and a path of no member owes no member's tests. A file named as Cargo's manifest, its lock, the policy, pnpm's lock or uv's owes the advisories too, wherever it stands.
 ///
-/// Scenario: a pull request changes a file of `docs`; one a file of what `docs` publishes; others a file of `crates` named as the manifest, the lock or the policy of the dependencies; others pnpm's lock in `.perch`, in `typescript/firstorder` and in `ui`, and uv's in `python`, folders of no member here; one a file of `notes`; one a file of `style`, whose checks run no test; one a file of `docsx`, a folder that only begins as `docs` does; one a file at the root; one a file of the crate `k`; one a file of `lib` that no crate holds; one moves a file from `crates` to `docs`.
+/// Scenario: a pull request changes a file of `docs`; one a file of what `docs` publishes; others a file of `crates` named as the manifest, the lock or the policy of the dependencies; others pnpm's lock in `.perch` and in `typescript/firstorder`, and uv's in `python`, folders of no member here; one a file of `notes`; one a file of `style`, whose checks run no test; one a file of `docsx`, a folder that only begins as `docs` does; one a file at the root; one a file of the crate `k`; one a file of `lib` that no crate holds; one moves a file from `crates` to `docs`.
 ///
 /// Expected behavior:
 /// - the first owes the tests of `docs` alone, and the second those of `site` too, which reads `docs`, and not of `book`, which reads `site`;
@@ -60,7 +60,6 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
     for (name, file) in [
         ("ci-perch", ".perch/pnpm-lock.yaml"),
         ("ci-typescript", "typescript/firstorder/pnpm-lock.yaml"),
-        ("ci-ui", "ui/pnpm-lock.yaml"),
         ("ci-uv", "python/uv.lock"),
     ] {
         assert_eq!(
@@ -92,6 +91,46 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
     assert_eq!(
         moved,
         "due=verify program\nwhole=no\nmembers=crates docs\ncrates=\n"
+    );
+}
+
+/// A change to a file under `ui/`, where the design system's boards are, owes `render`, which draws them in a browser; no other change does, but one that owes everything.
+///
+/// Scenario: a pull request changes pnpm's lock in `ui`; one a board; one takes a file out of `docs` and adds one to `ui`; one changes a file of `uix`, a folder that only begins as `ui` does; and one a folder `ui` that stands in `docs`.
+///
+/// Expected behavior:
+/// - the lock owes `render`, and the advisories too, and the board `render` alone beside what every change owes;
+/// - the third owes `render`, and the tests of `docs`;
+/// - the last two owe no `render`.
+#[test]
+fn a_change_to_what_the_boards_are_drawn_from_owes_the_render() {
+    assert_eq!(
+        planned("ci-ui", "ui/pnpm-lock.yaml", None),
+        "due=verify program render advisories\nwhole=no\nmembers=\ncrates=\n"
+    );
+    assert_eq!(
+        planned("ci-ui-board", "ui/design-system/a.dc.html", None),
+        "due=verify program render\nwhole=no\nmembers=\ncrates=\n"
+    );
+    let both = planned_by(
+        "ci-ui-and-docs",
+        |tree| {
+            tree.write("ui/b.md", "b\n");
+            tree.run("git rm --quiet docs/a.md");
+        },
+        None,
+    );
+    assert_eq!(
+        both,
+        "due=verify program render\nwhole=no\nmembers=docs\ncrates=\n"
+    );
+    assert_eq!(
+        planned("ci-ui-prefix", "uix/a.md", None),
+        "due=verify program\nwhole=no\nmembers=\ncrates=\n"
+    );
+    assert_eq!(
+        planned("ci-ui-within", "docs/ui/a.md", None),
+        "due=verify program\nwhole=no\nmembers=docs\ncrates=\n"
     );
 }
 
@@ -173,13 +212,13 @@ fn a_change_is_read_from_where_it_leaves_its_base() {
 
 /// A pull request cannot narrow its own plan: what the base's planner owes stands, and a base that gives no plan owes everything. These are the planted faults of the plan read from main's side.
 ///
-/// Scenario: a pull request changes a file of `docs`, and the base's planner answers that it owes `crates` and the advisories, naming no crates, as an older planner does; then that it owes `lib` with the crate `j`; then that it owes `style`, whose checks run no test, as an older planner names it; then that it owes everything; then no plan; then a job it does not know; then a member that the change no longer has, alone and beside a living one; then a crate that the change no longer has, as a crate that it renames is, alone and beside a living one; then no `whole=`, and a strange one; then every other member, naming no crates; and last, a change to the tool against a base that names one member.
+/// Scenario: a pull request changes a file of `docs`, and the base's planner answers that it owes `crates` and the advisories, naming no crates, as an older planner does; then that it owes `lib` with the crate `j`; then that it owes `style`, whose checks run no test, as an older planner names it; then that it owes everything; then no plan; then a job it does not know; then a member that the change no longer has, alone and beside a living one; then a crate that the change no longer has, as a crate that it renames is, alone and beside a living one; then no `whole=`, and a strange one; then every other member, with the render and the advisories, naming no crates; and last, a change to the tool against a base that names one member.
 ///
 /// Expected behavior:
 /// - the first run owes what either names, and every crate's tests, which the base names none of;
 /// - the second owes what either names, with `j`'s tests alone;
 /// - the third owes `docs` alone, since `style` has no test to run;
-/// - the others owe everything: a base with no `whole=` or a strange one gives no plan, one member or one crate gone beside a living one is enough, and a base that owes every member is everything; a change that owes everything stays so, whatever the base names.
+/// - the others owe everything: a base with no `whole=` or a strange one gives no plan, one member or one crate gone beside a living one is enough, and a base that owes every member and those jobs is everything; a change that owes everything stays so, whatever the base names.
 #[test]
 fn a_change_cannot_narrow_its_own_plan() {
     let said = planned(
@@ -233,7 +272,7 @@ fn a_change_cannot_narrow_its_own_plan() {
         ),
         (
             "ci-every-member",
-            "due=verify advisories\nwhole=no\nmembers=book crates lib site\n",
+            "due=verify render advisories\nwhole=no\nmembers=book crates lib site\n",
         ),
     ] {
         assert_eq!(planned(name, "docs/a.md", Some(base)), EVERYTHING, "{name}");
@@ -291,7 +330,8 @@ fn every_other_run_owes_everything() {
         ("schedule", " rules"),
         ("workflow_dispatch", " rules"),
     ] {
-        let owed = format!("due=verify program advisories{rules}\nwhole=yes\nmembers=\ncrates=\n");
+        let owed =
+            format!("due=verify program render advisories{rules}\nwhole=yes\nmembers=\ncrates=\n");
         assert_eq!(
             tree.xtask(&format!("ci plan --event {event}")).out,
             owed,

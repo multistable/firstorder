@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, and what its router mounts in `mounted`. How the program ends with its engine's loop is in `looped`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, and what its router mounts in `mounted`. How the program ends with its engine's loop is in `looped`, and a part that runs alone in `alone`.
 
+mod alone;
 mod forge;
 mod looped;
 mod mounted;
@@ -15,7 +16,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use board_application::{Busy, Failure};
-use cli::Serving;
+use cli::{Parts, Serving};
 use landing_application::Landing;
 use landing_infrastructure::GitHub;
 use pg::{Address, DatabaseRoles, TestDatabase, Timeouts};
@@ -63,11 +64,11 @@ async fn fresh() -> TestDatabase {
 /// The address that a test's server is asked to listen on: a port of the loopback that the system chooses, which the server says.
 const LOOPBACK: &str = "127.0.0.1:0";
 
-/// Returns what `serve` is asked to serve: the test database, listening on `listen`.
+/// Returns what `serve` is asked to serve: both parts on the test database, listening on `listen`.
 fn serving(test: &TestDatabase, listen: SocketAddr) -> Serving {
     Serving {
         database: address(test),
-        listen,
+        parts: Parts::Both { listen },
     }
 }
 
@@ -85,8 +86,8 @@ fn heard(saying: &Saying) -> SocketAddr {
             assert_eq!(whom, &None, "{saying:?}");
             address.parse().unwrap()
         }
-        Saying::StandingBy => {
-            panic!("the server said that its engine stands by, not where it listens")
+        Saying::Beating | Saying::StandingBy => {
+            panic!("the server said what its engine does, not where it listens: {saying:?}")
         }
     }
 }
@@ -194,7 +195,7 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
         served(
             serving(&test, LOOPBACK.parse().unwrap()),
             QUICK,
-            nowhere(),
+            || Ok(nowhere()),
             move || {
                 Ok(async move {
                     let _ = stopped.await;
@@ -213,7 +214,7 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
 
     assert_eq!(health, Some(200));
     let answer = ended.expect("the stop ends within its bound");
-    assert_eq!(answer.ok().unwrap().listened, listen.to_string());
+    assert_eq!(answer.ok().unwrap().listened, Some(listen.to_string()));
 }
 
 /// The program's own settings are those that `serve`'s description says, so that a change to one is a change to a test too.
@@ -335,7 +336,7 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
     let ended = served(
         serving(&test, listen),
         QUICK,
-        nowhere(),
+        || Ok(nowhere()),
         || Ok(async {}),
         &mut |saying| {
             said.push(heard(saying));
@@ -345,7 +346,7 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
     .await;
     test.remove().await.unwrap();
 
-    let listened: SocketAddr = ended.ok().unwrap().listened.parse().unwrap();
+    let listened: SocketAddr = ended.ok().unwrap().listened.unwrap().parse().unwrap();
     assert_eq!(said, [listened]);
     assert_eq!(listened.ip(), listen.ip());
     assert_ne!(listened.port(), 0);
@@ -367,7 +368,7 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
     let ended = served(
         serving(&test, LOOPBACK.parse().unwrap()),
         QUICK,
-        nowhere(),
+        || Ok(nowhere()),
         || {
             taken.set(true);
             Ok(async {})
@@ -401,7 +402,7 @@ async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
         served(
             serving(&test, LOOPBACK.parse().unwrap()),
             QUICK,
-            nowhere(),
+            || Ok(nowhere()),
             || Ok(std::future::pending::<()>()),
             &mut |saying| {
                 said.push(heard(saying));
