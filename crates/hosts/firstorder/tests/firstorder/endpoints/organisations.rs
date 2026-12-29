@@ -433,7 +433,7 @@ async fn an_address_that_names_no_organisation_is_no_endpoints() {
         );
         assert_eq!(
             fix,
-            "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}` and `GET /v1/orgs/{org}/settings`."
+            "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed` and `GET /v1/orgs/{org}/settings`."
         );
     }
     assert_eq!(first["result"]["revision"], 1, "{first}");

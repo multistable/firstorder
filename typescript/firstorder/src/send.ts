@@ -29,10 +29,11 @@ export interface Call {
 
 /**
  * Why a call has no answer of the server's: no request can carry it, so nothing was sent; nothing
- * answered; or what answered is no envelope, as a gateway's own page, and `status` is then its
- * status. The first two have no status, and are told apart by `cause`: absent where nothing was
- * sent, and the failure below where nothing answered. A command that has no answer may have been
- * written all the same: sent again under the same key, it is written once.
+ * answered; or what answered is no envelope, as a gateway's own page, or is lines that broke off
+ * before their end, and `status` is then its status. The first two have no status, and are told
+ * apart by `cause`: absent where nothing was sent, and the failure below where nothing answered. A
+ * command that has no answer may have been written all the same: sent again under the same key, it
+ * is written once.
  */
 export class Unanswered extends Error {
   override readonly name = "Unanswered";
@@ -83,11 +84,8 @@ function isEnvelope(read: unknown): boolean {
   );
 }
 
-/**
- * Carries a call to the server once, and returns the envelope that answered it, a result or a
- * refusal, whatever its HTTP status. It fails with `Unanswered` where no envelope answered.
- */
-export async function send<Answer>(credentials: Credentials, call: Call): Promise<Answer> {
+/** Carries a call to the server once, and returns what answered it, unread. It fails with `Unanswered` where nothing was sent or nothing answered. */
+async function carried(credentials: Credentials, call: Call): Promise<Response> {
   let request: Request;
   try {
     request = requested(credentials, call);
@@ -97,12 +95,15 @@ export async function send<Answer>(credentials: Credentials, call: Call): Promis
       "The call holds what no request of HTTP can carry to its endpoint, so nothing was sent.",
     );
   }
-  let response: Response;
   try {
-    response = await fetch(request);
+    return await fetch(request);
   } catch (error) {
     throw new Unanswered("Nothing answered the call.", undefined, { cause: error });
   }
+}
+
+/** Reads what answered a call as an envelope, or fails with `Unanswered` where it is none. */
+async function enveloped<Answer>(response: Response): Promise<Answer> {
   const { status } = response;
   let read: unknown;
   try {
@@ -115,4 +116,62 @@ export async function send<Answer>(credentials: Credentials, call: Call): Promis
   }
   // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what an envelope of the server's holds is the contract's to say, which its own tests hold it to, and is not judged again here
   return read as Answer;
+}
+
+/**
+ * Carries a call to the server once, and returns the envelope that answered it, a result or a
+ * refusal, whatever its HTTP status. It fails with `Unanswered` where no envelope answered.
+ */
+export async function send<Answer>(credentials: Credentials, call: Call): Promise<Answer> {
+  return enveloped<Answer>(await carried(credentials, call));
+}
+
+/**
+ * Reads the lines of an answer as they arrive, up to the one that holds `end`. It fails with
+ * `Unanswered` where the answer breaks off before it.
+ *
+ * @yields {Line} each line, once it arrived whole.
+ */
+async function* arriving<Line>(
+  body: ReadableStream<Uint8Array>,
+  status: number,
+): AsyncGenerator<Line, void> {
+  const broken = "The lines that answered the call broke off before their end.";
+  const decoder = new TextDecoder();
+  let rest = "";
+  try {
+    for await (const bytes of body) {
+      const texts = `${rest}${decoder.decode(bytes, { stream: true })}`.split("\n");
+      rest = texts.pop() ?? "";
+      for (const text of texts) {
+        const line: unknown = JSON.parse(text);
+        // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what a line of the server's holds is the contract's to say, as an envelope's is
+        yield line as Line;
+        if (typeof line === "object" && line !== null && "end" in line) {
+          return;
+        }
+      }
+    }
+  } catch (error) {
+    throw new Unanswered(broken, status, { cause: error });
+  }
+  throw new Unanswered(broken, status);
+}
+
+/**
+ * Carries a call to the server once, and returns the lines that answered it, given one by one as
+ * they arrive, the last of them the one that holds `end`; or the envelope of a refusal, whatever its
+ * HTTP status. It fails with `Unanswered` where neither answered, and so does the reading of lines
+ * that break off before their end: what was read of them stands, and a reader goes on from there.
+ */
+export async function lines<Line, Refused>(
+  credentials: Credentials,
+  call: Call,
+): Promise<AsyncGenerator<Line, void> | Refused> {
+  const response = await carried(credentials, call);
+  const media = response.headers.get("content-type");
+  if (media === "application/x-ndjson" && response.body !== null) {
+    return arriving<Line>(response.body, response.status);
+  }
+  return enveloped<Refused>(response);
 }

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an endpoint answers: the envelope that every command answers, with the HTTP status of its refusal's class, or 200 for a result.
+//! What an endpoint answers: the envelope that every command answers, with the HTTP status of its refusal's class, or 200 for a result; or lines, for a page of the feed.
 
 use axum::body::Body;
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
 use serde::Serialize;
-use wire::endpoints::Method;
+use wire::endpoints::{LINES, Method};
+use wire::log::FeedLine;
 use wire::{Code, Envelope, Open, Refusal};
 
 /// A request's refusal, with what to do about it where the step that refused it says.
@@ -45,21 +46,42 @@ pub(crate) fn refused(command: &str, method: Method, stop: Stop) -> Response {
     )
 }
 
+/// Returns the answer that is `page`, a page of the feed: 200, and each line as one object of JSON, ended by a line feed.
+pub(crate) fn lines(page: &[FeedLine]) -> Response {
+    let mut text = Vec::new();
+    for line in page {
+        if serde_json::to_writer(&mut text, line).is_err() {
+            return unwritten();
+        }
+        text.push(b'\n');
+    }
+    response(StatusCode::OK, LINES, text)
+}
+
 /// Returns `envelope` as JSON, with `status`.
 fn written<R: Serialize>(status: StatusCode, envelope: &Envelope<R>) -> Response {
-    let (status, text) = match serde_json::to_vec(envelope) {
-        Ok(text) => (status, text),
-        Err(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            br#"{"ok":false,"command":"","error":{"code":"bug","class":"bug","message":"The answer did not write as JSON.","retryable":false},"next_actions":[]}"#.to_vec(),
-        ),
-    };
+    match serde_json::to_vec(envelope) {
+        Ok(text) => response(status, JSON, text),
+        Err(_) => unwritten(),
+    }
+}
+
+/// Returns the answer that stands for one that did not write as JSON: a `bug`, written here by hand.
+fn unwritten() -> Response {
+    let text = br#"{"ok":false,"command":"","error":{"code":"bug","class":"bug","message":"The answer did not write as JSON.","retryable":false},"next_actions":[]}"#;
+    response(StatusCode::INTERNAL_SERVER_ERROR, JSON, text.to_vec())
+}
+
+/// The media type of an answer that is one object of JSON.
+const JSON: &str = "application/json";
+
+/// Returns the answer of `status` whose body is `text`, of the media type `media`.
+fn response(status: StatusCode, media: &'static str, text: Vec<u8>) -> Response {
     let mut response = Response::new(Body::from(text));
     *response.status_mut() = status;
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        header::HeaderValue::from_static("application/json"),
-    );
+    response
+        .headers_mut()
+        .insert(header::CONTENT_TYPE, HeaderValue::from_static(media));
     response
 }
 

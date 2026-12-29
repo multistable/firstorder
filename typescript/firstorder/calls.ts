@@ -5,7 +5,8 @@
 //
 // A function takes the credentials, the endpoint's parameters as the fields of one object, and the
 // body where the endpoint takes one, each of the type that its contract's module declares; it
-// answers the type of a result or that of a refusal. `src/send.ts` carries it. What the document
+// answers the type of a result or that of a refusal, or, where the endpoint answers lines, gives
+// them one by one. `src/send.ts` carries it. What the document
 // says in a form that is not read here fails, and is never left out of a call in silence.
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
@@ -36,11 +37,15 @@ interface Parameter {
   declared: string;
 }
 
-/** The document, and what a module written from it imports, by the namespace that each contract's module goes by. */
+/** The function of `src/send.ts` that carries a call: `lines` where its endpoint answers lines, and `send` elsewhere. */
+type Carrier = "lines" | "send";
+
+/** The document, and what a module written from it imports: each contract's module, by the namespace that it goes by, and the functions that carry its calls. */
 interface Read {
   place: Place;
   document: unknown;
   imports: Map<string, string>;
+  carriers: Set<Carrier>;
 }
 
 /** Returns what stands in a value of the document under each of the keys in turn, or nothing. */
@@ -125,9 +130,15 @@ function listed(operation: unknown, what: string, shared: Map<string, Parameter>
   });
 }
 
-/** Returns the schema of the JSON that a body or an answer of an endpoint is. */
-function content(node: unknown): unknown {
-  return within(node, "content", "application/json", "schema");
+/** The media type of a body, and of an answer, that is one object of JSON. */
+const JSON_MEDIA = "application/json";
+
+/** The media type of an answer that is lines, each one object of JSON. */
+const LINES_MEDIA = "application/x-ndjson";
+
+/** Returns the schema of what a body or an answer of an endpoint is, in the media type given. */
+function content(node: unknown, media: string): unknown {
+  return within(node, "content", media, "schema");
 }
 
 /** Returns what an endpoint does, and the permission that it asks where it asks one, as its function's comment says them. */
@@ -154,17 +165,29 @@ async function written(
   const body = within(operation, "requestBody");
   const answers = entries(within(operation, "responses"));
   const types: string[] = [];
+  let carrier: Carrier = "send";
   for (const [status, answer] of answers) {
+    const lines = content(answer, LINES_MEDIA);
+    const schema = lines ?? content(answer, JSON_MEDIA);
     // oxlint-disable-next-line eslint/no-await-in-loop -- the union is in the document's order
-    types.push(await typed(read, content(answer), `the answer \`${status}\` of ${what}`));
+    const type = await typed(read, schema, `the answer \`${status}\` of ${what}`);
+    if (lines === undefined) {
+      types.push(type);
+    } else {
+      carrier = "lines";
+      types.push(`AsyncGenerator<${type}, void>`);
+    }
   }
+  read.carriers.add(carrier);
   const sent = Object.values(FIELDS).flatMap((field) => {
     const held = takes.filter((one) => one.sent === field);
     const each = held.map((one) => `${JSON.stringify(one.name)}: at.${one.field}`);
     return held.length === 0 ? [] : [`${field}: { ${each.join(", ")} }`];
   });
   const given =
-    body === undefined ? [] : [`body: ${await typed(read, content(body), `the body of ${what}`)}`];
+    body === undefined
+      ? []
+      : [`body: ${await typed(read, content(body, JSON_MEDIA), `the body of ${what}`)}`];
   const call = [
     `method: ${JSON.stringify(method)}`,
     `path: ${JSON.stringify(path)}`,
@@ -174,7 +197,7 @@ async function written(
   const at = `at: ${takes.map(({ type }) => `parameters.${type}`).join(" & ")}`;
   return `/** ${said(operation, what)} */
 export function ${lowered(act)}(${["credentials: Credentials", at, ...given].join(", ")}): Promise<${types.join(" | ")}> {
-  return send(credentials, { ${call.join(", ")} });
+  return ${carrier}(credentials, { ${call.join(", ")} });
 }`;
 }
 
@@ -212,11 +235,11 @@ export async function calls(place: Place): Promise<Map<string, string>> {
     modules.set(`${place.calls}${name}`, laid);
   };
 
-  const read: Read = { place, document, imports: new Map() };
+  const read: Read = { place, document, imports: new Map(), carriers: new Set() };
   const shared = await parameters(read);
   await keep(PARAMETERS, [imported(read), ...[...shared.values()].map((one) => one.declared)]);
   for (const [collection, endpoints] of grouped(document)) {
-    const own: Read = { place, document, imports: new Map() };
+    const own: Read = { place, document, imports: new Map(), carriers: new Set() };
     const functions: string[] = [];
     for (const [act, endpoint] of endpoints) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- the functions are in the document's order
@@ -224,7 +247,7 @@ export async function calls(place: Place): Promise<Map<string, string>> {
     }
     const heads = [
       imported(own),
-      `import { type Credentials, send } from "../send.ts";`,
+      `import { type Credentials, ${[...own.carriers].toSorted().join(", ")} } from "../send.ts";`,
       `import type * as parameters from "./${PARAMETERS}";`,
     ];
     // oxlint-disable-next-line eslint/no-await-in-loop -- the modules are in the document's order

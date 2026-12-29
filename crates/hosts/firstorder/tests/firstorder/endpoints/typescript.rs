@@ -5,9 +5,10 @@ use std::fs;
 use std::io::Write as _;
 use std::path::Path;
 use std::process::{Command, Stdio};
+use std::slice;
 
 use serde_json::{Value, json};
-use wire::endpoints::{Endpoint, Method, Takes, declared};
+use wire::endpoints::{Answers, Endpoint, Method, Takes, declared};
 use wire::{Sample as _, board};
 
 use crate::calls::{CARD, OTHER, Served, by, http, made_up, pairs, served};
@@ -17,8 +18,9 @@ use crate::schema::admitted;
 use crate::serve::{LOCAL, fresh};
 
 /// The client's code that no type of this crate knows, named so that a change to it owes these tests.
-const _: [&str; 4] = [
+const _: [&str; 5] = [
     include_str!("../../../../../../typescript/firstorder/src/api/cards.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/api/feed.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/settings.ts"),
     include_str!("../../../../../../typescript/firstorder/src/send.ts"),
     include_str!("../../../../../../typescript/firstorder/tests/call.ts"),
@@ -72,7 +74,7 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
 ///
 /// Expected behavior:
 /// - every endpoint of the table is called;
-/// - each answer is one that the contract of its row admits, a command's names the command, and none says that the request could not be read, so each was judged by what it holds;
+/// - each answer, or each line of one that is lines, is one that the contract of its row admits, a command's names the command, and none says that the request could not be read, so each was judged by what it holds;
 /// - each is the answer that the same request has when it is written byte by byte, so the client left out none of its path, its key and its body.
 #[tokio::test]
 async fn the_typescript_client_calls_each_endpoint_of_the_table() {
@@ -130,8 +132,12 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
             Takes::Nothing => {}
             Takes::Command(_) => assert_eq!(answer["command"], endpoint.act, "{answer}"),
         }
-        let schema = fs::read_to_string(contracts.join(endpoint.answers)).unwrap();
-        assert!(admitted(&schema, answer), "{answer}");
+        let schema = fs::read_to_string(contracts.join(endpoint.answers.contract())).unwrap();
+        let each = match endpoint.answers {
+            Answers::Envelope(_) => slice::from_ref(answer),
+            Answers::Lines(_) => answer.as_array().unwrap(),
+        };
+        assert!(each.iter().all(|one| admitted(&schema, one)), "{answer}");
         assert_ne!(answer["error"]["code"], "bad_request", "{answer}");
         assert_eq!(answer, written);
     }

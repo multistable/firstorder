@@ -7,6 +7,7 @@ import { createServer, type IncomingMessage, type RequestListener, type Server }
 import { expect, onTestFinished, test } from "vitest";
 
 import { read } from "../src/api/cards.ts";
+import { read as readFeed } from "../src/api/feed.ts";
 import { type Credentials, send, Unanswered } from "../src/send.ts";
 
 const TOKEN = "fo_laptop_made-up";
@@ -53,6 +54,38 @@ function listening(
 ): Promise<Listener> {
   return hearing((_request, response) => {
     response.writeHead(status, headers).end(text);
+  });
+}
+
+/** The lines of a page of the feed: an item with a letter of two bytes, one of a later line, and the end. */
+const PAGE = [
+  { item: { seq: 1, kind: "note.added", payload: { text: "Caf\u00E9" } } },
+  { item: { seq: 4, kind: "card.moved" } },
+  { end: { why: "limit" } },
+];
+
+/** Returns lines as a server writes them, each one object of JSON ended by a line feed. */
+function written(page: unknown[]): Buffer {
+  return Buffer.from(page.map((line) => `${JSON.stringify(line)}\n`).join(""));
+}
+
+/** Listens as `hearing` does, and answers each request with lines, in the pieces given, each sent once the one before it went; then ends the answer, or breaks the connection off. */
+function streaming(pieces: Buffer[], broken: boolean): Promise<Listener> {
+  return hearing((_request, response) => {
+    response.writeHead(200, { "content-type": "application/x-ndjson" });
+    void (async (): Promise<void> => {
+      for (const piece of pieces) {
+        // oxlint-disable-next-line eslint/no-await-in-loop -- each piece waits for the one before it
+        await new Promise((sent) => {
+          response.write(piece, sent);
+        });
+      }
+      if (broken) {
+        response.destroy();
+      } else {
+        response.end();
+      }
+    })();
   });
 }
 
@@ -212,4 +245,104 @@ test("what no request can carry is not sent and not repeated", async () => {
     expect(message).not.toMatch(/fo_laptop|sesame/u);
   }
   expect(heard).toEqual([]);
+});
+
+/** Returns the lines that a page of the feed gives, and what its reading fails with, where it does. */
+async function gathered(
+  credentials: Credentials,
+): Promise<{ given: unknown[]; failed: Unanswered | undefined }> {
+  const page = await readFeed(credentials, { org: "local" });
+  if ("ok" in page) {
+    throw new Error("the call was refused");
+  }
+  const given: unknown[] = [];
+  let failed: Unanswered | undefined;
+  try {
+    for await (const line of page) {
+      given.push(line);
+    }
+  } catch (error) {
+    if (!(error instanceof Unanswered)) {
+      throw error;
+    }
+    failed = error;
+  }
+  return { given, failed };
+}
+
+/**
+ * An answer that is lines is given line by line, each whole however the bytes of the answer arrive, up to its end.
+ *
+ * Scenario: a page of the feed of two items and an end, one item with a letter of two bytes, is read from a listener that answers it whole, and from one that sends each of its bytes alone.
+ *
+ * Expected behavior:
+ * - each reading gives the three lines, in their order, and does not fail.
+ */
+test("lines are given whole however they arrive", async () => {
+  const bytes = written(PAGE);
+  const each = Array.from(bytes, (byte) => Buffer.from([byte]));
+
+  const pages = await Promise.all(
+    [[bytes], each].map(async (pieces) => {
+      const { credentials } = await streaming(pieces, false);
+      return gathered(credentials);
+    }),
+  );
+
+  expect(pages).toEqual([
+    { given: PAGE, failed: undefined },
+    { given: PAGE, failed: undefined },
+  ]);
+});
+
+/**
+ * Lines that break off before their end are told from a page that ended, and what was read of them stands.
+ *
+ * Scenario: a page of the feed is read from three listeners that send its two items and no end: one ends the answer there, one breaks the connection off, and one ends it within the line of the end.
+ *
+ * Expected behavior:
+ * - the readings of the two answers that end give the two items, and that of the connection that breaks off gives those of them that arrived before the break, none where the break came first;
+ * - each then fails as unanswered, with the status 200.
+ */
+test("lines that break off before their end are unanswered", async () => {
+  const items = written(PAGE.slice(0, 2));
+  const within = written(PAGE).subarray(0, -4);
+
+  const pages = await Promise.all(
+    [
+      { sent: items, broken: false },
+      { sent: items, broken: true },
+      { sent: within, broken: false },
+    ].map(async ({ sent, broken }) => {
+      const { credentials } = await streaming([sent], broken);
+      return gathered(credentials);
+    }),
+  );
+
+  const [ended, broken = [], cut] = pages.map(({ given }) => given);
+  expect([ended, cut]).toEqual([PAGE.slice(0, 2), PAGE.slice(0, 2)]);
+  expect(broken).toEqual(PAGE.slice(0, broken.length));
+  expect(pages.map(({ failed }) => failed?.status)).toEqual([200, 200, 200]);
+});
+
+/**
+ * A call whose endpoint answers lines brings back a refusal as an answer, and what is neither is no answer of the server's.
+ *
+ * Scenario: a page of the feed of one card is asked for after the line 4, from a listener that answers a refusal's envelope with 422, and from one that answers a page of HTML with 502.
+ *
+ * Expected behavior:
+ * - the first is the envelope, and the listener heard the line and the card in the query;
+ * - the second fails as unanswered, with the status 502.
+ */
+test("a refusal of a call for lines is an answer", async () => {
+  const refusal = { command: "feed", ok: false, error: { code: "bad_request" }, next_actions: [] };
+  const refusing = await listening(422, {}, JSON.stringify(refusal));
+  const page = await listening(502, {}, "<html>Bad gateway</html>");
+
+  const answer = await readFeed(refusing.credentials, { org: "local", after: 4, ofCard: "c1" });
+  const failed = await unanswered(readFeed(page.credentials, { org: "local" }));
+
+  expect(answer).toEqual(refusal);
+  expect(refusing.heard.map(({ url }) => url)).toEqual(["/v1/orgs/local/feed?after=4&card=c1"]);
+  expect(failed.status).toBe(502);
 });
