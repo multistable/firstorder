@@ -23,6 +23,6 @@ Status: accepted
 
 ## Consequences
 
-- Every contributor's set-up fetches a second program that is not open source, after Terraform ([the record](2026-12-25-the-modules-are-checked-with-terraform-alone.md)).
+- Every contributor's set-up fetches one more program that is not open source, after Terraform ([the record](2026-12-25-the-modules-are-checked-with-terraform-alone.md)).
 - A page may be right in this browser and wrong in another: no check sees it.
 - What holds the decision: the pin in [`tools/xtask/tools.toml`](../../tools/xtask/tools.toml), with its comment, and the member `ui` in [`members.toml`](../../members.toml).

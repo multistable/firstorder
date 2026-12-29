@@ -75,6 +75,10 @@ pub(crate) const WORK_ORDER: &str = include_str!("../../../../contracts/work-ord
 /// The definitions of a pool's calls, as the repository holds them.
 pub(crate) const POOL_RUNNER: &str = include_str!("../../../../contracts/pool-runner.json");
 
+/// The definitions of the bodies of an attempt's arrivals, as the repository holds them.
+pub(crate) const ATTEMPT_ARRIVALS: &str =
+    include_str!("../../../../contracts/attempt-arrivals.json");
+
 /// The contract of the API, a document of `OpenAPI` and no schema, as the repository holds it.
 pub(crate) const API: &str = include_str!("../../../../contracts/api.json");
 

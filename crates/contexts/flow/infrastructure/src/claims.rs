@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The statements of the pools' side that read and claim attempts, each in a unit of the board's store of the organisation: [`PostgresPools`](crate::PostgresPools) calls them, once it has checked that the unit is its organisation's.
+//! The statements of the pools' side that read and claim attempts, each but [`could_claim`] in a unit of the board's store of the organisation: [`PostgresPools`](crate::PostgresPools) calls them, once it has checked that the unit is its organisation's.
 
 use flow_domain::{Attempt, ClaimedAttempt, KeptAttempt, Listing, Slots};
 use flow_ports::Failure;
-use pg::Transaction;
+use pg::{Bound, Transaction};
 use serde_json::Value;
 use wire::Time;
 use wire::flow::{AttemptRef, HandedOrder, RunnerId};
@@ -11,7 +11,7 @@ use wire::object::Id;
 
 use crate::attempts::{named, tied};
 use crate::columns::{time, written};
-use crate::failures::of;
+use crate::failures::{of, read};
 use crate::steps::{CLAIMS, POOL};
 
 /// Takes the step of the lock of what the pool `id` of the organisation `org` claimed in `unit`, locks each such attempt until the unit ends, and returns them, by their card and then their turn.
@@ -221,6 +221,37 @@ pub(crate) async fn keep_listed(
         ));
     }
     Ok(())
+}
+
+/// Answers whether the pool `id` of the organisation that `database` is bound to could claim an offer (of an attempt) now, as the port's `could_claim` says, in a transaction of its own, bound to that organisation. The slots that are free are the domain's to say, of a unit that locked them; this counts them to tell whether such a unit is worth its locks.
+///
+/// # Errors
+///
+/// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn could_claim(database: &Bound, id: &Id) -> Result<bool, Failure> {
+    let mut reading = database.begin().await.map_err(read)?;
+    let could = sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+            SELECT FROM pools
+            JOIN attempts AS offered ON offered.org = pools.org AND offered.pool = pools.id
+            WHERE pools.org = $1 AND pools.id = $2 AND offered.runner IS NULL
+                AND (pools.slots ->> offered.kind)::int > (
+                    SELECT count(*) FROM attempts AS held
+                    WHERE held.org = $1 AND held.pool = $2 AND held.kind = offered.kind
+                        AND held.runner IS NOT NULL
+                )
+                AND NOT EXISTS (
+                    SELECT FROM organisation_flow WHERE org = $1 AND paused_since IS NOT NULL
+                )
+        ) AS "could!""#,
+        database.key().as_str(),
+        id.as_str()
+    )
+    .fetch_one(reading.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    reading.finish().await.map_err(read)?;
+    Ok(could)
 }
 
 /// Takes the step of the lock of what the pool `id` claimed, and of the offers that it is to claim, in `unit`: once for each of the two calls that lock them.
