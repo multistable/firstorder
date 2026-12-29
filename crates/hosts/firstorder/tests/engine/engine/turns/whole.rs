@@ -3,14 +3,13 @@
 
 use std::num::NonZeroU32;
 
-use board_ports::Store as _;
 use flow_application::{
-    Advanced, Attempts as _, Begin, Failure, KeptAttempt, LeaseNumber, Pausing, PoolCalls as _,
-    Resuming, Step, Taking, Turned, Unable, pause, resume,
+    Advanced, Attempts as _, Begin, Failure, KeptAttempt, LeaseNumber, PoolCalls as _, Step,
+    Taking, Turned, Unable,
 };
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{ActorId, CardId, Role, TagAdded, TagName, TagRemoved};
+use wire::board::{CardId, Role, TagAdded, TagName, TagRemoved};
 use wire::flow::{
     AttemptNumber, AttemptRef, ClaimAnswer, Claims, ConversationStart, HandedClaim, Occasion,
     OrderLimits, OrderSession, OrderVersion, ReturnCall, ReturnedLoss, SessionNumber, TagRunner,
@@ -22,6 +21,7 @@ use crate::engine::advance::accepted;
 use crate::engine::arrivals::reference;
 use crate::engine::claims::answered::{Given, calls, claiming};
 use crate::engine::claims::begun;
+use crate::engine::offers::LAPSES_AFTER;
 use crate::engine::pools::runner;
 use crate::engine::{Both, POOL, at, line};
 use crate::policy::policy;
@@ -192,33 +192,13 @@ impl Program {
     /// Pauses the organisation.
     async fn paused(&mut self) {
         let seconds = self.next();
-        let board = self.both.board(seconds);
-        let unit = board.begin().await.unwrap();
-        let by = ActorId::numbered(1);
-        match pause(
-            &board,
-            &self.both.pools(),
-            unit,
-            by,
-            "The bill is being read.",
-        )
-        .await
-        .unwrap()
-        {
-            Pausing::Paused(unit, _) => board.finish(unit).await.unwrap(),
-            Pausing::Already(pause) => panic!("paused already: {pause:?}"),
-        }
+        self.both.paused(seconds).await;
     }
 
     /// Resumes the organisation.
     async fn resumed(&mut self) {
         let seconds = self.next();
-        let board = self.both.board(seconds);
-        let unit = board.begin().await.unwrap();
-        match resume(&self.both.pools(), unit).await.unwrap() {
-            Resuming::Resumed(unit, _) => board.finish(unit).await.unwrap(),
-            Resuming::NotPaused => panic!("not paused"),
-        }
+        self.both.resumed(seconds).await;
     }
 }
 
@@ -364,7 +344,7 @@ async fn each_attempts_work_order_says_its_turn_and_what_is_left_of_the_limit() 
     };
     assert_eq!(first.read().unwrap(), order);
     // The pool claimed a second before the claim was taken.
-    let until = Some(at(claimed - 1 + 900));
+    let until = Some(at(claimed - 1 + LAPSES_AFTER));
     assert_eq!(waits, Advanced::Waits { until });
     assert_eq!(next, Advanced::Turned(Turned::Offered(reference(1, 2))));
     let again = WorkOrder {

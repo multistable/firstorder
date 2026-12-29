@@ -9,6 +9,7 @@ use wire::flow::{AttemptRef, ReturnedLoss};
 
 use super::whole::{Program, handed};
 use crate::engine::Both;
+use crate::engine::offers::LAPSES_AFTER;
 use Happens::{Claims, Lapses, Returns, Stops};
 
 /// One thing that happens to a card's turn.
@@ -47,7 +48,7 @@ async fn play(
             }
         }
         Happens::Lapses => {
-            program.seconds += 900;
+            program.seconds += LAPSES_AFTER;
             program.advances(card).await;
         }
         Happens::Stops => {

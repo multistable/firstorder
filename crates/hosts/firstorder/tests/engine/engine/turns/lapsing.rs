@@ -9,9 +9,7 @@ use super::whole::{LIMIT, Program, handed, kinds};
 use crate::engine::arrivals::kinds::loss;
 use crate::engine::arrivals::reference;
 use crate::engine::at;
-
-/// How long after a claim was last heard of it lapses, in seconds: fifteen minutes.
-const LAPSE: u32 = 900;
+use crate::engine::offers::LAPSES_AFTER;
 
 /// Returns the wait of a card until `seconds`.
 fn until(seconds: u32) -> Advanced {
@@ -41,15 +39,18 @@ async fn a_claim_that_is_heard_of_waits_on_until_it_is_heard_of_no_more() {
     program.seconds = claimed + 600;
     program.claims(&[one]).await;
     let heard = program.seconds;
-    for seconds in [claimed + LAPSE, heard + LAPSE - 1] {
+    for seconds in [claimed + LAPSES_AFTER, heard + LAPSES_AFTER - 1] {
         program.seconds = seconds - 1;
         waits.push(program.advances(card).await);
     }
     let lapsed = program.advances(card).await;
     program.both.remove().await;
 
-    let second = until(heard + LAPSE);
-    assert_eq!(waits, [until(claimed + LAPSE), second.clone(), second]);
+    let second = until(heard + LAPSES_AFTER);
+    assert_eq!(
+        waits,
+        [until(claimed + LAPSES_AFTER), second.clone(), second]
+    );
     assert_eq!(lapsed, Advanced::Turned(Turned::Lapsed(one)));
 }
 
@@ -71,7 +72,7 @@ async fn a_claim_that_is_not_heard_of_lapses_and_its_attempt_is_asked_to_go() {
     let claimed = program.seconds;
     program.takes_all().await;
 
-    program.seconds = claimed + LAPSE - 1;
+    program.seconds = claimed + LAPSES_AFTER - 1;
     let before = program.both.entries(card).await.len();
     let lapsed = program.advances(card).await;
     let kept = program.kept(card).await;
@@ -112,7 +113,7 @@ async fn a_lapse_counts_no_loss_and_the_turns_next_attempt_follows_it() {
     for _ in 0..4 {
         program.claims(&[]).await;
         program.takes_all().await;
-        program.seconds += LAPSE;
+        program.seconds += LAPSES_AFTER;
         let lapsed = program.advances(card).await;
         program.claims(&[]).await;
         program.takes_all().await;

@@ -10,22 +10,19 @@ use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::bound_to;
 use board_ports::suite::{Twist, Twisted};
 use board_ports::{Arrival, ArrivalKind, Inbox as _, Store as _};
-use flow_application::{
-    Advanced, LeaseNumber, PoolCalls as _, Taking, Turned, hold_lease, take_once,
-};
+use flow_application::{Advanced, Taking, Turned, hold_lease, take_once};
 use flow_domain::Attempt;
 use flow_infrastructure::{PostgresAttempts, PostgresCell as FlowCell, PostgresStore as FlowStore};
 use pg::TestDatabase;
 use wire::board::{CardMoved, Grounds, Role, Why};
-use wire::flow::{AttemptRef, ClaimAnswer, HandedClaim, Loss};
+use wire::flow::Loss;
 use wire::log::Event;
 
 use super::kinds::loss;
 use super::{attempt, claim, claimed_body, reference, started, taken};
 use crate::engine::advance::{accepted, elsewhere, platform, unheld};
-use crate::engine::claims::answered::{Given, calls, claiming};
 use crate::engine::claims::begun;
-use crate::engine::{Both, POOL, card, creation, fo, line, micros, offered, order};
+use crate::engine::{Both, card, creation, fo, line, micros, offered, order};
 use crate::policy::policy;
 
 impl Both {
@@ -35,23 +32,6 @@ impl Both {
         entries
             .map(|entry| (entry.event, entry.policy.get().get()))
             .collect()
-    }
-
-    /// Answers a `claim` of the runner `one` in units at `seconds`, which says that its pool holds `names`, and returns the attempts that it is handed.
-    async fn hands(
-        &self,
-        seconds: u32,
-        lease: LeaseNumber,
-        names: &[AttemptRef],
-    ) -> Vec<AttemptRef> {
-        let (given, call) = (Given::new(self, lease), claiming("one", Some(names), 1));
-        let pools = calls(self, seconds, &given);
-        match pools.claim(&POOL.parse().unwrap(), &call).await.unwrap() {
-            Some(ClaimAnswer::Claims(claims)) => {
-                claims.claims.iter().map(HandedClaim::attempt_ref).collect()
-            }
-            answer @ (Some(ClaimAnswer::NotActive(_)) | None) => panic!("no claims: {answer:?}"),
-        }
     }
 }
 
@@ -146,12 +126,13 @@ async fn the_slot_of_an_attempt_gone_on_a_lost_board_is_free_at_its_pools_next_c
     assert!(offered(&both, &both.attempts(), 10, lease, &second).await);
     both.keep(&elsewhere()).await;
 
-    let mut handed = vec![both.hands(11, lease, &[reference(1, 1)]).await];
-    handed.push(both.hands(12, lease, &[]).await);
-    let took = both.takes(13, lease).await;
-    handed.push(both.hands(14, lease, &[]).await);
-    let wrote = both.since_built(1).await;
-    both.remove().await;
+    let mut program = both.driven(lease, 10);
+    let mut handed = vec![program.hands(&[reference(1, 1)]).await];
+    handed.push(program.hands(&[]).await);
+    let took = program.takes_next().await;
+    handed.push(program.hands(&[]).await);
+    let wrote = program.both.since_built(1).await;
+    program.both.remove().await;
 
     assert_eq!(took, Ok(taken(1)));
     assert_eq!(wrote, [(loss(1, Loss::Vanished), 2)]);

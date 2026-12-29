@@ -12,7 +12,7 @@ use wire::flow::{Ending, Loss, Occasion, ReturnedLoss, SessionNumber, TurnNumber
 use wire::log::Event;
 
 use super::kinds::{counted, loss};
-use super::{AS_IT_CAME, CLAIM, attempt, reference, taken};
+use super::{AS_IT_CAME, attempt, reference, taken};
 use crate::engine::advance::accepted;
 use crate::engine::claims::begun;
 use crate::engine::offers::LAPSES_AFTER;
@@ -136,7 +136,7 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     both.follow(9, lease, MANY).await;
     let waits = both.advance_unread(10, lease, made).await;
 
-    both.empty.kept(CLAIM).await.unwrap();
+    both.claimed_by_hand().await;
     both.arrived(1, 1).await;
     both.unread().await;
     let aside = both.fails_thrice(11, lease).await;

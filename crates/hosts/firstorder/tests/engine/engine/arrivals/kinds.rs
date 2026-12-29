@@ -93,6 +93,14 @@ pub(in crate::engine) fn loss(a: u32, how: impl Into<Open<Loss>>) -> Event {
     })
 }
 
+/// Returns the line that says that the turn 1 of a card is stopping, whose attempt 1 is asked to go.
+fn stopping() -> Event {
+    Event::TurnStopping(TurnStopping {
+        turn: TurnNumber::FIRST,
+        attempt: attempt(1),
+    })
+}
+
 /// Returns the line of the end of the turn whose attempt `a` ended it as `how` says, having spent nothing that is known.
 pub(in crate::engine) fn end(a: u32, how: Ending) -> Event {
     Event::TurnEnded(TurnEnded {
@@ -152,13 +160,9 @@ async fn an_attempt_that_is_gone_writes_its_loss_or_its_turns_end_and_its_row_is
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 4).await;
-    let stopping = Event::TurnStopping(TurnStopping {
-        turn: TurnNumber::FIRST,
-        attempt: attempt(1),
-    });
     both.written(10, &[line(card(1), loss(1, Loss::Crashed))])
         .await;
-    both.written(10, &[line(card(2), stopping)]).await;
+    both.written(10, &[line(card(2), stopping())]).await;
     stopped(&both, 10, lease, 2).await;
     for (n, how) in [
         (1, Some(Loss::Vanished)),
@@ -267,11 +271,7 @@ async fn a_return_of_an_attempt_that_was_stopping_ends_its_turn_stopped() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 1).await;
-    let stopping = Event::TurnStopping(TurnStopping {
-        turn: TurnNumber::FIRST,
-        attempt: attempt(1),
-    });
-    both.written(10, &[line(card(1), stopping)]).await;
+    both.written(10, &[line(card(1), stopping())]).await;
     stopped(&both, 10, lease, 1).await;
     both.returned(1, 1, Loss::Crashed.into()).await;
 

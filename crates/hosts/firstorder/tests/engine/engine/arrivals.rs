@@ -24,10 +24,6 @@ use super::advance::{accepted, platform, unheld};
 use super::{Both, MANY, POOL, card, line, offered, order};
 use crate::policy::policy;
 
-/// Claims every attempt that is offered, as the runner (of a pool) `one`, at the time of its offer.
-const CLAIM: &str =
-    "UPDATE attempts SET runner = 'one', heard_at = offered_at WHERE runner IS NULL";
-
 /// Writes `{}` as the body of the last arrival of each organisation, and keeps what came beside it.
 const UNREAD: &str = "ALTER TABLE inbox ADD COLUMN IF NOT EXISTS came text;
     UPDATE inbox SET came = body, body = '{}'
@@ -61,7 +57,7 @@ impl Both {
     async fn claimed(&self, seconds: u32, lease: LeaseNumber, n: u32, a: u32) {
         let order = order(self, n, a);
         assert!(offered(self, &self.attempts(), seconds, lease, &order).await);
-        self.empty.kept(CLAIM).await.unwrap();
+        self.claimed_by_hand().await;
     }
 
     /// Keeps in the organisation's inbox that the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`, as that pool's `claim` does.
@@ -456,18 +452,12 @@ async fn an_arrival_that_cannot_be_taken_is_left_for_a_later_look() {
     both.board(11).finish(holding).await.unwrap();
     let later = both.hold(60, None).await.unwrap().number;
     seen.push((both.takes(61, lease).await, both.next().await));
-    for body in [
-        "ALTER TABLE inbox ADD COLUMN came text;
-        UPDATE inbox SET came = body, body = '{}'",
-        "UPDATE inbox SET body = replace(came, '-000000000001\"', '-000000000009\"')",
-    ] {
-        both.empty.kept(body).await.unwrap();
-        seen.push((both.takes(62, later).await, both.next().await));
-    }
-    both.empty
-        .kept("UPDATE inbox SET body = came")
-        .await
-        .unwrap();
+    both.unread().await;
+    seen.push((both.takes(62, later).await, both.next().await));
+    let elsewhere = "UPDATE inbox SET body = replace(came, '-000000000001\"', '-000000000009\"')";
+    both.empty.kept(elsewhere).await.unwrap();
+    seen.push((both.takes(62, later).await, both.next().await));
+    both.empty.kept(AS_IT_CAME).await.unwrap();
     let place = both.last_taken().await;
     let last = both.takes(63, later).await;
     both.remove().await;
