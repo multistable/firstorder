@@ -269,6 +269,25 @@ fn each_file_reads_as_written() {
     );
 }
 
+/// A board is open to its organisation unless its entry of the board file says otherwise.
+///
+/// Scenario: the sample's board file, which says nothing of it, is read; then the same file with `open = true` in its board's entry, and with `open = false`.
+///
+/// Expected behavior:
+/// - the board is open, open and closed, in turn, and shown each time.
+#[test]
+fn a_board_is_open_unless_its_file_says_otherwise() {
+    let says = ["", "open = true\n", "open = false\n"];
+
+    let read = says.map(|line| {
+        let file = BOARDS.replace("reopen_within_days", &format!("{line}reopen_within_days"));
+        let board = toml::from_str::<Boards>(&file).unwrap().board.remove(0);
+        (board.open, board.hidden)
+    });
+
+    assert_eq!(read, [(true, false), (true, false), (false, false)]);
+}
+
 /// A misspelt key refuses its whole file, so that a misspelt rule is never read as no rule.
 ///
 /// Scenario: each file is read with one key misspelt: the board's reopen window, a person's email, the settings' working days, a tag's route's cap, a tag's requirement's stage, and a runner's steps.

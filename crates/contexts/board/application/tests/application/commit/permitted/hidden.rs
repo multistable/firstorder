@@ -15,7 +15,7 @@ use crate::given::{asked, board, caller, card, comment, create, kept, person, se
 use crate::twisted::{Twist, Twisted};
 
 /// Returns a create of the card numbered `n` on the board `on`, which its creator does not take.
-fn untaken_on(n: u8, on: &str) -> Command {
+pub(super) fn untaken_on(n: u8, on: &str) -> Command {
     Command::Create(Create {
         board: Some(board(on)),
         ..asked(n)

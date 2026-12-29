@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 
 use wire::access::{Permission, RoleId};
 
-/// A role that the program carries, by its id. `admin` and the role `member` are the organisation's; the other five are a board's, and one granted at the organisation holds on every board.
+/// A role that the program carries, by its id. `admin` and the role `member` are the organisation's; the other five are a board's, and one granted at the organisation holds on every board, but a guest's on a closed one.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum DefaultRole {
     /// The organisation's administrator: every permission.
