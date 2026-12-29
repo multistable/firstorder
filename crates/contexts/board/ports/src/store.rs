@@ -11,7 +11,7 @@ use wire::log::Entry;
 use wire::object::Id;
 
 use crate::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Placed,
+    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Paged,
     PolicyAndObject, Read, Replay, Wanted,
 };
 
@@ -249,7 +249,7 @@ pub trait Store: Send + Sync {
         after: Option<Seq>,
         card: Option<CardId>,
         limit: NonZeroU16,
-    ) -> impl Future<Output = Result<Vec<Placed>, Failure>> + Send;
+    ) -> impl Future<Output = Result<Vec<Paged>, Failure>> + Send;
 
     /// Returns the run of the organisation's lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, each as its row keeps it, with its digests and its salt, outside any unit: what the check of the log's chain takes, [`Chained::verify`]. A line of a kind that this program does not know is there as any other. A row that does not read as a line ends the run, which names it, and is never passed over. A caller that reads the log a part at a time asks for the lines after the tip that the part before reached; and one that asks whether a line was taken from the log's end compares the last tip with the head that [`Store::follow`] answers.
     ///

@@ -4,7 +4,7 @@
 use std::num::NonZeroU16;
 use std::str::FromStr as _;
 
-use board_ports::{Failure, Placed};
+use board_ports::{Failure, Paged};
 use pg::Bound;
 use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
@@ -51,7 +51,7 @@ pub(crate) async fn page(
     after: Option<Seq>,
     card: Option<CardId>,
     limit: NonZeroU16,
-) -> Result<Vec<Placed>, Failure> {
+) -> Result<Vec<Paged>, Failure> {
     let (org, limit) = (database.key().as_str(), i64::from(limit.get()));
     let after = after.map_or(0, i64::from);
     let mut reading = database.begin().await.map_err(read)?;
@@ -89,11 +89,11 @@ pub(crate) async fn page(
     }
     .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
-    rows.into_iter().map(placed).collect()
+    rows.into_iter().map(paged).collect()
 }
 
 /// Returns `row` as the feed passes it, with its board.
-fn placed(row: Row) -> Result<Placed, Failure> {
+fn paged(row: Row) -> Result<Paged, Failure> {
     let board = match row.board {
         Some(board) => Some(BoardId::from_str(&board).map_err(|_| {
             Failure::Corrupt(format!(
@@ -116,5 +116,5 @@ fn placed(row: Row) -> Result<Placed, Failure> {
         policy: row.policy,
         cause: row.cause,
     })?;
-    Ok(Placed { board, line })
+    Ok(Paged { board, line })
 }

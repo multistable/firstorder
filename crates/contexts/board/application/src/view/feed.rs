@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a door answers of the feed: a page of the log's lines, each as its reader may see it, and why the page ended.
 //!
-//! What a line's reader may do is asked of access's check, once for each place in a request, and the cards that hold private words are read; then one function, [`told`], decides each line on those facts alone. A line that its reader may not see is passed over, and nothing in the page says that it was there.
+//! What a line's reader may do is asked of access's check, once in a request for each of the readers that its lines have, and the cards that hold private words are read; then one function, [`told`], decides each line on those facts alone. A line that its reader may not see is passed over, and nothing but numbers in the page says that it was there.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 
 use access_application::{Asker, Grants, Resource, Target};
 use board_domain::Card;
-use board_ports::{Failure, Fed, Placed, Read, Store};
+use board_ports::{Failure, Fed, Paged, Read, Store};
 use wire::access::{Caller, Permission, Role};
 use wire::board::{ActorId, AskId, BoardId, CardId, CommentId, Seq};
 use wire::log::{Event, FeedEnd, FeedItem, FeedLine, FeedWhy};
@@ -24,7 +24,7 @@ use crate::judging::Judging;
 /// The most items that a page holds, and the most lines that one read of the store asks for.
 const MOST: NonZeroU16 = NonZeroU16::MIN.saturating_add(499);
 
-/// The most reads of the store's lines that one request makes, so that no request reads the whole of a long log for a reader of few of its lines.
+/// The most times that one request pages through the store's lines, so that it pages through 5,000 lines at most, beside the cards that it folds to judge private words, and never through the whole of a long log for a reader of few of its lines.
 const READS: usize = 10;
 
 /// Returns a page of the feed as `sender` may read it, under `judging`: the lines after `after`, from the first where it is absent, of the whole log, or of `card` alone where it is given, in the log's order and 500 at most, and then the page's end, which says how far the log was read, so that the next page is asked for after it: at most ten times 500 lines past `after`, whatever the page then holds. A card that the store does not hold, and one whose lines the sender may not see, answer alike: no item, and the end.
@@ -97,13 +97,13 @@ struct Facts {
     reader: ActorId,
     /// Whether they are a member of the organisation, and no guest.
     member: bool,
-    /// The places asked of so far, each with whether the reader reads its lines.
-    held: BTreeMap<Place, bool>,
+    /// The readers asked of so far, each with whether the reader is one of them.
+    held: BTreeMap<Readers, bool>,
     /// The cards of the lines at hand that may hold private words, but one that holds a newer program's line, which does not fold.
     cards: BTreeMap<CardId, Card>,
 }
 
-/// Returns the items of the page, and its end, reading the store until the page is full, the log holds no more, or it was read [`READS`] times.
+/// Returns the items of the page, and its end, reading the store until the page is full, the log holds no more, or it was paged through [`READS`] times.
 ///
 /// A card never moves to another board, so one whose first line is hidden is hidden whole. It is answered as one that the store does not hold is: by how far the whole log had come, which is read before the card's lines so that none is missed, and never by a line of its own, whose number would say that the card is there.
 async fn page<S: Store, A: Grants<S::Unit>>(
@@ -125,16 +125,16 @@ async fn page<S: Store, A: Grants<S::Unit>>(
         let whole = lines.len() < most;
         ask(store, access, judging, sender, facts, &lines).await?;
         read(store, facts, &lines).await?;
-        for placed in lines {
-            let place = Some(seq(&placed.line));
-            match told(placed, facts) {
+        for paged in lines {
+            let number = Some(seq(&paged.line));
+            match told(paged, facts) {
                 Some(item) => items.push(item),
                 None if card.is_some() => {
                     return Ok((items, end(FeedWhy::Closed, after.max(head))));
                 }
                 None => {}
             }
-            after = place;
+            after = number;
             if items.len() == most {
                 return Ok((items, end(FeedWhy::Limit, after)));
             }
@@ -154,19 +154,19 @@ fn end(why: FeedWhy, after: Option<Seq>) -> FeedEnd {
     }
 }
 
-/// Asks access's check, on the grants that a unit of its own reads by `access`, whether the reader reads the lines of each place of `lines` that was not asked of yet: a board's by `board.read` on it, and the organisation's own by `audit.read`, which its administrators hold.
+/// Asks access's check, on the grants that a unit of its own reads by `access`, of the readers of each of `lines` that were not asked of yet, whether the reader is one of them: a board's hold `board.read` on it, and the administrators hold `audit.read` at the organisation.
 async fn ask<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
     judging: &Judging,
     sender: &Sender<'_>,
     facts: &mut Facts,
-    lines: &[Placed],
+    lines: &[Paged],
 ) -> Result<(), Failure> {
-    let new: BTreeSet<Place> = lines
+    let new: BTreeSet<Readers> = lines
         .iter()
-        .filter_map(place)
-        .filter(|place| !facts.held.contains_key(place))
+        .filter_map(readers)
+        .filter(|readers| !facts.held.contains_key(readers))
         .collect();
     if new.is_empty() {
         return Ok(());
@@ -179,10 +179,10 @@ async fn ask<S: Store, A: Grants<S::Unit>>(
         board: None,
     };
     let mut unit = store.begin().await?;
-    for place in new {
-        let (permission, target) = match &place {
-            Place::Organisation => (Permission::AuditRead, Target::Organisation),
-            Place::Board(board) => (Permission::BoardRead, Target::Board(open(board))),
+    for readers in new {
+        let (permission, target) = match &readers {
+            Readers::Administrators => (Permission::AuditRead, Target::Organisation),
+            Readers::OfBoard(board) => (Permission::BoardRead, Target::Board(open(board))),
         };
         let resource = Resource {
             organisation: sender.organisation.clone(),
@@ -193,18 +193,18 @@ async fn ask<S: Store, A: Grants<S::Unit>>(
                 .await
                 .map_err(access_failed)?;
         unit = read;
-        facts.held.insert(place, judged.is_ok());
+        facts.held.insert(readers, judged.is_ok());
     }
     // The unit wrote nothing, and is dropped.
     Ok(())
 }
 
 /// Reads anew each card whose private words one of `lines` may hold, where the reader reads the line at all.
-async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Placed]) -> Result<(), Failure> {
+async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Paged]) -> Result<(), Failure> {
     let cards: BTreeSet<CardId> = lines
         .iter()
-        .filter(|placed| facts.reads(placed))
-        .filter_map(|placed| match &placed.line {
+        .filter(|paged| facts.reads(paged))
+        .filter_map(|paged| match &paged.line {
             Fed::Line(entry) => match sort(&entry.event) {
                 Sort::Words(_) => entry.spot.map(|spot| spot.card),
                 Sort::Open | Sort::Administrators | Sort::Members => None,
@@ -229,12 +229,12 @@ async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Placed]) -> Resul
     Ok(())
 }
 
-/// Returns `placed` as its reader may see it, decided on `facts`, the one place where a line is: none where they may not read it; its kind and its place alone, where a newer program wrote its kind; without its words, where a view of its card would not show them; and else whole.
-fn told(placed: Placed, facts: &Facts) -> Option<FeedItem> {
-    if !facts.reads(&placed) {
+/// Returns `paged` as its reader may see it, decided on `facts`, as this function alone decides it: none where they may not read it; its number, its card and its kind alone, where a newer program wrote it; without its words, where a view of its card would not show them; and else whole.
+fn told(paged: Paged, facts: &Facts) -> Option<FeedItem> {
+    if !facts.reads(&paged) {
         return None;
     }
-    let entry = match placed.line {
+    let entry = match paged.line {
         Fed::Line(entry) => *entry,
         Fed::Newer {
             seq,
@@ -259,31 +259,33 @@ fn told(placed: Placed, facts: &Facts) -> Option<FeedItem> {
 }
 
 impl Facts {
-    /// Returns whether the reader reads the line `placed`, with its private words or without: every member does, and no guest, where it is of no place; and a place that was not asked of is not read.
-    fn reads(&self, placed: &Placed) -> bool {
-        place(placed).map_or(self.member, |place| self.held.get(&place) == Some(&true))
+    /// Returns whether the reader reads the line `paged`, with its private words or without: every member does, and no guest, where it has no readers of its own; and a line whose readers were not asked of is not read.
+    fn reads(&self, paged: &Paged) -> bool {
+        readers(paged).map_or(self.member, |readers| {
+            self.held.get(&readers) == Some(&true)
+        })
     }
 }
 
-/// Where a reader is asked to hold a permission, to read a line.
+/// Who reads a line, where not every member does, each by the permission that they hold.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum Place {
-    /// The organisation, whose administrators read its own lines.
-    Organisation,
-    /// A board, whose readers read the lines of its cards.
-    Board(BoardId),
+enum Readers {
+    /// The organisation's administrators, who read its own lines.
+    Administrators,
+    /// Whoever reads this board, and so the lines of its cards.
+    OfBoard(BoardId),
 }
 
-/// Returns the place of `placed`: its board; or the organisation, where it names no board or is for the administrators whatever it names. None where every member reads it.
-fn place(placed: &Placed) -> Option<Place> {
+/// Returns the readers of `paged`: those of its board; or the administrators, where it names no board or is for them whatever it names. None where every member reads it.
+fn readers(paged: &Paged) -> Option<Readers> {
     let of_its_board = || {
-        let board = placed.board.clone();
-        Some(board.map_or(Place::Organisation, Place::Board))
+        let board = paged.board.clone();
+        Some(board.map_or(Readers::Administrators, Readers::OfBoard))
     };
-    match &placed.line {
+    match &paged.line {
         Fed::Line(entry) => match sort(&entry.event) {
             Sort::Open | Sort::Words(_) => of_its_board(),
-            Sort::Administrators => Some(Place::Organisation),
+            Sort::Administrators => Some(Readers::Administrators),
             Sort::Members => None,
         },
         Fed::Newer {

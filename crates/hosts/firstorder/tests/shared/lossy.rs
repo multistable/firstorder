@@ -6,7 +6,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_infrastructure::PostgresStore;
 use board_ports::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking, Placed,
+    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking, Paged,
     PolicyAndObject, Read, Replay, Store, Wanted,
 };
 use wire::Time;
@@ -194,7 +194,7 @@ impl Store for Lossy {
         after: Option<Seq>,
         card: Option<CardId>,
         limit: NonZeroU16,
-    ) -> Result<Vec<Placed>, Failure> {
+    ) -> Result<Vec<Paged>, Failure> {
         self.store.page(after, card, limit).await
     }
 

@@ -6,7 +6,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
     Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
-    NOT_ITS_ORGANISATIONS, Placed, PolicyAndObject, Read, Replay, Store, Wanted,
+    NOT_ITS_ORGANISATIONS, Paged, PolicyAndObject, Read, Replay, Store, Wanted,
 };
 use pg::{Bound, Transaction};
 use wire::Time;
@@ -339,7 +339,7 @@ impl Store for PostgresStore {
         after: Option<Seq>,
         card: Option<CardId>,
         limit: NonZeroU16,
-    ) -> Result<Vec<Placed>, Failure> {
+    ) -> Result<Vec<Paged>, Failure> {
         reads::page(&self.database, after, card, limit).await
     }
 

@@ -37,7 +37,7 @@ fn an_item_whole_is_written_as_its_entry_is() {
     }
 }
 
-/// An item without its words says who wrote them, when and for whom, and one of a newer program's kind says its kind and its place alone.
+/// An item without its words says who wrote them, when and for whom, and one that a newer program wrote says its number, its card and its kind alone.
 ///
 /// Scenario: the sample comment is written as an item without its words, for the engineer and for an addressee that is not known; then a line of the kind `card.painted` is written on a card and on none.
 ///

@@ -6,7 +6,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Mutex, PoisonError};
 
 use crate::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking, Placed,
+    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking, Paged,
     PolicyAndObject, Read, Replay, Store, Wanted,
 };
 use wire::Time;
@@ -282,7 +282,7 @@ impl<S: Store> Store for Twisted<S> {
         after: Option<Seq>,
         card: Option<CardId>,
         limit: NonZeroU16,
-    ) -> Result<Vec<Placed>, Failure> {
+    ) -> Result<Vec<Paged>, Failure> {
         self.store.page(after, card, limit).await
     }
 
