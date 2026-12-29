@@ -6,9 +6,8 @@ use std::future::Future;
 use flow_domain::{Lease, LeaseNumber};
 use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::Seq;
 
-use crate::Failure;
+use crate::{Failure, Place};
 
 /// The flow's store of the whole cell, bound to no organisation: what claims, renews and gives back the engine's lease, which no organisation owns, and what reads, of every organisation of the cell at once, the engine's place and whether it holds a card that is due. It writes no organisation's place or due time, and reads none of an organisation's but those two.
 ///
@@ -40,12 +39,12 @@ pub trait Cell: Send + Sync {
     /// As [`Cell::claim`] fails, but that what [`Failure::Lost`] may leave unknown is whether the lease was given back. One that was not stands until it runs out.
     fn give_back(&self, number: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send;
 
-    /// Returns the engine's place in each organisation's feed where it has followed a line there, one for each such organisation, by ascending id. An organisation whose place stands at none is not among them.
+    /// Returns the engine's place in each organisation where it has followed a line or taken an arrival, one for each such organisation, by ascending id. An organisation in which it has done neither is not among them.
     ///
     /// # Errors
     ///
-    /// [`Failure::Corrupt`] where a place is no line's number, or an organisation's id is none; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-    fn places(&self) -> impl Future<Output = Result<Vec<(OrganisationId, Seq)>, Failure>> + Send;
+    /// [`Failure::Corrupt`] where a place is no line's number or no arrival's, or an organisation's id is none; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn places(&self) -> impl Future<Output = Result<Vec<(OrganisationId, Place)>, Failure>> + Send;
 
     /// Returns each organisation that holds a card due by the call's time, once, by ascending id.
     ///

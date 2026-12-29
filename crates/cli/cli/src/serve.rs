@@ -19,8 +19,9 @@ pub(crate) const LISTEN: &str = "127.0.0.1:7171";
 
 /// An address to listen on, as a word of a line. A value that does not read as one is never said back, since it may be a database's address with its password, given to the wrong flag.
 pub(crate) const ADDRESS: Written = Written {
-    as_written: "<IP address>:<port>",
+    how: "<IP address>:<port>",
     reads: |word| word.parse::<SocketAddr>().is_ok(),
+    found: None,
 };
 
 /// The front, as `--part` names it.

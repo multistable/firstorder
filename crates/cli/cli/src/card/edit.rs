@@ -99,7 +99,7 @@ fn edit(given: &Given<'_>, priority: Option<Priority>) -> Result<Edit, Unsent> {
         && edit.r#type.is_none()
         && edit.priority.is_none();
     if nothing {
-        return Err(Unsent::Line(Refused::usage(
+        return Err(Unsent::Refused(Refused::usage(
             "The line gives nothing to change.",
             "Give `card edit` one at least of `--title`, `--body`, `--type` and `--priority`, each with its new value.",
         )));

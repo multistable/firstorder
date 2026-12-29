@@ -15,8 +15,8 @@ use wire::log::Event;
 
 use super::now;
 use crate::fixtures::{
-    at, attempt, claimed, ended, folded, heard, lost, lost_spending, session, started, stopping,
-    turn,
+    at, attempt, claimed, ended, folded, heard, kept, lost, lost_spending, session, started,
+    stopping, turn,
 };
 
 /// Returns the spend of `n` cents.
@@ -154,15 +154,20 @@ fn a_claim_is_written_once_and_only_of_the_attempt_that_runs() {
 fn a_claim_that_comes_after_a_stop_is_written_once_and_gives_the_turn_its_limit() {
     let start = started(1, 1, Kind::Build);
     let before = vec![start.clone(), claimed(1, 1), lost(1, 1, Loss::Crashed)];
-    let stopped = |log: Vec<Event>| match stop_line(&now(&log), Attempt::Claimed, None) {
+    let stopped = |a, log: Vec<Event>| match stop_line(&now(&log), &kept(1, a, Attempt::Claimed)) {
         Some(StopLine::Stopping(asked)) => [log, vec![Event::TurnStopping(asked)]].concat(),
         other => panic!("the stop asks no attempt to go: {other:?}"),
     };
     let four_hours_on = Some(at(4 * 60 * 60));
 
     for (which, a, mut log, limit) in [
-        ("the first, stopped", 1, stopped(vec![start.clone()]), None),
-        ("the second, stopped", 2, stopped(before), four_hours_on),
+        (
+            "the first, stopped",
+            1,
+            stopped(1, vec![start.clone()]),
+            None,
+        ),
+        ("the second, stopped", 2, stopped(2, before), four_hours_on),
         ("the first, heard", 1, vec![start, heard(1, 1)], None),
     ] {
         assert_eq!(now(&log).limit(), limit, "{which}");
@@ -182,11 +187,11 @@ fn a_claim_that_comes_after_a_stop_is_written_once_and_gives_the_turn_its_limit(
 
 /// An attempt that is gone writes its loss where its turn goes on, and its turn's end where the turn ends, and one that is not gone writes nothing.
 ///
-/// Scenario: a turn starts and its attempt 1, claimed, had spent $0.75 when it was last heard of. What becomes of that attempt is asked, each on that run: it crashed, was preempted, is as it was, leaving, and is handed out again. Then on a run whose three attempts crashed, the crash and the preemption of its attempt 4; and on a run whose turn is stopping, the crash of its attempt, that it went as asked, and that it was withdrawn (of an offer).
+/// Scenario: a turn starts and its attempt 1, claimed, had spent $0.75 when it was last heard of. What becomes of that attempt is asked, each on that run: it crashed, was preempted, is as it was, leaving, and is handed out again. Then on a run whose three attempts crashed, the crash and the preemption of its attempt 4; and on a run whose turn is stopping, the crash of its attempt, and that it went as asked. Last, that the going turn's attempt was withdrawn (of an offer), which its stop writes.
 ///
 /// Expected behavior:
 /// - the crash and the preemption of a going turn's first attempt are each written as its loss, so taken, with $0.75, and the run that folds one runs attempt 2, offered, one counted after the crash and none after the preemption;
-/// - an attempt that is leaving, or handed out again, writes nothing;
+/// - an attempt that is leaving, handed out again or withdrawn (of an offer) writes nothing;
 /// - the fourth crash is written as the turn's end, lost, by attempt 4, and the preemption as a loss;
 /// - each of the stopping turn's is written as its end, stopped, by attempt 1, and the run that folds it has settled so.
 #[test]
@@ -224,7 +229,11 @@ fn an_attempt_that_is_gone_writes_its_loss_or_its_turns_end() {
             (attempt(2), LoggedAttempt::Offered, counted, Phase::Going)
         );
     }
-    for afterwards in [Afterwards::Is(Attempt::Leaving), Afterwards::HandedAgain] {
+    for afterwards in [
+        Afterwards::Is(Attempt::Leaving),
+        Afterwards::HandedAgain,
+        Afterwards::Withdrawn,
+    ] {
         assert_eq!(gone(&going, 1, afterwards), None, "{afterwards:?}");
     }
     assert_eq!(
@@ -235,11 +244,7 @@ fn an_attempt_that_is_gone_writes_its_loss_or_its_turns_end() {
         gone(&worn, 4, Afterwards::Gone(Loss::Preempted)),
         Some(loss(4, Loss::Preempted))
     );
-    for afterwards in [
-        Afterwards::Gone(Loss::Crashed),
-        Afterwards::Stopped,
-        Afterwards::Withdrawn,
-    ] {
+    for afterwards in [Afterwards::Gone(Loss::Crashed), Afterwards::Stopped] {
         let line = gone(&stopped, 1, afterwards);
 
         assert_eq!(
@@ -346,7 +351,7 @@ fn a_stop_ends_an_offered_attempts_turn_and_asks_a_claimed_one_to_go_once() {
 
     let over = end(2, Ending::Stopped, 75);
     assert_eq!(
-        stop_line(&running, Attempt::Offered, None),
+        stop_line(&running, &kept(1, 2, Attempt::Offered)),
         Some(StopLine::Ended(over.clone()))
     );
     assert_eq!(
@@ -359,7 +364,7 @@ fn a_stop_ends_an_offered_attempts_turn_and_asks_a_claimed_one_to_go_once() {
     };
     for is in claimed_ones {
         assert_eq!(
-            stop_line(&running, is, None),
+            stop_line(&running, &kept(1, 2, is)),
             Some(StopLine::Stopping(asked.clone())),
             "{is:?}"
         );
@@ -375,7 +380,24 @@ fn a_stop_ends_an_offered_attempts_turn_and_asks_a_claimed_one_to_go_once() {
         )
     );
     for is in claimed_ones {
-        assert_eq!(stop_line(&stopping, is, None), None, "{is:?}");
+        assert_eq!(stop_line(&stopping, &kept(1, 2, is)), None, "{is:?}");
+    }
+}
+
+/// A stop whose kept attempt is not the one that the run runs writes nothing, wherever that attempt is.
+///
+/// Scenario: a turn starts, and its first attempt crashes, so that its second runs. The turn is stopped where the attempt kept is still its first, and where it is the second of the turn 2, each kept as offered and as claimed.
+///
+/// Expected behavior:
+/// - none writes a line.
+#[test]
+fn a_stop_of_an_attempt_that_does_not_run_writes_nothing() {
+    let running = now(&[started(1, 1, Kind::Build), lost(1, 1, Loss::Crashed)]);
+
+    for (n, a) in [(1, 1), (2, 2)] {
+        for is in [Attempt::Offered, Attempt::Claimed] {
+            assert_eq!(stop_line(&running, &kept(n, a, is)), None, "{n} {a} {is:?}");
+        }
     }
 }
 
@@ -399,12 +421,11 @@ fn a_turn_at_its_limit_is_ended_over_its_deadline() {
 
 /// The end of a turn costs what every attempt of it spent: the sum of what its lost attempts had spent, and what its last had, where that is known.
 ///
-/// Scenario: a turn starts; its first attempt lapses, having spent $0.75, its second is preempted, naming no spend, and its third is claimed. The third is ended at the turn's limit having spent $1.25, and again where what it spent is not known; it crashes on a stopping turn, having spent $1.25. Last, the turn is stopped where the third is kept as offered, since it was handed out again, having spent $0.40.
+/// Scenario: a turn starts; its first attempt lapses, having spent $0.75, its second is preempted, naming no spend, and its third is claimed. The third is ended at the turn's limit having spent $1.25, and again where what it spent is not known; and it crashes on a stopping turn, having spent $1.25.
 ///
 /// Expected behavior:
 /// - at the limit the turn cost $2.00, and $0.75 where the third's spend is not known;
-/// - the stopping turn's end cost $2.00;
-/// - the end of the turn whose offered attempt is withdrawn (of an offer) cost $1.15.
+/// - the stopping turn's end cost $2.00.
 #[test]
 fn an_end_costs_what_every_attempt_of_its_turn_spent() {
     let mut log = vec![
@@ -417,7 +438,6 @@ fn an_end_costs_what_every_attempt_of_its_turn_spent() {
 
     let known = limit_line(&running, Some(cents(125)));
     let unknown = limit_line(&running, None);
-    let offered = stop_line(&running, Attempt::Offered, Some(cents(40)));
     log.push(stopping(1, 3));
     let crashed = gone_line(
         &folded(&log).turn,
@@ -429,17 +449,16 @@ fn an_end_costs_what_every_attempt_of_its_turn_spent() {
 
     assert_eq!((known.spend, unknown.spend), (cents(200), cents(75)));
     assert_eq!(crashed, Some(GoneLine::Ended(end(3, Ending::Stopped, 200))));
-    assert_eq!(offered, Some(StopLine::Ended(end(3, Ending::Stopped, 115))));
 }
 
-/// The end of a turn whose attempt is gone counts what its lost attempts spent, whichever way the attempt went: as its stopping turn asked, withdrawn (of an offer), or lost past what a turn survives.
+/// The end of a turn whose attempt is gone counts what its lost attempts spent, whichever way the attempt went: as its stopping turn asked, or lost past what a turn survives.
 ///
-/// Scenario: a turn starts and its first attempt crashes, having spent $0.75. Its second is asked to stop, and goes as asked, and again is withdrawn (of an offer), having spent $1.25. On another run the second and the third crash too, naming no spend, and the fourth crashes, having spent $1.25.
+/// Scenario: a turn starts and its first attempt crashes, having spent $0.75. Its second is asked to stop, and goes as asked, having spent $1.25. On another run the second and the third crash too, naming no spend, and the fourth crashes, having spent $1.25.
 ///
 /// Expected behavior:
-/// - each is the turn's end, at $2.00: stopped by attempt 2, twice, and lost by attempt 4.
+/// - each is the turn's end, at $2.00: stopped by attempt 2, and lost by attempt 4.
 #[test]
-fn an_end_as_asked_withdrawn_or_lost_counts_what_the_lost_attempts_spent() {
+fn an_end_as_asked_or_lost_counts_what_the_lost_attempts_spent() {
     let first = vec![
         started(1, 1, Kind::Build),
         lost_spending(1, 1, Loss::Crashed, 750_000),
@@ -457,7 +476,6 @@ fn an_end_as_asked_withdrawn_or_lost_counts_what_the_lost_attempts_spent() {
 
     for (log, a, afterwards, how) in [
         (&asked, 2, Afterwards::Stopped, Ending::Stopped),
-        (&asked, 2, Afterwards::Withdrawn, Ending::Stopped),
         (&worn, 4, Afterwards::Gone(Loss::Crashed), Ending::Lost),
     ] {
         let line = gone_line(

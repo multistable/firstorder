@@ -1,6 +1,6 @@
 # Each part of the server logs in as its own database role, and is refused where a row rule does not bind it
 
-Status: proposed
+Status: accepted
 
 ## Context
 
@@ -19,7 +19,7 @@ Status: proposed
 - **The two bounds are each role's own settings,** or the database's or the server's. The program sends none of its own over them, so that what the check reads is what an operator set.
 - **A process that runs both parts holds a database for each.** `up` takes the address that it was given or made and changes its user to each part's role, and nothing else. It is one path, on a Postgres of `up`'s own and on a database that a person names.
 - **`up` makes the two roles so that they may log in,** each with its two bounds and with no password: the program writes no password into a statement. It lets one that is there and may not log in do so, where it may alter it.
-- **`serve` runs one part, and its line names it.** With none named it is refused, with the two parts and with `up`, which runs both on one machine: one address is one login, and so one part.
+- **`serve` runs one part, and its line names it.** With none named it is refused, and the refusal names the two parts, and `up`, which runs both on one machine: one address is one login, and so one part.
 
 ## Alternatives
 

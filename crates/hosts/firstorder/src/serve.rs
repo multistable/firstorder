@@ -29,11 +29,8 @@ use wire::{Code, Saying, Served};
 
 use crate::machine::runtime;
 use crate::read::OnGitHub;
-use crate::refusals::{unasked, unopened, unserved};
+use crate::refusals::{OpenedBy, unasked, unopened, unserved};
 use crate::tables;
-
-/// The command, as a refusal's fix names it.
-const COMMAND: &str = "serve";
 
 /// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
 const HEALTH: &str = "/healthz";
@@ -96,9 +93,10 @@ where
 {
     let Serving { database, part } = serving;
     let address = crate::database::address(&database)?;
+    let by = OpenedBy::Serve;
     let opening = |part| {
-        opened(&address, part, COMMAND, |failure| {
-            unopened(failure, &address, COMMAND)
+        opened(&address, part, by, |failure| {
+            unopened(failure, &address, by.command())
         })
     };
     let listened = match part {
@@ -144,7 +142,7 @@ fn listening(listened: &str) -> Saying {
     }
 }
 
-/// Opens for `command` the database that the part `part` is to run on, at `address`, whose user is the part's own database role; reads by [`pg::unready`] whether the row rule binds that role and its waits end; and asks [`tables::fitting`] whether the tables are the program's. It is the one way that a part gets a database, for `serve` and for `up` alike, so that no part runs unread. `refused` says why a database could not be opened.
+/// Opens for the command of `by` the database that the part `part` is to run on, at `address`, whose user is the part's own database role; reads by [`pg::unready`] whether the row rule binds that role and its waits end; and asks [`tables::fitting`] whether the tables are the program's. It is the one way that a part gets a database, for `serve` and for `up` alike, so that no part runs unread. `refused` says why a database could not be opened.
 ///
 /// # Errors
 ///
@@ -152,7 +150,7 @@ fn listening(listened: &str) -> Saying {
 pub(crate) async fn opened(
     address: &Address,
     part: &str,
-    command: &str,
+    by: OpenedBy,
     refused: impl FnOnce(&pg::Failure) -> Box<Refused>,
 ) -> Result<Database, Box<Refused>> {
     let database = Database::open(address)
@@ -160,12 +158,12 @@ pub(crate) async fn opened(
         .map_err(|failure| refused(&failure))?;
     let reasons = pg::unready(&database).await.map_err(|failure| {
         let doing = "The reading of the database role's standing";
-        unasked(failure, address, doing, command)
+        unasked(failure, address, doing, by.command())
     })?;
     if !reasons.is_empty() {
-        return Err(unserved(&reasons, part, &database.role(), address, command));
+        return Err(unserved(&reasons, part, &database.role(), address, by));
     }
-    tables::fitting(&database, address, command).await?;
+    tables::fitting(&database, address, by.command()).await?;
     Ok(database)
 }
 

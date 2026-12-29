@@ -8,7 +8,7 @@ use wire::{Code, Served};
 
 use super::{QUICK, engine, fresh, front, nowhere, parts, served};
 use crate::handed::{address, address_as};
-use crate::refusals::unserved;
+use crate::refusals::{OpenedBy, unserved};
 
 /// The role that the refusals of these tests name, and that a made-up address does not.
 const ROLE: &str = "front_role";
@@ -21,20 +21,14 @@ fn owns(table: &str) -> Flaw {
     }
 }
 
-/// Each reason that a part's database is not ready is said in the refusal's message, with a fix of its own.
-///
-/// Scenario: the front, whose role is `front_role`, is refused for each reason alone.
-///
-/// Expected behavior:
-/// - each is `usage`, and its details give the database by its host and its name, the part, the role and each reason, as the message says it;
-/// - each fix says what a person does about that reason, and then to run `serve` again.
-#[test]
-fn each_reason_is_said_with_what_a_person_does() {
-    let address = Address::read("postgresql://keeper@db.example/served").unwrap();
+/// Returns each reason that a part's database is not ready, for the role `front_role`, with why, as the refusal says it, and what a person does about it: what `serve`'s fix opens with, and the whole of `up`'s but its last sentence.
+fn reasons() -> [(Unready, &'static str, &'static str, &'static str); 7] {
     let role = || ROLE.to_owned();
-    let passes =
-        "Name as the address's user the role that `migrate` granted the front's rights to,";
-    let cases = [
+    let named =
+        "Name as the address's user the role that `migrate` granted the front's rights to, which ";
+    let key = "Take `firstorder.key` out of the address, and out of the settings of the role and of the database.";
+    let limit = "Take `lock_timeout` out of the address, and out of the role's settings in this database, and give the role a limit, as `ALTER ROLE front_role SET lock_timeout = '10s'` does.";
+    [
         (
             Unready::Switched {
                 login: "keeper".to_owned(),
@@ -42,21 +36,25 @@ fn each_reason_is_said_with_what_a_person_does() {
             },
             "its connections log in as `keeper` and are switched to `front_role`, and one statement switches them back",
             "Name the front's own role as the user of the address,",
+            "Take the setting `role`, which switches the connections to another role, out of the address, and out of the settings of the role `keeper` and of the database.",
         ),
         (
             Unready::Passes(Flaw::Superuser { role: role() }),
             "`front_role` is a superuser, whom no row rule binds",
-            passes,
+            named,
+            "Have the server's administrator make `front_role` no superuser, as `ALTER ROLE front_role NOSUPERUSER` does.",
         ),
         (
             Unready::Passes(Flaw::Bypasses { role: role() }),
             "`front_role` may pass every row rule by",
-            passes,
+            named,
+            "Have the server's administrator take from `front_role` the right to pass row rules by, as `ALTER ROLE front_role NOBYPASSRLS` does.",
         ),
         (
             Unready::Passes(owns("cards")),
             "`front_role` owns tables of the database, whose row rules do not bind it",
-            passes,
+            named,
+            "Give `up` an address that names a new, empty database, and as its user a role that is neither of the program's two, which then makes the tables and owns them.",
         ),
         (
             Unready::Passes(Flaw::Member {
@@ -64,40 +62,61 @@ fn each_reason_is_said_with_what_a_person_does() {
                 of: Box::new(owns("cards")),
             }),
             "`member` is a member of a role that a row rule does not bind: `front_role` owns tables of the database, whose row rules do not bind it",
-            passes,
+            named,
+            "Have the server's administrator end the membership of `member` in `front_role`, as `REVOKE front_role FROM member` does, or, where it is a member through another role, its membership in that one.",
         ),
         (
             Unready::KeySet,
             "`firstorder.key`, by which the row rule tells one organisation from another, is set on a connection as it opens",
-            "Take `firstorder.key` out of the address,",
+            key,
+            key,
         ),
         (
             Unready::Unlimited {
                 setting: "lock_timeout",
             },
             "`lock_timeout` is off, so that nothing ends such a wait",
-            "Give the role a limit, as `ALTER ROLE front_role SET lock_timeout = '10s'` does.",
+            limit,
+            limit,
         ),
-    ];
+    ]
+}
 
-    for (reason, why, fix) in cases {
-        let refused = unserved(&[reason], "front", ROLE, &address, "serve");
+/// Each reason that a part's database is not ready is said in the refusal's message, with a fix of its own, for the command that asks: a person of `serve` names another role in the address, and one of `up`, which names the two roles itself, has the role changed.
+///
+/// Scenario: the front, whose role is `front_role`, is refused for each reason alone, for `serve` and then for `up`.
+///
+/// Expected behavior:
+/// - each is `usage`, and its details give the database by its host and its name, the part, the role and each reason, as the message says it, the same for both commands;
+/// - each fix says what a person of that command does about that reason, and then to run that command again.
+#[test]
+fn each_reason_is_said_with_what_a_person_does() {
+    let address = Address::read("postgresql://keeper@db.example/served").unwrap();
 
-        let (code, message, said, details) = parts(&refused);
-        assert_eq!(code, Code::Usage, "{message}");
-        assert!(message.starts_with("The front does not run "), "{message}");
-        assert!(message.ends_with(&format!(": {why}.")), "{message}");
-        assert!(said.starts_with(fix), "{said}");
-        assert!(said.ends_with(" Then run `serve` again."), "{said}");
-        assert_eq!(
-            details,
-            json!({
-                "database": "db.example/served",
-                "part": "front",
-                "role": ROLE,
-                "reasons": [why],
-            })
-        );
+    for (reason, why, named, changed) in reasons() {
+        let reason = [reason];
+        let [serve, up] = [OpenedBy::Serve, OpenedBy::Up]
+            .map(|by| parts(&unserved(&reason, "front", ROLE, &address, by)));
+
+        for (code, message, _, details) in [&serve, &up] {
+            assert_eq!(*code, Code::Usage, "{message}");
+            assert!(message.starts_with("The front does not run "), "{message}");
+            assert!(message.ends_with(&format!(": {why}.")), "{message}");
+            assert_eq!(
+                *details,
+                json!({
+                    "database": "db.example/served",
+                    "part": "front",
+                    "role": ROLE,
+                    "reasons": [why],
+                })
+            );
+        }
+        let (_, _, fix, _) = serve;
+        assert!(fix.starts_with(named), "{fix}");
+        assert!(fix.ends_with(" Then run `serve` again."), "{fix}");
+        let (_, _, fix, _) = up;
+        assert_eq!(fix, format!("{changed} Then run `up` again."));
     }
 }
 
@@ -119,7 +138,8 @@ fn reasons_that_read_alike_are_said_once() {
         lock,
         idle,
     ];
-    let (_, message, fix, details) = parts(&unserved(&reasons, "engine", ROLE, &address, "serve"));
+    let refused = unserved(&reasons, "engine", ROLE, &address, OpenedBy::Serve);
+    let (_, message, fix, details) = parts(&refused);
     assert!(message.starts_with("The engine does not run "), "{message}");
     assert_eq!(details["reasons"].as_array().map(Vec::len), Some(3));
     assert_eq!(
@@ -127,7 +147,7 @@ fn reasons_that_read_alike_are_said_once() {
         1,
         "{fix}"
     );
-    assert_eq!(fix.matches("Give the role a limit").count(), 2, "{fix}");
+    assert_eq!(fix.matches("give the role a limit").count(), 2, "{fix}");
 }
 
 /// Neither part starts on a database that is not ready for it, however its address is wrong: it says no line, and is refused with its own name, its role and why.
@@ -136,7 +156,8 @@ fn reasons_that_read_alike_are_said_once() {
 ///
 /// Expected behavior:
 /// - each is refused `usage` before it says a line, and its details give the part and the role that the address names;
-/// - the first of each says that the role owns tables, and each of the others the one setting that its address set, and nothing else.
+/// - the first of each says that the role owns tables, and each of the others the one setting that its address set, and nothing else;
+/// - the fix of each of the others says first to take that setting out of the address, and the role's own settings after, so that a person who does what it says is not refused again for the same.
 #[tokio::test]
 async fn neither_part_starts_on_a_database_that_is_not_ready_for_it() {
     let test = fresh().await;
@@ -156,6 +177,7 @@ async fn neither_part_starts_on_a_database_that_is_not_ready_for_it() {
             part,
             owner.as_str(),
             "owns tables",
+            "Name as the address's user the role ".to_owned(),
             started(on(address(&test))).await,
         ));
         for setting in [
@@ -167,15 +189,17 @@ async fn neither_part_starts_on_a_database_that_is_not_ready_for_it() {
             let address = address_as(&test, role);
             let joined = if address.contains('?') { '&' } else { '?' };
             let set = format!("{address}{joined}options[{name}]={value}");
-            runs.push((part, role, name, started(on(set)).await));
+            let fix = format!("Take `{name}` out of the address, and out of the ");
+            runs.push((part, role, name, fix, started(on(set)).await));
         }
     }
     test.remove().await.unwrap();
 
-    for (part, role, why, (said, ended)) in runs {
+    for (part, role, why, mend, (said, ended)) in runs {
         assert_eq!(said, 0, "{part}: {why}");
-        let (code, message, _, details) = parts(&ended.err().unwrap());
+        let (code, message, fix, details) = parts(&ended.err().unwrap());
         assert_eq!(code, Code::Usage, "{message}");
+        assert!(fix.starts_with(&mend), "{fix}");
         assert_eq!(
             (&details["part"], &details["role"]),
             (&json!(part), &json!(role))

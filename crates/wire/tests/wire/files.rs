@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 
 use crate::contracts::{
     API, ATTEMPT_ARRIVALS, BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ,
-    DEV_REPLAY, EVENTS, LISTING, MIGRATE, ORG_CREATE, ORG_LIST, ORGANISATION_ID, PERMISSIONS, PLAN,
-    POLICY_CHECK, POOL_RUNNER, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, UP, WORK_ORDER,
-    admits, schema,
+    DEV_REPLAY, EVENTS, FEED, LISTING, MIGRATE, ORG_CREATE, ORG_LIST, ORGANISATION_ID, PERMISSIONS,
+    PLAN, POLICY_CHECK, POOL_RUNNER, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, UP,
+    WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -58,7 +58,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the twenty-seven contracts, at their paths;
+/// - the crate generates the twenty-eight contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -76,6 +76,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/up.json", UP),
         ("contracts/card-view.json", CARD_VIEW),
         ("contracts/committed.json", COMMITTED),
+        ("contracts/feed.json", FEED),
         ("contracts/dev-replay.json", DEV_REPLAY),
         ("contracts/migrate.json", MIGRATE),
         ("contracts/org-create.json", ORG_CREATE),
@@ -247,13 +248,20 @@ fn past_exact(root: &Value) -> Vec<String> {
         .collect()
 }
 
+/// Returns the first sample line of the log, whose `field` is the number `n`.
+fn line_at(field: &str, n: u64) -> Value {
+    let mut line = serde_json::to_value(&Entry::samples()[0]).unwrap();
+    line[field] = json!(n);
+    line
+}
+
 /// Each whole number in a contract is bounded as its type reads it, never past 2^53 − 1, but for the scalar's, which `describe` and `dev cases` published unbounded and the other envelopes hold as they do.
 ///
 /// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest, and one with the greatest of a 64-bit number; then a line's card revision and its seq are each given at their greatest and past it.
 ///
 /// Expected behavior:
 /// - in the events', the commands', the receipt's, `serve`'s sayings', a board's as an object, the plan's, a work order's, a pool's calls', an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' three, `dev replay` and the listing, only the scalar's number has neither;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, `dev replay` and the listing, only the scalar's number has neither;
 /// - each planted number is found;
 /// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296;
 /// - they each read a line whose seq is 9007199254740991, and each refuses 9007199254740992.
@@ -281,6 +289,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         API,
         SETTINGS,
         ATTEMPT_ARRIVALS,
+        FEED,
     ]
     .map(schema);
     let mut planted = schema(COMMANDS);
@@ -290,12 +299,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         .remove("maximum");
     let mut wide = schema(EVENTS);
     wide["$defs"]["Seq"]["maximum"] = json!(u64::MAX);
-    let at = |field: &str, n: u64| {
-        let mut line = serde_json::to_value(&Entry::samples()[0]).unwrap();
-        line[field] = json!(n);
-        line
-    };
-    let (line, seq) = (|n: u64| at("revision", n), |n: u64| at("seq", n));
+    let (line, seq) = (|n| line_at("revision", n), |n| line_at("seq", n));
 
     assert_eq!(
         contracts.iter().map(unbounded).collect::<Vec<_>>(),
@@ -321,6 +325,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
             Vec::new(),
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             Vec::new(),
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
         ]
     );
     assert_eq!(

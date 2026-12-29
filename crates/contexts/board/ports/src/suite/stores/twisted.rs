@@ -6,8 +6,8 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Mutex, PoisonError};
 
 use crate::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
-    PolicyAndObject, Read, Replay, Store, Wanted,
+    Arrival, ArrivalNumber, Chained, Facts, Failure, Followed, Inbox, KeptArrival, KeptObject,
+    KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, Read, Replay, Store, Wanted,
 };
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
@@ -36,8 +36,16 @@ pub enum Twist<U> {
     DroppedThenLost,
     /// The read of the unit's time fails so.
     FailedAtNow(Failure),
-    /// A card's lock reads a line that a newer program wrote on it.
+    /// A card's lock, and its read by its number, read a line that a newer program wrote on it.
     Newer,
+}
+
+/// Returns the read of a card that holds a line that a newer program wrote, which [`Twist::Newer`] gives.
+fn newer() -> Read {
+    Read::Newer {
+        kind: "card.weighed".to_owned(),
+        v: NonZeroU16::MIN,
+    }
 }
 
 impl<S: Store> Twisted<S> {
@@ -101,13 +109,7 @@ impl<S: Store> Store for Twisted<S> {
     async fn lock(&self, unit: S::Unit, card: CardId) -> Result<(S::Unit, Option<Read>), Failure> {
         let (unit, read) = self.store.lock(unit, card).await?;
         match &self.twist {
-            Twist::Newer => Ok((
-                unit,
-                Some(Read::Newer {
-                    kind: "card.weighed".to_owned(),
-                    v: NonZeroU16::MIN,
-                }),
-            )),
+            Twist::Newer => Ok((unit, Some(newer()))),
             Twist::FinishedAfterTheRead(_)
             | Twist::KeptAfterThePolicy(_)
             | Twist::Kept(_)
@@ -120,13 +122,7 @@ impl<S: Store> Store for Twisted<S> {
     async fn lock_if_free(&self, unit: S::Unit, card: CardId) -> Result<Locking<S::Unit>, Failure> {
         let locking = self.store.lock_if_free(unit, card).await?;
         match (&self.twist, locking) {
-            (Twist::Newer, Locking::Locked(unit, _)) => Ok(Locking::Locked(
-                unit,
-                Read::Newer {
-                    kind: "card.weighed".to_owned(),
-                    v: NonZeroU16::MIN,
-                },
-            )),
+            (Twist::Newer, Locking::Locked(unit, _)) => Ok(Locking::Locked(unit, newer())),
             (
                 Twist::Newer
                 | Twist::FinishedAfterTheRead(_)
@@ -261,7 +257,16 @@ impl<S: Store> Store for Twisted<S> {
         board: &BoardId,
         number: NonZeroU32,
     ) -> Result<Option<Read>, Failure> {
-        self.store.read_numbered(board, number).await
+        let read = self.store.read_numbered(board, number).await?;
+        match &self.twist {
+            Twist::Newer => Ok(Some(newer())),
+            Twist::FinishedAfterTheRead(_)
+            | Twist::KeptAfterThePolicy(_)
+            | Twist::Kept(_)
+            | Twist::KeptThenLost
+            | Twist::DroppedThenLost
+            | Twist::FailedAtNow(_) => Ok(read),
+        }
     }
 
     async fn linked(&self, address: &str) -> Result<Vec<CardId>, Failure> {
@@ -272,11 +277,39 @@ impl<S: Store> Store for Twisted<S> {
         self.store.follow(after, limit).await
     }
 
+    async fn page(
+        &self,
+        after: Option<Seq>,
+        card: Option<CardId>,
+        limit: NonZeroU16,
+    ) -> Result<Vec<Paged>, Failure> {
+        self.store.page(after, card, limit).await
+    }
+
     async fn chained(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Chained, Failure> {
         self.store.chained(after, limit).await
     }
 
     async fn replay(&self) -> Result<Replay, Failure> {
         self.store.replay().await
+    }
+}
+
+/// The inbox as the store that it wraps keeps it: no twist is of one of its calls.
+impl<S: Inbox> Inbox for Twisted<S> {
+    async fn keep_arrivals(&self, unit: S::Unit, arrivals: &[Arrival]) -> Result<S::Unit, Failure> {
+        self.store.keep_arrivals(unit, arrivals).await
+    }
+
+    async fn next_arrival(
+        &self,
+        unit: S::Unit,
+        past: Option<ArrivalNumber>,
+    ) -> Result<(S::Unit, Option<KeptArrival>), Failure> {
+        self.store.next_arrival(unit, past).await
+    }
+
+    async fn take_arrival(&self, unit: S::Unit, number: ArrivalNumber) -> Result<S::Unit, Failure> {
+        self.store.take_arrival(unit, number).await
     }
 }

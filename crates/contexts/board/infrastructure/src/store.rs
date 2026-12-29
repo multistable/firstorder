@@ -6,7 +6,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
     Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
-    NOT_ITS_ORGANISATIONS, PolicyAndObject, Read, Replay, Store, Wanted,
+    NOT_ITS_ORGANISATIONS, Paged, PolicyAndObject, Read, Replay, Store, Wanted,
 };
 use pg::{Bound, Transaction};
 use wire::Time;
@@ -332,6 +332,15 @@ impl Store for PostgresStore {
 
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Failure> {
         reads::follow(&self.database, after, limit).await
+    }
+
+    async fn page(
+        &self,
+        after: Option<Seq>,
+        card: Option<CardId>,
+        limit: NonZeroU16,
+    ) -> Result<Vec<Paged>, Failure> {
+        reads::page(&self.database, after, card, limit).await
     }
 
     async fn chained(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Chained, Failure> {

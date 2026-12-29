@@ -39,6 +39,7 @@ async fn a_beat_holds_then_follows_then_advances_each_card_due_in_order() {
             worked: vec![(
                 acme(),
                 Ok(Worked {
+                    taken: vec![],
                     followed: Following::Followed {
                         lines: 0,
                         more: false

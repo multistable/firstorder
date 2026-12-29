@@ -8,15 +8,16 @@ use std::time::Duration;
 use firstorder_flow_infrastructure::{
     HISTORY, PostgresAttempts, PostgresCell, PostgresPools, PostgresStore, migrate,
 };
-use flow_domain::{LEASE_SECONDS, LeaseNumber};
-use flow_ports::Failure;
+use flow_domain::{LEASE_SECONDS, LeaseNumber, Pause, Pool};
 use flow_ports::suite::{ORGANISATION, Stores};
+use flow_ports::{Failure, Pools};
 use jiff::Timestamp;
 pub(crate) use pg::DatabaseRole;
 use pg::{
     Bound, Database, Failure as Postgres, Key, NotMade, StoreDatabase, TestDatabase, Timeouts,
-    Transaction, Unmade,
+    Transaction, Unmade, Unmigrated,
 };
+use sqlx::migrate::Migrator;
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
@@ -72,6 +73,15 @@ impl Empty {
         .unwrap();
         setting.finish().await.unwrap();
         Ok(empty)
+    }
+
+    /// Runs the flow's migrations below `first` on the database, under their history, told its two database roles, as a release before `first` did.
+    pub(crate) async fn migrated_below(&self, first: i64) -> Result<(), Unmigrated> {
+        let every = sqlx::migrate!();
+        let before = every.iter().filter(|one| one.version < first).cloned();
+        let before = Migrator::with_migrations(before.collect());
+        let told = TestDatabase::ROLES.told();
+        pg::migrate(self.database(), HISTORY, before, &told).await
     }
 
     /// Returns the database as the migrations' database role takes it, which owns the tables, for what only Postgres shows.
@@ -228,6 +238,24 @@ impl Stores for Empty {
         .await
         .unwrap();
         writing.finish().await.unwrap();
+    }
+
+    /// Keeps the pool as the callers' database role, by the pools' side.
+    async fn make_pool(&self, id: &OrganisationId, pool: &Pool) {
+        let callers = bound(&self.callers(), id);
+        let unit = callers.begin().await.unwrap();
+        let kept = PostgresPools::new(callers).keep_pool(unit, pool).await;
+        kept.unwrap().unwrap().finish().await.unwrap();
+    }
+
+    /// Keeps the pause as the callers' database role, by the pools' side.
+    async fn make_pause(&self, id: &OrganisationId, pause: Option<&Pause>) {
+        let callers = bound(&self.callers(), id);
+        let unit = callers.begin().await.unwrap();
+        let pools = PostgresPools::new(callers);
+        let (unit, _) = pools.lock_organisation(unit).await.unwrap();
+        let kept = pools.keep_pause(unit, pause).await.unwrap();
+        kept.finish().await.unwrap();
     }
 
     /// Offers the attempt as the platform's database role, in a transaction bound to the order's organisation: what the attempts' side writes of an offer.

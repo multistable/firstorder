@@ -102,18 +102,21 @@ pub trait Operate {
 
 /// An organisation's id, as a word of a line.
 pub(super) const ID: Written = Written {
-    as_written: "[a-z][a-z0-9-]{1,38}",
+    how: "[a-z][a-z0-9-]{1,38}",
     reads: |word| word.parse::<OrganisationId>().is_ok(),
+    found: None,
 };
 
 /// A person's address, as a word of a line.
 pub(super) const ADDRESS: Written = Written {
-    as_written: "name@example.com",
+    how: "name@example.com",
     reads: |word| word.parse::<Email>().is_ok(),
+    found: None,
 };
 
 /// A server's address, as a word of a line, which the client reads as it reads the address that it calls.
 pub(super) const SERVER: Written = Written {
-    as_written: "http://<host>:<port>",
+    how: "http://<host>:<port>",
     reads: |word| client::address(word).is_some(),
+    found: None,
 };

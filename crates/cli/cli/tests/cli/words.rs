@@ -324,7 +324,7 @@ fn a_line_that_leaves_out_what_its_form_requires_is_refused_with_it_as_data() {
             "Give `card create` and one title, between quotes where it holds a space.",
         ),
         (
-            "card link ABC-1 --card XYZ-2",
+            "card link ABC-1 --card 0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f",
             "firstorder card link",
             json!({"flag": "--kind"}),
             "Give `card link` `--kind` and its value.",
@@ -336,7 +336,7 @@ fn a_line_that_leaves_out_what_its_form_requires_is_refused_with_it_as_data() {
             "Give `card link` either `--card` or `--address`, with its value, and not both.",
         ),
         (
-            "card link ABC-1 --kind pull --card XYZ-2 --address example/widgets#12",
+            "card link ABC-1 --kind pull --card 0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f --address example/widgets#12",
             "firstorder card link",
             either,
             "Give `card link` either `--card` or `--address`, with its value, and not both.",

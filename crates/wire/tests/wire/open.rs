@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
 
-/// The definitions that a contract publishes closed, by the contract's path: sums that the program matches in full, and to which no newer program adds a case. An envelope is answered or refused; a case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, an account is a person's or a bot's, a condition holds, does not, or is not known to; a day of the week is one of seven; a piece's size is one of three steps of one scale; a session's conversation starts new, resumed or forked, and another way is another shape of the order; a claim's caller, and a return's, is its pool's active runner (of a pool) or is not; and a returned attempt was lost in one of the four ways that only its runner (of a pool) knows, since the program finds every other loss itself. A contract that is not named here publishes none closed.
+/// The definitions that a contract publishes closed, by the contract's path: sums that the program matches in full, and to which no newer program adds a case. An envelope is answered or refused, and a request for the feed is answered a page's lines or one refusal; a case's answer is a value or a refusal, and nothing else; a pull asked is found or not found, a pull as found is open, merged or closed, an account is a person's or a bot's, a condition holds, does not, or is not known to; a day of the week is one of seven; a piece's size is one of three steps of one scale; a session's conversation starts new, resumed or forked, and another way is another shape of the order; a claim's caller, and a return's, is its pool's active runner (of a pool) or is not; and a returned attempt was lost in one of the four ways that only its runner (of a pool) knows, since the program finds every other loss itself. A contract that is not named here publishes none closed.
 const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/describe.json", &["Envelope"]),
     ("contracts/listing.json", &["Envelope"]),
@@ -22,6 +22,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/up.json", &["Envelope"]),
     ("contracts/card-view.json", &["Envelope"]),
     ("contracts/committed.json", &["Envelope"]),
+    ("contracts/feed.json", &["FeedAnswer"]),
     ("contracts/dev-replay.json", &["Envelope"]),
     ("contracts/migrate.json", &["Envelope"]),
     ("contracts/org-create.json", &["Envelope"]),
@@ -81,7 +82,7 @@ fn told(node: &Value) -> Vec<&Value> {
 /// - each contract publishes closed only the sets named closed for it, and each contract named closed is one that the crate writes;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 4 such sets of its own, a command's effect among them, the listing none, `dev cases` none, `dev read` 1, a failure (of the forge), the events 20, a grant's place written as a word among them, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, `up`, a committed command's answer, `dev replay`, `migrate`, `org create` and `org list` none, the card view's answer 15, `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, a board as an object 3: its manager, the source of a default, and a column's role; an organisation's settings 2: their manager, and the source of a default; the plan 2: a criterion's oracle and a piece's holder; a work order 2: a session's kind and why its turn began; a pool's calls none, since an answer holds each order as it came; an attempt's arrivals 1, what took it; and the API none, which refers to each shape in the contract that publishes it.
+/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 4 such sets of its own, a command's effect among them, the listing none, `dev cases` none, `dev read` 1, a failure (of the forge), the events 20, a grant's place written as a word among them, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, `up`, a committed command's answer, `dev replay`, `migrate`, `org create` and `org list` none, the card view's answer 15, the feed 3: a line's door, whom private words are for, and why a page ended; `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, a board as an object 3: its manager, the source of a default, and a column's role; an organisation's settings 2: their manager, and the source of a default; the plan 2: a criterion's oracle and a piece's holder; a work order 2: a session's kind and why its turn began; a pool's calls none, since an answer holds each order as it came; an attempt's arrivals 1, what took it; and the API none, which refers to each shape in the contract that publishes it.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -141,6 +142,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/up.json", 0),
             ("contracts/card-view.json", 15),
             ("contracts/committed.json", 0),
+            ("contracts/feed.json", 3),
             ("contracts/dev-replay.json", 0),
             ("contracts/migrate.json", 0),
             ("contracts/org-create.json", 0),

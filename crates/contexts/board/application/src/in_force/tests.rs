@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, the first owner, and the round robin's engineers. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
+//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, and as the policy alone gives it, the first owner, and the round robin's engineers. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -145,6 +145,7 @@ fn direct_is_the_first_admins_where_no_owner_has_an_actor() {
 ///
 /// Expected behavior:
 /// - the actors 1, 2, 3 and 5 have an owner's role, and the actor 4 a reporter's;
+/// - what the policy's list alone gives is the role that it writes of each of the actors 1 to 4, and none of the actor 5;
 /// - the round robin's one engineer is the actor 2.
 #[test]
 fn an_admin_has_an_owners_role_whatever_the_policy_says() {
@@ -162,19 +163,24 @@ fn an_admin_has_an_owners_role_whatever_the_policy_says() {
     ]);
 
     let judging = judged_by(people, &actors, &[1, 2, 3, 5]);
-    let listed: Vec<ActorId> = judging
+    let engineers: Vec<ActorId> = judging
         .engineers
         .iter()
         .map(|engineer| engineer.actor)
         .collect();
 
+    let written = [Role::Guest, Role::Engineer, Role::Reporter, Role::Reporter];
+    assert_eq!(
+        judging.listed,
+        (1..).map(ActorId::numbered).zip(written).collect()
+    );
     let owner = |n| (ActorId::numbered(n), Role::Owner);
     let reporter = (ActorId::numbered(4), Role::Reporter);
     assert_eq!(
         judging.roles,
         BTreeMap::from([owner(1), owner(2), owner(3), reporter, owner(5)])
     );
-    assert_eq!(listed, [ActorId::numbered(2)]);
+    assert_eq!(engineers, [ActorId::numbered(2)]);
 }
 
 /// The round robin's engineers are the people whom `people.toml` lists as engineers and who have an actor, in its order, never in the order of their ids, and each of them is present.

@@ -12,6 +12,8 @@ mod dropped;
 #[cfg(test)]
 mod empty;
 #[cfg(test)]
+mod granted;
+#[cfg(test)]
 mod locks;
 #[cfg(test)]
 mod numbers;
@@ -23,5 +25,7 @@ mod roles;
 mod shape;
 #[cfg(test)]
 mod suite;
+#[cfg(test)]
+mod taken;
 #[cfg(test)]
 mod times;

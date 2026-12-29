@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's view, as each caller reads it: private words for their writer and whom they are for alone, the card's engineer among them; and the card's channel and its owner, for everyone. Which of its texts hide something is in `hidden`.
+//! A card's view, as each caller reads it: private words for their writer and whom they are for alone, the card's engineer among them; and the card's channel and its owner, for everyone. Which of its texts hide something is in `hidden`, and the feed's pages, as each caller reads them, in `feed`.
 
+mod feed;
 mod hidden;
 
 use firstorder_board_application::{Engineer, Presence, card_named, view};
@@ -21,8 +22,9 @@ use crate::given::{self, comment_id, commit, create, judging, kept, sent};
 async fn private_words_are_for_their_writer_and_whom_they_are_for_alone() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
-    let judging = judging(&["main"]);
+    let mut judging = judging(&["main"]);
     let writer = ActorId::numbered(0xe002);
+    judging.listed.insert(writer, Role::Engineer);
     let guest = ActorId::numbered(0xe003);
     let by_writer = Caller::Person {
         actor: writer,
@@ -112,9 +114,10 @@ async fn private_words_are_for_their_writer_and_whom_they_are_for_alone() {
 async fn private_words_for_the_engineer_are_the_cards_engineers() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
-    let engineer = ActorId::numbered(0xe004);
+    let (writer, engineer) = (ActorId::numbered(0xe002), ActorId::numbered(0xe004));
     let judging = {
         let mut judging = judging(&["main"]);
+        judging.listed.insert(writer, Role::Engineer);
         judging.engineers = vec![Engineer {
             actor: engineer,
             presence: Presence::Present,
@@ -122,7 +125,7 @@ async fn private_words_for_the_engineer_are_the_cards_engineers() {
         judging
     };
     let by_writer = Caller::Person {
-        actor: ActorId::numbered(0xe002),
+        actor: writer,
         role: Role::Engineer,
         surface: Surface::Page,
     };

@@ -28,9 +28,11 @@ pub(crate) struct Choice {
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Written {
     /// How such a word is written, as a refusal says it: `owner/name#number`.
-    pub(crate) as_written: &'static str,
+    pub(crate) how: &'static str,
     /// Whether a word is written so.
     pub(crate) reads: fn(&str) -> bool,
+    /// Where a caller finds one, as a fix says it after how it is written: `as … gives it`; none where a caller needs no more than how it is written.
+    pub(crate) found: Option<&'static str>,
 }
 
 /// What a word by place, or a flag's value, may be.
@@ -40,11 +42,9 @@ pub(crate) enum Values {
     Any,
     /// Any text, which the command's leaf reads and the program never says back, as a card's words and a database's address: [`Command::args`](crate::Command::args) leaves it out, and [`Command::again`](crate::Command::again) writes a placeholder for it.
     Withheld,
-    /// Any text, which the command's leaf reads as a value of its own, as an id or a revision, and refuses where it does not read; whether it does, this says, by the leaf's own reader. One that does not is no such value, and may be a secret put in its place: the program never says it back, and [`Command::args`](crate::Command::args) leaves it out.
-    Read(fn(&str) -> bool),
     /// One value of a declared choice.
     OneOf(Choice),
-    /// A word written as it says, which the form holds it to and refuses any other. One that is not written so may be a secret put in its place: the program never says it back, and [`Command::args`](crate::Command::args) leaves it out.
+    /// A word written as it says, as an id or a revision, which the form holds it to and refuses any other. One that is not written so may be a secret put in its place: the program never says it back, and [`Command::args`](crate::Command::args) leaves it out.
     Written(Written),
 }
 
@@ -53,15 +53,14 @@ impl Values {
     pub(crate) const fn withheld(self) -> bool {
         match self {
             Self::Withheld => true,
-            Self::Any | Self::Read(_) | Self::OneOf(_) | Self::Written(_) => false,
+            Self::Any | Self::OneOf(_) | Self::Written(_) => false,
         }
     }
 
-    /// Returns whether the program says `word`, given as such a value, back: one that it does not withhold, and that reads where the leaf reads it or the form holds it to how it is written.
+    /// Returns whether the program says `word`, given as such a value, back: one that it does not withhold, and that is written as the form holds it to be.
     pub(crate) fn says_back(self, word: &str) -> bool {
         match self {
             Self::Withheld => false,
-            Self::Read(reads) => reads(word),
             Self::Written(written) => (written.reads)(word),
             Self::Any | Self::OneOf(_) => true,
         }
@@ -213,14 +212,6 @@ impl Flag {
     pub(crate) const fn withheld(self) -> Self {
         Self {
             takes: Takes::Value(Values::Withheld),
-            ..self
-        }
-    }
-
-    /// Returns this flag with a value that the command's leaf reads as `reads` says, and that the program says back only where it reads.
-    pub(crate) const fn read_by(self, reads: fn(&str) -> bool) -> Self {
-        Self {
-            takes: Takes::Value(Values::Read(reads)),
             ..self
         }
     }
@@ -453,7 +444,7 @@ fn untaken(form: &Form, word: &str) -> Unread {
 /// A value outside its choice, with each value of the choice; or one not written as it must be, with how it is.
 fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
     match values {
-        Values::Any | Values::Withheld | Values::Read(_) => Ok(()),
+        Values::Any | Values::Withheld => Ok(()),
         Values::OneOf(choice) => {
             let valid = (choice.valid)();
             if valid.iter().any(|value| value == word) {
