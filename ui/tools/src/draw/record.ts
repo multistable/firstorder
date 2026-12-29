@@ -120,10 +120,10 @@ export function doneCount(): number {
 }
 
 /**
- * Returns how many lines the record of what closed holds, of a plan or of the whole project: a line
- * for each piece done or dropped, and two for each landing reverted, the landing's and the revert's.
+ * Returns how many lines the record of what closed holds of a plan: a line for each piece done or
+ * dropped, and two for each landing reverted, the landing's and the revert's.
  */
-export function recordLength(plan?: PlanKey): number {
-  const plans = plan === undefined ? Object.values(PLANS) : [PLANS[plan]];
-  return plans.reduce((sum, { done, dropped, reverted }) => sum + done + dropped + 2 * reverted, 0);
+export function recordLength(plan: PlanKey): number {
+  const { done, dropped, reverted } = PLANS[plan];
+  return done + dropped + 2 * reverted;
 }

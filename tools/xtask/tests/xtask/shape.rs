@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The tree's shape: how full a folder is, and whose lints a crate takes.
+//! The tree's shape: how full a folder is, whose lints a crate takes, and which examples have a twin.
 
 use crate::tree::{ROOT, Tree, unread};
+
+mod examples;
 
 /// The shape is read from the files that git lists and that are there, committed or not, and from the crates of the workspace.
 ///
