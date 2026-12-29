@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or the code of the failure to keep it, and never by what a store or the forge said; and each card passed over is one, by its `event`, its organisation and its card, with no code.
+//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or the code of the failure to keep it, and never by what a store or the forge said; an arrival of a kind that the program does not take, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; and each card passed over is one, by its `event`, its organisation and its card, with no code.
 
 use flow_application::{Failing, read_code};
-use flow_processes::Told;
+use flow_processes::{NotTaken, Told};
 use tracing::field::display;
 use wire::Saying;
+use wire::access::OrganisationId;
 
 /// Writes the log line of what the engine's loop told, where it told a failure or a card passed over, and returns what the program says to its caller instead where it told that the engine stands by, which is no log line. Each failure is a log line at `warn`, since the engine tries again, at its next beat or, a card that keeps failing, at a later one; and a lease that it could not give back runs out by itself. A card passed over is one at `info`, since it is no failure.
 pub(crate) fn told(told: &Told) -> Option<Saying> {
     match told {
         Told::StandsBy => Some(Saying::StandingBy),
+        Told::NotTaken { organisation, why } => {
+            not_taken(organisation, why);
+            None
+        }
         Told::NotAdvanced {
             organisation,
             card,
@@ -82,5 +87,29 @@ pub(crate) fn told(told: &Told) -> Option<Saying> {
             );
             None
         }
+    }
+}
+
+/// Writes the log line, at `warn`, of the next arrival of `organisation` that the engine did not take, for `why`.
+fn not_taken(organisation: &OrganisationId, why: &NotTaken) {
+    match why {
+        NotTaken::Failed(failure) => tracing::warn!(
+            event = "engine.take",
+            outcome = "failed",
+            org = %organisation,
+            code = failure.code()
+        ),
+        NotTaken::UnknownKind(arrival) => tracing::warn!(
+            event = "engine.take",
+            outcome = "unknown_kind",
+            org = %organisation,
+            arrival = arrival.get().get()
+        ),
+        NotTaken::NewerLine(arrival) => tracing::warn!(
+            event = "engine.take",
+            outcome = "newer_line",
+            org = %organisation,
+            arrival = arrival.get().get()
+        ),
     }
 }

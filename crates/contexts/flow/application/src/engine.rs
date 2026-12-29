@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases as two values, which the engine's loop calls each beat: [`Engine`], the whole cell's, which holds the lease, renews it and gives it back, reads which organisations have work and gives the value of one of them; and [`InOrganisation`], that one's, on whose stores alone the engine follows, looks and advances. Neither holds a policy: each advance reads the one in force.
+//! The engine's use cases as two values, which the engine's loop calls each beat: [`Engine`], the whole cell's, which holds the lease, renews it and gives it back, reads which organisations have work and gives the value of one of them; and [`InOrganisation`], that one's, on whose stores alone the engine takes, follows, looks and advances. Neither holds a policy: each advance reads the one in force.
 
 use std::future::Future;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
-use board_application::{Store, access};
+use board_application::{Inbox, access};
 use flow_domain::{Lease, LeaseNumber};
 use landing_application::{Asking, Landing};
 use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId, LinkAdded};
 
 use crate::{
-    Advanced, Failing, Failure, Following, Look, Reading, advance, cards_due, follow_once,
+    Advanced, Failing, Failure, Following, Look, Reading, Taking, advance, cards_due, follow_once,
     give_back_lease, hold_lease, keep_failure, look, organisations_with_work, renew_lease,
+    take_once,
 };
 
 /// The engine's use cases of the whole cell, as one value that holds what they run on: the loop calls it, and knows no store. What the engine does in an organisation goes through the value that [`Engine::in_organisation`] gives of that one, so that no call mixes two organisations' stores.
@@ -70,6 +71,13 @@ pub trait Engine: Send + Sync {
 
 /// The engine's use cases in one organisation, as one value that holds what they run on, that organisation's alone.
 pub trait InOrganisation: Send + Sync {
+    /// Takes the organisation's next arrival for the lease numbered `lease`, as [`take_once`](crate::take_once) does.
+    ///
+    /// # Errors
+    ///
+    /// As [`take_once`](crate::take_once) fails.
+    fn take(&self, lease: LeaseNumber) -> impl Future<Output = Result<Taking, Failure>> + Send;
+
     /// Follows the organisation's log once for the lease numbered `lease`, at most `limit` lines, as [`follow_once`](crate::follow_once) does.
     ///
     /// # Errors
@@ -140,7 +148,7 @@ pub trait Organisations: Send + Sync {
 
 /// The engine's parts in the whole cell: the cell's side of the board's store and of the flow's, each bound to no organisation, and what gives its parts in one organisation. It is the value that the program hands its loop.
 pub struct CellParts<B, F, O> {
-    /// The cell's side of the board's store, which reads every organisation's head.
+    /// The cell's side of the board's store, which reads every organisation's head and its newest arrival's number.
     pub board: B,
     /// The cell's side of the flow's store, which keeps the lease, and reads every organisation's place and which hold cards due.
     pub flow: F,
@@ -204,10 +212,14 @@ pub struct EngineParts<B, F, A> {
 
 impl<B, F, A> InOrganisation for EngineParts<B, F, A>
 where
-    B: Store,
+    B: Inbox,
     F: flow_ports::Store<Unit = B::Unit>,
     A: access::Store,
 {
+    fn take(&self, lease: LeaseNumber) -> impl Future<Output = Result<Taking, Failure>> + Send {
+        take_once(&self.board, &self.flow, &self.access, self.actor, lease)
+    }
+
     fn follow(
         &self,
         lease: LeaseNumber,

@@ -13,8 +13,8 @@ use wire::flow::{Acknowledged, ReturnAnswer};
 
 use super::super::held;
 use super::{
-    Both, Given, answered, begun, begun_with, claimed, claiming, handing, hands, inbox, named,
-    offered, order, tried,
+    Both, Given, answered, begun, begun_with, claimed, claiming, handing, hands, inbox, offered,
+    order, tried,
 };
 
 /// Fails unless one transaction wrote the last row of the inbox and the row of the one attempt.
@@ -24,7 +24,7 @@ END $$";
 
 /// Keeps an arrival of the attempt of the card 9 in a unit, unless the inbox holds it already, and returns the unit, which holds the inbox until it is finished: a unit that is dropped lets go a moment later, which the next call's short wait may not outlast.
 async fn holding(both: &Both) -> Transaction {
-    let (board, other) = (both.board(5), named(&order(both, 9, 1)));
+    let (board, other) = (both.board(5), order(both, 9, 1).attempt_ref());
     let arrival = Arrival::of_attempt(ArrivalKind::Claimed, other, "{}".to_owned(), None);
     let unit = board.begin().await.unwrap();
     board.keep_arrivals(unit, &[arrival]).await.unwrap()
@@ -47,7 +47,7 @@ async fn a_claim_or_a_return_whose_arrival_cannot_be_kept_keeps_nothing() {
     };
     let (both, lease) = begun_with(short, 1).await;
     let first = order(&both, 1, 1);
-    assert!(offered(&both, 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
     let (given, call) = (Given::new(&both, lease), claiming("one", Some(&[]), 1));
 
     let other = holding(&both).await;
@@ -57,10 +57,10 @@ async fn a_claim_or_a_return_whose_arrival_cannot_be_kept_keeps_nothing() {
     let answer = answered(&both, &given, &call).await;
     let after_claim = inbox(&both).await;
     let other = holding(&both).await;
-    let unreturned = tried(&given, "one", named(&first)).await;
+    let unreturned = tried(&given, "one", first.attempt_ref()).await;
     let unlisted = held(&both).await;
     both.board(5).finish(other).await.unwrap();
-    let taken = tried(&given, "one", named(&first)).await;
+    let taken = tried(&given, "one", first.attempt_ref()).await;
     let after_return = inbox(&both).await;
     both.remove().await;
 
@@ -90,12 +90,12 @@ async fn a_claim_or_a_return_whose_arrival_cannot_be_kept_keeps_nothing() {
 async fn a_call_and_its_arrival_are_written_by_one_unit() {
     let (both, lease) = begun(1).await;
     let first = order(&both, 1, 1);
-    assert!(offered(&both, 2, lease, &first).await);
+    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
     let given = Given::new(&both, lease);
 
     let claim = answered(&both, &given, &claiming("one", Some(&[]), 1)).await;
     let mut wrote = vec![both.empty.kept(ONE_UNIT).await];
-    let back = tried(&given, "one", named(&first)).await;
+    let back = tried(&given, "one", first.attempt_ref()).await;
     wrote.push(both.empty.kept(ONE_UNIT).await);
     let held = inbox(&both).await;
     both.remove().await;

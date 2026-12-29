@@ -6,8 +6,8 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Mutex, PoisonError};
 
 use crate::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
-    PolicyAndObject, Read, Replay, Store, Wanted,
+    Arrival, ArrivalNumber, Chained, Facts, Failure, Followed, Inbox, KeptArrival, KeptObject,
+    KeptPolicy, KeptReceipt, Line, Locking, PolicyAndObject, Read, Replay, Store, Wanted,
 };
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
@@ -283,5 +283,24 @@ impl<S: Store> Store for Twisted<S> {
 
     async fn replay(&self) -> Result<Replay, Failure> {
         self.store.replay().await
+    }
+}
+
+/// The inbox as the store that it wraps keeps it: no twist is of one of its calls.
+impl<S: Inbox> Inbox for Twisted<S> {
+    async fn keep_arrivals(&self, unit: S::Unit, arrivals: &[Arrival]) -> Result<S::Unit, Failure> {
+        self.store.keep_arrivals(unit, arrivals).await
+    }
+
+    async fn next_arrival(
+        &self,
+        unit: S::Unit,
+        past: Option<ArrivalNumber>,
+    ) -> Result<(S::Unit, Option<KeptArrival>), Failure> {
+        self.store.next_arrival(unit, past).await
+    }
+
+    async fn take_arrival(&self, unit: S::Unit, number: ArrivalNumber) -> Result<S::Unit, Failure> {
+        self.store.take_arrival(unit, number).await
     }
 }

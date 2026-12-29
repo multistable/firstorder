@@ -159,7 +159,7 @@ impl Both {
             let place = places
                 .into_iter()
                 .find(|(organisation, _)| *organisation == self.organisation)
-                .map(|(_, place)| place);
+                .and_then(|(_, place)| place.followed);
             let limit = NonZeroU16::new(MANY).unwrap();
             board.follow(place, limit).await.unwrap().lines.len()
         };
@@ -237,7 +237,7 @@ impl Both {
         let last = tokio::select! {
             biased;
             () = stall.reached() => stall.calls().pop(),
-            _ = beat(&engine, mine, rest, rotation) => None,
+            _ = Box::pin(beat(&engine, mine, rest, rotation)) => None,
         };
         // This unit's lock waits for the dead engine's rollback. The unit is finished, and not dropped, since a dropped one is rolled back later, by a task of the driver's.
         let free = self.locked(seconds, &[card]).await;
