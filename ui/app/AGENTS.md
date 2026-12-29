@@ -1,4 +1,4 @@
-The web pages that the program serves: the app.
+The app: the web pages, built into a bundle that no program embeds or serves yet.
 
 `src/shell/` holds what every page shares, the table of addresses first; each page stands in a folder of its own under `src/pages/`. [`../AGENTS.md`](../AGENTS.md) states the workspace's rules and words, which join these.
 
@@ -10,7 +10,7 @@ The web pages that the program serves: the app.
 - **A page is built in its own folder, and writes in no other page's:** its `page.ts` says how it is drawn, and its `states.tsx` in which states it is held to a board. The table names every page already, so that building one leaves the table as it is. Held by review.
 - **A colour is read from a design token, never written raw,** in a stylesheet, a `style`, a `<style>`, an attribute or `index.html`, so that dark follows by itself. Held by the same command, but for a system colour, as `CanvasText`, and a stylesheet that the app takes from a package outside `src/`, which a reader holds.
 - **The app imports another package by its name, never by a path that leaves `ui/app/`.** It has no `rootDir`, since the kit and the TypeScript client publish their sources, which `rootDir` would refuse. Held by oxlint's `no-restricted-imports`, shown by the planted faults of `tools/xtask/planted/ui/app/`. A reader holds what it does not see: an import made while the app runs, `import(…)`, and a path that goes into a folder of the app and climbs back out of it.
-- **A state's invented data is never served:** `index.html` starts the pages, `states.html` the states, and only the first is built into the bundle. Held by review.
+- **A state's invented data never enters the bundle:** `index.html` starts the pages, `states.html` the states, and only the first is built into it. Held by review.
 
 ## Map
 
@@ -25,7 +25,7 @@ The web pages that the program serves: the app.
 
 Owns:
 
-- **app**: `ui/app/`, the web pages and what they share. Never the program, which serves it.
+- **app**: `ui/app/`, the web pages and what they share. Never the program, nor a part of it.
 - **page (of the app)**: what stands at one address of the table, whether it is built yet or not.
 - **address (of a page)**: a pattern of the table, as `/pieces/:piece`, whose words after `:` name what it holds.
 - **state (of a page)**: a page with the data that one of its signed boards draws, named as `piece/question`. Another sense than the kit's state, and than a piece's.

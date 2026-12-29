@@ -1,7 +1,7 @@
 {
   "name": "firstorder-app",
   "private": true,
-  "description": "The web pages that the program serves. It follows kinegraph's at d1a5293.",
+  "description": "The web pages, built into a bundle. It follows kinegraph's at d1a5293.",
   "license": "Apache-2.0",
   "type": "module",
   "scripts": {
