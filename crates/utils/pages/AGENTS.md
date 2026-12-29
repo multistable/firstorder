@@ -1,6 +1,6 @@
-The built files of the program's pages, embedded when the program is built. It holds them and draws nothing: the app of `ui/app/` draws them, in a browser.
+The built files of the program's pages, embedded when the program is built. It holds them and draws nothing.
 
-The crate `pages/`, the package `firstorder-pages`, of the row `utils`, whose [hub](../AGENTS.md) its rules join. It gives one list, `FILES`: each file of the app's bundle by its path, its media type and its bytes. The app that draws them is [`ui/app/`](../../../ui/app/AGENTS.md); at which addresses, and with which headers, a program answers them is the host's, in [`serve/pages.rs`](../../hosts/firstorder/src/serve/pages.rs).
+The crate `pages/`, the package `firstorder-pages`, of the row `utils`, whose [hub](../AGENTS.md) its rules join. It gives one list, `FILES`: each file of the app's bundle by its path, its media type and its bytes. The app that draws them, in a browser, is [`ui/app/`](../../../ui/app/AGENTS.md); at which addresses, and with which headers, a program answers them is the host's, in [`serve/pages.rs`](../../hosts/firstorder/src/serve/pages.rs).
 
 ## Rules
 

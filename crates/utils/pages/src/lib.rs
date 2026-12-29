@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Origin: kinegraph's `crates/utils/ui-files/src/lib.rs` at d1a5293, by The kinegraph Authors; adapted.
-//! The built files of the program's pages, embedded when the program is built. It holds them and draws nothing: the app of `ui/app/` draws them, in a browser.
+//! The built files of the program's pages, embedded when the program is built. It holds them and draws nothing.
 //!
 //! The app is built once, outside Cargo, into `ui/bundle/files/`, so that building the Rust workspace needs no Node. A debug build that finds no bundle embeds one page in its place, which says so and gives the commands that build one. A release build that finds none fails with the same commands, so that no program is released without its pages.
 
