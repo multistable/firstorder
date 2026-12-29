@@ -323,10 +323,10 @@ pub(crate) const POLICY_CHECK: Command = Command {
     run: |program, given, _, _| Answer::of(&policy::answer(program.judgements, given)),
 };
 
-/// The API, served until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `doctor --replay`. Those who run a deployment meet it first; one person on one machine has `up`, which runs the same server.
+/// The API, served until a signal stops it, and the engine beside, or one of the two parts alone. It is published so that the host's server can name it by its words, as the host's replay names `doctor --replay`. Those who run a deployment meet it first; one person on one machine has `up`, which runs the same server.
 pub const SERVE: Command = Command {
     words: "serve",
-    says: "Serve the API on the database that `--database` or `FIRSTORDER_DATABASE` names, for each organisation that it keeps, and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, or its engine's loop ends, which is a fault, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight and the give-back of its lease, and say the address that it listened on. A database that lacks one of this program's migrations is refused and left as it was, for `migrate` to bring to its tables, and one that keeps no organisation is served with none, for `org create` to make. A signal that comes while it starts ends it, with no line.",
+    says: "Serve the API on the database that `--database` or `FIRSTORDER_DATABASE` names, for each organisation that it keeps, and run the engine beside, saying on a line of its own once it serves where it listens, and on another each time its engine begins to stand by while another program's holds the lease, until a signal stops it, or its engine's loop ends, which is a fault, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight and the give-back of its lease, and say the address that it listened on. With `--part front` it serves the API alone, with no engine beside; with `--part engine` it runs the engine alone, which listens nowhere, so that its first line says that the engine beats and its answer says no address. A database that lacks one of this program's migrations is refused and left as it was, for `migrate` to bring to its tables, and one that keeps no organisation is served with none, for `org create` to make. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
     reversible: false,
     external: true,
@@ -334,13 +334,14 @@ pub const SERVE: Command = Command {
     examples: &[
         "serve",
         "serve --listen 127.0.0.1:0",
-        "serve --database postgresql://db.example/firstorder",
+        "serve --part engine --database postgresql://db.example/firstorder",
     ],
-    given: "and at most `--listen` with its address and `--database` with its own",
+    given: "and at most `--part` with the one part to run, `--listen` with its address, but beside `--part engine`, and `--database` with its own",
     form: Form {
         places: Places::These(&[]),
         flags: &[
-            Flag::written("--listen", serve::ADDRESS),
+            Flag::one_of("--part", serve::PART),
+            Flag::written("--listen", serve::ADDRESS).not_with("--part", serve::ENGINE),
             Flag::valued("--database").withheld(),
         ],
         either: None,
