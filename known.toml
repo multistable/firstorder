@@ -40,7 +40,7 @@ count = 4
 reason = "On a phone the chevron that folds an agent's steps is pressed over 44 px, a reach that takes the room round its small mark so that its line stays one line, and the reach ends 1 px past the frame's content. Nothing drawn passes it: the rule does not yet tell a press's reach from what is drawn. It waits for the maintainer's next look at the design system."
 
 [[known]]
-rule = "render/phone-targets"
+rule = "render/phone-targets: a target of"
 path = "ui/design-system/canvases/additions/15-plans.dc.html"
 count = 2
 reason = "The press that opens what landed became a button when the others did, and has no reach of 44 px on a phone yet; a reach mends it. It waits for the maintainer's next look at the design system."
