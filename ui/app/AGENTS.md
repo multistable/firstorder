@@ -1,0 +1,64 @@
+The web pages that the program serves: the app.
+
+`src/shell/` holds what every page shares, the table of addresses first; each page stands in a folder of its own under `src/pages/`. [`../AGENTS.md`](../AGENTS.md) states the workspace's rules and words, which join these.
+
+## Rules
+
+- **A built page draws what its signed boards draw:** their words in their order, their parts, where each stands, its colours, then the picture itself, at each width that a board was signed at; in dark, all but the colours. Held by `pnpm --dir ui run screens`, for each state that a page's `states.tsx` names. That a page names every state that was signed is held by review.
+- **A board that cannot be built as it is drawn goes back to the maintainer with both pictures,** and neither the board nor the page is bent to pass. Held by review.
+- **A page's markup departs from its board's only as the list in [`departures.ts`](../tools/src/screens/departures.ts) says,** each departure with the rule that asks for it, and shown to the maintainer before it is added. Held by the same command, which refuses any other.
+- **A page is built in its own folder, and writes in no other page's:** its `page.ts` says how it is drawn, and its `states.tsx` in which states it is held to a board. The table names every page already, so that building one leaves the table as it is. Held by review.
+- **A colour is read from a design token, never written raw,** in a stylesheet or in a `style`, so that dark follows by itself. Held by the same command.
+- **The app imports another package by its name, never by a path that leaves `ui/app/`.** It has no `rootDir`, since the kit and the TypeScript client publish their sources, which `rootDir` would refuse. Held by oxlint's `no-restricted-imports`, shown by the planted faults of `tools/xtask/planted/ui/app/`.
+- **A state's invented data is never served:** `index.html` starts the pages, `states.html` the states, and only the first is built into the bundle. Held by review.
+
+## Map
+
+<!-- begin generated map -->
+<!-- end generated map -->
+
+- `src/shell/addresses.ts`: the table of addresses. `src/shell/page.ts`: what a page gives it.
+- `src/states/`: the start of `states.html`, which draws one state of one page, for the check alone.
+- `tests/`: what needs no browser. `browser/`: the built bundle in the pinned browser, which `screens` runs and `verify` does not.
+
+## Language
+
+Owns:
+
+- **app**: `ui/app/`, the web pages and what they share. Never the program, which serves it.
+- **page (of the app)**: what stands at one address of the table, whether it is built yet or not.
+- **address (of a page)**: a pattern of the table, as `/pieces/:piece`, whose words after `:` name what it holds.
+- **state (of a page)**: a page with the data that one of its signed boards draws, named as `piece/question`. Another sense than the kit's state, and than a piece's.
+- **signed board**: a board of `ui/design-system/canvases/screens/`, which the maintainer signed off as a screen. Its record is `sign-off.md` beside it.
+- **departure (from a board)**: markup that a page draws otherwise than its board, since a rule asks for it, and that is drawn alike.
+- **bundle**: `ui/bundle/files/`, the built app, which git does not hold.
+- **Needs you**: what waits on the reader. This word and those after it are said at a screen, and no page of the specification states them yet, but for _way in_.
+- **Outside any plan**: the pieces of no plan.
+- **Board, Table**: the two sides of a project's control of two.
+- **Delivered**: the view of what closed, a line for each close and each revert: landed, answered, dropped, reverted. "What closed" is the part's name in the design system alone.
+- **reverts … its landing of …, by …**: what a revert's line says of the landing that it undid.
+- **trace (of a piece)**: its one timeline of events, over every session and turn. Another sense than a request's, which `crates/AGENTS.md` states.
+- **Live, Back to live**: a trace kept at its end, and the press that goes back to it.
+- **calls, files changed so far**: what stands under an agent's note, and what stands at the head of a trace.
+- **reached, not yet reached**: said of a comment and its agent.
+- **The planner**: who writes a planner's summary, a comment on how its plan stands.
+- **held for, Pass on, Edit, then pass on**: an agent's words held for a member, and the presses that pass them on, as written or changed.
+- **Send**: the press of a comment.
+- **Nothing found**: what search says where it finds nothing.
+- **keeping up, paused at line N**: a list that follows the organisation's feed, and one that the reader paused.
+- **out of reach, Offline**: what was read before and cannot be read now, and the word that a page says of it.
+- **Reading**: a page that is not read yet.
+- **managed by**: who manages what a lock holds.
+- **way in**: how a piece came in: board's **channel**.
+- **broken**: a place of the organisation's set-up that is broken; disabled, suspended and repair are said of the places themselves.
+
+Reads from [`../AGENTS.md`](../AGENTS.md): design token, kit, part, canvas, sheet; from [`typescript/AGENTS.md`](../../typescript/AGENTS.md): TypeScript client; from [`board.md`](../../docs/spec/board.md): channel.
+
+Never says: lane; ledger; client, alone.
+
+## Commands
+
+```sh
+pnpm --dir ui run screens  # builds the app, and holds each page to its boards
+pnpm --dir ui/app run test  # the tests that need no browser
+```
