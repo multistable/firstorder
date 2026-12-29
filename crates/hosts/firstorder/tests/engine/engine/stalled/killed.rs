@@ -123,7 +123,7 @@ async fn a_line_written_while_no_engine_runs_is_acted_on_by_the_next() {
 
 /// A line is followed once, however often engines die: the place passes it in the unit that makes its card due, so no later engine makes the card due by it again.
 ///
-/// Scenario: a card is created, one line, whose investigation the program leaves, since no runner (of a pool) runs. One engine after another claims a lease, 100 s apart, and beats: the first is killed after its first call, the second after its second, and so on, until one ends its beat before the call at which it would die. Then an engine follows the log once more, and advances nothing.
+/// Scenario: a card is created, one line, whose investigation the program leaves, since the organisation has no pool. One engine after another claims a lease, 100 s apart, and beats: the first is killed after its first call, the second after its second, and so on, until one ends its beat before the call at which it would die. Then an engine follows the log once more, and advances nothing.
 ///
 /// Expected behavior:
 /// - engines died after the follow was kept, and after the card's step was;

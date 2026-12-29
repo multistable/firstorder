@@ -4,7 +4,7 @@
 use board_domain::Written;
 use wire::board::{CardId, Seq};
 use wire::flow::{
-    AttemptClaimed, AttemptLost, AttemptStarted, TurnEnded, TurnStarted, TurnStopping,
+    AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, TurnEnded, TurnStarted, TurnStopping,
 };
 use wire::log::Event;
 
@@ -28,6 +28,8 @@ pub enum TurnLine {
     },
     /// The turn ended: `turn.ended`.
     Ended(TurnEnded),
+    /// The card is handed on, as the end of its turn owes: `card.handed_on`.
+    HandedOn(CardHandedOn),
 }
 
 impl TurnLine {
@@ -40,6 +42,7 @@ impl TurnLine {
             Self::Lost(line) => (Event::AttemptLost(line.clone()), None),
             Self::Stopping { line, cause } => (Event::TurnStopping(line.clone()), *cause),
             Self::Ended(line) => (Event::TurnEnded(line.clone()), None),
+            Self::HandedOn(line) => (Event::CardHandedOn(line.clone()), None),
         };
         (Written { card, event }, cause)
     }

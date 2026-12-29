@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Advancing a card that is due, on one database that holds the board's store, the flow's and access's, under the policy that the store kept last: the step that the flow decides of the card, taken where the program can take it, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`, and what it leaves of a card whose lock another unit holds in `passed_over`.
+//! Advancing a card that is due, on one database that holds the board's store, the flow's and access's, under the policy that the store kept last: the step that the flow decides of the card, taken where nothing holds it back, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`, and what it leaves of a card whose lock another unit holds in `passed_over`.
 
 mod clauses;
 mod failing;
@@ -10,16 +10,22 @@ use std::collections::BTreeMap;
 use std::num::NonZeroU32;
 use std::str::FromStr;
 
+use access_infrastructure::PostgresStore as AccessStore;
 use board_application::{Card, Read, read_card};
 use board_ports::Line;
-use flow_application::{Advanced, Begin, Failure, LeaseNumber, Reading, Step, Unable, advance};
+use flow_application::{
+    Advanced, Begin, EngineParts, Failure, LeaseNumber, Reading, Step, Turned, Unable, advance,
+};
+use flow_infrastructure::{PostgresAttempts, PostgresStore as FlowStore};
+use landing_application::Landing;
+use landing_application::testing::Scripted;
 use wire::access::Kind;
 use wire::board::{
     ActorId, CardAccepted, CardId, CommentAdded, LinkAdded, LinkKind, LinkRemoved, Role, Via, Why,
 };
 use wire::flow::{
-    AttemptClaimed, AttemptNumber, Ending, Occasion, RunnerId, SessionNumber, Spend, TurnEnded,
-    TurnNumber, TurnStarted, UsdMicros,
+    AttemptClaimed, AttemptNumber, AttemptRef, Ending, Occasion, RunnerId, SessionNumber, Spend,
+    TurnEnded, TurnNumber, TurnStarted, UsdMicros,
 };
 use wire::log::Event;
 use wire::object::Id;
@@ -32,6 +38,19 @@ use crate::policy::policy;
 const UNREAD: Reading = Reading::Unread { until: None };
 
 impl Both {
+    /// Returns the engine's parts in the organisation, over `board`, the board's store as the test gives it, as the platform's actor; landing reads no forge.
+    fn parts<B>(&self, board: B) -> EngineParts<B, FlowStore, PostgresAttempts, AccessStore> {
+        EngineParts {
+            board,
+            flow: self.flow(),
+            attempts: self.attempts(),
+            access: self.access(),
+            landing: Landing::new(Scripted::default()).into(),
+            organisation: self.organisation.clone(),
+            actor: platform(),
+        }
+    }
+
     /// Advances `card` for the lease numbered `lease`, in a unit at `seconds`, under the policy that the store kept last, as the platform's actor, with `reading`, [`UNREAD`] where the test reads no pull.
     async fn advance(
         &self,
@@ -40,16 +59,7 @@ impl Both {
         card: CardId,
         reading: &Reading,
     ) -> Result<Advanced, Failure> {
-        advance(
-            &self.board(seconds),
-            &self.flow(),
-            &self.access(),
-            platform(),
-            lease,
-            card,
-            reading,
-        )
-        .await
+        advance(&self.parts(self.board(seconds)), lease, card, reading).await
     }
 
     /// Advances `card` as [`Both::advance`] does, with no reading of its pulls, and returns what it answered.
@@ -63,7 +73,7 @@ impl Both {
     }
 
     /// Returns `card` as the board reads it now.
-    async fn read(&self, card: CardId) -> Card {
+    pub(super) async fn read(&self, card: CardId) -> Card {
         match read_card(&self.board(0), card).await.unwrap() {
             Some(Read::Card(card)) => *card,
             other => panic!("the card does not read: {other:?}"),
@@ -140,12 +150,12 @@ fn investigation(card: CardId, how: Ending) -> [Line; 2] {
     ]
 }
 
-/// Returns the answer that leaves the beginning of a card's investigation, its first turn in session 1, since no runner (of a pool) runs.
+/// Returns the answer that leaves the beginning of a card's investigation, its first turn in session 1, since the organisation has no pool.
 pub(super) fn left_investigation() -> Advanced {
     left_first(Kind::Investigate)
 }
 
-/// Returns the answer that leaves the beginning of a card's first turn, of `kind`, in session 1, since no runner (of a pool) runs.
+/// Returns the answer that leaves the beginning of a card's first turn, of `kind`, in session 1, since the organisation has no pool.
 fn left_first(kind: Kind) -> Advanced {
     let one = NonZeroU32::MIN;
     Advanced::Left {
@@ -155,7 +165,7 @@ fn left_first(kind: Kind) -> Advanced {
             kind,
             occasion: Occasion::First,
         }),
-        why: Unable::NoPoolRunner,
+        why: Unable::NoPool,
     }
 }
 
@@ -165,6 +175,7 @@ fn waits_until(advanced: &Advanced) -> Option<Time> {
         Advanced::Waits { until } => *until,
         Advanced::Moved { to: _, why: _ }
         | Advanced::Retired
+        | Advanced::Turned(_)
         | Advanced::Left { step: _, why: _ }
         | Advanced::Newer { kind: _, v: _ }
         | Advanced::Unjudged
@@ -212,7 +223,7 @@ async fn a_due_card_moves_by_the_platforms_move_that_its_line_calls_for() {
 /// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s; a person links it as a duplicate at 6 s and removes the link at 7 s; the engine advances it at 10 s.
 ///
 /// Expected behavior:
-/// - the board offers no `duplicate`, and no move is sent: the card's next step, beginning its investigation, is left, since no runner (of a pool) runs;
+/// - the board offers no `duplicate`, and no move is sent: the card's next step, beginning its investigation, is left, since the organisation has no pool;
 /// - the card stays in intake, with its three lines.
 #[tokio::test]
 async fn a_move_that_the_board_does_not_offer_is_not_sent() {
@@ -234,13 +245,13 @@ async fn a_move_that_the_board_does_not_offer_is_not_sent() {
     both.remove().await;
 }
 
-/// A step that the program cannot take yet is left: nothing of the card changes, no line is written, the card is due at no time, and the answer names the step and why.
+/// The beginning of a turn that has no pool to be offered to is left: nothing of the card changes, no line is written, the card is due at no time, and the answer names the step and why.
 ///
 /// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s; the engine follows the log at 8 s, which makes the card due, and advances the card at 10 s.
 ///
 /// Expected behavior:
 /// - before the advance, the card is due by 8 s;
-/// - the advance leaves the beginning of the card's investigation, since no runner (of a pool) runs;
+/// - the advance leaves the beginning of the card's investigation, since the organisation has no pool;
 /// - the card stays in intake, with its one line, and is due at no time.
 #[tokio::test]
 async fn a_step_that_the_program_cannot_take_is_left_and_changes_nothing() {
@@ -263,15 +274,15 @@ async fn a_step_that_the_program_cannot_take_is_left_and_changes_nothing() {
     both.remove().await;
 }
 
-/// A card whose turn a pool claimed is due at the turn's limit, and there the end of the turn is left, as a step that the program cannot take yet.
+/// A card whose turn a pool claimed is due at the turn's limit, and there the engine ends the turn.
 ///
 /// Scenario: an engine claims a lease at 0 s; a card that the program holds is created in intake at 5 s; the program's investigation of it starts at 6 s, and a pool claims its first attempt at 7 s; the engine advances the card a second before the turn's limit, four hours after the claim, and then at it.
 ///
 /// Expected behavior:
 /// - before its limit the card waits until it, and is due then, and not a second before;
-/// - at its limit the advance leaves the end of turn 1 at its first attempt, since no runner (of a pool) runs, and the card keeps its three lines and is due at no time.
+/// - at its limit the advance ends turn 1 at its first attempt, over its deadline, by the card's fourth line, and the card is due at no time until that line is followed.
 #[tokio::test]
-async fn a_turn_is_due_at_its_limit_and_its_end_there_is_left() {
+async fn a_turn_is_due_at_its_limit_and_is_ended_there() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     let [made] = both.created(5, 1).await[..] else {
@@ -313,15 +324,16 @@ async fn a_turn_is_due_at_its_limit_and_its_end_there_is_left() {
     assert_eq!(due, (vec![], vec![made]));
     assert_eq!(
         ended,
-        Advanced::Left {
-            step: Step::End {
+        Advanced::Turned(Turned::Ended(
+            AttemptRef {
+                card: made,
                 turn: TurnNumber::new(one),
                 attempt: AttemptNumber::new(one),
             },
-            why: Unable::NoPoolRunner,
-        }
+            Ending::OverDeadline
+        ))
     );
-    assert_eq!(after.revision.get(), 3);
+    assert_eq!(after.revision.get(), 4);
     assert_eq!(both.due(100_000).await, []);
     both.remove().await;
 }
@@ -362,7 +374,7 @@ async fn a_wait_keeps_its_time_as_the_cards_due_time() {
 ///
 /// Expected behavior:
 /// - the first advance moves the card into waiting to start, for `accepted`;
-/// - the second leaves the beginning of the card's build, its first turn in session 1, since no runner (of a pool) runs: it sends no move again, and the card stays in waiting to start, with its three lines.
+/// - the second leaves the beginning of the card's build, its first turn in session 1, since the organisation has no pool: it sends no move again, and the card stays in waiting to start, with its three lines.
 #[tokio::test]
 async fn advancing_twice_leaves_what_once_leaves() {
     let mut both = Both::create().await;

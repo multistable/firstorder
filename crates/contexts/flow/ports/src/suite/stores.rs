@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a store's tests hand the suite: the store of an organisation over a fresh database, that of its pools, that of its attempts, the cell's side over it, the units that the board's store of that organisation would begin, one bound to none, a claim of the lease that is not kept yet, a place kept by another writer, an attempt offered and one claimed, and the few things that only they can do.
+//! What a store's tests hand the suite: the store of an organisation over a fresh database, that of its pools, that of its attempts, the cell's side over it, the units that the board's store of that organisation would begin, one bound to none, a claim of the lease that is not kept yet, a place kept by another writer, a pool and a pause made, an attempt offered and one claimed, and the few things that only they can do.
 
 use std::future::Future;
 
-use flow_domain::LeaseNumber;
+use flow_domain::{LeaseNumber, Pause, Pool};
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
@@ -76,6 +76,12 @@ pub trait Stores {
 
     /// Keeps `through` as the engine's place in the organisation `id`, whatever it was, by a transaction of the test's own outside every unit of the store, bound to that organisation, as a writer that is not the engine would, and returns once it is kept. It fails the clause where it is not kept.
     fn keep_place(&self, id: &OrganisationId, through: Seq) -> impl Future<Output = ()>;
+
+    /// Keeps `pool` in the organisation `id`, in a unit of the pools' side of its own, since the database role that offers an attempt may make no pool, and returns once it is kept. It fails the clause where it is not kept.
+    fn make_pool(&self, id: &OrganisationId, pool: &Pool) -> impl Future<Output = ()>;
+
+    /// Keeps `pause` as the pause that stands in the organisation `id`, or none, in a unit of the pools' side of its own, since the database role that offers an attempt may pause nothing, and returns once it is kept. It fails the clause where it is not kept.
+    fn make_pause(&self, id: &OrganisationId, pause: Option<&Pause>) -> impl Future<Output = ()>;
 
     /// Keeps `order`'s attempt as offered at `at` in the organisation that it names, by a transaction of the test's own outside every unit of the store, since the database role that claims an attempt may offer none, and returns once it is kept. It fails the clause where it is not kept.
     fn make_offer(&self, order: &WorkOrder, at: Time) -> impl Future<Output = ()>;

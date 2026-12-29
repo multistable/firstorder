@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The use cases of a pool's `claim` and `return`, each in a unit of the board's store that the test begins and finishes, as those that answer a pool's calls whole do, which `answered` holds, over attempts that the engine's use cases offer and stop. No use case lapses a claim yet, and the engine drops the row of an attempt that is gone as it takes what arrived for it: a test here does both by hand.
 
-mod answered;
+pub(super) mod answered;
 mod meeting;
 mod walk;
 
@@ -33,7 +33,7 @@ const HEARD: &str = "DO $$ BEGIN
 END $$";
 
 /// Begins as [`begun_with`] does, on a database whose units wait for a lock and sit idle as every test's do.
-async fn begun(slots: u16) -> (Both, LeaseNumber) {
+pub(super) async fn begun(slots: u16) -> (Both, LeaseNumber) {
     begun_with(TestDatabase::TIMEOUTS, slots).await
 }
 
