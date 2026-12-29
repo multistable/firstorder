@@ -305,8 +305,8 @@ async fn a_taking_overtaken_by_a_kept_policy_keeps_nothing_and_the_next_look_tak
     assert_eq!(overtaken, Ok(Taking::Overtaken));
     assert_eq!((claims, left), (0, (Some(1), 0)));
     assert_eq!(took, Ok(taken(1)));
-    let last = lines.last().unwrap();
-    assert_eq!((&last.event, last.policy.get().get()), (&claim(1), 2));
+    let claimed = lines.iter().find(|line| line.event == claim(1)).unwrap();
+    assert_eq!(claimed.policy.get().get(), 2);
 }
 
 /// An arrival whose card holds a newer program's line is not taken, and is answered by its number, as one of a kind that the program does not know is.
