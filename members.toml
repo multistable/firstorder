@@ -226,6 +226,9 @@ fix = "Do as `cargo xtask explain test` says. `pnpm --dir typescript/firstorder 
 
 [member.ui]
 holds = "The app, its design system, kit and tools."
+# The app takes the TypeScript client by its name, in its manifest, and its tests import the client's
+# code, so a change to what the client publishes owes this member's tests too.
+reads = ["typescript"]
 
 # First, as the others need: an install that takes the lock as it is, and changes it never.
 [member.ui.check.install]
