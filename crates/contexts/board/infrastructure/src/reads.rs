@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row and its links, and, in `chain`, a run of lines for the check of the log's chain. Each folds a card's lines as a unit's lock does, by one function.
+//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row and its links, in `chain`, a run of lines for the check of the log's chain, and, in `page`, a page of lines, each with its board. Each folds a card's lines as a unit's lock does, by one function.
 
 mod chain;
+mod page;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
@@ -16,6 +17,7 @@ use crate::lines::{Readable, Row, fold, folded, head, of_card, readable, seq};
 use crate::links::{self, KeptLink};
 
 pub(crate) use chain::chained;
+pub(crate) use page::page;
 
 /// A card as the store keeps it beside its lines.
 struct Kept {

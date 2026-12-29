@@ -376,7 +376,7 @@ async fn viewed<S: Store>(door: &Door<S>) -> Vec<Result<CardView, Box<Refusal>>>
     views
 }
 
-/// A card is read on a closed board as on an open one, by whoever holds nothing there too, since no read is judged by the board's being closed.
+/// A card is viewed on a closed board as on an open one, by whoever holds nothing there too, since no view of a card is judged by the board's being closed.
 ///
 /// Scenario: a guest whom the policy does not list creates the card 1 on `main`, and an engineer puts an ask to its reporter; the guest views the card, found by its id and by its key, `PA-1`, while `main` is open and once the policy closes it.
 ///

@@ -240,7 +240,7 @@ fn resource(checking: &Checking<'_>, card: Option<&Card>) -> Result<Resource, Bo
 }
 
 /// Returns the board `id` as the check reads it: open to its organisation where the policy of `judging` says so, and closed where it says not, or does not state the board, of which it then says nothing.
-fn as_checked(id: &BoardId, judging: &Judging) -> Board {
+pub(crate) fn as_checked(id: &BoardId, judging: &Judging) -> Board {
     Board {
         id: id.clone(),
         open: judging.board(id).is_some_and(|board| board.open),
