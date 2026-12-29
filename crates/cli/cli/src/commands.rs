@@ -61,7 +61,7 @@ impl Command {
         })
     }
 
-    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds, or whose value its leaf reads and this one does not read: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural, but a command's words as one text; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of an either under the either's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
+    /// Returns the arguments that a line gave this command, `given`, as its answer prints them, each under its name and as it was typed, but one that the form withholds, or that is not written as the form holds it to be: a word by place under the name of its place, and the words of a place that is repeated as a list under that name in the plural, but a command's words as one text; a flag's value under the flag's name, and `true` for one that stands alone; and the one given of an either under the either's name, as the `form` that the flag names and its `locator`, as the published language writes a link's target. It reads the form, so that no leaf lists what it was given, and none leaves an argument out.
     pub(crate) fn args(&self, given: &Given<'_>) -> Map<String, Value> {
         let mut args = Map::new();
         match self.form.places {
@@ -253,8 +253,9 @@ pub(crate) const DEV_CASES: Command = Command {
 
 /// A pull, written as the published language reads one, so that what the form holds a word to and what `dev read` reads cannot disagree.
 pub(crate) const PULL: Written = Written {
-    as_written: "owner/name#number",
+    how: "owner/name#number",
     reads: |word| word.parse::<PullRef>().is_ok(),
+    found: None,
 };
 
 /// The pulls named, as the forge holds them.
