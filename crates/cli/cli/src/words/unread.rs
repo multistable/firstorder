@@ -47,6 +47,8 @@ pub(crate) enum Unread {
         what: &'static str,
         /// How such a value is written.
         written: &'static str,
+        /// Where a caller finds one, where the form says it.
+        found: Option<&'static str>,
     },
     /// A flag that the form requires is not given.
     Missing(&'static str),
@@ -123,7 +125,8 @@ impl Written {
     pub(crate) const fn unread(self, what: &'static str) -> Unread {
         Unread::NotWritten {
             what,
-            written: self.as_written,
+            written: self.how,
+            found: self.found,
         }
     }
 }
@@ -160,7 +163,11 @@ impl Unread {
             Self::NotOneOf { what, valid: _ } => {
                 format!("This line gives `{what}` a value that `{command}` does not take for it.")
             }
-            Self::NotWritten { what, written } => {
+            Self::NotWritten {
+                what,
+                written,
+                found: _,
+            } => {
                 format!("This line gives `{what}` a value that is not written `{written}`.")
             }
             Self::Missing(flag) => {
@@ -210,7 +217,11 @@ impl Unread {
                 ("argument", Value::from(*what)),
                 ("valid", Value::from(valid.clone())),
             ],
-            Self::NotWritten { what, written } => vec![
+            Self::NotWritten {
+                what,
+                written,
+                found: _,
+            } => vec![
                 ("argument", Value::from(*what)),
                 ("written", Value::from(*written)),
             ],

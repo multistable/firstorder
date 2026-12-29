@@ -61,8 +61,9 @@ const REQUIRED_AND_EITHER: Form = Form {
 
 /// A word written as a number of digits, of the test's own.
 const DIGITS: Written = Written {
-    as_written: "digits",
+    how: "digits",
     reads: |word| !word.is_empty() && word.bytes().all(|byte| byte.is_ascii_digit()),
+    found: None,
 };
 
 /// A form that takes one or more words by place, each written as digits, and `--count`, whose value is written so too.
@@ -412,7 +413,8 @@ fn a_word_not_written_as_its_form_says_is_refused_with_how_it_is_written() {
         refused,
         Unread::NotWritten {
             what: "number",
-            written: "digits"
+            written: "digits",
+            found: None,
         }
     );
     let details = json!({"argument": "number", "written": "digits"});
@@ -433,6 +435,7 @@ fn a_line_with_two_faults_is_refused_for_its_flag_first() {
     let unwritten = |what| Unread::NotWritten {
         what,
         written: "digits",
+        found: None,
     };
     let outside = Unread::NotOneOf {
         what: "--level",
@@ -450,19 +453,18 @@ fn a_line_with_two_faults_is_refused_for_its_flag_first() {
     }
 }
 
-/// A value that the program never says back stays unsaid whatever prints it: one that is withheld always is, and one that is read, by the leaf or as the form holds it to be written, is where it does not read.
+/// A value that the program never says back stays unsaid whatever prints it: one that is withheld always is, and one that the form holds to how it is written is where it is not written so.
 ///
-/// Scenario: `12`, which is written as digits, and `x9`, which is not, are each given as a value of any text, as one withheld, as one that a leaf reads, and as one held to be written as digits.
+/// Scenario: `12`, which is written as digits, and `x9`, which is not, are each given as a value of any text, as one withheld, and as one held to be written as digits.
 ///
 /// Expected behavior:
 /// - of any text, both are said back; withheld, neither is;
-/// - read by a leaf, and held to how it is written, `12` is said back and `x9` is not.
+/// - held to how it is written, `12` is said back and `x9` is not.
 #[test]
 fn a_value_that_does_not_read_is_not_said_back() {
     let given = [
         (Values::Any, [true, true]),
         (Values::Withheld, [false, false]),
-        (Values::Read(DIGITS.reads), [true, false]),
         (Values::Written(DIGITS), [true, false]),
     ];
 

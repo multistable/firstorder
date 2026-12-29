@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the feed: a follower reads every kept line once, in `seq` order, no more at a time than it asked for, and never a line of a unit that is not kept yet; and, in `cell`, the cell's side reads every organisation's head, by which a follower of them all finds the logs that moved.
+//! The clauses of the feed: a follower reads every kept line once, in `seq` order, no more at a time than it asked for, and never a line of a unit that is not kept yet; in `cell`, the cell's side reads every organisation's head, by which a follower of them all finds the logs that moved; and, in `page`, a page gives each line with its board.
 
 mod cell;
+mod page;
 
 use std::cell::Cell;
 use std::num::NonZeroU16;
@@ -15,6 +16,7 @@ use crate::suite::given::{
 use crate::{Fed, Followed, Store};
 
 pub use self::cell::the_cells_side_reads_every_organisations_head;
+pub use self::page::a_page_gives_each_line_with_its_board_or_one_cards_lines_alone;
 
 /// A follower reads the kept lines after its place, in `seq` order and no more than it asked for, with the head; a line whose unit is not kept yet is not read, and the follower reads it from the same place once it is.
 ///

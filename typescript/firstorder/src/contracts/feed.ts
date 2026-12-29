@@ -1,0 +1,208 @@
+// SPDX-License-Identifier: Apache-2.0
+// Written from `contracts/feed.json`, and never by hand, by:
+//     pnpm --dir typescript/firstorder run generate
+
+import type { Class, Code, Refusal } from "./refusal.ts";
+
+export type { Class, Code, Refusal };
+
+/**
+ * What a request for the feed is answered: the lines of a page, each on a line of its own, or one refusal alone.
+ */
+export type FeedAnswer = FeedLine | Refused;
+
+/**
+ * One line of a page of the feed, from a set that may grow, written as one field named for the case. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.
+ */
+export interface FeedLine {
+  /**
+   * A line of the log, as its reader may see it.
+   */
+  item?: FeedItem;
+  /**
+   * The page's last line, which says why it ended. An answer that breaks off before it is not whole.
+   */
+  end?: FeedEnd;
+}
+
+/**
+ * A line of the log, as its reader may see it: whole, as an entry is written; without its payload, where it holds private words that the reader may not see; or by its number, its card and its kind alone, where a newer program wrote it, of a kind, or a shape of its kind, that the program does not know.
+ */
+export interface FeedItem {
+  /**
+   * The line's number in the whole log, which orders every line.
+   */
+  seq: Seq;
+  /**
+   * The card that the line is about. Absent from a line about the organisation.
+   */
+  card?: CardId;
+  /**
+   * The card's revision after the line. Absent from a line about the organisation, and from one of a kind, or a shape of its kind, that the program does not know.
+   */
+  revision?: number;
+  /**
+   * When the line was written, by the database's clock. Absent from a line of a kind, or a shape of its kind, that the program does not know.
+   */
+  at?: Time;
+  /**
+   * Who did what the line says. Absent from a line of a kind, or a shape of its kind, that the program does not know.
+   */
+  actor?: ActorId;
+  /**
+   * Through which door the act came. Absent from a line of a kind, or a shape of its kind, that the program does not know.
+   */
+  via?: Via;
+  /**
+   * What happened, as `events.json` lists the kinds, which may grow.
+   */
+  kind: string;
+  /**
+   * The kind's own fields, as the definition of `events.json` named for the kind says. Absent where the line holds private words that this reader may not see, or may hold some and the program cannot read its card, and from a line of a kind, or a shape of its kind, that the program does not know.
+   */
+  payload?: {
+    [k: string]: unknown;
+  };
+  /**
+   * Whom the private words that this reader may not see are for. Absent from every other line, and where the program cannot read the line's card.
+   */
+  to?: Addressee;
+  /**
+   * The number of the policy that judged the act. Absent from a line of a kind, or a shape of its kind, that the program does not know.
+   */
+  policy?: PolicyNumber;
+  /**
+   * The `seq` of the line that led to this one. Absent from a line that no other line led to, and from one of a kind, or a shape of its kind, that the program does not know.
+   */
+  cause?: Seq;
+}
+
+/**
+ * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
+ */
+export type Seq = number;
+
+/**
+ * A card's id.
+ */
+export type CardId = string;
+
+/**
+ * An instant, written in RFC 3339 and in UTC.
+ */
+export type Time = string;
+
+/**
+ * An actor's id: a person's, an agent's or the platform's.
+ */
+export type ActorId = string;
+
+/**
+ * The door through which an act came, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `page`: The web page. `cli`: A person's command line. `laptop`: An agent on a person's own machine. `turn`: An agent that the program started, in a pod of its own. `linear`: The connector to Linear, for the person it heard. `slack`: The connector to Slack, for the person it heard. `extension`: An extension. `engine`: The program itself, on its own account.
+ */
+export type Via = string;
+
+/**
+ * Whom words or an ask are for: who, never where, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.
+ */
+export type Addressee = string;
+
+/**
+ * The number of a policy that the install took, from 1. A policy with a greater number was taken later.
+ */
+export type PolicyNumber = number;
+
+/**
+ * The end of a page of the feed.
+ */
+export interface FeedEnd {
+  /**
+   * Why the page ended.
+   */
+  why: FeedWhy;
+  /**
+   * How far the log was read for this page, as a line's number, after which the next page is asked for: the last line read, whether it was shown or passed over; where no line was read, the `after` that the request named; and, of a page of one card that ended for `closed`, how far the whole log had come, where that is further. It says nothing of what the log holds. Absent where the request named no line and the log holds none.
+   */
+  after?: Seq;
+}
+
+/**
+ * Why a page of the feed ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `limit`: The page holds as many items as a page may, or as many lines were read for it as may be for one, and lines may stand past them. `closed`: The log held no more for this reader when it was read. It says nothing of a card that is closed, nor of a board that is.
+ */
+export type FeedWhy = string;
+
+/**
+ * The answer of a command that did not do what was asked.
+ */
+export interface Refused {
+  /**
+   * Always false: the command did not do what was asked.
+   */
+  ok: false;
+  /**
+   * The command that was asked for, as far as it was understood.
+   */
+  command: string;
+  /**
+   * The arguments that it ran with. Absent where it never ran.
+   */
+  args?: {
+    [k: string]: unknown;
+  };
+  error: Refusal;
+  /**
+   * What to do about it. It never says the message again.
+   */
+  fix?: string;
+  /**
+   * What can be run next.
+   */
+  next_actions: NextAction[];
+}
+
+/**
+ * A command that can be run next.
+ */
+export interface NextAction {
+  /**
+   * The command line. It runs as written or, with `params`, once each placeholder is filled.
+   */
+  command: string;
+  /**
+   * What running it does, in one sentence.
+   */
+  description: string;
+  /**
+   * What each placeholder of the command takes, by its name.
+   */
+  params?: {
+    [k: string]: Param;
+  };
+}
+
+/**
+ * What one placeholder of a command takes.
+ */
+export interface Param {
+  /**
+   * The value to give, known from this answer.
+   */
+  value?: Scalar;
+  /**
+   * What leaving it out means.
+   */
+  default?: Scalar;
+  /**
+   * The only values that it takes.
+   */
+  enum?: string[];
+  /**
+   * What it means in the command.
+   */
+  description?: string;
+}
+
+/**
+ * A value that is written as one word of a command line.
+ */
+export type Scalar = number | string;

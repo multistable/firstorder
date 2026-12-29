@@ -239,6 +239,33 @@ async fn each_organisations_policy_facts_and_revisions_are_its_own() {
     empty.remove().await.unwrap();
 }
 
+/// A page gives the lines after its place, each with the board of its card, of the whole log or of one card alone, and none of another organisation's.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the callers' database role, one that a row rule binds.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_page_gives_each_line_with_its_board_or_one_cards_lines_alone() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::a_page_gives_each_line_with_its_board_or_one_cards_lines_alone(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A page gives none of another organisation's lines, by the store's own statements, as the migrations' database role runs them, which no row rule binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_page_gives_each_line_with_its_board_or_one_cards_lines_alone_as_the_migrations_database_role()
+ {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    suite::a_page_gives_each_line_with_its_board_or_one_cards_lines_alone(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// Each organisation's unit reads its own policy in force, card, facts of a command and card's revision, by the store's own statements, as the migrations' database role runs them, which no row rule binds.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role.

@@ -102,9 +102,8 @@ impl Program {
         self.both.advance_unread(seconds, self.lease, card).await
     }
 
-    /// Has the engine take each arrival that waits, and returns the lines that this wrote on `card`.
-    pub(super) async fn takes(&mut self, card: CardId) -> Vec<Event> {
-        let before = self.both.entries(card).await.len();
+    /// Has the engine take each arrival that waits, and reads no log.
+    pub(super) async fn takes_all(&mut self) {
         loop {
             let seconds = self.next();
             match self.both.takes(seconds, self.lease).await.unwrap() {
@@ -117,6 +116,12 @@ impl Program {
                 | Taking::Overtaken) => panic!("an arrival was not taken: {taking:?}"),
             }
         }
+    }
+
+    /// Has the engine take each arrival that waits, and returns the lines that this wrote on `card`.
+    pub(super) async fn takes(&mut self, card: CardId) -> Vec<Event> {
+        let before = self.both.entries(card).await.len();
+        self.takes_all().await;
         let entries = self.both.entries(card).await.into_iter().skip(before);
         entries.map(|entry| entry.event).collect()
     }

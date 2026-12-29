@@ -54,6 +54,9 @@ pub(crate) const CARD_VIEW: &str = include_str!("../../../../contracts/card-view
 /// The schema of what an endpoint that sends a command answers, as the repository holds it.
 pub(crate) const COMMITTED: &str = include_str!("../../../../contracts/committed.json");
 
+/// The schema of what a request for the feed is answered, as the repository holds it.
+pub(crate) const FEED: &str = include_str!("../../../../contracts/feed.json");
+
 /// The schema of an organisation's id, as the repository holds it.
 pub(crate) const ORGANISATION_ID: &str = include_str!("../../../../contracts/organisation-id.json");
 
