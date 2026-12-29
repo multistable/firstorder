@@ -14,6 +14,7 @@ use wire::{Code, Open};
 
 use crate::commit::code;
 use crate::given::{card, create, head, judging, kept, sent};
+use turns::platforms;
 
 /// A platform's command acts in a unit that its caller opened: what it writes is kept when the caller finishes the unit, and a refused one writes nothing and leaves the unit going on.
 ///
@@ -154,7 +155,7 @@ async fn a_platforms_command_and_what_it_found_on_a_board_that_the_policy_does_n
 
 /// A line of a card's turn is written though the policy does not state the card's board, since nothing judges it, and a second act in the unit goes on from the card as the line left it.
 ///
-/// Scenario: a person creates the card 1 on the board `main`; a unit locks the card, and acts on it, by a policy that states the board `side` alone, that an attempt of its turn was heard to run, twice, the second time on the card as the first act handed it back; the unit finishes.
+/// Scenario: a person creates the card 1 on the board `main`; through the store run as the platform's database role, a unit locks the card, and acts on it, by a policy that states the board `side` alone, that an attempt of its turn was heard to run, twice, the second time on the card as the first act handed it back; the unit finishes.
 ///
 /// Expected behavior:
 /// - each act writes its one line, `attempt.started`, by the platform's actor through the engine, under the policy's number, at the card's next revision;
@@ -174,9 +175,10 @@ async fn a_turns_line_is_written_on_a_board_that_the_policy_does_not_state() {
         attempt: AttemptNumber::FIRST,
     };
     let actor = ActorId::numbered(0xf001);
+    let engines = platforms(&empty);
 
-    let unit = begin(&store).await.unwrap();
-    let (mut unit, read) = lock(&store, unit, card(1)).await.unwrap();
+    let unit = begin(&engines).await.unwrap();
+    let (mut unit, read) = lock(&engines, unit, card(1)).await.unwrap();
     let locked = folded(read);
     let (mut left, mut wrote) = (locked.clone(), Vec::new());
     for _ in 1..=2 {
@@ -186,12 +188,12 @@ async fn a_turns_line_is_written_on_a_board_that_the_policy_does_not_state() {
             actor,
         };
         let acted;
-        (unit, acted) = act(&store, unit, &judging, turn).await.unwrap();
+        (unit, acted) = act(&engines, unit, &judging, turn).await.unwrap();
         let acted = acted.unwrap();
         wrote.extend(acted.entries);
         left = acted.card.unwrap();
     }
-    finish(&store, unit).await.unwrap();
+    finish(&engines, unit).await.unwrap();
     let after = head(&store).await;
     let read = folded(store.read_card(card(1)).await.unwrap());
     empty.remove().await.unwrap();

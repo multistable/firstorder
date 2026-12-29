@@ -103,7 +103,7 @@ fn turn<'a>(card: &'a Card, lines: &'a [TurnLine]) -> Act<'a> {
 }
 
 /// Returns the store of `empty` run as the platform's database role.
-fn platforms(empty: &Empty) -> PostgresStore {
+pub(super) fn platforms(empty: &Empty) -> PostgresStore {
     PostgresStore::new(bound_to(
         empty.as_role(DatabaseRole::Platform),
         &"test".parse().unwrap(),
