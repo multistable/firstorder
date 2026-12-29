@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, and a second unit waits for the lock of a card's attempts, and holds those that it then reads; and where an offer goes.
+//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, one whose claim lapsed stands with no stop, and a second unit waits for the lock of a card's attempts, and holds those that it then reads; and where an offer goes.
 
 use flow_domain::{Attempt, KeptAttempt};
 use wire::Time;
@@ -13,7 +13,7 @@ use crate::suite::given::{
 };
 use crate::{Attempts, OfferTo, Store};
 
-/// Returns the attempt that `order(card, turn, attempt)` names, which is as `is` says, stopped since `stopped`.
+/// Returns the attempt that `order(card, turn, attempt)` names, which is as `is` says, stopped since `stopped`, and heard of at 1 s, the time of its offer, where a pool claimed it.
 fn kept(names: (u8, u32, u32), is: Attempt, stopped: Option<Time>) -> KeptAttempt {
     let order = order(ORGANISATION, names.0, names.1, names.2);
     KeptAttempt {
@@ -23,6 +23,10 @@ fn kept(names: (u8, u32, u32), is: Attempt, stopped: Option<Time>) -> KeptAttemp
             attempt: order.attempt,
         },
         is,
+        heard: match is {
+            Attempt::Offered => None,
+            Attempt::Claimed | Attempt::Started | Attempt::Leaving => Some(at(1, 0)),
+        },
         stopped,
     }
 }
@@ -139,6 +143,62 @@ pub async fn a_stopped_attempt_stands_and_says_since_when<S: Stores>(stores: &S)
     );
     assert_eq!(beside, [claimed(2, 1)]);
     assert_eq!(next, [false, false]);
+}
+
+/// A claimed attempt whose claim lapsed stands, leaving, heard of when it last was and stopped at no time, and no attempt of another turn of the card lapses with it; a stop after it says since when, and leaves it lapsed; and the next attempt of its turn is not kept beside it.
+///
+/// Scenario: the attempts of the card 1's turns 1 and 2 are kept as offered at 1 s, and a pool claims both. A unit at 2 s and 7 µs keeps that the claim of the first lapsed, and is dropped; another keeps it, and is kept. One at 3 s stops that attempt. The card's attempts are read after each of the three. Last, the attempt 2 of the turn 1 is kept at 4 s.
+///
+/// Expected behavior:
+/// - after the unit dropped, both are claimed;
+/// - after the second, that of the turn 1 is leaving, stopped at no time, and that of the turn 2 is claimed still;
+/// - after the stop, that of the turn 1 is leaving, stopped since 3 s, and that of the turn 2 is as it was; each is heard of at 1 s throughout;
+/// - the attempt 2 is answered as none.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn an_attempt_whose_claim_lapsed_stands_and_is_stopped_at_no_time<S: Stores>(stores: &S) {
+    let (ours, attempts) = (organisation(ORGANISATION), stores.attempts());
+    let number = engine(stores, at(0, 0)).await;
+    for n in [1, 2] {
+        let order = order(ORGANISATION, 1, n, 1);
+        assert!(offer(stores, &ours, number, at(1, 0), &order).await);
+        stores.take_attempt(&ours, card(1), turn(n)).await;
+    }
+
+    let mut read = Vec::new();
+    for kept in [false, true] {
+        let unit = ready(stores, &ours, at(2, 7), number, card(1)).await;
+        let lapsed = attempts.keep_lapsed(unit, card(1), turn(1), at(2, 7)).await;
+        let unit = sure(lapsed, "keep_lapsed");
+        if kept {
+            stores.finish(unit).await;
+        } else {
+            drop(unit);
+        }
+        read.push(attempts_in(stores, &ours, card(1)).await);
+    }
+    let unit = ready(stores, &ours, at(3, 0), number, card(1)).await;
+    let stopped = attempts
+        .keep_stopped(unit, card(1), turn(1), at(3, 0))
+        .await;
+    stores.finish(sure(stopped, "keep_stopped")).await;
+    read.push(attempts_in(stores, &ours, card(1)).await);
+    let next = order(ORGANISATION, 1, 1, 2);
+    let next = offer(stores, &ours, number, at(4, 0), &next).await;
+
+    let second = kept((1, 2, 1), Attempt::Claimed, None);
+    let first = |is, stopped| vec![kept((1, 1, 1), is, stopped), second];
+    assert_eq!(
+        read,
+        [
+            first(Attempt::Claimed, None),
+            first(Attempt::Leaving, None),
+            first(Attempt::Leaving, Some(at(3, 0))),
+        ]
+    );
+    assert!(!next);
 }
 
 /// A unit that locks a card's attempts that another holds waits until the other ends, though the other has written nothing, and then reads what it kept, an attempt that it offered in the place of the one that it removed among it, and holds what it reads; and it does not wait for a unit that holds another card's.

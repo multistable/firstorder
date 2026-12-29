@@ -29,6 +29,8 @@ pub struct KeptAttempt {
     pub attempt: AttemptRef,
     /// Where it is, as far as the store tells: a claimed attempt that was heard to run reads as [`Attempt::Claimed`], since the log says that, and the store does not.
     pub is: Attempt,
+    /// When its claim was last heard of, from which [`lapses_at`](crate::lapses_at) counts. None where no pool claimed it.
+    pub heard: Option<Time>,
     /// Since when it is stopped. None where no stop asked it to go: a leaving attempt with none is leaving since its claim lapsed.
     pub stopped: Option<Time>,
 }

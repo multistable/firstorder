@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the attempts that a pool claims: the offers (of an attempt) that wait for it are found by their kind and the time of their offer, a claim is kept with whether it was listed, whether a pool could claim one is read outside any unit, two organisations' are apart, a call out of the unit's order is misused, and units that share the organisation's row, where it stands, wait for none but a unit that takes it alone.
+//! The clauses of the attempts that a pool claims: the offers (of an attempt) that wait for it are found by their kind and the time of their offer, a claim is kept with whether it was listed, whether a pool could claim one is read outside any unit, two organisations' are apart, every kind of session has its slots, a call out of the unit's order is misused, and units that share the organisation's row, where it stands, wait for none but a unit that takes it alone.
+
+use std::iter::successors;
 
 use flow_domain::{Attempt, ClaimedAttempt, KeptAttempt, Listing, Slots};
 use wire::access::{Kind, OrganisationId};
@@ -25,12 +27,13 @@ fn named(order: &WorkOrder) -> AttemptRef {
     }
 }
 
-/// Returns `order`'s attempt as a pool that claimed it holds it, asked to go by nothing.
-fn held(order: &WorkOrder, listing: Listing) -> ClaimedAttempt {
+/// Returns `order`'s attempt as a pool that claimed it holds it, heard of at `heard` and asked to go by nothing.
+fn held(order: &WorkOrder, listing: Listing, heard: Time) -> ClaimedAttempt {
     ClaimedAttempt {
         kept: KeptAttempt {
             attempt: named(order),
             is: Attempt::Claimed,
+            heard: Some(heard),
             stopped: None,
         },
         kind: order.kind.clone(),
@@ -69,7 +72,7 @@ async fn finding<S: Stores>(
 /// Expected behavior:
 /// - no slot finds none; the two units that ask for the same find the same: the cards 2's and 3's, and the card 6's;
 /// - each claimed is answered its work order as it was offered, and so is the card 2's handed again;
-/// - the pool holds those three, by their cards, claimed, each of its kind, and none is listed, until the card 3's alone is;
+/// - the pool holds those three, by their cards, claimed, each of its kind, and heard of when it was last handed or listed; and none is listed, until the card 3's alone is;
 /// - the third finds the cards 4's and 1's, and neither the card 5's nor the card 7's.
 ///
 /// # Panics
@@ -138,15 +141,15 @@ pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores:
     let read: Vec<_> = handed.iter().map(|order| order.read().ok()).collect();
     let written = [&first, &second, &look, &first, &second, &look, &first];
     assert_eq!(read, written.map(|order| Some(order.clone())));
-    let holds = |listing| {
+    let holds = |listing, heard| {
         [
-            held(&first, Listing::Unlisted),
-            held(&second, listing),
-            held(&look, Listing::Unlisted),
+            held(&first, Listing::Unlisted, heard),
+            held(&second, listing, heard),
+            held(&look, Listing::Unlisted, at(10, 0)),
         ]
     };
-    assert_eq!(before, holds(Listing::Unlisted));
-    assert_eq!(after, holds(Listing::Listed));
+    assert_eq!(before, holds(Listing::Unlisted, at(10, 0)));
+    assert_eq!(after, holds(Listing::Listed, at(11, 0)));
     assert_eq!(rest, [named(&third), named(&last)]);
 }
 
@@ -278,7 +281,64 @@ pub async fn one_turns_attempt_is_claimed_in_each_of_two_organisations_apart<S: 
     assert_eq!(handed.read().ok(), Some(orders[0].clone()));
     assert_eq!(in_beta, [named(&orders[1])]);
     assert_eq!(none, []);
-    assert_eq!(claimed, [held(&orders[0], Listing::Listed)]);
+    assert_eq!(claimed, [held(&orders[0], Listing::Listed, at(2, 0))]);
+}
+
+/// Returns the kind of session after `kind` in the order in which the program names them, the first where it is none, and none after the last. A kind that the program gains is named nowhere here, so that this no longer compiles until it is, and the clause below then asks the store for it.
+const fn next_kind(kind: Option<Kind>) -> Option<Kind> {
+    match kind {
+        None => Some(Kind::Build),
+        Some(Kind::Build) => Some(Kind::Investigate),
+        Some(Kind::Investigate) => None,
+    }
+}
+
+/// Returns one slot of `kind`, and none of any other.
+const fn one_slot(kind: Kind) -> Slots {
+    let (build, investigate) = match kind {
+        Kind::Build => (1, 0),
+        Kind::Investigate => (0, 1),
+    };
+    Slots { build, investigate }
+}
+
+/// Every kind of session that the program names has its slots in a pool, which are kept and read back; and an offer (of an attempt) of it is found for a free slot of that kind, and for no other kind's: so that a kind that one of the store's statements does not name fails here.
+///
+/// Scenario: for each kind, a pool of its own is kept with one slot of that kind and none of another, and an attempt of that kind is offered to it. A unit locks the pool and what it claimed, and asks for the offers of one slot of each kind in turn.
+///
+/// Expected behavior:
+/// - each pool is read back with the slot of its kind alone;
+/// - its offer is found for that kind's slot, and for no other's.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn every_kind_of_session_has_its_slots_and_its_offers<S: Stores>(stores: &S) {
+    let (ours, pools) = (organisation(ORGANISATION), stores.pools());
+    let kinds: Vec<_> = successors(next_kind(None), |kind| next_kind(Some(*kind))).collect();
+
+    for (n, kind) in (1..).zip(&kinds) {
+        let mut pool = by_token(&format!("pool-{n}"), 0);
+        pool.slots = one_slot(*kind);
+        keep(stores, &ours, &pool).await;
+        let mut order = order(ORGANISATION, n, 1, 1);
+        (order.pool, order.kind) = (pool.id.clone(), Open::Known(*kind));
+        stores.make_offer(&order, at(1, 0)).await;
+
+        let unit = stores.begin(at(2, 0)).await;
+        let (unit, read) = sure(pools.lock_pool(unit, &pool.id).await, "lock_pool");
+        let (mut unit, _) = sure(pools.lock_claims(unit, &pool.id).await, "lock_claims");
+        let mut found = Vec::new();
+        for of in &kinds {
+            let offers;
+            let offered = pools.lock_offers(unit, &pool.id, one_slot(*of)).await;
+            (unit, offers) = sure(offered, "lock_offers");
+            found.extend(offers.into_iter().map(|attempt| (*of, attempt)));
+        }
+
+        assert_eq!(read.map(|read| read.pool.slots), Some(pool.slots));
+        assert_eq!(found, [(*kind, named(&order))]);
+    }
 }
 
 /// A call that reads or claims a pool's attempts out of the unit's order, or of what the store does not keep so, is `Misused`, and the order that the port states is not.
