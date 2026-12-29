@@ -155,6 +155,8 @@ pub(crate) struct Flag {
     pub(crate) takes: Takes,
     /// Whether a line must give it.
     required: bool,
+    /// What the refusal of a line that leaves it out offers to run instead, as its fix says it; none where it offers nothing.
+    instead: Option<&'static str>,
     /// The flag that a line gives together with it, or gives neither.
     together: Option<&'static str>,
     /// The other flag, and the value of it, with which no line gives this one.
@@ -168,6 +170,7 @@ impl Flag {
             name,
             takes: Takes::Value(Values::Any),
             required: false,
+            instead: None,
             together: None,
             barred: None,
         }
@@ -276,7 +279,7 @@ pub(crate) struct Given<'a> {
 }
 
 impl<'a> Given<'a> {
-    /// Returns the value that the line gave `flag`; none where it gave it none. The reader refused a line that left out a flag that its form requires, so a leaf that finds none of such a flag refuses through the one refusal of a line that its form does not take, [`Unread::Missing`].
+    /// Returns the value that the line gave `flag`; none where it gave it none. The reader refused a line that left out a flag that its form requires, so a leaf that finds none of such a flag refuses through the one refusal of a line that its form does not take, [`Flag::left_out`]'s.
     pub(crate) fn value(&self, flag: &str) -> Option<&'a str> {
         self.named.get(flag).copied()
     }
@@ -375,7 +378,7 @@ pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a
         .iter()
         .find(|flag| flag.required && !given_at_all(flag.name))
     {
-        return Err(Unread::Missing(flag.name));
+        return Err(flag.left_out());
     }
     form.held_together(given_at_all)?;
     form.held_apart(&given)?;

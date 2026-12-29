@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. One of its two parts run alone is in `parts`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
+//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. Its two parts beside each other are in `parts`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
 
 mod parts;
 mod token;
@@ -11,13 +11,14 @@ use std::os::unix::process::ExitStatusExt;
 use std::process::Command;
 use std::sync::mpsc;
 use std::thread;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use board_application::Store;
 use board_infrastructure::PostgresStore;
-use pg::{Bound, DatabaseRoles, TestDatabase};
+use pg::{Bound, DatabaseRoles, TestDatabase, Timeouts};
 use serde_json::{Value, json};
 
+use crate::handed::address_as;
 use crate::logged::lost;
 use crate::organisations::{log, made, migrated};
 use crate::policy::folder;
@@ -37,10 +38,16 @@ pub(crate) const LOOPBACK: &str = "127.0.0.1:0";
 /// The variable that names the database to serve on.
 pub(crate) use cli::DATABASE_VARIABLE as VARIABLE;
 
+/// How long each role of a test's database waits for a lock and sits idle there, as `up` gives the roles that it makes: a program that a test runs waits as its role's own settings say.
+pub(crate) const WAITS: Timeouts = Timeouts {
+    lock: Duration::from_secs(5),
+    idle: Duration::from_secs(10),
+};
+
 /// Makes an empty test database of its own, whose server holds the two database roles that the tests name to `migrate`.
 pub(crate) async fn fresh() -> TestDatabase {
     let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
-    TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
+    TestDatabase::create_with(WAITS, &[callers, platform])
         .await
         .unwrap()
 }
@@ -60,7 +67,33 @@ pub(crate) fn serve(words: &[&str]) -> Command {
     command
 }
 
-/// Starts `command`, which runs `serve`, and returns it with the address that it says that it listens on, once it says so, within [`WAIT`]. It fails the test, by the words for where it listens, where the program does not say so in time, or says another line first; and where the line is not one that the committed schema of what `serve` says admits, or names an address that is not the loopback's, which another machine might reach.
+/// Returns `serve` of the built program for its front on `test`, as the tests' callers' database role, listening on [`LOOPBACK`].
+pub(crate) fn front_of(test: &TestDatabase) -> Command {
+    let mut command = serve(&["--part", "front", "--listen", LOOPBACK]);
+    command.env(VARIABLE, address_as(test, TestDatabase::ROLES.callers));
+    command
+}
+
+/// Returns `serve` of the built program for its engine on `test`, as the tests' platform's database role.
+pub(crate) fn engine_of(test: &TestDatabase) -> Command {
+    let mut command = serve(&["--part", "engine"]);
+    command.env(VARIABLE, address_as(test, TestDatabase::ROLES.platform));
+    command
+}
+
+/// Starts `command`, which runs `serve` for its engine, and returns it once it says that it beats, on its first line, which the committed schema of what `serve` says admits. It fails the test where the program says another line first, or none in time.
+pub(crate) fn beating(command: &mut Command) -> Running {
+    let mut running = Running::reading(command);
+    let line = running
+        .line()
+        .expect("the program says that its engine beats in time");
+    let said: Value = serde_json::from_str(&line).unwrap_or_default();
+    assert_eq!(said, json!({"said": "beating"}), "{line}");
+    assert!(admitted(SAYINGS, &said), "{line}");
+    running
+}
+
+/// Starts `command`, which runs `serve` or `up`, and returns it with the address that it says that it listens on, once it says so, within [`WAIT`]. It fails the test, by the words for where it listens, where the program does not say so in time, or says another line first; and where the line is not one that the committed schema of what `serve` says admits, or names an address that is not the loopback's, which another machine might reach.
 pub(crate) fn started(command: &mut Command) -> (Running, SocketAddr) {
     let mut running = Running::reading(command);
     let line = running
@@ -203,13 +236,12 @@ END $$";
 
 /// `serve` answers its health and its readiness, and stops on a request to end or an interrupt, saying where it listened; and it writes nothing of an organisation's as it starts.
 ///
-/// Scenario: the organisation `local` is made on an empty test database with a made-up policy; the program serves there, the database named by `FIRSTORDER_DATABASE`, on a port of the loopback that the system chooses, and is asked `/healthz` and `/readyz` where it says that it listens, then sent a request to end; then it serves on the same database again, and is sent an interrupt.
+/// Scenario: the organisation `local` is made on an empty test database with a made-up policy; the program's front serves there, the database named by `FIRSTORDER_DATABASE`, on a port of the loopback that the system chooses, and is asked `/healthz` and `/readyz` where it says that it listens, then sent a request to end; then it serves on the same database again, and is sent an interrupt.
 ///
 /// Expected behavior:
 /// - each time, both paths answer 200, and the board's store then reads the policy that `local` was made with, still its number 2;
 /// - each time, it first says, on a line that the committed schema of what it says admits, the address of the loopback that it listens on;
-/// - neither time does it say that its engine stands by, the second no more than the first, since the first gave its lease back as it stopped;
-/// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said, its one argument is the address that it was given, port 0, and it offers nothing to run next;
+/// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said, its arguments are its part and the address that it was given, port 0, and it offers nothing to run next;
 /// - after both, the log of `local` holds the two lines of its making alone, and the database keeps what that making kept: no token, two actors, the platform's and its first admin's, and that admin's grant.
 #[tokio::test]
 async fn serve_answers_and_stops_on_a_signal() {
@@ -218,9 +250,7 @@ async fn serve_answers_and_stops_on_a_signal() {
     let store = PostgresStore::new(local(&test));
 
     for signal in ["TERM", "INT"] {
-        let mut command = serve(&["--listen", LOOPBACK]);
-        test.hand_to(&mut command, VARIABLE);
-        let (running, listen) = started(&mut command);
+        let (running, listen) = started(&mut front_of(&test));
         let health = asked(listen, "/healthz");
         let ready = asked(listen, "/readyz");
         let (_, kept) = store.policy(store.begin().await.unwrap()).await.unwrap();
@@ -236,7 +266,7 @@ async fn serve_answers_and_stops_on_a_signal() {
             json!({
                 "ok": true,
                 "command": "firstorder serve",
-                "args": {"listen": LOOPBACK},
+                "args": {"part": "front", "listen": LOOPBACK},
                 "result": {"listened": listen.to_string()},
                 "next_actions": [],
             })
@@ -284,30 +314,31 @@ async fn a_test_databases_address_reaches_the_environment_alone() {
     assert_eq!(command.get_args().collect::<Vec<_>>(), ["serve"]);
 }
 
-/// `serve` answers that it is not ready once its database is gone, though it runs.
+/// `serve` answers that it is not ready once its database is gone, though it runs, and its engine, another program on that database, runs on too, and tells what it lost.
 ///
-/// Scenario: the program serves on a test database of its tables that holds no organisation, and answers `/readyz`; the test database is then removed, and `/readyz` and `/healthz` are asked again.
+/// Scenario: the program's front serves on a test database of its tables that holds no organisation, and answers `/readyz`, and its engine beats beside it; the test database is then removed, and `/readyz` and `/healthz` are asked again.
 ///
 /// Expected behavior:
 /// - `/readyz` answers 200, then 503; `/healthz` answers 200;
-/// - it still stops on a request to end, with exit 0;
-/// - each line of its standard error is the engine's log line, at `warn`, of a beat that failed, or of a lease not given back, with the code that a store lost gives, the board's or the flow's.
+/// - each still stops on a request to end, with exit 0, the front with nothing on standard error;
+/// - each line of the engine's standard error is its log line, at `warn`, of a beat that failed, or of a lease not given back, with the code that a store lost gives, the board's or the flow's.
 #[tokio::test]
 async fn serve_is_not_ready_once_its_database_is_gone() {
     let test = fresh().await;
     migrated(&test);
-    let mut command = serve(&["--listen", LOOPBACK]);
-    test.hand_to(&mut command, VARIABLE);
-    let (running, listen) = started(&mut command);
+    let (running, listen) = started(&mut front_of(&test));
+    let engine = beating(&mut engine_of(&test));
 
     let before = asked(listen, "/readyz");
     test.remove().await.unwrap();
     let after = asked(listen, "/readyz");
     let health = asked(listen, "/healthz");
-    let (exit, answer, errors) = stopped_with_errors(running, "TERM");
+    let (exit, answer) = stopped(running, "TERM");
+    let (engine_exit, engine_answer, errors) = stopped_with_errors(engine, "TERM");
 
     assert_eq!((before, after, health), (200, 503, 200));
     assert_eq!(exit, Some(0), "{answer}");
+    assert_eq!(engine_exit, Some(0), "{engine_answer}");
     assert!(errors.iter().all(|error| lost(error)), "{errors:?}");
 }
 
@@ -326,7 +357,7 @@ fn a_signal_while_serve_starts_ends_it() {
     thread::spawn(move || {
         let _ = accepted.send(database.accept());
     });
-    let mut command = serve(&["--listen", LOOPBACK]);
+    let mut command = serve(&["--part", "front", "--listen", LOOPBACK]);
     command.env(
         VARIABLE,
         format!("postgresql://keeper@127.0.0.1:{port}/served"),
@@ -358,7 +389,7 @@ fn a_signal_while_serve_starts_ends_it() {
 fn an_address_that_another_program_holds_is_taken() {
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
     let listen = held.local_addr().unwrap();
-    let mut command = serve(&["--listen", &listen.to_string()]);
+    let mut command = serve(&["--part", "front", "--listen", &listen.to_string()]);
     command.env(VARIABLE, NOWHERE);
 
     let (exit, answer) = ended(&mut command);
@@ -385,7 +416,7 @@ fn an_address_that_another_program_holds_is_taken() {
 #[test]
 fn an_address_that_is_not_this_machines_is_usage() {
     let listen: SocketAddr = "192.0.2.1:7171".parse().unwrap();
-    let mut command = serve(&["--listen", &listen.to_string()]);
+    let mut command = serve(&["--part", "front", "--listen", &listen.to_string()]);
     command.env(VARIABLE, NOWHERE);
 
     let (exit, answer) = ended(&mut command);
@@ -412,6 +443,8 @@ fn an_address_that_is_not_this_machines_is_usage() {
 #[test]
 fn an_address_to_listen_on_that_holds_a_password_is_said_in_neither_stream() {
     let mut command = serve(&[
+        "--part",
+        "front",
         "--listen",
         "postgresql://keeper:s3cret@db.example/firstorder",
     ]);

@@ -4,7 +4,7 @@
 use board_application::Replay;
 use board_infrastructure::PostgresStore;
 use cli::{DoctorReplay, Refused};
-use pg::{Address, Database, Fit, Timeouts};
+use pg::{Address, Database, Fit};
 use serde_json::Value;
 use wire::board::{CardId, Replayed};
 
@@ -14,16 +14,12 @@ use crate::refusals::{unopened, unstored};
 /// The command, as a refusal's fix names it: its words, as the command line lists it.
 const COMMAND: &str = cli::DOCTOR_REPLAY.words;
 
-/// The replay, with what the program's composition gives it.
-pub(crate) struct Doctor {
-    /// What every connection to the database is set to: a lock waited for, and a transaction left idle, at most.
-    pub(crate) timeouts: Timeouts,
-}
+/// The replay.
+pub(crate) struct Doctor;
 
 impl DoctorReplay for Doctor {
     fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
-        runtime(tokio::runtime::Builder::new_current_thread())?
-            .block_on(replayed(database, self.timeouts))
+        runtime(tokio::runtime::Builder::new_current_thread())?.block_on(replayed(database))
     }
 }
 
@@ -32,12 +28,9 @@ impl DoctorReplay for Doctor {
 /// # Errors
 ///
 /// `bug` where the address, which the command line read, does not read again; `usage` where the database's history lacks a migration of the board's, saying which; and what [`unopened`] and [`unstored`] read of a failure to open it, to read its history or to replay.
-pub(crate) async fn replayed(
-    database: &str,
-    timeouts: Timeouts,
-) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
+pub(crate) async fn replayed(database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
     let address = crate::database::address(database)?;
-    let database = Database::open(&address, timeouts)
+    let database = Database::open(&address)
         .await
         .map_err(|failure| unopened(&failure, &address, COMMAND))?;
     let fit = board_infrastructure::fits(&database)

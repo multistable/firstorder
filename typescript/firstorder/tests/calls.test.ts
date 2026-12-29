@@ -172,6 +172,29 @@ export function handBack(
 });
 
 /**
+ * A call whose endpoint answers lines gives them one by one, and is carried by `lines`.
+ *
+ * Scenario: the calls of a document of one endpoint are written, whose result is lines of another contract's root and whose refusal is one object of it.
+ *
+ * Expected behavior:
+ * - the call answers the lines, given one by one, or the refusal, and the module imports `lines` alone of what carries a call.
+ */
+test("a call for lines gives them one by one", async () => {
+  const schema = { $ref: "seen.json" };
+  const endpoint = {
+    ...EDIT,
+    responses: { "200": { content: { "application/x-ndjson": { schema } } }, default: seen },
+  };
+  const place = await placed({ "seen.json": SIGHTING, "api.json": document(endpoint) });
+
+  const text = new Map(await called(place)).get("calls/deals.ts");
+
+  expect(text).toContain('import { type Credentials, lines } from "../send.ts";\n');
+  expect(text).toContain("): Promise<AsyncGenerator<seen.Seen, void> | seen.Seen> {\n");
+  expect(text).toContain("  return lines(credentials, {\n");
+});
+
+/**
  * What the document says in a form that the generator does not read fails, and is never left out of a call.
  *
  * Scenario: the calls are written of an endpoint with, in turn, a parameter of its own that no component holds, one that the document does not define, a body that is no JSON, an answer whose shape is written in place, no name, and no word on what it asks.
