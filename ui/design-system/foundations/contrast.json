@@ -316,7 +316,7 @@
       "mark": "signal",
       "beside": "tile-fill",
       "need": 0,
-      "draws": "an amber fill on a tile, or an item's amber bar: its dark edge carries it (DS-COLOUR-005)"
+      "draws": "an amber fill on a tile: its dark edge carries it (DS-COLOUR-005)"
     },
     {
       "mark": "link-line",

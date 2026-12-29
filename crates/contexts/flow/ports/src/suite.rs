@@ -34,6 +34,7 @@ pub use attempts_apart::{
 pub use cell::the_cells_side_reads_every_organisations_place_and_which_hold_cards_due;
 pub use claims::{
     a_call_of_the_claims_out_of_order_is_misused, a_pool_claims_the_offers_first_made_of_each_kind,
+    a_pool_could_claim_an_offer_that_it_has_a_free_slot_for,
     one_turns_attempt_is_claimed_in_each_of_two_organisations_apart,
     units_that_share_the_organisations_row_wait_for_a_pause_alone,
 };
