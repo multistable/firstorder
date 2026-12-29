@@ -306,6 +306,7 @@ async fn policies_kept(store: &PostgresStore, whose: Whose) -> Judging {
     let mut judging = judging(boards);
     judging.policy = policy;
     judging.roles.insert(second(), PersonRole::Engineer);
+    judging.listed.insert(second(), PersonRole::Engineer);
     judging.tags.insert(CAPPED.parse().unwrap(), capped());
     judging
 }

@@ -21,7 +21,9 @@ mod withdrawers;
 pub use asked::{Asked, asked};
 pub use card::{Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Standing};
 pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
-pub use decide::{NEVER_WAIVED, Written, decide, decide_platform, gate, platform_moves_open};
+pub use decide::{
+    NEVER_WAIVED, Written, decide, decide_platform, gate, guard, platform_moves_open,
+};
 pub use etag::etag;
 pub use evolve::{closing_role, evolve, replay};
 pub use given::{
