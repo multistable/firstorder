@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! One part of `serve` run alone, by a program that is one of the two of a cell's control plane: the front, which answers requests and has no engine, and the engine, which listens nowhere. A program that runs both runs them by [`run`](super::run).
+//! One part of `serve` run alone, by a program that is one of the two of a cell's control plane: the front, which answers requests and has no engine, and the engine, which listens nowhere. `up`, which runs both, runs them by [`run`](super::run).
 
 use std::future::Future;
 use std::time::Duration;

@@ -307,7 +307,7 @@ async fn a_request_refused_by_its_tokens_text_makes_no_store() {
 /// How many times each of two organisations reads its card while the other reads its own.
 const ROUNDS: usize = 8;
 
-/// Two organisations that hold a card of one id, made under one command key on a board of one prefix, each reach their own alone, by its id and by its key, though both ask at once: this holds each store's own statements to one organisation, since the program runs its stores today as the database role that `served`, in the host's `serve.rs`, says, which no row rule binds.
+/// Two organisations that hold a card of one id, made under one command key on a board of one prefix, each reach their own alone, by its id and by its key, though both ask at once: this holds the endpoints with the row rule under them, since the front runs its stores as the callers' database role, which that rule binds, and so it would pass though a store's statement forgot its organisation. That a store's own statements alone keep to one organisation is held by the stores' own tests, which run them as the migrations' database role too, which no row rule binds.
 ///
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the organisation `beta` is made there, with the same policy and a live token of its own; each creates the card 1 on `fo` under the key `create-1`, `local` titled `Ours` and `beta` titled `Theirs`; `local` sends its card a comment; then both read the card 1 at once, each by its own token at its own address, by the card's id and by its key, [`ROUNDS`] times.
 ///

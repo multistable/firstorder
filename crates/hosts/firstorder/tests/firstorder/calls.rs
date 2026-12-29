@@ -20,7 +20,7 @@ use wire::policy;
 
 use crate::organisations::{files, made_with_token};
 use crate::running::{Running, WAIT};
-use crate::serve::{LOCAL, LOOPBACK, VARIABLE, asked, local, serve, started};
+use crate::serve::{LOCAL, asked, front_of, local, started};
 
 /// The schema of what `GET /v1/orgs/{org}/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../../contracts/card-view.json");
@@ -66,11 +66,10 @@ pub(crate) fn served(
     }
 }
 
-/// Starts `serve` on `test`, which is of the program's tables, on a port of the loopback that the system chooses, with `environment` besides, and returns it with the address that it says that it listens on, once it is ready.
+/// Starts `serve` for its front on `test`, which is of the program's tables, on a port of the loopback that the system chooses, with `environment` besides, and returns it with the address that it says that it listens on, once it is ready.
 pub(crate) fn serving(test: &TestDatabase, environment: &[(&str, &str)]) -> (Running, SocketAddr) {
-    let mut command = serve(&["--listen", LOOPBACK]);
+    let mut command = front_of(test);
     command.envs(environment.iter().copied());
-    test.hand_to(&mut command, VARIABLE);
     let (running, listen) = started(&mut command);
     assert_eq!(asked(listen, "/readyz"), 200);
     (running, listen)
