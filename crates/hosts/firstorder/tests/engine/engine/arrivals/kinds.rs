@@ -37,7 +37,7 @@ impl Both {
     }
 
     /// Keeps in the organisation's inbox that its runner (of a pool) gave the attempt `a` of the card `n` back, taken as `how` says.
-    async fn returned(&self, n: u32, a: u32, how: Open<Loss>) {
+    pub(super) async fn returned(&self, n: u32, a: u32, how: Open<Loss>) {
         let AttemptRef {
             card,
             turn,
