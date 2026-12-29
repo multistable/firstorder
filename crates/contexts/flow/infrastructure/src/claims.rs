@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The statements of the pools' side that read and claim attempts, each but [`could_claim`] in a unit of the board's store of the organisation: [`PostgresPools`](crate::PostgresPools) calls them, once it has checked that the unit is its organisation's.
 
-use flow_domain::{Attempt, ClaimedAttempt, KeptAttempt, Listing, Slots};
+use flow_domain::{ClaimedAttempt, Listing, Slots};
 use flow_ports::Failure;
 use pg::{Bound, Transaction};
 use serde_json::Value;
@@ -9,8 +9,8 @@ use wire::Time;
 use wire::flow::{AttemptRef, HandedOrder, RunnerId};
 use wire::object::Id;
 
-use crate::attempts::{named, tied};
-use crate::columns::{time, written};
+use crate::attempts::{Row, as_kept, named, tied};
+use crate::columns::written;
 use crate::failures::{of, read};
 use crate::steps::{CLAIMS, POOL};
 
@@ -44,20 +44,17 @@ pub(crate) async fn lock_claims(
     .map_err(|error| tied(&error))?;
     let mut claimed = Vec::new();
     for row in rows {
-        let is = if row.lapsed || row.stopped.is_some() {
-            Attempt::Leaving
-        } else {
-            Attempt::Claimed
-        };
         let attempt = named(row.card, row.turn, row.attempt)?;
         unit.hold(CLAIMS, &key(id, attempt));
+        // The statement reads no row but one that the pool claimed.
+        let says = Row {
+            claimed: true,
+            lapsed: row.lapsed,
+            heard: row.heard,
+            stopped: row.stopped,
+        };
         claimed.push(ClaimedAttempt {
-            kept: KeptAttempt {
-                attempt,
-                is,
-                heard: row.heard.map(time).transpose()?,
-                stopped: row.stopped.map(time).transpose()?,
-            },
+            kept: as_kept(attempt, says)?,
             kind: serde_json::from_value(Value::String(row.kind))
                 .map_err(|error| Failure::Corrupt(error.to_string()))?,
             listing: if row.listed {
