@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`.
+//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, and that a call and what it tells the inbox are kept together in `together`.
 
+mod together;
 mod waiting;
 
 use std::num::NonZeroU32;
@@ -19,7 +20,7 @@ use wire::flow::{
     ReturnCall, ReturnedLoss, RunnerId, WorkOrder,
 };
 
-use super::{Both, POOL, begun, named, offered, order, registered, runner, stopped};
+use super::{Both, POOL, begun, begun_with, named, offered, order, registered, runner, stopped};
 use crate::captured::Captured;
 
 /// What a `claim` takes of its program, as a test gives it: seconds that pass at once, at one of which an attempt may be offered, and bytes that are the count of the draws.
@@ -107,8 +108,17 @@ async fn answered(
     calls(both, 6, given).claim(&main, call).await
 }
 
-/// Answers the `return` of `attempt` by the runner `id` of the pool `main`, crashed, in a unit at 7 s.
+/// Answers the `return` of `attempt` as [`tried`] does, where no store fails.
 async fn returning(given: &Given<'_>, id: &str, attempt: AttemptRef) -> Option<ReturnAnswer> {
+    tried(given, id, attempt).await.unwrap()
+}
+
+/// Answers the `return` of `attempt` by the runner `id` of the pool `main`, crashed, in a unit at 7 s.
+async fn tried(
+    given: &Given<'_>,
+    id: &str,
+    attempt: AttemptRef,
+) -> Result<Option<ReturnAnswer>, Failure> {
     let (main, by) = (POOL.parse().unwrap(), runner(id));
     let call = ReturnCall {
         runner: by.id,
@@ -120,10 +130,7 @@ async fn returning(given: &Given<'_>, id: &str, attempt: AttemptRef) -> Option<R
         how: ReturnedLoss::Crashed,
     };
     let (both, _) = given.of;
-    calls(both, 7, given)
-        .take_return(&main, &call)
-        .await
-        .unwrap()
+    calls(both, 7, given).take_return(&main, &call).await
 }
 
 /// Answers the `retire` of the runner `id` of the pool `main`, in a unit at 8 s.
