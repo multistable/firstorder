@@ -24,6 +24,7 @@ pub(super) fn every() -> Vec<Case> {
         moves(),
         citations(),
         guarded_tags(),
+        guests_words(),
         asks(),
         checks(),
     ]
@@ -122,7 +123,7 @@ fn rows() -> Vec<Case> {
         .collect()
 }
 
-/// Returns the creates that ask more than `card.create`.
+/// Returns the creates that ask more than `card.create`, and one on another board than the one where the callers hold what they hold and a turn's card is.
 fn creates() -> Vec<Case> {
     let tagged = |name: &str| {
         Command::Create(Create {
@@ -135,7 +136,17 @@ fn creates() -> Vec<Case> {
         ..a_bug()
     });
     let reporters = guarded(vec![Setter::Actor(reporter())]);
+    let elsewhere = Command::Create(Create {
+        board: Some("side".parse().unwrap()),
+        ..a_bug()
+    });
     vec![
+        case(
+            "create, on another board than its card's",
+            None,
+            elsewhere,
+            BTreeMap::new(),
+        ),
         case("create, taking it", None, taking, BTreeMap::new()),
         case(
             "create, with a plain tag",
@@ -286,6 +297,31 @@ fn guarded_tags() -> Vec<Case> {
                 tags,
             ),
         ]
+    })
+    .collect()
+}
+
+/// Returns the edit and the withdrawal of a comment that the guest wrote, on the marked bug, which they neither reported nor own.
+fn guests_words() -> Vec<Case> {
+    let mut card = marked();
+    let mut said = card.comments.get(&comment(32)).unwrap().clone();
+    said.author = id(4);
+    card.comments.insert(comment(33), said);
+    [
+        (
+            "edit",
+            json!({ "comment": comment(33), "body": "Still needed." }),
+        ),
+        ("withdraw", json!({ "comment": comment(33) })),
+    ]
+    .into_iter()
+    .map(|(act, args)| {
+        case(
+            &format!("{act}_comment, the guest's own"),
+            Some(card.clone()),
+            command(&format!("{act}-comment"), &args),
+            BTreeMap::new(),
+        )
     })
     .collect()
 }

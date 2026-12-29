@@ -29,7 +29,7 @@ pub async fn judging<S: Store, A: access_application::Store>(
         .map_err(|failure| Box::new(before_finish(failure)))
 }
 
-/// Returns what judges a request now: the last policy that the store kept, read whole, with each person by the actor that `access` keeps for their address, and whoever holds `admin` at the organisation in an owner's role, whatever the policy says of them. It keeps nothing between two requests, so that a policy that another program kept since, or a grant given or revoked since, judges the next one. The grants are read here, outside any unit, and never again for the request: one revoked between this and the unit of its command still counts for it.
+/// Returns what judges a request now: the last policy that the store kept, read whole, with each person by the actor that `access` keeps for their address, and whoever holds `admin` at the organisation in an owner's role, whatever the policy says of them. It keeps nothing between two requests, so that a policy that another program kept since, or a grant given or revoked since, judges the next one. The grants are read here, outside any unit, and never again for these roles: one revoked between this and the unit of its command still counts for what the board's tables judge, and not for access's check, which reads the grants again in that unit.
 ///
 /// Of the grants, `admin` at the organisation alone is read: what another default role gives, or `admin` at one board, has no place in a role that is one on every board. The round robin's engineers are the policy's, an admin among them where it lists them as one.
 ///
@@ -37,7 +37,7 @@ pub async fn judging<S: Store, A: access_application::Store>(
 ///
 /// # Errors
 ///
-/// The store's failure, or access's as the board's store words the same case; [`Failure::Corrupt`] where the store keeps no policy, which the making of an organisation keeps, or one that does not read.
+/// The store's failure, or access's as the board's store words the same case; [`Failure::Corrupt`] where the store keeps no policy, which the making of an organisation keeps, or one that does not read, and where the row of an actor or of a grant does not read.
 pub async fn read_judging<S: Store, A: access_application::Store>(
     store: &S,
     access: &A,
@@ -66,6 +66,7 @@ fn judging_of(
         boards: policy.boards.board.clone(),
         tags: declared(policy, actors),
         engineers: engineers(&policy.people, actors),
+        listed: roles(&policy.people, actors),
         roles: roles_with(&policy.people, actors, admins),
         first_owner: first_owner(&policy.people, actors, admins),
     }

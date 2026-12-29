@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each command asks of each sort of caller, beside what the board answers it today: every row of the command table, every move, and the arguments that change what a command asks, against one golden file. The program's tests read the same file, and hold its last two columns to access's check, since no context's domain reaches another's.
+//! What each command asks of each sort of caller, beside what the board answers it by its own tables: every row of the command table, every move, and the arguments that change what a command asks, against one golden file. The program's tests read the same file, and hold its last two columns to access's check, since no context's domain reaches another's.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -56,8 +56,13 @@ fn named(is: impl Fn(ActorId) -> bool) -> String {
 /// Returns the line that opens `case` in the golden file: its name, and what access is to be told of its card.
 fn opening(case: &Case) -> String {
     let Some(card) = &case.card else {
+        let on = if json!(case.command)["args"]["board"].is_null() {
+            "board"
+        } else {
+            "another_board"
+        };
         return format!(
-            "[{}] on=board owner=nobody addressed=nobody cited=nobody",
+            "[{}] on={on} owner=nobody addressed=nobody cited=nobody",
             case.name
         );
     };
@@ -94,13 +99,13 @@ fn written(asked: &Asked) -> String {
     }
 }
 
-/// Every command asks of every sort of caller what the golden file says, and is answered by the board today as it says.
+/// Every command asks of every sort of caller what the golden file says, and is answered by the board's own tables as it says.
 ///
-/// Scenario: each case of the golden file is sent by each of the eleven callers: the rows of the command table; a create that takes its card and creates with a tag; every move between two roles, one of a card that another owns, and those that cite a person's words; an acceptance and a waiver by whom they cite; a guarded tag by its setters; an answer to each sort of ask; an ask's withdrawal by who asked it; and the checks `signoff` and `ci`.
+/// Scenario: each case of the golden file is sent by each of the eleven callers: the rows of the command table; a create that takes its card, one on another board and creates with a tag; every move between two roles, one of a card that another owns, and those that cite a person's words; an acceptance and a waiver by whom they cite; a guarded tag by its setters; the edit and the withdrawal of a guest's own comment; an answer to each sort of ask; an ask's withdrawal by who asked it; and the checks `signoff` and `ci`.
 ///
 /// Expected behavior:
 /// - what each asks and the board's answer are the second and the third column of `asked.txt`, for its case, whose facts are its card's, and for its caller;
-/// - the file holds no other line: 131 cases, each with every caller once.
+/// - the file holds no other line: 134 cases, each with every caller once.
 #[test]
 fn every_command_asks_and_is_answered_as_the_golden_file_says() {
     let mut golden = Vec::new();
@@ -134,7 +139,7 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
         }
     }
 
-    assert_eq!(golden.len(), 131 * NAMES.len());
+    assert_eq!(golden.len(), 134 * NAMES.len());
     let golden: BTreeSet<String> = golden.into_iter().collect();
     let unwritten: Vec<_> = judged.difference(&golden).collect();
     let unjudged: Vec<_> = golden.difference(&judged).collect();

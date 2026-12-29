@@ -36,8 +36,16 @@ pub enum Twist<U> {
     DroppedThenLost,
     /// The read of the unit's time fails so.
     FailedAtNow(Failure),
-    /// A card's lock reads a line that a newer program wrote on it.
+    /// A card's lock, and its read by its number, read a line that a newer program wrote on it.
     Newer,
+}
+
+/// Returns the read of a card that holds a line that a newer program wrote, which [`Twist::Newer`] gives.
+fn newer() -> Read {
+    Read::Newer {
+        kind: "card.weighed".to_owned(),
+        v: NonZeroU16::MIN,
+    }
 }
 
 impl<S: Store> Twisted<S> {
@@ -101,13 +109,7 @@ impl<S: Store> Store for Twisted<S> {
     async fn lock(&self, unit: S::Unit, card: CardId) -> Result<(S::Unit, Option<Read>), Failure> {
         let (unit, read) = self.store.lock(unit, card).await?;
         match &self.twist {
-            Twist::Newer => Ok((
-                unit,
-                Some(Read::Newer {
-                    kind: "card.weighed".to_owned(),
-                    v: NonZeroU16::MIN,
-                }),
-            )),
+            Twist::Newer => Ok((unit, Some(newer()))),
             Twist::FinishedAfterTheRead(_)
             | Twist::KeptAfterThePolicy(_)
             | Twist::Kept(_)
@@ -120,13 +122,7 @@ impl<S: Store> Store for Twisted<S> {
     async fn lock_if_free(&self, unit: S::Unit, card: CardId) -> Result<Locking<S::Unit>, Failure> {
         let locking = self.store.lock_if_free(unit, card).await?;
         match (&self.twist, locking) {
-            (Twist::Newer, Locking::Locked(unit, _)) => Ok(Locking::Locked(
-                unit,
-                Read::Newer {
-                    kind: "card.weighed".to_owned(),
-                    v: NonZeroU16::MIN,
-                },
-            )),
+            (Twist::Newer, Locking::Locked(unit, _)) => Ok(Locking::Locked(unit, newer())),
             (
                 Twist::Newer
                 | Twist::FinishedAfterTheRead(_)
@@ -261,7 +257,16 @@ impl<S: Store> Store for Twisted<S> {
         board: &BoardId,
         number: NonZeroU32,
     ) -> Result<Option<Read>, Failure> {
-        self.store.read_numbered(board, number).await
+        let read = self.store.read_numbered(board, number).await?;
+        match &self.twist {
+            Twist::Newer => Ok(Some(newer())),
+            Twist::FinishedAfterTheRead(_)
+            | Twist::KeptAfterThePolicy(_)
+            | Twist::Kept(_)
+            | Twist::KeptThenLost
+            | Twist::DroppedThenLost
+            | Twist::FailedAtNow(_) => Ok(read),
+        }
     }
 
     async fn linked(&self, address: &str) -> Result<Vec<CardId>, Failure> {
