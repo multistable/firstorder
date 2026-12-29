@@ -48,15 +48,17 @@ test("a file of states that gives no state is told", () => {
  * A page that is built and gives the check no state is told by its own file, and one that is not
  * built yet is passed over.
  *
- * Scenario: seven pages stand on the disk. Overview is not built yet. Of those that are built, the
- * piece has a file of states and a plan has none; a project's file, with an ending of its own, names
- * `UNBUILT` in a comment alone; the projects' file is empty; the settings' gives a page that is not
- * built beside one that is; and the sign-in has a file of states with an ending that the app does not
- * build. The built page lists a state of the piece, then no state at all.
+ * Scenario: eight pages stand on the disk. Overview is not built yet. Of those that are built, the
+ * piece has a file of states and a plan has none; the piece's trace, in a folder within the piece's,
+ * has a file of states that the app's list does not take; a project's file, with an ending of its own,
+ * names `UNBUILT` in a comment alone; the projects' file is empty; the settings' gives a page that is
+ * not built beside one that is; and the sign-in has a file of states with an ending that the app does
+ * not build. The built page lists a state of the piece, then no state at all.
  *
  * Expected behavior:
  * - the page that is not built yet is never told, nor the piece while its state is listed;
- * - each built page without a file of states is told by its page's file;
+ * - each built page without a file of states that the list takes is told by its page's file, the
+ *   trace among them;
  * - the sign-in, and the piece with no state listed, are told once, by the file of states.
  */
 test("a built page that gives no state is told", () => {
@@ -66,6 +68,8 @@ test("a built page that gives no state is told", () => {
       [`${pages}/overview/page.ts`]: UNBUILT,
       [`${pages}/piece/page.ts`]: BUILT,
       [`${pages}/piece/states.tsx`]: "",
+      [`${pages}/piece/trace/page.ts`]: BUILT,
+      [`${pages}/piece/trace/states.tsx`]: "",
       [`${pages}/plan/page.ts`]: BUILT,
       [`${pages}/project/page.tsx`]: `// export const page: Page = UNBUILT;\n${BUILT}`,
       [`${pages}/projects/page.ts`]: "",
@@ -75,6 +79,7 @@ test("a built page that gives no state is told", () => {
     }),
   );
   const told = [
+    `${pages}/piece/trace/page.ts`,
     `${pages}/plan/page.ts`,
     `${pages}/project/page.tsx`,
     `${pages}/projects/page.ts`,

@@ -2,6 +2,7 @@
 // The app's pages in their states, as `pnpm --dir ui/app run states` builds them: which there are, and
 // how each is opened.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 import { type Browser, built, confined, open, ORIGIN } from "../browser.ts";
 import type { Opened } from "./draw.ts";
@@ -35,26 +36,23 @@ function isBuilt(text: string): boolean {
   return others.length > 0 || !NOT_BUILT.test(given);
 }
 
-/** Returns the folder of a file under the folder of the pages. */
-function folderOf(file: string): string {
-  return file.split("/")[0] ?? "";
-}
-
 /**
  * Returns what gives no state of the list, so that a page is never left unheld by a list that is
- * short of it: each file of states on the disk, whatever its ending, and the file of each page that
- * is built and has no file of states.
+ * short of it: each file of states on the disk, whatever its ending, and the file of each page, at
+ * any depth, that is built and has no file of states beside it.
  */
 export function unlisted(root: URL, states: readonly State[]): string[] {
   const listed = new Set(states.map((state) => fileOf(state)));
   const pages = new URL(PAGES, root);
   const files = readdirSync(pages, { recursive: true, encoding: "utf8" });
+  // The app's list is the glob `../pages/*/states.tsx` of `ui/app/src/states/main.tsx`, so a file of
+  // states in a folder further down gives no state, and does not count as one.
   const given = files.filter((file) => /^[^/]+\/states\.\w+$/u.test(file));
-  const folders = new Set(given.map((file) => folderOf(file)));
+  const folders = new Set(given.map((file) => dirname(file)));
   const bare = files.filter(
     (file) =>
-      /^[^/]+\/page\.\w+$/u.test(file) &&
-      !folders.has(folderOf(file)) &&
+      /(?:^|\/)page\.\w+$/u.test(file) &&
+      !folders.has(dirname(file)) &&
       isBuilt(readFileSync(new URL(file, pages), "utf8")),
   );
   return [...given, ...bare]
