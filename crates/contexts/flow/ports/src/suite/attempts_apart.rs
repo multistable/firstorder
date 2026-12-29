@@ -62,10 +62,10 @@ pub async fn one_turn_has_an_attempt_in_each_of_two_organisations_apart<S: Store
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of the attempts' side, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: `acme` and `beta` each keep as offered the attempt of their card 1's turn 1, and a pool of each claims that of their turn 2. `acme`'s store is handed a unit of `beta` for each of its six calls, then a unit bound to none for each: to lock the card 1's attempts, to say where an offer goes, to keep one of the turn 3 as offered, to remove that of the turn 1, to stop that of the turn 2 and to remove that as gone. None of the units took a lock, so that four of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's attempts are read.
+/// Scenario: `acme` and `beta` each keep as offered the attempt of their card 1's turn 1, and a pool of each claims that of their turn 2. `acme`'s store is handed a unit of `beta` for each of its seven calls, then a unit bound to none for each: to lock the card 1's attempts, to say where an offer goes, to keep one of the turn 3 as offered, to remove that of the turn 1, to stop that of the turn 2, to keep that its claim lapsed and to remove that as gone. None of the units took a lock, so that five of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's attempts are read.
 ///
 /// Expected behavior:
-/// - each of the twelve calls is `Misused` of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the fourteen calls is `Misused` of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - each organisation has its two attempts, as they were.
 ///
 /// # Panics
@@ -110,6 +110,8 @@ pub async fn a_unit_that_is_not_the_attempts_organisations_is_misused<S: Stores>
         );
         let stopped = attempts.keep_stopped(begun().await, card, turn(2), since);
         met.push(stopped.await.err());
+        let lapsed = attempts.keep_lapsed(begun().await, card, turn(2), since);
+        met.push(lapsed.await.err());
         let gone = order(ORGANISATION, 1, 2, 1).attempt_ref();
         met.push(attempts.remove_gone(begun().await, gone).await.err());
     }
@@ -120,13 +122,13 @@ pub async fn a_unit_that_is_not_the_attempts_organisations_is_misused<S: Stores>
     }
 
     let refused = Some(Failure::Misused(NOT_THE_ATTEMPTS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 12]);
+    assert_eq!(met, vec![refused; 14]);
     assert_eq!(read, vec![vec![Attempt::Offered, Attempt::Claimed]; 2]);
 }
 
 /// A call of the attempts' side out of the unit's order, or of what the store does not keep so, is `Misused`, and the order that the port states is not.
 ///
-/// Scenario: the attempts of the card 1's turns 1 and 2 are kept as offered, and a pool claims that of the turn 2. Fresh units each make one call out of order: of the four that write, the one that keeps an offer, the one that withdraws it or the one that keeps an attempt as stopped, and not the one that removes an attempt as gone, which `an_attempt_that_is_gone_is_removed_by_its_number` makes, in a unit fenced with no lock of a card's attempts, then in one fenced with the lock of the card 2's alone, then in one that locked the card 1's with no fence; the lock of the card 1's attempts after that of the card 2's, and after the fence. Fresh units that locked the card 1's and are fenced then each ask what the store does not keep so: `beta`'s work order kept, the claimed attempt removed, one of no turn removed, the offered one stopped, and one of no turn stopped. Last, one unit locks the card 1's attempts, twice, then the card 2's, is fenced, removes that of the turn 1, keeps its attempt 2 as offered and stops that of the turn 2.
+/// Scenario: the attempts of the card 1's turns 1 and 2 are kept as offered, and a pool claims that of the turn 2. Fresh units each make one call out of order: of the five that write, the one that keeps an offer, the one that withdraws it, the one that keeps an attempt as stopped or the one that keeps that a claim lapsed, and not the one that removes an attempt as gone, which `an_attempt_that_is_gone_is_removed_by_its_number` makes, in a unit fenced with no lock of a card's attempts, then in one fenced with the lock of the card 2's alone, then in one that locked the card 1's with no fence; the lock of the card 1's attempts after that of the card 2's, and after the fence. Fresh units that locked the card 1's and are fenced then each ask what the store does not keep so: `beta`'s work order kept, the claimed attempt removed, one of no turn removed, the offered one stopped and lapsed, and one of no turn stopped and lapsed. Last, one unit locks the card 1's attempts, twice, then the card 2's, is fenced, removes that of the turn 1, keeps its attempt 2 as offered, stops that of the turn 2 and keeps that its claim lapsed.
 ///
 /// Expected behavior:
 /// - each call but the last unit's is `Misused`;
@@ -167,6 +169,8 @@ pub async fn a_call_of_the_attempts_out_of_order_is_misused<S: Stores>(stores: &
         met.push(removed.await.err());
         let stopped = attempts.keep_stopped(begun().await, card(1), turn(2), time);
         met.push(stopped.await.err());
+        let lapsed = attempts.keep_lapsed(begun().await, card(1), turn(2), time);
+        met.push(lapsed.await.err());
     }
     met.push(attempts.lock_attempts(locked(2).await, card(1)).await.err());
     let unit = fenced(stores, at(2, 0), number).await;
@@ -185,6 +189,8 @@ pub async fn a_call_of_the_attempts_out_of_order_is_misused<S: Stores>(stores: &
     for n in [1, 3] {
         let stopped = attempts.keep_stopped(whole().await, card(1), turn(n), time);
         met.push(stopped.await.err());
+        let lapsed = attempts.keep_lapsed(whole().await, card(1), turn(n), time);
+        met.push(lapsed.await.err());
     }
 
     let mut unit = stores.begin(time).await;
@@ -199,8 +205,10 @@ pub async fn a_call_of_the_attempts_out_of_order_is_misused<S: Stores>(stores: &
         .await;
     let unit = sure(sure(unit, "keep_offer").ok_or("kept already"), "keep_offer");
     let unit = attempts.keep_stopped(unit, card(1), turn(2), time).await;
-    stores.finish(sure(unit, "keep_stopped")).await;
+    let unit = sure(unit, "keep_stopped");
+    let unit = attempts.keep_lapsed(unit, card(1), turn(2), time).await;
+    stores.finish(sure(unit, "keep_lapsed")).await;
 
     let cases: Vec<_> = met.iter().map(|met| case(met.as_ref())).collect();
-    assert_eq!(cases, [Some("Misused"); 16], "{met:?}");
+    assert_eq!(cases, [Some("Misused"); 21], "{met:?}");
 }

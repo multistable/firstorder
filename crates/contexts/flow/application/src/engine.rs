@@ -7,15 +7,15 @@ use std::sync::Arc;
 
 use board_application::{Inbox, access};
 use flow_domain::{Lease, LeaseNumber};
-use flow_ports::Attempts;
+use flow_ports::{Attempts, Taken};
 use landing_application::{Asking, Landing};
 use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId, LinkAdded};
 
 use crate::{
     Advanced, Failing, Failure, Following, Look, Reading, Taking, advance, cards_due, follow_once,
-    give_back_lease, hold_lease, keep_failure, look, organisations_with_work, renew_lease,
-    take_once,
+    give_back_lease, hold_lease, keep_failure, keep_untaken, look, organisations_with_work,
+    renew_lease, take_once,
 };
 
 /// The engine's use cases of the whole cell, as one value that holds what they run on: the loop calls it, and knows no store. What the engine does in an organisation goes through the value that [`Engine::in_organisation`] gives of that one, so that no call mixes two organisations' stores.
@@ -78,6 +78,16 @@ pub trait InOrganisation: Send + Sync {
     ///
     /// As [`take_once`](crate::take_once) fails.
     fn take(&self, lease: LeaseNumber) -> impl Future<Output = Result<Taking, Failure>> + Send;
+
+    /// Keeps, for the lease numbered `lease`, that the taking of the organisation's next arrival failed for what no later try mends by itself, as [`keep_untaken`](crate::keep_untaken) does, and returns the arrival where that set it aside.
+    ///
+    /// # Errors
+    ///
+    /// As [`keep_untaken`](crate::keep_untaken) fails.
+    fn keep_untaken(
+        &self,
+        lease: LeaseNumber,
+    ) -> impl Future<Output = Result<Option<Taken>, Failure>> + Send;
 
     /// Follows the organisation's log once for the lease numbered `lease`, at most `limit` lines, as [`follow_once`](crate::follow_once) does.
     ///
@@ -231,6 +241,13 @@ where
             self.actor,
             lease,
         )
+    }
+
+    fn keep_untaken(
+        &self,
+        lease: LeaseNumber,
+    ) -> impl Future<Output = Result<Option<Taken>, Failure>> + Send {
+        keep_untaken(&self.board, &self.flow, &self.access, lease)
     }
 
     fn follow(
