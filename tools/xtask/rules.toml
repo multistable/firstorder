@@ -65,7 +65,7 @@ case = "crates/cli/cli/src/answers/tests.rs::a_line_is_read_by_its_commands_form
 unseen = "A value that the form takes and that the command's leaf refuses, which the leaf words alone and gives no `closest` or `valid`; a closed set that a command reads and does not declare as a choice; and how close a guess must be, which is a number of the reader's."
 
 [CLI-002]
-rule = "No usage refusal writes back a value that a word of its line gave: its message, its details and its fix name a flag of the command by its name alone, and one that it lacks up to the first character that is no lower-case letter and no `-`, refuse a flag joined to its value as such, and say that a value is outside its choice without writing it."
+rule = "No usage refusal writes back a value that a word of its line gave, but one that the form itself names: its message, its details and its fix name a flag of the command by its name alone, and one that it lacks up to the first character that is no lower-case letter and no `-`, refuse a flag joined to its value as such, and say that a value is outside its choice without writing it."
 because = "since a value may be a secret, as a database's address with its password, and a refusal is printed where others read it"
 fix = "Name the flag, or the word by place by what it names, and say what is wrong with its value; never write the value."
 held = ["crates/cli/cli/src/words.rs", "crates/cli/cli/src/answers.rs"]
@@ -299,7 +299,7 @@ because = "so that what is let stand is chosen, and is not forgotten"
 fix = "Mend the finding and take its entry out, or end a commit's message with `Known-Finding: <rule> <path> <reason>`."
 held = ["tools/xtask/src/known.rs", "known.toml"]
 case = "tools/xtask/tests/xtask/change.rs::the_known_findings_only_shrink"
-unseen = "It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them. An entry that covers less than it says is found by a whole run alone, one that leaves out no check, not even one that asks first: a pull request that owes only some members is not told of it, and hears of it from the run on `main`, by name and with its fix."
+unseen = "It judges the change against `origin/main` as this clone last fetched it, so a run on `main` itself judges no change; and a change is judged by the checks as it edits them. An entry that covers less than it says is found by a whole run alone, one that leaves out no check, not even one that asks first: a pull request that owes only some members is not told of it, and hears of it from the run on `main`, by name and with its fix. An entry whose rule opens with `render/`, which `verify` never says to cover less than it says: the render, `ui/tools/render.ts`, counts it against the design system's boards, in the job `render`."
 
 [LINTS-001]
 rule = "Every crate's `[lints]` holds `workspace = true`, and nothing else."
@@ -644,6 +644,14 @@ unseen = "The text of a suite's clause; the body of a `proptest!` or a `macro_ru
 each = "test"
 sees = "calls"
 where = "{crates/**/*.rs,tools/semantic/TEST-028/*.rs}"
+
+[TEST-030]
+rule = "An example that must not compile, marked `compile_fail`, has a twin in the same doc comment, with no line of anything else between the two: an example that compiles, whose mark is empty or holds no word but `rust`, `no_run`, `should_panic` and an edition."
+because = "since the toolchain passes the first whatever stops it, so that where a name which both use is changed elsewhere, the twin alone fails"
+fix = "Put its twin in the same doc comment: an example that compiles, of the same names, which differs from it in the one thing that is refused."
+held = ["tools/xtask/src/checks/shape/examples.rs"]
+case = "tools/xtask/tests/xtask/shape/examples.rs::an_example_that_must_not_compile_has_a_twin"
+unseen = "Whether the twin is of the same names and one difference away from the example, which review holds: so one twin counts for every such example of its comment. A name that no twin can hold, as a private field's. An example in a `/** */` comment, in a `#[doc = …]` or in a page that one includes; and one under `tools/semantic/` or `tools/xtask/planted/`, which hold cases and faults. That an example is run at all: cargo runs none of a program's own files. A string of several lines is read as a comment where its lines open with `///` or `//!`."
 
 # The lints of the design system's stylesheets, each by the name that its design rules give it.
 

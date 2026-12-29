@@ -149,7 +149,7 @@ test("a part of the additions that no post-it names is refused", () => {
   const named = `<div class="postit"><b>${ADDITION}</b>k-tile: a piece's tile</div>`;
   const kitParts = namesOf(committed(KIT_FILE)).classes;
   const planted = [
-    ".k-tile:is(.k-tile--quiet, .k-tile--out) { gap: 0; }",
+    ".k-tile:is(.k-tile-key, .k-tile-foot) { gap: 0; }",
     ".k-force .k-input, .k-chip:is(.k-input, .k-off-why) { gap: 0; }",
   ].join("\n");
 

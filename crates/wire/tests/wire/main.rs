@@ -17,6 +17,7 @@ mod envelopes;
 mod files;
 #[cfg(test)]
 mod flow {
+    mod arrival;
     mod order;
     mod pool;
 }

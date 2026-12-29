@@ -401,7 +401,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --item-person-edge: var(--on-signal);
   --range-band: var(--ground);
   --range-edge: var(--frame);
   --range-value: var(--ink);
@@ -478,7 +477,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
   --who-agent-ink: var(--surface);
   --who-line: var(--frame);
   --column-fill: var(--ground);
-  --item-person-edge: var(--on-signal);
   --range-band: var(--ground);
   --range-edge: var(--frame);
   --range-value: var(--ink);
@@ -784,9 +782,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .k-tile-live [data-cut] { display: -webkit-box; min-width: 0; overflow: hidden; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .k-tile-live [data-cut='1'] { -webkit-line-clamp: 1; }
 .k-tile-foot { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-8); }
-.k-tile--quiet { color: var(--ink-muted); }
-.k-tile--out { border-style: dashed; color: var(--ink-muted); }
-.k-tile-person { color: var(--lamp-person-text); }
 
 /* who: the engineer, with the agent's mark beneath */
 .k-who { display: inline-flex; flex-direction: column; align-items: center; flex: none; }
@@ -841,7 +836,6 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 .k-items { display: flex; flex-direction: column; gap: var(--space-8); }
 .k-item { display: grid; grid-template-columns: var(--mark) minmax(0, 1fr) auto; align-items: start; gap: var(--space-12);
   padding: var(--space-12) var(--space-16); background: var(--surface); border: var(--line-regular) solid var(--frame); border-radius: var(--radius-control); }
-.k-item--leads { border-left: var(--line-closing) solid var(--item-person-edge); }
 .k-item-body { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
 .k-item-acts { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-8); }
 [data-size='phone'] .k-item { grid-template-columns: var(--mark) minmax(0, 1fr); }
@@ -956,21 +950,13 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-event--note { grid-template-columns: calc(var(--target-min) + var(--space-8) + var(--mark)) minmax(0, 1fr) auto; min-height: var(--row-regular); border-bottom-color: var(--frame); }
 [data-size='phone'] .k-event--note { grid-template-columns: var(--mark) minmax(0, 1fr) auto; }
 .k-event--thinking { color: var(--ink-muted); }
-.k-event-status { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--ink-muted); }
-.k-event--failed .k-event-status { color: var(--ink); }
-.k-event--running .k-event-status { color: var(--ink); }
+/* a call that failed and the live line are told by their mark and their words, in the ink of any other line (DS-TRACE-001) */
+.k-event--failed, .k-event--running { color: inherit; }
 .k-event-fold { display: flex; flex-direction: column; padding-left: var(--space-32); }
 [data-size='phone'] .k-event-fold:has(> .k-event) { padding-left: 0; }
 .k-event-open { display: flex; flex-direction: column; gap: var(--space-8); padding: var(--space-8) var(--space-8) var(--space-12) var(--space-32);
   border-bottom: var(--line-hair) solid var(--rule); }
 [data-size='phone'] .k-event-open { padding-left: var(--space-8); }
-/* its foot: at a desk one line, its facts apart by the separator; on a phone a fact to a line, the separators hidden */
-.k-event-foot { display: block; }
-[data-size='phone'] .k-event-foot { display: flex; flex-direction: column; }
-[data-size='phone'] .k-event-sep { display: none; }
-.k-boundary { display: flex; align-items: center; gap: var(--space-8); padding: var(--space-12) var(--space-8) var(--space-4); }
-.k-boundary::before, .k-boundary::after { content: ''; flex: 1; height: var(--line-hair); background: var(--frame); }
-.k-boundary--session::before, .k-boundary--session::after { height: var(--line-regular); background: var(--ink); }
 .k-terminal { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; padding: var(--space-8) var(--space-12);
   color: var(--terminal-ink); background: var(--terminal-fill); border-radius: var(--radius-control); }
 .k-terminal-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-8); color: var(--terminal-muted); }
@@ -990,11 +976,8 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-file { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-8); min-height: var(--row-dense);
   padding: 0 var(--space-8); border-bottom: var(--line-hair) solid var(--rule); }
 .k-file > :first-child { overflow-wrap: anywhere; }
-.k-checklist { position: sticky; top: 0; display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-8) var(--space-12);
-  background: var(--surface); border: var(--line-regular) solid var(--frame); border-radius: var(--radius-control); }
 .k-check { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
 .k-check--done { color: var(--ink-muted); }
-.k-follow { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .k-scrubber { position: relative; display: flex; align-items: center; height: var(--target-min); min-width: 0; }
 .k-scrubber-track { flex: 1; height: var(--line-regular); background: var(--frame); }
 .k-scrubber-turn { position: absolute; top: var(--space-8); bottom: var(--space-8); left: var(--at); width: var(--line-regular); background: var(--ink); }
@@ -1018,7 +1001,6 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-preview-acts { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 .k-sheet { display: flex; flex-direction: column; gap: var(--space-12); width: var(--sheet-width); max-width: 100%; padding: var(--space-16);
   background: var(--panel-fill); border: var(--line-regular) solid var(--ink); border-radius: var(--radius-panel); }
-.k-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); }
 .k-sheet-grip { display: none; align-self: center; width: var(--space-48); height: var(--space-4); background: var(--frame); border-radius: var(--radius-plate); }
 [data-size='phone'] .k-sheet { width: 100%; border-bottom: 0; border-radius: var(--radius-panel) var(--radius-panel) 0 0; }
 [data-size='phone'] .k-sheet-grip { display: block; }
@@ -1027,7 +1009,6 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
   min-height: var(--row-regular); padding: var(--space-4) var(--space-8); border-bottom: var(--line-hair) solid var(--rule); }
 .k-entry-kind { color: var(--ink-muted); }
 .k-entry-hit { color: inherit; background: none; font-weight: 700; text-decoration: underline; text-decoration-thickness: var(--line-regular); }
-.k-entry-was { color: var(--ink-muted); }
 .k-entry--selected { background: var(--ground); box-shadow: inset var(--line-closing) 0 0 var(--ink); }
 .k-chooser { display: flex; flex-direction: column; width: var(--column-width); max-width: 100%; padding: var(--space-4);
   background: var(--panel-fill); border: var(--line-regular) solid var(--ink); border-radius: var(--radius-control); }
@@ -1054,9 +1035,6 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-track-who { color: var(--ink-muted); }
 /* what closed: the record of what was delivered, a line for each close, its tracks folded beneath */
 .k-outcomes { display: flex; flex-direction: column; min-width: 0; }
-.k-outcomes-head { padding: var(--space-8) 0; border-bottom: var(--line-regular) solid var(--ink); }
-/* the record's newest lines, then a press for the rest, which says how many it folds: "and 15 more" */
-.k-outcomes-more { align-self: flex-start; margin-top: var(--space-8); }
 .k-outcome { border-bottom: var(--line-hair) solid var(--rule); }
 .k-outcome-line { display: grid; grid-template-columns: var(--target-min) auto minmax(0, 1fr) auto; align-items: center;
   column-gap: var(--space-8); row-gap: var(--space-4); min-height: var(--row-regular); padding: var(--space-4) 0; }
@@ -1065,8 +1043,6 @@ h1, h2, h3, .k-row > span, .k-measure > span, .k-problem-head, .k-problem-title 
 .k-outcome-meta { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-4) var(--space-12); }
 .k-outcome-when { width: var(--clock-width); text-align: right; white-space: nowrap; color: var(--ink-muted); }
 .k-outcome-tracks { padding-left: calc(var(--target-min) + var(--space-8)); }
-/* on a plan's page, what the piece taught: one line beneath its line, set in under its words */
-.k-outcome-taught { display: flex; align-items: baseline; gap: var(--space-8); margin: 0; padding: 0 0 var(--space-8) calc(var(--target-min) + var(--space-8) + var(--mark) + var(--space-8)); color: var(--ink-muted); }
 [data-size='phone'] .k-outcome-line { grid-template-columns: var(--target-min) auto minmax(0, 1fr); }
 [data-size='phone'] .k-outcome-what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 [data-size='phone'] .k-outcome-meta { grid-column: 3; justify-content: flex-start; }

@@ -61,7 +61,7 @@ pub(crate) const SETTINGS: Settings = Settings {
 
 /// The server, with what the program's environment and its composition gave it.
 pub(crate) struct Server<'a> {
-    /// The forge that the engine reads the cards' pulls from, as `dev read` asks it. A front that runs alone builds none, and so reads no token.
+    /// The forge that the engine reads the cards' pulls from, as `dev read` asks it. A front that runs alone builds none, and so judges no token.
     pub(crate) forge: OnGitHub<'a>,
     /// What the program sets of `serve`.
     pub(crate) settings: Settings,
@@ -82,7 +82,7 @@ impl Serve for Server<'_> {
 
 /// Listens where `serving` says, where its part listens, opens the part's database, by [`opened`], and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
-/// It calls `landing`, which reads the forge's token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first. It listens before it connects, so that an address that it cannot take is refused before anything connects.
+/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first. It listens before it connects, so that an address that it cannot take is refused before anything connects.
 async fn served<S, F>(
     serving: Serving,
     settings: Settings,

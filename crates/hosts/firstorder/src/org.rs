@@ -260,6 +260,7 @@ fn not_made(unmade: Unmade, address: &Address, command: &str) -> Box<Refused> {
         | Failure::NoSuchCard(_)
         | Failure::Refused(_)
         | Failure::NoActor
+        | Failure::NoToken
         | Failure::Panicked => Refused::bug(&format!(
             "{doing} on the database at `{address}` did not run: it acts on no card, and failed as `{}`.",
             failure.code()

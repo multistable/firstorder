@@ -7,10 +7,10 @@ use firstorder_wire::{Generated, Listing, Sample, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    API, BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ, DOCTOR_REPLAY,
-    EVENTS, LISTING, MIGRATE, ORG_CREATE, ORG_LIST, ORGANISATION_ID, PERMISSIONS, PLAN,
-    POLICY_CHECK, POOL_RUNNER, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, UP, WORK_ORDER,
-    admits, schema,
+    API, ATTEMPT_ARRIVALS, BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ,
+    DOCTOR_REPLAY, EVENTS, LISTING, MIGRATE, ORG_CREATE, ORG_LIST, ORGANISATION_ID, PERMISSIONS,
+    PLAN, POLICY_CHECK, POOL_RUNNER, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, UP,
+    WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -58,7 +58,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the twenty-six contracts, at their paths;
+/// - the crate generates the twenty-seven contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -87,6 +87,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/plan.json", PLAN),
         ("contracts/work-order.json", WORK_ORDER),
         ("contracts/pool-runner.json", POOL_RUNNER),
+        ("contracts/attempt-arrivals.json", ATTEMPT_ARRIVALS),
         ("contracts/api.json", API),
         ("contracts/refusal.json", REFUSAL),
     ];
@@ -251,7 +252,7 @@ fn past_exact(root: &Value) -> Vec<String> {
 /// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest, and one with the greatest of a 64-bit number; then a line's card revision and its seq are each given at their greatest and past it.
 ///
 /// Expected behavior:
-/// - in the events', the commands', the receipt's, `serve`'s sayings', a board's as an object, the plan's, a work order's, a pool's calls', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
+/// - in the events', the commands', the receipt's, `serve`'s sayings', a board's as an object, the plan's, a work order's, a pool's calls', an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
 /// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' three, `doctor --replay` and the listing, only the scalar's number has neither;
 /// - each planted number is found;
 /// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296;
@@ -279,6 +280,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         LISTING,
         API,
         SETTINGS,
+        ATTEMPT_ARRIVALS,
     ]
     .map(schema);
     let mut planted = schema(COMMANDS);
@@ -293,8 +295,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         line[field] = json!(n);
         line
     };
-    let line = |n: u64| at("revision", n);
-    let seq = |n: u64| at("seq", n);
+    let (line, seq) = (|n: u64| at("revision", n), |n: u64| at("seq", n));
 
     assert_eq!(
         contracts.iter().map(unbounded).collect::<Vec<_>>(),
@@ -319,6 +320,7 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             Vec::new(),
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
+            Vec::new(),
         ]
     );
     assert_eq!(
