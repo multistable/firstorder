@@ -9,7 +9,7 @@ use std::process::{Command, Stdio};
 use serde::Deserialize;
 
 use crate::finding::Failure;
-use crate::tool::{at_once, malformed, unreadable};
+use crate::tool::{CORRECT, at_once, malformed, unreadable};
 
 mod whole;
 
@@ -199,15 +199,14 @@ pub(crate) fn bin(root: &Path) -> PathBuf {
 
 /// Returns the failure of the file `FILE`, which is of its form, for what is wrong with a row of it.
 fn wrong(what: &str) -> Failure {
-    Failure::new("xtask", &format!("`{FILE}`: {what}"), "correct the file")
+    Failure::new("xtask", &format!("`{FILE}`: {what}"), CORRECT)
 }
 
 /// Returns the whole file, where each image's row is pinned by its version and its digest.
 fn read(root: &Path) -> Result<Tools, Failure> {
     let text =
         std::fs::read_to_string(root.join(FILE)).map_err(|error| unreadable(FILE, &error))?;
-    let read: Tools =
-        toml::from_str(&text).map_err(|error| malformed(FILE, &error, "correct the file"))?;
+    let read: Tools = toml::from_str(&text).map_err(|error| malformed(FILE, &error, CORRECT))?;
     match read.image.iter().find_map(Image::wrong) {
         Some(what) => Err(wrong(&what)),
         None => Ok(read),

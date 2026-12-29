@@ -276,11 +276,14 @@ pub(crate) fn unreadable(path: &str, error: &io::Error) -> Failure {
     // It is what a read of text answers for bytes that are none, and no error of the machine's.
     if error.kind() == io::ErrorKind::InvalidData {
         let why = format!("`{path}` is no UTF-8 text");
-        return Failure::new("xtask", &why, "correct the file");
+        return Failure::new("xtask", &why, CORRECT);
     }
     let why = format!("`{path}` cannot be read: {error}");
     Failure::new("xtask", &why, "see that it can be read")
 }
+
+/// What to do about a file that is wrong itself, where the check that reads it has no better words of its own.
+pub(crate) const CORRECT: &str = "correct the file";
 
 /// Returns the failure of a run that read the file `path`, from the root, and found it not of its form, as the parser's `error` says. Here the file itself is wrong, so `fix` is to correct it, in the words of the check that reads it: where the file's form is said, or whom to ask.
 pub(crate) fn malformed(path: &str, error: &dyn Display, fix: &str) -> Failure {
