@@ -9,8 +9,10 @@
 // The browser is the one that `cargo xtask doctor --install` puts under `target/tools/bin/`; where it
 // is not there, the program says so and stops. It opens files alone and fetches nothing: the boards
 // load the sheet beside them, and the sheet carries its faces inside it. A request for anything that
-// is no file is refused in every page, a window that a board opens among them, and so is each web
-// socket that a page opens; what a board asked for so is a finding.
+// is no file is refused in every page, a window that a board opens among them. A web socket that a
+// page opens by `WebSocket` is closed before it reaches anything, and no other kind of socket is.
+// What a board asks for so while it is looked at, its picture with it, is a finding; what it asks for
+// after that is refused too, and no finding says so.
 //
 // Run from the repository's root:
 //

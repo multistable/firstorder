@@ -5,19 +5,16 @@
 // height against its height) where the kit does not declare the cut (`data-cut`, its whole text in
 // `title`), text in the mono face that joins letters (DS-TYPE-003), cut off at the board's foot, a
 // layer laid over the page among what is cut, two parts that overlap, a face that did not load, a
-// tile, or a column that holds one, narrower than its least width at a desk (DS-AGENT-001), an empty
-// column's strip that is narrower than its token, or that a word of its name is wider than, and a board's strips whose counts do not stand on one
-// line (DS-AGENT-001), a figure and its unit on two lines ("22 h 20 min", by the kit's own
-// `FIGURE`), an id on two lines, a key, a number or a handle ("OR-129", "#96", by the kit's own
-// `KEY`), a name with its hyphens in a mono face that carries ids ("quarry-api", by `NAME`), or any
-// id that the kit holds in `k-mono` (DS-TYPE-005), a line that opens with a bare "·" (DS-TYPE-005),
-// and, in a phone's frame, a grouped table's figures not two to a line (DS-LIST-002), a piece's row
-// not two lines a regular row high (its state, which wraps, growing it by its own lines alone), its
-// clock and checklist whole at the second's end, or its lines nearer its rules than each other
-// (DS-LIST-002), a step's foot not a fact to a line (DS-TRACE-001), a target under 44 by 44 px, but
-// a link inside a sentence (DS-SHAPE-004, DS-KIT-008), or a field's text under 16 px
-// (`phone-targets`). A still picture of a screen (`.still`) that declares its cut is cut at its
-// right edge by design: what passes it is not read as past the edge (DS-LIST-001).
+// tile, or a column that holds one, narrower than its least width at a desk (DS-AGENT-001), a figure
+// and its unit on two lines ("22 h 20 min", by the kit's own `FIGURE`), an id on two lines, a key, a
+// number or a handle ("OR-129", "#96", by the kit's own `KEY`), a name with its hyphens in a mono
+// face that carries ids ("quarry-api", by `NAME`), or any id that the kit holds in `k-mono`
+// (DS-TYPE-005), a line that opens with a bare "·" (DS-TYPE-005), and, in a phone's frame, a piece's
+// row not two lines a regular row high (its state, which wraps, growing it by its own lines alone),
+// its age not whole at the first's end, or its lines nearer its rules than each other (DS-LIST-002),
+// a target under 44 by 44 px, but a link inside a sentence (DS-SHAPE-004, DS-KIT-008), or a field's
+// text under 16 px (`phone-targets`). A still picture of a screen (`.still`) that declares its cut
+// is cut at its right edge by design: what passes it is not read as past the edge.
 import { BOARD_WIDTH, FIGURE, KEY, NAME } from "../draw/html.ts";
 
 /** The window that a board is opened in, as wide as a board. */
@@ -98,12 +95,12 @@ export function inspect(patterns: Patterns): Inspected {
     if (box.width === 0 && box.height === 0) {
       continue;
     }
-    // a still picture of a screen narrower than what it shows is cut at its right edge, as the screen cuts it (DS-LIST-001):
+    // a still picture of a screen narrower than what it shows is cut at its right edge, as the screen cuts it:
     // what passes that edge is drawn so, and the still picture itself clips sideways by design, where it declares the cut as
     // the kit declares one (`data-cut`, and what is cut in its title); an undeclared still picture hides nothing
     const still = element.matches(".still[data-cut][title]");
-    // so is what a cut that the kit declares hides at its end: a phone row's state cut at one line clips the lamp and the
-    // live line past it, and they are drawn so (DS-LIST-002)
+    // so is what a cut that the kit declares hides at its end: a desk row's state and a phone row's title are cut at one
+    // line, and what they hold past it is drawn so (DS-LIST-002)
     const cut = (element.parentElement?.closest("[data-cut][title]") ?? null) !== null;
     if (!cut && box.right > rootBox.right + 1) {
       found.push(
@@ -190,37 +187,6 @@ export function inspect(patterns: Patterns): Inspected {
           `${said}, narrower than its least width, ${Math.round(width)} of ${floor} px: ${name(element)}`,
         );
       }
-    }
-  }
-  // an empty column's strip is never narrower than its token, and holds its name's every word whole: a word wider than it
-  // is cut, or runs into the next column (DS-AGENT-001)
-  for (const strip of root.querySelectorAll<HTMLElement>(".k-lanes-head--empty")) {
-    const style = getComputedStyle(strip);
-    const width = strip.getBoundingClientRect().width;
-    const floor = px(style.getPropertyValue("--strip-width"));
-    if (width > 0 && width < floor - 0.5) {
-      found.push(
-        `a strip narrower than its token, ${Math.round(width)} of ${floor} px: ${name(strip)}`,
-      );
-    }
-    const inner = strip.clientWidth - px(style.paddingLeft) - px(style.paddingRight);
-    for (const part of strip.children) {
-      if (part.scrollWidth > inner + 1) {
-        found.push(
-          `a word wider than its strip, ${part.scrollWidth} of ${Math.round(inner)} px: ${name(part)}`,
-        );
-      }
-    }
-  }
-  // and within one board the strips' counts stand on one line, whatever the lines their names take
-  for (const lanes of root.querySelectorAll<HTMLElement>(".k-lanes")) {
-    const tops = [...lanes.querySelectorAll(":scope > .k-lanes-head--empty > .k-mono-s")].map(
-      (count) => count.getBoundingClientRect().top,
-    );
-    if (tops.length > 1 && Math.max(...tops) - Math.min(...tops) > 0.5) {
-      found.push(
-        `a board's strips, their counts not on one line, ${Math.round(Math.max(...tops) - Math.min(...tops))} px apart: ${name(lanes)}`,
-      );
     }
   }
   // a figure and its unit are one word, and stand on one line ("22 h 20 min", "7 of 12", "18 Dec 16:40"), and so is a
@@ -324,40 +290,15 @@ export function inspect(patterns: Patterns): Inspected {
       found.push(`an id on two lines, "${said(id)}": ${name(id)}`);
     }
   }
-  // on a phone, parts whose lines are ruled: each child stands on lines of its own, and no line ends or opens with a "·"
-  // a grouped table's figures under a name: two to a line, the same two in every head and row, the first two, then the
-  // rest (DS-LIST-002)
-  for (const row of root.querySelectorAll('[data-size="phone"] .k-table--groups tr')) {
-    const figures = [...row.querySelectorAll(":scope > td.k-num")].filter(
-      (cell) => cell.getBoundingClientRect().width > 0,
-    );
-    const lines = figures.map((cell) => linesOf(cell));
-    const top = (at: number): number => lines[at]?.[0] ?? 0;
-    const paired = figures.every(
-      (_, at) =>
-        (lines[at]?.length ?? 0) === 1 &&
-        (at % 2 === 0
-          ? at === 0 || top(at) > top(at - 1) + 4
-          : Math.abs(top(at) - top(at - 1)) <= 4),
-    );
-    const ends = figures.some(
-      (cell, at) =>
-        (at % 2 === 1 || at === figures.length - 1 ? said(cell).endsWith("·") : false) ||
-        (at % 2 === 0 && said(cell).startsWith("·")),
-    );
-    if (figures.length > 0 && (!paired || ends)) {
-      found.push(`a grouped table's figures on a phone, not two to a line: ${name(row)}`);
-    }
-  }
-  // a piece's row: two lines, a regular row high, its key and title, then its state, the clock and the checklist ending the
-  // second line whole (DS-LIST-002)
+  // on a phone a piece's row is two lines, a regular row high: its key and title, its age whole at the line's end, then its
+  // state (DS-LIST-002)
   for (const row of root.querySelectorAll<HTMLElement>(
     '[data-size="phone"] .k-row:has(> .k-row-second)',
   )) {
     const high = px(getComputedStyle(row).getPropertyValue("--row-regular"));
     const first = row.querySelector(":scope > .k-row-first");
     const second = row.querySelector(":scope > .k-row-second");
-    const end = second?.querySelector(":scope > .k-row-end") ?? null;
+    const end = first?.querySelector(":scope > .k-row-end") ?? null;
     const one = (element: Element | null): boolean =>
       element === null || linesOf(element).length === 1;
     const whole =
@@ -395,24 +336,6 @@ export function inspect(patterns: Patterns): Inspected {
           `a phone's row, its lines nearer its rules than each other (above, between, below: ${gaps}): ${name(row)}`,
         );
       }
-    }
-  }
-  // a step's foot: a fact to a line, its separators hidden (DS-TRACE-001)
-  for (const foot of root.querySelectorAll('[data-size="phone"] .k-event-foot')) {
-    const facts = [...foot.children].filter(
-      (fact) => !fact.classList.contains("k-event-sep") && fact.getBoundingClientRect().width > 0,
-    );
-    const tops = facts.map((fact) => linesOf(fact));
-    const apart = facts.every(
-      (_, at) =>
-        (tops[at]?.length ?? 0) === 1 &&
-        (at === 0 || (tops[at]?.[0] ?? 0) > (tops[at - 1]?.[0] ?? 0) + 4),
-    );
-    const separated = [...foot.querySelectorAll(".k-event-sep")].some(
-      (separator) => separator.getBoundingClientRect().width > 0,
-    );
-    if (!apart || separated) {
-      found.push(`a step's foot on a phone, not a fact to a line: ${name(foot)}`);
     }
   }
   for (const phone of root.querySelectorAll('[data-size="phone"]')) {

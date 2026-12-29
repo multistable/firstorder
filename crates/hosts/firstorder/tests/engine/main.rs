@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's use cases but an organisation's making, and the order of a unit's locks, which hold over the stores of several contexts on one database: a test program of its own, apart from the built program's, so that the runner's allowance for a started program is the other's alone.
+//! The flow's use cases but an organisation's making, and the order of a unit's locks, which hold over the stores of several contexts on one database, and the endpoints of a pool's calls, which no program serves yet: a test program of its own, apart from the built program's, so that the runner's allowance for a started program is the other's alone.
 
+#[cfg(test)]
+mod asking;
 #[cfg(test)]
 #[path = "../../../../utils/pg/tests/shared/captured.rs"]
 mod captured;
+#[cfg(test)]
+mod endpoints;
 #[cfg(test)]
 mod engine;
 #[cfg(test)]
