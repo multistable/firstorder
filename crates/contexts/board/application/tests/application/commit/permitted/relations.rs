@@ -2,10 +2,10 @@
 //! Who a person is to a card, as the check is told it: the card's engineer signs off and no other does, and its owner answers a trial by owning it; and an answer to an ask of a sort that the program does not know, which nobody gives.
 
 use board_ports::Line;
-use firstorder_board_application::Store as _;
+use firstorder_board_application::{Engineer, Presence, Store as _};
 use serde_json::json;
 use wire::access::Role;
-use wire::board::{Addressee, AskId, AskPut, Via};
+use wire::board::{Addressee, AskId, AskPut, Assign, Command, Via};
 use wire::log::Event;
 use wire::{Code, Open, Sample as _};
 
@@ -15,7 +15,7 @@ use crate::given::{caller, card, comment, kept, person, sent, untaken};
 
 /// The check `signoff` is the card's engineer's to set, and no other engineer's, since it alone answers what is put to them.
 ///
-/// Scenario: an engineer creates the card 1, and moves it into waiting to start, which gives it to them; another engineer of the policy sets the check `signoff` passed, and then the card's engineer does.
+/// Scenario: an engineer creates the card 1 and assigns it to themselves; another engineer of the policy sets the check `signoff` passed, and then the card's engineer does.
 ///
 /// Expected behavior:
 /// - the other is refused `not_permitted`;
@@ -27,10 +27,13 @@ async fn the_check_signoff_is_the_cards_engineers_to_set_and_no_other_engineers(
     let other = on_page(0xe016, Role::Engineer);
     door.judging.listed.insert(*other.actor(), Role::Engineer);
     door.judging.roles.insert(*other.actor(), Role::Engineer);
-    let opened = [
-        untaken(1),
-        command("move", &json!({ "to": "waiting_to_start" })),
-    ];
+    door.judging.engineers = [person(), *other.actor()]
+        .map(|actor| Engineer {
+            actor,
+            presence: Presence::Present,
+        })
+        .to_vec();
+    let opened = [untaken(1), Command::Assign(Assign { engineer: person() })];
     let opened = door.each(&caller(), "opened", &opened).await;
     let signoff = [command(
         "check",
