@@ -7,7 +7,7 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::{
     Arrival, ArrivalNumber, Chained, Facts, Failure, Followed, Inbox, KeptArrival, KeptObject,
-    KeptPolicy, KeptReceipt, Line, Locking, PolicyAndObject, Read, Replay, Store, Wanted,
+    KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, Read, Replay, Store, Wanted,
 };
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
@@ -275,6 +275,15 @@ impl<S: Store> Store for Twisted<S> {
 
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Failure> {
         self.store.follow(after, limit).await
+    }
+
+    async fn page(
+        &self,
+        after: Option<Seq>,
+        card: Option<CardId>,
+        limit: NonZeroU16,
+    ) -> Result<Vec<Paged>, Failure> {
+        self.store.page(after, card, limit).await
     }
 
     async fn chained(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Chained, Failure> {

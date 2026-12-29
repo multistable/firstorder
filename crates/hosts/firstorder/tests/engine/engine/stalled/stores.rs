@@ -13,7 +13,7 @@ use board_application::Read;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{
     Arrival, ArrivalNumber, Chained, Facts, Failure as Board, Followed, KeptArrival, KeptObject,
-    KeptPolicy, KeptReceipt, Line, Locking, PolicyAndObject, Replay, Wanted,
+    KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, Replay, Wanted,
 };
 use flow_application::{
     EngineParts, Failure, KeptAttempt, Lease, LeaseNumber, Organisations, Place, Taken,
@@ -260,6 +260,16 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Board> {
         let acting = self.store.follow(after, limit);
         self.stall.through("follow", acting).await
+    }
+
+    async fn page(
+        &self,
+        after: Option<Seq>,
+        card: Option<CardId>,
+        limit: NonZeroU16,
+    ) -> Result<Vec<Paged>, Board> {
+        let acting = self.store.page(after, card, limit);
+        self.stall.through("page", acting).await
     }
 
     async fn chained(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Chained, Board> {
