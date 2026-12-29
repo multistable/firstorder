@@ -56,9 +56,9 @@ impl From<Box<Refused>> for Uncreated {
 /// The two database roles that `migrate` grants what each may do with the tables, by their names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Granted<'a> {
-    /// The callers', as which the front is designed to run.
+    /// The callers', as which the program runs the front.
     pub callers: &'a str,
-    /// The platform's, as which the engine is designed to run.
+    /// The platform's, as which the program runs the engine.
     pub platform: &'a str,
 }
 
