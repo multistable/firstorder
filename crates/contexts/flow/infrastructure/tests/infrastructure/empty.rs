@@ -23,14 +23,14 @@ use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
 use wire::flow::{TurnNumber, WorkOrder};
 
-/// An empty database of its own on the tests' server, brought to the flow's shape or, made [`Empty::unshaped`], to none, with the store on it as the platform's database role, or as the migrations' database role.
+/// An empty database of its own on the tests' server, brought to the flow's shape or, made [`Empty::unshaped`], to none, with the store on it as the database role that a test names, the platform's where it names none.
 pub(crate) struct Empty {
     /// The database, and the database role that the store runs as.
     database: StoreDatabase,
 }
 
 impl Empty {
-    /// Makes an empty database on the tests' server, whose units wait and sit idle as [`TestDatabase::TIMEOUTS`] says, runs the flow's migrations on it as the migrations' database role, told the two database roles, and runs the store as the platform's database role: named, since the engine alone is designed to call the store and its cell's side, and the default of [`StoreDatabase`] is the callers'.
+    /// Makes an empty database on the tests' server, whose units wait and sit idle as [`TestDatabase::TIMEOUTS`] says, runs the flow's migrations on it as the migrations' database role, told the two database roles, and runs the store as the platform's database role: named, since the engine, which calls the store and its cell's side, runs as that role, and the default of [`StoreDatabase`] is the callers'.
     pub(crate) async fn create() -> Result<Self, Unmade<Failure>> {
         Self::create_as(DatabaseRole::Platform).await
     }

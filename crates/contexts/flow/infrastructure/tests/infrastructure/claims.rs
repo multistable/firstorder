@@ -126,7 +126,7 @@ fn first(n: u8) -> AttemptRef {
 }
 
 /// Begins a unit of the pools' side of `empty` that locks the pool `main`, what it claimed, and the offers (of an attempt) that wait for it, up to 9 builds, but those that another unit has locked.
-async fn claiming(empty: &Empty) -> Transaction {
+async fn locking_offers(empty: &Empty) -> Transaction {
     let (pools, main) = (empty.pools(), "main".parse().unwrap());
     let unit = empty.begin(at(0, 0)).await;
     let (unit, _) = pools.lock_pool(unit, &main).await.unwrap();
@@ -172,12 +172,12 @@ async fn a_claims_row_says_who_claimed_it_and_when_it_was_last_heard_of() {
         (one_turn, "one", at(2, 0)),
         (one_turn, "two", at(3, 0)),
     ] {
-        let (unit, by) = (claiming(&empty).await, runner(id, "a").id);
+        let (unit, by) = (locking_offers(&empty).await, runner(id, "a").id);
         let claim = pools.keep_claim(unit, &pool.id, attempt, &by, time);
         empty.finish(claim.await.unwrap().0).await;
         read.extend(texts(&empty, claims).await);
     }
-    let unit = claiming(&empty).await;
+    let unit = locking_offers(&empty).await;
     let listed = pools
         .keep_listed(unit, &pool.id, &[one_turn], at(4, 5))
         .await;
@@ -364,11 +364,11 @@ async fn a_claim_of_an_offer_that_another_unit_has_locked_is_misused_at_once() {
     let mut other = empty.superuser().begin().await.unwrap();
     locking(&mut other, 1).await.unwrap();
 
-    let unit = claiming(&empty).await;
+    let unit = locking_offers(&empty).await;
     let locked = pools.keep_claim(unit, &main, first(1), &one, at(1, 0));
     let locked = locked.await.map(drop);
     other.finish().await.unwrap();
-    let unit = claiming(&empty).await;
+    let unit = locking_offers(&empty).await;
     let free = pools.keep_claim(unit, &main, first(1), &one, at(1, 0));
     let free = free.await.map(drop);
     empty.remove().await.unwrap();

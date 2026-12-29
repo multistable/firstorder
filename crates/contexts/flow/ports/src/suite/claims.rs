@@ -5,7 +5,7 @@ use std::iter::successors;
 
 use flow_domain::{Attempt, ClaimedAttempt, KeptAttempt, Listing, Slots};
 use wire::access::{Kind, OrganisationId};
-use wire::flow::{AttemptRef, WorkOrder};
+use wire::flow::WorkOrder;
 use wire::{Open, Time};
 
 use crate::suite::Stores;
@@ -18,20 +18,11 @@ use crate::{Attempts, Pools, Store};
 /// The pool that the suite's work orders name.
 const POOL: &str = "default";
 
-/// Returns the attempt that `order` names.
-fn named(order: &WorkOrder) -> AttemptRef {
-    AttemptRef {
-        card: order.card,
-        turn: order.turn,
-        attempt: order.attempt,
-    }
-}
-
 /// Returns `order`'s attempt as a pool that claimed it holds it, heard of at `heard` and asked to go by nothing.
 fn held(order: &WorkOrder, listing: Listing, heard: Time) -> ClaimedAttempt {
     ClaimedAttempt {
         kept: KeptAttempt {
-            attempt: named(order),
+            attempt: order.attempt_ref(),
             is: Attempt::Claimed,
             heard: Some(heard),
             stopped: None,
@@ -42,7 +33,7 @@ fn held(order: &WorkOrder, listing: Listing, heard: Time) -> ClaimedAttempt {
 }
 
 /// Begins a unit of the organisation `id` whose time is `at`, which locks the pool `default` and what it claimed, and returns it with those.
-async fn claiming<S: Stores>(
+async fn locking_claims<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     at: Time,
@@ -53,14 +44,14 @@ async fn claiming<S: Stores>(
     sure(pools.lock_claims(unit, &pool).await, "lock_claims")
 }
 
-/// Begins a unit as [`claiming`] does, which locks too the offers (of an attempt) that wait for the pool, up to 9 builds, and returns it.
-async fn finding<S: Stores>(
+/// Begins a unit as [`locking_claims`] does, which locks too the offers (of an attempt) that wait for the pool, up to 9 builds, and returns it.
+async fn locking_offers<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     at: Time,
 ) -> <S::Store as Store>::Unit {
     let (pools, pool) = (stores.pools_of(id), by_token(POOL, 9));
-    let (unit, _) = claiming(stores, id, at).await;
+    let (unit, _) = locking_claims(stores, id, at).await;
     let found = pools.lock_offers(unit, &pool.id, pool.slots).await;
     sure(found, "lock_offers").0
 }
@@ -108,7 +99,7 @@ pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores:
     let mut found = Vec::new();
     let mut handed = Vec::new();
     for dropped in [true, false] {
-        let (unit, _) = claiming(stores, &ours, at(10, 0)).await;
+        let (unit, _) = locking_claims(stores, &ours, at(10, 0)).await;
         let none = pools.lock_offers(unit, &id, slots(0, 0)).await;
         let (unit, none) = sure(none, "lock_offers");
         let offers = pools.lock_offers(unit, &id, slots(2, 4)).await;
@@ -124,19 +115,19 @@ pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores:
             stores.finish(unit).await;
         }
     }
-    let (unit, before) = claiming(stores, &ours, at(11, 0)).await;
-    let one_of_them = [named(&second)];
+    let (unit, before) = locking_claims(stores, &ours, at(11, 0)).await;
+    let one_of_them = [second.attempt_ref()];
     let listed = pools.keep_listed(unit, &id, &one_of_them, at(11, 0)).await;
     let unit = sure(listed, "keep_listed");
-    let again = pools.keep_claim(unit, &id, named(&first), &one.id, at(11, 0));
+    let again = pools.keep_claim(unit, &id, first.attempt_ref(), &one.id, at(11, 0));
     let (unit, again) = sure(again.await, "keep_claim");
     handed.push(again);
     let rest = pools.lock_offers(unit, &id, slots(9, 9)).await;
     let (unit, rest) = sure(rest, "lock_offers");
     stores.finish(unit).await;
-    let (_, after) = claiming(stores, &ours, at(12, 0)).await;
+    let (_, after) = locking_claims(stores, &ours, at(12, 0)).await;
 
-    let claimed = [&first, &second, &look].map(named);
+    let claimed = [&first, &second, &look].map(WorkOrder::attempt_ref);
     assert_eq!(found, vec![(vec![], claimed.to_vec()); 2]);
     let read: Vec<_> = handed.iter().map(|order| order.read().ok()).collect();
     let written = [&first, &second, &look, &first, &second, &look, &first];
@@ -150,7 +141,7 @@ pub async fn a_pool_claims_the_offers_first_made_of_each_kind<S: Stores>(stores:
     };
     assert_eq!(before, holds(Listing::Unlisted, at(10, 0)));
     assert_eq!(after, holds(Listing::Listed, at(11, 0)));
-    assert_eq!(rest, [named(&third), named(&last)]);
+    assert_eq!(rest, [third.attempt_ref(), last.attempt_ref()]);
 }
 
 /// A pool could claim while an offer (of an attempt) waits for it, of a kind of which it has a free slot, and its organisation is not paused; and each organisation's offers, slots and pause count for its own pool alone.
@@ -200,8 +191,8 @@ pub async fn a_pool_could_claim_an_offer_that_it_has_a_free_slot_for<S: Stores>(
     }
     answered.push(could().await);
     for kept in [false, true] {
-        let unit = finding(stores, &acme, at(2, 0)).await;
-        let claim = ours.keep_claim(unit, &id, named(&builds[0]), &one.id, at(2, 0));
+        let unit = locking_offers(stores, &acme, at(2, 0)).await;
+        let claim = ours.keep_claim(unit, &id, builds[0].attempt_ref(), &one.id, at(2, 0));
         let (unit, _) = sure(claim.await, "keep_claim");
         answered.push(could().await);
         if kept {
@@ -264,22 +255,22 @@ pub async fn one_turns_attempt_is_claimed_in_each_of_two_organisations_apart<S: 
     };
     let (ours, theirs) = (stores.pools_of(&acme), stores.pools_of(&beta));
 
-    let (unit, _) = claiming(stores, &acme, at(2, 0)).await;
+    let (unit, _) = locking_claims(stores, &acme, at(2, 0)).await;
     let (unit, in_acme) = sure(ours.lock_offers(unit, &id, slots).await, "lock_offers");
-    let claim = ours.keep_claim(unit, &id, named(&orders[0]), &one.id, at(2, 0));
+    let claim = ours.keep_claim(unit, &id, orders[0].attempt_ref(), &one.id, at(2, 0));
     let (unit, handed) = sure(claim.await, "keep_claim");
-    let our_own = [named(&orders[0])];
+    let our_own = [orders[0].attempt_ref()];
     let listed = ours.keep_listed(unit, &id, &our_own, at(2, 0)).await;
     let unit = sure(listed, "keep_listed");
     let heard = ours.keep_heard(unit, &id, &one, at(2, 0)).await;
     stores.finish(sure(heard, "keep_heard")).await;
-    let (unit, none) = claiming(stores, &beta, at(3, 0)).await;
+    let (unit, none) = locking_claims(stores, &beta, at(3, 0)).await;
     let (_, in_beta) = sure(theirs.lock_offers(unit, &id, slots).await, "lock_offers");
-    let (_, claimed) = claiming(stores, &acme, at(3, 0)).await;
+    let (_, claimed) = locking_claims(stores, &acme, at(3, 0)).await;
 
-    assert_eq!(in_acme, [named(&orders[0])]);
+    assert_eq!(in_acme, [orders[0].attempt_ref()]);
     assert_eq!(handed.read().ok(), Some(orders[0].clone()));
-    assert_eq!(in_beta, [named(&orders[1])]);
+    assert_eq!(in_beta, [orders[1].attempt_ref()]);
     assert_eq!(none, []);
     assert_eq!(claimed, [held(&orders[0], Listing::Listed, at(2, 0))]);
 }
@@ -337,7 +328,7 @@ pub async fn every_kind_of_session_has_its_slots_and_its_offers<S: Stores>(store
         }
 
         assert_eq!(read.map(|read| read.pool.slots), Some(pool.slots));
-        assert_eq!(found, [(*kind, named(&order))]);
+        assert_eq!(found, [(*kind, order.attempt_ref())]);
     }
 }
 
@@ -365,8 +356,8 @@ pub async fn a_call_of_the_claims_out_of_order_is_misused<S: Stores>(stores: &S)
         stores.make_offer(order, at(1, 0)).await;
     }
     let slots = by_token(POOL, 9).slots;
-    let unit = finding(stores, &ours, time).await;
-    let claimed = pools.keep_claim(unit, &id, named(&second), &one.id, time);
+    let unit = locking_offers(stores, &ours, time).await;
+    let claimed = pools.keep_claim(unit, &id, second.attempt_ref(), &one.id, time);
     stores.finish(sure(claimed.await, "keep_claim").0).await;
     let locked = async |pool| {
         let unit = stores.begin(time).await;
@@ -398,22 +389,22 @@ pub async fn a_call_of_the_claims_out_of_order_is_misused<S: Stores>(stores: &S)
     let after = sure(after, "lock_attempts").0;
     met.push(pools.lock_offers(after, &id, slots).await.err());
     met.push(pools.lock_offers(locked(&id).await, &id, slots).await.err());
-    met.push(claim(locked(&id).await, &id, named(&first)).await);
+    met.push(claim(locked(&id).await, &id, first.attempt_ref()).await);
     let unit = locked(&id).await;
-    let taken = [named(&second)];
+    let taken = [second.attempt_ref()];
     met.push(pools.keep_listed(unit, &id, &taken, time).await.err());
     let unit = locked(&spare).await;
     met.push(pools.keep_heard(unit, &id, &one, time).await.err());
     let unit = locked(&id).await;
     met.push(pools.keep_heard(unit, &id, &two, time).await.err());
-    let next = [1, 2].map(|n| named(&order(ORGANISATION, n, 1, 2)));
-    met.push(claim(holding(&id).await, &id, named(&none)).await);
-    let found = finding(stores, &ours, time).await;
+    let next = [1, 2].map(|n| order(ORGANISATION, n, 1, 2).attempt_ref());
+    met.push(claim(holding(&id).await, &id, none.attempt_ref()).await);
+    let found = locking_offers(stores, &ours, time).await;
     met.push(claim(found, &id, next[0]).await);
-    met.push(claim(holding(&spare).await, &spare, named(&first)).await);
+    met.push(claim(holding(&spare).await, &spare, first.attempt_ref()).await);
     let after = sharing(holding(&id).await).await;
-    met.push(claim(after, &id, named(&first)).await);
-    let (offered, twice) = ([named(&first)], [named(&second); 2]);
+    met.push(claim(after, &id, first.attempt_ref()).await);
+    let (offered, twice) = ([first.attempt_ref()], [second.attempt_ref(); 2]);
     let lists = [&offered[..], &twice, &next[1..], &taken];
     for (pool, attempts) in [&id, &id, &id, &spare].into_iter().zip(lists) {
         let unit = holding(pool).await;
@@ -424,11 +415,11 @@ pub async fn a_call_of_the_claims_out_of_order_is_misused<S: Stores>(stores: &S)
     let unit = sharing(stores.begin(time).await).await;
     met.push(pools.lock_organisation(unit).await.err());
 
-    let unit = sharing(finding(stores, &ours, time).await).await;
+    let unit = sharing(locking_offers(stores, &ours, time).await).await;
     let unit = sure(pools.keep_heard(unit, &id, &one, time).await, "keep_heard");
-    let listed = pools.keep_listed(unit, &id, &[named(&second)], time).await;
+    let listed = pools.keep_listed(unit, &id, &taken, time).await;
     let unit = sure(listed, "keep_listed");
-    let claim = pools.keep_claim(unit, &id, named(&first), &one.id, time);
+    let claim = pools.keep_claim(unit, &id, first.attempt_ref(), &one.id, time);
     stores.finish(sure(claim.await, "keep_claim").0).await;
 
     let cases: Vec<_> = met.iter().map(|met| case(met.as_ref())).collect();
