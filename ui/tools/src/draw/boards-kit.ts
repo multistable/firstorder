@@ -198,7 +198,7 @@ const RULES: readonly (readonly [string, string, string, string])[] = [
     "changed: the 4 px edge",
     "DS-SHAPE-001",
     "Lines are 1, 1.5 and 2 px; a port that closes its node has a 4 px edge.",
-    "Lines are 1, 1.5 and 2 px; the 4 px edge is a selected row's in ink, the slowest station's, a value's out of its range, an item's that leads in amber, and a session's mark on the scrubber.",
+    "Lines are 1, 1.5 and 2 px; the 4 px edge is a selected row's in ink, the slowest station's, a value's out of its range, and a session's mark on the scrubber.",
   ],
   [
     "changed: the answers",
