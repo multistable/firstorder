@@ -147,6 +147,10 @@ impl Pools for Noted {
     async fn keep_pause(&self, unit: Unit, pause: Option<&Pause>) -> Result<Unit, Failure> {
         self.real.keep_pause(unit, pause).await
     }
+
+    async fn could_claim(&self, id: &Id) -> Result<bool, Failure> {
+        self.real.could_claim(id).await
+    }
 }
 
 /// Registers the runner (of a pool) `id` with the pool `pool`, by the store `pools`, in a unit at `seconds`, keeps the unit where it is registered, and returns whether it was.

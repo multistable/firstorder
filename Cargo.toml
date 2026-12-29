@@ -18,6 +18,7 @@ members = [
     "crates/contexts/board/domain",
     "crates/contexts/board/infrastructure",
     "crates/contexts/board/ports",
+    "crates/contexts/flow/api",
     "crates/contexts/flow/application",
     "crates/contexts/flow/domain",
     "crates/contexts/flow/infrastructure",
