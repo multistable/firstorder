@@ -10,11 +10,11 @@ use flow_infrastructure::PostgresCell;
 use pg::{DatabaseRoles, TestDatabase};
 use tokio::sync::oneshot;
 
-use super::{WAIT, both, connected, fresh, heard};
+use super::{SETTINGS, both, connected, fresh, heard};
 
 /// In a program that runs both parts, each part's statements run as its own database role: the front reads a token, which the callers' role alone may, and the engine claims the lease, which the platform's alone may, so that a part that ran as the other's role would do neither.
 ///
-/// Scenario: both parts run on a test database that holds no organisation, the front as the tests' callers' role and the engine as their platform's; once the front listens, it is asked for the settings of `local` by a made-up token of `local`, and the program is then told to stop, which waits for its engine's first beat; the test claims the lease, and then reads a token as the platform's role, and claims a lease as the callers'.
+/// Scenario: both parts run on a test database that holds no organisation, the front as the tests' callers' role and the engine as their platform's; once the front listens, it is asked for the settings of `local` by a made-up token of `local`, and the program is then told to stop, which waits for its engine's first beat and for the give-back of its lease, by the program's own settings longer than a test may run, as the client waits for the front, so that a slow machine ends the test at its limit and fails no claim; the test claims the lease, and then reads a token as the platform's role, and claims a lease as the callers'.
 ///
 /// Expected behavior:
 /// - the front answers 401, that nobody is signed in: it read that no such token is kept;
@@ -29,7 +29,8 @@ async fn each_part_of_one_program_runs_as_its_own_database_role() {
     let (stop, stopped) = oneshot::channel::<()>();
     let (tell, told) = mpsc::channel();
     let client = std::thread::spawn(move || {
-        let mut stream = connected(told.recv_timeout(WAIT).unwrap());
+        let mut stream = connected(told.recv().unwrap());
+        stream.set_read_timeout(None).unwrap();
         write!(
             stream,
             "GET /v1/orgs/local/settings HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nAuthorization: Bearer {shown}\r\n\r\n"
@@ -46,7 +47,8 @@ async fn each_part_of_one_program_runs_as_its_own_database_role() {
         })
     };
 
-    let ended = both(&test, stops, &mut |saying| {
+    // The closure takes `tell`, so that a program that ends before it says where it listens ends the client's wait too.
+    let ended = both(&test, SETTINGS, stops, &mut move |saying| {
         tell.send(heard(saying)).unwrap();
         true
     })
