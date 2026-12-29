@@ -50,6 +50,19 @@ async fn a_pool_could_claim_an_offer_that_it_has_a_free_slot_for_as_the_migratio
     empty.remove().await.unwrap();
 }
 
+/// Every kind of session that the program names has its slots in a pool, and an offer (of an attempt) of it is found for a free slot of that kind alone, so that a kind that one of the store's statements does not name fails here.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn every_kind_of_session_has_its_slots_and_its_offers() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::every_kind_of_session_has_its_slots_and_its_offers(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// One pool's id, one card's id and one turn's number name an attempt in each of two organisations: what a pool claims and lists of the one changes nothing of the other.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.

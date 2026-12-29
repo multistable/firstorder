@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+// It follows kinegraph's at d1a5293. It names no `rootDir`: the kit and the TypeScript client
+// publish their sources, which the compiler reads here by their names, and `rootDir` would refuse
+// each. An import by a path that leaves the app is refused by oxlint, in `.oxlintrc.jsonc`.
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "jsx": "react-jsx",
+    "types": ["node", "vite/client"]
+  },
+  "include": ["vite.config.ts", "src", "tests", "browser"]
+}

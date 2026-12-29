@@ -148,6 +148,26 @@ fn the_tool_s_tests_owe_each_member_that_runs_a_part_of_them() {
     );
 }
 
+/// A change to the TypeScript client's code alone owes the tests of the app, which imports it by its name.
+///
+/// Scenario: the members are the repository's own, and one file of the client's code changes.
+///
+/// Expected behavior:
+/// - it owes `typescript`, which holds the file, and `ui`, which reads what `typescript` publishes, and no crate.
+#[test]
+fn the_client_s_code_owes_the_app_s_tests() {
+    let tree = repository("owed-client");
+    tree.takes("members.toml", "members.toml");
+    let from = commit(&tree);
+    tree.write("typescript/firstorder/src/send.ts", "b\n");
+    let to = commit(&tree);
+
+    let said = tree.xtask(&format!("ci owed --between {from} {to}"));
+
+    assert_eq!(said.exit, Some(0), "{}", said.err);
+    assert_eq!(said.out, "whole=no\nmembers=typescript ui\ncrates=\n");
+}
+
 /// A lock that is not of its form is a failure that names it, and nothing is owed by what it says.
 ///
 /// Scenario: a change writes a lock that is a table that never closes.
