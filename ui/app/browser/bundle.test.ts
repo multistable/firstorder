@@ -15,11 +15,13 @@ const FILES = new URL("ui/bundle/files/", ROOT);
  * The built app starts at each of its addresses, and asks for nothing but its own files.
  *
  * Scenario: the bundle is opened in the browser at an address of each page of the table, and at one
- * that the table does not hold.
+ * that the table does not hold. No page draws anything yet, so an element that names a theme, as every
+ * page's own does, is put in each document.
  *
  * Expected behavior:
  * - no address throws, and none asks for what the bundle does not hold;
- * - the design system's sheet is in force: the page's ground is its own colour, and no browser's.
+ * - the design system's sheet is in force: the element is painted in its ground, where a browser alone
+ *   paints none.
  */
 test("the built app opens at every address, from its own files alone", async () => {
   const browser = await started(ROOT);
@@ -36,19 +38,22 @@ test("the built app opens at every address, from its own files alone", async () 
   });
   const paths = [...ADDRESSES.map(([pattern]) => pattern.replace(/:\w+/u, "one")), "/nowhere"];
 
-  const inks: string[] = [];
+  const grounds: string[] = [];
   for (const path of paths) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- one address at a time, so that what is wrong is told in its order
     const page = await open(context, `${ORIGIN}${path}`);
     // oxlint-disable-next-line eslint/no-await-in-loop -- as above
-    const ink = await page.evaluate(() =>
-      getComputedStyle(document.documentElement).getPropertyValue("--ink").trim(),
-    );
-    inks.push(ink);
+    const ground = await page.evaluate(() => {
+      const themed = document.createElement("div");
+      themed.dataset["theme"] = "light";
+      document.body.append(themed);
+      return getComputedStyle(themed).backgroundColor;
+    });
+    grounds.push(ground);
   }
   await browser.close();
 
   expect(wrong).toEqual([]);
-  expect(inks.filter((ink) => ink === "")).toEqual([]);
-  expect(inks).toHaveLength(ADDRESSES.length + 1);
+  expect(grounds).toHaveLength(ADDRESSES.length + 1);
+  expect(grounds).not.toContain("rgba(0, 0, 0, 0)");
 });
