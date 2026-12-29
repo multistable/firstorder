@@ -1401,6 +1401,7 @@ dependencies = [
  "firstorder-flow-ports",
  "firstorder-landing-application",
  "firstorder-wire",
+ "serde_json",
 ]
 
 [[package]]

@@ -4,7 +4,7 @@
 use std::future::Future;
 use std::pin::pin;
 
-use flow_application::{Advanced, Engine, Failed, Failure};
+use flow_application::{Advanced, Engine, Failed, Failure, Taken, Taking};
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
@@ -13,11 +13,27 @@ use crate::holding::Unrenewed;
 use crate::portion::Rotation;
 use crate::ticks::Ticks;
 
+/// Why an organisation's next arrival was not taken.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotTaken {
+    /// The taking failed so.
+    Failed(Failure),
+    /// The arrival, of this number, is of a kind that this program does not know.
+    UnknownKind(Taken),
+}
+
 /// What the loop tells its caller, for a person to read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Told {
     /// Another engine's lease stands, and this one stands by: told once each time it begins to.
     StandsBy,
+    /// The organisation's next arrival was not taken: told once each beat that meets it. It is tried again at the next beat, and the later ones wait behind it.
+    NotTaken {
+        /// The organisation.
+        organisation: OrganisationId,
+        /// Why it was not taken.
+        why: NotTaken,
+    },
     /// The look at the organisation's card, or its advance, failed, or the card's step panicked: told each time, and the card is tried again, later the longer it has failed.
     NotAdvanced {
         /// The organisation.
@@ -27,7 +43,7 @@ pub enum Told {
         /// The failure, and what the engine kept of it.
         why: NotAdvanced,
     },
-    /// The organisation's card was passed over, since another unit held its lock, or since the head of the organisation's log was busy as a card before it was advanced: told each time. It is no failure, and the card is met again at a later beat.
+    /// The organisation's card was passed over, as it was to be advanced or an arrival of it taken, since another unit held its lock, or since the head of the organisation's log was busy as a card before it was advanced: told each time. It is no failure, and the card is met again at a later beat.
     PassedOver {
         /// The organisation.
         organisation: OrganisationId,
@@ -107,7 +123,7 @@ pub async fn run<E: Engine>(
     }
 }
 
-/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or the failure that ended the organisation's portion.
+/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or the failure that ended the organisation's portion.
 fn tell_work(
     organisation: &OrganisationId,
     did: Result<Worked, Failure>,
@@ -123,6 +139,21 @@ fn tell_work(
             return;
         }
     };
+    for took in worked.taken {
+        let organisation = organisation.clone();
+        let why = match took {
+            Err(failure) => NotTaken::Failed(failure),
+            Ok(Taking::Unknown(arrival)) => NotTaken::UnknownKind(arrival),
+            Ok(Taking::PassedOver(card)) => {
+                tell(Told::PassedOver { organisation, card });
+                continue;
+            }
+            Ok(Taking::Nothing | Taking::Taken(_) | Taking::Superseded | Taking::Overtaken) => {
+                continue;
+            }
+        };
+        tell(Told::NotTaken { organisation, why });
+    }
     if let Some((card, failed)) = worked.rested {
         tell(Told::NotRead {
             organisation: organisation.clone(),

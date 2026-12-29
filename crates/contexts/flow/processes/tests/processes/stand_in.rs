@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use flow_application::testing::Scripted;
 pub(crate) use flow_application::testing::pull;
-use flow_application::{Advanced, Engine, Failing, Failure, Lease, LeaseNumber, Reading};
+use flow_application::{Advanced, Engine, Failing, Failure, Lease, LeaseNumber, Reading, Taking};
 use tokio::time;
 use wire::access::OrganisationId;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
@@ -71,6 +71,8 @@ struct Script {
     asking: Option<Duration>,
     /// How long each `follow` takes, by that clock, or none where it takes no time.
     following: Option<Duration>,
+    /// What each taking answers, in order, each with how long it takes by that clock; one past them finds nothing left.
+    arrivals: Mutex<VecDeque<(Result<Taking, Failure>, Duration)>>,
     /// The organisations that have work, each with the cards that its `due` answers, as many as it is asked for at most.
     due: BTreeMap<OrganisationId, Vec<CardId>>,
     /// The organisation in which the engine's use cases are not given, if one is.
@@ -113,6 +115,7 @@ impl StandIn {
             taking: BTreeMap::new(),
             asking: None,
             following: None,
+            arrivals: Mutex::default(),
             due: BTreeMap::from([(acme(), due.to_vec())]),
             shut: None,
             failing: failing.map(|card| (card, Failure::NoSuchCard(card))),
@@ -196,6 +199,13 @@ impl StandIn {
     /// Returns the stand-in whose every follow takes `seconds`, by which it moves the runtime's paused clock.
     pub(crate) fn following_takes(self, seconds: u64) -> Self {
         self.scripted(|script| script.following = Some(Duration::from_secs(seconds)))
+    }
+
+    /// Returns the stand-in whose takings answer `answers`, in order, each after `seconds`, by which it moves the runtime's paused clock.
+    pub(crate) fn arrived(self, answers: &[Result<Taking, Failure>], seconds: u64) -> Self {
+        let takes = Duration::from_secs(seconds);
+        let arrivals = answers.iter().map(|answer| (answer.clone(), takes));
+        self.scripted(|script| script.arrivals = Mutex::new(arrivals.collect()))
     }
 
     /// Returns the stand-in that answers `kept` where it is to keep a card's failure.

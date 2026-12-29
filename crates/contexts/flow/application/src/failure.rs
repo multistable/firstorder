@@ -14,7 +14,7 @@ pub enum Failure {
     HeadBusy,
     /// The flow's store failed.
     Flow(flow_ports::Failure),
-    /// The flow's store holds a due time for a card that the board does not hold.
+    /// The flow's store holds a due time for a card that the board does not hold, or an arrival names one.
     NoSuchCard(CardId),
     /// The board refused the platform's move that it offered on the card in the same unit: the offer and the board's decision disagree. Out of reach while board's offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move.
     Refused(Box<Refusal>),

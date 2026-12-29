@@ -5,7 +5,7 @@ use std::num::NonZeroU64;
 use std::str::FromStr;
 
 use flow_domain::LeaseNumber;
-use flow_ports::Failure;
+use flow_ports::{Failure, Taken};
 use jiff::Timestamp;
 use wire::Time;
 use wire::access::OrganisationId;
@@ -77,6 +77,20 @@ pub(crate) fn place(followed: i64) -> Result<Option<Seq>, Failure> {
                 "The engine's place, {followed}, is no line's number."
             ))
         })
+}
+
+/// Returns the last arrival taken that an organisation's row of the places holds: none where it is 0.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it numbers no arrival: below 0.
+pub(crate) fn arrival(taken: i64) -> Result<Option<Taken>, Failure> {
+    let number = u64::try_from(taken).map_err(|_| {
+        Failure::Corrupt(format!(
+            "The last arrival taken, {taken}, is no arrival's number."
+        ))
+    })?;
+    Ok(NonZeroU64::new(number).map(Taken::new))
 }
 
 /// Returns the organisation's id that a row's key holds.

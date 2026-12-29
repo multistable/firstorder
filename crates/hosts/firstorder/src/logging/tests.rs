@@ -3,13 +3,14 @@
 
 use std::ffi::OsString;
 use std::io;
+use std::num::NonZeroU64;
 use std::os::unix::ffi::OsStringExt as _;
 use std::process::Command;
 use std::str::FromStr;
 
 use board_application::Failure;
-use flow_application::Failing;
-use flow_processes::{NotAdvanced, Told};
+use flow_application::{Failing, Taken};
+use flow_processes::{NotAdvanced, NotTaken, Told};
 use landing_application::Failed;
 use serde_json::{Value, json};
 use tracing::Level;
@@ -261,6 +262,47 @@ fn a_card_passed_over_is_one_line_that_names_no_failure() {
         "target": ENGINE,
     });
     assert_eq!(asked, (vec![None], vec![line]));
+}
+
+/// An arrival that is not taken is one log line at `warn`, which names its organisation by its id: by the failure's code where the taking failed, and by the arrival's number where its kind is not known.
+///
+/// Scenario: the engine's loop tells that the taking of an organisation's next arrival met the board's store lost, and that its arrival 7 is of a kind that the program does not know.
+///
+/// Expected behavior:
+/// - each is `engine.take` of the program's own target: the first `failed`, with the code `board_lost`; the second `unknown_kind`, with the arrival's number; and nothing else;
+/// - neither is anything that the program says to its caller.
+#[test]
+fn an_arrival_not_taken_is_one_line_with_the_code_or_the_number() {
+    let organisation = || ORG.parse().unwrap();
+    let told = [
+        Told::NotTaken {
+            organisation: organisation(),
+            why: NotTaken::Failed(flow_application::Failure::Board(Failure::Lost)),
+        },
+        Told::NotTaken {
+            organisation: organisation(),
+            why: NotTaken::UnknownKind(Taken::new(NonZeroU64::new(7).unwrap())),
+        },
+    ];
+
+    let (answered, lines) = written(&told);
+
+    let unknown = json!({
+        "level": "WARN",
+        "event": "engine.take",
+        "outcome": "unknown_kind",
+        "org": ORG,
+        "arrival": 7,
+        "target": ENGINE,
+    });
+    assert_eq!(answered, [None, None]);
+    assert_eq!(
+        lines,
+        [
+            engine("engine.take", Some(ORG), None, "board_lost"),
+            unknown
+        ]
+    );
 }
 
 /// The log line of a reading that the forge itself failed follows a failed beat's: it names the organisation and the card each by its id and the failure by its code, and nothing that the forge said, nor the time that it named.

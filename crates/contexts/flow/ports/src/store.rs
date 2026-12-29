@@ -8,7 +8,7 @@ use flow_domain::LeaseNumber;
 use wire::Time;
 use wire::board::{CardId, Seq};
 
-use crate::Failure;
+use crate::{Failure, Taken};
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
 pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit is fenced for the lease, and keeps and reads the engine's place and the cards' due times, of its own organisation alone.";
@@ -25,7 +25,7 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 /// }
 /// ```
 ///
-/// A unit takes its locks in the order that the board's store states, and the fleet's lock, which [`Store::fence`] takes, comes after the cards' and before the board's time and its head. Every other call of a unit but [`Store::make_place`] comes after `fence`, which checks that the lease is the caller's, and which a unit takes once. A call out of that order fails with [`Failure::Misused`].
+/// A unit takes its locks in the order that the board's store states, and the fleet's lock, which [`Store::fence`] takes, comes after the cards' and before the board's time and its head. Every other call of a unit but [`Store::make_place`] and [`Store::taken`] comes after `fence`, which checks that the lease is the caller's, and which a unit takes once. A call out of that order fails with [`Failure::Misused`].
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished.
 ///
@@ -68,6 +68,27 @@ pub trait Store: Send + Sync {
         &self,
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Seq>), Failure>> + Send;
+
+    /// Returns the last arrival that the engine took in the organisation's inbox. None where it has taken none. It takes no fence and locks nothing, since which card an arrival is of, whose lock comes before the fence, is known only once the arrival is read: a unit that acts on what it reads here is fenced after, and [`Store::take_to`] then moves it only forward.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where what is kept is no arrival's number; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn taken(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<Taken>), Failure>> + Send;
+
+    /// Keeps `last` as the last arrival that the engine took, in the unit that takes it, and leaves how far the engine followed the log as it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before `fence`, or where `last` is not past the last taken; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn take_to(
+        &self,
+        unit: Self::Unit,
+        last: Taken,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Makes each of `cards` due at `at`, where it is due at no earlier time, whether or not its step has failed, and moves the engine's place on to `through`, in the one unit, so that a line (of the log) that the engine followed has made its card due by the time that its place is past the line. A card named twice is made due once.
     ///

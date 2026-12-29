@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use flow_application::{
     Advanced, Asking, Failing, Failure, Following, InOrganisation, Landing, LeaseNumber, Look,
-    Reading,
+    Reading, Taking,
 };
 use wire::access::OrganisationId;
 use wire::board::{CardId, LinkAdded};
@@ -23,6 +23,19 @@ pub(crate) struct Within {
 }
 
 impl InOrganisation for Within {
+    /// The call is kept where a test scripts what it answers, and not where the inbox is empty.
+    fn take(&self, lease: LeaseNumber) -> impl Future<Output = Result<Taking, Failure>> + Send {
+        let next = self.script.arrivals.lock().unwrap().pop_front();
+        if next.is_some() {
+            self.script
+                .called(Some(&self.organisation), Call::Take(lease));
+        }
+        let (answer, takes) = next.map_or((Ok(Taking::Nothing), None), |(answer, takes)| {
+            (answer, Some(takes))
+        });
+        after(takes, answer)
+    }
+
     fn follow(
         &self,
         lease: LeaseNumber,
