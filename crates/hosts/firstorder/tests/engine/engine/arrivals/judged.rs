@@ -22,19 +22,27 @@ use crate::policy::policy;
 const CONNECTIONS: usize = 10;
 
 impl Both {
-    /// Makes the card `n` on the board `ot`, which [`elsewhere`] states, and starts its turn 1, whose attempt 1 is offered and claimed, by the lease `lease`. Two lines stand on it.
+    /// Makes the card `n` on the board `ot`, once a policy of [`elsewhere`] is kept, and starts its turn 1, whose attempt 1 is offered and claimed, by the lease `lease`. Two lines stand on it.
     async fn building_elsewhere(&self, lease: LeaseNumber, n: u32) {
+        let ot: BoardId = "ot".parse().unwrap();
+        let store = self.board(5);
+        let unit = store.begin().await.unwrap();
+        let (unit, number) = store.lock_board(unit, &ot).await.unwrap();
+        let (unit, _) = store.lock(unit, card(n)).await.unwrap();
         let mut made = creation(n);
         if let Event::CardCreated(created) = &mut made.event {
-            created.board = "ot".parse::<BoardId>().unwrap();
+            created.board = ot;
+            created.number = number;
         }
+        let (unit, _) = store.now(unit).await.unwrap();
+        let (unit, _) = store.append(unit, &[made]).await.unwrap();
+        store.finish(unit).await.unwrap();
         let started = Event::TurnStarted(TurnStarted {
             turn: TurnNumber::FIRST,
             session: SessionNumber::FIRST,
             kind: Kind::Investigate.into(),
             occasion: Occasion::First.into(),
         });
-        self.written(5, &[made]).await;
         self.written(8, &[line(card(n), started)]).await;
         self.claimed(9, lease, n, 1).await;
     }
@@ -50,7 +58,7 @@ fn unjudged(arrival: u64, n: u32) -> Taking {
 
 /// A claim on a card whose board the policy in force does not state is set aside at once, and holds back none: the next arrival, of a card whose board it states, is taken in the same beat.
 ///
-/// Scenario: the attempt of the card 1, on the board `fo`, is told to be claimed, and then that of the card 2, on the board `ot`. A policy that states `ot` alone is kept, and the engine beats once.
+/// Scenario: the attempt of the card 1, on the board `fo`, is claimed. A policy that states the board `ot` alone is kept, and the attempt of the card 2, on `ot`, is claimed. The claim of the card 1 is told, and then that of the card 2, and the engine beats once.
 ///
 /// Expected behavior:
 /// - the beat sets the arrival 1 aside, with its card, and takes the arrival 2; no taking failed;
@@ -62,10 +70,10 @@ async fn a_claim_on_a_card_of_a_lost_board_is_set_aside_and_anothers_is_taken_in
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 1).await;
+    both.keep(&elsewhere()).await;
     both.building_elsewhere(lease, 2).await;
     both.arrived(1, 1).await;
     both.arrived(2, 1).await;
-    both.keep(&elsewhere()).await;
 
     let beaten = both.beaten(60).await;
     let claims = [both.claims(1).await, both.claims(2).await];
