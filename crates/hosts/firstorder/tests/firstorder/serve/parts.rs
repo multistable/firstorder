@@ -13,15 +13,12 @@ use serde_json::{Value, json};
 use super::{
     LOCAL, LOOPBACK, SAYINGS, SCHEMA, VARIABLE, asked, fresh, halted, serve, stands_by, started,
 };
-use crate::calls::{CARD, by, cards_of, create, http, pairs, place, read};
+use crate::calls::{CARD, OTHER, by, cards_of, create, http, pairs, place, read};
 use crate::organisations::{made_with_token, migrated};
 use crate::policy::folder;
 use crate::running::Running;
 use crate::schema::admitted;
 use crate::served_engine::held;
-
-/// The card that the first is linked to as its duplicate.
-const OTHER: &str = "00000000-0000-4000-8000-000000000002";
 
 /// The front alone serves the API and runs no engine: it takes no lease, and builds no forge, and so judges no token of one's, so that one which `serve` refuses keeps it from nothing.
 ///
