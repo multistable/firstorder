@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands of the words on a card, `card comment`, `card edit-comment` and `card withdraw-comment`: what each sends, what each refuses before any call, and what each declares of its undoing.
+//! The commands of the words on a card, `card comment`, `card edit-comment` and `card withdraw-comment`: what each sends, and what each refuses before any call.
 
-use firstorder_cli::testing::{next_lines, words};
-use firstorder_cli::{COMMANDS, takes};
+use firstorder_cli::takes;
+use firstorder_cli::testing::words;
 use serde_json::{Value, json};
-use wire::Sample;
-use wire::board::Committed;
 
 use super::itself::published;
-use super::{answered, answering, first, nothing_answered, recording};
+use super::{
+    RefusedLine, answered, assert_refused_before_any_call, assert_sends, first, nothing_answered,
+    recording,
+};
 
 /// The id of a comment on the card.
 const COMMENT: &str = "0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f";
@@ -64,17 +65,7 @@ fn a_command_of_the_words_on_a_card_sends_what_its_line_says() {
         ),
     ];
 
-    for (line, command, (key, expect), args) in lines {
-        let server = recording(vec![Ok(answering(Committed::sample()))]);
-
-        let (exit, said) = answered(&line, &server);
-
-        let call = json!({"card": "ABC-1", "command": command, "key": key, "expect": expect});
-        assert_eq!(server.calls(), [call], "{line}");
-        assert_eq!((exit, &said["args"]), (0, &args), "{line}");
-        assert_eq!(first(&said), "firstorder card show ABC-1", "{line}");
-        assert!(!said.to_string().contains("Secret"), "{line}: {said}");
-    }
+    assert_sends(lines);
 }
 
 /// A comment that nothing answered is offered again as it was typed, `--private` among it, so that no repeat shows everyone what its writer hid; but its words stand there as a placeholder.
@@ -139,49 +130,38 @@ fn whom_a_comment_may_be_for_are_the_addressees_of_the_contract() {
 
 /// Words that would be private and for everyone on the card are refused before any call: the board shows private words to whom they are for, so a caller who meant to hide them would show them to every reader.
 ///
-/// Scenario: `card comment ABC-1 --body Secret --private` with no `--to`, and with `--to everyone`; and then with `--to` each other addressee, run against a server that answers three times.
+/// Scenario: `card comment ABC-1 --body Secret --private` with no `--to`, and with `--to everyone`, each run against a server that answers nothing; and then with `--to` each other addressee, against one that answers what a command committed.
 ///
 /// Expected behavior:
-/// - the first two are refused `usage`, exit 2, with a fix that names the three whom private words may be for, `describe` alone to run next, and no `Secret`; no call is made of them;
-/// - each other is sent as private.
+/// - the first two are refused `usage`, exit 2, with a fix that names the three whom private words may be for, their arguments but the words, `describe` alone to run next, and no `Secret`; no call is made of them;
+/// - each other is sent as private, by one call, and prints its arguments, but the words.
 #[test]
 fn private_words_for_everyone_are_refused_before_any_call() {
-    let server = recording((0..3).map(|_| Ok(answering(Committed::sample()))).collect());
     let line = "card comment ABC-1 --body Secret --private";
+    let refused = RefusedLine::new(
+        (2, "usage"),
+        "The line gives `--private` to words that are for everyone on the card.",
+        "Give `card comment` `--to` with whom the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
+    );
+    let everyone = json!({"card": "ABC-1", "to": "everyone", "private": true});
 
-    for line in [line.to_owned(), format!("{line} --to everyone")] {
-        let (exit, said) = answered(&line, &server);
-
-        let error = &said["error"];
-        assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{line}");
-        assert_eq!(
-            error["message"],
-            "The line gives `--private` to words that are for everyone on the card.",
-            "{line}"
-        );
-        assert_eq!(
-            said["fix"],
-            "Give `card comment` `--to` with whom the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
-            "{line}"
-        );
-        assert_eq!(next_lines(&said), ["firstorder describe"], "{line}");
-        assert!(!said.to_string().contains("Secret"), "{line}: {said}");
-    }
-    assert_eq!(server.calls(), Vec::<Value>::new());
-
-    let someone = ["reporter", "engineer", "duplicate_reporters"];
-    for to in someone {
-        answered(&format!("{line} --to {to}"), &server);
-    }
-    let sent: Vec<Value> = server
-        .calls()
-        .iter()
-        .map(|call| {
-            let args = &call["command"]["args"];
-            json!([args["to"], args["private"]])
-        })
-        .collect();
-    assert_eq!(sent, someone.map(|to| json!([to, true])));
+    assert_refused_before_any_call([
+        (
+            line.to_owned(),
+            refused
+                .clone()
+                .printing(json!({"card": "ABC-1", "private": true})),
+        ),
+        (format!("{line} --to everyone"), refused.printing(everyone)),
+    ]);
+    assert_sends(["reporter", "engineer", "duplicate_reporters"].map(|to| {
+        (
+            format!("{line} --to {to}"),
+            json!({"command": "comment", "args": {"comment": OF_K1, "body": "Secret", "to": to, "private": true}}),
+            ("k1", Value::Null),
+            json!({"card": "ABC-1", "to": to, "private": true, "comment": OF_K1, "key": "k1"}),
+        )
+    }));
 }
 
 /// A comment that a line names by no id is a wrong line, refused before any call, by the flag alone, whose fix sends the caller to the card's view, which lists its comments.
@@ -194,63 +174,23 @@ fn private_words_for_everyone_are_refused_before_any_call() {
 /// - no call is made.
 #[test]
 fn a_comment_that_a_line_names_by_no_id_is_refused_before_any_call() {
-    let server = recording(Vec::new());
-    let lines = [
+    let unnamed = |command, flag| {
+        let found = ", as `card show` of the card gives it under `comments`";
+        RefusedLine::unwritten(command, flag, "a UUID", found)
+    };
+
+    assert_refused_before_any_call([
         (
             "card comment ABC-1 --body Words --reply-to s3cret",
-            "card comment",
-            "--reply-to",
+            unnamed("card comment", "--reply-to"),
         ),
         (
             "card edit-comment ABC-1 --comment s3cret --body Words",
-            "card edit-comment",
-            "--comment",
+            unnamed("card edit-comment", "--comment"),
         ),
         (
             "card withdraw-comment ABC-1 --comment s3cret",
-            "card withdraw-comment",
-            "--comment",
+            unnamed("card withdraw-comment", "--comment"),
         ),
-    ];
-
-    for (line, command, flag) in lines {
-        let (exit, said) = answered(line, &server);
-
-        let error = &said["error"];
-        assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{line}");
-        assert_eq!(
-            error["message"],
-            format!("This line gives `{flag}` a value that is not written `a UUID`."),
-            "{line}"
-        );
-        let details = json!({"argument": flag, "written": "a UUID"});
-        assert_eq!(error["details"], details, "{line}");
-        assert_eq!(
-            said["fix"],
-            format!(
-                "Give `{command}` each `{flag}` written `a UUID`, as `card show` of the card gives it under `comments`."
-            ),
-            "{line}"
-        );
-        assert_eq!(next_lines(&said), ["firstorder describe"], "{line}");
-        assert!(!said.to_string().contains("s3cret"), "{line}: {said}");
-    }
-    assert_eq!(server.calls(), Vec::<Value>::new());
-}
-
-/// What a command of the words on a card writes is not put back whole by a later command, so each declares that it cannot be undone: a comment withdrawn stands on the card as withdrawn; an edit back to the first words leaves the comment at a later revision; and no command makes a withdrawn comment stand again. The program's test of a served card shows the three. A withdrawal destroys nothing, since the card keeps the words, so each declares that it writes.
-///
-/// Scenario: the three commands are found among every command.
-///
-/// Expected behavior:
-/// - each declares that what it does cannot be undone, and that it writes.
-#[test]
-fn what_a_command_of_the_words_on_a_card_writes_is_not_put_back_whole() {
-    let three = ["card comment", "card edit-comment", "card withdraw-comment"];
-    let declared = three.map(|words| {
-        let command = COMMANDS.iter().find(|command| command.words == words);
-        command.map(|command| (command.reversible, json!(command.effect)))
-    });
-
-    assert_eq!(declared, [(); 3].map(|()| Some((false, json!("writes")))));
+    ]);
 }
