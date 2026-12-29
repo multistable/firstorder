@@ -37,7 +37,7 @@ Owns:
 - **problem**: one thing wrong with what a judge refused: any `file`; its `location`: `whole`, `text` with a `line` and a `column`, or `value` with a `pointer`; a `message`; and its `code`, where its judge has one for each. `Problem`, `Location`; and `Problems`, the `problems` that one refusal says together, as its `details`.
 - **class (of a refusal)**: the group of codes that a caller treats alike, from a set that may grow, `Class`, which follows from the code; from it follow the exit and HTTP statuses and whether to retry.
 - **entry**: one line of the log as it leaves the program: its `seq` in the whole log; its spot; `at`; the `actor`; `via`; its event's `kind` and `payload`; the number of the `policy` that judged it; and its `cause`, the `seq` of the line that led to it.
-- **spot (of an entry)**: the card a line is about and its revision after it, `card` and `revision`: both, or neither on one of the organisation. `Spot`.
+- **spot (of an entry)**: the card a line is about and its revision after it, `card` and `revision`: both, or neither on one about the organisation. `Spot`.
 - **payload (of an entry)**: the fields of what happened, which the definition named for its kind states.
 - **v (of a stored payload)**: which shape of its kind the store wrote a payload in, from 1; `Event::KINDS` gives it to the store, and no entry carries it.
 - **line (of the feed)**: `FeedLine`: an `item`, `FeedItem`: an entry as its reader may see it, and `to`, whom words left out are for, if known; or a page's `end`, `FeedEnd`: `why`, `limit` or `closed`, `FeedWhy`, and `after`. `FeedAnswer`: lines, or a refusal.
