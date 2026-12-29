@@ -44,6 +44,7 @@ pub(crate) fn asked_with(
     let streams = ["out", "err"].map(|stream| root.join(&log).with_extension(stream));
     let status = ended(&mut tool, &streams, Some(limit), (program, &log));
     let [stdout, stderr] = streams.map(|stream| {
+        // What a tool prints is read from the run's own files, and none there is nothing printed.
         let bytes = fs::read(&stream).unwrap_or_default();
         let _ = fs::remove_file(stream);
         String::from_utf8_lossy(&bytes).into_owned()

@@ -214,7 +214,15 @@ pub enum NotReturned {
 
 /// A request whose return was judged to be its own, on which alone an identity token's claims are judged.
 ///
-/// Only [`Request::returned`] makes one: no code outside it can build it, so no claims are judged for a return that was not.
+/// Only [`Request::returned`] makes one: no code outside it can build it, so no claims are judged for a return that was not. Of these two, the first compiles, since it reads the request of one that it is given, and the second, which builds one of a request, is refused:
+///
+/// ```
+/// use firstorder_access_domain::sign_in::{Request, Returned};
+///
+/// fn read(returned: Returned<'_>) -> &Request {
+///     returned.request()
+/// }
+/// ```
 ///
 /// ```compile_fail,E0451
 /// use firstorder_access_domain::sign_in::{Request, Returned};

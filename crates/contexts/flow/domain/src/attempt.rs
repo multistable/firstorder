@@ -4,7 +4,7 @@
 //! An attempt is gone only where something says that nothing of it still runs: a return by its runner (of a pool), or a call of its pool that no longer lists it. A stop and a lapse only ask it to go. So the next attempt of its turn, which is offered only once the one before is gone, never works beside it, and no clock decides that.
 
 use wire::Time;
-use wire::flow::{AttemptRef, Loss};
+use wire::flow::{AttemptRef, Loss, ReturnedLoss};
 
 use crate::pool::Listing;
 use crate::turn::Phase;
@@ -31,6 +31,16 @@ pub struct KeptAttempt {
     pub is: Attempt,
     /// Since when it is stopped. None where no stop asked it to go: a leaving attempt with none is leaving since its claim lapsed.
     pub stopped: Option<Time>,
+}
+
+impl KeptAttempt {
+    /// Returns the phase of its turn, as far as the store tells: stopping once a stop asked the attempt to go.
+    pub(crate) const fn phase(&self) -> Phase {
+        match self.stopped {
+            Some(_) => Phase::Stopping,
+            None => Phase::Going,
+        }
+    }
 }
 
 /// Where a turn's attempt that runs is, as its card's log has it, which the run keeps. A pool may have claimed the attempt before the line of its claim is written, so of an attempt that is started or leaving it says whether that line is in the log; an attempt that is offered has none, and a claimed one is so by that line. It is a type apart from [`Attempt`], so that what the log has of an attempt is never given for where the attempt is kept.
@@ -138,22 +148,28 @@ impl Attempt {
 
     /// Returns what a return of it by its runner (of a pool), taken as `how` says, makes of the attempt: a claimed attempt is gone so. An attempt still offered is held by no runner (of a pool), and a return of it changes nothing.
     #[must_use]
-    pub const fn returned(self, how: Loss) -> Afterwards {
+    pub const fn returned(self, how: ReturnedLoss) -> Afterwards {
         match self {
             Self::Offered => Afterwards::Is(self),
-            Self::Claimed | Self::Started | Self::Leaving => Afterwards::Gone(how),
+            Self::Claimed | Self::Started | Self::Leaving => Afterwards::Gone(match how {
+                ReturnedLoss::NeverStarted => Loss::NeverStarted,
+                ReturnedLoss::Crashed => Loss::Crashed,
+                ReturnedLoss::Preempted => Loss::Preempted,
+                ReturnedLoss::Unreachable => Loss::Unreachable,
+            }),
         }
     }
 
-    /// Returns what a call of its pool that names every attempt that the pool holds, and not this one, makes of it, where the pool's calls have listed it as `listing` says, while its turn is in `phase`. A claim that no call has listed never reached the pool, and is handed out again; one that a call listed has gone, vanished. A leaving attempt has gone as it was asked, whether or not a call listed it: while its turn is going, only the lapse of its claim asked it to go, and it is lost, lapsed; while its turn is stopping, its turn ends, stopped, whether the stop or an earlier lapse of its claim asked it to go. An attempt still offered is no pool's to list.
+    /// Returns what a call of its pool that names every attempt that the pool holds, and not this one, makes of it, where the pool's calls have listed it as `listing` says, while its turn is in `phase`. A claim that no call has listed never reached the pool, and is handed out again; one that a call listed has gone, vanished, and so has an attempt that was heard to run, listed or not, since its claim reached its pool. A leaving attempt has gone as it was asked, whether or not a call listed it: while its turn is going, only the lapse of its claim asked it to go, and it is lost, lapsed; while its turn is stopping, its turn ends, stopped, whether the stop or an earlier lapse of its claim asked it to go. An attempt still offered is no pool's to list.
     #[must_use]
     pub const fn not_named(self, listing: Listing, phase: Phase) -> Afterwards {
         match self {
             Self::Offered => Afterwards::Is(self),
-            Self::Claimed | Self::Started => match listing {
+            Self::Claimed => match listing {
                 Listing::Unlisted => Afterwards::HandedAgain,
                 Listing::Listed => Afterwards::Gone(Loss::Vanished),
             },
+            Self::Started => Afterwards::Gone(Loss::Vanished),
             Self::Leaving => match phase {
                 Phase::Going => Afterwards::Gone(Loss::Lapsed),
                 Phase::Stopping => Afterwards::Stopped,

@@ -231,11 +231,14 @@ fn an_edit_is_refused_where_the_list_of_what_judges_cannot_be_read() {
     let (_, _, line) = unread(list);
     assert_eq!(closed, format!("{why}{}", line.trim_end()));
     for (said, what) in [
-        (wrong, "TOML parse error"),
-        (garbled, "stream did not contain valid UTF-8. —"),
-        (gone, "No such file or directory (os error 2). —"),
+        (wrong, " is not of its form: TOML parse error"),
+        (
+            garbled,
+            " is not of its form: stream did not contain valid UTF-8. —",
+        ),
+        (gone, ": No such file or directory (os error 2). —"),
     ] {
-        let opening = format!("{why}tool `xtask` failed: `{list}`: {what}");
+        let opening = format!("{why}tool `xtask` failed: `{list}`{what}");
         assert!(said.starts_with(&opening), "{said}");
         let fix = " — fix: Ask a person to mend it.";
         assert!(said.ends_with(fix), "{said}");
