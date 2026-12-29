@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The two things of the tree's shape that no other tool holds: how many files of code a folder holds, of Rust and of TypeScript and but what a program writes, and that each crate takes the workspace's lints.
+//! The three things of the tree's shape that no other tool holds: how many files of code a folder holds, of Rust and of TypeScript and but what a program writes; that each crate takes the workspace's lints; and that each example which must not compile has a twin that does.
 //!
 //! From <https://github.com/multistable/kinegraph> at 8b7b565e77aff84f8a2979ea6ede027cc06967e8, by The kinegraph Authors.
 
@@ -12,6 +12,8 @@ use crate::checks::{tree, workspace};
 use crate::finding::{Failure, Finding};
 use crate::registry;
 use crate::tool::unreadable;
+
+mod examples;
 
 /// The rule that says how many files of code a folder may hold.
 const FULL: &str = "STRUCT-006";
@@ -50,7 +52,7 @@ enum Language {
     Yaml,
 }
 
-/// Returns a finding for each comment that turns ast-grep off and does not say for what and why, for each folder that holds too many files of code, and for each crate that does not take the workspace's lints and nothing beside them.
+/// Returns a finding for each comment that turns ast-grep off and does not say for what and why, for each example that must not compile and has no twin, for each folder that holds too many files of code, and for each crate that does not take the workspace's lints and nothing beside them.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let rule = registry::entry(FULL)?;
     let Some(most) = rule.most else {
@@ -58,6 +60,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         return Err(Failure::new("xtask", &what, "give it one"));
     };
     let (parted, taken) = (rule.fix, registry::fix("LINTS-001")?);
+    let twin = registry::fix(examples::TWIN)?;
     let read = |file: &str| {
         std::fs::read_to_string(root.join(file)).map_err(|error| unreadable(file, &error))
     };
@@ -79,6 +82,10 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
                 Language::TypeScript
             };
             found.extend(quieted(file, &text, language));
+            // The cases of the judged rules are not read, since nothing builds them.
+            if rust && !file.starts_with("tools/semantic/") {
+                found.extend(examples::untwinned(file, &text, &twin));
+            }
         }
     }
     for file in &tree::files(root, &YAML)?.files {

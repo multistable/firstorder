@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 use wire::endpoints::{Endpoint, Method, Takes, declared};
 use wire::{Sample as _, board};
 
-use crate::calls::{CARD, First, OTHER, Served, by, http, made_up, pairs, served};
+use crate::calls::{CARD, OTHER, Served, by, http, made_up, pairs, served};
 use crate::policy::folder;
 use crate::running::{Running, line};
 use crate::schema::admitted;
@@ -68,7 +68,7 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
 
 /// The client has a call for each endpoint of the table, which reaches that endpoint and no other, and brings back what it answers.
 ///
-/// Scenario: the program serves on an empty test database; for each endpoint that the table declares, and each sample of its command's arguments, the client's call is made under a key of its own, at a card that is not there; then the same request of each is written byte by byte, in the same order.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; for each endpoint that the table declares, and each sample of its command's arguments, the client's call is made under a key of its own, at a card that is not there; then the same request of each is written byte by byte, in the same order.
 ///
 /// Expected behavior:
 /// - every endpoint of the table is called;
@@ -78,8 +78,8 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
 async fn the_typescript_client_calls_each_endpoint_of_the_table() {
     let test = fresh().await;
     let policy = folder("typescript each", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "typescript each", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "typescript each", &[]);
+    let token = server.token.clone();
     let requests = requests();
     let calls: Vec<Value> = requests
         .iter()
@@ -139,7 +139,7 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
 
 /// A call of the client writes once under its key, is judged by the revision that it gives, and brings back a refusal as an answer.
 ///
-/// Scenario: the program serves on an empty test database; in one run, the client creates the card 1, edits it at its revision 1 under the key `edit-1`, sends that edit again, edits it at its revision 1 under another key, and reads it; then it reads the card by a token that the program does not keep.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; in one run, the client creates the card 1, edits it at its revision 1 under the key `edit-1`, sends that edit again, edits it at its revision 1 under another key, and reads it; then it reads the card by a token that the program does not keep.
 ///
 /// Expected behavior:
 /// - the card is created, and the edit answered alike both times;
@@ -150,8 +150,8 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
 async fn a_call_of_the_typescript_client_writes_once_and_brings_back_a_refusal() {
     let test = fresh().await;
     let policy = folder("typescript once", "OPS", "grace@example.com");
-    let server = served(&test, &policy, "typescript once", First::Token, &[]);
-    let token = server.token.clone().unwrap();
+    let server = served(&test, &policy, "typescript once", &[]);
+    let token = server.token.clone();
     let edit = |key: &str, title: &str| {
         json!({
             "collection": "cards",
