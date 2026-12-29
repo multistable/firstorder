@@ -1,14 +1,18 @@
 {
   "name": "firstorder-ui-tools",
   "private": true,
-  "description": "The programs that write and check firstorder's design system. It follows kinegraph's at bf926c90.",
+  "description": "The programs that write and check firstorder's design system, and hold a page to its signed boards. It follows kinegraph's at bf926c90.",
   "license": "Apache-2.0",
   "type": "module",
+  "exports": {
+    "./browser": "./src/browser.ts"
+  },
   "scripts": {
     "gen": "node generate.ts",
     "boards": "node boards.ts",
     "draw": "node draw.ts",
     "render": "node render.ts",
+    "screens": "node screens.ts",
     "typecheck": "tsc",
     "test": "vitest run --dir tests --testTimeout=4000"
   },
@@ -17,6 +21,7 @@
     "@csstools/css-parser-algorithms": "4.0.3",
     "@csstools/css-tokenizer": "4.0.3",
     "@types/node": "^26.0.0",
+    "axe-core": "4.14.1",
     "parse5": "8.1.1",
     "playwright-core": "1.63.0",
     "postcss": "8.5.34",

@@ -16,7 +16,7 @@ The crate `cli/`, the package `firstorder-cli`, of the row `cli`, whose [hub](..
 
 <!-- begin generated map -->
 <!-- end generated map -->
-- [`commands.rs`](src/commands.rs): `COMMANDS`, the list of commands.
+- [`commands.rs`](src/commands.rs): `COMMANDS`, the list.
 - [`answers.rs`](src/answers.rs): `Program`, `run` and `takes`; [`listing.rs`](src/answers/listing.rs), the listings.
 - [`words.rs`](src/words.rs): the one reader of the words after a command's own.
 - [`database.rs`](src/database.rs): `Addresses`. [`refused.rs`](src/refused.rs): `Refused`. [`testing.rs`](src/testing.rs): the stand-ins.
@@ -34,11 +34,11 @@ Owns:
 - **`dev cases`**: the command that answers each case of standard input by its rule.
 - **`dev read`**: the command that asks the forge for each pull named, as `read.rs` says.
 - **`doctor --replay`**: the command that replays the board's log, writing nothing.
-- **commands of organisations**: `migrate`, `org create` and `org list`, each as its sentence says.
+- **commands of organisations**: `migrate`, `org create` and `org list`.
 - **`DevRead`, `Serve`, `Start`, `Addresses`, `DoctorReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
-- **`policy check`**: the command that reads a folder's policy, as its sentence and `policy::held` say whole.
+- **`policy check`**: the command that reads a folder's policy, as `policy::held` says whole.
 - **`serve`**: the command that runs one `Part`, as its sentence says whole.
-- **`up`**: the command that brings the program up on one machine and serves it, as its sentence says whole.
+- **`up`**: the command that brings the program up on one machine, as its sentence says whole.
 - **card commands**: the group `card`, each one call of the client, naming a card by its id or key. One that writes sends the board's command of its name, or `set-owner` by `card assign --owner`, under `--key`'s key, else a new one from `Keys`, printed; the same line under the same key is the same command, and a `create` whose id another key's card holds is refused `duplicate`.
 - **address to listen on (of `serve`)**: the host and the port where `serve` takes connections: `--listen`'s, else `serve.rs`'s `LISTEN`. Utils owns **address (of a database)**.
 - **case**: one recorded call of a function of the program, as one line of JSON: its rule, `rule`; its values, `args` and `defaults`; and what it answered, `ok`, or raised, `raised`. It may carry `stays`, where it may not leave where it was recorded. A value is written in place: its bytes as text, else `{"$base64": …}` where they are no UTF-8.
@@ -56,7 +56,7 @@ Owns:
 - **external (of a command)**: whether it reaches outside the program's own: `Command::external`.
 - **reversible (of a command)**: whether what it does can be undone: `Command::reversible`. Board owns **reversible (of an ask)**.
 
-Reads from below: from `wire`, envelope, refusal, code, next action, description (of the program), listing (of commands), case answer, forge answer, served, saying and credentials (file); from access's page, first token, organisation and database role; from [charts](../../../charts/AGENTS.md), part (of `serve`). Reads from the client's hub: client, transport and stop (of a call). Reads from the board's page: policy, policy file, problem (of a policy), checked (policy), replayed, drifted, key (of a command), key (of a card), expect (of a command), revision, card view, committed (of a command), role (of a column), tag, link and kind (of a link); from landing's: forge, pull as found and failure (of the forge); each of which `wire` publishes. Each keeps its owner's sense.
+Reads from below: from `wire`, envelope, refusal, code, next action, description (of the program), listing (of commands), case answer, forge answer, served, saying and credentials (file); from access's page, first token, organisation and database role; from [charts](../../../charts/AGENTS.md), part (of `serve`). Reads from the client's hub: client, transport and stop (of a call). Reads from the board's page: policy, policy file, problem (of a policy), checked (policy), replayed, drifted, key (of a command), key (of a card), expect (of a command), revision, card view, committed (of a command), role (of a column), tag, link, ask, option (of an ask), need (of an ask), kind (of an ask or a link) and piece; from landing's: forge, pull as found and failure (of the forge); each of which `wire` publishes. Each keeps its owner's sense.
 
 ## Commands
 
