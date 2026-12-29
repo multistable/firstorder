@@ -11,6 +11,8 @@ mod measures;
 mod moves;
 #[cfg(test)]
 mod older;
+#[cfg(test)]
+mod policy_changed;
 
 use std::num::NonZeroU16;
 
