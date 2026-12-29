@@ -3,7 +3,7 @@
 
 use std::sync::Mutex;
 
-use flow_application::{Attempt, Attempts, KeptAttempt, LeaseNumber, Store as _};
+use flow_application::{Attempt, Attempts, KeptAttempt, LeaseNumber, OfferTo, Store as _};
 use flow_infrastructure::PostgresAttempts;
 use flow_ports::Failure;
 use wire::Time;
@@ -32,6 +32,10 @@ impl Attempts for Noted {
         card: CardId,
     ) -> Result<(Unit, Vec<KeptAttempt>), Failure> {
         self.real.lock_attempts(unit, card).await
+    }
+
+    async fn offer_to(&self, unit: Unit) -> Result<(Unit, OfferTo), Failure> {
+        self.real.offer_to(unit).await
     }
 
     async fn keep_offer(

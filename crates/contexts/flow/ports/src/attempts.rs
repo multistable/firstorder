@@ -7,17 +7,29 @@ use flow_domain::KeptAttempt;
 use wire::Time;
 use wire::board::CardId;
 use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
+use wire::object::Id;
 
 use crate::Failure;
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit of the attempts' side that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
 pub const NOT_THE_ATTEMPTS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit keeps and reads the attempts of its own organisation's turns alone.";
 
+/// Where the organisation's next offer (of an attempt) goes, or what holds it back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum OfferTo {
+    /// To the pool of this id.
+    Pool(Id),
+    /// Nowhere: the organisation is paused.
+    Paused,
+    /// Nowhere: the organisation has no pool.
+    NoPool,
+}
+
 /// The flow's store of the attempts of one organisation's turns, as the engine writes them: one attempt of a turn at most, from its offer until it is withdrawn (of an offer) or known to be gone, with the work order that a claim is to hand. It keeps and reads no other organisation's: one card's id, and its turn's number, may name an attempt in each of two organisations.
 ///
 /// Its caller writes in a unit of the board's store of the same organisation, which this store names as its own [`Attempts::Unit`], as [`Store`](crate::Store) does. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
-/// A unit locks a card's attempts in the order that the board's store states: after the cards' and the pools' locks, and before the organisation's row, the fleet's lock and the board's time, each card's by ascending id. So the engine never waits for a claim of a pool's while it holds the fleet. Every other call comes after that lock, of the card that it writes of, and after [`Store::fence`](crate::Store::fence), since only the engine makes it. A call out of that order fails with [`Failure::Misused`].
+/// A unit locks a card's attempts in the order that the board's store states: after the cards' and the pools' locks, and before the organisation's row, the fleet's lock and the board's time, each card's by ascending id. So the engine never waits for a claim of a pool's while it holds the fleet. Every other call that writes comes after that lock, of the card that it writes of, and after [`Store::fence`](crate::Store::fence), since only the engine makes it; [`Attempts::offer_to`] writes nothing, locks nothing, and may come at any time. A call out of that order fails with [`Failure::Misused`].
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and no call reads the unit's own time.
 pub trait Attempts: Send + Sync {
@@ -34,6 +46,16 @@ pub trait Attempts: Send + Sync {
         unit: Self::Unit,
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Vec<KeptAttempt>), Failure>> + Send;
+
+    /// Returns where an offer (of an attempt) goes now: to the organisation's default pool, the first one made, whatever its slots; or nowhere, since the organisation is paused, which is answered first, or has no pool. It locks nothing: a claim judges the pause again, under its lock.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where the pool's row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn offer_to(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, OfferTo), Failure>> + Send;
 
     /// Keeps the attempt that `order` names as offered (of an attempt) at `at`, with `order` as it is, to the pool that it names. The unit, or none where the store keeps an attempt of that turn already, wherever that attempt is, which stays as it was: the unit is then dropped, and keeps nothing.
     ///

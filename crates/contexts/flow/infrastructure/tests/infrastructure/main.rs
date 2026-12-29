@@ -12,6 +12,8 @@ mod dropped;
 #[cfg(test)]
 mod empty;
 #[cfg(test)]
+mod granted;
+#[cfg(test)]
 mod locks;
 #[cfg(test)]
 mod numbers;

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. The engine writes the claim and the loss as it takes what arrived, and nothing in the program writes the others yet, so the test does what a unit of the engine's does: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board.
+//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. Here the test does by hand what a unit of the engine's does: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board. In units of its own the engine writes the claim, and the line of an attempt that is gone, its loss or its turn's end, as it takes what arrived; and a turn's start, its stopping, its end where it is stopped or at its limit, and the card's hand-on, as it takes the card's step. Those units are in the files beside: a whole turn in `whole`, the ends that the engine decides in `stopping`, and every order of a pool's calls and a stop in `orders`.
+
+mod orders;
+mod stopping;
+mod whole;
 
 use board_application::{Act, Read, TurnLine, act, begin, finish, lines, lock, read_judging};
-use flow_application::{Advanced, LeaseNumber, Step, Unable};
+use flow_application::{Advanced, LeaseNumber, Step, Turned, Unable};
 use flow_domain::{
     Afterwards, Attempt, Begin, GoneLine, KeptAttempt, Run, StopLine, Turn, claim_line, fold,
     gone_line, limit_line, start_line, stop_line,
@@ -151,7 +155,7 @@ const fn waits(until: Option<Time>) -> Advanced {
 /// Expected behavior:
 /// - the second claim of attempt 1 and its second loss write nothing, and each other thing writes one line: `turn.started`, `attempt.claimed`, `attempt.lost`, `attempt.claimed` and `turn.ended`;
 /// - the card waits for no time until the first claim, and from then on until four hours after it;
-/// - once the turn ended past its limit, the card's hand-on is left, and the turn cost $0.75.
+/// - once the turn ended past its limit, the card is handed on, and the turn cost $0.75.
 #[tokio::test]
 async fn a_turn_lost_once_and_ended_at_its_limit_is_read_so_by_the_engine() {
     let mut both = Both::create().await;
@@ -181,12 +185,7 @@ async fn a_turn_lost_once_and_ended_at_its_limit_is_read_so_by_the_engine() {
     both.remove().await;
 
     let until_limit = waits(Some(at(14_407)));
-    let handed_on = Advanced::Left {
-        step: Step::HandOn {
-            turn: TurnNumber::FIRST,
-        },
-        why: Unable::NoHandOn,
-    };
+    let handed_on = Advanced::Turned(Turned::HandedOn(TurnNumber::FIRST));
     assert_eq!(
         seen,
         [
@@ -210,7 +209,7 @@ async fn a_turn_lost_once_and_ended_at_its_limit_is_read_so_by_the_engine() {
 /// Expected behavior:
 /// - each writes one line: `turn.started`, `attempt.claimed`, `turn.stopping` and `turn.ended`;
 /// - the card waits for no time, then, claimed and stopping alike, until four hours after the claim;
-/// - once the turn ended stopped, its investigation is owed again, and the beginning of turn 2 in session 1 is left.
+/// - once the turn ended stopped, its investigation is owed again, and the beginning of turn 2 in session 1 is left, since the organisation has no pool.
 #[tokio::test]
 async fn a_turn_stopped_once_claimed_is_read_so_by_the_engine() {
     let mut both = Both::create().await;
@@ -242,7 +241,7 @@ async fn a_turn_stopped_once_claimed_is_read_so_by_the_engine() {
             kind: Kind::Investigate,
             occasion: Occasion::First,
         }),
-        why: Unable::NoPoolRunner,
+        why: Unable::NoPool,
     };
     assert_eq!(
         seen,
