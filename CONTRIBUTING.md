@@ -28,7 +28,7 @@ pnpm --dir ui --recursive run build   # writes ui/bundle/files, which git does n
 cargo build --release --locked   # the program is target/release/firstorder
 ```
 
-A debug build needs neither. Without the pages it embeds one page in their place, which gives the last two commands.
+A debug build needs neither. Without the pages it embeds one page in their place, which gives the two `pnpm` commands.
 
 The first `cargo xtask verify` in a clone builds the tool and every crate, for the lints, the documentation and the tests, and takes minutes; a later run builds only what changed, and most of its time is the tests. The tests' database is a throwaway Postgres, of the release that `tools/xtask/tools.toml` pins, which `cargo xtask verify` starts in Docker and removes after; a server of your own, whose address `FIRSTORDER_TEST_POSTGRES_URL` gives, must be of that major release, let its user in as a superuser, with its `psql` on the `PATH`, and keep its data in memory, as the one that `verify` starts does (`--tmpfs`): the tests' allowance is for their work, not for a disk's writes. On the tests' server, `verify` also writes again each crate's descriptions of its queries, from the crate's migrations, and refuses those that differ from the crate's `.sqlx/`.
 
