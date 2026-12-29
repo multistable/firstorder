@@ -4,12 +4,13 @@
 use std::num::NonZeroU32;
 
 use flow_domain::{Attempt, KeptAttempt};
-use flow_ports::{Attempts, Failure, NOT_THE_ATTEMPTS_ORGANISATIONS};
+use flow_ports::{Attempts, Failure, NOT_THE_ATTEMPTS_ORGANISATIONS, OfferTo};
 use pg::{Bound, Failure as Postgres, Transaction};
 use uuid::Uuid;
 use wire::Time;
 use wire::board::CardId;
 use wire::flow::{AttemptNumber, AttemptRef, TurnNumber, WorkOrder};
+use wire::object::Id;
 
 use crate::columns::{time, written};
 use crate::failures::{of, read};
@@ -98,6 +99,28 @@ impl Attempts for PostgresAttempts {
         Err(Failure::Busy)
     }
 
+    async fn offer_to(&self, mut unit: Transaction) -> Result<(Transaction, OfferTo), Failure> {
+        let org = self.ours(&unit)?;
+        let row = sqlx::query!(
+            r#"SELECT EXISTS (
+                    SELECT FROM organisation_flow WHERE org = $1 AND paused_since IS NOT NULL
+                ) AS "paused!",
+                (
+                    SELECT id FROM pools WHERE org = $1 ORDER BY made LIMIT 1
+                ) AS pool"#,
+            org
+        )
+        .fetch_one(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        if row.paused {
+            return Ok((unit, OfferTo::Paused));
+        }
+        let pool = row.pool.map(Id::try_from).transpose();
+        let pool = pool.map_err(|refusal| Failure::Corrupt(refusal.to_string()))?;
+        Ok((unit, pool.map_or(OfferTo::NoPool, OfferTo::Pool)))
+    }
+
     async fn keep_offer(
         &self,
         mut unit: Transaction,
@@ -167,6 +190,37 @@ impl Attempts for PostgresAttempts {
         if removed.rows_affected() == 0 {
             return Err(Failure::Misused(
                 "`remove_offer` came for a turn of which the store keeps no attempt that no pool claimed.",
+            ));
+        }
+        Ok(unit)
+    }
+
+    async fn remove_gone(
+        &self,
+        mut unit: Transaction,
+        attempt: AttemptRef,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        locked(
+            &unit,
+            attempt.card,
+            "`remove_gone` came in a unit that has not locked the card's attempts.",
+        )?;
+        fenced(&unit, "`remove_gone` came in a unit that was not fenced.")?;
+        let removed = sqlx::query!(
+            "DELETE FROM attempts
+            WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4 AND runner IS NOT NULL",
+            org,
+            attempt.card.as_uuid(),
+            i64::from(attempt.turn.get().get()),
+            i64::from(attempt.attempt.get().get())
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        if removed.rows_affected() == 0 {
+            return Err(Failure::Misused(
+                "`remove_gone` came for an attempt that the store does not keep as one that a pool claimed.",
             ));
         }
         Ok(unit)
