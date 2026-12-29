@@ -334,7 +334,7 @@ async fn a_tokens_row_takes_a_types_word_alone() {
 /// Scenario: on a database of this release's tables, Grace's actor 1 is kept, then token rows are inserted by hand, each in a transaction of its own that is dropped: a laptop's with no actor and a pool, one with both, one with neither, a pool's with an actor and no pool, one with both and one with neither; then a laptop's that names no pool; and last a pool's in the organisation `acme`, whose pool is `Main`, is kept and read by the store.
 ///
 /// Expected behavior:
-/// - the first six are refused by the check `tokens_bearer_check`, with the code of a check that a row breaks, `23514`;
+/// - the first six are refused by the check `tokens_kind_check`, with the code of a check that a row breaks, `23514`;
 /// - the seventh is taken;
 /// - the store's reading of the last is `Corrupt`.
 #[tokio::test]
@@ -392,7 +392,7 @@ async fn a_tokens_row_is_an_actors_or_a_pools_as_its_type_says() {
 
     let refused = Some((
         Some("23514".to_owned()),
-        Some("tokens_bearer_check".to_owned()),
+        Some("tokens_kind_check".to_owned()),
     ));
     let mut expected = vec![refused; 6];
     expected.push(None);
