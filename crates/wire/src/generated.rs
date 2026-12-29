@@ -108,7 +108,7 @@ pub fn generated() -> Vec<Generated> {
         },
         Generated::of("contracts/feed.json", feed()),
         Generated {
-            path: "contracts/doctor-replay.json",
+            path: "contracts/dev-replay.json",
             text: written(replayed()),
         },
         Generated::of("contracts/migrate.json", answered::<Migrated>()),
@@ -274,7 +274,7 @@ fn checked() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what `doctor --replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
+/// Returns the schema of what `dev replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn replayed() -> Map<String, Value> {
     let mut root = schema::<Envelope<Replayed>>();
     detailed(&mut root, "drifted", "Drifted", schema::<Drifted>());

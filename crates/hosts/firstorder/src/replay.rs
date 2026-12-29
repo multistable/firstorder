@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `doctor --replay` replays with: the board's store on the database named, read and never written. It reads first whether the database's history fits the board's migrations, and replays only one that does.
+//! What `dev replay` replays with: the board's store on the database named, read and never written. It reads first whether the database's history fits the board's migrations, and replays only one that does.
 
 use board_application::Replay;
 use board_infrastructure::PostgresStore;
-use cli::{DoctorReplay, Refused};
+use cli::{DevReplay, Refused};
 use pg::{Address, Database, Fit};
 use serde_json::Value;
 use wire::board::{CardId, Replayed};
@@ -12,12 +12,12 @@ use crate::machine::runtime;
 use crate::refusals::{unopened, unstored};
 
 /// The command, as a refusal's fix names it: its words, as the command line lists it.
-const COMMAND: &str = cli::DOCTOR_REPLAY.words;
+const COMMAND: &str = cli::DEV_REPLAY.words;
 
 /// The replay.
-pub(crate) struct Doctor;
+pub(crate) struct Replayer;
 
-impl DoctorReplay for Doctor {
+impl DevReplay for Replayer {
     fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
         runtime(tokio::runtime::Builder::new_current_thread())?.block_on(replayed(database))
     }
@@ -74,16 +74,16 @@ struct Lacking {
 /// A database that keeps no history of the board's: most likely, the caller named another database than the program's.
 const UNKEPT: Lacking = Lacking {
     is: "keeps none of the board's history, so it is not of this program's tables",
-    fix: "Name the database that `serve` serves on: `migrate` brings a database to the program's tables, and `doctor --replay` writes nothing.",
+    fix: "Name the database that `serve` serves on: `migrate` brings a database to the program's tables, and `dev replay` writes nothing.",
 };
 
 /// A database whose history of the board's lacks some of its migrations: the program's database, which an earlier program brought where it is.
 const BEHIND: Lacking = Lacking {
     is: "is behind this program's tables",
-    fix: "This program's `migrate` brings the database to the program's tables, unless it refuses the database, and its refusal then says what to do. `doctor --replay` writes nothing: run `doctor --replay` again once `migrate` has run on the database.",
+    fix: "This program's `migrate` brings the database to the program's tables, unless it refuses the database, and its refusal then says what to do. `dev replay` writes nothing: run `dev replay` again once `migrate` has run on the database.",
 };
 
-/// The refusal `usage` of a database at `address` that lacks the board's migrations of `versions`, saying what it is as `lacking` does: `doctor --replay` writes nothing to bring it to the program's tables. Its details name the database, by its host and its name alone, and the migrations.
+/// The refusal `usage` of a database at `address` that lacks the board's migrations of `versions`, saying what it is as `lacking` does: `dev replay` writes nothing to bring it to the program's tables. Its details name the database, by its host and its name alone, and the migrations.
 fn behind(address: &Address, versions: &[i64], lacking: &Lacking) -> Box<Refused> {
     let migrations = match versions {
         [version] => format!("the board's migration {version} has not run"),

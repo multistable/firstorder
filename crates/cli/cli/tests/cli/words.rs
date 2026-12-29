@@ -81,7 +81,7 @@ fn a_flag_that_a_command_does_not_take_gives_its_closest_flags() {
 
 /// A value given in one word with its flag, as a caller that quotes the two together gives it, is never said back, since it may be a card's words or a database's address: the flag is named by its name alone.
 ///
-/// Scenario: `card edit` is given in one word `--title` and a title, parted by a space, and then by a line's end; in one word `--titel`, which it does not take, and a title; and `doctor --replay` in one word `--database` and an address, by a space and by a tab. Each value holds `keeper_s3cret`, and a program whose server keeps each call that it is given answers each line.
+/// Scenario: `card edit` is given in one word `--title` and a title, parted by a space, and then by a line's end; in one word `--titel`, which it does not take, and a title; and `dev replay` in one word `--database` and an address, by a space and by a tab. Each value holds `keeper_s3cret`, and a program whose server keeps each call that it is given answers each line.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, with the flag alone under `flag` in its details;
@@ -100,7 +100,7 @@ fn a_value_in_one_word_with_its_flag_is_never_said_back() {
         )
     };
     let title = joined("--title", "card edit");
-    let database = joined("--database", "doctor --replay");
+    let database = joined("--database", "dev replay");
     let untaken = "`card edit` takes no flag `--titel`.".to_owned();
     let lines = [
         (
@@ -122,13 +122,13 @@ fn a_value_in_one_word_with_its_flag_is_never_said_back() {
             &untaken,
         ),
         (
-            "doctor --replay",
+            "dev replay",
             "--database postgresql://db.example/keeper_s3cret",
             "--database",
             &database,
         ),
         (
-            "doctor --replay",
+            "dev replay",
             "--database\tpostgresql://db.example/keeper_s3cret",
             "--database",
             &database,
@@ -154,22 +154,22 @@ fn a_value_in_one_word_with_its_flag_is_never_said_back() {
 
 /// A value that something else than `=` or white space joins to its flag, or nothing, is never said back either: the flag is named by its name alone, whatever follows it.
 ///
-/// Scenario: `doctor --replay` is given in one word `--database` and an address, joined by a colon, by a quote, by a space of no width and by nothing; `--databse`, which it does not take, and an address, by a colon; and `card`, a group, `--detail` and a word, by a colon. Each value holds `keeper_s3cret`, and a program whose server keeps each call that it is given answers each line.
+/// Scenario: `dev replay` is given in one word `--database` and an address, joined by a colon, by a quote, by a space of no width and by nothing; `--databse`, which it does not take, and an address, by a colon; and `card`, a group, `--detail` and a word, by a colon. Each value holds `keeper_s3cret`, and a program whose server keeps each call that it is given answers each line.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, with the flag alone under `flag` in its details;
-/// - `--database` and `--detail` are said to have their value in one word with them, and `--databse` to be no flag of `doctor --replay`;
+/// - `--database` and `--detail` are said to have their value in one word with them, and `--databse` to be no flag of `dev replay`;
 /// - no part of what is printed holds `keeper_s3cret`, and the server is never called.
 #[test]
 fn a_value_that_anything_joins_to_its_flag_is_never_said_back() {
     let server = Answering::new(Vec::new());
     let own = "its value in one word with it";
     let lines = [
-        ("doctor --replay", "--database", ":", own),
-        ("doctor --replay", "--database", "\"", own),
-        ("doctor --replay", "--database", "\u{200b}", own),
-        ("doctor --replay", "--database", "", own),
-        ("doctor --replay", "--databse", ":", "takes no flag"),
+        ("dev replay", "--database", ":", own),
+        ("dev replay", "--database", "\"", own),
+        ("dev replay", "--database", "\u{200b}", own),
+        ("dev replay", "--database", "", own),
+        ("dev replay", "--databse", ":", "takes no flag"),
         ("card", "--detail", ":", own),
     ];
 
