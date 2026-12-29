@@ -125,7 +125,7 @@ fn closed_policy() -> PathBuf {
     policy
 }
 
-/// Gives `member` the role `member` at the organisation `local`, by a grant kept by hand, since no endpoint gives one yet.
+/// Keeps `member` as a member of the organisation `local`, with the role `member` there, by a grant kept by hand, since no endpoint gives one yet.
 async fn made_member(test: &TestDatabase, member: ActorId) {
     let bound = local(test);
     let store = access_infrastructure::PostgresStore::new(bound.clone());
@@ -135,10 +135,9 @@ async fn made_member(test: &TestDatabase, member: ActorId) {
         role: "member".parse().unwrap(),
         at: Open::Known(At::Organisation),
     };
-    let unit = store
-        .lock_grants(bound.begin().await.unwrap())
-        .await
-        .unwrap();
+    let unit = bound.begin().await.unwrap();
+    let unit = store.member(unit, member).await.unwrap();
+    let unit = store.lock_grants(unit).await.unwrap();
     let unit = store.keep_grant(unit, &given, member).await.unwrap();
     unit.finish().await.unwrap();
 }
