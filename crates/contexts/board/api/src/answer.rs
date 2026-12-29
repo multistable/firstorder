@@ -96,7 +96,7 @@ const NO_ENDPOINT: &str =
 pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";
 
 /// The fix of a refusal that only a person's own session may lift, which this door never serves.
-const A_PERSON: &str = "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them.";
+const A_PERSON: &str = "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
 
 /// The fix of `no_comment`.
 const NO_COMMENT: &str = "Name a comment that the card holds, by an id that its card view lists under `comments`, and send the command again under a new key.";

@@ -6,6 +6,7 @@ use serde_json::{Value, json};
 use super::served::commanded;
 use crate::calls::served;
 use crate::policy::folder;
+use crate::refusals::A_PERSON;
 use crate::serve::fresh;
 
 /// Each command of the marks on a card acts on a served card as its sentence says, and the board refuses a mark that the card has already, or has not, and an unlink that says no reason.
@@ -114,11 +115,7 @@ async fn a_tag_that_the_policy_declares_is_refused_to_a_laptop() {
             "Only a person may do this, never an agent: `card.tag_guarded` is a person's own act.",
             "{said}"
         );
-        assert_eq!(
-            said["fix"],
-            "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them.",
-            "{said}"
-        );
+        assert_eq!(said["fix"], A_PERSON, "{said}");
         let next = said["next_actions"].as_array().unwrap();
         let next: Vec<&Value> = next.iter().map(|action| &action["command"]).collect();
         assert_eq!(next, ["firstorder describe"], "{said}");

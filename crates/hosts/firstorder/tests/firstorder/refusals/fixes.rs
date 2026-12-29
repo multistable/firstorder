@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use wire::endpoints::EXPECT;
 
-use super::code;
+use super::{A_PERSON, code};
 use crate::calls::{CARD, OTHER, by, create, ended_token, http, kept_token, pairs, served};
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
@@ -178,14 +178,14 @@ fn sent() -> Vec<Met> {
             "POST",
             to("check"),
             check("signoff", "passed"),
-            "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them.",
+            A_PERSON,
         ),
         (
             "person_only",
             "POST",
             to("tag"),
             json!({ "name": "channel:night" }).to_string(),
-            "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them.",
+            A_PERSON,
         ),
         (
             "never_waivable",

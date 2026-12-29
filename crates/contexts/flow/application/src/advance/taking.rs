@@ -10,9 +10,9 @@ use flow_domain::{
     lost_line, next_step,
 };
 use flow_ports::{Attempts, Failure as Flow, Taken};
-use wire::Open;
 use wire::board::{ActorId, CardId, PlatformCommand, Why};
 use wire::flow::{AttemptClaimed, AttemptRef, ClaimedArrival, GoneArrival, Loss, ReturnArrival};
+use wire::{Open, Time};
 
 use super::stepping::{moved, told as line_told};
 use super::{Locked, free, locked, situation};
@@ -47,9 +47,9 @@ enum Told {
 
 /// Takes the next arrival of the organisation's inbox, past the last that the engine took, for the engine whose lease is numbered `lease`, as the platform's actor `platform`. In one unit, fenced for that lease, it locks the arrival's card and the card's attempts, writes the line that the arrival owes the card's log, where it owes one, marks the arrival taken, and moves on what the engine has taken: all of it is kept, or none.
 ///
-/// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where it writes nothing, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go. What it had spent is not known, since nothing tells the program yet: a loss names none, and a turn's end counts nothing for it.
+/// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where it writes nothing, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go, and has failed since when it had. What it had spent is not known, since nothing tells the program yet: a loss names none, and a turn's end counts nothing for it.
 ///
-/// An arrival that is not taken, for whatever reason, is the next at the next look: none is skipped.
+/// An arrival that is not taken, for whatever reason, is the next at the next look: this skips none, and one that keeps failing is set aside by [`keep_untaken`](crate::keep_untaken) alone.
 ///
 /// # Errors
 ///
@@ -122,12 +122,33 @@ where
         unit = removed.map_err(Failure::Flow)?;
     }
     if unmarked {
-        let due = flow.keep_due(unit, card, Some(at)).await;
-        unit = due.map_err(Failure::Flow)?;
+        unit = made_due(flow, unit, card, at).await?;
     }
     let unit = flow.take_to(unit, last).await.map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
     Ok(Taking::Taken(last))
+}
+
+/// Makes `card` due at `at` in `unit`, where it is due no sooner, and returns the unit. The card is due as a line (of the log) makes one due: where it was failing, it has failed since when it had, for no step of the card's succeeded here.
+///
+/// # Errors
+///
+/// [`Failure::Flow`] where the flow's store fails.
+async fn made_due<F: flow_ports::Store>(
+    flow: &F,
+    unit: F::Unit,
+    card: CardId,
+    at: Time,
+) -> Result<F::Unit, Failure> {
+    let (unit, due) = flow.due_at(unit, card).await.map_err(Failure::Flow)?;
+    let failing = flow.failing_since(unit, card).await;
+    let (unit, since) = failing.map_err(Failure::Flow)?;
+    let due = due.map_or(at, |due| due.min(at));
+    let kept = match since {
+        Some(since) => flow.keep_failing(unit, card, since, due).await,
+        None => flow.keep_due(unit, card, Some(due)).await,
+    };
+    kept.map_err(Failure::Flow)
 }
 
 /// Returns the last arrival taken as the board numbers it.
@@ -135,7 +156,7 @@ where
 /// # Errors
 ///
 /// [`Failure::Flow`] where the store keeps a number that no arrival has.
-fn numbered(taken: Taken) -> Result<ArrivalNumber, Failure> {
+pub(super) fn numbered(taken: Taken) -> Result<ArrivalNumber, Failure> {
     let number = taken.get();
     ArrivalNumber::new(number.get()).ok_or_else(|| {
         Failure::Flow(Flow::Corrupt(format!(

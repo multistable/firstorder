@@ -1031,7 +1031,7 @@
         },
         "private": {
           "type": "boolean",
-          "description": "Whether it is for that person alone."
+          "description": "Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else."
         },
         "body": {
           "type": "string",
@@ -1220,7 +1220,7 @@
         },
         "private": {
           "type": "boolean",
-          "description": "Whether it is for that person alone."
+          "description": "Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else."
         },
         "question": {
           "type": "string",
@@ -1461,7 +1461,7 @@
         "turn",
         "attempt"
       ],
-      "description": "The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it."
+      "description": "The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it, where its writer names one: the engine names none yet."
     },
     "turn.ended": {
       "type": "object",

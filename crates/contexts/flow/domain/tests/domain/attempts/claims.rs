@@ -50,6 +50,7 @@ fn claimed(
         kept: KeptAttempt {
             attempt,
             is,
+            heard: Some(at(0)),
             stopped,
         },
         kind,

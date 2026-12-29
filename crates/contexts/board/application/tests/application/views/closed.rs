@@ -53,8 +53,8 @@ async fn made(store: &PostgresStore, n: u8, on: &str, caller: &Caller) {
     .unwrap();
 }
 
-/// Returns each sort of reader of the tests, by its name, after giving in `access` what each holds by a grant: the first four hold nothing on a closed `main`, and the others read its cards.
-fn readers(access: &Granted) -> [(&'static str, Caller); 9] {
+/// Returns each sort of reader of the tests, by its name, after giving in `access` what each holds by a grant: the first four hold nothing on a closed `main`, the fifth is the card 1's own turn, whose attempt has ended, and the others read the card 1 there.
+fn readers(access: &Granted) -> [(&'static str, Caller); 10] {
     let [member, of_side, viewer, admin] = [0xe018, 0xe019, 0xe017, 0xe016].map(unlisted);
     for (person, role, at) in [
         (&member, "member", At::Organisation),
@@ -64,12 +64,12 @@ fn readers(access: &Granted) -> [(&'static str, Caller); 9] {
     ] {
         access.give(*person.actor(), role, at);
     }
-    let turn = |n| {
+    let turn = |n, live| {
         Caller::Turn(Turn {
             actor: ActorId::numbered(0xd001),
             kind: Kind::Build,
             card: card(n),
-            live: true,
+            live,
         })
     };
     let owner = Caller::Laptop {
@@ -80,12 +80,13 @@ fn readers(access: &Granted) -> [(&'static str, Caller); 9] {
         ("its reporter, a guest", unlisted(0xe014)),
         ("a member", member),
         ("a maintainer of side", of_side),
-        ("a turn on another card", turn(2)),
+        ("a turn on another card", turn(2, true)),
+        ("its own turn, ended", turn(1, false)),
         ("a viewer of main", viewer),
         ("an admin by a grant", admin),
         ("an engineer", caller()),
         ("the first owner's laptop", owner),
-        ("its own turn", turn(1)),
+        ("its own turn", turn(1, true)),
     ]
 }
 
@@ -123,14 +124,14 @@ async fn read(
     met
 }
 
-/// A card is read by whoever access's check lets read it, by its id and by its key alike, and on a closed board by nobody who holds nothing there, though they reported the card; to them it is as one that is not there.
+/// A card is read by whoever access's check lets read it, by its id and by its key alike, and on a closed board by nobody who holds nothing there, though they reported the card; to them it is as one that is not there. A turn whose attempt has ended reads no card, its own among them.
 ///
 /// Scenario: a guest whom the policy does not list creates the card 1 on `main`, and an engineer the card 2 on `side`; the card 1 is read by each reader of the tests, while both boards are open, once the policy closes `main`, and under a policy that states `side` alone.
 ///
 /// Expected behavior:
-/// - while `main` is open, its reporter, the member and each who holds a role there read it, and so does its own turn; the maintainer of `side`, who holds nothing on `main`, and the turn on another card do not;
-/// - once it is closed, the reporter, the member, the maintainer of `side` and the other turn do not, and the others do;
-/// - where the policy does not state `main`, those four are told the same, and each other is told of the program's own `bug`, by the card's id; its key is no card's, since no board has its prefix;
+/// - while `main` is open, its reporter, the member and each who holds a role there read it, and so does its own turn while its attempt is live; the maintainer of `side`, who holds nothing on `main`, the turn on another card and its own turn once its attempt has ended do not;
+/// - once it is closed, the reporter, the member, the maintainer of `side`, the other turn and the ended one do not, and the others do;
+/// - where the policy does not state `main`, those five are told the same, and each other is told of the program's own `bug`, by the card's id; its key is no card's, since no board has its prefix;
 /// - each who does not read it is told so in the words of a card that is not there.
 #[tokio::test]
 async fn a_card_is_read_by_whoever_may_read_it_on_a_closed_board_as_on_an_open_one() {
@@ -163,7 +164,8 @@ async fn a_card_is_read_by_whoever_may_read_it_on_a_closed_board_as_on_an_open_o
         hidden(&open),
         [
             ("a maintainer of side", none),
-            ("a turn on another card", none)
+            ("a turn on another card", none),
+            ("its own turn, ended", none),
         ]
     );
     assert_eq!(
@@ -173,20 +175,21 @@ async fn a_card_is_read_by_whoever_may_read_it_on_a_closed_board_as_on_an_open_o
             ("a member", none),
             ("a maintainer of side", none),
             ("a turn on another card", none),
+            ("its own turn, ended", none),
         ]
     );
-    assert_eq!(by_id[..4], [none; 4]);
-    assert_eq!(by_id[4..], [Some(Code::Bug); 5]);
+    assert_eq!(by_id[..5], [none; 5]);
+    assert_eq!(by_id[5..], [Some(Code::Bug); 5]);
 }
 
 /// A card that a newer program wrote on is read as such by whoever reads the cards of its board, and by nobody else, since the program knows its board and nothing more of it.
 ///
-/// Scenario: a guest whom the policy does not list creates the card 1 on `main`, and a newer program writes a line on it; it is read by an engineer, by a member, by a maintainer of `side`, by the guest who reported it and by the turn that works on it, by its id and by its key: while `main` is open, and once the policy closes it.
+/// Scenario: a guest whom the policy does not list creates the card 1 on `main`, and a newer program writes a line on it; it is read by an engineer, by a member, by a maintainer of `side`, by the guest who reported it, by the turn that works on it and by that turn once its attempt has ended, by its id and by its key: while `main` is open, and once the policy closes it.
 ///
 /// Expected behavior:
 /// - while `main` is open, the engineer and the member are refused `newer_card`, and the maintainer of `side` and the guest `no_card`;
 /// - once it is closed, the member is refused `no_card` too;
-/// - the turn is refused `newer_card` by the card's id, and `no_card` by its key, which does not say whose turn works on it.
+/// - the turn is refused `newer_card` by the card's id, and `no_card` by its key, which does not say whose turn works on it; and once its attempt has ended, `no_card` by both.
 #[tokio::test]
 async fn a_newer_programs_card_is_read_as_newer_by_whoever_reads_its_boards_cards() {
     let empty = kept(&["main", "side"]).await;
@@ -207,6 +210,7 @@ async fn a_newer_programs_card_is_read_as_newer_by_whoever_reads_its_boards_card
         "a maintainer of side",
         "its reporter, a guest",
         "its own turn",
+        "its own turn, ended",
     ]
     .map(|name| &every.iter().find(|(each, _)| *each == name).unwrap().1);
 
@@ -237,7 +241,8 @@ async fn a_newer_programs_card_is_read_as_newer_by_whoever_reads_its_boards_card
             (newer, newer),
             (none, none),
             (none, none),
-            own_turn
+            own_turn,
+            (none, none),
         ]
     );
     assert_eq!(
@@ -247,7 +252,8 @@ async fn a_newer_programs_card_is_read_as_newer_by_whoever_reads_its_boards_card
             (none, none),
             (none, none),
             (none, none),
-            own_turn
+            own_turn,
+            (none, none),
         ]
     );
 }

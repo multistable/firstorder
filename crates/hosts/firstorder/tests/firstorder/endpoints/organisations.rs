@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The board's endpoints by the organisation that their address names: a caller reaches the organisation of their own token and no other, and learns of no other whether it exists, nor of their own once it is removed; and the addresses that name none.
 
-use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Barrier};
 use std::thread;
@@ -13,12 +12,11 @@ use tokio::net::TcpListener;
 use wire::access::OrganisationId;
 
 use crate::calls::{
-    BETA, CARD, COMMITTED, OTHER, beta, by, cards_of, create, ended_token, http, made_up, pairs,
-    parsed, read, read_in, request, served, serving, settings_of,
+    BETA, CARD, COMMITTED, OTHER, answer_text, beta, by, cards_of, create, ended_token, http,
+    made_up, pairs, parsed, read, read_in, served, serving, settings_of,
 };
 use crate::organisations::migrated;
 use crate::policy::folder;
-use crate::running::WAIT;
 use crate::schema::admitted;
 use crate::serve::{LOCAL, LOOPBACK, fresh};
 
@@ -49,17 +47,7 @@ fn written_at_each_endpoint(listen: SocketAddr, org: &str, token: &str) -> [Stri
         ),
     ]
     .map(|(method, path, key, body)| {
-        let mut stream = TcpStream::connect(listen).unwrap();
-        stream.set_read_timeout(Some(WAIT)).unwrap();
-        stream.set_write_timeout(Some(WAIT)).unwrap();
-        let asked = request(method, &path, &pairs(&by(token, key)), &body);
-        stream.write_all(asked.as_bytes()).unwrap();
-        let mut answer = String::new();
-        stream.read_to_string(&mut answer).unwrap();
-        answer
-            .split_inclusive("\r\n")
-            .filter(|line| !line.starts_with("date: "))
-            .collect()
+        answer_text(listen, method, &path, &pairs(&by(token, key)), &body)
     })
 }
 
@@ -307,7 +295,7 @@ async fn a_request_refused_by_its_tokens_text_makes_no_store() {
 /// How many times each of two organisations reads its card while the other reads its own.
 const ROUNDS: usize = 8;
 
-/// Two organisations that hold a card of one id, made under one command key on a board of one prefix, each reach their own alone, by its id and by its key, though both ask at once: this holds each store's own statements to one organisation, since the program runs its stores today as the database role that `served`, in the host's `serve.rs`, says, which no row rule binds.
+/// Two organisations that hold a card of one id, made under one command key on a board of one prefix, each reach their own alone, by its id and by its key, though both ask at once: this holds the endpoints with the row rule under them, since the front runs its stores as the callers' database role, which that rule binds, and so it would pass though a store's statement forgot its organisation. That a store's own statements alone keep to one organisation is held by the stores' own tests, which run them as the migrations' database role too, which no row rule binds.
 ///
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the organisation `beta` is made there, with the same policy and a live token of its own; each creates the card 1 on `fo` under the key `create-1`, `local` titled `Ours` and `beta` titled `Theirs`; `local` sends its card a comment; then both read the card 1 at once, each by its own token at its own address, by the card's id and by its key, [`ROUNDS`] times.
 ///

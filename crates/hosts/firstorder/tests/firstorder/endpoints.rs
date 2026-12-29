@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints, as `serve` answers them: asked over HTTP of the built program, on a test database of its own, by the first admin of the organisation `local`, whose token `org create` wrote. What they answer by the organisation that the address names is in `organisations`, what the read of an organisation's settings answers in `settings`, what a page of the feed answers in `feed`, what a board that the policy closes tells by any of them in `closed`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, and what the router mounts, against the table that declares it, in `mounted`.
+//! The board's endpoints, as `serve` answers them: asked over HTTP of the built program, on a test database of its own, by the first admin of the organisation `local`, whose token `org create` wrote. What they answer by the organisation that the address names is in `organisations`, and what each endpoint of the table answers a live token of another in `every`; what the read of an organisation's settings answers in `settings`, what a page of the feed answers in `feed`, what a board that the policy closes tells by any of them in `closed`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, and what the router mounts, against the table that declares it, in `mounted`.
 
 mod closed;
+mod every;
 mod feed;
 mod mounted;
 mod organisations;
@@ -20,12 +21,11 @@ use crate::calls::{
     BETA, CARD, CARD_VIEW, COMMITTED, OTHER, answer, answer_unread, by, create, feed_of, http,
     made_up, pairs, read, read_in, request, served, serving, settings_of,
 };
-use crate::logged::lost;
 use crate::organisations::policy_kept;
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::schema::admitted;
-use crate::serve::{LOCAL, fresh, stopped_with_errors};
+use crate::serve::{LOCAL, fresh, stopped};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
 ///
@@ -379,8 +379,7 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
 /// Expected behavior:
 /// - the four are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
 /// - each read's fix says to send it again, and the create's to send it again under the same key;
-/// - the program stops on a request to end, with exit 0, and its one line;
-/// - each line of its standard error is the engine's log line, at `warn`, of a beat that failed, of an arrival not taken, or of a lease not given back, with the code that a store lost gives, which names its failure by its code alone, and nothing of the install.
+/// - the program stops on a request to end, with exit 0, its one line and nothing on standard error.
 #[tokio::test]
 async fn a_store_that_went_away_answers_busy() {
     let test = fresh().await;
@@ -396,7 +395,7 @@ async fn a_store_that_went_away_answers_busy() {
         settings_of(LOCAL, listen, &token),
         feed_of(LOCAL, listen, &token, ""),
     ];
-    let (exit, line, errors) = stopped_with_errors(server.running, "TERM");
+    let (exit, line) = stopped(server.running, "TERM");
 
     for (status, answer) in &answers {
         assert_eq!(*status, 503, "{answer}");
@@ -421,5 +420,4 @@ async fn a_store_that_went_away_answers_busy() {
         ]
     );
     assert_eq!(exit, Some(0), "{line}");
-    assert!(errors.iter().all(|error| lost(error)), "{errors:?}");
 }

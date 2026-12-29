@@ -375,7 +375,7 @@ export interface Comment {
    */
   to?: Addressee;
   /**
-   * Whether it is for that person alone. Absent where it is not.
+   * Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else. Absent where it is not.
    */
   private?: boolean;
   /**
@@ -497,7 +497,7 @@ export interface Ask {
    */
   to: Addressee;
   /**
-   * Whether it is for that person alone. Absent where it is not.
+   * Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else. Absent where it is not.
    */
   private?: boolean;
   /**

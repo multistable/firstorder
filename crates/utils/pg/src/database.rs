@@ -6,9 +6,9 @@ use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use tracing::Instrument as _;
 
 use crate::transaction::TransactionSpan;
-use crate::{Address, Failure, Key, Timeouts, Transaction};
+use crate::{Address, Failure, Key, Transaction};
 
-/// A Postgres database, and the connections that its transactions take: each connection is in UTC, as the driver sets it, and waits for a lock and lets a transaction sit idle as its user's own settings say, or as the [`Timeouts`] that it was opened with say over them. It is bound to no key: its transactions set none, so a table's row rule gives them none of its rows where the rule binds their role, one that owns no table under it, is a member of no role that does, is no superuser and may not pass it by, but where a policy of the table lets that role read across keys, as [`Across`](crate::Across) says; the table's owner, a member of its role and a superuser read every row. [`Bound`](crate::Bound) is the same database bound to one.
+/// A Postgres database, and the connections that its transactions take: each connection is in UTC, as the driver sets it, and waits for a lock and lets a transaction sit idle as the settings of its role, of the database or of the server say, which no connection of a program's sends over them. It is bound to no key: its transactions set none, so a table's row rule gives them none of its rows where the rule binds their role, one that owns no table under it, is a member of no role that does, is no superuser and may not pass it by, but where a policy of the table lets that role read across keys, as [`Across`](crate::Across) says; the table's owner, a member of its role and a superuser read every row. [`Bound`](crate::Bound) is the same database bound to one.
 ///
 /// A clone is another handle on the same connections, with the same clock.
 #[derive(Clone)]
@@ -52,14 +52,13 @@ impl Database {
         }
     }
 
-    /// Connects to the database at `address`, each connection set as `timeouts` says, over its user's own settings, and answers once one connection is open.
+    /// Connects to the database at `address`, and answers once one connection is open. It sends no setting but what the address and the driver do, so that each connection waits as its role's own settings say.
     ///
     /// # Errors
     ///
     /// [`Failure::Busy`] where no connection was made before the pool's wait ended, 30 s by the driver's default, as where the server refuses each one; [`Failure::Lost`] where none could be made in another way, as where the host or the socket is not found; [`Failure::Unbelieved`] where the server's certificate was refused; [`Failure::Reported`] where the server refused it, as with Postgres's code for a password that fails, `28P01`.
-    pub async fn open(address: &Address, timeouts: Timeouts) -> Result<Self, Failure> {
-        let address = address.options().clone().options(timeouts.settings());
-        Self::connect(address, PgPoolOptions::new()).await
+    pub async fn open(address: &Address) -> Result<Self, Failure> {
+        Self::connect(address.options().clone(), PgPoolOptions::new()).await
     }
 
     /// Returns another handle on the same connections, whose transactions each answer `micros`, in microseconds since the Unix epoch, as their one time, and never read the server's clock: the clock of a test, which fixes the time that it writes.

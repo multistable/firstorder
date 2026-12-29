@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: Apache-2.0
+//! `dev replay`, as the built program replays the database that `FIRSTORDER_DATABASE` names and exits with the status that a caller branches on.
+
+use std::process::Command;
+
+use board_infrastructure::PostgresStore;
+use board_infrastructure::testing::{Empty, keep_main};
+use board_ports::suite::{ByHand, board, card, created_on};
+use serde_json::json;
+
+use crate::running::{ended, program};
+use crate::schema::admitted;
+use crate::serve::{LOCAL, VARIABLE};
+
+/// The schema of `dev replay`, as the repository holds it.
+const SCHEMA: &str = include_str!("../../../../../contracts/dev-replay.json");
+
+/// Returns `dev replay` of the built program on the database of `empty`, named by `FIRSTORDER_DATABASE`, its output and its errors kept.
+fn replay(empty: &Empty) -> Command {
+    let mut command = program(&["dev", "replay"]);
+    empty.hand_to(&mut command, VARIABLE);
+    command
+}
+
+/// The program exits 0 where every card folds as kept, and 6 once one does not, so that a caller branches on the status alone; each line is one that the contract admits.
+///
+/// Scenario: one card is created on a database of the board's shape, and the program replays it; then the revision that the store keeps of the card is set by hand to 5, and the program replays it again.
+///
+/// Expected behavior:
+/// - the first run exits 0, answering 1 card, 1 line and none newer;
+/// - the second exits 6, refused `drifted`, which names the card by its id beside the same counts;
+/// - each prints one line, with nothing on standard error, which the committed schema admits.
+#[tokio::test]
+async fn the_program_exits_0_where_every_card_folds_as_kept_and_6_where_one_drifted() {
+    let empty = Empty::create().await.unwrap();
+    let local = LOCAL.parse().unwrap();
+    let store = PostgresStore::new(access_infrastructure::bound(
+        empty.database().clone(),
+        &local,
+    ));
+    keep_main(&store).await.unwrap();
+    created_on(&store, &board("main"), card(1), 1, &[]).await;
+
+    let (clean_exit, clean) = ended(&mut replay(&empty));
+    empty
+        .write_in(&local, ByHand::Revision(card(1), 5))
+        .await
+        .unwrap();
+    let (drifted_exit, drifted) = ended(&mut replay(&empty));
+    empty.remove().await.unwrap();
+
+    assert_eq!(clean_exit, Some(0), "{clean}");
+    assert_eq!(clean["result"], json!({"cards": 1, "lines": 1, "newer": 0}));
+    assert_eq!(drifted_exit, Some(6), "{drifted}");
+    assert_eq!(drifted["error"]["code"], json!("drifted"));
+    assert_eq!(
+        drifted["error"]["details"],
+        json!({"cards": 1, "lines": 1, "newer": 0, "drifted": ["00000000-0000-0000-0000-000000000001"]})
+    );
+    for answer in [&clean, &drifted] {
+        assert!(admitted(SCHEMA, answer), "{answer}");
+    }
+}

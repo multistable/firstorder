@@ -7,15 +7,19 @@ use super::PLANTED;
 use crate::tree::Tree;
 
 /// Where the files of each rule are put, by the folder of the faults of their language: each a program, or a module, of its own, so that no fault hides another. A language's faults stand beside the code of each member that is written in it, and the rules last named are those that the place's settings leave out, whose files are put there and refused by nothing.
-const PLACES: [(&str, &str, &[&str]); 8] = [
+const PLACES: [(&str, &str, &[&str]); 10] = [
     ("rust", "crates/wire/src/bin", &[]),
     ("typescript", "typescript/firstorder/src/planted", &[]),
     // Nothing reads the declarations of the tools, so their exports need not state their types.
     ("typescript", "ui/tools/src/planted", &["TS9010"]),
+    // Nothing reads the declarations of the app either.
+    ("typescript", "ui/app/src/planted", &["TS9010"]),
     // An import across the edge of a package of `ui/`, by its path, by a path through `node_modules` in an import or in a type, and by its name, and an export of the kit's that does not state its type.
     ("ui/kit", "ui/packages/kit/src/planted", &[]),
     // An import of the kit's sources by a path through pnpm's own folder.
     ("ui/tools", "ui/tools/src/planted", &[]),
+    // An import of the kit's sources by a path that leaves the app, which has no `rootDir`, one of a package that its manifest does not name, and one of a module of code for what it does.
+    ("ui/app", "ui/app/src/planted", &[]),
     // A stylesheet of the design system's parts, which the rules of ours that read CSS read.
     ("css", "ui/design-system/components/planted", &[]),
     ("python", "python/planted", &[]),
