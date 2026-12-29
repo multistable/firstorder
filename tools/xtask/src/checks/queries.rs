@@ -14,6 +14,7 @@ use std::io;
 use std::path::Path;
 use std::process::Command;
 
+use crate::checks::tree::there;
 use crate::checks::workspace::{self, Crate};
 use crate::finding::{Failure, Finding};
 use crate::tool::{Scratch, inside, unheld, unreadable};
@@ -52,10 +53,12 @@ const FIX: &str = "Write the crate's descriptions again from a database that its
 /// Returns a finding for each description of a crate's queries that is not what sqlx's macros write now.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let crates = workspace::crates(root)?;
-    let holding: Vec<&Crate> = crates
-        .iter()
-        .filter(|one| root.join(&one.folder).join(STORED).is_dir())
-        .collect();
+    let mut holding = Vec::new();
+    for one in &crates {
+        if is_folder(root, &format!("{}/{STORED}", one.folder))? {
+            holding.push(one);
+        }
+    }
     if holding.is_empty() {
         return Ok(Vec::new());
     }
@@ -165,10 +168,16 @@ fn told(one: &Crate) -> Result<String, Failure> {
     Ok(told)
 }
 
+/// Whether the folder `path`, from the root, is there. One of which the machine cannot say is a failure, and never a crate without it.
+fn is_folder(root: &Path, path: &str) -> Result<bool, Failure> {
+    let there = there(&root.join(path), path)?;
+    Ok(there.is_some_and(|there| there.is_dir()))
+}
+
 /// Returns the migrations of `folder`, a path from the root, by name, in the order of their versions as sqlx runs them: those that undo another left out. A crate without the folder has none.
 fn migrations(root: &Path, folder: &str) -> Result<Vec<(String, String)>, Failure> {
     let unread = |error: io::Error| unreadable(folder, &error);
-    if !root.join(folder).is_dir() {
+    if !is_folder(root, folder)? {
         return Ok(Vec::new());
     }
     let mut all = Vec::new();

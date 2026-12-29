@@ -77,6 +77,28 @@ fn a_guide_or_a_source_that_cannot_be_read_is_a_failure() {
     assert_eq!(closed, files.map(unread));
 }
 
+/// An index of the design rules that cannot be read is a failure of the check, and is never told of a guide that names a design rule.
+///
+/// Scenario: the hub of `docs` names a design rule that the index lists, and the check runs while nobody may open the index.
+///
+/// Expected behavior:
+/// - it exits 2, with no finding, and says in one line that the index cannot be read, and to see that it can be.
+#[test]
+fn an_index_of_the_design_rules_that_cannot_be_read_is_a_failure() {
+    let index = "ui/design-system/design-rules.md";
+    let tree = guides(
+        "guides-unread-index",
+        &[
+            ("docs/AGENTS.md", "The prose, as DS-RANGE-001 says.\n"),
+            (index, include_str!("../design-rules.md")),
+        ],
+    );
+
+    let said = tree.closed(index, || tree.xtask("guides"));
+
+    assert_eq!(said.whole(), unread(index));
+}
+
 /// What git lists and is not there is passed over, and what the machine cannot look at is a failure.
 ///
 /// Scenario: git holds four files of `docs/`: one is deleted, one stood in a folder that is now a file, one is a link to nothing, and the check runs; then the last is a link to itself, and it runs again.

@@ -16,11 +16,11 @@ use crate::{
 };
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
-pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit writes and reads the log, the cards, the policies and the keys of its own organisation alone.";
+pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit writes and reads the log, the cards, the policies with what is kept of their objects, the keys and the inbox of its own organisation alone.";
 
-/// The board's store, of one organisation: what keeps its log, its cards, its policies and the receipts of its commands' keys. It keeps and reads no other organisation's.
+/// The board's store, of one organisation: what keeps its log, its cards, its policies with what is kept of their objects, and the receipts of its commands' keys. It keeps and reads no other organisation's.
 ///
-/// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order: its organisation's policy's comes before them all, where it keeps a policy or anything of its objects; then its command's key, one at most; then its boards', each by ascending id; then its cards', each card that its lines touch by ascending id; then those of the other contexts that write in the unit: access's grants', then access's tokens', then the flow's pools', each by ascending id, under which alone the flow's store locks the rows of a pool's runners, then the attempts that a pool claimed, with the offers that it is to claim, which it waits for no other unit to let go, then the flow's attempts of a card, each card's by ascending id, then the flow's row of the organisation, alone or shared with other units, then the engine's fleet's, under which alone, but for a place made with its organisation, it locks the engine's places and the cards' due times, none of the runners', the places' and the due times' held to this order; then the organisation's newest arrival, where it keeps one, and each arrival that it takes, by ascending number, as [`Inbox`](crate::Inbox) says; then the log's head; it reads the time once, after its other locks and before the newest arrival, an arrival that it takes and the head, and every line that it writes carries that time; and it keeps its command's receipt last. A call that takes one of the locks held to this order, and takes it out of that order, fails with [`Failure::Misused`], so that two units never wait on each other.
+/// What a caller writes, it writes in a unit of the store: one transaction, begun by [`Store::begin`] and kept by [`Store::finish`], all of whose writes are kept or lost together. A unit takes its locks in one order: its organisation's policy's comes before them all, where it keeps a policy or anything of its objects; then its command's key, one at most; then its boards', each by ascending id; then its cards', each card that its lines touch by ascending id; then those of the other contexts that write in the unit: access's grants', then access's tokens', then the flow's pools', each by ascending id, under which alone the flow's store locks the rows of a pool's runners, then the attempts that a pool claimed, with the offers that it is to claim, which it waits for no other unit to let go, then the flow's attempts of a card, each card's by ascending id, then the flow's row of the organisation, alone or shared with other units, then the engine's fleet's, under which alone, but for a place made with its organisation, it locks the engine's places and the cards' due times, none of the runners', the places' and the due times' held to this order; then the organisation's newest arrival, where it keeps one, and each arrival that it takes, by ascending number, as [`Inbox`](crate::Inbox) says; then the log's head; it reads the time once, after its other locks and before the newest arrival, an arrival that it takes and the head, and every line that it writes carries that time; and it keeps its command's receipt last. A call that takes one of the locks held to this order, and takes it out of that order, fails with [`Failure::Misused`], so that two units never wait on each other, but where one of them locks the attempts of a card twice, as flow's port says (`crates/contexts/flow/ports/src/attempts.rs` and `crates/contexts/flow/ports/src/pools.rs`).
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`]. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, its order among them, and writes nothing.
 ///
@@ -103,7 +103,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or where the time is first read after an arrival or after the head; [`Failure::Corrupt`] where the clock reads past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn now(
         &self,
         unit: Self::Unit,
@@ -135,7 +135,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where the unit has not locked that key, before the time was read, a second time, or where the key holds a receipt already; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where the unit has not locked that key, before the time was read, a second time, or where the key holds a receipt already; [`Failure::Corrupt`] where `command` or `receipt` does not write; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_receipt(
         &self,
         unit: Self::Unit,
@@ -160,7 +160,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] without the lock of [`Store::lock_policy`], after a lock that comes after it, after the time was read, or for files that do not read as a policy; [`Failure::Busy`] where a writer that took no lock kept a policy of the number first, and as anywhere; and [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] without the lock of [`Store::lock_policy`], after a lock that comes after it, after the time was read, or for files that do not read as a policy; [`Failure::Busy`] where a writer that took no lock kept a policy of the number first, and as anywhere; [`Failure::Corrupt`] where the files do not write, or where the policy's number is past its bound; and [`Failure::Lost`] as anywhere.
     fn keep_policy(
         &self,
         unit: Self::Unit,
@@ -171,7 +171,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another; [`Failure::Corrupt`] where its number or its files do not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn policy(
         &self,
         unit: Self::Unit,
@@ -193,7 +193,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] without the lock of [`Store::lock_policy`], after a lock that comes after it, or after the time was read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] without the lock of [`Store::lock_policy`], after a lock that comes after it, or after the time was read; [`Failure::Corrupt`] where `object` does not write; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_object(
         &self,
         unit: Self::Unit,
