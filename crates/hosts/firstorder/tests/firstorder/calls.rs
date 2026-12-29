@@ -163,6 +163,17 @@ pub(crate) fn settings_of(org: &str, listen: SocketAddr, token: &str) -> (u16, V
     )
 }
 
+/// Reads the page of the feed that `query` asks for, written with its `?`, of the organisation that `org` gives in the address, by `token`, and returns what it answers.
+pub(crate) fn feed_of(org: &str, listen: SocketAddr, token: &str, query: &str) -> (u16, Value) {
+    http(
+        listen,
+        "GET",
+        &format!("/v1/orgs/{org}/feed{query}"),
+        &pairs(&by(token, None)),
+        "",
+    )
+}
+
 /// Sends `method` to `path` at `listen` with `headers` and `body`, and returns the status and the JSON that it answers, as [`answer_text`] does its whole text.
 pub(crate) fn http(
     listen: SocketAddr,
@@ -232,11 +243,16 @@ pub(crate) fn answer_unread(stream: &mut TcpStream) -> (u16, Value) {
     parsed(&String::from_utf8(bytes).unwrap())
 }
 
-/// Returns the status and the JSON of the answer `text`, which must be whole.
+/// Returns the status and the JSON of the answer `text`, which must be whole: of an answer that is lines, the list of them, each ended by a line feed.
 pub(crate) fn parsed(text: &str) -> (u16, Value) {
     let status = text.split(' ').nth(1).unwrap().parse().unwrap();
-    let (_, body) = text.split_once("\r\n\r\n").unwrap();
-    (status, serde_json::from_str(body).unwrap())
+    let (head, body) = text.split_once("\r\n\r\n").unwrap();
+    if !head.contains("content-type: application/x-ndjson") {
+        return (status, serde_json::from_str(body).unwrap());
+    }
+    let lines = body.strip_suffix('\n').unwrap().split('\n');
+    let lines = lines.map(|line| serde_json::from_str::<Value>(line).unwrap());
+    (status, lines.collect())
 }
 
 /// Returns the headers of a call by `token`, under the key `key` where there is one.
