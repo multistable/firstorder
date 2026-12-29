@@ -235,7 +235,7 @@ name!(
 name!(
     /// The key of one option of an ask, which an answer names.
     OptionKey,
-    "option's key"
+    "key of an option"
 );
 
 slug_id!(
