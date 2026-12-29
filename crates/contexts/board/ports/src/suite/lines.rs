@@ -80,6 +80,7 @@ pub async fn a_unit_reads_every_line_of_a_card_that_it_locked_its_own_among_them
     assert_eq!(
         newer,
         Some(Read::Newer {
+            board: main,
             kind: "card.unknown".to_owned(),
             v: NonZeroU16::MIN
         })

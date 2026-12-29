@@ -46,7 +46,14 @@ pub async fn look<B: Store>(board: &B, card: CardId) -> Result<Look, Failure> {
             let run = entries.iter().fold(Run::default(), fold);
             (unit, due_links(&held, &run).cloned().collect())
         }
-        Locking::Locked(unit, Read::Newer { kind: _, v: _ })
+        Locking::Locked(
+            unit,
+            Read::Newer {
+                board: _,
+                kind: _,
+                v: _,
+            },
+        )
         | Locking::Elsewhere(unit)
         | Locking::NoCard(unit) => (unit, Vec::new()),
     };

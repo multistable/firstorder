@@ -1815,7 +1815,7 @@
       "token": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The caller's token. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and of the reads the feed's alone is yet, line by line: `docs/spec/access.md` says what else judges who may act on a card."
+        "description": "The caller's token. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and of the reads a card's, and the feed's, line by line; the settings' is not yet: `docs/spec/access.md` says what else judges who may act on a card."
       }
     }
   }

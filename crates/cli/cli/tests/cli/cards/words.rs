@@ -161,7 +161,7 @@ fn private_words_for_everyone_are_refused_before_any_call() {
         );
         assert_eq!(
             said["fix"],
-            "Give `card comment` `--to` with whom alone the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
+            "Give `card comment` `--to` with whom the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
             "{line}"
         );
         assert_eq!(next_lines(&said), ["firstorder describe"], "{line}");

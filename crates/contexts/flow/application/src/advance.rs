@@ -253,7 +253,7 @@ async fn free<B: Store>(
 fn locked(read: Option<Read>, card: CardId) -> Result<Locked, Failure> {
     match read {
         None => Err(Failure::NoSuchCard(card)),
-        Some(Read::Newer { kind, v }) => Ok(Locked::Left(Advanced::Newer { kind, v })),
+        Some(Read::Newer { board: _, kind, v }) => Ok(Locked::Left(Advanced::Newer { kind, v })),
         Some(Read::Card(held)) => Ok(Locked::Card(held)),
     }
 }

@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a door answers of the feed: a page of the log's lines, each as its reader may see it, and why the page ended.
 //!
-//! What a line's reader may do is asked of access's check, once in a request for each of the readers that its lines have, and the cards that hold private words are read; then one function, [`told`], decides each line on those facts alone. A line that its reader may not see is passed over, and nothing but numbers in the page says that it was there.
+//! What a line's reader may do is asked of access's check, once in a request for each of the readers that its lines have; the cards that hold private words are read, and where some would be left out, the check is asked once for their board who reads private words there; then one function, [`told`], decides each line on those facts alone. A line that its reader may not see is passed over, and nothing but numbers in the page says that it was there.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU16;
 
-use access_application::{Asker, Grants, Resource, Target};
+use access_application::{Grants, Target};
 use board_domain::Card;
 use board_ports::{Failure, Fed, Paged, Read, Store};
 use wire::access::{Caller, Permission, Role};
 use wire::board::{ActorId, AskId, BoardId, CardId, CommentId, Seq};
-use wire::log::{Event, FeedEnd, FeedItem, FeedLine, FeedWhy};
+use wire::log::{Entry, Event, FeedEnd, FeedItem, FeedLine, FeedWhy};
 use wire::{Code, Refusal};
 
-use super::{Said, Words};
+use super::{Reader, Said, Words, asking};
 use crate::act::permitted::as_checked;
 use crate::commit::Sender;
 use crate::failed::before_finish;
@@ -123,8 +123,11 @@ async fn page<S: Store, A: Grants<S::Unit>>(
     for _ in 0..READS {
         let lines = store.page(after, card, MOST).await?;
         let whole = lines.len() < most;
-        ask(store, access, judging, sender, facts, &lines).await?;
+        let of_lines = lines.iter().filter_map(readers).collect();
+        ask(store, access, judging, sender, facts, of_lines).await?;
         read(store, facts, &lines).await?;
+        let of_words = facts.withheld(&lines);
+        ask(store, access, judging, sender, facts, of_words).await?;
         for paged in lines {
             let number = Some(seq(&paged.line));
             match told(paged, facts) {
@@ -154,47 +157,37 @@ fn end(why: FeedWhy, after: Option<Seq>) -> FeedEnd {
     }
 }
 
-/// Asks access's check, on the grants that a unit of its own reads by `access`, of the readers of each of `lines` that were not asked of yet, whether the reader is one of them: a board's hold `board.read` on it, and the administrators hold `audit.read` at the organisation. A board is asked of as [`as_checked`] reads it for a command, open or closed by the policy of `judging`.
+/// Asks access's check, on the grants that a unit of its own reads by `access`, of each of `wanted` that was not asked of yet, whether the reader is one of them: a board's hold `board.read` on it, those of its private words `private.read` there, and the administrators `audit.read` at the organisation. A board is asked of as [`as_checked`] reads it for a command, open or closed by the policy of `judging`.
 async fn ask<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
     judging: &Judging,
     sender: &Sender<'_>,
     facts: &mut Facts,
-    lines: &[Paged],
+    mut wanted: BTreeSet<Readers>,
 ) -> Result<(), Failure> {
-    let new: BTreeSet<Readers> = lines
-        .iter()
-        .filter_map(readers)
-        .filter(|readers| !facts.held.contains_key(readers))
-        .collect();
-    if new.is_empty() {
+    wanted.retain(|readers| !facts.held.contains_key(readers));
+    if wanted.is_empty() {
         return Ok(());
     }
-    let asker = Asker {
-        organisation: sender.organisation,
-        caller: sender.caller,
-        listed: &judging.listed,
-        cites: None,
-        board: None,
-    };
+    let asking = asking(judging, sender);
     let mut unit = store.begin().await?;
-    for readers in new {
+    for readers in wanted {
         let (permission, target) = match &readers {
             Readers::Administrators => (Permission::AuditRead, Target::Organisation),
             Readers::OfBoard(board) => {
                 let board = as_checked(board, judging);
                 (Permission::BoardRead, Target::Board(board))
             }
+            Readers::OfPrivateWords(board) => {
+                let board = as_checked(board, judging);
+                (Permission::PrivateRead, Target::Board(board))
+            }
         };
-        let resource = Resource {
-            organisation: sender.organisation.clone(),
-            target,
-        };
-        let (read, judged) =
-            access_application::permitted(access, unit, &asker, &[permission], &resource)
-                .await
-                .map_err(access_failed)?;
+        let (read, judged) = asking
+            .holds(access, unit, permission, target)
+            .await
+            .map_err(access_failed)?;
         unit = read;
         facts.held.insert(readers, judged.is_ok());
     }
@@ -226,7 +219,12 @@ async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Paged]) -> Result
             Some(Read::Card(card)) => {
                 facts.cards.insert(id, *card);
             }
-            Some(Read::Newer { kind: _, v: _ }) | None => {}
+            Some(Read::Newer {
+                board: _,
+                kind: _,
+                v: _,
+            })
+            | None => {}
         }
     }
     Ok(())
@@ -246,14 +244,12 @@ fn told(paged: Paged, facts: &Facts) -> Option<FeedItem> {
             v: _,
         } => return Some(FeedItem::newer(seq, card, kind)),
     };
-    let words = match sort(&entry.event) {
-        Sort::Words(words) => words,
+    match sort(&entry.event) {
+        Sort::Words(_) => {}
         Sort::Open | Sort::Administrators | Sort::Members => return Some(FeedItem::whole(&entry)),
-    };
-    let card = entry.spot.and_then(|spot| facts.cards.get(&spot.card));
-    let said = card.and_then(|card| Some((card, words.said(card)?)));
-    Some(match said {
-        Some((card, said)) => match said.read_by(card, facts.reader) {
+    }
+    Some(match facts.said(&entry) {
+        Some((card, said)) => match said.read_by(card, facts.reader_on(card)) {
             Words::Shown => FeedItem::whole(&entry),
             Words::Withheld => FeedItem::withheld(&entry, Some(said.to.clone())),
         },
@@ -268,15 +264,55 @@ impl Facts {
             self.held.get(&readers) == Some(&true)
         })
     }
+
+    /// Returns the reader as they read `card`, with whether the check said that they hold `private.read` on its board, which it says of none that it was not asked of.
+    fn reader_on(&self, card: &Card) -> Reader {
+        let private = Readers::OfPrivateWords(card.board.clone());
+        Reader {
+            actor: self.reader,
+            private: self.held.get(&private) == Some(&true),
+        }
+    }
+
+    /// Returns the words of `entry` that may be private, with their card, where its card was read and holds them.
+    fn said(&self, entry: &Entry) -> Option<(&Card, Said<'_>)> {
+        let words = match sort(&entry.event) {
+            Sort::Words(words) => words,
+            Sort::Open | Sort::Administrators | Sort::Members => return None,
+        };
+        let card = self.cards.get(&entry.spot?.card)?;
+        Some((card, words.said(card)?))
+    }
+
+    /// Returns the readers of the private words of each board whose words, on one of `lines` that the reader reads, they are not shown as far as is known.
+    fn withheld(&self, lines: &[Paged]) -> BTreeSet<Readers> {
+        lines
+            .iter()
+            .filter(|paged| self.reads(paged))
+            .filter_map(|paged| match &paged.line {
+                Fed::Line(entry) => self.said(entry),
+                Fed::Newer {
+                    seq: _,
+                    card: _,
+                    kind: _,
+                    v: _,
+                } => None,
+            })
+            .filter(|(card, said)| said.read_by(card, self.reader_on(card)) == Words::Withheld)
+            .map(|(card, _)| Readers::OfPrivateWords(card.board.clone()))
+            .collect()
+    }
 }
 
-/// Who reads a line, where not every member does, each by the permission that they hold.
+/// Who reads a line, or its private words, where not every member does, each by the permission that they hold.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Readers {
     /// The organisation's administrators, who read its own lines.
     Administrators,
     /// Whoever reads this board, and so the lines of its cards.
     OfBoard(BoardId),
+    /// Whoever reads the private words of this board's cards, whoever wrote them and for whom.
+    OfPrivateWords(BoardId),
 }
 
 /// Returns the readers of `paged`: those of its board; or the administrators, where it names no board or is for them whatever it names. None where every member reads it.
