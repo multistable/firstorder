@@ -22,7 +22,7 @@ pub enum Attempt {
     Leaving,
 }
 
-/// An attempt, as the store keeps it from its offer until it is withdrawn (of an offer) or known to be gone. No call of the store removes a claimed attempt that is known to be gone yet.
+/// An attempt, as the store keeps it from its offer until it is withdrawn (of an offer) or known to be gone.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KeptAttempt {
     /// The attempt, by its card, its turn and its number.
