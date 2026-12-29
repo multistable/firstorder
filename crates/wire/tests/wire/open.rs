@@ -133,7 +133,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/listing.json", 0),
             ("contracts/dev-cases.json", 0),
             ("contracts/dev-read.json", 1),
-            ("contracts/events.json", 20),
+            ("contracts/events.json", 21),
             ("contracts/commands.json", 10),
             ("contracts/policy-check.json", 3),
             ("contracts/receipt.json", 0),

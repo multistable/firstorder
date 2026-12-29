@@ -63,6 +63,7 @@ const KINDS: &[&str] = &[
     "grant.revoked",
     "card.owner_set",
     "org.created",
+    "policy.changed",
 ];
 
 /// Returns each sample entry as it is written.

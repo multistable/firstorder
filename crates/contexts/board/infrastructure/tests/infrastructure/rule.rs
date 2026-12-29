@@ -191,7 +191,7 @@ async fn a_row_is_reached_in_its_organisations_transactions_alone() {
     assert_eq!(refused, ["42501", "42501"]);
 }
 
-/// The callers' database role keeps a line of a kind of the board's own commands, or a grant's two, alone: a line of a kind that only the engine writes, or of a kind that the program does not know, is refused it by the row rule; the platform's keeps a line of every kind.
+/// The callers' database role keeps a line of a kind of the board's own commands, a grant's two or a policy's change, alone: a line of a kind that only the engine writes, or of a kind that the program does not know, is refused it by the row rule; the platform's keeps a line of every kind.
 ///
 /// Scenario: for each kind that the program writes, and the kind `org.unknown`, each database role keeps a line of it that names no card, in a transaction of its own bound to `acme`.
 ///

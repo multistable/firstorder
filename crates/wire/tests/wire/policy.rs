@@ -2,6 +2,8 @@
 //! The policy's files, as a person writes them in TOML.
 
 #[cfg(test)]
+mod changed;
+#[cfg(test)]
 mod default;
 #[cfg(test)]
 mod limits;
