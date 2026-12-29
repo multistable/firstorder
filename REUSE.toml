@@ -68,6 +68,14 @@ precedence = "aggregate"
 SPDX-FileCopyrightText = ["The firstorder Authors", "The kinegraph Authors"]
 SPDX-License-Identifier = "Apache-2.0"
 
+# The same commit of kinegraph: its `crates/utils/ui-files`, the crate that embeds the built
+# pages, with its build script and its tests.
+[[annotations]]
+path = "crates/utils/pages/**"
+precedence = "aggregate"
+SPDX-FileCopyrightText = ["The firstorder Authors", "The kinegraph Authors"]
+SPDX-License-Identifier = "Apache-2.0"
+
 # The same commit of kinegraph: the settings of Python, and the version that its tools run on.
 [[annotations]]
 path = ["python/.python-version", "python/pyproject.toml"]

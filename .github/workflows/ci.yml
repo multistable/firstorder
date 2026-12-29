@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # The workflow that judges a change: `plan` says what the run owes, `verify`
-# runs every check that runs no test and the tests it owes, `program` builds
-# the program as a release builds it and runs it, `render` draws the design
+# runs every check that runs no test and the tests it owes, `bundle` builds the
+# app's pages, `program` builds the program with them, as a release builds it,
+# runs it and opens its pages in the pinned browser, `render` draws the design
 # system's boards in the pinned browser and measures them, `advisories` reads
 # the advisories about the dependencies, `rules` holds the rules of `main` to
 # `.github/rules.toml`, and `ci-ok`, the one check that the repository
@@ -321,12 +322,46 @@ jobs:
           path: *archive
           key: ${{ steps.archive.outputs.cache-primary-key }}
 
-  # The program, built with the release's profile, and run: `describe` answers from
-  # the built program, so the profile builds and the program starts. It is its own
-  # job, beside `verify`, since no check reads what it builds: `verify` builds and
-  # runs the tests' own programs, and nothing under `target/release`.
-  program:
+  # The app, built into the files that the program embeds, with the pinned Node and
+  # pnpm. It is built once, and handed to `program` as an artefact. `render` builds
+  # its own copy, since it waits on no other job.
+  bundle:
     needs: plan
+    if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' bundle ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: rustup toolchain install
+      - name: The pinned tools
+        run: cargo xtask doctor --install
+      - name: Build the app
+        run: |
+          export PATH="$PWD/target/tools/bin:$PATH"
+          pnpm --dir ui install --frozen-lockfile
+          pnpm --dir ui --recursive run build
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle
+          path: ui/bundle/files
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  # The program, built with the release's profile and the bundle, and run: `describe`
+  # answers from the built program, so the profile builds and the program starts; and
+  # `up` serves in a folder of the job's own, on a Postgres that it runs itself, and
+  # its pages are opened in the pinned browser. Before that, the same build with no
+  # bundle must fail and give the commands that build one. It is its own job, beside
+  # `verify`, since no check reads what it builds: `verify` builds and runs the tests'
+  # own programs, and nothing under `target/release`.
+  program:
+    needs: [plan, bundle]
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' program ') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -338,10 +373,39 @@ jobs:
           persist-credentials: false
       - name: Install the toolchain that rust-toolchain.toml names
         run: rustup toolchain install
+      - name: Refuse a release build with no bundle, by the command that builds one
+        run: |
+          if cargo build --release --locked --package firstorder-pages 2> "$RUNNER_TEMP/unbundled"; then
+            echo "::error title=program::a release build with no bundle passed, so a program could be released without its pages"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/unbundled"
+          grep --fixed-strings --quiet 'pnpm --dir ui --recursive run build' "$RUNNER_TEMP/unbundled"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+          path: ui/bundle/files
       - name: Build the program, and run it
         run: |
           cargo build --release --locked
           target/release/firstorder describe
+      - name: The pinned tools, the browser among them
+        run: cargo xtask doctor --install
+      # The archive of the Postgres that `up` runs, as `verify` restores it and `main` keeps
+      # it: under the same key, and checked against its pin before it is unpacked. This job
+      # keeps none.
+      - name: Restore the archive of Postgres that main kept
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: *archive
+          key: postgres-archive-${{ runner.os }}-${{ hashFiles('crates/utils/postgres-server/src/builds.rs') }}
+      - name: The build of Postgres that the program starts
+        run: cargo run --locked --quiet --package firstorder-postgres-server --example build
+      - name: Open the program's pages in the browser
+        run: |
+          export PATH="$PWD/target/tools/bin:$PATH"
+          pnpm --dir ui install --frozen-lockfile
+          FIRSTORDER="$PWD/target/release/firstorder" pnpm --dir ui/app run test:program
 
   # The boards of the design system, drawn in the browser that the repository pins: how
   # each is laid out, its height against the one that the repository holds, and a planted
@@ -468,7 +532,7 @@ jobs:
         run: '"$RUNNER_TEMP/judge" ci rules --live "$RUNNER_TEMP/rules.json"'
 
   ci-ok:
-    needs: [plan, verify, program, render, advisories, rules]
+    needs: [plan, verify, bundle, program, render, advisories, rules]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

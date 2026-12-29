@@ -14,10 +14,12 @@ from producer.cases.planted import stand_in_notices
 from producer.cases.stand_ins import stand_in_run
 from producer.files import write_bytes
 from producer.notices import (
+    PACKAGES,
     TEMPLATE,
     Kept,
     Notices,
     Run,
+    font_licences,
     kept_files,
     kept_records,
     library_record,
@@ -132,11 +134,12 @@ def kept_cases() -> Cases:
         ),
         (
             (
-                "the template names each kept file once, on a line of its own, and no file that "
-                "is not kept"
+                "the template names each kept file, the list of the pages' packages and the "
+                "licence of each of their three fonts once, on a line of its own, and no other file"
             ),
             sorted(unplaced(TEMPLATE.read_bytes()))
-            == sorted(kept["file"] for kept in kept_records()),
+            == sorted([*(kept["file"] for kept in kept_records()), PACKAGES, *font_licences()])
+            and len(font_licences()) == 3,
         ),
         (
             "the template writes each value as it is, in three braces, and none escaped for HTML",
@@ -316,10 +319,13 @@ def making_cases(release: Release) -> Cases:
 def writing_cases(release: Release) -> Cases:
     """The cases of the notices as the command writes them into a folder: by
     the cargo-about that is pinned, here a stand-in pinned by its own sum,
-    and with each file that `linked.toml` records, as its record sums it."""
+    with each file that `linked.toml` records, as its record sums it, and with
+    the notices of the app's pages, whose built files a stand-in is too."""
     notices = stand_in_notices(release)
     records = kept_records()
-    names = "".join(f"<<< {record['file']} >>>\n" for record in records)
+    packages = b"# Licenses\n\n## a-package - 1.0.0 (MIT)\n"
+    places = [*(record["file"] for record in records), PACKAGES, *font_licences()]
+    names = "".join(f"<<< {place} >>>\n" for place in places)
     written = Notices(notices.text + names.encode(), notices.linked)
     program = b"another program"
     pins = [
@@ -332,12 +338,17 @@ def writing_cases(release: Release) -> Cases:
     ran: list[str] = []
     run = stand_in_run(written, ran=ran)
     with tempfile.TemporaryDirectory() as folder:
-        tools, out, other = (Path(folder) / name for name in ("tools", "out", "other"))
+        tools, out, other, bundle = (
+            Path(folder) / name for name in ("tools", "out", "other", "bundle")
+        )
         write_bytes(tools / "cargo-about", program, 0o755)
         write_bytes(other / records[0]["file"], b"Another notice.\n")
         unpinned = refusal(lambda: write_notices(release, out, tools=tools, run=run))
         changed = refusal(
             lambda: write_notices(release, out, tools=tools, run=run, pins=pins, kept=other)
+        )
+        unbuilt = refusal(
+            lambda: write_notices(release, out, tools=tools, run=run, pins=pins, bundle=bundle)
         )
         results: Cases = [
             (
@@ -358,18 +369,35 @@ def writing_cases(release: Release) -> Cases:
                 and ran == []
                 and not out.exists(),
             ),
+            (
+                (
+                    "notices written where the app's pages are not built are refused before a "
+                    "command is run, with the two commands that build the pages, and none are "
+                    "written"
+                ),
+                f"`{bundle / PACKAGES}` is not there" in unbuilt
+                and "`pnpm --dir ui install --frozen-lockfile`, then "
+                "`pnpm --dir ui --recursive run build`"
+                in unbuilt
+                and ran == []
+                and not out.exists(),
+            ),
         ]
+        write_bytes(bundle / PACKAGES, packages)
         with contextlib.redirect_stdout(io.StringIO()):
-            said = refusal(lambda: write_notices(release, out, tools=tools, run=run, pins=pins))
-        kept = kept_files(records)
+            said = refusal(
+                lambda: write_notices(release, out, tools=tools, run=run, pins=pins, bundle=bundle)
+            )
+        kept = kept_files(records) | {PACKAGES: packages} | font_licences()
         got = read_notices(out, release) if said == "" else notices
         results.append(
             (
                 (
                     "the notices are written into their folder by the pinned cargo-about, with "
-                    "each file that `linked.toml` records whole in them, once"
+                    "each file that `linked.toml` records, the list of the pages' packages and "
+                    "the licence of each of their fonts whole in them, once"
                 ),
-                len(kept) > 0
+                len(kept) == len(places)
                 and got.linked == notices.linked
                 and got.text.startswith(notices.text)
                 and all(got.text.count(held) == 1 for held in kept.values())
