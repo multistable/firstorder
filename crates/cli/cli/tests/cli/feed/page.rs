@@ -73,6 +73,34 @@ fn a_page_is_printed_as_the_server_wrote_it() {
     );
 }
 
+/// What the command says of itself says who meets it first: a team, since the feed is the log as whoever follows the work across cards reads it, and a newcomer's lines are a card's own.
+///
+/// Scenario: `feed --help` is answered.
+///
+/// Expected behavior: it reads, and is met first by those of level 2; and it takes `--after`, `--card` and `--limit` alone, each of which a line may leave out.
+#[test]
+fn it_reads_and_is_met_first_by_a_team() {
+    let (exit, said) = answered("feed --help", &answering(Vec::new()));
+    let command = &said["result"]["command"];
+    let flags = command["flags"].as_array().unwrap();
+    let flags: Vec<(&Value, &Value)> = flags
+        .iter()
+        .map(|flag| (&flag["name"], &flag["required"]))
+        .collect();
+
+    assert_eq!(exit, 0, "{said}");
+    assert_eq!(command["effect"], "reads");
+    assert_eq!(command["level"], 2);
+    assert_eq!(
+        flags,
+        [
+            (&json!("--after"), &json!(false)),
+            (&json!("--card"), &json!(false)),
+            (&json!("--limit"), &json!(false)),
+        ]
+    );
+}
+
 /// A page that the limit cuts ends after its last item, and offers the line that reads the next page, which runs as it is written; so does one that ended since the log held no more, with the server's own `after`.
 ///
 /// Scenario: `feed --limit 2 --card <id> --after 1` runs against a server that answers the items 1 to 4 and then an end; the line that it offers is run against one that answers an item and an end for `closed` after 9; and `feed` against one whose log holds nothing, so that its end names no line.

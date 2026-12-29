@@ -35,7 +35,7 @@ pub(crate) const FEED: Command = Command {
     effect: Effect::Reads,
     reversible: true,
     external: false,
-    level: Level::Zero,
+    level: Level::Two,
     examples: &["feed", "feed --after 120 --limit 20", "feed --card ABC-1"],
     given: "and at most `--after` with a line's number, `--card` with a card's id or its key, and `--limit` with a whole number from 1 to 100",
     form: Form {
