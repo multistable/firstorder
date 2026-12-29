@@ -44,7 +44,7 @@ Owns:
 - **rest (of a runner)**: the wait that the loop's caller gives before the next call or round. The loop says how the last one went (`Went`), and the caller answers with its word: to go on or to retire (`Word`). Another sense than flow's **rest (of the forge)**.
 - **finished**: said of the loop once it calls no more, and why (`Finished`): it retired, it was not its pool's active one any more, or a refusal ended it. An attempt **ends**.
 - **end (of an attempt)**: how a clause of the suite has what runs of an attempt end by itself: well, or by a crash (`End`).
-- **program's calls**: a pool's four calls as its runner makes them of the program, `ProgramCalls`. Flow's `PoolCalls` is what answers them.
+- **program's calls**: a pool's four calls as its runner makes them of the program, `ProgramCalls`. Flow's trait that answers them has another name.
 - **away**: said of the program where nothing answered a call, or a gateway did for it, so that it is not known whether the call took effect: `Unanswered::Away`.
 - **fault (of a launcher)**: what a clause of the suite makes a launcher fail at, to see what it does then: reading what the pool holds, starting an attempt or removing one (`Fault`). Another sense than the tools' **fault**, stated in [`tools/AGENTS.md`](../../../tools/AGENTS.md).
 
