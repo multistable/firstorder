@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The Postgres that `up` runs itself where no database is named: the folders that it keeps for each repository, the signals that stop a run on it, and what a person does where it is not up.
 
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::future::Future;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use cli::Refused;
 use postgres_server::{Folders, NotStarted, NotUnpacked, Server, cache_folder};
@@ -13,6 +13,7 @@ use sha2::{Digest as _, Sha256};
 use tokio::signal::unix::SignalKind;
 use wire::Code;
 
+pub(crate) use crate::machine::Homes;
 use crate::serve::taken;
 
 /// The program's name, as its folders carry it.
@@ -64,44 +65,27 @@ pub(super) fn signals() -> Result<impl Future<Output = ()> + Send + 'static, Box
     })
 }
 
-/// The variables of the environment that name a person's folders, each where it is set.
-#[derive(Default)]
-pub(crate) struct Homes {
-    /// `HOME`, the person's own folder.
-    pub(crate) home: Option<OsString>,
-    /// `XDG_DATA_HOME`, which macOS has no use for, as it has none for the next two.
-    pub(crate) data: Option<OsString>,
-    /// `XDG_CACHE_HOME`.
-    pub(crate) cache: Option<OsString>,
-    /// `XDG_RUNTIME_DIR`.
-    pub(crate) runtime: Option<OsString>,
-}
-
 /// Returns the folders of the Postgres of the repository at `root`, a path with no link in it, as the system gives a working folder: on macOS, the data in `Library/Application Support` of the home and the socket in `Library/Caches/firstorder/run`; elsewhere, the data in `XDG_DATA_HOME`, or `.local/share` of the home, and the socket in `XDG_RUNTIME_DIR`, or `.cache/firstorder/run`. `system` is the operating system as Rust names it. The repository's own folder in each is named by the first 12 digits of the SHA-256 of its path, since a socket's path must be short; so a worktree has data of its own, and a repository that is moved begins anew. A variable that holds no path from the root is read as unset.
 ///
 /// # Errors
 ///
 /// `usage` where `homes` names no folder for one of them.
 pub(super) fn folders(system: &str, homes: &Homes, root: &Path) -> Result<Folders, Box<Refused>> {
-    let set = |folder: &Option<OsString>| {
-        let folder = folder.as_ref().map(PathBuf::from);
-        folder.filter(|folder| folder.is_absolute())
-    };
-    let home = set(&homes.home);
-    let under = |part: &str| home.as_ref().map(|home| home.join(part));
+    let home = homes.home.as_deref();
+    let under = |part: &str| home.map(|home| home.join(part));
     let (data, sockets) = match system {
         "macos" => (
             under("Library/Application Support"),
             under("Library/Caches/firstorder/run"),
         ),
         _ => (
-            set(&homes.data).or_else(|| under(".local/share")),
-            set(&homes.runtime)
+            homes.data.clone().or_else(|| under(".local/share")),
+            (homes.runtime.as_ref())
                 .map(|runtime| runtime.join(PROGRAM))
                 .or_else(|| under(".cache/firstorder/run")),
         ),
     };
-    let cache = cache_folder(PROGRAM, system, homes.cache.clone(), homes.home.clone());
+    let cache = cache_folder(PROGRAM, system, homes.cache.as_deref(), home);
     let (Some(data), Some(sockets), Some(cache)) = (data, sockets, cache) else {
         return Err(Refused::usage(
             "There is no place for the data of a Postgres of the program's own: `HOME` names no folder.",

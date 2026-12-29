@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A person's first run of the program, as they type it: the built program, in a new repository, from an empty home to a card on a Postgres of its own.
 
-use std::fs::{self, File};
+use std::fs;
 use std::io::{BufRead as _, BufReader, Read as _};
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
@@ -10,7 +10,7 @@ use std::process::{Child, ChildStdout, Command, Stdio};
 use serde_json::{Value, json};
 
 use crate::nouns::met;
-use crate::place::{Place, build};
+use crate::place::{Place, build, is_served};
 
 /// The machine of a person who has never run the program, in a test's folder.
 struct Newcomer {
@@ -143,8 +143,7 @@ impl Drop for Serving {
 
 /// Returns whether the Postgres of the data in `data` has ended: no process holds its lock, and its cluster names none.
 fn ended(data: &Path) -> bool {
-    let lock = File::open(data.join("server.lock")).unwrap();
-    lock.try_lock().is_ok() && !data.join("pgdata/postmaster.pid").exists()
+    !is_served(data) && !data.join("pgdata/postmaster.pid").exists()
 }
 
 /// A person who has the program alone goes from an empty home to a card that it shows them, by three commands with no flag, and finds the card again the next day.
@@ -154,7 +153,7 @@ fn ended(data: &Path) -> bool {
 /// Expected behavior:
 /// - each line is answered, and none asks her anything;
 /// - the card is shown, under her words;
-/// - the nouns of the program that the answers of the first run say are those listed, seven at the most;
+/// - the nouns of the program that the answers of the first run say are the six listed;
 /// - the first stop ends the Postgres before it answers;
 /// - the second `up` listens at the same address, leaves the credentials file as it was, and the card is there.
 #[test]
@@ -187,7 +186,6 @@ fn a_newcomer_gets_from_an_empty_home_to_a_card() {
         .into_iter()
         .collect();
     assert_eq!(nouns, ["card", "comment", "kind", "link", "owner", "role"]);
-    assert!(nouns.len() <= 7, "{nouns:?}");
     assert!(gone, "the first stop ends the Postgres");
     assert_eq!(again["address"], said["address"]);
     assert!(

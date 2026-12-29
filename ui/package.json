@@ -15,7 +15,8 @@
   "scripts": {
     "gen": "pnpm --dir tools run gen",
     "boards": "pnpm --dir tools run boards",
-    "draw": "pnpm --dir tools run draw"
+    "draw": "pnpm --dir tools run draw",
+    "render": "pnpm --dir tools run render"
   },
   "devDependencies": {
     "oxlint": "1.96.0",

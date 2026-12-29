@@ -9,3 +9,38 @@
 #     path = "crates/…/src/….rs"
 #     count = 1
 #     reason = "why it stands, and what will mend it"
+#
+# An entry whose rule opens with `render/` names faults of the design system's boards, by the
+# words that open what `pnpm --dir ui run render` says of them. The render holds these back
+# and counts them, and `verify` asks only why one was added. The render reads each field on
+# one line, a text in double quotes.
+
+[[known]]
+rule = "render/overlap"
+path = "ui/design-system/canvases/additions/12a-trace.dc.html"
+count = 2
+reason = "On a phone the chevron that folds an agent's steps is pressed over 44 px, a reach that takes the room round its small mark so that its line stays one line, and the reach lies over the end of the words beside it. Nothing drawn overlaps: the rule does not yet tell a press's reach from what is drawn. It waits for the maintainer's next look at the design system."
+
+[[known]]
+rule = "render/past a phone's frame's right edge"
+path = "ui/design-system/canvases/additions/12a-trace.dc.html"
+count = 2
+reason = "On a phone the chevron that folds an agent's steps is pressed over 44 px, a reach that takes the room round its small mark so that its line stays one line, and the reach ends 1 px past the frame's content. Nothing drawn passes it: the rule does not yet tell a press's reach from what is drawn. It waits for the maintainer's next look at the design system."
+
+[[known]]
+rule = "render/overlap"
+path = "ui/design-system/canvases/additions/12b-trace-follow.dc.html"
+count = 4
+reason = "On a phone the chevron that folds an agent's steps is pressed over 44 px, a reach that takes the room round its small mark so that its line stays one line, and the reach lies over the end of the words beside it. Nothing drawn overlaps: the rule does not yet tell a press's reach from what is drawn. It waits for the maintainer's next look at the design system."
+
+[[known]]
+rule = "render/past a phone's frame's right edge"
+path = "ui/design-system/canvases/additions/12b-trace-follow.dc.html"
+count = 4
+reason = "On a phone the chevron that folds an agent's steps is pressed over 44 px, a reach that takes the room round its small mark so that its line stays one line, and the reach ends 1 px past the frame's content. Nothing drawn passes it: the rule does not yet tell a press's reach from what is drawn. It waits for the maintainer's next look at the design system."
+
+[[known]]
+rule = "render/phone-targets: a target of"
+path = "ui/design-system/canvases/additions/15-plans.dc.html"
+count = 2
+reason = "The press that opens what landed became a button when the others did, and has no reach of 44 px on a phone yet; a reach mends it. It waits for the maintainer's next look at the design system."

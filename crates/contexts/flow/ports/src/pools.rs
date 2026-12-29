@@ -19,7 +19,7 @@ pub const NOT_THE_POOLS_ORGANISATIONS: &str = "A unit came that is not bound to 
 ///
 /// A unit takes its locks in the order that the board's store states: a pool's row, each by ascending id; the attempts that a pool claimed and the offers (of an attempt) that wait for it; and then the organisation's row, all before the fleet's lock and the board's time. A call out of that order fails with [`Failure::Misused`]. No call here needs the fence, since none acts for the engine.
 ///
-/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and no call reads the unit's own time.
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and no call reads the unit's own time. One call alone, [`Pools::could_claim`], takes no unit.
 pub trait Pools: Send + Sync {
     /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
     type Unit: Send;
@@ -163,4 +163,11 @@ pub trait Pools: Send + Sync {
         unit: Self::Unit,
         pause: Option<&Pause>,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Answers whether the pool `id` could claim an offer (of an attempt) now: whether one waits for it, of a kind of session of which it has a slot that none of its claimed attempts takes, while the organisation is not paused. It reads what the store's kept units left, in a read of its own that no unit holds, locks nothing and waits for no unit. So it is no claim, and no promise of one: a unit that asks after it may find the offer claimed or withdrawn, and one that it does not see yet is found by the next call. A pool that the store does not keep could claim none.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn could_claim(&self, id: &Id) -> impl Future<Output = Result<bool, Failure>> + Send;
 }

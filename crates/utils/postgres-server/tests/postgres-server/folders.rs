@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Where a machine keeps the builds, read from the environment that the test describes.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use firstorder_postgres_server::cache_folder;
 
@@ -35,8 +35,8 @@ fn the_cache_folder_is_the_programs_own_under_the_persons_caches() {
         let folder = cache_folder(
             "firstorder",
             system,
-            cache_home.map(Into::into),
-            home.map(Into::into),
+            cache_home.map(Path::new),
+            home.map(Path::new),
         );
         let case = (system, cache_home, home);
         assert_eq!(folder, expected.map(PathBuf::from), "{case:?}");
