@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `dev replay` replays with and what the commands of organisations work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
 
-mod automation;
 mod card;
 mod cases;
 mod credentials;

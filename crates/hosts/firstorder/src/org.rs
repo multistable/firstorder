@@ -18,12 +18,12 @@ use wire::access::{
     AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
 };
 
-use crate::automation;
 use crate::credentials::{self, Held, removed};
 use crate::machine::{drawn, runtime};
 use crate::refusals::{unflowed, unkept, unopened, unstored};
 use crate::tables;
 
+mod automation;
 mod invite;
 #[cfg(test)]
 mod tests;

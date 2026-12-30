@@ -24,7 +24,7 @@ const DOING: &str = "The automation's making";
 /// # Errors
 ///
 /// `no_organisation` where the organisation is not there or was removed; `already_exists` where it has an automation of the id; `usage` where the file exists or cannot be made, or its folder cannot be synced; `bug` where randomness is not given or the file is not written or not removed; what [`unkept`] and [`unstored`] read of a store's failure; and what [`unfinished`] says of a unit that did not end as kept. In each case but a lost answer, nothing is kept.
-pub(crate) async fn made<B: Store<Unit = Transaction>>(
+pub(super) async fn made<B: Store<Unit = Transaction>>(
     bound: Bound,
     address: &Address,
     automating: &Automating,

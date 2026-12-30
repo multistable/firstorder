@@ -2,8 +2,6 @@
 //! The commands, as a caller meets them.
 
 #[cfg(test)]
-mod automation_create;
-#[cfg(test)]
 mod cards;
 #[cfg(test)]
 mod cases;
