@@ -293,7 +293,7 @@ fn one_file_too_large_to_be_copied_is_the_folders_failure() {
 /// Scenario: a scanner stands in for the real one: it writes a line of a file to standard error, prints nothing on standard output, and exits 3.
 ///
 /// Expected behavior:
-/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand with the repository's own settings, and not the line of the file.
+/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand with the repository's own settings and the two flags that keep what it finds on the machine, and not the line of the file.
 #[test]
 fn what_a_scanner_with_no_report_wrote_is_not_said() {
     let tree = Tree::new("unreported", "");
@@ -307,7 +307,7 @@ fn what_a_scanner_with_no_report_wrote_is_not_said() {
 
     let said = tree.xtask("secrets");
 
-    let failed = "tool `betterleaks` failed: It ended with exit status: 3, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks filesystem --config tools/xtask/betterleaks.toml --redact` by hand, and correct what stops it.\n";
+    let failed = "tool `betterleaks` failed: It ended with exit status: 3, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks filesystem --config tools/xtask/betterleaks.toml --redact --validate=false --analyze=false` by hand, and correct what stops it.\n";
     assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
     assert_eq!(said.err, failed);
 }
@@ -317,7 +317,7 @@ fn what_a_scanner_with_no_report_wrote_is_not_said() {
 /// Scenario: a scanner stands in for the real one: it prints a report that breaks off inside a line of a file, and exits 1.
 ///
 /// Expected behavior:
-/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand, and nothing of the report.
+/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand, with the same settings and flags, and nothing of the report.
 #[test]
 fn a_report_that_is_cut_short_is_not_said() {
     let tree = Tree::new("cut-short", "");
@@ -329,7 +329,7 @@ fn a_report_that_is_cut_short_is_not_said() {
 
     let said = tree.xtask("secrets");
 
-    let failed = "tool `betterleaks` failed: It ended with exit status: 1, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks filesystem --config tools/xtask/betterleaks.toml --redact` by hand, and correct what stops it.\n";
+    let failed = "tool `betterleaks` failed: It ended with exit status: 1, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks filesystem --config tools/xtask/betterleaks.toml --redact --validate=false --analyze=false` by hand, and correct what stops it.\n";
     assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
     assert_eq!(said.err, failed);
 }

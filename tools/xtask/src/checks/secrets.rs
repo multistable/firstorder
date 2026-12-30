@@ -28,6 +28,9 @@ const SCANNER: &str = "betterleaks";
 /// The scanner's settings, from the root.
 const SETTINGS: &str = "tools/xtask/betterleaks.toml";
 
+/// The flags by which no secret that is found leaves this machine, whatever a variable says: the scanner can send each to the service that it opens, to say whether it is good and what it may do there. That shows only where a service answers, so no test holds that the scanner heeds them, and review does.
+const UNSENT: [&str; 2] = ["--validate=false", "--analyze=false"];
+
 /// The letters of a token: each digit and each letter but `L` and `l`, so that the filter that the pinned scanner runs over the findings of every rule passes over no token. The filter is thirteen patterns, each held to the whole of a secret, and two fixed texts that a secret may hold anywhere. No pattern matches what opens with `ghp_`. The first text is the alphabet in order, in any case: a token of every letter could hold it, and one with no `l` cannot. The second holds hyphens, and a token holds none. The filter stands in the scanner's own settings: read it again, whole, where the pin moves.
 const LETTERS: &[u8; 60] = b"0123456789ABCDEFGHIJKMNOPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
@@ -240,17 +243,24 @@ fn token() -> io::Result<String> {
 /// Runs the scanner over `files` and the folder `own`, and returns what it names, and how it ended.
 fn scan(root: &Path, own: &str, files: &[String]) -> Result<(Vec<Value>, ExitStatus), Failure> {
     let fails = |what: &str| {
-        // Run without these settings, it would read its own, and not meet a fault of ours.
+        // Run without these settings, it would read its own, and not meet a fault of ours. Whoever runs it may have a variable that has it send what it finds, so the flags that keep it here are said too.
+        let unsent = UNSENT.join(" ");
         let fix = format!(
-            "run `target/tools/bin/{SCANNER} filesystem --config {SETTINGS} --redact` by hand, and correct what stops it"
+            "run `target/tools/bin/{SCANNER} filesystem --config {SETTINGS} --redact {unsent}` by hand, and correct what stops it"
         );
         Failure::new(SCANNER, what, &fix)
     };
-    let ended = Command::new(SCANNER)
+    let mut scanner = Command::new(SCANNER);
+    for (name, _) in std::env::vars_os() {
+        // One of the scanner's own variables names a list of what to pass over, and no planted token shows what that hides. So it is given none of them, whatever each does.
+        if name.to_string_lossy().starts_with("BETTERLEAKS") {
+            scanner.env_remove(name);
+        }
+    }
+    let ended = scanner
         .args(["filesystem", "--no-banner", "--no-color", "--redact"])
         .args(["--log-level", "error", "--no-allow-signatures"])
-        // A variable could name a list of what to pass over, or turn on the validation of what is found, which sends each secret to the service that it opens. These flags win over it. The two on validation show only where a service answers, so no test holds them and review does: a secret that is found is never sent to anyone.
-        .args(["--ignore-file=", "--validate=false", "--analyze=false"])
+        .args(UNSENT)
         .args(["--config", SETTINGS, "--output", "-", "--"])
         .arg(own)
         .args(files)

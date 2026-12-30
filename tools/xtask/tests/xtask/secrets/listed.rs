@@ -23,7 +23,7 @@ fn a_list_that_a_variable_names_hides_nothing_from_the_scan() {
     tree.write(".gitignore", "/target/\n");
     tree.run("git init --quiet");
     tree.write("a.txt", &format!("a = \"{}\"\n", token()));
-    let alone = "target/tools/bin/betterleaks filesystem --no-banner --output - a.txt";
+    let alone = "target/tools/bin/betterleaks filesystem --no-banner --validate=false --analyze=false --output - a.txt";
     let report: Value = serde_json::from_str(&tree.run(alone).out).unwrap();
     let mark = report.pointer("/findings/0/match/fingerprint").unwrap();
     tree.write("target/list", mark.as_str().unwrap());
