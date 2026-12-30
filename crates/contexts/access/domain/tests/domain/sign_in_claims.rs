@@ -306,15 +306,54 @@ fn a_cell_that_requires_no_claim_takes_a_token_that_states_none() {
 ///
 /// Expected behavior:
 /// - the empty text is `NotAnIssuer` and `NotAClient`;
-/// - the text of 1 character is read as either.
+/// - the text of 1 character is read as either, and is what each hands up.
 #[test]
 fn an_issuer_and_a_client_with_no_name_are_none() {
     let issuer = |name: &str| Issuer::read(name).map(|issuer| issuer.as_str().to_owned());
+    let client = |id: &str| Client::read(id).map(|client| client.as_str().to_owned());
 
     assert_eq!(issuer(""), Err(NotAnIssuer));
     assert_eq!(issuer("a"), Ok("a".to_owned()));
-    assert_eq!(Client::read(""), Err(NotAClient));
-    assert!(Client::read("a").is_ok());
+    assert_eq!(client(""), Err(NotAClient));
+    assert_eq!(client("a"), Ok("a".to_owned()));
+}
+
+/// No `Debug` of what an identity token says of a person writes it, so that no line of a log and no error tells it.
+///
+/// Scenario: the right claims, which name the subject `Person-1`, the address `someone@example.com`, two groups and a region, are written by `Debug`; and so are their subject and their address alone, what they prove, and the identity of it.
+///
+/// Expected behavior:
+/// - each is written with `…` in place of the subject, of the address and of what is stated further, and with the rest as it is;
+/// - an address that is not verified, and one of which that is not said, are written as which of the two each is.
+#[test]
+fn no_debug_writes_what_an_issuer_says_of_a_person() {
+    let proven = judged(right()).unwrap();
+    let audiences = r#"audiences: {Client("program")}, authorised_party: None"#;
+    let times = format!("issued: {:?}, ends: {:?}", after(30), after(330));
+    let identity = r#"issuer: Issuer("https://issuer.example"), subject: Subject(…)"#;
+
+    assert_eq!(format!("{:?}", right().subject), "Subject(…)");
+    assert_eq!(format!("{:?}", right().address), "Verified(…)");
+    assert_eq!(
+        format!("{:?}", proven.identity()),
+        format!("Identity {{ {identity} }}")
+    );
+    assert_eq!(
+        format!("{proven:?}"),
+        format!("Proven {{ identity: Identity {{ {identity} }}, verified: Some(…) }}")
+    );
+    assert_eq!(
+        format!("{:?}", right()),
+        format!(
+            "Claims {{ {identity}, {audiences}, {times}, nonce: Some(Nonce(…)), address: Verified(…), stated: … }}"
+        )
+    );
+    for (address, written) in [
+        (ClaimedAddress::Unverified, "Unverified"),
+        (ClaimedAddress::Unsaid, "Unsaid"),
+    ] {
+        assert_eq!(format!("{address:?}"), written);
+    }
 }
 
 /// A subject is 1 to 255 characters of ASCII, as the standard bounds it, and keeps its case.

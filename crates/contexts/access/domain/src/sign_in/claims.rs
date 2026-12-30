@@ -4,6 +4,7 @@
 //! Whether the issuer signed the token is judged before, by whatever read it into [`Claims`], and is not judged here. The rules are those of `OpenID` Connect Core 1.0, section 3.1.3.7, <https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation>, and are stricter in two places, which [`judge`] names.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::{self, Debug, Formatter};
 
 use wire::Time;
 
@@ -12,6 +13,16 @@ use crate::Email;
 
 /// How many seconds ahead of the program's time an identity token may say that it was issued, since two clocks differ.
 const AHEAD: u32 = 60;
+
+/// What a `Debug` writes in place of a value that an issuer gave of a person, so that no line of a log and no error tells it.
+struct Hidden;
+
+impl Debug for Hidden {
+    /// Writes that there is something, and never what.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str("…")
+    }
+}
 
 /// An issuer: whom a cell trusts to say who a person is, by its name. Two names are one issuer only where each character is the same: neither is folded, trimmed or read as an address.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -41,8 +52,8 @@ impl Issuer {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotAnIssuer;
 
-/// The subject (of an identity): the issuer's own id for a person, which it gives nobody else, 1 to 255 characters of ASCII, its case kept: `OpenID` Connect Core 1.0, section 2.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+/// The subject (of an identity): the issuer's own id for a person, which it gives nobody else, 1 to 255 characters of ASCII, its case kept: `OpenID` Connect Core 1.0, section 2. Its `Debug` writes the type alone, and so does that of whatever holds one.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Subject(String);
 
 impl Subject {
@@ -65,6 +76,13 @@ impl Subject {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+impl Debug for Subject {
+    /// Writes the type, and never the characters.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("Subject").field(&Hidden).finish()
     }
 }
 
@@ -97,14 +115,20 @@ impl Client {
         }
         Ok(Self(id.to_owned()))
     }
+
+    /// Returns its id, as the issuer knows it.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 /// Why a text is no client's id: it is empty.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NotAClient;
 
-/// What an identity token claims of its person's address.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// What an identity token claims of its person's address. Its `Debug` writes which of the three it is, and never the address.
+#[derive(Clone, PartialEq, Eq)]
 pub enum ClaimedAddress {
     /// The issuer says that it verified this address to be theirs.
     Verified(Email),
@@ -114,8 +138,19 @@ pub enum ClaimedAddress {
     Unsaid,
 }
 
-/// The claims (of an identity token) whose signature is checked, each read once from the token into its type.
-#[derive(Clone, Debug, PartialEq, Eq)]
+impl Debug for ClaimedAddress {
+    /// Writes the case, and never the address.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Verified(_) => formatter.debug_tuple("Verified").field(&Hidden).finish(),
+            Self::Unverified => formatter.write_str("Unverified"),
+            Self::Unsaid => formatter.write_str("Unsaid"),
+        }
+    }
+}
+
+/// The claims (of an identity token) whose signature is checked, each read once from the token into its type. Their `Debug` writes nothing that they say of the person: not the subject, not the address, and none of the further claims, which may name them.
+#[derive(Clone, PartialEq, Eq)]
 pub struct Claims {
     /// Who issued it.
     pub issuer: Issuer,
@@ -135,6 +170,35 @@ pub struct Claims {
     pub address: ClaimedAddress,
     /// Each further claim that is a text or a list of texts, by its name, with its texts.
     pub stated: BTreeMap<String, BTreeSet<String>>,
+}
+
+impl Debug for Claims {
+    /// Writes each field but what is said of the person.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        let Self {
+            issuer,
+            subject,
+            audiences,
+            authorised_party,
+            issued,
+            ends,
+            nonce,
+            address,
+            stated: _,
+        } = self;
+        formatter
+            .debug_struct("Claims")
+            .field("issuer", issuer)
+            .field("subject", subject)
+            .field("audiences", audiences)
+            .field("authorised_party", authorised_party)
+            .field("issued", issued)
+            .field("ends", ends)
+            .field("nonce", nonce)
+            .field("address", address)
+            .field("stated", &Hidden)
+            .finish()
+    }
 }
 
 /// A claim that is required of everyone who signs in: it is met where the claim of this name is this text, or a list that holds it.
@@ -174,7 +238,7 @@ pub enum NotProven {
     Required(String),
 }
 
-/// What the claims of an identity token proved: who the issuer says the person is, and their address where the issuer verified it.
+/// What the claims of an identity token proved: who the issuer says the person is, and their address where the issuer verified it. Its `Debug` writes neither the subject nor the address.
 ///
 /// Only [`judge`] makes one: no code outside it can build it, so nobody is known by an identity that was not judged. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
 ///
@@ -193,7 +257,7 @@ pub enum NotProven {
 ///     Proven { ..one }
 /// }
 /// ```
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Proven {
     /// The identity.
     identity: Identity,
@@ -212,6 +276,18 @@ impl Proven {
     #[must_use]
     pub const fn verified(&self) -> Option<&Email> {
         self.verified.as_ref()
+    }
+}
+
+impl Debug for Proven {
+    /// Writes the issuer, and whether it verified an address, and never which.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        let Self { identity, verified } = self;
+        formatter
+            .debug_struct("Proven")
+            .field("identity", identity)
+            .field("verified", &verified.as_ref().map(|_| Hidden))
+            .finish()
     }
 }
 
