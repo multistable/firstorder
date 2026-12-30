@@ -16,7 +16,7 @@ use crate::landing::DeliveryArrival;
 use crate::object::Id;
 use crate::sample::Sample;
 
-/// What an arrival tells, its kind and its body as one value: a closed set, so that who takes an arrival judges each kind that there is, and so that who keeps one has its kind from the case whose body it writes.
+/// What an arrival tells, its kind and its body as one value: a closed set, so that who takes an arrival judges each kind that there is. Who keeps a delivery writes its arrival from this value; who keeps what is told of an attempt gives the kind and the body apart.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Arrived {
     /// It tells of an attempt, by any kind of [`AttemptArrival`]'s.

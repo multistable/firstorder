@@ -269,7 +269,7 @@ fn a_trace_is_read_from_the_line_traceparent_alone() {
     assert_eq!(others, [const { None }; 5]);
 }
 
-/// Every kind of arrival is the kind of something that an arrival tells, whose body, read under that kind's name, is it again: so a kind and a body are never paired otherwise.
+/// Every kind of arrival is the kind of something that an arrival tells, whose body, read under that kind's name, is it again.
 ///
 /// Scenario: each sample of what an arrival tells is asked for its kind, and the body that it writes is read under the kind's name.
 ///

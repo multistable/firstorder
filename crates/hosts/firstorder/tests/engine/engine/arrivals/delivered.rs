@@ -408,7 +408,7 @@ async fn a_delivery_is_taken_whole_or_not_at_all() {
     assert_eq!(seen, [left(), left(), left(), (None, 1, due(62))]);
 }
 
-/// A taking that finds another arrival next than the one that it looked at, since another engine took that one meanwhile, keeps nothing, whichever of the two told of an attempt: the arrival that is next waits for a look of its own.
+/// A taking that finds another arrival next than the one that it looked at, since another engine took that one meanwhile, keeps nothing where either of the two is a delivery: the arrival that is next waits for a look of its own.
 ///
 /// Scenario: in `acme` a card is linked to pull 1, which was read at 10 s, open, and two deliveries that name it are kept. The engine takes at 20 s through the board's store twisted so that a unit that moves the place past the arrival 1, of a later lease, is finished once the engine read which cards are linked. In `beta` the attempt of a card is told to be claimed, and then a delivery is kept; the engine takes there through the board's store twisted so that a policy is kept after its first read of the policy, as which the place is moved past the arrival 1.
 ///

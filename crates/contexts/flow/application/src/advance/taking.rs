@@ -35,7 +35,7 @@ pub enum Taking {
     Newer(ArrivalNumber),
     /// The lease is no longer the engine's: a later one was claimed. Nothing of the unit was kept.
     Superseded,
-    /// What the taking read before its unit was no longer so in it, so it acted by none of it: a policy was kept after each of its two reads of the policy in force, or the next arrival was another than the one that it looked at. Nothing was kept, and the arrival waits for a later look.
+    /// What the taking read before its unit was no longer so in it, so it acted by none of it: a policy was kept after each of its two reads of the policy in force; or it looked at a delivery, and the next arrival was another; or it looked at what is told of an attempt, and the next arrival was a delivery. Nothing was kept, and the arrival waits for a later look.
     Overtaken,
 }
 
