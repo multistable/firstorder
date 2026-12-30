@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The front's metrics: `/metrics` alone, answered on a socket of its own, apart from the API, at the address that `--metrics` gives. It says how the engine stands, which nothing can ask of the engine itself: when its lease runs out, read from the fleet's row at each request. It asks no token and names no organisation, no card and no person; who reaches the address is for whoever gives it, as the cell's chart does by the front's network policy.
+//! The front's metrics: `/metrics` alone, answered on a socket of its own, apart from the API, at the address that `--metrics` gives. It says how the engine stands, which nothing can ask of the engine itself: when its lease runs out, and how many of its beats failed, one after another, read from the fleet's row at each request. It asks no token and names no organisation, no card and no person; who reaches the address is for whoever gives it, as the cell's chart does by the front's network policy.
 
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
@@ -13,7 +13,7 @@ use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use cli::Refused;
-use flow_infrastructure::PostgresFleet;
+use flow_infrastructure::{Fleet, PostgresFleet};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use wire::Code;
@@ -29,6 +29,9 @@ const TEXT: &str = "text/plain; version=0.0.4";
 
 /// The name of the gauge of when the engine's lease runs out. It is read outside this repository, by the rules of each cell's alerts, so a change of it breaks them.
 const LEASE_END: &str = "firstorder_engine_lease_end_timestamp_seconds";
+
+/// The name of the gauge of how many of the engine's beats failed, one after another, read outside this repository as [`LEASE_END`] is.
+const FAILED_BEATS: &str = "firstorder_engine_failed_beats";
 
 /// Serves `metrics`, the [`router`] of the metrics' address, at `socket`, where the line gave an address for them, until `front`, the server of the API, ends, and returns what that ended with: so they end with the front, and no stop waits for them.
 ///
@@ -63,16 +66,20 @@ pub(super) fn router(fleet: PostgresFleet, limit: Duration) -> Router {
 /// Answers the metrics as the fleet's row holds them now; or 503, with no number, where it cannot be read within the limit, whatever the read waits for, so that the scrape itself fails: the last known number would hide what an alert is for.
 async fn metrics(State((fleet, limit)): State<(Arc<PostgresFleet>, Duration)>) -> Response {
     match tokio::time::timeout(limit, fleet.read()).await {
-        Ok(Ok(fleet)) => ([(header::CONTENT_TYPE, TEXT)], text(fleet.runs_out)).into_response(),
+        Ok(Ok(fleet)) => ([(header::CONTENT_TYPE, TEXT)], text(fleet)).into_response(),
         Ok(Err(_)) | Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
     }
 }
 
-/// Returns the text of the metrics where the engine's lease runs out at `runs_out`, in seconds since the start of 1970 in UTC: the gauge [`LEASE_END`], with its lines of help and of type, which is 0 where no engine ever had the lease.
-fn text(runs_out: Option<i64>) -> String {
+/// Returns the text of the metrics where the fleet's row stands as `fleet`: the gauge [`LEASE_END`], which is 0 where no engine ever had the lease, then the gauge [`FAILED_BEATS`], each with its lines of help and of type.
+fn text(fleet: Fleet) -> String {
+    let Fleet {
+        runs_out,
+        failed_beats,
+    } = fleet;
     let runs_out = runs_out.unwrap_or(0);
     format!(
-        "# HELP {LEASE_END} The time at which the engine's lease runs out, in seconds since the start of 1970 in UTC. It is by the database's clock. It is 0 where no engine ever had the lease.\n# TYPE {LEASE_END} gauge\n{LEASE_END} {runs_out}\n"
+        "# HELP {LEASE_END} The time at which the engine's lease runs out, in seconds since the start of 1970 in UTC. It is by the database's clock. It is 0 where no engine ever had the lease.\n# TYPE {LEASE_END} gauge\n{LEASE_END} {runs_out}\n# HELP {FAILED_BEATS} How many of the engine's beats failed, one after another, as it stood at the last renewal of its lease. A whole beat takes it to 0 at the next renewal, and a claim of the lease begins it at 0.\n# TYPE {FAILED_BEATS} gauge\n{FAILED_BEATS} {failed_beats}\n"
     )
 }
 
