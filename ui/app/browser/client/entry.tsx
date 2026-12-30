@@ -15,7 +15,8 @@ function restarts(port: PiecePort): PiecePort {
 }
 
 const at = { org: "quillmoor", piece: "PLT-28", now: "2026-12-10T14:20:00Z" };
-const given = await pieceOf({ url: location.origin, token: "invented" }, at, lacking());
+// no token is given: a person is signed in to the app by a cookie, which no script reads
+const given = await pieceOf({ url: location.origin }, at, lacking());
 if (given.kind === "drawn") {
   const root = document.createElement("div");
   document.body.append(root);

@@ -11,7 +11,7 @@ import type { Done, FramePort } from "../../../shell/port.ts";
 
 /** What the adapter cannot read, nor ask for. */
 export interface Lacking {
-  /** The actor that reads the page: nothing says whom a caller's token stands for. */
+  /** The actor that reads the page: no endpoint says who its caller is. */
   readonly reader: string;
   /** A person's name, by their actor's id: no endpoint reads the organisation's people. */
   readonly name: (actor: string) => string;

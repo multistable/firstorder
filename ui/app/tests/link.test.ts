@@ -32,7 +32,7 @@ test("no link leads to a page that is not built", () => {
  * - the call that is made all the same is refused, in the words of the TypeScript client.
  */
 test("the adapter gives no port while it lacks something", async () => {
-  const nowhere = { url: "nowhere", token: "none" };
+  const nowhere = { url: "nowhere" };
   const at = { org: "quillmoor", piece: "PLT-28", now: "2026-12-10T14:20:00Z" };
 
   // @ts-expect-error -- it lacks facts and acts, which the app has no value for

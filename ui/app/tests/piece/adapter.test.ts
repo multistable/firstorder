@@ -21,7 +21,7 @@ import {
 } from "../helpers/card.ts";
 import { serve } from "../helpers/serve.ts";
 
-const CREDENTIALS = { url: "http://127.0.0.1:1", token: "t" };
+const CREDENTIALS = { url: "http://127.0.0.1:1" };
 const AT = { org: "quillmoor", piece: "PLT-28", now: "2026-12-10T14:20:00Z" };
 
 /** The card was not drawn, where the test reads its port. */
