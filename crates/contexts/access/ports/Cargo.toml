@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-ports"
-description = "Access's store, as a port that each database meets: the actors, the tokens of ours, kept by their hash alone, the grants, and where the binding of each member stands, written in a unit of the board's store."
+description = "Access's ports: its store, which each database meets: the actors, the tokens of ours, kept by their hash alone, the grants, and where the binding of each member stands, written in a unit of the board's store; and its issuer, whom a cell trusts to say who a person is."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,7 +13,7 @@ publish.workspace = true
 workspace = true
 
 [features]
-# The suite that every store is held to. Only a store's tests turn it on.
+# The suites that every store and every issuer is held to. Only their tests turn it on.
 suite = ["dep:jiff", "dep:serde_json"]
 
 [dependencies]

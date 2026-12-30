@@ -130,6 +130,7 @@ pub async fn a_code_is_exchanged_once_with_its_verifier(issuers: &impl Issuers) 
 ///
 /// Expected behavior:
 /// - the exchanges are refused as `Refused` for the code and for the program, as `Untrusted` for the signature, and as `Away`, unreachable;
+/// - each of the three that answered was asked for one exchange, of the code with its verifier;
 /// - the browser is sent nowhere, by the same `Away`.
 ///
 /// # Panics
@@ -150,19 +151,25 @@ pub async fn a_refusal_an_absence_and_a_token_not_believed_are_told_apart(issuer
             Scripts::Forges,
             NotExchanged::Untrusted(Untrusted::Signature),
         ),
-        (Scripts::Away, NotExchanged::Away(Away::Unreachable)),
     ];
+    let verifier = &asked.request.verifier;
     for (script, told) in cases {
         let issuer = issuers.scripted(script.clone()).await;
 
-        let exchanged = issuer
-            .exchange(&code("a-code"), &asked.request.verifier)
-            .await;
+        let exchanged = issuer.exchange(&code("a-code"), verifier).await;
 
         assert_eq!(exchanged.err(), Some(told), "{script:?}");
+        assert_eq!(
+            issuers.exchanged(&issuer).await,
+            [("a-code".to_owned(), verifier.written().to_owned())],
+            "{script:?}"
+        );
     }
 
     let away = issuers.scripted(Scripts::Away).await;
+    let exchanged = away.exchange(&code("a-code"), verifier).await;
 
+    let unreachable = NotExchanged::Away(Away::Unreachable);
+    assert_eq!(exchanged.err(), Some(unreachable));
     assert_eq!(away.begin(&asked).await, Err(Away::Unreachable));
 }

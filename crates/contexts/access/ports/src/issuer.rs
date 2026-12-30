@@ -16,7 +16,7 @@ pub trait Issuer: Send + Sync {
 
     /// Returns what the identity token says that the issuer gives for `code`, which `verifier` proves to be asked for by whatever began the request.
     ///
-    /// The token is the issuer's: a key that the issuer publishes signed it, by that key's own method, and it is an identity token where it says what it is. That is all that an answer means. [`Claims`] are what a token says, and never what the program believes: whether the token is from the issuer that is trusted, for this program, within its time and in answer to this request is judged by [`judge`](access_domain::sign_in::judge) alone, which makes the one value that names a person. So whoever calls this hands what it answers on to be judged, and reads no claim before.
+    /// The token is the issuer's: a key that the issuer publishes signed it, by that key's own method, and it is an identity token where it says what it is. That is all that an answer means. [`Claims`] are what a token says, and never what the program believes: whether the token is from the issuer that is trusted, for this program, within its time and in answer to this request is judged by [`judge`](access_domain::sign_in::judge) alone, which makes the one value that names a person. So whoever calls this hands what it answers on to be judged, and reads no claim before. A time before which the token is not to be taken, `nbf`, is in no claim that is answered: the token comes from the issuer itself, in answer to a code that it gave a moment ago.
     ///
     /// # Errors
     ///
@@ -132,7 +132,7 @@ pub enum Away {
 /// Why an identity token is not believed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Untrusted {
-    /// Its form is none that the program reads: it is not three parts of base64url with no padding; its header or its claims are no JSON object, or write a member twice; its header names no method, or asks that an extension be understood; a claim that each identity token has is missing or is of another type; or the nonce or the authorised party that it names is no text.
+    /// Its form is none that the program reads: it is not three parts of base64url with no padding; its header or its claims are no JSON object, or write a member twice; its header names no method, names its key by no text, or asks that an extension be understood; a claim that each identity token has is missing or is of another type, as a time that is not a whole number; or the nonce or the authorised party that it names is no text.
     Unread,
     /// It is not signed.
     Unsigned,
@@ -142,7 +142,7 @@ pub enum Untrusted {
     UnknownKey,
     /// Several of the issuer's keys could be the one that it names, or could have signed it where it names none.
     SeveralKeys,
-    /// The key that it names did not sign it.
+    /// The key that it names did not sign it, nor, where it names none, the one that could have.
     Signature,
     /// It says itself that it is a token of another use than to say who a person is.
     NotIdentity,
