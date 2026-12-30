@@ -2,10 +2,10 @@
 //! Whose token a request shows: the token held to the type that its endpoint takes and to the organisation that its address names, then the actor of a live laptop's or the pool of a live pool's, why an ended one has none, and none for any other text, nor for a token of the other type or of another organisation, which is never looked up; and the refusal of a request that has no bearer.
 
 use access_infrastructure::testing::Empty;
-use access_ports::suite::Stores;
+use access_ports::suite::{LONG_AGO, Stores, keep_persons_token, keep_pools_token};
 use firstorder_access_application::{
-    Bearer, Failure, NoBearer, Store, Token, TokenType, When, actor_of, first_token,
-    no_organisation, owners, pool_of, token_at,
+    Failure, NoBearer, Store, Token, TokenType, When, actor_of, first_token, no_organisation,
+    owners, pool_of, token_at,
 };
 use wire::board::ActorId;
 use wire::object::Id;
@@ -13,9 +13,6 @@ use wire::policy::People;
 use wire::{Code, Refusal, Sample};
 
 use crate::given::{actor, address, elsewhere, organisation, ours, token};
-
-/// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
-const LONG_AGO: i64 = 978_307_200_000_000;
 
 /// Returns the actor of a request that shows `shown` at the address of the tests' organisation, `test`, whose store `store` is, as an endpoint that takes a laptop's token asks for it: the token held to `test`, then read.
 async fn asked<S: Store>(
@@ -97,9 +94,7 @@ async fn a_pools_live_tokens_bearer_is_its_pool() {
     let shown = Token::made(TokenType::Pool, &ours(), &[7; 32]);
     let main: Id = "main".parse().unwrap();
     let unit = empty.begin_now(&ours()).await.unwrap();
-    let unit = store.lock_tokens(unit).await.unwrap();
-    let kept = Bearer::Pool(main.clone());
-    let unit = store.keep_token(unit, &shown.hash(), &kept).await.unwrap();
+    let unit = keep_pools_token(&store, unit, &main, &shown).await.unwrap();
     empty.finish(unit).await;
 
     let found = pool_of(&store, &shown).await;
@@ -127,14 +122,14 @@ async fn a_token_kept_for_the_other_types_bearer_signs_nobody_in() {
     let store = empty.store_of(&ours());
     let laptop = token(7);
     let pool = Token::made(TokenType::Pool, &ours(), &[7; 32]);
-    let grace = address("grace@example.com");
+    let (main, grace) = ("main".parse().unwrap(), address("grace@example.com"));
     let unit = empty.begin_now(&ours()).await.unwrap();
-    let unit = store.lock_tokens(unit).await.unwrap();
-    let main = Bearer::Pool("main".parse().unwrap());
-    let unit = store.keep_token(unit, &laptop.hash(), &main).await.unwrap();
-    let (unit, holder) = store.actor(unit, &grace, actor(1)).await.unwrap();
-    let person = Bearer::Laptop(holder);
-    let unit = store.keep_token(unit, &pool.hash(), &person).await.unwrap();
+    let unit = keep_pools_token(&store, unit, &main, &laptop)
+        .await
+        .unwrap();
+    let unit = keep_persons_token(&store, unit, &grace, actor(1), &pool)
+        .await
+        .unwrap();
     empty.finish(unit).await;
 
     let actors = [

@@ -7,8 +7,8 @@ use access_domain::{Bearer, TokenType};
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, actor, asked, at, case, email, far_ahead, kept, kept_for_pool, long_ago,
-    organisation, pool, sure, token,
+    ORGANISATION, OTHER, actor, asked, at, case, email, far_ahead, keep_persons_token, kept,
+    kept_for_pool, long_ago, organisation, pool, sure, token,
 };
 use crate::{Failure, Found, Store};
 
@@ -184,6 +184,7 @@ pub async fn of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_
     let grace = email("grace@example.com");
     let unit = stores.begin(at(0, 0)).await;
     let (unit, first) = sure(store.live(unit, slice::from_ref(&grace)).await, "live");
+    // By hand, under the lock that `live` took and no other, as a first token is kept.
     let (unit, owner) = sure(store.actor(unit, &grace, actor(1)).await, "actor");
     let holding = sure(
         store
@@ -220,14 +221,8 @@ pub async fn of_two_units_that_lock_the_tokens_at_once_the_second_waits<S: Store
     let (store, other) = (stores.store(), stores.store());
     let grace = email("grace@example.com");
     let unit = stores.begin(at(0, 0)).await;
-    let unit = sure(store.lock_tokens(unit).await, "lock_tokens");
-    let (unit, owner) = sure(store.actor(unit, &grace, actor(1)).await, "actor");
-    let holding = sure(
-        store
-            .keep_token(unit, &token(1).hash(), &Bearer::Laptop(owner))
-            .await,
-        "keep_token",
-    );
+    let made = keep_persons_token(&store, unit, &grace, actor(1), &token(1)).await;
+    let holding = sure(made, "keep_persons_token");
     let waiting = stores.begin(at(1, 0)).await;
 
     let (second, ()) = stores

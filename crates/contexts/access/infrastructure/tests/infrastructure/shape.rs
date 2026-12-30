@@ -4,15 +4,14 @@
 use std::collections::BTreeSet;
 use std::slice;
 
-use access_domain::Bearer;
-use access_ports::suite::{Stores, actor, at, email, token};
+use access_ports::suite::{Stores, actor, at, email, keep_persons_token, token};
 use access_ports::{Failure, Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, PostgresStore, bound, migrate};
 use pg::{Failure as Postgres, StoreDatabase, TestDatabase, Unmigrated, catalogue, keyed};
 use sqlx::AssertSqlSafe;
 
-use crate::apart::id;
+use crate::apart::{id, kept};
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
 const GRANTED: [(&str, &str, &str); 15] = [
@@ -245,16 +244,7 @@ fn the_manifest_and_the_migrations_say_the_keys_that_migrate_tells() {
 #[tokio::test]
 async fn the_store_keeps_no_token_but_its_hash() {
     let empty = Empty::create().await.unwrap();
-    let store = empty.store();
-    let owner = email("grace@example.com");
-    let unit = empty.begin(at(0, 0)).await;
-    let unit = store.lock_tokens(unit).await.unwrap();
-    let (unit, kept) = store.actor(unit, &owner, actor(1)).await.unwrap();
-    let unit = store
-        .keep_token(unit, &token(1).hash(), &Bearer::Laptop(kept))
-        .await
-        .unwrap();
-    empty.finish(unit).await;
+    kept(&empty, "acme", "grace@example.com", 1).await;
     let mut reading = empty.database().begin().await.unwrap();
     let rows: Vec<String> = sqlx::query_scalar(
         "SELECT row_to_json(tokens)::text FROM tokens
@@ -423,16 +413,8 @@ async fn a_tokens_row_is_an_actors_or_a_pools_as_its_type_says() {
 async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    let grace = email("grace@example.com");
     let ada = email("ada@example.com");
-    let unit = empty.begin(at(0, 0)).await;
-    let unit = store.lock_tokens(unit).await.unwrap();
-    let (unit, kept) = store.actor(unit, &grace, actor(1)).await.unwrap();
-    let unit = store
-        .keep_token(unit, &token(1).hash(), &Bearer::Laptop(kept))
-        .await
-        .unwrap();
-    empty.finish(unit).await;
+    kept(&empty, "acme", "grace@example.com", 1).await;
 
     let unit = empty.begin(at(1, 0)).await;
     let id = store
@@ -440,10 +422,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
         .await
         .err();
     let unit = empty.begin(at(2, 0)).await;
-    let unit = store.lock_tokens(unit).await.unwrap();
-    let (unit, holder) = store.actor(unit, &ada, actor(2)).await.unwrap();
-    let again = store
-        .keep_token(unit, &token(1).hash(), &Bearer::Laptop(holder))
+    let again = keep_persons_token(&store, unit, &ada, actor(2), &token(1))
         .await
         .err();
     empty.remove().await.unwrap();
