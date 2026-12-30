@@ -33,7 +33,7 @@ pub(super) fn defined(text: &str, name: &str, answer: &Value) -> bool {
     admitted(&contract.to_string(), answer)
 }
 
-/// Makes the pool `id` of the organisation that `bound` is bound to, with one slot of a build.
+/// Makes the pool `id` of the organisation that `bound` is bound to, with one slot of each kind of session.
 pub(super) async fn pool(bound: &Bound, id: &str) {
     let pool = Pool {
         id: id.parse().unwrap(),
