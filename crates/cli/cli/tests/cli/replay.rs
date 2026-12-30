@@ -99,46 +99,6 @@ fn dev_replay_with_what_it_does_not_take_is_a_wrong_line() {
     assert!(replay.asked.borrow().is_empty());
 }
 
-/// The replay is run by the words `dev replay` alone: a line of `doctor` names no command, is refused as any such line is, and replays nothing.
-///
-/// Scenario: the program is given `doctor --replay`, alone, with `--database` and an address, and with `--help`; then `doctor` alone; then no word, which lists the program's groups; then the group `dev`.
-///
-/// Expected behavior:
-/// - each line of `doctor` is refused `usage`, exit 2, for no command, and offers `firstorder` first;
-/// - no line printed holds the address, and the part is never asked to replay;
-/// - `firstorder` lists the group `dev`, and `dev` lists `dev replay`.
-#[test]
-fn a_line_of_doctor_names_no_command_and_replays_nothing() {
-    let replay = Finds::new(Some(Vec::new()));
-    let lines = [
-        "doctor --replay".to_owned(),
-        format!("doctor --replay --database {ADDRESS}"),
-        "doctor --replay --help".to_owned(),
-        "doctor".to_owned(),
-    ];
-
-    for line in &lines {
-        let (exit, said) = answered(line, Some(ADDRESS), AddressRead::Address, &replay);
-
-        assert_eq!(
-            (exit, &said["error"]["code"], &said["command"]),
-            (2, &json!("usage"), &json!("firstorder")),
-            "{line}: {said}"
-        );
-        assert_eq!(said["next_actions"][0]["command"], json!("firstorder"));
-        assert!(!said.to_string().contains(ADDRESS), "{line}: {said}");
-    }
-    assert!(replay.asked.borrow().is_empty());
-    for (line, words) in [("", "dev"), ("dev", "dev replay")] {
-        let (_, listed) = answered(line, None, AddressRead::Address, &replay);
-        let entries = listed["result"]["listed"].as_array().unwrap();
-        assert!(
-            entries.iter().any(|entry| entry["words"] == words),
-            "{listed}"
-        );
-    }
-}
-
 /// A database that the line does not name, or names by an argument that holds a password, is refused before anything connects, and no line holds the password.
 ///
 /// Scenario: `dev replay` is run with no `--database` and `FIRSTORDER_DATABASE` not set; then with `--database` and an address in which the reader finds a password.

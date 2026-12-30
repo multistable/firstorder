@@ -157,19 +157,18 @@ fn the_lowest_level_is_listed_whole() {
     assert_eq!(said["result"]["more"], 1);
 }
 
-/// A group (of commands) is the commands whose words open with one word and go on with another that is no flag; a command whose words go on with a flag stands beside the groups; and a group alone lists its commands as the program lists its groups.
+/// A group (of commands) is the commands whose words open with one word and go on with another; a command of one word stands beside the groups; and a group alone lists its commands as the program lists its groups.
 ///
-/// Scenario: a list of the test's own holds `planted --flag` of level 3, `card create` and `card show` of level 0, and `card deep one` of level 2; it is run with no word, with `card`, with `planted`, and with `card --detail more`.
+/// Scenario: a list of the test's own holds `planted` of level 3, `card create` and `card show` of level 0, and `card deep one` of level 2; it is run with no word, with `card`, and with `card --detail more`.
 ///
 /// Expected behavior:
-/// - with no word, it lists the group `card`, of level 0 and three commands, and then `planted --flag`, with its sentence, and offers to list `card`;
+/// - with no word, it lists the group `card`, of level 0 and three commands, and then `planted`, with its sentence, and offers to list `card`;
 /// - `card` lists `card create` and `card show`, and then the group `card deep`, of level 2 and one command;
-/// - `planted` names no command and no group, and is refused `usage`, exit 2;
 /// - `card --detail more` is refused `usage`, exit 2, for `card`, with `full` as the one value under `valid`, and offers `describe` alone, as a line that a form does not take does.
 #[test]
 fn a_group_is_read_from_its_commands_words_and_lists_them() {
     let list = [
-        at("planted --flag", Level::Three),
+        at("planted", Level::Three),
         at("card create", Level::Zero),
         at("card show", Level::Zero),
         at("card deep one", Level::Two),
@@ -177,7 +176,6 @@ fn a_group_is_read_from_its_commands_words_and_lists_them() {
 
     let (program, _) = answer(&list, "");
     let (card, _) = answer(&list, "card");
-    let planted = answer(&list, "planted");
     let (unread, unread_exit) = answer(&list, "card --detail more");
 
     assert_eq!(
@@ -185,7 +183,7 @@ fn a_group_is_read_from_its_commands_words_and_lists_them() {
         json!({
             "listed": [
                 {"words": "card", "level": 0, "commands": 3},
-                {"words": "planted --flag", "level": 3, "says": "Answer nothing."},
+                {"words": "planted", "level": 3, "says": "Answer nothing."},
             ],
             "more": 0,
         })
@@ -199,10 +197,6 @@ fn a_group_is_read_from_its_commands_words_and_lists_them() {
             {"words": "card show", "level": 0, "says": "Answer nothing."},
             {"words": "card deep", "level": 2, "commands": 1},
         ])
-    );
-    assert_eq!(
-        (planted.1, &planted.0["error"]["code"]),
-        (2, &json!("usage"))
     );
     assert_eq!(unread_exit, 2);
     assert_eq!(unread["command"], "firstorder card");

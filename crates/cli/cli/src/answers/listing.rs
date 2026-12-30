@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The listing that a line answers where it names a group (of commands), or no word at all: the groups and the commands that open with the line's words, read from the list of commands, the lowest level first.
 //!
-//! A group is no entry of the list: it is the commands whose words open with the same words and go on with a word that is no flag, and it is told by those words. A command whose words go on with a flag after one word stands beside the groups.
+//! A group is no entry of the list: it is the commands whose words open with the same words and go on with another, and it is told by those words. A command of one word stands beside the groups.
 
 use std::ffi::OsString;
 
@@ -126,18 +126,15 @@ pub(crate) fn of(words: &str) -> NextAction {
     )
 }
 
-/// Returns an entry for each group and each command of `list` whose words open with `group`'s and go on, in the list's order, and then the lowest level first: for a command whose words go on with one word, or one and then a flag, the command, and for those that go on with one word and another that is no flag, the group of their words up to the first, with how many they are and the lowest of their levels.
+/// Returns an entry for each group and each command of `list` whose words open with `group`'s and go on, in the list's order, and then the lowest level first: for a command whose words go on with one word, the command, and for those that go on with more, the group of their words up to the first, with how many they are and the lowest of their levels.
 fn entries(list: &[Command], group: &[&str]) -> Vec<Listed> {
     let mut entries: Vec<Listed> = Vec::new();
     for command in list {
         let own: Vec<&str> = command.words.split(' ').collect();
-        let Some((next, after)) = own.strip_prefix(group).and_then(<[&str]>::split_first) else {
+        let Some((_, after)) = own.strip_prefix(group).and_then(<[&str]>::split_first) else {
             continue;
         };
-        if next.starts_with("--") {
-            continue;
-        }
-        if after.first().is_none_or(|word| word.starts_with("--")) {
+        if after.is_empty() {
             entries.push(Listed {
                 words: command.words.to_owned(),
                 level: command.level,
