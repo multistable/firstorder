@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `policy check`: a policy read from the files of its folder, and judged by the contexts that the program hands it.
+//! `policy check`: a policy read from the files of its folder, and judged by the contexts that the program hands it. The other command of its group, `policy show`, stands in `policy/show.rs`.
 //!
 //! This crate reads the folder and the policy's shape, both the published language's, and knows no context: the [`Judgements`] that it is handed say what the contexts refuse in a policy that read.
+
+pub(crate) mod show;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;

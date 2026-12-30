@@ -13,7 +13,7 @@ use crate::words::{Form, Given, Place, Places, Unread};
 /// A card, as the server answers it.
 pub(crate) const CARD_SHOW: Command = Command {
     words: "card show",
-    says: "Give the card named after these words, by its id or its key, as the server answers it.",
+    says: "Show a card as the server answers it, to look at or to act on: the one named after these words, by its id or its key.",
     effect: Effect::Reads,
     reversible: true,
     external: false,
