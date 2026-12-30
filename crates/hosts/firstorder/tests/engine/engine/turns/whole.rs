@@ -106,7 +106,7 @@ impl Program {
     /// Has the engine advance `card`, and returns what it answered.
     pub(in crate::engine) async fn advances(&mut self, card: CardId) -> Advanced {
         let seconds = self.next();
-        self.both.advance_unread(seconds, self.lease, card).await
+        self.both.advanced(seconds, self.lease, card).await
     }
 
     /// Has the engine take the next arrival, and returns what it answered.

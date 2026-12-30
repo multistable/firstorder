@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! When a card's pulls are read again: which links are due a read, by what the run holds of each one's pull, and when the card is next due for its read, from what the beat read of it.
+//! When a card's pulls are read again: which links are due a read, by what the run holds of each one's pull, and when the effect that reads them is due again, from what its try read.
 
 use wire::Time;
 use wire::board::LinkId;
 use wire::landing::PullState;
 
+use super::KeptEffect;
 use crate::run::Run;
 
 /// The floor (of a card's reads), in minutes: the longest that a card with a pull not yet merged waits for its next read once a read reached every link of it, so that a pull that changes with no line of the card's is found within it.
@@ -19,33 +20,26 @@ pub fn due_a_read(run: &Run, link: &LinkId) -> bool {
     }
 }
 
-/// What the unit that advances a card finds of the reading that followed its look (at a card), judged against the links that it finds due a read.
+/// What the unit that settles a try of a card's reading finds of the reading, judged against the links that it finds due a read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Looked {
     /// The reading reached every link that the unit finds due a read.
     Reached,
-    /// The reading did not reach a link that the unit finds due a read, as one added since the beat looked.
+    /// The reading did not reach a link that the unit finds due a read, as one added since the look.
     Short,
-    /// The forge itself failed the reading, and named `until` as when it takes questions again, where it named a time.
+    /// The forge itself failed the reading, and rests until `rests`.
     Failed {
-        /// When the forge said that it takes questions again, where it said.
-        named: Option<Time>,
-    },
-    /// The card was not read: it may be read at `until`, the end of the forge's rest, or at once, where none.
-    Unread {
-        /// When the card may be read.
-        until: Option<Time>,
+        /// When the rest (of the forge) ends.
+        rests: Time,
     },
 }
 
-/// Returns when a card that holds a link due a read is next due for it, as `looked` says, at the unit's time `at`: the floor (of a card's reads), [`READ_EVERY_MINUTES`] after `at`, where the read reached every link; at once where it fell short; the later of that floor and the time that the forge named where it failed the reading, so that a pull that the forge cannot answer is not asked first after every rest; and when the card may be read where it was not read.
+/// Settles the try of `effect`, the reading of a card that still holds a link due a read, as `looked` says at the unit's time `at`, and returns the effect with when it is due again: at the floor (of a card's reads), [`READ_EVERY_MINUTES`] after `at`, where the reading reached every link; at once where it fell short; and, where the forge itself failed it, after as long as it has been failing, never before the forge's rest ends, so that a pull that the forge cannot answer is not asked first after every rest.
 #[must_use]
-pub fn next_read(looked: Looked, at: Time) -> Time {
-    let floor = at.plus_seconds(READ_EVERY_MINUTES * 60);
+pub fn next_read(effect: KeptEffect, looked: Looked, at: Time) -> KeptEffect {
     match looked {
-        Looked::Reached => floor,
-        Looked::Short => at,
-        Looked::Failed { named } => named.map_or(floor, |named| named.max(floor)),
-        Looked::Unread { until } => until.unwrap_or(at),
+        Looked::Reached => effect.done(at.plus_seconds(READ_EVERY_MINUTES * 60)),
+        Looked::Short => effect.done(at),
+        Looked::Failed { rests } => effect.failed(at, rests),
     }
 }

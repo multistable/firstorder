@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's part of the stores of an engine that stops at a call: the store of one organisation, the cell's, and what gives the engine its parts in one organisation.
+//! The flow's part of the stores of an engine that stops at a call: the store of one organisation, that of its effects, the cell's, and what gives the engine its parts in one organisation.
 
 use std::num::{NonZeroU16, NonZeroU64};
 
 use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::PostgresStore as BoardStore;
-use flow_application::{EngineParts, Failure, Lease, LeaseNumber, Organisations, Place, Taken};
-use flow_infrastructure::{PostgresAttempts, PostgresStore as FlowStore};
+use flow_application::{
+    EffectId, EffectKind, EngineParts, Failure, KeptEffect, Lease, LeaseNumber, Organisations,
+    Place, Taken,
+};
+use flow_infrastructure::{PostgresAttempts, PostgresEffects, PostgresStore as FlowStore};
 use flow_ports::Failure as Flow;
 use wire::Time;
 use wire::access::OrganisationId;
@@ -106,6 +109,55 @@ impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
     }
 }
 
+impl<S: flow_ports::Effects> flow_ports::Effects for Stalled<S> {
+    type Unit = S::Unit;
+
+    async fn effect(
+        &self,
+        unit: S::Unit,
+        id: EffectId,
+    ) -> Result<(S::Unit, Option<KeptEffect>), Flow> {
+        let acting = self.store.effect(unit, id);
+        self.stall.through("effect", acting).await
+    }
+
+    async fn lock_effect(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+        kind: EffectKind,
+    ) -> Result<(S::Unit, Option<KeptEffect>), Flow> {
+        let acting = self.store.lock_effect(unit, card, kind);
+        self.stall.through("lock_effect", acting).await
+    }
+
+    async fn owe(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+        kind: EffectKind,
+        at: Time,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.owe(unit, card, kind, at);
+        self.stall.through("owe", acting).await
+    }
+
+    async fn keep_effect(&self, unit: S::Unit, effect: &KeptEffect) -> Result<S::Unit, Flow> {
+        let acting = self.store.keep_effect(unit, effect);
+        self.stall.through("keep_effect", acting).await
+    }
+
+    async fn remove_effect(&self, unit: S::Unit, effect: &KeptEffect) -> Result<S::Unit, Flow> {
+        let acting = self.store.remove_effect(unit, effect);
+        self.stall.through("remove_effect", acting).await
+    }
+
+    async fn due_effects(&self, at: Time, limit: NonZeroU16) -> Result<Vec<KeptEffect>, Flow> {
+        let acting = self.store.due_effects(at, limit);
+        self.stall.through("due_effects", acting).await
+    }
+}
+
 impl<S: flow_ports::Cell> flow_ports::Cell for Stalled<S> {
     async fn claim(&self) -> Result<Option<Lease>, Flow> {
         self.stall.through("claim", self.store.claim()).await
@@ -135,10 +187,11 @@ impl Organisations for Stalled<Within<'_>> {
         Stalled<BoardStore>,
         Stalled<FlowStore>,
         Stalled<PostgresAttempts>,
+        Stalled<PostgresEffects>,
         AccessStore,
     >;
 
-    /// The parts are given by one call of the stall, `parts`, whatever they read and keep of the platform's actor; the board's store, the flow's and that of the attempts among them are wrapped.
+    /// The parts are given by one call of the stall, `parts`, whatever they read and keep of the platform's actor; the board's store, the flow's and those of the attempts and of the effects among them are wrapped.
     async fn parts(&self, organisation: &OrganisationId) -> Result<Self::Parts, Failure> {
         let acting = self.store.parts(organisation);
         let parts = self.stall.through("parts", acting).await?;
@@ -146,6 +199,7 @@ impl Organisations for Stalled<Within<'_>> {
             board: self.stall.over(parts.board),
             flow: self.stall.over(parts.flow),
             attempts: self.stall.over(parts.attempts),
+            effects: self.stall.over(parts.effects),
             access: parts.access,
             landing: parts.landing,
             organisation: parts.organisation,

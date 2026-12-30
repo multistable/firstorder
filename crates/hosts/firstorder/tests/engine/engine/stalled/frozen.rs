@@ -19,7 +19,7 @@ const END_THE_SLEEPERS_SESSION: &str = "SELECT pg_terminate_backend(session.pid,
     WHERE session.datname = current_database() AND session.state = 'idle in transaction'
         AND held.relation = 'fleet'::regclass AND held.mode = 'RowShareLock'";
 
-/// Returns the numbers of the calls of `part` after which an engine that makes the calls of `moving` does not hold the lease's row: a unit takes it at its fence, and holds it until it finishes. A claim takes the row too, within its one call. There is one such call at least: the last of each part keeps a unit.
+/// Returns the numbers of the calls of `part` after which an engine that makes the calls of `moving` does not hold the lease's row: a unit takes it at its fence, and holds it until it finishes. A claim takes the row too, within its one call. There is one such call at least: at the last of each part, no unit is open.
 fn row_free(moving: &Moving, part: Part) -> Vec<usize> {
     let mut held = false;
     let mut free = Vec::new();
@@ -78,19 +78,19 @@ async fn an_engine_frozen_in_its_follow_keeps_nothing_once_another_claimed_the_l
 
 /// An engine that froze between its follow and its advance moves nothing once another engine has claimed the lease, and the other finishes the card.
 ///
-/// Scenario: for each call that an engine makes of its stores as it reads which cards are due and looks at an accepted card, such a card of its own is made; an engine claims a lease, beats, and freezes once the store has acted in that call; another engine claims the lease 50 s after, and does nothing more; the first wakes, and its beat ends; then the other beats.
+/// Scenario: for each call that an engine makes of its stores as it reads which cards are due and the policy in force, an accepted card of its own is made; an engine claims a lease, beats, and freezes once the store has acted in that call; another engine claims the lease 50 s after, and does nothing more; the first wakes, and its beat ends; then the other beats.
 ///
 /// Expected behavior:
 /// - once the first engine's beat has ended, only what it had kept before it froze is kept: both lines are followed, the card is due, and it has not moved;
 /// - after the other's beat, the card moved once, and is due at no time.
 #[tokio::test]
-async fn an_engine_frozen_in_its_look_keeps_nothing_once_another_claimed_the_lease() {
-    check_keeps_nothing(Part::Look).await;
+async fn an_engine_frozen_before_its_advance_keeps_nothing_once_another_claimed_the_lease() {
+    check_keeps_nothing(Part::Due).await;
 }
 
-/// An engine that froze as it advanced a card moves nothing once another engine has claimed the lease, though it held the card's lock, and the other finishes the card.
+/// An engine that froze as it advanced a card, or after it, moves nothing once another engine has claimed the lease, though it held the card's lock, and the other finishes the card.
 ///
-/// Scenario: for each call that an engine makes of its stores as it advances an accepted card, but those after which it holds the lease's row, such a card of its own is made; an engine claims a lease, beats, and freezes once the store has acted in that call; another engine claims the lease 50 s after, and does nothing more; the first wakes, and its beat ends; then the other beats.
+/// Scenario: for each call that an engine makes of its stores as it advances an accepted card, and then reads which effects are due, but those after which it holds the lease's row, such a card of its own is made; an engine claims a lease, beats, and freezes once the store has acted in that call; another engine claims the lease 50 s after, and does nothing more; the first wakes, and its beat ends; then the other beats.
 ///
 /// Expected behavior:
 /// - once the first engine's beat has ended, only what it had kept before it froze is kept: both lines are followed and the card is due, or, where the move was kept, the card moved once;
@@ -143,19 +143,19 @@ async fn an_engine_that_wakes_in_its_follow_within_its_lease_does_nothing_twice(
 
 /// An engine that froze between its follow and its advance and wakes within its lease goes on, and does nothing twice; a stand-by that beat while it slept changed nothing. The tests' clock does not move while an engine sleeps, as [`check_goes_on`] says.
 ///
-/// Scenario: for each call that an engine makes of its stores as it reads which cards are due and looks at an accepted card, such a card of its own is made; an engine that has the lease beats, and freezes once the store has acted in that call; another engine beats 44 s after the renewal; the first wakes, and ends its beat.
+/// Scenario: for each call that an engine makes of its stores as it reads which cards are due and the policy in force, an accepted card of its own is made; an engine that has the lease beats, and freezes once the store has acted in that call; another engine beats 44 s after the renewal; the first wakes, and ends its beat.
 ///
 /// Expected behavior:
 /// - after the other engine's beat, only what the first had kept before it froze is kept;
 /// - once the first engine's beat has ended, the card moved once, its two lines are followed, and it is due at no time, as where no engine slept.
 #[tokio::test]
-async fn an_engine_that_wakes_in_its_look_within_its_lease_does_nothing_twice() {
-    check_goes_on(Part::Look).await;
+async fn an_engine_that_wakes_before_its_advance_within_its_lease_does_nothing_twice() {
+    check_goes_on(Part::Due).await;
 }
 
-/// An engine that froze as it advanced a card and wakes within its lease goes on, and does nothing twice; a stand-by that beat while it slept changed nothing. The tests' clock does not move while an engine sleeps, as [`check_goes_on`] says.
+/// An engine that froze as it advanced a card, or after it, and wakes within its lease goes on, and does nothing twice; a stand-by that beat while it slept changed nothing. The tests' clock does not move while an engine sleeps, as [`check_goes_on`] says.
 ///
-/// Scenario: for each call that an engine makes of its stores as it advances an accepted card, but those after which it holds the lease's row, such a card of its own is made; an engine that has the lease beats, and freezes once the store has acted in that call; another engine beats 44 s after the renewal; the first wakes, and ends its beat.
+/// Scenario: for each call that an engine makes of its stores as it advances an accepted card, and then reads which effects are due, but those after which it holds the lease's row, such a card of its own is made; an engine that has the lease beats, and freezes once the store has acted in that call; another engine beats 44 s after the renewal; the first wakes, and ends its beat.
 ///
 /// Expected behavior:
 /// - after the other engine's beat, only what the first had kept before it froze is kept;

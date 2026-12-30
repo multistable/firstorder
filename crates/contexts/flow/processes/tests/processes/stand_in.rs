@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A stand-in for the engine's use cases, in the cell and in each of its organisations: it answers each call as the test scripts it, a failure among the answers, and keeps the calls in their order, and reads each card's pulls through landing, over landing's stand-in for the forge, as scripted.
+//! A stand-in for the engine's use cases, in the cell and in each of its organisations: it answers each call as the test scripts it, a failure among the answers, and keeps the calls in their order.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::future::{Future, ready};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use flow_application::testing::Scripted;
-pub(crate) use flow_application::testing::pull;
 use flow_application::{
-    Advanced, ArrivalNumber, Engine, Failing, Failure, Lease, LeaseNumber, Reading, Taking,
+    Advanced, ArrivalNumber, Engine, Failing, Failure, KeptEffect, Lease, LeaseNumber, Performed,
+    Taking,
 };
 use tokio::time;
+use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
-use wire::landing::{ForgeFailure, PullFound, PullRef};
-use wire::{Open, Time};
+use wire::board::CardId;
 
 pub(crate) use self::call::Call;
 pub(crate) use self::values::{
-    acme, advanced, at, card, each, held, lease, not_advanced, open, organisation, worked,
+    acme, advanced, at, card, each, effect, held, lease, not_advanced, organisation, performed,
+    rested, worked,
 };
 use self::within::Within;
 
@@ -27,7 +26,7 @@ mod call;
 mod values;
 mod within;
 
-/// A call of a beat that a script makes fail, before any advance.
+/// A call of a beat, but an advance and an effect's performing, that a script makes fail.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Step {
     /// `hold`.
@@ -40,17 +39,29 @@ pub(crate) enum Step {
     Follow,
     /// `due`.
     Due,
+    /// `owed`.
+    Owed,
 }
 
-/// A part of a card's step that a script makes panic.
+/// What the engine does for a card that a script makes panic.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Part {
-    /// `look`.
-    Look,
-    /// `read`.
-    Read,
     /// `advance`.
     Advance,
+    /// `perform`, of the card's effect.
+    Perform,
+}
+
+/// An effect that a script has an organisation owe, due from the start and again after each try.
+struct Owing {
+    /// The organisation.
+    organisation: OrganisationId,
+    /// The effect.
+    effect: KeptEffect,
+    /// What performing it answers.
+    answer: Result<Performed, Failure>,
+    /// How long performing it takes, by the runtime's paused clock.
+    takes: Duration,
 }
 
 /// The stand-in of the cell, whose organisations are those that have work, and the one that each of them gives.
@@ -97,18 +108,12 @@ struct Script {
     failing_now: Mutex<Option<Step>>,
     /// The calls made, in order, each with its organisation where it was made in one.
     calls: Mutex<Vec<(Option<OrganisationId>, Call)>>,
-    /// The card whose look fails, if one does.
-    unlooked: Option<CardId>,
-    /// The part of a card's step that panics, with its card, if one does.
+    /// What the engine does for a card that panics, with the card, if anything does.
     panicking: Option<(Part, CardId)>,
-    /// The links of the kind `pull` that each card's look finds due a read; a card not here has none.
-    links: BTreeMap<CardId, Vec<LinkAdded>>,
-    /// The store's time that each look answers.
+    /// The effects owed, in the order that they are due.
+    owing: Vec<Owing>,
+    /// The store's time, by which the forge rests or does not.
     at: Mutex<Time>,
-    /// Landing's stand-in for the forge, which answers each pull as scripted, missing where it is not, and keeps each asking.
-    forge: Scripted,
-    /// What each advance was given of its card's pulls, with its card, in order.
-    readings: Mutex<Vec<(CardId, Reading)>>,
 }
 
 impl StandIn {
@@ -133,12 +138,9 @@ impl StandIn {
             fails: Mutex::new(VecDeque::new()),
             failing_now: Mutex::new(None),
             calls: Mutex::new(Vec::new()),
-            unlooked: None,
             panicking: None,
-            links: BTreeMap::new(),
+            owing: Vec::new(),
             at: Mutex::new(at(0)),
-            forge: Scripted::default(),
-            readings: Mutex::new(Vec::new()),
         };
         Self {
             script: Arc::new(script),
@@ -162,12 +164,7 @@ impl StandIn {
         self.scripted(|script| script.shut = Some(organisation))
     }
 
-    /// Returns the stand-in whose look at `card` fails.
-    pub(crate) fn unlooked_at(self, card: CardId) -> Self {
-        self.scripted(|script| script.unlooked = Some(card))
-    }
-
-    /// Returns the stand-in in which `part` of the step of `card` panics.
+    /// Returns the stand-in in which `part`, for `card`, panics.
     pub(crate) fn panicking_at(self, part: Part, card: CardId) -> Self {
         self.scripted(|script| script.panicking = Some((part, card)))
     }
@@ -231,48 +228,33 @@ impl StandIn {
         self.scripted(|script| script.keeping = kept)
     }
 
-    /// Returns the stand-in whose card `card` holds the link numbered `n`, of the kind `pull`, to pull `n`, due a read, which the forge answers `answer`.
-    pub(crate) fn pull(
+    /// Returns the stand-in in which `organisation` owes one more effect, due after those before it: the effect of card `n`, as [`effect`] numbers it, whose performing answers `answer` after `seconds`, by the runtime's paused clock.
+    pub(crate) fn owing(
         self,
-        card: CardId,
+        organisation: &OrganisationId,
         n: u32,
-        answer: Result<PullFound, ForgeFailure>,
+        answer: Result<Performed, Failure>,
+        seconds: u64,
     ) -> Self {
         self.scripted(|script| {
-            script.forge.script(pull(n), answer);
-            script.links.entry(card).or_default().push(LinkAdded {
-                link: link(n),
-                kind: LinkKind::pull(),
-                target: Open::Known(Target::Address(pull(n).to_string())),
+            script.owing.push(Owing {
+                organisation: organisation.clone(),
+                effect: effect(n),
+                answer,
+                takes: Duration::from_secs(seconds),
             });
         })
     }
 
-    /// Sets the store's time that each look answers to `seconds` after the tests' first instant.
+    /// Sets the store's time to `seconds` after the tests' first instant.
     pub(crate) fn at(&self, seconds: u32) {
         *self.script.at.lock().unwrap() = at(seconds);
     }
 
-    /// Returns the pulls of each asking of the forge, in order.
-    pub(crate) fn asked(&self) -> Vec<Vec<PullRef>> {
-        self.script.forge.asked()
-    }
-
-    /// Returns what each advance was given of its card's pulls, with its card, in order, as whether it was read and when it may be read where it was not: `Ok(())` for a reading, and `Err(until)` for none.
-    pub(crate) fn readings(&self) -> Vec<(CardId, Result<(), Option<Time>>)> {
-        self.script
-            .readings
-            .lock()
-            .unwrap()
-            .iter()
-            .map(|(card, reading)| {
-                let read = match reading {
-                    Reading::Read(_) => Ok(()),
-                    Reading::Unread { until } => Err(*until),
-                };
-                (*card, read)
-            })
-            .collect()
+    /// Returns the cards whose effects were performed, in order.
+    pub(crate) fn tried(&self) -> Vec<CardId> {
+        let calls = self.calls().into_iter();
+        calls.filter_map(Call::performed).collect()
     }
 
     /// Returns the stand-in whose advance of `card` finds the lease another's.
@@ -355,7 +337,7 @@ impl Script {
         *self.failing_now.lock().unwrap() == Some(step)
     }
 
-    /// Panics where `part` of the step of `card` is scripted to.
+    /// Panics where `part`, for `card`, is scripted to.
     fn panics(&self, part: Part, card: CardId) {
         assert!(
             self.panicking != Some((part, card)),
@@ -432,12 +414,4 @@ impl Engine for StandIn {
             organisation: organisation.clone(),
         }))
     }
-}
-
-/// The number past which the links' ids are numbered, so that a link's id never meets a card's.
-const LINKS: u128 = 0xa_0000;
-
-/// Returns the link numbered `n`'s id, past [`LINKS`].
-fn link(n: u32) -> LinkId {
-    LinkId::numbered(LINKS + u128::from(n))
 }

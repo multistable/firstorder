@@ -50,7 +50,7 @@ async fn a_beat_holds_then_follows_then_advances_each_card_due_in_order() {
                         (card(2), Ok(Advanced::Retired)),
                         (card(3), Ok(Advanced::Retired)),
                     ],
-                    rested: None,
+                    performed: Ok(vec![]),
                 })
             )],
             unrenewed: None,

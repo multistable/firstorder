@@ -4,11 +4,11 @@
 use std::future::Future;
 use std::pin::pin;
 
-use flow_application::{Advanced, ArrivalNumber, Engine, Failed, Failure, Taking};
+use flow_application::{Advanced, ArrivalNumber, Engine, Failed, Failure, Performed, Taking};
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
-use crate::beat::{Beat, FailedTaking, NotAdvanced, NotWorked, Worked, beat};
+use crate::beat::{Beat, FailedTaking, NotAdvanced, NotWorked, Tried, Worked, beat};
 use crate::holding::Unrenewed;
 use crate::portion::Rotation;
 use crate::ticks::Ticks;
@@ -22,6 +22,17 @@ pub enum NotTaken {
     UnknownKind(ArrivalNumber),
     /// The card of the arrival, of this number, holds a line that a newer program wrote.
     NewerLine(ArrivalNumber),
+}
+
+/// Why the try of an effect that a card owes did not do what it was to do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotPerformed {
+    /// The forge itself failed the reading of the card's pulls, so, and the engine asks it nothing until its rest ends: once a rest.
+    NotRead(Failed),
+    /// It failed so, or panicked: the effect falls due again once the try's time has gone, where a try began.
+    Failed(Failure),
+    /// It came back once its time had gone, or did not by then: nothing of it was kept, and the effect is due.
+    Late,
 }
 
 /// What the loop tells its caller, for a person to read.
@@ -43,7 +54,7 @@ pub enum Told {
         /// The arrival, by its number.
         arrival: ArrivalNumber,
     },
-    /// The look at the organisation's card, or its advance, failed, or the card's step panicked: told each time, and the card is tried again, later the longer it has failed.
+    /// The advance of the organisation's card failed, or panicked: told each time, and the card is tried again, later the longer it has failed.
     NotAdvanced {
         /// The organisation.
         organisation: OrganisationId,
@@ -59,7 +70,7 @@ pub enum Told {
         /// The card.
         card: CardId,
     },
-    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it: told each time. The other organisations' portions went on, and the next beat tries again.
+    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them: told each time. The other organisations' portions went on, and the next beat tries again.
     NotWorked {
         /// The organisation.
         organisation: OrganisationId,
@@ -68,14 +79,14 @@ pub enum Told {
     },
     /// The beat failed, as given, before any organisation's portion, or as it renewed its lease, after which it took up nothing more: told each time, and the next beat tries again.
     Failed(Failure),
-    /// The forge itself failed the reading of the pulls of the organisation's card, as given, and the engine asks it nothing until its rest ends: told once a rest.
-    NotRead {
+    /// An effect that the organisation's card owes was not performed: told each time. The card is due as it was.
+    NotPerformed {
         /// The organisation.
         organisation: OrganisationId,
         /// The card.
         card: CardId,
-        /// Why the reading failed.
-        failed: Failed,
+        /// Why it was not.
+        why: NotPerformed,
     },
     /// The engine's lease was not given back as the loop ended, for the failure given: told once, the last that the loop tells. The loop does not try again, and another engine claims a lease once this one runs out.
     NotGivenBack(Failure),
@@ -132,7 +143,7 @@ pub async fn run<E: Engine>(
     }
 }
 
-/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the one that was set aside, the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or, after those arrivals, the failure that ended the organisation's portion.
+/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the one that was set aside, each failed advance and each card passed over, in the order of the cards, and then of its effects what [`tell_performed`] says; or, after those arrivals, the failure that ended the organisation's portion.
 fn tell_work(
     organisation: &OrganisationId,
     did: Result<Worked, NotWorked>,
@@ -154,13 +165,6 @@ fn tell_work(
         }
     };
     tell_taken(organisation, worked.taken, worked.set_aside, tell);
-    if let Some((card, failed)) = worked.rested {
-        tell(Told::NotRead {
-            organisation: organisation.clone(),
-            card,
-            failed,
-        });
-    }
     for (card, answer) in worked.advanced {
         match answer {
             Err(why) => tell(Told::NotAdvanced {
@@ -184,6 +188,39 @@ fn tell_work(
                 | Advanced::Overtaken,
             ) => {}
         }
+    }
+    match worked.performed {
+        Ok(performed) => tell_performed(organisation, performed, tell),
+        Err(failure) => tell(Told::NotWorked {
+            organisation: organisation.clone(),
+            failure,
+        }),
+    }
+}
+
+/// Tells `tell` what a person reads of what became of the effects that the engine performed in `organisation`, `performed`: the one that began the forge's rest, and each whose try failed or was late.
+fn tell_performed(
+    organisation: &OrganisationId,
+    performed: Vec<Tried>,
+    tell: &mut impl FnMut(Told),
+) {
+    for (card, answer) in performed {
+        let why = match answer {
+            Err(failure) => NotPerformed::Failed(failure),
+            Ok(Performed::Late) => NotPerformed::Late,
+            Ok(Performed::Again {
+                at: _,
+                rest: Some(rest),
+            }) => NotPerformed::NotRead(rest.failed),
+            Ok(
+                Performed::Settled | Performed::Again { at: _, rest: None } | Performed::Overtaken,
+            ) => continue,
+        };
+        tell(Told::NotPerformed {
+            organisation: organisation.clone(),
+            card,
+            why,
+        });
     }
 }
 

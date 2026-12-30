@@ -18,7 +18,7 @@ pub enum Failing {
     Superseded,
 }
 
-/// Keeps that the step of `card`, its look or its advance, failed, for the engine whose lease is numbered `lease`, in one unit of its own fenced for that lease: keeps the unit's time as since when the card has failed, where none is kept, and makes the card due again at what [`again_at`] answers, whenever it was due before. It answers since when the card has failed.
+/// Keeps that the step of `card`, its advance, failed, for the engine whose lease is numbered `lease`, in one unit of its own fenced for that lease: keeps the unit's time as since when the card has failed, where none is kept, and makes the card due again at what [`again_at`] answers, whenever it was due before. It answers since when the card has failed.
 ///
 /// It takes no lock of the card's, so that a failure to take that lock is kept too: only a unit fenced for the lease writes the card's due time, and one is fenced at a time.
 ///

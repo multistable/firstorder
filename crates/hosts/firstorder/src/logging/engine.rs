@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or, where a card's failure or an arrival's was not kept, the code of why it was not, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; and each card passed over is one, by its `event`, its organisation and its card, with no code.
+//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or, where a card's failure or an arrival's was not kept, the code of why it was not, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; and each card passed over, and each effect (an act owed outside) whose try was late, is one, by its `event`, its organisation and its card, with no code.
 
 use flow_application::{Failing, Failure, read_code};
-use flow_processes::{NotAdvanced, NotTaken, Told};
+use flow_processes::{NotAdvanced, NotPerformed, NotTaken, Told};
 use tracing::field::display;
 use wire::Saying;
 use wire::access::OrganisationId;
@@ -65,18 +65,12 @@ pub(crate) fn told(told: &Told) -> Option<Saying> {
             );
             None
         }
-        Told::NotRead {
+        Told::NotPerformed {
             organisation,
             card,
-            failed,
+            why,
         } => {
-            tracing::warn!(
-                event = "engine.read",
-                outcome = "failed",
-                org = %organisation,
-                card = %card,
-                code = read_code(*failed)
-            );
+            not_performed(organisation, *card, why);
             None
         }
         Told::NotGivenBack(failure) => {
@@ -90,7 +84,7 @@ pub(crate) fn told(told: &Told) -> Option<Saying> {
     }
 }
 
-/// Writes the log line, at `warn`, of `card` of `organisation`, whose look or advance failed, for `why`.
+/// Writes the log line, at `warn`, of `card` of `organisation`, whose advance failed, for `why`.
 fn not_advanced(organisation: &OrganisationId, card: CardId, why: &NotAdvanced) {
     let (since, unkept) = match &why.kept {
         Ok(Failing::Since(since)) => (Some(display(since)), None),
@@ -106,6 +100,32 @@ fn not_advanced(organisation: &OrganisationId, card: CardId, why: &NotAdvanced) 
         failing_since = since,
         unkept
     );
+}
+
+/// Writes the log line, at `warn`, of the effect that `card` of `organisation` owes and that was not performed, for `why`: one whose try was late has no code, since nothing failed that has one.
+fn not_performed(organisation: &OrganisationId, card: CardId, why: &NotPerformed) {
+    match why {
+        NotPerformed::NotRead(failed) => tracing::warn!(
+            event = "engine.read",
+            outcome = "failed",
+            org = %organisation,
+            card = %card,
+            code = read_code(*failed)
+        ),
+        NotPerformed::Failed(failure) => tracing::warn!(
+            event = "engine.perform",
+            outcome = "failed",
+            org = %organisation,
+            card = %card,
+            code = failure.code()
+        ),
+        NotPerformed::Late => tracing::warn!(
+            event = "engine.perform",
+            outcome = "late",
+            org = %organisation,
+            card = %card
+        ),
+    }
 }
 
 /// Writes the log line, at `warn`, of the next arrival of `organisation` that the engine did not take, for `why`. A failed taking that was not kept is one line too, which holds the code of that second failure as `unkept`.

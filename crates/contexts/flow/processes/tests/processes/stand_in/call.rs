@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU16;
 
-use flow_application::LeaseNumber;
+use flow_application::{EffectId, LeaseNumber};
 use wire::board::CardId;
 
 /// A call that the loop made of the engine, with what it gave.
@@ -27,6 +27,10 @@ pub(crate) enum Call {
     Advance(LeaseNumber, CardId),
     /// `keep_failure` of the card, for the lease.
     Keep(LeaseNumber, CardId),
+    /// `owed`, at most the effects given.
+    Owed(NonZeroU16),
+    /// `perform` of the effect, which the card owes.
+    Perform(EffectId, CardId),
     /// `give_back`, for the lease.
     GiveBack(LeaseNumber),
 }
@@ -44,6 +48,8 @@ impl Call {
             | Self::Due(_)
             | Self::Advance(_, _)
             | Self::Keep(_, _)
+            | Self::Owed(_)
+            | Self::Perform(_, _)
             | Self::GiveBack(_) => false,
         }
     }
@@ -60,6 +66,8 @@ impl Call {
             | Self::Due(_)
             | Self::Advance(_, _)
             | Self::Keep(_, _)
+            | Self::Owed(_)
+            | Self::Perform(_, _)
             | Self::GiveBack(_) => false,
         }
     }
@@ -76,6 +84,8 @@ impl Call {
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Keep(_, _)
+            | Self::Owed(_)
+            | Self::Perform(_, _)
             | Self::GiveBack(_) => false,
         }
     }
@@ -92,7 +102,9 @@ impl Call {
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Advance(_, _)
-            | Self::Keep(_, _) => false,
+            | Self::Keep(_, _)
+            | Self::Owed(_)
+            | Self::Perform(_, _) => false,
         }
     }
 
@@ -108,7 +120,27 @@ impl Call {
             | Self::Follow(_, _)
             | Self::Due(_)
             | Self::Advance(_, _)
+            | Self::Owed(_)
+            | Self::Perform(_, _)
             | Self::GiveBack(_) => false,
+        }
+    }
+
+    /// Returns the card whose effect the call performs, or none where it is no `perform`.
+    pub(crate) const fn performed(self) -> Option<CardId> {
+        match self {
+            Self::Perform(_, card) => Some(card),
+            Self::Hold(_)
+            | Self::Renew(_)
+            | Self::Working
+            | Self::Take(_)
+            | Self::Untaken(_)
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Advance(_, _)
+            | Self::Keep(_, _)
+            | Self::Owed(_)
+            | Self::GiveBack(_) => None,
         }
     }
 }

@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The values that the loop's tests script the stand-in with and read of a beat: the ids of organisations and cards, the lease, the tests' instants, a pull found open, and what the engine did in each organisation.
+//! The values that the loop's tests script the stand-in with and read of a beat: the ids of organisations and cards, the lease, the tests' instants, an effect and what performing one answers, and what the engine did in each organisation.
 
 use std::num::NonZeroU64;
 
-use firstorder_flow_processes::{Beat, NotAdvanced, NotWorked, Unrenewed, Worked};
-use flow_application::testing::found;
-use flow_application::{Advanced, Failing, Failure, Lease, LeaseNumber};
+use firstorder_flow_processes::{Beat, NotAdvanced, NotWorked, Tried, Unrenewed, Worked};
+use flow_application::{
+    Advanced, EffectId, EffectKind, Failed, Failing, Failure, KeptEffect, Lease, LeaseNumber,
+    Performed, Rest,
+};
 use serde_json::json;
 use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::CardId;
-use wire::landing::{PullFound, PullState};
 
 /// Returns the organisation's id `text`.
 pub(crate) fn organisation(text: &str) -> OrganisationId {
@@ -59,6 +60,13 @@ pub(crate) fn worked(beaten: Result<Beat, Failure>) -> Worked {
     did.unwrap()
 }
 
+/// Returns what became of each effect that the engine performed in the beat that answered `beaten`, in order, whatever its organisation.
+pub(crate) fn performed(beaten: Result<Beat, Failure>) -> Vec<Tried> {
+    let each = each(beaten).into_iter();
+    each.flat_map(|(_, did)| did.unwrap().performed.unwrap())
+        .collect()
+}
+
 /// Returns why a card was not advanced, `failure`, kept as failing since the tests' first instant, as the stand-in keeps it where a test scripts nothing else.
 pub(crate) fn not_advanced(failure: Failure) -> NotAdvanced {
     NotAdvanced {
@@ -82,9 +90,25 @@ pub(crate) fn at(seconds: u32) -> Time {
     first.plus_seconds(seconds)
 }
 
-/// Returns the pull numbered `n` as found open.
-pub(crate) fn open(n: u32) -> PullFound {
-    found(n, PullState::Open)
+/// Returns the effect that card `n` owes, whose id is numbered `n` too, due from the tests' first instant.
+pub(crate) fn effect(n: u32) -> KeptEffect {
+    KeptEffect {
+        id: EffectId::numbered(n.into()),
+        card: card(n),
+        kind: EffectKind::ReadPulls,
+        tries: 0,
+        due: at(0),
+        ends: None,
+        failing_since: None,
+    }
+}
+
+/// Returns what performing an effect answers where the forge failed its try so, `failed`, and rests until `until`, when its next try may begin.
+pub(crate) const fn rested(failed: Failed, until: Time) -> Performed {
+    Performed::Again {
+        at: until,
+        rest: Some(Rest { failed, until }),
+    }
 }
 
 /// Returns the card whose id is numbered `n`.

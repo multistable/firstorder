@@ -6,11 +6,13 @@ use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use flow_application::{
-    Advanced, ArrivalNumber, Asking, Failing, Failure, Following, InOrganisation, Landing,
-    LeaseNumber, Look, Reading, Taking,
+    Advanced, ArrivalNumber, EffectId, Failing, Failure, Following, InOrganisation, KeptEffect,
+    LeaseNumber, Performed, Taking,
 };
+use tokio::time;
+use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::{CardId, LinkAdded};
+use wire::board::CardId;
 
 use super::{BUSY, Call, Part, Script, Step, after};
 
@@ -80,44 +82,55 @@ impl InOrganisation for Within {
         ready(Ok(due))
     }
 
-    fn look(&self, card: CardId) -> impl Future<Output = Result<Look, Failure>> + Send {
-        self.script.panics(Part::Look, card);
-        if self.script.unlooked == Some(card) {
-            return ready(Err(BUSY));
-        }
-        ready(Ok(Look {
-            links: self.script.links.get(&card).cloned().unwrap_or_default(),
-            at: *self.script.at.lock().unwrap(),
-        }))
-    }
-
-    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a {
-        let landing = Landing::new(self.script.forge.clone());
-        async move {
-            let mut held = self.script.links.iter();
-            if let Some((card, _)) = held.find(|(_, held)| held.as_slice() == links) {
-                self.script.panics(Part::Read, *card);
-            }
-            landing.read(links).await
-        }
-    }
-
     fn advance(
         &self,
         lease: LeaseNumber,
         card: CardId,
-        reading: &Reading,
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send {
         self.script
             .called(Some(&self.organisation), Call::Advance(lease, card));
-        self.script
-            .readings
-            .lock()
-            .unwrap()
-            .push((card, reading.clone()));
-        self.script.panics(Part::Advance, card);
         let takes = self.script.taking.get(&card).copied();
-        after(takes, self.script.advanced(card))
+        async move {
+            self.script.panics(Part::Advance, card);
+            after(takes, self.script.advanced(card)).await
+        }
+    }
+
+    /// The call is kept where a test has an organisation owe an effect, and not where none does. None is due while the forge rests, by the script's time.
+    fn owed(
+        &self,
+        limit: NonZeroU16,
+        rest: Option<Time>,
+    ) -> impl Future<Output = Result<Vec<KeptEffect>, Failure>> + Send {
+        if !self.script.owing.is_empty() {
+            self.script
+                .called(Some(&self.organisation), Call::Owed(limit));
+        }
+        if self.script.fails(Step::Owed) {
+            return ready(Err(BUSY));
+        }
+        let rests = rest.is_some_and(|ends| *self.script.at.lock().unwrap() < ends);
+        let mine = |owing: &&super::Owing| !rests && owing.organisation == self.organisation;
+        let owed = self.script.owing.iter().filter(mine);
+        let most = owed.take(limit.get().into());
+        ready(Ok(most.map(|owing| owing.effect).collect()))
+    }
+
+    /// The runtime's paused clock moves by itself as the call waits, so that a caller that waits less cuts it.
+    fn perform(&self, effect: EffectId) -> impl Future<Output = Result<Performed, Failure>> + Send {
+        let mut owing = self.script.owing.iter();
+        let owing = owing.find(|owing| owing.effect.id == effect).unwrap();
+        self.script.called(
+            Some(&self.organisation),
+            Call::Perform(effect, owing.effect.card),
+        );
+        async move {
+            self.script.panics(Part::Perform, owing.effect.card);
+            if !owing.takes.is_zero() {
+                time::sleep(owing.takes).await;
+            }
+            owing.answer.clone()
+        }
     }
 
     fn keep_failure(

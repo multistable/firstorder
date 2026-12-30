@@ -47,7 +47,7 @@ impl Both {
     pub(super) async fn building(&mut self, lease: LeaseNumber, count: u32) {
         for (n, made) in (1..).zip(self.created(5, count).await) {
             self.written(6, &[accepted(made)]).await;
-            self.advance_unread(7, lease, made).await;
+            self.advanced(7, lease, made).await;
             self.written(8, &[line(made, started())]).await;
             self.claimed(9, lease, n, 1).await;
         }
