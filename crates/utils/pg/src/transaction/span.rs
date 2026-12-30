@@ -124,12 +124,13 @@ fn server(options: &PgConnectOptions) -> (Option<&str>, Option<u16>) {
     (Some(host), (port != PORT).then_some(port))
 }
 
-/// Returns the type of a failure that the server gave no code for: `busy`, no connection was free in time; `lost`, the connection went, or none was made; `unbelieved`, the server's certificate was refused; and `driver`, any other failure of the driver's own.
+/// Returns the type of a failure that the server gave no code for: `busy`, no connection was free in time; `lost`, the connection went, or none was made; `unbelieved`, the server's certificate was refused; `declined`, the server refused to speak TLS with this program; and `driver`, any other failure of the driver's own.
 const fn uncoded(failure: &Failure) -> &'static str {
     match failure {
         Failure::Busy => "busy",
         Failure::Lost => "lost",
         Failure::Unbelieved { words: _ } => "unbelieved",
+        Failure::Declined { words: _ } => "declined",
         Failure::Unique { constraint: _ }
         | Failure::OutOfOrder
         | Failure::BoundAgain

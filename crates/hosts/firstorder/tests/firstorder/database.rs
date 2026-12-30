@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`'s database, as the built program reads its address and opens it: an address out of place, or asking for TLS that would not prove which server answers, refused as it is read; a database that cannot be reached, that its server refuses, or whose server asks for a way to sign in that the driver lacks.
+//! `serve`'s database, as the built program reads its address and opens it: an address out of place, or asking for TLS that would not prove which server answers, refused as it is read; a password that the address leaves to a file; a database that cannot be reached, that its server refuses, or whose server asks for a way to sign in that the driver lacks.
 
 use std::ffi::OsStr;
+use std::fs;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::os::unix::ffi::OsStrExt;
+use std::os::unix::fs::PermissionsExt;
+use std::path::PathBuf;
 use std::thread;
 
 use serde_json::json;
@@ -111,12 +114,12 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
 
 /// TLS that would not prove which server answers, asked for by an address, or by the environment's `PGSSLMODE` for an address that names no `sslmode`, is refused `usage` as the address is read, before anything connects; the refusal says which asked and what is missing, and its fix says how that one stops asking.
 ///
-/// Scenario: the program serves on an address given as `--database` whose `sslmode` is `require`, then held by `FIRSTORDER_DATABASE` with `sslmode` of `verify-full` and no authority's certificate; then on an address held by the variable that names no `sslmode`, with `PGSSLMODE` set to `require`; then on that address with `PGSSLMODE` set to `prefer`, where no database answers.
+/// Scenario: the program serves on an address given as `--database` whose `sslmode` is `require`, then held by `FIRSTORDER_DATABASE` with `sslmode` of `verify-full` and no authority's certificate; then on an address held by the variable that names no `sslmode`, with `PGSSLMODE` set to `require`, and to `verify-full`; then on that address with `PGSSLMODE` set to `prefer`, where no database answers.
 ///
 /// Expected behavior:
-/// - the first three exit 2 with one line, which the committed schema admits: the refusal `usage`;
+/// - the first four exit 2 with one line, which the committed schema admits: the refusal `usage`;
 /// - the first says that the address asks, by its `sslmode`, in a mode that does not check the server, and the second that it names no authority's certificate; the fix of each names `sslrootcert`, and says to leave `sslmode` out for no TLS;
-/// - the third says that the environment asks, by `PGSSLMODE`, in a mode that does not check the server, and its fix names `sslrootcert`, and says to unset the variable for no TLS;
+/// - the third says that the environment asks, by `PGSSLMODE`, in a mode that does not check the server, and the fourth that the address names no authority's certificate; the fix of each names `sslrootcert`, and says to unset the variable for no TLS;
 /// - the last is not refused for TLS: it reads, and is `away`.
 #[test]
 fn an_address_whose_tls_proves_no_server_is_refused_as_it_is_read() {
@@ -133,6 +136,10 @@ fn an_address_whose_tls_proves_no_server_is_refused_as_it_is_read() {
 
     let mut asked = serve(&["--part", "front", "--listen", LOOPBACK]);
     asked.env(VARIABLE, NOWHERE).env("PGSSLMODE", "require");
+    let mut missing = serve(&["--part", "front", "--listen", LOOPBACK]);
+    missing
+        .env(VARIABLE, NOWHERE)
+        .env("PGSSLMODE", "verify-full");
     let mut fixed = serve(&["--part", "front", "--listen", LOOPBACK]);
     fixed.env(VARIABLE, NOWHERE).env("PGSSLMODE", "prefer");
 
@@ -152,6 +159,12 @@ fn an_address_whose_tls_proves_no_server_is_refused_as_it_is_read() {
         (
             ended(&mut asked),
             "does not check that the server is the one",
+            "by `PGSSLMODE`",
+            "or unset `PGSSLMODE`",
+        ),
+        (
+            ended(&mut missing),
+            "names no authority's certificate",
             "by `PGSSLMODE`",
             "or unset `PGSSLMODE`",
         ),
@@ -207,6 +220,60 @@ fn message(stream: &mut TcpStream) -> std::io::Result<Vec<u8>> {
     let mut body = vec![0; usize::try_from(u32::from_be_bytes(length)).unwrap_or(4) - 4];
     stream.read_exact(&mut body)?;
     Ok(body)
+}
+
+/// Stands in for a Postgres server that asks for a password in clear: takes one connection of `database`, asks once it has read the message that opens it, and returns the password that comes, without the byte that ends it.
+fn asks_in_clear(database: &TcpListener) -> std::io::Result<String> {
+    let (mut stream, _) = database.accept()?;
+    stream.set_read_timeout(Some(WAIT))?;
+    message(&mut stream)?;
+    stream.write_all(&[b'R', 0, 0, 0, 8, 0, 0, 0, 3])?;
+    let mut kind = [0];
+    stream.read_exact(&mut kind)?;
+    let said = message(&mut stream)?;
+    Ok(String::from_utf8_lossy(&said)
+        .trim_end_matches('\0')
+        .to_owned())
+}
+
+/// The password of an address that holds none comes from the file that `PGPASSFILE` names, a `.pgpass` file, by the line of its host, its port, its database and its user, as the refusal of an address that holds one says to give it.
+///
+/// Scenario: a test's socket on the loopback stands in for a Postgres server that asks for a password in clear, and goes once it has it; a file that its owner alone may read holds two lines for that host and port, of another user and then of the address's; the program serves on a database at that socket, with `PGPASSFILE` naming the file and no `PGPASSWORD`.
+///
+/// Expected behavior:
+/// - the server is sent the password of the second line;
+/// - the program exits 7, since the server went, and its line holds neither password.
+#[test]
+fn a_password_that_the_address_leaves_out_comes_from_a_pgpass_file() {
+    let database = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = database.local_addr().unwrap().port();
+    let server = thread::spawn(move || asks_in_clear(&database));
+    let folder = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("firstorder-pgpass");
+    fs::create_dir_all(&folder).unwrap();
+    let file = folder.join("pgpass");
+    let lines = format!(
+        "127.0.0.1:{port}:served:another:not-this-one\n127.0.0.1:{port}:served:keeper:from-the-file\n"
+    );
+    fs::write(&file, lines).unwrap();
+    // On Linux the driver passes by a file that others than its owner may read.
+    fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+    let mut command = serve(&["--part", "front", "--listen", LOOPBACK]);
+    command
+        .env(
+            VARIABLE,
+            format!("postgresql://keeper@127.0.0.1:{port}/served"),
+        )
+        .env("PGPASSFILE", &file)
+        .env_remove("PGPASSWORD");
+
+    let (exit, answer) = ended(&mut command);
+    let sent = server.join().unwrap().unwrap();
+
+    assert_eq!(sent, "from-the-file");
+    assert_eq!(exit, Some(7), "{answer}");
+    for password in ["not-this-one", "from-the-file"] {
+        assert!(!answer.to_string().contains(password), "{answer}");
+    }
 }
 
 /// Stands in for a Postgres server that asks for GSSAPI: takes one connection of `database`, answers a request for TLS, whose body is its code, 80877103, with `N`, answers the first message after it with the request for GSSAPI, and holds the connection until the client closes it or [`WAIT`] passes.

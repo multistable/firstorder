@@ -5,6 +5,8 @@ use std::error::Error;
 use std::fmt;
 use std::io;
 
+use rustls::AlertDescription;
+
 /// The code of a lock that was not given within the connection's wait.
 const LOCK_NOT_AVAILABLE: &str = "55P03";
 
@@ -35,7 +37,23 @@ const NO_DATABASE: &str = "3D000";
 /// The code of a row whose unique key is already kept.
 const UNIQUE_VIOLATION: &str = "23505";
 
-/// Why Postgres did not do what it was asked, why a connection refused its server, or why a transaction refused a step out of order or a second key, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a port names it, as the board's store's failure does (`crates/contexts/board/ports/src/failure.rs`); every other failure of Postgres's or the driver's is [`Failure::Reported`], with the server's code where it gave one. No text of it holds the database's address, but that the words of a refused certificate name its host. Its `Display` gives the case and the code, never the words that a failure keeps, so that a log of it writes no value by chance; its derived `Debug` prints them.
+/// The alerts of TLS by which a server says that it speaks no TLS with this client, which the same client meets again however often it tries (RFC 8446, section 6.2), each with why:
+/// - `handshake_failure`: the two have no terms in common;
+/// - `protocol_version`: the server speaks none of the client's versions;
+/// - `insufficient_security`: the server asks for stronger ciphers than the client's;
+/// - `unrecognized_name`: the server serves no host of the name that the address gives;
+/// - `certificate_required`: the server asks its clients for a certificate, which is no way to sign in that the program takes.
+///
+/// Every other alert is a connection that broke.
+const DECLINES: [AlertDescription; 5] = [
+    AlertDescription::HandshakeFailure,
+    AlertDescription::ProtocolVersion,
+    AlertDescription::InsufficientSecurity,
+    AlertDescription::UnrecognisedName,
+    AlertDescription::CertificateRequired,
+];
+
+/// Why Postgres did not do what it was asked, why a connection refused its server, or why a transaction refused a step out of order or a second key, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a port names it, as the board's store's failure does (`crates/contexts/board/ports/src/failure.rs`); every other failure of Postgres's or the driver's is [`Failure::Reported`], with the server's code where it gave one. No text of it holds the database's address, but that the words of a refused certificate may name its host. Its `Display` gives the case and the code, never the words that a failure keeps, so that a log of it writes no value by chance; its derived `Debug` prints them.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     /// A lock was not given within the connection's wait (`55P03`), or no connection was free in time. The transaction is over and keeps nothing, unless the statement ran inside a savepoint of the caller's own that the caller then rolled back to; a try is a new transaction, which may succeed.
@@ -51,9 +69,14 @@ pub enum Failure {
     OutOfOrder,
     /// A [`Transaction`](crate::Transaction) bound to a key already, by its first statement or by an earlier [`bind_to`](crate::Transaction::bind_to), was asked to be bound again. Postgres was asked nothing, and the transaction, which the ask took, was dropped and keeps nothing: the caller broke the bound of a transaction to one key.
     BoundAgain,
-    /// A connection over TLS refused the server's certificate, as one that names another host, that no believed authority signed or that is out of date: a server was reached, it was not believed, and no connection was made. A connection that breaks in any other way, as by a record of TLS that does not decrypt, is [`Failure::Lost`].
+    /// A connection over TLS refused the server's certificate, as one that names another host, that no believed authority signed or that is out of date: a server was reached, it was not believed, and no connection was made. A connection that breaks once its server was believed, as by a record of TLS that does not decrypt, is [`Failure::Lost`].
     Unbelieved {
-        /// What the TLS library said of the certificate, for a person who asks why it was refused: it names the address's host, and may name those of the certificate. A log takes the case alone, as `Display` gives it.
+        /// What the TLS library said of the certificate, for a person who asks why it was refused: where the certificate names another host, it names the address's and the certificate's. A log takes the case alone, as `Display` gives it.
+        words: String,
+    },
+    /// The server refused to speak TLS with this program, by an alert that a new try meets again: a server was reached, and no connection was made. One that says that it speaks no TLS at all is [`Failure::Reported`], as the driver tells it.
+    Declined {
+        /// What the TLS library said of the alert, which it names, for a person who asks why.
         words: String,
     },
     /// Any other failure, with the code that the server reported, where it reported one. With a code, Postgres failed the statement, and the transaction is over as for the cases above; with none, the failure is the driver's own, such as no row where one was asked, and the transaction stands.
@@ -86,12 +109,13 @@ impl Failure {
         if matches!(error, sqlx::Error::PoolTimedOut) {
             Self::Busy
         } else if let sqlx::Error::Io(broken) = error {
-            if refuses_a_certificate(broken) {
-                Self::Unbelieved {
-                    words: error.to_string(),
+            let words = error.to_string();
+            match of_tls(broken) {
+                Some(rustls::Error::InvalidCertificate(_)) => Self::Unbelieved { words },
+                Some(rustls::Error::AlertReceived(alert)) if DECLINES.contains(alert) => {
+                    Self::Declined { words }
                 }
-            } else {
-                Self::Lost
+                _ => Self::Lost,
             }
         } else {
             Self::Reported {
@@ -102,12 +126,9 @@ impl Failure {
     }
 }
 
-/// Returns whether `broken` is a connection's refusal of its server's certificate, read by the type of the failure that it holds. Its kind does not say: the driver hands on each failure of the TLS library as data that is not valid, a record that does not decrypt and the other side's alert among them, and those are a connection that broke.
-fn refuses_a_certificate(broken: &io::Error) -> bool {
-    let failure = broken
-        .get_ref()
-        .and_then(|failure| failure.downcast_ref::<rustls::Error>());
-    matches!(failure, Some(rustls::Error::InvalidCertificate(_)))
+/// Returns the TLS library's own failure, where `broken` holds one. Its kind does not say which: the driver hands on each of them as data that is not valid, a refused certificate, the other side's alert and a record that does not decrypt alike.
+fn of_tls(broken: &io::Error) -> Option<&rustls::Error> {
+    broken.get_ref()?.downcast_ref()
 }
 
 impl Failure {
@@ -125,6 +146,7 @@ impl Failure {
             | Self::OutOfOrder
             | Self::BoundAgain
             | Self::Unbelieved { words: _ }
+            | Self::Declined { words: _ }
             | Self::Reported { code: _, words: _ }) => failure,
         }
     }
@@ -135,11 +157,11 @@ impl Failure {
 pub enum Reading {
     /// A lock or a connection was not given in time: [`Failure::Busy`].
     Busy,
-    /// The connection went, or the database was dropped since the store opened it: [`Failure::Lost`], and a database that is not there, as [`Failure::since_opened`] reads it.
+    /// The connection went, or none was made, which says nothing of the store's rows: [`Failure::Lost`]; a database that is not there, dropped since the store opened it, as [`Failure::since_opened`] reads it; and a server that the store's connections believed as it was opened and now refuse, [`Failure::Unbelieved`], or that now refuses them, [`Failure::Declined`], as while its certificate is renewed.
     Lost,
     /// The caller took a step of a transaction before the last one that it took: [`Failure::OutOfOrder`], said as the step that it is; or bound a transaction that was bound already: [`Failure::BoundAgain`]. A store's call reads a step out of order with its own sentence before any query, so this is the sentence of one that it did not.
     Misused(&'static str),
-    /// Every other failure, with a sentence that gives its case, and its code where Postgres gave one, and never the words that Postgres said: a row of a unique key already kept, said as [`Reading::UNIQUE`] says, or as the store says where its callers can meet one ([`Reading::of`]); a server whose certificate was refused; every other code that Postgres reports; and a failure with no code, the driver's own, as a value that it cannot read as the type that its query was described with.
+    /// Every other failure, with a sentence that gives its case, and its code where Postgres gave one, and never the words that Postgres said: a row of a unique key already kept, said as [`Reading::UNIQUE`] says, or as the store says where its callers can meet one ([`Reading::of`]); every other code that Postgres reports; and a failure with no code, the driver's own, as a value that it cannot read as the type that its query was described with.
     Corrupt(String),
 }
 
@@ -154,15 +176,15 @@ impl Reading {
         let said = failure.to_string();
         match failure {
             Failure::Busy => Self::Busy,
-            Failure::Lost => Self::Lost,
+            Failure::Lost | Failure::Unbelieved { words: _ } | Failure::Declined { words: _ } => {
+                Self::Lost
+            }
             Failure::OutOfOrder => {
                 Self::Misused("A step of the unit came before the last one that it took.")
             }
             Failure::BoundAgain => Self::Misused("A unit bound to a key was bound again."),
             Failure::Unique { constraint: _ } => Self::Corrupt(format!("{said} {unique}")),
-            Failure::Unbelieved { words: _ } | Failure::Reported { code: _, words: _ } => {
-                Self::Corrupt(said)
-            }
+            Failure::Reported { code: _, words: _ } => Self::Corrupt(said),
         }
     }
 }
@@ -195,6 +217,9 @@ impl fmt::Display for Failure {
             }
             Self::Unbelieved { words: _ } => formatter
                 .write_str("The server's certificate was refused, so no connection was made."),
+            Self::Declined { words: _ } => formatter.write_str(
+                "The server refused to speak TLS with this program, so no connection was made.",
+            ),
             Self::Reported {
                 code: Some(code),
                 words: _,
