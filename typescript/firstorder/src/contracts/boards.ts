@@ -32,7 +32,7 @@ export interface Answered {
   /**
    * What it answers.
    */
-  result: Object;
+  result: Board;
   /**
    * What can be run next.
    */
@@ -42,7 +42,7 @@ export interface Answered {
 /**
  * An object of a collection: its id, which state of it this is, who manages it, what a client wrote of it, the values in force beside that, and what the server observed of it.
  */
-export interface Object {
+export interface Board {
   /**
    * Its id, which its maker chose.
    */

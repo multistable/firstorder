@@ -7,7 +7,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 use board_infrastructure::PostgresStore;
 use board_ports::{
     Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking, Paged,
-    PolicyAndObject, Read, Replay, Store, Wanted,
+    PolicyAndObject, PolicyAndObjects, Read, Replay, Store, Wanted,
 };
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
@@ -157,6 +157,14 @@ impl Store for Lossy {
         id: &Id,
     ) -> Result<(Self::Unit, Option<PolicyAndObject>), Failure> {
         self.store.policy_and_object(unit, collection, id).await
+    }
+
+    async fn policy_and_objects(
+        &self,
+        unit: Self::Unit,
+        collection: &str,
+    ) -> Result<(Self::Unit, Option<PolicyAndObjects>), Failure> {
+        self.store.policy_and_objects(unit, collection).await
     }
 
     async fn keep_object(
