@@ -3,7 +3,7 @@
    `k-` that they use and the parts are written with, where the design system's sheet has no rule. An app
    takes that sheet first, then this one. */
 
-/* a row, a column, and what fills a row */
+/* a row, a column, what fills a row, and a head whose two ends stand apart */
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -21,6 +21,13 @@
   flex: 1 1 0;
   min-width: 0;
 }
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-width: 0;
+}
 
 /* quiet words, a text with no margin of its own, and the short texts whose lines are balanced */
 .note {
@@ -31,6 +38,7 @@
   margin: 0;
 }
 .k-caption,
+.head > .note,
 .row > span {
   text-wrap-style: balance;
 }

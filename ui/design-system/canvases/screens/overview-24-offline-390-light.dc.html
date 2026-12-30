@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Overview · Offline · 390 · light</title>
+<script src="./support.js"></script>
+<link rel="stylesheet" href="ds/firstorder/firstorder.css">
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+body { margin: 0; }
+ul { margin: 0; padding: 0; list-style: none; }
+a { color: inherit; text-decoration: none; }
+.sheet { display: flex; flex-direction: column; gap: var(--space-24); padding: var(--space-24) var(--space-32) var(--space-48); }
+[data-size='phone'] .sheet { gap: var(--space-16); padding: var(--space-16) var(--space-16) var(--space-32); }
+.row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); min-width: 0; }
+.col { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; }
+.cell { flex: 1 1 0; min-width: 0; }
+.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-16); }
+[data-size='phone'] .grid { grid-template-columns: minmax(0, 1fr); }
+.line { padding: var(--space-12) var(--space-32); border-bottom: var(--line-regular) solid var(--rule); background: var(--surface); }
+[data-size='phone'] .line { padding: var(--space-8) var(--space-16); }
+.head { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-12); min-width: 0; }
+form.col { max-width: var(--sheet-width); }
+.k-board { text-wrap-style: pretty; }
+h1, h2, h3, .k-caption, .head > .note, .k-measure > span, .k-row > span, li.col > span, li.col > p, .row > span, .k-problem-head, .k-problem-title, [data-facts] > span > span > span:last-child { text-wrap-style: balance; }
+[data-facts] { display: block; overflow: hidden; }
+[data-facts] > span { display: flex; flex-wrap: wrap; align-items: baseline; margin-left: calc(-1 * var(--space-12)); }
+[data-facts] > span > span { display: flex; align-items: baseline; min-width: 0; }
+[data-facts] > span > span > span:last-child { min-width: 0; }
+[data-facts] [data-sep] { flex: none; width: var(--space-12); text-align: center; }
+[data-mark='inline'] .k-mark { display: inline-block; vertical-align: middle; }
+span.k-out { display: inline-block; }
+span.k-inline.k-out { display: inline-flex; }
+.k-row-end > span.k-out { padding-bottom: var(--space-4); margin-bottom: calc(-1 * var(--space-4)); }
+a.k-tab { display: inline-flex; align-items: center; }
+.k-tab[aria-current='page'] { color: var(--ink); text-decoration-line: underline; text-decoration-thickness: var(--line-regular); text-underline-offset: var(--space-4); }
+header.line > .row { flex-wrap: nowrap; }
+[data-size='phone'] header.line > .row { gap: var(--space-4); }
+[data-size='phone'] header.line > .row > .k-tab { padding-inline: var(--space-8); }
+header.line .k-input { flex: none; display: inline-flex; align-items: center; justify-content: space-between; gap: var(--space-12); width: var(--tile-width); height: var(--control-small); padding-right: var(--space-4); text-align: left; cursor: pointer; }
+.note { color: var(--ink-muted); margin: 0; }
+.now { margin: 0; }
+.postit { display: flex; flex-direction: column; gap: var(--space-8); margin: var(--space-24) var(--space-32); padding: var(--space-16);
+  background: var(--surface); color: var(--ink); border: var(--line-regular) dashed var(--frame); border-radius: var(--radius-control); }
+</style>
+</helmet>
+<div class="k-board" data-theme="light" data-size="phone" data-lit="yes">
+<header class="line col"><span class="row"><span class="k-mono-title">Quillmoor</span><span class="cell"></span><button class="k-tab" type="button">Search</button><a class="k-tab" href="#page-settings">Settings</a><span class="k-who"><span class="k-who-person k-mono-s">TR</span></span></span><nav class="k-tabs" aria-label="Places"><a class="k-tab" href="#page-overview" aria-selected="true">Overview</a><a class="k-tab" href="#page-projects" aria-selected="false">Projects</a></nav><div class="row" role="status"><span class="cell k-text-s note"><span data-facts><span><span><span data-sep aria-hidden="true">·</span><span>Offline</span></span><span><span data-sep aria-hidden="true">·</span><span>showing 14:20</span></span></span></span></span><button class="k-button k-button--quiet" type="button">Try again</button></div></header><main class="sheet"><section class="col"><div class="head"><h2 class="k-caption now">Needs you</h2><span class="k-text-s note"></span></div><ul class="k-items" id="needs-you"><li class="k-item"><svg class="k-mark k-tone-person" viewBox="0 0 16 16" aria-hidden="true"><path class="d" d="M8 1.2 L14.8 8 L8 14.8 L1.2 8 Z"/></svg><div class="k-item-body"><p class="k-text-m now"><b><a class="k-link" href="#page-piece/PLT-29"><span class="k-mono-s"><span class="k-mono">PLT-29</span></span></a> Read the pool's limits from the new config</b></p><div class="k-text-m"><span data-facts><span><span><span data-sep aria-hidden="true">·</span><span><span class="note">your sign-off</span></span></span><span><span data-sep aria-hidden="true">·</span><span><span class="note k-out">2 h 11 min</span></span></span></span></span></div><p class="k-text-s now">Its checks passed in both repositories and the review found nothing.</p></div><div class="k-item-acts"><span class="k-out"><button class="k-button k-button--quiet" type="button" disabled>Sign off</button></span><span class="k-out"><button class="k-button k-button--quiet" type="button" disabled>Ask for changes</button></span></div></li><li class="k-item"><svg class="k-mark k-tone-person" viewBox="0 0 16 16" aria-hidden="true"><path class="d" d="M8 1.2 L14.8 8 L8 14.8 L1.2 8 Z"/></svg><div class="k-item-body"><p class="k-text-m now"><b><a class="k-link" href="#page-plan/PLT-7">Move to Postgres 17</a> · revision 4</b></p><div class="k-text-m"><span data-facts><span><span><span data-sep aria-hidden="true">·</span><span><span class="note">your acceptance</span></span></span><span><span data-sep aria-hidden="true">·</span><span><span class="note k-out">46 min</span></span></span></span></span></div><p class="k-text-s now">The suite ran clean on 17, so PLT-33's fallback guards nothing that the tests have not shown.</p></div><div class="k-item-acts"><span class="k-out"><button class="k-button k-button--quiet" type="button" disabled>Accept</button></span><span class="k-out"><button class="k-button k-button--quiet" type="button" disabled>Ask for changes</button></span></div></li><li class="k-item"><svg class="k-mark k-tone-person" viewBox="0 0 16 16" aria-hidden="true"><path class="d" d="M8 1.2 L14.8 8 L8 14.8 L1.2 8 Z"/></svg><div class="k-item-body"><p class="k-text-m now"><b><a class="k-link" href="#page-piece/PLT-46"><span class="k-mono-s"><span class="k-mono">PLT-46</span></span></a> Raise the queue's worker count</b></p><div class="k-text-m"><span data-facts><span><span><span data-sep aria-hidden="true">·</span><span><span class="note">your word on its budget</span></span></span><span><span data-sep aria-hidden="true">·</span><span><span class="note k-out">31 min</span></span></span></span></span></div><p class="k-text-s now">It is one check away from landing.</p></div><div class="k-item-acts"><span class="k-out"><button class="k-button k-button--quiet" type="button" disabled>Raise to $250</button></span><span class="k-out"><button class="k-button k-button--quiet" type="button" disabled>Take over</button></span></div></li></ul><p class="now k-text-m"><a class="k-link" href="#needs-you" aria-expanded="false">and 3 more</a></p></section><section class="col"><div class="head"><h2 class="k-caption now">Projects</h2><span class="k-text-s note"></span></div><table class="k-table k-table--wrap"><tbody><tr><td><div class="col"><p class="k-text-m now"><a class="k-link" href="#page-project/platform">Platform</a></p><div class="k-text-s"><span data-facts><span><span><span data-sep aria-hidden="true">·</span><span>4 waiting</span></span><span><span data-sep aria-hidden="true">·</span><span>3 working</span></span><span><span data-sep aria-hidden="true">·</span><span><span class="k-tone-person">3 need a person</span></span></span><span><span data-sep aria-hidden="true">·</span><span>2 landing</span></span></span></span></div></div></td></tr><tr><td><div class="col"><p class="k-text-m now"><a class="k-link" href="#page-project/storefront">Storefront</a></p><div class="k-text-s"><span data-facts><span><span><span data-sep aria-hidden="true">·</span><span>2 waiting</span></span><span><span data-sep aria-hidden="true">·</span><span>2 working</span></span><span><span data-sep aria-hidden="true">·</span><span><span class="k-tone-person">3 need a person</span></span></span><span><span data-sep aria-hidden="true">·</span><span>2 landing</span></span></span></span></div></div></td></tr><tr><td><div class="col"><p class="k-text-m now"><a class="k-link" href="#page-project/insights">Insights</a></p><div class="k-text-s"><span data-facts><span><span><span data-sep aria-hidden="true">·</span><span>1 waiting</span></span><span><span data-sep aria-hidden="true">·</span><span>1 working</span></span><span><span data-sep aria-hidden="true">·</span><span><span class="k-tone-person">1 needs a person</span></span></span></span></span></div></div></td></tr></tbody></table></section></main>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview": {"width": 390, "height": 1070}}'>
+class Component extends DCLogic {
+  renderVals() {
+    return {};
+  }
+}
+</script>
+</body>
+</html>

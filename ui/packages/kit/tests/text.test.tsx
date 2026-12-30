@@ -2,7 +2,7 @@
 // The area `text` of the kit, held to the signed boards by its markup.
 import { expect, test } from "vitest";
 
-import { Caption, Fact, Facts, Instant, Paragraph, Title } from "../src/text/index.ts";
+import { Caption, Fact, Facts, Instant, Paragraph, SectionHead, Title } from "../src/text/index.ts";
 import { boards, parts } from "./helpers/page.ts";
 
 /** The brief that a board draws whole. */
@@ -47,32 +47,41 @@ test("every title is drawn as the signed boards draw it", () => {
 });
 
 /**
- * Every caption of the signed boards is the kit's.
+ * Every caption of the signed boards is the kit's, and so is every head of a section.
  *
- * Scenario: the two captions that the boards draw, Checks and Evidence, are drawn with the kit.
+ * Scenario: the four captions that the boards draw are drawn with the kit: Checks and Evidence, which
+ * stand alone, and Needs you and Projects, which stand at the head of a section of Overview.
  *
  * Expected behavior:
- * - the kit's captions and the boards' are the same.
+ * - the kit's captions and the boards' are the same, and so are the two heads.
  */
 test("every caption is drawn as the signed boards draw it", () => {
-  const drawn = parts(["Checks", "Evidence"].map((word) => <Caption key={word}>{word}</Caption>));
+  const captions = ["Checks", "Evidence", "Needs you", "Projects"];
 
-  expect(drawn).toEqual(boards("k-caption"));
+  expect(parts(captions.map((word) => <Caption key={word}>{word}</Caption>))).toEqual(
+    boards("k-caption"),
+  );
+  expect(
+    parts(captions.slice(2).map((word) => <SectionHead key={word}>{word}</SectionHead>)),
+  ).toEqual(boards("head").filter((markup) => markup.includes("k-caption")));
 });
 
 /**
  * A paragraph is drawn as the signed boards draw it, in each form that they have.
  *
- * Scenario: five paragraphs of the boards are drawn: a state in the style that is read first, a reason
+ * Scenario: six paragraphs of the boards are drawn: a state in the style that is read first, a reason
  * in the smaller one, a brief with the press that unfolds it, a whole brief, which that press names by
- * its id, and what an act will do, in bold.
+ * its id, what an act will do, in bold, and the one quiet word of a page that is not read yet.
  *
  * Expected behavior:
  * - each is among the paragraphs that the boards draw.
  */
 test("a paragraph is drawn as the signed boards draw it", () => {
-  const signed = boards("now");
+  const signed = new Set([...boards("now"), ...boards("note")]);
   const drawn = parts([
+    <Paragraph key="reading" quiet>
+      Reading
+    </Paragraph>,
     <Paragraph key="state">Taken over by you</Paragraph>,
     <Paragraph key="reason" textStyle="s">
       It opened a connection to the production orders database, which its brief does not name.
@@ -91,22 +100,25 @@ test("a paragraph is drawn as the signed boards draw it", () => {
     </Paragraph>,
   ]);
 
-  expect(drawn).toHaveLength(5);
-  expect(drawn.filter((markup) => !signed.includes(markup))).toEqual([]);
+  expect(drawn).toHaveLength(6);
+  expect(drawn.filter((markup) => !signed.has(markup))).toEqual([]);
 });
 
 /**
  * Every run of facts of the signed boards is the kit's, each fact with its separator before it.
  *
  * Scenario: the run under the paused piece's title is drawn, and that at the head of each of the three
- * asks, whose first fact is bold and whose second is muted.
+ * asks of a piece's page, whose first fact is bold and whose second is muted. The asks of Overview are
+ * drawn whole in the test of an ask, and their runs with them.
  *
  * Expected behavior:
  * - the kit's runs, in the element that holds each, are among what the boards draw;
- * - the boards draw no run beside those four.
+ * - the boards draw no run beside those four, but for those of Overview's asks.
  */
 test("every run of facts is drawn as the signed boards draw it", () => {
-  const signed = boards("k-text-m").filter((markup) => markup.includes("data-facts"));
+  const signed = boards("k-text-m", /class="note">your /u).filter((markup) =>
+    markup.includes("data-facts"),
+  );
   const drawn = parts([
     <Paragraph key="paused">
       <Facts>
