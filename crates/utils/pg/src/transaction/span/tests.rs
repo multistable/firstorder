@@ -5,7 +5,7 @@ use std::io;
 
 use sqlx::postgres::PgConnectOptions;
 
-use super::{server, uncoded};
+use super::server;
 use crate::Failure;
 
 /// Returns the options of the host `host` and the port `port`.
@@ -44,22 +44,24 @@ fn a_server_is_named_by_its_host_and_a_port_that_is_not_postgress_own() {
 
 /// A failure with no code of the server's is told by its case.
 ///
-/// Scenario: the driver's failures of a pool that gave no connection in time, of a connection that the other end reset, of a server's certificate that nobody known signed, and of no row where one was asked, are each read as a failure, and its type is asked.
+/// Scenario: the driver's failures of a pool that gave no connection in time, of a connection that the other end reset, of a server's certificate that nobody known signed, of a server that ended the handshake with an alert, and of no row where one was asked, are each read as a failure, and its type is asked.
 ///
 /// Expected behavior:
-/// - they are `busy`, `lost`, `unbelieved` and `driver`.
+/// - they are `busy`, `lost`, `unbelieved`, `declined` and `driver`.
 #[test]
 fn a_failure_with_no_code_is_told_by_its_case() {
     let reset = io::Error::from(io::ErrorKind::ConnectionReset);
     let refused = rustls::Error::InvalidCertificate(rustls::CertificateError::UnknownIssuer);
+    let alert = rustls::Error::AlertReceived(rustls::AlertDescription::HandshakeFailure);
     let errors = [
         sqlx::Error::PoolTimedOut,
         sqlx::Error::Io(reset),
         sqlx::Error::Io(io::Error::other(refused)),
+        sqlx::Error::Io(io::Error::other(alert)),
         sqlx::Error::RowNotFound,
     ];
 
-    let kinds = errors.map(|error| uncoded(&Failure::of(&error)));
+    let kinds = errors.map(|error| Failure::of(&error).uncoded());
 
-    assert_eq!(kinds, ["busy", "lost", "unbelieved", "driver"]);
+    assert_eq!(kinds, ["busy", "lost", "unbelieved", "declined", "driver"]);
 }
