@@ -27,6 +27,8 @@ pub(crate) enum Who {
     Investigation,
     /// An extension.
     Extension,
+    /// An automation, to which the table gives nothing.
+    Automation,
     /// The platform.
     Platform,
 }
@@ -63,6 +65,7 @@ impl Who {
                 Kind::Investigate => Self::Investigation,
             },
             Caller::Extension { actor: _ } => Self::Extension,
+            Caller::Automation { actor: _ } => Self::Automation,
             Caller::Platform { actor: _ } => Self::Platform,
         }
     }
@@ -71,7 +74,11 @@ impl Who {
     pub(crate) const fn agent(self) -> bool {
         match self {
             Self::Laptop | Self::ReportersLaptop | Self::Build | Self::Investigation => true,
-            Self::Engineer | Self::Reporter | Self::Extension | Self::Platform => false,
+            Self::Engineer
+            | Self::Reporter
+            | Self::Extension
+            | Self::Automation
+            | Self::Platform => false,
         }
     }
 
@@ -84,6 +91,7 @@ impl Who {
             | Self::Build
             | Self::Investigation
             | Self::Extension
+            | Self::Automation
             | Self::Platform => false,
         }
     }
@@ -111,6 +119,28 @@ pub(crate) fn may(who: Who, may: &[Who], command: &str) -> Result<(), Refused> {
             "This caller may not {command}: the command table of docs/spec/board.md gives it to others."
         ),
     ))
+}
+
+/// Refuses an automation, to which the command table of `docs/spec/board.md` gives nothing, whatever it sends to a card: a command that the table gives to every caller, as a comment is, among them. Every other caller passes, and is judged by its command's row.
+///
+/// # Errors
+///
+/// Returns `not_yours` where the caller is an automation.
+pub(crate) fn tabled(caller: &Caller) -> Result<(), Refused> {
+    match Who::of(caller) {
+        Who::Automation => Err(refuse(
+            Code::NotYours,
+            "An automation acts on no card: the command table of docs/spec/board.md gives it nothing.",
+        )),
+        Who::Engineer
+        | Who::Reporter
+        | Who::Laptop
+        | Who::ReportersLaptop
+        | Who::Build
+        | Who::Investigation
+        | Who::Extension
+        | Who::Platform => Ok(()),
+    }
 }
 
 /// Holds a turn to its own card, and on it to the time while its attempt runs and the program holds the card. Every other caller passes.
@@ -149,6 +179,7 @@ pub(crate) const fn turn(caller: &Caller) -> Option<&Turn> {
         }
         | Caller::Laptop { actor: _, role: _ }
         | Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ }
         | Caller::Connector {
             connector: _,
             actor: _,

@@ -105,7 +105,7 @@ fn yes_or_no(
                 &format!("A laptop's session may not {act}, citing or not: its person does."),
             ));
         }
-        Who::Engineer | Who::Reporter | Who::Extension | Who::Platform => {
+        Who::Engineer | Who::Reporter | Who::Extension | Who::Automation | Who::Platform => {
             may(who, &[Who::Engineer], act)?;
             on_card(card, cites)?;
             (None, Yes::Persons)

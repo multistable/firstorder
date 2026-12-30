@@ -106,6 +106,8 @@ pub enum Via {
     Slack,
     /// An extension.
     Extension,
+    /// An automation: a program of the organisation's own, such as its CI.
+    Automation,
     /// The program itself, on its own account.
     Engine,
 }
