@@ -4,6 +4,10 @@
 # its host in its own way, with no Ingress, through its own gateway, which alone reaches the front,
 # and with its database in its own private range. Every name is an example.
 host: cell-one.example
+front:
+  signingKey:
+    secret: cell-one-front
+    key: signing.pem
 ingress:
   enabled: false
 network:
