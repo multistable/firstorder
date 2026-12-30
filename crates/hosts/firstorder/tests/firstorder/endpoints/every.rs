@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every endpoint of the table, asked by the live tokens of another organisation than the one that its address names, one of each type: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`.
+//! Every endpoint of the table, asked by the live tokens of another organisation than the one that its address names, one of each type: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`; and what each endpoint answers a request that it refuses for its form is in `form`.
+
+mod form;
 
 use pg::TestDatabase;
 use serde_json::{Value, json};

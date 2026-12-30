@@ -2,7 +2,7 @@
 //! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, an automation's, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
 
 use std::fs;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{BufRead as _, BufReader, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -241,6 +241,11 @@ pub(crate) fn answer_text(
     stream.write_all(asked.as_bytes()).unwrap();
     let mut text = String::new();
     stream.read_to_string(&mut text).unwrap();
+    undated(&text)
+}
+
+/// Returns the answer `text` but for the line of its head that says when it was sent.
+fn undated(text: &str) -> String {
     text.split_inclusive("\r\n")
         .filter(|line| !line.starts_with("date: "))
         .collect()
@@ -248,15 +253,66 @@ pub(crate) fn answer_text(
 
 /// Returns the text of a request of `method` to `path`, with `headers`, and `body` of a stated length.
 pub(crate) fn request(method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> String {
-    let headers = headers
+    format!(
+        "{method} {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{}\r\n{body}",
+        body.len(),
+        in_a_head(headers)
+    )
+}
+
+/// Returns `headers` as the lines of a request's head.
+fn in_a_head(headers: &[(&str, &str)]) -> String {
+    headers
         .iter()
         .fold(String::new(), |written, (name, value)| {
             written + name + ": " + value + "\r\n"
-        });
-    format!(
-        "{method} {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{headers}\r\n{body}",
-        body.len()
+        })
+}
+
+/// How a request says how long its body is.
+#[derive(Clone, Copy)]
+pub(crate) enum Length {
+    /// In its head, before the body.
+    Stated,
+    /// By the body's chunks alone, so that nothing says it before the last.
+    InChunks,
+}
+
+/// What a program sends first where it asks for a body that waits to be asked for.
+pub(crate) const ASKED_FOR: &str = "HTTP/1.1 100 Continue\r\n\r\n";
+
+/// Sends `method` to `path` at `listen` with `headers`, and `body`, whose length is said as `length` says, once the program asks for it alone; and returns the whole text that it answers, as [`answer_text`] does, which opens with [`ASKED_FOR`] where the program asked for the body. So an answer that came before any of the body was read is told from one that came after.
+///
+/// A program may answer, and close, before it read all of a body that it asked for. So a write that then fails is passed by, and the answer is read as [`until_closed`] says.
+pub(crate) fn answer_once_asked(
+    listen: SocketAddr,
+    (method, path): (&str, &str),
+    headers: &[(&str, &str)],
+    (length, body): (Length, &str),
+) -> String {
+    let (says, sent) = match length {
+        Length::Stated => (format!("Content-Length: {}", body.len()), body.to_owned()),
+        Length::InChunks => (
+            "Transfer-Encoding: chunked".to_owned(),
+            format!("{:x}\r\n{body}\r\n0\r\n\r\n", body.len()),
+        ),
+    };
+    let mut stream = TcpStream::connect(listen).unwrap();
+    stream.set_read_timeout(Some(WAIT)).unwrap();
+    stream.set_write_timeout(Some(WAIT)).unwrap();
+    write!(
+        stream,
+        "{method} {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nExpect: 100-continue\r\nContent-Type: application/json\r\n{says}\r\n{}\r\n",
+        in_a_head(headers)
     )
+    .unwrap();
+    let mut answer = BufReader::new(stream.try_clone().unwrap());
+    let mut opening = String::new();
+    answer.read_line(&mut opening).unwrap();
+    if ASKED_FOR.strip_suffix("\r\n") == Some(opening.as_str()) {
+        let _ = stream.write_all(sent.as_bytes());
+    }
+    undated(&(opening + &until_closed(&mut answer)))
 }
 
 /// Reads the whole answer on `stream`: its status and its JSON.
@@ -266,10 +322,15 @@ pub(crate) fn answer(stream: &mut TcpStream) -> (u16, Value) {
     parsed(&text)
 }
 
-/// Reads the whole answer on `stream` of a server that answered before it read all that was sent, and closed: up to the connection's end or its reset, whichever comes.
-///
-/// A socket closed with bytes that it never read ends in a reset, not an end, and the reset may come before or after the test reads the answer that went ahead of it: so a reset ends the reading as an end does, and the answer must still be whole, its JSON read to its last byte.
+/// Reads the whole answer on `stream` of a server that answered before it read all that was sent, and closed, as [`until_closed`] says: its status and its JSON.
 pub(crate) fn answer_unread(stream: &mut TcpStream) -> (u16, Value) {
+    parsed(&until_closed(stream))
+}
+
+/// Reads the text on `stream` up to the connection's end or its reset, whichever comes.
+///
+/// A socket closed with bytes that it never read ends in a reset, not an end, and the reset may come before or after the test reads the answer that went ahead of it: so a reset ends the reading as an end does, and the answer must still be whole, its JSON read to its last byte, which whoever parses the text finds.
+fn until_closed(stream: &mut impl Read) -> String {
     let mut bytes = Vec::new();
     let mut buffer = [0; 8192];
     loop {
@@ -281,7 +342,7 @@ pub(crate) fn answer_unread(stream: &mut TcpStream) -> (u16, Value) {
             Err(error) => panic!("The answer was not read: {error}."),
         }
     }
-    parsed(&String::from_utf8(bytes).unwrap())
+    String::from_utf8(bytes).unwrap()
 }
 
 /// Returns the status and the JSON of the answer `text`, which must be whole: of an answer that is lines, the list of them, each ended by a line feed.

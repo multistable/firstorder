@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: Apache-2.0
+//! Every endpoint of the table, asked by requests that each break one thing of what every endpoint reads alike: its token, the text of its path, its query and its body. What each answers, in every byte, is the golden file's to say, `form.txt`, so that an endpoint is held from the change that declares it, and a change of one byte of an answer is a change of that file. A token of another organisation is `every`'s own.
+
+use std::collections::BTreeSet;
+
+use access_ports::suite::LONG_AGO;
+use serde_json::{Value, json};
+use wire::endpoints::{
+    AFTER, Asks, EXPECT, Endpoint, LIMIT, OF_CARD, PAGE_LIMIT, Query, Takes, declared,
+};
+
+use super::{Asked, HELD, asked, lines, runners};
+use crate::calls::{
+    ASKED_FOR, CARD, Length, answer_once_asked, by, create, ended_token, pairs, parsed, read,
+    served,
+};
+use crate::policy::folder;
+use crate::serve::{LOCAL, fresh, local};
+
+/// The two sorts of token of `local` that the endpoints take between them.
+struct Shown {
+    /// A laptop's.
+    laptop: String,
+    /// Its pool `main`'s.
+    pool: String,
+}
+
+impl Shown {
+    /// Returns the one that an endpoint takes that asks `asks` of its caller.
+    fn to(&self, asks: Asks) -> &str {
+        match asks {
+            Asks::Permission(_) | Asks::Connector => &self.laptop,
+            Asks::Pool => &self.pool,
+        }
+    }
+}
+
+/// What a request sends that one that breaks a thing may change.
+#[derive(Clone)]
+struct Sent {
+    /// The path, with its query.
+    path: String,
+    /// The token, where it shows one.
+    token: Option<String>,
+    /// How it says the length of its body.
+    length: Length,
+    /// The body.
+    body: String,
+}
+
+/// Returns the requests to `endpoint` that each break one thing, each with what it breaks as the golden file says it, made from `request`, which the endpoint reads: it shows the endpoint `live`, or `ended` where its token has ended.
+fn broken(
+    endpoint: &Endpoint,
+    request: &Asked,
+    live: &Shown,
+    ended: &Shown,
+) -> Vec<(String, Sent)> {
+    let sound = Sent {
+        path: request.path.clone(),
+        token: Some(live.to(request.asks).to_owned()),
+        length: Length::Stated,
+        body: request.body.clone(),
+    };
+    let showing = |token: Option<&str>| Sent {
+        token: token.map(str::to_owned),
+        ..sound.clone()
+    };
+    let at = |path: String| Sent {
+        path,
+        ..sound.clone()
+    };
+    let mut each = vec![
+        ("no token".to_owned(), showing(None)),
+        (
+            "a text that is no token".to_owned(),
+            showing(Some("fo_laptop_not-a-token")),
+        ),
+        (
+            "a token that has ended".to_owned(),
+            showing(Some(ended.to(request.asks))),
+        ),
+    ];
+    let parts = endpoint.address.path.split('/');
+    for part in parts.filter(|part| part.starts_with('{')) {
+        each.push((
+            format!("a path whose `{part}` is no text"),
+            at(untold(endpoint, part)),
+        ));
+    }
+    for (what, query) in queries(endpoint.query) {
+        each.push((what, at(format!("{}?{query}", request.path))));
+    }
+    for (what, length, body) in bodies(request) {
+        let sent = Sent {
+            length,
+            body,
+            ..sound.clone()
+        };
+        each.push((what.to_owned(), sent));
+    }
+    each
+}
+
+/// Returns the path of `endpoint` whose part `part`, which stands in braces, is a byte that is no text of UTF-8, and whose others are filled as a request's are.
+fn untold(endpoint: &Endpoint, part: &str) -> String {
+    let path = endpoint.address.path.replace(part, "%FF");
+    let path = path.replace("{command}", endpoint.act);
+    let filled = HELD.iter();
+    filled.fold(path, |path, (part, held)| path.replace(part, held))
+}
+
+/// Returns the queries that an endpoint refuses that may hold `names`, each with what is wrong with it: one of another name, where it may hold any, since an endpoint that takes no query reads none; and, of each name, one that gives it twice, and one that gives it no value.
+fn queries(names: &[Query]) -> Vec<(String, String)> {
+    let mut each = Vec::new();
+    if !names.is_empty() {
+        each.push(("a query of another name".to_owned(), "newer=1".to_owned()));
+    }
+    for name in names {
+        let (name, value) = match name {
+            Query::Expect => (EXPECT, "1"),
+            Query::After => (AFTER, "1"),
+            Query::OfCard => (OF_CARD, CARD),
+            Query::Limit => (PAGE_LIMIT, "1"),
+            Query::AfterId => (AFTER, "paused"),
+        };
+        each.push((
+            format!("a query that gives `{name}` twice"),
+            format!("{name}={value}&{name}={value}"),
+        ));
+        each.push((
+            format!("a query that gives `{name}` no value"),
+            format!("{name}="),
+        ));
+    }
+    each
+}
+
+/// Returns the bodies that the endpoint of `request` refuses, where it takes one, each with what is wrong with it. One that holds a NUL character is refused by a pool's endpoints alone, since the board keeps such a text, so none is a command's.
+fn bodies(request: &Asked) -> Vec<(&'static str, Length, String)> {
+    let past = " ".repeat(LIMIT + 1);
+    let mut each = vec![
+        ("no body", Length::Stated, String::new()),
+        (
+            "a body whose stated length is past the limit",
+            Length::Stated,
+            past.clone(),
+        ),
+        (
+            "a body past the limit that states no length",
+            Length::InChunks,
+            past,
+        ),
+        (
+            "a body that is no JSON",
+            Length::Stated,
+            "no JSON".to_owned(),
+        ),
+    ];
+    match request.takes {
+        Takes::Nothing => each.clear(),
+        Takes::Command(_) => {}
+        Takes::Call(_) | Takes::Write(_) => {
+            let mut spoilt: Value = serde_json::from_str(&request.body).unwrap();
+            spoilt["newer"] = json!("a\0b");
+            each.push((
+                "a body that holds a NUL character",
+                Length::Stated,
+                spoilt.to_string(),
+            ));
+        }
+    }
+    each
+}
+
+/// Returns `answer`, the whole text that an endpoint answered, as the golden file writes one: `100 Continue, ` where the program asked for the body first, the status, and the body, with `WORD` for the word by which the endpoint names itself, there and in a sentence. An answer whose head holds anything else than the media type of JSON, the body's length and that the connection closes is returned whole.
+fn written(answer: &str) -> String {
+    let (opening, last) = match answer.strip_prefix(ASKED_FOR) {
+        Some(last) => ("100 Continue, ", last),
+        None => ("", answer),
+    };
+    let (head, body) = last.split_once("\r\n\r\n").unwrap();
+    let status = head.lines().next().unwrap();
+    let whole = format!(
+        "{status}\r\nconnection: close\r\ncontent-type: application/json\r\ncontent-length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    if lines(last) != lines(&whole) {
+        return answer.to_owned();
+    }
+    let (_, refusal) = parsed(last);
+    let word = refusal["command"].as_str().unwrap();
+    let body = body
+        .replace(&format!(r#""command":"{word}""#), r#""command":"WORD""#)
+        .replace(&format!("`{word}`"), "`WORD`");
+    format!("{opening}{} {body}", status.trim_start_matches("HTTP/1.1 "))
+}
+
+/// Returns each line of the golden file's answers as a sentence of its own: what the request breaks, the address, and the answer.
+fn golden() -> BTreeSet<String> {
+    let (mut breaks, mut answer) = ("", "");
+    let mut each = BTreeSet::new();
+    let golden = include_str!("form.txt").lines();
+    for line in golden.filter(|line| !line.is_empty() && !line.starts_with('#')) {
+        if line.starts_with('[') {
+            breaks = line;
+        } else if line.starts_with(|first: char| first.is_ascii_digit()) {
+            answer = line;
+        } else {
+            each.insert(format!("{breaks} {line}: {answer}"));
+        }
+    }
+    each
+}
+
+/// Each endpoint answers a request that breaks one thing of what every endpoint reads alike as the golden file says: the token, the text of the path, the query and the body.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there with a live token and one that has ended, beside a laptop's that has ended; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, and is then sent once for each thing that it may break, with that one thing broken: it shows no token, a text that is none, or one of the endpoint's type that has ended; a part of its path is a byte that is no text; its query, where the row names one, holds another name, or gives a name twice or no value; and its body, where the row takes one, is missing, states a length one byte past the limit, runs as far past it in chunks, is no JSON, or, where it is not a command's, holds a NUL character. A body is sent once the program asks for it.
+///
+/// Expected behavior:
+/// - each answer is the golden file's for what is broken and for the endpoint's address: whether the program asked for the body before it answered, the status, the head, and every byte of the body but the word by which the endpoint names itself;
+/// - the golden file holds no other answer.
+#[tokio::test]
+async fn each_endpoint_refuses_a_request_for_its_form_as_the_golden_file_says() {
+    let test = fresh().await;
+    let policy = folder("endpoints form", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "form", &[]);
+    let listen = server.listen;
+    let bound = local(&test);
+    runners::pool(&bound, "main").await;
+    let live = Shown {
+        laptop: server.token.clone(),
+        pool: runners::token(&bound, LOCAL, "main", 1).await,
+    };
+    let ended = Shown {
+        laptop: ended_token(&test).await,
+        pool: runners::token(&bound.fixed(LONG_AGO), LOCAL, "main", 3).await,
+    };
+
+    let mut found = BTreeSet::new();
+    for endpoint in declared() {
+        let request = asked(endpoint).unwrap();
+        for (breaks, sent) in broken(endpoint, &request, &live, &ended) {
+            let mut headers = sent.token.map_or_else(Vec::new, |token| by(&token, None));
+            headers.extend(request.key.clone().map(|key| ("Idempotency-Key", key)));
+            let answer = answer_once_asked(
+                listen,
+                (&request.method, &sent.path),
+                &pairs(&headers),
+                (sent.length, &sent.body),
+            );
+            let address = endpoint.address;
+            found.insert(format!("[{breaks}] {address}: {}", written(&answer)));
+        }
+    }
+    drop(server);
+    test.remove().await.unwrap();
+
+    let golden = golden();
+    let unwritten: Vec<_> = found.difference(&golden).collect();
+    let unfound: Vec<_> = golden.difference(&found).collect();
+    assert_eq!((unwritten, unfound), (Vec::new(), Vec::new()));
+}
+
+/// A NUL character in a card's title is no fault of the command's form: the board keeps the title as it was sent.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created there with a NUL character in its title, and is then read.
+///
+/// Expected behavior:
+/// - the create is answered 200, and the read gives the title as it was sent.
+#[tokio::test]
+async fn a_title_that_holds_a_nul_is_kept_as_it_was_sent() {
+    let test = fresh().await;
+    let policy = folder("endpoints nul", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "nul", &[]);
+    let (listen, token) = (server.listen, &server.token);
+
+    let created = create(listen, token, "create-1", CARD, "fo", "a\0b");
+    let (status, card) = read(listen, token, CARD);
+    drop(server);
+    test.remove().await.unwrap();
+
+    assert_eq!(created.0, 200, "{}", created.1);
+    assert_eq!((status, &card["result"]["title"]), (200, &json!("a\0b")));
+}
