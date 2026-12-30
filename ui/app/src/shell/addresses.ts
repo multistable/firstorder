@@ -13,8 +13,8 @@ import { settings } from "../pages/settings/page.ts";
 import { signIn } from "../pages/sign-in/page.ts";
 import type { Held, Page } from "./page.ts";
 
-/** Every address, as a pattern whose words after `:` name what it holds, with its page. */
-export const ADDRESSES: readonly (readonly [pattern: string, page: Page])[] = [
+/** Every address, as a pattern whose words after `:` name what it holds, with its page. Each keeps its own type, by which `link.ts` tells a built page from another. */
+export const ADDRESSES = [
   ["/", overview],
   ["/projects", projects],
   ["/projects/:project", project],
@@ -22,7 +22,7 @@ export const ADDRESSES: readonly (readonly [pattern: string, page: Page])[] = [
   ["/pieces/:piece", piece],
   ["/settings", settings],
   ["/sign-in", signIn],
-];
+] as const satisfies readonly (readonly [pattern: string, page: Page])[];
 
 /** Returns the pattern, the page and the words of an address of the table, or nothing for another. */
 export function addressed(
