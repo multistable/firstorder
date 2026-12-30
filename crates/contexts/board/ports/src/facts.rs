@@ -19,7 +19,7 @@ pub struct Wanted {
 /// The given facts that the store reads, each as [`Wanted`] asked, and the cause of the command's lines.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Facts {
-    /// How many cards each capped tag has brought today, each tag that was wanted at 0 where it brought none: the cards that a create made on the board on the UTC day of the unit's time, with the tag among the tags that the create gave. A split's pieces are not counted, a tag removed since still counts, and a tag added since does not. The count passes over what a line says that a newer program wrote or that does not read: a tag that it gave is not counted, and a piece that it names or creates is.
+    /// How many cards each capped tag has brought today, each tag that was wanted at 0 where it brought none: the cards that a create made on the board on the UTC day of the unit's time, with the tag among the tags that the create gave. A split's pieces are not counted, a tag removed since still counts, and a tag added since does not. The count passes over what a line says that a newer program wrote or that does not read: a tag that it gave is not counted; a piece that it names is, and so is one that it creates, where no other card made on the board that day says that it grew out of the same card. A card whose creation's time or revision does not read is not counted at all.
     pub today: BTreeMap<TagId, u32>,
     /// The reporter of the card that a new card grows out of. Absent where none was wanted, where the card is not there, or where the line that creates it is of a shape that this program does not know.
     pub from_reporter: Option<ActorId>,
