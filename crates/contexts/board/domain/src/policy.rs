@@ -41,14 +41,31 @@ const NAMINGS: [Naming; 2] = [
     },
 ];
 
-/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then each email address that a tag gives as an actor of its `set_by`, as its lead or as an actor of its `accept`, and that no person of the policy has, at that address, in the order of the tags' names and then of the keys in `tags.toml`; then, for the tag [`PAUSED`](wire::policy::PAUSED) and then for [`QUARANTINED`](wire::policy::QUARANTINED), a problem at the tag where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, or anyone sets `quarantined`, and at its `hold` where it is a hold of writes or of landing, or none. Empty where the policy names each board once, each address that a tag names is a person's, and it declares both tags, each with a hold of turns, no such setter, no group and no effect but its hold.
+/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then each email address that a tag gives as an actor of its `set_by`, as its lead or as an actor of its `accept`, and that no person of the policy has, at that address, in the order of the tags' names and then of the keys in `tags.toml`; then, for the tag [`PAUSED`](wire::policy::PAUSED) and then for [`QUARANTINED`](wire::policy::QUARANTINED), a problem at the tag where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, or anyone sets `quarantined`, and at its `hold` where it is a hold of writes or of landing, or none; and last, the organisation's zone, where `settings.toml` gives a name that no zone of the time zone database has. Empty where the policy names each board once, each address that a tag names is a person's, it declares both tags, each with a hold of turns, no such setter, no group and no effect but its hold, and its zone is one or is left out.
 #[must_use]
 pub fn problems(policy: &Policy) -> Vec<Problem> {
     boards(policy)
         .into_iter()
         .chain(nobodies(policy))
         .chain(in_every_policy::problems(policy))
+        .chain(no_zone(policy))
         .collect()
+}
+
+/// Returns the problem of the organisation's zone, where the policy gives one whose name no zone has, in any case of its letters, in the time zone database that is built into the program. The system's own database is never asked, so that a policy is judged alike wherever the program runs.
+fn no_zone(policy: &Policy) -> Option<Problem> {
+    let zone = policy.settings.zone.as_deref()?;
+    if jiff_tzdb::get(zone).is_some() {
+        return None;
+    }
+    let message = format!(
+        "No zone of the time zone database has the name `{zone}`: write a name that one has, as `Europe/London`, or leave `zone` out, and it is `UTC`."
+    );
+    Some(Problem::new(
+        PolicyFile::Settings.name(),
+        Location::value(&["zone"]),
+        &message,
+    ))
 }
 
 /// Returns a problem for each board whose id or prefix an earlier board has, as [`problems`] says.
