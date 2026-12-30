@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Grows;
 
-use crate::board::{CardType, TagName};
+use crate::board::{CardType, TagId};
 use crate::landing::RepositoryName;
 
 crate::board::name!(
@@ -39,7 +39,7 @@ pub struct Piece {
     pub repositories: Vec<RepositoryName>,
     /// The tags that its card will carry, none of the project's among them unless named here. Absent where it names none.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tags: Vec<TagName>,
+    pub tags: Vec<TagId>,
     /// Who will hold its card: the program where the plan says none.
     #[serde(default)]
     pub holder: PieceHolder,

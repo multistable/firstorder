@@ -209,7 +209,7 @@ impl Sample for Problems {
                 ),
                 problem(
                     "tags.toml",
-                    Location::value(&["tag", "channel:night", "route", "lead"]),
+                    Location::value(&["tag", "channel-night", "route", "lead"]),
                     "No person has this email address.",
                 ),
                 Problem::at(
