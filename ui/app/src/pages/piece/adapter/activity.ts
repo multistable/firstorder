@@ -1,0 +1,167 @@
+// SPDX-License-Identifier: Apache-2.0
+// What happened to a piece, from the lines of the feed about its card.
+import type { FeedItem } from "firstorder/contracts/feed";
+
+import type { Lacking } from "./lacking.ts";
+import type { Author, Entry, Piece, Standing } from "../port.ts";
+import { type PieceRead, textOf } from "./read.ts";
+import { addressee, restsOn } from "./standing.ts";
+
+/** How many of the last entries are drawn: as many as the longest of the signed boards. */
+const DRAWN = 6;
+
+/** What the entries of a piece are told from. */
+interface From {
+  readonly read: PieceRead;
+  readonly standing: Standing;
+  readonly lacking: Lacking;
+}
+
+/** A line that someone wrote or did, and when. */
+interface Told {
+  readonly line: FeedItem;
+  readonly at: string;
+  readonly actor: string;
+}
+
+/**
+ * Returns who wrote a line's words, by the door that they came through, as board judges it: a door that
+ * this release does not know is an agent's. Nothing for an extension and for the platform, whose words no
+ * signed board says how to tell.
+ */
+function authorOf({ line: { via = "" }, actor }: Told, { name }: Lacking): Author | undefined {
+  switch (via) {
+    case "page":
+    case "cli":
+    case "linear":
+    case "slack":
+      return { kind: "person", name: name(actor) };
+    case "laptop":
+      return { kind: "agent", of: name(actor) };
+    case "extension":
+    case "engine":
+      return undefined;
+    default:
+      return { kind: "agent" };
+  }
+}
+
+/** Returns when a person's words reached the agent, by the id of what they wrote, where they have. An agent's have nobody to reach. */
+function reachOf(by: Author, words: string, lacking: Lacking): { readonly reached?: string } {
+  const reached = by.kind === "person" ? lacking.reached(words) : undefined;
+  return reached === undefined ? {} : { reached };
+}
+
+/** Returns the entry of a question, settled or open, but for the one that stands at the head of the page. */
+function asked({ read, standing, lacking }: From, told: Told): Entry | undefined {
+  const { card } = read;
+  const ask = card.asks.find((one) => one.ask === textOf(told.line, "ask"));
+  const by = authorOf(told, lacking);
+  if (ask?.put?.kind !== "question" || by === undefined) {
+    return undefined;
+  }
+  const to = addressee(card, ask.to);
+  return standing.kind === "question" && restsOn(read, lacking.reader)?.ask === ask.ask
+    ? undefined
+    : {
+        kind: "asked",
+        at: told.at,
+        by,
+        to: to === undefined ? undefined : lacking.name(to),
+        says: ask.put.question,
+      };
+}
+
+/** Returns the entry of an answer: its words, or the text of the option that it chose. */
+function answered({ read: { card }, lacking }: From, told: Told): Entry | undefined {
+  const { line, at } = told;
+  const ask = card.asks.find((one) => one.ask === textOf(line, "ask"));
+  const chosen = ask?.put?.options.find(({ key }) => key === textOf(line, "option"));
+  const says = textOf(line, "words") ?? chosen?.text;
+  const by = authorOf(told, lacking);
+  return says === undefined || by === undefined || ask?.put?.kind !== "question"
+    ? undefined
+    : { kind: "answered", at, by, says, ...reachOf(by, ask.ask, lacking) };
+}
+
+/** Returns the entry of a comment as it was last written, but for one that was withdrawn, one that the reader may not read, and the brief. */
+function comment({ read: { card }, lacking }: From, told: Told): Entry | undefined {
+  const written = card.comments.find((one) => one.comment === textOf(told.line, "comment"));
+  const by = authorOf(told, lacking);
+  if (written?.body === undefined || written.standing !== "stands" || by === undefined) {
+    return undefined;
+  }
+  return written.comment === card.brief?.comment
+    ? undefined
+    : {
+        kind: "comment",
+        at: told.at,
+        by,
+        says: written.body,
+        ...reachOf(by, written.comment, lacking),
+      };
+}
+
+/** Returns the entry of a line, or nothing for one that no signed board draws. */
+function entry(from: From, line: FeedItem): Entry | undefined {
+  const { at, actor } = line;
+  if (at === undefined || actor === undefined) {
+    return undefined;
+  }
+  const { name } = from.lacking;
+  const told = { line, at, actor };
+  switch (line.kind) {
+    case "card.created":
+      return { kind: "created", at, by: name(from.read.card.reporter) };
+    case "note.added":
+      return { kind: "note", at, says: textOf(line, "text") ?? "" };
+    case "card.taken":
+      return { kind: "taken-over", at, by: name(actor) };
+    case "tag.added":
+      if (textOf(line, "tag") === "paused") {
+        return { kind: "paused", at, by: name(actor) };
+      }
+      return textOf(line, "tag") === "quarantined" ? { kind: "quarantined", at } : undefined;
+    case "ask.put":
+      return asked(from, told);
+    case "ask.answered":
+      return answered(from, told);
+    case "comment.added":
+      return comment(from, told);
+    default:
+      return undefined;
+  }
+}
+
+/** The kinds of line that say that an agent worked: its turn began, an attempt of it ran, or it noted a step. */
+const WORK = new Set(["turn.started", "attempt.started", "note.added"]);
+
+/** Returns whether a line says that an agent worked on the piece: by its kind, or by the turn that it came through. */
+function worked(lines: readonly FeedItem[]): boolean {
+  return lines.some(({ kind, via }) => WORK.has(kind) || via === "turn");
+}
+
+/** Returns what stands after the last line where a piece stands so: nothing, that no agent has started it, or where the agent's work is saved. */
+function after({ read, standing, lacking }: From): Entry[] {
+  switch (standing.kind) {
+    case "waiting":
+    case "brief":
+      return worked(read.lines) ? [] : [{ kind: "unstarted" }];
+    case "taken-over":
+      return worked(read.lines) ? [{ kind: "saved", branch: lacking.saved }] : [];
+    case "question":
+    case "paused":
+    case "quarantined":
+    case "answered":
+      return [];
+  }
+}
+
+/** Returns the last of what happened, the oldest first, and whether more did before. */
+export function activityOf(from: From): Pick<Piece, "activity" | "earlier"> {
+  const entries = from.read.lines
+    .map((line) => entry(from, line))
+    .filter((one) => one !== undefined)
+    .concat(after(from));
+  return { activity: entries.slice(-DRAWN), earlier: entries.length > DRAWN };
+}

@@ -322,6 +322,7 @@ const fn door(caller: &Caller) -> Door {
             surface: _,
         }
         | Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ }
         | Caller::Platform { actor: _ } => Door::Other,
     }
 }
@@ -427,7 +428,7 @@ pub fn unpermitted(refused: &Refused) -> Box<Refusal> {
 
 /// Returns why a caller whose credential does not hold `permission` may not act.
 fn unheld(permission: Permission) -> String {
-    format!("their credential does not hold `{permission}`, whatever its person is granted.")
+    format!("their credential does not hold `{permission}`, whatever they are granted.")
 }
 
 /// Returns why a caller may not act where nothing of `whose` gives `permission`.

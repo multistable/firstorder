@@ -5,7 +5,9 @@ use std::collections::BTreeSet;
 use std::slice;
 
 use access_domain::{Token, TokenType};
-use access_ports::suite::{Stores, actor, at, email, keep_persons_token, keep_pools_token, token};
+use access_ports::suite::{
+    Stores, actor, at, email, keep_automations_token, keep_persons_token, keep_pools_token, token,
+};
 use access_ports::{Failure, Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, PostgresStore, bound, migrate};
@@ -327,13 +329,18 @@ async fn a_tokens_row_takes_a_types_word_alone() {
     );
 }
 
-/// Keeps, through the store, a laptop's token for Grace and a pool's for the pool `main`, in `acme`, and returns each token's type and the seconds from when it was made to when it ends, as its row says.
+/// Keeps, through the store, a laptop's token for Grace, a pool's for the pool `main` and an automation's for the actor 9, in `acme`, and returns each token's type and the seconds from when it was made to when it ends, as its row says.
 async fn lasting(empty: &Empty) -> Vec<(String, i64)> {
     kept(empty, "acme", "grace@example.com", 2).await;
-    let pools = Token::made(TokenType::Pool, &id("acme"), &[2; 32]);
+    let [pools, automations] = [TokenType::Pool, TokenType::Automation]
+        .map(|r#type| Token::made(r#type, &id("acme"), &[2; 32]));
+    empty.automation_in(&id("acme"), actor(9)).await;
     let unit = empty.begin(at(0, 0)).await;
     let main = "main".parse().unwrap();
     let unit = keep_pools_token(&empty.store(), unit, &main, &pools)
+        .await
+        .unwrap();
+    let unit = keep_automations_token(&empty.store(), unit, actor(9), &automations)
         .await
         .unwrap();
     empty.finish(unit).await;
@@ -346,12 +353,12 @@ async fn lasting(empty: &Empty) -> Vec<(String, i64)> {
 
 /// A token's row is an actor's or a pool's, as its type says, and never both or neither, and lasts as long as its type does; one kept as the release before keeps it, naming no pool, is a laptop's; and one whose pool is no pool's id is corrupt.
 ///
-/// Scenario: on a database of this release's tables, Grace's actor 1 is kept, then token rows are inserted by hand, each in a transaction of its own that is dropped: a laptop's with no actor and a pool, one with both, one with neither, a pool's with an actor and no pool, one with both and one with neither; then a laptop's that names no pool; then the store keeps a laptop's token and a pool's in the organisation `acme`; and last a pool's there, whose pool is `Main`, is kept by hand and read by the store.
+/// Scenario: on a database of this release's tables, Grace's actor 1 is kept, then token rows are inserted by hand, each in a transaction of its own that is dropped: a laptop's with no actor and a pool, one with both, one with neither, a pool's with an actor and no pool, one with both and one with neither, and an automation's as the laptop's three; then a laptop's that names no pool; then the store keeps a laptop's token, a pool's and an automation's in the organisation `acme`; and last a pool's there, whose pool is `Main`, is kept by hand and read by the store.
 ///
 /// Expected behavior:
-/// - the first six are refused by the check `tokens_kind_check`, with the code of a check that a row breaks, `23514`;
-/// - the seventh is taken;
-/// - the laptop's token that the store keeps ends 2,592,000 seconds after it was made, 30 days, and the pool's 7,776,000, 90 days;
+/// - the first nine are refused by the check `tokens_kind_check`, with the code of a check that a row breaks, `23514`;
+/// - the tenth is taken;
+/// - the laptop's token that the store keeps ends 2,592,000 seconds after it was made, 30 days, and the pool's and the automation's 7,776,000, 90 days;
 /// - the store's reading of the last is `Corrupt`.
 #[tokio::test]
 async fn a_tokens_row_is_an_actors_or_a_pools_as_its_type_says() {
@@ -374,6 +381,9 @@ async fn a_tokens_row_is_an_actors_or_a_pools_as_its_type_says() {
         ("pool", grace, None),
         ("pool", grace, Some("main")),
         ("pool", None, None),
+        ("auto", None, Some("main")),
+        ("auto", grace, Some("main")),
+        ("auto", None, None),
         ("laptop", grace, None),
     ] {
         let mut writing = empty.database().begin().await.unwrap();
@@ -411,12 +421,13 @@ async fn a_tokens_row_is_an_actors_or_a_pools_as_its_type_says() {
         Some("23514".to_owned()),
         Some("tokens_kind_check".to_owned()),
     ));
-    let mut expected = vec![refused; 6];
+    let mut expected = vec![refused; 9];
     expected.push(None);
     assert_eq!(met, expected);
     assert_eq!(
         lasting,
         [
+            ("auto".to_owned(), 7_776_000),
             ("laptop".to_owned(), 2_592_000),
             ("pool".to_owned(), 7_776_000)
         ]

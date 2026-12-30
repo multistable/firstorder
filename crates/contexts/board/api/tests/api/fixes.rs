@@ -5,7 +5,7 @@ use firstorder_board_api::fix;
 use wire::endpoints::{Address, CARD_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT};
 use wire::{Code, Open};
 
-/// The codes that no request to the board's endpoints meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since none of them takes a write of the settings yet; those of a plan, which no endpoint takes yet; those that flow's endpoints alone refuse with, `no_pool` and `holds_nul`, whose fixes are flow's; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
+/// The codes that no request to the board's endpoints meets today: those of the command line alone; those of the board's that neither a laptop's session nor an automation meets, or that each meets only past a refusal that it meets first, `person_only` or `not_permitted`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since none of them takes a write of the settings yet; those of a plan, which no endpoint takes yet; those that flow's endpoints alone refuse with, `no_pool` and `holds_nul`, whose fixes are flow's; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
 const UNMET: &[Code] = &[
     Code::Taken,
     Code::NoBrief,
@@ -56,11 +56,12 @@ const UNMET: &[Code] = &[
     Code::Usage,
 ];
 
-/// The codes that a read can meet, of a card, of a page of the feed or of an organisation's settings: a token's, an organisation's, a card named, a query, and a store's.
+/// The codes that a read can meet, of a card, of a page of the feed or of an organisation's settings: a token's, an organisation's, what the caller may not read, a card named, a query, and a store's.
 const READ: &[Code] = &[
     Code::NotSignedIn,
     Code::TokenEnded,
     Code::NoOrganisation,
+    Code::NotPermitted,
     Code::BadRef,
     Code::NoCard,
     Code::NewerCard,
@@ -98,7 +99,7 @@ fn a_code_that_no_endpoint_meets_says_so_and_no_other_does() {
 ///
 /// Expected behavior:
 /// - no fix of the read says `under a new key`, `under the same key` or `Idempotency-Key`;
-/// - the fixes of `no_card`, `bad_ref`, `bad_request` and `busy` at the command each say one of them.
+/// - the fixes of `no_card`, `not_permitted`, `bad_ref`, `bad_request` and `busy` at the command each say one of them.
 #[test]
 fn a_reads_fix_asks_for_no_key() {
     let keyed = |said: &str| {
@@ -114,7 +115,14 @@ fn a_reads_fix_asks_for_no_key() {
         assert!(!keyed(read), "{code:?}: {read}");
         assert_eq!(
             keyed(sent),
-            [Code::NoCard, Code::BadRef, Code::BadRequest, Code::Busy].contains(&code),
+            [
+                Code::NoCard,
+                Code::NotPermitted,
+                Code::BadRef,
+                Code::BadRequest,
+                Code::Busy
+            ]
+            .contains(&code),
             "{code:?}: {sent}"
         );
     }

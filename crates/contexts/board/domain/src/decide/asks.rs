@@ -155,7 +155,8 @@ pub(super) fn shown(
         }
         | Caller::Laptop { actor: _, role: _ }
         | Caller::Turn(_)
-        | Caller::Extension { actor: _ } => false,
+        | Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ } => false,
     };
     if !reaches {
         return Err(refuse(

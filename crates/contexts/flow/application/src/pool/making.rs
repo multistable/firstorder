@@ -7,7 +7,7 @@ use access_application::{
     Asker, Bearer, NoBearer, Resource, Store as Access, Target, Token, TokenType, actor_of,
     permitted, token_at,
 };
-use board_application::{Busy, Judging, Store, caller, etag, finish, unpermitted};
+use board_application::{Busy, Judging, SignedIn, Store, caller, etag, finish, unpermitted};
 use flow_domain::{Pool, Proof, Slots};
 use flow_ports::Pools;
 use wire::Refusal;
@@ -55,13 +55,13 @@ pub trait PoolMaker: Send + Sync {
     ) -> impl Future<Output = Result<MakingAsked, Failure>> + Send;
 }
 
-/// Returns the laptop's token that a request shows as `shown`, where the organisation that its text names is `org`, the text that the request's address gives for its organisation; or why it signs nobody in. A pool's token is as unknown here as one that is none of ours. It asks no store.
+/// Returns the laptop's token that a request shows as `shown`, where the organisation that its text names is `org`, the text that the request's address gives for its organisation; or why it signs nobody in. A pool's token, or an automation's, is as unknown here as one that is none of ours. It asks no store.
 ///
 /// # Errors
 ///
 /// [`NoBearer::Unknown`] and [`NoBearer::Elsewhere`], as access's `token_at` says.
 pub fn laptop_token_at(org: &str, shown: Option<&str>) -> Result<Token, NoBearer> {
-    token_at(org, shown, TokenType::Laptop)
+    token_at(org, shown, &[TokenType::Laptop])
 }
 
 impl<A, B, P, M> PoolMaker for PoolParts<A, B, P, M>
@@ -76,7 +76,7 @@ where
     }
 
     async fn make(&self, maker: ActorId, id: &Id, spec: PoolSpec) -> Result<MakingAsked, Failure> {
-        self.make_as(|judging| caller(maker, judging), id, spec)
+        self.make_as(|judging| caller(SignedIn::Laptop(maker), judging), id, spec)
             .await
     }
 }

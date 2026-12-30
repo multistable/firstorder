@@ -60,14 +60,16 @@ impl Judging {
         }
     }
 
-    /// Returns who wrote words on a card by the sort of actor that their door says: a person, through the page, the command line or a connector, with their role, and a guest where they have none; an agent, through a laptop or a turn, or through a door that this program does not know; an extension; or the platform, through its engine.
+    /// Returns who wrote words on a card by the sort of actor that their door says: a person, through the page, the command line or a connector, with their role, and a guest where they have none; an agent, through a laptop, a turn or an automation, or through a door that this program does not know; an extension; or the platform, through its engine.
     #[must_use]
     pub fn author(&self, actor: &ActorId, via: &Open<Via>) -> Author {
         match via {
             Open::Known(Via::Page | Via::Cli | Via::Linear | Via::Slack) => {
                 Author::Person(self.roles.get(actor).copied().unwrap_or(PersonRole::Guest))
             }
-            Open::Known(Via::Laptop | Via::Turn) | Open::Unknown(_) => Author::Agent,
+            Open::Known(Via::Laptop | Via::Turn | Via::Automation) | Open::Unknown(_) => {
+                Author::Agent
+            }
             Open::Known(Via::Extension) => Author::Extension,
             Open::Known(Via::Engine) => Author::Platform,
         }

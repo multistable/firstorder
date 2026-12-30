@@ -162,7 +162,8 @@ impl Locked<'_> {
                     known.live = Some(credentials);
                 }
                 Found::Ended => known.ended = Some(credentials),
-                Found::Live(Bearer::Laptop(_) | Bearer::Pool(_)) | Found::NotKept => {
+                Found::Live(Bearer::Laptop(_) | Bearer::Pool(_) | Bearer::Automation(_))
+                | Found::NotKept => {
                     known.others.push(credentials);
                 }
             }
