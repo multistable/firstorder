@@ -55,7 +55,7 @@ pub mod landing {
     };
 }
 
-/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the read of the feed, the names that its query may hold and the media type of its lines; and where a router mounts the read of an organisation's settings. Beside them, the addresses of the four calls of a pool's runner (of a pool), which no program serves yet, and which the table does not hold. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
+/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the read of the feed, the names that its query may hold and the media type of its lines; where a router mounts the read of an organisation's settings; and where one mounts each of the four calls of a pool's runner (of a pool), with the longest id that a runner may give itself. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
 pub mod endpoints {
     mod cards;
     mod feed;
@@ -68,10 +68,10 @@ pub mod endpoints {
         create, read, revision,
     };
     pub use feed::{AFTER, FEED, FEED_AT, OF_CARD, after};
-    pub use runners::{CLAIM_AT, REGISTER_AT, RETIRE_AT, RETURN_AT};
+    pub use runners::{CLAIM_AT, LONGEST_RUNNER, REGISTER_AT, RETIRE_AT, RETURN_AT};
     pub use settings::{SETTINGS, SETTINGS_AT};
     pub use table::{
-        Address, Answers, Asks, Endpoint, LINES, Method, Query, Shape, Takes, declared,
+        Address, Answers, Asks, Endpoint, LINES, Method, Query, REFUSED, Shape, Takes, declared,
     };
 }
 

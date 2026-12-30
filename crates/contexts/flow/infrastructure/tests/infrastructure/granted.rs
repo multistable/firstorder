@@ -110,14 +110,14 @@ pub(crate) const GRANTED: [(&str, &str, &str); 40] = [
     (TestDatabase::ROLES.platform, "pools.id", "SELECT"),
     (TestDatabase::ROLES.platform, "pools.made", "SELECT"),
     (TestDatabase::ROLES.platform, "pools.org", "SELECT"),
-    // `mark_due`, `keep_due` and `keep_failing`, which make a card's due time where it
-    // has none.
+    // `make_due`, `mark_due`, `keep_due` and `keep_failing`, which make a card's due time
+    // where it has none.
     (TestDatabase::ROLES.platform, "runs", "INSERT"),
     // `due_at` and `due`, which read it; `failing_since`, which reads since when the card
-    // has failed; `mark_due`, which reads the due time as it moves it; and the cell's
-    // `organisations_due`, which reads every organisation's.
+    // has failed; `make_due` and `mark_due`, which read the due time as they move it; and
+    // the cell's `organisations_due`, which reads every organisation's.
     (TestDatabase::ROLES.platform, "runs", "SELECT"),
-    // `mark_due`, `keep_due` and `keep_failing`, which move it, the last two with since
-    // when the card has failed.
+    // `make_due`, `mark_due`, `keep_due` and `keep_failing`, which move it, the last two
+    // with since when the card has failed.
     (TestDatabase::ROLES.platform, "runs", "UPDATE"),
 ];

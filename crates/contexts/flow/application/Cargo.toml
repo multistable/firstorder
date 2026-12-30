@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-application"
-description = "The flow's use cases: the engine holds its lease and reads which organisations have work, and in one organisation takes what arrived for an attempt, follows the log once, reads the cards due and advances one, offered as two values, the traits `Engine` and `InOrganisation`; an organisation is made whole; an organisation's pools are made, their runners registered, their claims and returns judged, and each of their calls answered whole, and the organisation paused; and a turn's attempt is offered and stopped."
+description = "The flow's use cases: the engine holds its lease and reads which organisations have work, and in one organisation takes what arrived for an attempt, follows the log once, reads the cards due and advances one, offered as two values, the traits `Engine` and `InOrganisation`; an organisation is made whole; an organisation's pools are made, their runners registered, their claims and returns judged, their tokens judged, and each of their calls answered whole, and the organisation paused; and a turn's attempt is offered and stopped."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,6 +18,8 @@ workspace = true
 testing = ["landing-application/testing"]
 
 [dependencies]
+# Whose token a pool's request shows, judged by access.
+access-application.workspace = true
 board-application.workspace = true
 flow-domain.workspace = true
 flow-ports.workspace = true

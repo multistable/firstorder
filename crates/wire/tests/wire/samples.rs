@@ -207,7 +207,7 @@ fn feed() -> Vec<Value> {
     .concat()
 }
 
-/// Returns each sample of what a pool's four calls take and answer.
+/// Returns each sample of what a pool's four calls take and answer, and of each of the calls' whole answers.
 fn pool_calls() -> Vec<Value> {
     [
         json_of(RegisterCall::samples()),
@@ -217,6 +217,9 @@ fn pool_calls() -> Vec<Value> {
         json_of(ReturnAnswer::samples()),
         json_of(RetireCall::samples()),
         json_of(Acknowledged::samples()),
+        envelopes(Acknowledged::samples(), vec![usage()]),
+        envelopes(ClaimAnswer::samples(), Vec::new()),
+        envelopes(ReturnAnswer::samples(), Vec::new()),
     ]
     .concat()
 }
