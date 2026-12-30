@@ -1,0 +1,42 @@
+// SPDX-License-Identifier: Apache-2.0
+// A field of several lines, named by a label that is drawn or by one that a screen reader alone says.
+import type { ChangeEventHandler, ReactElement } from "react";
+
+/** What a field holds, and what is told of each change of it. */
+interface Written {
+  readonly value: string;
+  readonly onChange: ChangeEventHandler<HTMLTextAreaElement>;
+}
+
+/** The classes of a field of several lines. */
+const LINES = "k-input k-input--multi";
+
+/** A field whose name is not drawn, since what stands round it says what it is for. */
+export function Lines({
+  label,
+  value,
+  onChange,
+}: Written & { readonly label: string }): ReactElement {
+  return (
+    <label className="k-field">
+      <textarea className={LINES} rows={2} aria-label={label} value={value} onChange={onChange} />
+    </label>
+  );
+}
+
+/** A field under its label. Its `id` is the page's own, and joins the two. */
+export function LabelledLines({
+  id,
+  label,
+  value,
+  onChange,
+}: Written & { readonly id: string; readonly label: string }): ReactElement {
+  return (
+    <div className="k-field">
+      <label className="k-field-label k-text-s" htmlFor={id}>
+        {label}
+      </label>
+      <textarea className={LINES} id={id} rows={2} value={value} onChange={onChange} />
+    </div>
+  );
+}

@@ -31,6 +31,7 @@ spec:
           protocol: TCP
   egress:
     {{- include "firstorder.network.database" . | nindent 4 }}
+    {{- include "firstorder.network.cloud-role" . | nindent 4 }}
 ---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -48,7 +49,9 @@ spec:
     - Egress
   egress:
     {{- include "firstorder.network.database" . | nindent 4 }}
-    # What it calls outside, over HTTPS.
+    {{- include "firstorder.network.cloud-role" . | nindent 4 }}
+    # What it calls outside, over HTTPS. The schema refuses a range that holds the node's
+    # metadata address, 169.254.169.254, and does not leave it out.
     - to:
         {{- range .Values.network.outside }}
         - ipBlock:

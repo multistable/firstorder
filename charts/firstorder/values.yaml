@@ -57,8 +57,9 @@ ingress:
   secret: firstorder-tls
 
 # Who reaches each part's pods, and what each reaches, as a network policy for each: nothing that
-# is not named here. Nothing reaches the engine or the job before a roll-out. Pods of the cluster
-# are named by the labels of their namespace and of their own, one of each at least.
+# is not named here, but for the one address that hands a pod its cloud role, which each reaches
+# and which is no value. Nothing reaches the engine or the job before a roll-out. Pods of the
+# cluster are named by the labels of their namespace and of their own, one of each at least.
 network:
   # The pods of the cluster's way in, which alone reach the front's port.
   wayIn:
@@ -83,7 +84,9 @@ network:
   database:
     - 192.0.2.0/24
   # What the engine reaches over HTTPS, at port 443 alone: every IPv4 address but the ranges that
-  # are private, shared or of a link, in which a cluster's own pods and nodes lie.
+  # are private, shared or of a link, in which a cluster's own pods and nodes lie. A range that
+  # holds the node's metadata address, 169.254.169.254, is refused unless its `except` leaves it
+  # out.
   outside:
     - cidr: 0.0.0.0/0
       except:

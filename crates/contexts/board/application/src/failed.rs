@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command is answered where the store failed: `busy` where the same command, sent again under its key, may pass, and `bug` where the program broke a bound of its own.
+//! What a command, and a write of an object, is answered where the store failed: `busy` where the same, sent again, may pass, and `bug` where the program broke a bound of its own. A command is sent again under its key; a write has none, and its etag keeps it from being kept twice.
 
 use board_ports::{Busy, Failure};
 use wire::{Code, Refusal};
@@ -36,5 +36,27 @@ pub(crate) fn at_finish(failure: Failure) -> Refusal {
             "The connection to the store went while the command was being kept, so it is not known whether it was. Send the same command again under its key: it is answered as it was kept, or kept now, once.",
         ),
         Failure::Raced | Failure::Misused(_) | Failure::Corrupt(_) => before_finish(failure),
+    }
+}
+
+/// Returns the refusal that a failure of the store answers a write of an object before [`finish`](board_ports::Store::finish), where nothing of it was kept: `busy` for a lock or a connection not given in time, for a policy's number that another writer kept first and for a connection gone; `bug` as [`before_finish`] says.
+pub(crate) fn unwritten(failure: Failure) -> Refusal {
+    match failure {
+        Failure::Busy(Busy::NotGiven | Busy::NumberTaken) | Failure::Lost => Refusal::new(
+            Code::Busy,
+            "The store was busy, or its connection went, before the write was kept, and nothing of it was. Send the same write again.",
+        ),
+        Failure::Raced | Failure::Misused(_) | Failure::Corrupt(_) => before_finish(failure),
+    }
+}
+
+/// Returns the refusal that a failure of [`finish`](board_ports::Store::finish) answers a write of an object: `busy` for a connection gone during it, or one that did not answer in time, which leaves it unknown whether the write was kept; and as [`unwritten`] says for any other.
+pub(crate) fn unwritten_at_finish(failure: Failure) -> Refusal {
+    match failure {
+        Failure::Lost | Failure::Busy(_) => Refusal::new(
+            Code::Busy,
+            "The connection to the store went while the write was being kept, so it is not known whether it was. Read the object again: it holds the write, or stands at the etag that the write was sent at, and then the same write may be sent again.",
+        ),
+        Failure::Raced | Failure::Misused(_) | Failure::Corrupt(_) => unwritten(failure),
     }
 }

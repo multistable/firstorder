@@ -11,7 +11,7 @@ use crate::serve::fresh;
 
 /// Each command of the marks on a card acts on a served card as its sentence says, and the board refuses a mark that the card has already, or has not, and an unlink that says no reason.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that does not declare the tag `needs-data`, and with its owner's first token; `card create` makes a card; `card tag` puts `needs-data` on it, twice, and `card untag` takes it off, twice; `card link` ties the card to a thing outside, and `card unlink` takes that link off it with an empty reason, and then for a reason, twice. `card show` reads the card after each step that writes.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that does not declare the tag `needs-data`, and with its first admin's first token; `card create` makes a card; `card tag` puts `needs-data` on it, twice, and `card untag` takes it off, twice; `card link` ties the card to a thing outside, and `card unlink` takes that link off it with an empty reason, and then for a reason, twice. `card show` reads the card after each step that writes.
 ///
 /// Expected behavior:
 /// - the card carries `needs-data`, plain, once tagged, and no tag once untagged; it holds the link that the link's run printed, and none once unlinked;
@@ -82,7 +82,7 @@ async fn each_command_of_the_marks_on_a_card_changes_a_served_card() {
 
 /// A tag that the policy declares is refused to a laptop's token by access's check, whether the line puts it on a card or takes it off, in the check's own words and with a fix that leaves it to a person.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that declares the tag `paused`, and with its owner's first token, a laptop's; `card create` makes a card, and `card tag` and `card untag` of it name `paused`; `card show` reads the card after them.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that declares the tag `paused`, and with its first admin's first token, a laptop's; `card create` makes a card, and `card tag` and `card untag` of it name `paused`; `card show` reads the card after them.
 ///
 /// Expected behavior:
 /// - each of the two is refused `person_only`, exit 4, for the permission `card.tag_guarded`, by the check's sentence, and its fix says to leave it to a person, with `describe` alone to run next;

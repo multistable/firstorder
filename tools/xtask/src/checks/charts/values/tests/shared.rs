@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the two charts both have, each helper and each definition of their schemas by its name, held to be one text: the pool's chart holds a copy of what the chart of a cell's control plane has, since no chart here takes another as a dependency.
 //!
-//! It does not see a file of helpers that [`CELL`] or [`POOL`] does not list; a shape that stands under `properties` of a schema and is no definition, but `image`'s; a default of `values.yaml`; two files of refused values of one name; `.helmignore` and `Chart.yaml`; nor one thing that the charts write under two names, or that one of them writes in line. The last stands today: the chart of a pool writes ranges of addresses by its helper `network.ranges`, and the chart `firstorder` writes them in line, in `templates/networkpolicy.yaml`.
+//! It does not see a file of helpers that [`CELL`] or [`POOL`] does not list; a shape that stands under `properties` of a schema and is no definition, but `image`'s; a default of `values.yaml`; two files of refused values of one name; `.helmignore` and `Chart.yaml`; nor one thing that the charts write under two names, or that one of them writes in line. The last stands today, twice: the chart of a pool writes ranges of addresses by its helper `network.ranges`, and the chart `firstorder` writes them in line, in `templates/networkpolicy.yaml`; and the chart `firstorder` writes the rule for the address that hands a pod its cloud role by its helper `network.cloud-role`, and the chart of a pool writes it in line, in `templates/networkpolicy-sessions.yaml`.
 
 use std::collections::BTreeMap;
 
@@ -23,13 +23,15 @@ const POOL: [&str; 1] = [include_str!(
 const NO_TOKEN: &str = "automountServiceAccountToken: false\n";
 
 /// The name of each thing that both charts have: one that both come to have is compared as it lands, and is refused until it is listed here, so that none leaves one chart later, or changes its name there, unseen.
-const SHARED: [&str; 19] = [
+const SHARED: [&str; 21] = [
     "definition `cidr`",
     "definition `cpu`",
     "definition `key`",
     "definition `labels`",
     "definition `memory`",
+    "definition `metadata`",
     "definition `name`",
+    "definition `outside`",
     "definition `peer`",
     "definition `range`",
     "definition `resources`",
@@ -169,7 +171,7 @@ fn unlike(
 ///
 /// Expected behavior:
 /// - each helper of both charts is read whole;
-/// - both charts have the eight helpers, the ten definitions and the value `image` that [`SHARED`] lists, and nothing else is in both;
+/// - both charts have the eight helpers, the twelve definitions and the value `image` that [`SHARED`] lists, and nothing else is in both;
 /// - nothing that both have differs.
 #[test]
 fn what_both_charts_have_is_one_text() {

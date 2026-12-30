@@ -12,7 +12,7 @@ Holds how a piece's role, what it waits on, a station and a step of a pull reque
 
 Every role, wait, tag that holds turns, station and step of a track has a mark that differs from every other of its set in form or fill, readable in greyscale and to protan and deutan eyes. Colour is the second channel, and a word stands beside every mark. A tile and a row carry a mark only where a person is needed (the amber diamond) or an agent is at work (the working mark), and a failed call or check the bare X; every other state is said in words alone; in a column, the column's head is the word (DS-AGENT-004).
 **Why:** WCAG 1.4.1: colour is never the only way.
-**Held by:** on the canvas, the test "the committed boards hold the rules that a reader held" in `ui/tools/tests/canvas.test.ts`: each set of `marks.ts`, the roles with the tags, the stations, the steps and the acts, has a distinct glyph for each member; in the product, the screenshot test `marks-distinct-without-colour`, of the marks in greyscale and under both simulations.
+**Held by:** on the canvas, the test "the committed boards hold the rules that a reader held" in `ui/tools/tests/canvas.test.ts`: each set of `marks.ts`, the roles with the tags, the stations, the steps and the acts, has a distinct glyph for each member; in the product, a reader, until the screenshot test `marks-distinct-without-colour`, of the marks in greyscale and under both simulations.
 
 ### DS-STATE-002 A piece's state is its role, and what it waits on
 
