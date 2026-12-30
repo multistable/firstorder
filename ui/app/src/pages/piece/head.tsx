@@ -70,7 +70,7 @@ function More(drawn: Drawn): ReactElement {
   const { menu } = holding.held;
   const unfolded = menu ? "open" : "shut";
   return (
-    <Floats>
+    <Floats onShut={menu ? turns(holding, { menu: false }) : undefined}>
       {size === "desk" ? (
         <Button look="quiet" size="small" menu={unfolded} onPress={turns(holding, { menu: !menu })}>
           More
@@ -81,7 +81,7 @@ function More(drawn: Drawn): ReactElement {
         </LinkPress>
       )}
       {menu ? (
-        <Menu label="More" onShut={turns(holding, { menu: false })}>
+        <Menu label="More">
           {acts.map(({ word, act }, at) => (
             <MenuAct key={word} at={at} onPress={chosen(drawn, act)}>
               {word}
