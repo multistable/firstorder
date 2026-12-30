@@ -41,6 +41,8 @@ pub enum Call<'a> {
         /// The card whose lines alone are read, by its id, which is all that the endpoint takes; every card's where it is absent.
         card: Option<CardId>,
     },
+    /// Reads the policy in force, whole.
+    Policy,
     /// Makes the call `register` of `pool`, as one of its runners does.
     Register {
         /// The pool.
@@ -79,6 +81,7 @@ impl Call<'_> {
             Self::Feed { after: _, card: _ } => {
                 "Read the feed again once the server answers.".to_owned()
             }
+            Self::Policy => "Read the policy again once the server answers.".to_owned(),
             Self::Create { create: _, key }
             | Self::Send {
                 card: _,

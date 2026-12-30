@@ -159,7 +159,7 @@ What the chart passes to the program, and whether the program of the same commit
 | `--identity-token <file>`, the token that the cluster issues, which the program reads again as the cluster renews it | no |
 | `--pool-token <file>` | no |
 | `--order-key <file>`, in whatever form the program comes to read | no |
-| the variable `FIRSTORDER_URL`, the control plane's address | in part: the program's client reads it, for the card commands and `feed`, and takes an address of TLS, as this chart gives one, checking the server's certificate against the image's own authorities |
+| the variable `FIRSTORDER_URL`, the control plane's address | in part: the program's client reads it, for the card commands, `feed` and `policy show`, and takes an address of TLS, as this chart gives one, checking the server's certificate against the image's own authorities |
 
 Of the control plane's side a part is built: it makes an organisation's first pool, with a pool token, and answers a pool's calls, by a pool token alone, as laws 58 and 46 of [`flow.md`](../../docs/spec/flow.md#laws) say. No command asks for a pool yet, and the control plane reads no token that a cluster issues, and signs no work order.
 
