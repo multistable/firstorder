@@ -75,10 +75,10 @@ function entry(read: PieceRead, line: FeedItem, lacking: Lacking): Entry | undef
     case "card.taken":
       return { kind: "taken-over", at, by: told.by };
     case "tag.added":
-      if (textOf(line, "name") === "paused") {
+      if (textOf(line, "tag") === "paused") {
         return { kind: "paused", at, by: told.by };
       }
-      return textOf(line, "name") === "quarantined" ? { kind: "quarantined", at } : undefined;
+      return textOf(line, "tag") === "quarantined" ? { kind: "quarantined", at } : undefined;
     case "ask.put":
       return asked(read, told, lacking);
     case "ask.answered":

@@ -171,16 +171,16 @@ const STANDS: readonly (readonly [string, Partial<CardView>, readonly FeedItem[]
   ],
   [
     "is paused",
-    { tags: [{ name: "paused", plain: false }] },
-    [line(3, PEOPLE.mira, "tag.added", { name: "paused" })],
+    { tags: [{ tag: "paused", plain: false }] },
+    [line(3, PEOPLE.mira, "tag.added", { tag: "paused", plain: false })],
     { kind: "paused", by: "Mira Okafor", at: "2026-12-10T09:03:00Z" },
   ],
   [
     "is stopped, and paused too",
-    { tags: ["paused", "quarantined"].map((name) => ({ name, plain: false })) },
+    { tags: ["paused", "quarantined"].map((tag) => ({ tag, plain: false })) },
     [
-      line(3, PEOPLE.mira, "tag.added", { name: "paused" }),
-      line(4, PEOPLE.agent, "tag.added", { name: "quarantined" }),
+      line(3, PEOPLE.mira, "tag.added", { tag: "paused", plain: false }),
+      line(4, PEOPLE.agent, "tag.added", { tag: "quarantined", plain: false }),
     ],
     {
       kind: "quarantined",
@@ -219,6 +219,35 @@ test.for(STANDS)("a piece that %s stands so", async ([, holds, lines, standing])
   const { port } = await read({ ...CARD, ...holds }, lines);
 
   expect(port.piece.standing).toEqual(standing);
+});
+
+/**
+ * A tag that holds a piece is told among what happened to it, and no other tag is.
+ *
+ * Scenario: a card is made, then given the tag `billing`, then paused, then stopped, a line for each.
+ *
+ * Expected behavior:
+ * - that it was paused is told with its instant and who did it, and that it was stopped with its instant;
+ * - `billing` is not told, since no signed board draws such a line.
+ */
+test("a tag that holds a piece is told among what happened", async () => {
+  const tags = [
+    { tag: "billing", plain: true },
+    { tag: "paused", plain: false },
+    { tag: "quarantined", plain: false },
+  ];
+  const { port } = await read({ ...CARD, tags }, [
+    CREATED,
+    line(2, PEOPLE.mira, "tag.added", { tag: "billing", plain: true }),
+    line(3, PEOPLE.mira, "tag.added", { tag: "paused", plain: false }),
+    line(4, PEOPLE.agent, "tag.added", { tag: "quarantined", plain: false }),
+  ]);
+
+  expect(port.piece.activity).toEqual([
+    { kind: "created", at: "2026-12-10T09:01:00Z", by: "Mira Okafor" },
+    { kind: "paused", at: "2026-12-10T09:03:00Z", by: "Mira Okafor" },
+    { kind: "quarantined", at: "2026-12-10T09:04:00Z" },
+  ]);
 });
 
 /**

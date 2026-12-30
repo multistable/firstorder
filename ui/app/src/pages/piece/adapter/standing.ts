@@ -38,8 +38,8 @@ export function openAsk(
 const HOLDS = ["quarantined", "paused"] as const;
 
 /** Returns whether a card carries a tag that has an effect. */
-function tagged({ tags }: CardView, name: string): boolean {
-  return tags.some((tag) => tag.name === name && !tag.plain);
+function tagged({ tags }: CardView, id: string): boolean {
+  return tags.some(({ tag, plain }) => tag === id && !plain);
 }
 
 /** Returns where a closed piece stands: the one that closed with an answer has a signed board, and no other. */
@@ -57,12 +57,12 @@ function closedAs({ card, lines }: PieceRead, lacking: Lacking): Standing | unde
 
 /** Returns where a stopped or a paused piece stands, by the line that tagged it so. */
 function held({ card, lines }: PieceRead, lacking: Lacking): Standing | undefined {
-  const name = HOLDS.find((tag) => tagged(card, tag));
-  const line = name === undefined ? undefined : lastLine(lines, "tag.added", "name", name);
+  const hold = HOLDS.find((tag) => tagged(card, tag));
+  const line = hold === undefined ? undefined : lastLine(lines, "tag.added", "tag", hold);
   if (line?.at === undefined || line.actor === undefined) {
     return undefined;
   }
-  return name === "quarantined"
+  return hold === "quarantined"
     ? { kind: "quarantined", at: line.at, why: lacking.stopped }
     : { kind: "paused", by: lacking.name(line.actor), at: line.at };
 }
