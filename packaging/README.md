@@ -1,6 +1,6 @@
 # Packaging
 
-What packs the built program for each place that it is installed from. Nothing is released yet: the registries hold placeholders, PyPI may also hold development builds of `firstorder-cli` under pre-release versions, and the program is taken from a development build.
+What packs the built program for each place that it is installed from. Nothing is released yet. Until the first release the program is taken in one of three ways, none ready for use: [the image of each merge](#the-image-of-each-merge), [the charts of each merge](#the-charts-of-each-merge), which install that image in a cluster, or [a development build](#a-development-build), whose wheels [PyPI](#on-pypi) may hold too. Whatever else carries firstorder's names on crates.io, npm and PyPI is a placeholder, with no code.
 
 | Here | What it is |
 |---|---|
@@ -97,7 +97,7 @@ gh workflow run image.yml --ref <branch>   # a dry run
 
 **The merge's version.** It is the workspace's version, a dot, and the count of commits on `main`'s first-parent line since the first commit that set that version: `0.1.0-alpha.1.17` is the seventeenth merge after the commit that moved the version to `0.1.0-alpha.1`. The order is among versions, as the registries order them, and not among the development builds `dev-<commit>`, each of which carries the workspace's version whatever its commit. A version goes to PyPI from the commit that moves it ([one version, one upload](#on-pypi)), so a merge's version sorts after the version that it counts from, after every merge's version before it, and before the version that the line moves to next: `0.1.0-alpha.1 < 0.1.0-alpha.1.17 < 0.1.0-alpha.2`. The order holds only while the workspace's version moves forward and stays an alpha, a beta or a release candidate: `package.py merge-version` is refused on a stable version, whose merge's version would sort before the release itself. Where a move of the version is reverted, the count goes on from the first commit that set the version that comes back, so no merge's version is given twice; such a merge's version sorts before the version that was reverted. It needs the whole history, and is refused on a shallow one.
 
-**Checking an image.** The attestation names `image.yml`, `refs/heads/main` and the commit, and only a merge's run signs one; a check names all three:
+**Checking an image.** An image and a chart carry the attestation that `image.yml` makes with the run's own identity, and no signature of the maintainer's, which stands before [an upload to PyPI](#the-maintainers-signature) alone. The attestation names `image.yml`, `refs/heads/main` and the commit, and only a merge's run signs one; a check names all three:
 
 ```sh
 gh attestation verify oci://ghcr.io/multistable/firstorder@<digest> --repo multistable/firstorder \
@@ -159,7 +159,7 @@ gh workflow run release.yml --ref main -f publish=pypi/development-build -f comm
 
 ### The maintainer's signature
 
-Nothing goes to a registry until a key of the signers' file has signed what goes, a key of a security-key type (`sk-ssh-ed25519@openssh.com` or `sk-ecdsa-sha2-nistp256@openssh.com`): one held in a security key, as `ssh-keygen -t ed25519-sk` makes, or, on a Mac, in the Secure Enclave. The signature is an OpenSSH one, under the namespace `firstorder-release`, over this text, each line ending in a line feed:
+Nothing goes to PyPI until a key of the signers' file has signed what goes, a key of a security-key type (`sk-ssh-ed25519@openssh.com` or `sk-ecdsa-sha2-nistp256@openssh.com`): one held in a security key, as `ssh-keygen -t ed25519-sk` makes, or, on a Mac, in the Secure Enclave. The signature is an OpenSSH one, under the namespace `firstorder-release`, over this text, each line ending in a line feed:
 
 ```text
 firstorder release v1
