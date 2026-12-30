@@ -295,12 +295,58 @@ pub(crate) enum Length {
 /// What a program sends first where it asks for a body that waits to be asked for.
 pub(crate) const ASKED_FOR: &str = "HTTP/1.1 100 Continue\r\n\r\n";
 
-/// Sends `method` to `path` at `listen` with `headers`, and `body`, whose length is said as `length` says, once the program asks for it alone; and returns the whole text that it answers, as [`answer_text`] does, which opens with [`ASKED_FOR`] where the program asked for the body. So an answer that came before any of the body was read is told from one that came after.
-///
-/// A program may answer, and close, before it read all of a body that it asked for. So a write that then fails is passed by, and the answer is read as [`until_closed`] says.
+/// A request whose head was sent, and whose body waits for the program to ask for it.
+pub(crate) struct Headed {
+    /// Where the body goes.
+    stream: TcpStream,
+    /// What the program answers after its first line.
+    answer: BufReader<TcpStream>,
+    /// The first line that it answered: the first of [`ASKED_FOR`], where it asked for the body.
+    opening: String,
+}
+
+impl Headed {
+    /// Sends the head of a request of `method` to `path` at `listen` with `headers` and `length`, the header that says how long its body is, and that the body waits to be asked for; and reads the first line that the program answers, so that it has asked for the body, or refused the request, once this returns.
+    pub(crate) fn sent(
+        listen: SocketAddr,
+        (method, path): (&str, &str),
+        headers: &[(&str, &str)],
+        length: &str,
+    ) -> Self {
+        let mut stream = TcpStream::connect(listen).unwrap();
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        stream.set_write_timeout(Some(WAIT)).unwrap();
+        write!(
+            stream,
+            "{method} {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nExpect: 100-continue\r\nContent-Type: application/json\r\n{length}\r\n{}\r\n",
+            in_a_head(headers)
+        )
+        .unwrap();
+        let mut answer = BufReader::new(stream.try_clone().unwrap());
+        let mut opening = String::new();
+        answer.read_line(&mut opening).unwrap();
+        Self {
+            stream,
+            answer,
+            opening,
+        }
+    }
+
+    /// Sends `body`, as its length was said, where the program asked for it, and returns the whole text that the program answered, as [`answer_text`] does, which opens with [`ASKED_FOR`] where it did.
+    ///
+    /// A program may answer, and close, before it read all of a body that it asked for. So a write that then fails is passed by, and the answer is read as [`until_closed`] says.
+    pub(crate) fn answered(mut self, body: &str) -> String {
+        if ASKED_FOR.strip_suffix("\r\n") == Some(self.opening.as_str()) {
+            let _ = self.stream.write_all(body.as_bytes());
+        }
+        undated(&(self.opening + &until_closed(&mut self.answer)))
+    }
+}
+
+/// Sends `method` to `path` at `listen` with `headers`, and `body`, whose length is said as `length` says, once the program asks for it alone; and returns the whole text that it answers, as [`Headed::answered`] does. So an answer that came before any of the body was read is told from one that came after.
 pub(crate) fn answer_once_asked(
     listen: SocketAddr,
-    (method, path): (&str, &str),
+    asked: (&str, &str),
     headers: &[(&str, &str)],
     (length, body): (Length, &str),
 ) -> String {
@@ -311,22 +357,7 @@ pub(crate) fn answer_once_asked(
             format!("{:x}\r\n{body}\r\n0\r\n\r\n", body.len()),
         ),
     };
-    let mut stream = TcpStream::connect(listen).unwrap();
-    stream.set_read_timeout(Some(WAIT)).unwrap();
-    stream.set_write_timeout(Some(WAIT)).unwrap();
-    write!(
-        stream,
-        "{method} {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nExpect: 100-continue\r\nContent-Type: application/json\r\n{says}\r\n{}\r\n",
-        in_a_head(headers)
-    )
-    .unwrap();
-    let mut answer = BufReader::new(stream.try_clone().unwrap());
-    let mut opening = String::new();
-    answer.read_line(&mut opening).unwrap();
-    if ASKED_FOR.strip_suffix("\r\n") == Some(opening.as_str()) {
-        let _ = stream.write_all(sent.as_bytes());
-    }
-    undated(&(opening + &until_closed(&mut answer)))
+    Headed::sent(listen, asked, headers, &says).answered(&sent)
 }
 
 /// Reads the whole answer on `stream`: its status and its JSON.
