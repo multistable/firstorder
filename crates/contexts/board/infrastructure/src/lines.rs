@@ -26,8 +26,8 @@ pub(crate) struct Row {
     pub(crate) card: Option<Uuid>,
     /// Its card's revision after it, where it names a card.
     pub(crate) revision: Option<i64>,
-    /// When it was written.
-    pub(crate) at: i64,
+    /// When it was written. Absent where microseconds count no such instant, as in the read for the check of the chain, which says why: the line is then unread, and fails no read whole.
+    pub(crate) at: Option<i64>,
     /// Who did what it says.
     pub(crate) actor: Uuid,
     /// The door that the act came through.
@@ -79,9 +79,11 @@ pub(crate) async fn of_card(
 ) -> Result<Vec<Row>, Failure> {
     sqlx::query_as!(
         Row,
-        r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+        "SELECT seq, card, revision,
+            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'
+                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE org = $1 AND card = $2 ORDER BY revision"#,
+        FROM events WHERE org = $1 AND card = $2 ORDER BY revision",
         org,
         id
     )
@@ -105,9 +107,11 @@ pub(crate) async fn of_cards(
     }
     sqlx::query_as!(
         Row,
-        r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+        "SELECT seq, card, revision,
+            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'
+                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE org = $1 AND card = ANY($2) ORDER BY card, revision"#,
+        FROM events WHERE org = $1 AND card = ANY($2) ORDER BY card, revision",
         org,
         ids
     )
@@ -226,7 +230,7 @@ pub(crate) fn parsed(row: Row) -> Result<Readable, Unread> {
 /// Returns the entry that `row`, of a kind and a shape that this program knows, reads as, where it reads.
 fn entry(row: &Row) -> Option<Entry> {
     let payload: Value = serde_json::from_str(&row.body).ok()?;
-    let at = Timestamp::from_microsecond(row.at).ok()?;
+    let at = Timestamp::from_microsecond(row.at?).ok()?;
     let written = json!({
         "seq": row.seq,
         "card": row.card.map(|card| card.to_string()),

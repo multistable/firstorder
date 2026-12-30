@@ -199,7 +199,7 @@ async fn a_line_that_names_no_card_and_does_not_read_is_passed_by_a_follow_and_c
     assert_eq!(replayed, Some(ended_at(1)));
 }
 
-/// By hand, in the lines 2 to 7 of the organisation `test`, notes on one card, what a line cannot say: a body that is another shape's, one that is no JSON, a policy's number and a cause's that are none, and a shape and a revision that are none.
+/// By hand, in the lines 2 to 9 of the organisation `test`, notes on one card, what a line cannot say: a body that is another shape's, one that is no JSON, a policy's number and a cause's that are none, a shape and a revision that are none, and two times that microseconds do not count, one that never comes and one in the last year that Postgres holds.
 const SPOILT: &str = r#"
     UPDATE events SET body = '{"text": ["swordfish"]}' WHERE org = 'test' AND seq = 2;
     UPDATE events SET body = 'swordfish' WHERE org = 'test' AND seq = 3;
@@ -207,14 +207,17 @@ const SPOILT: &str = r#"
     UPDATE events SET cause = 0 WHERE org = 'test' AND seq = 5;
     UPDATE events SET v = 0 WHERE org = 'test' AND seq = 6;
     UPDATE events SET revision = 0 WHERE org = 'test' AND seq = 7;
+    UPDATE events SET at = 'infinity' WHERE org = 'test' AND seq = 8;
+    UPDATE events SET at = '294276-12-31 00:00:00+00' WHERE org = 'test' AND seq = 9;
 "#;
 
-/// Whatever of a line on a card does not read, but its number, its card and its board, a follow and a page pass it by its number, its card and its kind alone, with the lines on both sides of it; its card does not read, and a replay ends there, each in a sentence that holds none of its words.
+/// Whatever of a line on a card does not read, but its number, its card and its board, a follow and a page, of the log and of its card, pass it by its number, its card and its kind alone, in its place between the lines on both sides of it; its card does not read, and a replay ends there, each in a sentence that holds none of its words.
 ///
-/// Scenario: the card 1 is created on `main` with six notes, and the card 2 after it. By hand, each of the six is spoilt in one way: its body is another shape's, or no JSON; its policy's number, its cause, its shape or its revision is 0. The log is followed, a page is read of it whole, both cards are read, and the log is replayed.
+/// Scenario: the card 1 is created on `main` with eight notes, and the card 2 after it. By hand, each of the eight is spoilt in one way: its body is another shape's, or no JSON; its policy's number, its cause, its shape or its revision is 0; its time is infinite, or later than microseconds count. The log is followed; a page is read of it whole, one of the card 1 whole, and one of the card 1 of one line at the most after each number from 0 to 8; both cards are read, and the log is replayed.
 ///
 /// Expected behavior:
-/// - the follow and the page hold the two creations as they were kept, and the six lines between them as unread, on the card 1, and each line of the page is of `main`;
+/// - the follow and the page of the log hold the two creations as they were kept, and the eight lines between them as unread, on the card 1, and each line of the page is of `main`;
+/// - the card 1's page is the first nine of them, in their order, and its pages of one line are the same nine, one by one, though the line 7 says the lowest revision;
 /// - the card 2 reads, and the card 1 is `Corrupt`, as the replay is, at the line 7: each reads a card's lines by their revisions, and that line's is now the lowest.
 #[tokio::test]
 async fn whatever_of_a_line_does_not_read_the_feed_passes_it_and_its_card_does_not_fold() {
@@ -225,19 +228,25 @@ async fn whatever_of_a_line_does_not_read_the_feed_passes_it_and_its_card_does_n
         .kept("INSERT INTO boards (org, id, next_number) VALUES ('test', 'main', 1)")
         .await
         .unwrap();
-    created_on(&store, &main, card(1), 1, &vec![noted(); 6]).await;
+    created_on(&store, &main, card(1), 1, &vec![noted(); 8]).await;
     created_on(&store, &main, card(2), 2, &[]).await;
     let mut expected = store.follow(None, NonZeroU16::MAX).await.unwrap().lines;
     empty.kept(SPOILT).await.unwrap();
 
     let followed = store.follow(None, NonZeroU16::MAX).await.unwrap().lines;
     let page = store.page(None, None, NonZeroU16::MAX).await.unwrap();
+    let own = store.page(None, Some(card(1)), NonZeroU16::MAX).await;
+    let mut one_by_one = Vec::new();
+    for after in 0..9 {
+        let next = store.page(Seq::new(after), Some(card(1)), NonZeroU16::MIN);
+        one_by_one.extend(next.await.unwrap());
+    }
     let stopped = store.read_card(card(1)).await.err();
     let other = store.read_card(card(2)).await;
     let replayed = store.replay().await.err();
     empty.remove().await.unwrap();
 
-    for (line, seq) in expected[1..7].iter_mut().zip(2..) {
+    for (line, seq) in expected[1..9].iter_mut().zip(2..) {
         *line = unread(seq, Some(card(1)));
     }
     assert_eq!(followed, expected);
@@ -245,7 +254,10 @@ async fn whatever_of_a_line_does_not_read_the_feed_passes_it_and_its_card_does_n
         board: Some(main.clone()),
         line,
     });
-    assert_eq!(page, paged.collect::<Vec<_>>());
+    let paged = paged.collect::<Vec<_>>();
+    assert_eq!(page, paged);
+    assert_eq!(own.unwrap(), paged[..9]);
+    assert_eq!(one_by_one, paged[..9]);
     assert!(matches!(other, Ok(Some(Read::Card(_)))), "{other:?}");
     assert_eq!([stopped, replayed], [Some(ended_at(7)), Some(ended_at(7))]);
 }

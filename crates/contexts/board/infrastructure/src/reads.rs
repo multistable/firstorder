@@ -106,9 +106,11 @@ pub(crate) async fn follow(
         .unwrap_or(0);
     let rows = sqlx::query_as!(
         Row,
-        r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+        "SELECT seq, card, revision,
+            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'
+                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3"#,
+        FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3",
         org,
         after.map_or(0, i64::from),
         i64::from(limit.get())
@@ -160,9 +162,11 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     .map_err(|error| of(&error))?;
     let rows = sqlx::query_as!(
         Row,
-        r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+        "SELECT seq, card, revision,
+            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'
+                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE org = $1 ORDER BY card, revision"#,
+        FROM events WHERE org = $1 ORDER BY card, revision",
         org
     )
     .fetch_all(reading.connection())
