@@ -2,6 +2,7 @@
 //! What an automation may do, by the one grant that it holds by being one: the check (of a permission) reads nothing that the store keeps for it, and it gives a grant by it.
 
 use std::collections::BTreeMap;
+use std::future::ready;
 
 use access_ports::FoundGrant;
 use access_ports::suite::Stores as _;
@@ -23,8 +24,12 @@ impl Grants<()> for Unread {
         *organisation == ours()
     }
 
-    async fn grants(&self, (): (), _: ActorId) -> Result<((), Vec<GrantGiven>), Failure> {
-        Err(Failure::Lost)
+    fn grants(
+        &self,
+        (): (),
+        _: ActorId,
+    ) -> impl Future<Output = Result<((), Vec<GrantGiven>), Failure>> + Send {
+        ready(Err(Failure::Lost))
     }
 }
 
