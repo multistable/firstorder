@@ -422,11 +422,11 @@ async fn a_code_whose_answer_is_broken_off_is_sent_once() {
 
 /// An issuer whose name is no address that only it can read is not asked at all.
 ///
-/// Scenario: an issuer is built for a name of `http` on another machine, for one that is no address, and for one of `https`.
+/// Scenario: an issuer is built for a name of `http` on another machine, for one of `http` at `localhost`, which a resolver may answer with another machine's address, and for one that is no address; then for one of `https`, and for one of `http` at a loopback address of each kind.
 ///
 /// Expected behavior:
-/// - the first two are refused for the address;
-/// - the third is built.
+/// - the first three are refused for the address;
+/// - the last three are built.
 #[test]
 fn an_issuer_that_anyone_could_answer_for_is_not_built() {
     let built = |name: &str| {
@@ -438,8 +438,11 @@ fn an_issuer_that_anyone_could_answer_for_is_not_built() {
     };
 
     assert_eq!(built("http://issuer.example.com"), Some(Unbuilt::Address));
+    assert_eq!(built("http://localhost:8080"), Some(Unbuilt::Address));
     assert_eq!(built("issuer"), Some(Unbuilt::Address));
     assert_eq!(built("https://issuer.example.com/one"), None);
+    assert_eq!(built("http://127.0.0.1:8080"), None);
+    assert_eq!(built("http://[::1]:8080"), None);
 }
 
 /// What the issuer refuses is told by the code that the standard gives it, and an answer that is no refusal of the standard's is an issuer away.

@@ -75,7 +75,7 @@ struct Asker(Client<HttpsConnector<HttpConnector>, String>);
 /// Why an issuer cannot be asked at all, as the program is set up.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unbuilt {
-    /// The issuer's name is no address of `https`, or of `http` on this machine itself, so that what is sent there could be read or changed on the way.
+    /// The issuer's name is no address of `https`, or of `http` at a loopback address, written as an address, so that what is sent there could be read or changed on the way.
     Address,
     /// The machine has no roots of trust that can be read, as the sentence of the library's error says.
     Roots(String),
@@ -85,7 +85,7 @@ impl Display for Unbuilt {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Address => formatter.write_str(
-                "The issuer's name is no address of https, nor of http on this machine itself",
+                "The issuer's name is no address of https, nor of http at a loopback address, written as an address",
             ),
             Self::Roots(said) => {
                 write!(

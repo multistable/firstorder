@@ -59,16 +59,15 @@ pub(super) fn well_known(issuer: &sign_in::Issuer) -> Option<Uri> {
     ))
 }
 
-/// Returns the address `address`, where what is sent to it is read by its server alone: it is of `https`, or of `http` on this machine itself, where an issuer that a person tries the program with may stand. None where it is neither, or is no address.
+/// Returns the address `address`, where what is sent to it is read by its server alone: it is of `https`, or of `http` at a loopback address, written as an address, where an issuer that a person tries the program with may stand. None where it is neither, or is no address; and none where it is of `http` at a name, though it be `localhost`, since a resolver may answer a name with another machine's address.
 fn safe(address: &str) -> Option<Uri> {
     let address: Uri = address.parse().ok()?;
-    let host = address.host()?;
-    let here = host == "localhost"
-        || host
-            .trim_matches(['[', ']'])
-            .parse::<IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback());
+    let loopback = address
+        .host()?
+        .trim_matches(['[', ']'])
+        .parse::<IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback());
     let scheme = address.scheme()?;
-    let safe = *scheme == Scheme::HTTPS || (*scheme == Scheme::HTTP && here);
+    let safe = *scheme == Scheme::HTTPS || (*scheme == Scheme::HTTP && loopback);
     safe.then_some(address)
 }
