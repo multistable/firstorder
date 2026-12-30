@@ -75,11 +75,11 @@ fn differing(map: &str) -> Option<Vec<&'static str>> {
 ///
 /// Expected behavior:
 /// - nothing differs;
-/// - there are seven rows, five contexts and six layers.
+/// - there are eight rows, five contexts and six layers.
 #[test]
 fn the_answer_and_the_map_agree() {
     assert_eq!(differing(MAP).unwrap(), [""; 0]);
-    assert_eq!(answered("rows", "Row").unwrap().len(), 7);
+    assert_eq!(answered("rows", "Row").unwrap().len(), 8);
     assert_eq!(answered("contexts", "Context").unwrap().len(), 5);
     assert_eq!(answered("layers", "Layer").unwrap().len(), 6);
 }
