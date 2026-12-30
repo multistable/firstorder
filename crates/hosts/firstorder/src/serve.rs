@@ -22,7 +22,7 @@ use cli::{Part, Refused, Serve, Serving};
 use flow_application::RENEW_SECONDS;
 use flow_processes::Every;
 use landing_application::Landing;
-use pg::{Address, Database};
+use pg::{Address, Database, Reading};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
@@ -280,7 +280,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; those of a pool's runner (of a pool), which ask `calls`; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -295,6 +295,7 @@ fn router(
         .route(HEALTH, get(healthz))
         .route(READY, get(readyz))
         .merge(board_api::endpoints(stores).with_state::<Database>(()))
+        .merge(flow_api::making(calls.clone()).with_state::<Database>(()))
         .merge(flow_api::endpoints(calls).with_state::<Database>(()))
         .merge(pages::pages())
         .fallback(nowhere::nowhere)
@@ -434,12 +435,13 @@ async fn healthz() -> StatusCode {
     StatusCode::OK
 }
 
-/// Answers whether the server can serve: 200 where a transaction of its database begins and ends, else 503.
+/// Answers whether the server can serve: 200 where a transaction of its database begins and ends, else 503. A failure is read as a store reads one, so that a connection that was refused is the same log line here: a front that is asked nothing else, since it is not ready, still says why.
 async fn readyz(State(database): State<Database>) -> StatusCode {
-    let Ok(transaction) = database.begin().await else {
-        return StatusCode::SERVICE_UNAVAILABLE;
+    let ended = match database.begin().await {
+        Ok(transaction) => transaction.finish().await,
+        Err(failure) => Err(failure),
     };
-    match transaction.finish().await {
+    match ended.map_err(Reading::from) {
         Ok(()) => StatusCode::OK,
         Err(_) => StatusCode::SERVICE_UNAVAILABLE,
     }

@@ -62,7 +62,7 @@ fn published(document: &Value) -> Vec<(String, String)> {
 /// - `cards.edit` is what this test writes out: its sentence, its permission under the one scheme, its organisation, its card, its key and its query, its body's definition, and its answer and its refusal, by the contract that holds each;
 /// - `cards.read` takes no key, no query and no body, and answers the card's view;
 /// - `cards.confirm-shown` lists no permission, and says who alone calls it;
-/// - the two schemes are each a bearer's token, a laptop's and a pool's, and the laptop's says that each command is judged by its permission, and so is each read, the feed's line by line.
+/// - the two schemes are each a bearer's token, a laptop's or an automation's, and a pool's, and the first says that an endpoint that takes a laptop's alone says so, that each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line.
 #[test]
 fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     let api = schema(API);
@@ -138,12 +138,13 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
             "{scheme}"
         );
     }
-    assert!(
-        schemes["token"]["description"].as_str().unwrap().contains(
-            "Each command is judged by its permission, and so is each read, the feed's line by line: "
-        ),
-        "{schemes}"
-    );
+    for said in [
+        "a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so.",
+        "Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: ",
+    ] {
+        let token = schemes["token"]["description"].as_str().unwrap();
+        assert!(token.contains(said), "{schemes}");
+    }
 }
 
 /// The read of an object is published as one of its organisation's alone, which answers the object's own contract.
@@ -265,6 +266,45 @@ fn the_contract_holds_the_read_of_the_feed() {
         |media: &str, shape: &str| vec![(media.to_owned(), format!("feed.json#/$defs/{shape}"))];
     assert_eq!(shapes("200"), of("application/x-ndjson", "FeedLine"));
     assert_eq!(shapes("default"), of("application/json", "Refused"));
+}
+
+/// The making of a pool is published as the write of the object that its path names, under the scheme of a laptop's token with its one permission, and says that its answer alone shows the pool's token, and that no automation's makes one.
+///
+/// Scenario: the endpoint `PUT /v1/orgs/{org}/pools/{pool}` of the committed contract is read.
+///
+/// Expected behavior:
+/// - it names its organisation and its pool, and no key; declares `pool.manage` under the scheme of a laptop's token; takes the body that the pools' contract states, and answers what that contract does;
+/// - its description says that the answer alone shows the token, and for how long it lasts, and that it takes a laptop's token alone, and refuses an automation's.
+#[test]
+fn the_contract_holds_the_making_of_a_pool() {
+    let api = schema(API);
+    let make = &api["paths"]["/v1/orgs/{org}/pools/{pool}"]["put"];
+    let shape = |held: &Value| held["content"]["application/json"]["schema"]["$ref"].clone();
+
+    assert_eq!(
+        make["parameters"],
+        json!([
+            {"$ref": "#/components/parameters/org"},
+            {"$ref": "#/components/parameters/pool"},
+        ])
+    );
+    assert_eq!(make["security"], json!([{"token": ["pool.manage"]}]));
+    assert_eq!(
+        [
+            shape(&make["requestBody"]),
+            shape(&make["responses"]["200"]),
+            shape(&make["responses"]["default"]),
+        ],
+        ["PoolMake", "MakeAnswered", "Refused"]
+            .map(|name| json!(format!("pools.json#/$defs/{name}")))
+    );
+    for said in [
+        "This answer alone shows the token, which lasts 90 days",
+        "It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
+    ] {
+        let does = make["description"].as_str().unwrap();
+        assert!(does.contains(said), "{make}");
+    }
 }
 
 /// Each call of a pool's runner (of a pool) is published under the scheme of a pool's token, which no other endpoint is, with what it takes and what it answers.

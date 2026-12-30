@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A stand-in for a database's server, with a certificate that a test made: it speaks TLS and Postgres's opening of a connection, and nothing of Postgres's after it.
+//! A stand-in for a database's server, with a certificate that a test made: it speaks TLS and Postgres's opening of a connection, and after it, where it asked for a password, no more than a transaction that reads and writes nothing.
 //!
 //! A test cannot give a certificate to the server that `cargo xtask verify` starts, which every test shares. This one listens on the loopback address for its test alone, and tells it how each connection went.
 
@@ -29,23 +29,47 @@ const OPEN: &[u8] = b"R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I";
 /// A record of TLS that does not decrypt, as one that was spoiled on its way: the head of a record of data that holds 32 bytes, and 32 bytes that no key wrote.
 const SPOILED: &[u8] = b"\x17\x03\x03\0\x20no key of the connection made it";
 
-/// What a [`TestServer`] does with what a client says once its connection is opened over TLS.
+/// A record of TLS that ends the handshake: the alert `handshake_failure`, which is fatal.
+const DECLINED: &[u8] = b"\x15\x03\x03\0\x02\x02\x28";
+
+/// What asks a client for its password in clear.
+const ASKS_IN_CLEAR: &[u8] = b"R\0\0\0\x08\0\0\0\x03";
+
+/// What answers a statement that is done and gives no row.
+const DONE: &[u8] = b"C\0\0\0\x07OK\0";
+
+/// What a [`TestServer`] answers a client that asks for TLS.
+#[derive(Clone)]
+enum Answer {
+    /// That it speaks none.
+    Plain,
+    /// That it speaks it, and then [`DECLINED`] to the first that the client says.
+    Declines,
+    /// TLS, by this acceptor, and then what it does with what the client says over it.
+    Speaks(TlsAcceptor, Then),
+}
+
+/// What a [`TestServer`] does with what a client says over TLS.
 #[derive(Clone, Copy)]
 enum Then {
-    /// It reads it, and answers nothing.
+    /// It lets the client in, reads what it says, and answers nothing.
     Silent,
-    /// It answers the first of it with [`SPOILED`].
+    /// It lets the client in, and answers the first that it says with [`SPOILED`].
     Spoils,
+    /// It asks the client for its password, lets it in, and answers its statements as [`answered`] says.
+    Asks,
 }
 
 /// How a connection went that a client made to a [`TestServer`].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Met {
     /// It asked for no TLS, or went on without it, and was opened plain.
     Plain,
     /// It was opened over TLS: the client took the server's certificate.
     Tls,
-    /// It asked for TLS and went before it was opened: the client refused the server.
+    /// It was opened over TLS once the client had sent this password, which it was asked for in clear.
+    LoggedIn(String),
+    /// It asked for TLS and went before it was opened: the client refused the server, or was refused by it.
     Refused,
 }
 
@@ -67,7 +91,11 @@ impl TestServer {
     ///
     /// The machine's error where no port is free, and one that says that the data is not valid where `proof` is no certificate with its key.
     pub async fn start(proof: Option<&str>) -> io::Result<Self> {
-        Self::listen(proof.map(acceptor).transpose()?, Then::Silent).await
+        let answer = match proof {
+            Some(proof) => Answer::Speaks(acceptor(proof)?, Then::Silent),
+            None => Answer::Plain,
+        };
+        Self::listen(answer).await
     }
 
     /// Starts a server that shows `proof`, as [`TestServer::start`] does, and answers what a client says once its connection is opened over TLS with a record that does not decrypt, so that the connection breaks after its client believed the server.
@@ -76,18 +104,36 @@ impl TestServer {
     ///
     /// Those of [`TestServer::start`].
     pub async fn spoiling(proof: &str) -> io::Result<Self> {
-        Self::listen(Some(acceptor(proof)?), Then::Spoils).await
+        Self::listen(Answer::Speaks(acceptor(proof)?, Then::Spoils)).await
     }
 
-    /// Starts a server that speaks TLS by `acceptor`, or none, and does `then` with what a client says over it.
-    async fn listen(acceptor: Option<TlsAcceptor>, then: Then) -> io::Result<Self> {
+    /// Starts a server that shows `proof`, as [`TestServer::start`] does, asks each client for its password in clear once TLS stands, takes whatever it sends, and tells it to the test; then each statement of the client's is done, with no row, so that a transaction that a test begins there is begun and finished.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`TestServer::start`].
+    pub async fn asking(proof: &str) -> io::Result<Self> {
+        Self::listen(Answer::Speaks(acceptor(proof)?, Then::Asks)).await
+    }
+
+    /// Starts a server that says that it speaks TLS, and ends each handshake with an alert, as one that has no terms in common with its client.
+    ///
+    /// # Errors
+    ///
+    /// The machine's error where no port is free.
+    pub async fn declining() -> io::Result<Self> {
+        Self::listen(Answer::Declines).await
+    }
+
+    /// Starts a server that gives `answer` to each client that asks for TLS.
+    async fn listen(answer: Answer) -> io::Result<Self> {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;
         let port = listener.local_addr()?.port();
         let (tell, met) = mpsc::unbounded_channel();
         let task = tokio::spawn(async move {
             let mut connections = JoinSet::new();
             while let Ok((stream, _)) = listener.accept().await {
-                connections.spawn(serve(stream, acceptor.clone(), then, tell.clone()));
+                connections.spawn(serve(stream, answer.clone(), tell.clone()));
             }
         });
         Ok(Self { port, met, task })
@@ -136,32 +182,38 @@ fn acceptor(proof: &str) -> io::Result<TlsAcceptor> {
 /// Takes one connection as a database's server does, tells how it went, and holds it until the client closes it.
 async fn serve(
     mut stream: TcpStream,
-    acceptor: Option<TlsAcceptor>,
-    then: Then,
+    answer: Answer,
     tell: UnboundedSender<Met>,
 ) -> io::Result<()> {
     if message(&mut stream).await? != ASKS_FOR_TLS {
         return open(stream, Met::Plain, &tell).await;
     }
-    let ended = match acceptor {
-        None => {
+    let ended = match answer {
+        Answer::Plain => {
             stream.write_all(b"N").await?;
             match message(&mut stream).await {
                 Ok(_) => return open(stream, Met::Plain, &tell).await,
-                Err(ended) => ended,
+                Err(ended) => Err(ended),
             }
         }
-        Some(acceptor) => {
+        Answer::Declines => {
+            stream.write_all(b"S").await?;
+            stream.read_u8().await?;
+            stream.write_all(DECLINED).await?;
+            // Read to its end: a socket closed on bytes that it did not read may take the alert with it.
+            unanswered(stream).await
+        }
+        Answer::Speaks(acceptor, then) => {
             stream.write_all(b"S").await?;
             match greeted(&acceptor, stream).await {
                 Ok(stream) => return over_tls(stream, then, &tell).await,
-                Err(ended) => ended,
+                Err(ended) => Err(ended),
             }
         }
     };
     // A test that waits for no more has dropped its end, and is told nothing.
     let _ = tell.send(Met::Refused);
-    Err(ended)
+    ended
 }
 
 /// Returns `stream` over TLS, once its client has taken the server's certificate and asked for its connection.
@@ -171,22 +223,52 @@ async fn greeted(acceptor: &TlsAcceptor, stream: TcpStream) -> io::Result<TlsStr
     Ok(stream)
 }
 
-/// Opens the connection of `stream` over TLS, does `then` with what its client says, and reads the rest, unanswered, until it goes.
+/// Opens the connection of `stream` over TLS, and does `then` with what its client says, until it goes.
 async fn over_tls(
     mut stream: TlsStream<TcpStream>,
     then: Then,
     tell: &UnboundedSender<Met>,
 ) -> io::Result<()> {
-    let_in(&mut stream, Met::Tls, tell).await?;
     match then {
-        Then::Silent => {}
+        Then::Silent => open(stream, Met::Tls, tell).await,
         Then::Spoils => {
+            let_in(&mut stream, Met::Tls, tell).await?;
             stream.read_u8().await?;
             // Under the TLS, whose own writer would encrypt it.
             stream.get_mut().0.write_all(SPOILED).await?;
+            unanswered(stream).await
+        }
+        Then::Asks => {
+            stream.write_all(ASKS_IN_CLEAR).await?;
+            stream.flush().await?;
+            // The kind of the message, which can be no other than a password.
+            stream.read_u8().await?;
+            let said = message(&mut stream).await?;
+            let password = String::from_utf8_lossy(&said);
+            let met = Met::LoggedIn(password.trim_end_matches('\0').to_owned());
+            let_in(&mut stream, met, tell).await?;
+            answered(stream).await
         }
     }
-    unanswered(stream).await
+}
+
+/// Answers what the client of `stream` says once it is let in, until it goes: each statement is done, with no row, and each message is answered that the server is ready, in a transaction from a `BEGIN` to the `COMMIT` or the `ROLLBACK` after it, and in none else.
+async fn answered(mut stream: impl AsyncRead + AsyncWrite + Unpin) -> io::Result<()> {
+    let mut within = b'I';
+    loop {
+        let kind = stream.read_u8().await?;
+        let said = message(&mut stream).await?;
+        match said.as_slice() {
+            b"BEGIN\0" => within = b'T',
+            b"COMMIT\0" | b"ROLLBACK\0" => within = b'I',
+            _ => {}
+        }
+        if kind == b'Q' {
+            stream.write_all(DONE).await?;
+        }
+        stream.write_all(&[b'Z', 0, 0, 0, 5, within]).await?;
+        stream.flush().await?;
+    }
 }
 
 /// Opens the connection of `stream`, which is as `met`, and reads what its client says, unanswered, until it goes.
@@ -217,7 +299,7 @@ async fn unanswered(mut stream: impl AsyncRead + Unpin) -> io::Result<()> {
     Ok(())
 }
 
-/// Reads one message of a client that has not opened its connection yet, its length first, and returns its body.
+/// Reads one message of a client, its length first, and returns its body: whole, one of a client that has not opened its connection yet; any other, what comes after the byte of its kind.
 async fn message(stream: &mut (impl AsyncRead + Unpin)) -> io::Result<Vec<u8>> {
     let length = stream.read_u32().await?;
     let mut body = Vec::new();

@@ -113,7 +113,7 @@ pub enum NotAdmitted {
 
 /// Returns who is signed in by the identity that `proven` holds, at `at`, among `members`: those of the organisation of the request that `returned` holds, whom its store finds by that identity or by the address that was verified.
 ///
-/// At most one member of an organisation has an address, since an address is one actor's, and at most one is bound to an identity; so the order of `members` changes no answer. The second is what the store of the bindings is designed to hold, and no store keeps a binding yet. It is designed to hold one thing more, which cannot be judged here: of two who first sign in as one member at once, each is answered as bound, and one binding is to be kept and the other person refused.
+/// At most one member of an organisation has an address, since an address is one actor's, and at most one is bound to an identity, which is for the store of the bindings to hold; so the order of `members` changes no answer. One thing more cannot be judged here: of two who first sign in as one member at once, each would be answered as bound, were both judged on the members as they stood before. So the caller reads `members` and keeps the binding under one lock, and the second of the two is judged on what the first kept.
 ///
 /// The identity is asked first, and settles it: where a member is bound to it, neither the address nor the code is looked at.
 ///

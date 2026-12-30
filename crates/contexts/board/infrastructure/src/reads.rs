@@ -13,7 +13,7 @@ use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{Folded, Readable, Row, fold, folded, head, of_card, readable, seq};
+use crate::lines::{Folded, Readable, Row, fold, folded, head, of_card, parsed, readable, seq};
 use crate::links::{self, KeptLink};
 
 pub(crate) use chain::chained;
@@ -35,7 +35,7 @@ struct Kept {
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Corrupt`] where no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn card(database: &Bound, card: CardId) -> Result<Option<Read>, Failure> {
     let (org, id) = (database.key().as_str(), card.as_uuid());
     let mut reading = database.begin().await.map_err(read)?;
@@ -91,7 +91,7 @@ pub(crate) async fn numbered(
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Corrupt`] where a line's number, or the head, is no line's; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn follow(
     database: &Bound,
     after: Option<Seq>,
@@ -106,9 +106,11 @@ pub(crate) async fn follow(
         .unwrap_or(0);
     let rows = sqlx::query_as!(
         Row,
-        r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+        "SELECT seq, card, revision,
+            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'
+                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3"#,
+        FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3",
         org,
         after.map_or(0, i64::from),
         i64::from(limit.get())
@@ -124,25 +126,29 @@ pub(crate) async fn follow(
     })
 }
 
-/// Returns `row` as the feed passes it: a line that this program reads, or one that a newer program wrote, with its place.
+/// Returns `row` as the feed passes it: a line that this program reads; or, by its place and its kind, one that a newer program wrote or one that does not read.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where its number is no line's, since nobody could then say which line was passed.
 fn fed(row: Row) -> Result<Fed, Failure> {
-    let (number, card) = (row.seq, row.card);
-    match readable(row)? {
-        Readable::Entry(entry) => Ok(Fed::Line(entry)),
-        Readable::Newer { kind, v } => Ok(Fed::Newer {
-            seq: seq(number)?,
-            card: card.map(CardId::from_uuid),
-            kind,
-            v,
-        }),
-    }
+    let (seq, card) = (seq(row.seq)?, row.card.map(CardId::from_uuid));
+    Ok(match parsed(row) {
+        Ok(Readable::Entry(entry)) => Fed::Line(entry),
+        Ok(Readable::Newer { kind, v }) => Fed::Newer { seq, card, kind, v },
+        Err(unread) => Fed::Unread {
+            seq,
+            card,
+            kind: unread.kind,
+        },
+    })
 }
 
 /// Folds every card that the organisation's log holds lines of or that the store keeps of it, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot. A line that names no card is counted among the lines read, and folds into no card.
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     let org = database.key().as_str();
     let mut reading = snapshot(database).await?;
@@ -156,9 +162,11 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     .map_err(|error| of(&error))?;
     let rows = sqlx::query_as!(
         Row,
-        r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+        "SELECT seq, card, revision,
+            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'
+                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE org = $1 ORDER BY card, revision"#,
+        FROM events WHERE org = $1 ORDER BY card, revision",
         org
     )
     .fetch_all(reading.connection())
@@ -180,7 +188,7 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     };
     let mut lines: BTreeMap<Uuid, Vec<Row>> = BTreeMap::new();
     // A line that names no card is read and counted, and folds into no card: one that does
-    // not read is `Corrupt`, as the feed has it.
+    // not read ends the replay, as one of a card's does, though the feed goes past both.
     for row in rows {
         match row.card {
             Some(card) => lines.entry(card).or_default().push(row),

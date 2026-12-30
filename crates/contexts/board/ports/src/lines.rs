@@ -65,6 +65,15 @@ pub enum Fed {
         /// The shape of its kind that it was written in.
         v: NonZeroU16,
     },
+    /// A line that is unread: of a kind and a shape that this program knows, or of a shape that is none, whose row does not read as one. It is passed with its place, so that a follower goes on past it, and with nothing else that its row holds.
+    Unread {
+        /// Its number in the whole log.
+        seq: Seq,
+        /// The card that it is about, where it is about one, whose lines fold into no card while it stands among them.
+        card: Option<CardId>,
+        /// Its kind.
+        kind: String,
+    },
 }
 
 /// One line of a page, with its board, by which a caller decides who reads it.

@@ -45,7 +45,7 @@ impl PostgresStore {
     /// # Errors
     ///
     /// [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`] where `unit` is bound to no organisation, or to another.
-    fn ours(&self, unit: &Transaction) -> Result<String, Failure> {
+    pub(crate) fn ours(&self, unit: &Transaction) -> Result<String, Failure> {
         if !self.database.binds(unit) {
             return Err(Failure::Misused(NOT_ITS_ORGANISATIONS));
         }
