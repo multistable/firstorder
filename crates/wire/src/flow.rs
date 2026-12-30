@@ -13,7 +13,9 @@ mod pull;
 mod spend;
 mod turn;
 
-pub use arrival::{ClaimedArrival, GoneArrival, ReturnArrival};
+pub use arrival::{
+    AttemptArrival, ClaimedArrival, EndedArrival, GoneArrival, ReturnArrival, StartedArrival,
+};
 pub use attempt::{AttemptClaimed, AttemptStarted, RunnerId};
 pub use hand::CardHandedOn;
 pub use numbers::{AttemptNumber, SessionNumber, TurnNumber};

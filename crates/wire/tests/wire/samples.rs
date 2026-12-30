@@ -10,8 +10,8 @@ use firstorder_wire::access::{
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{CardView, CardsPage, Command, Committed, Drifted, Receipt, Replayed};
 use firstorder_wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, GoneArrival, RegisterCall, RetireCall,
-    ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
+    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, RegisterCall,
+    RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
@@ -247,6 +247,8 @@ fn pools() -> Vec<Value> {
 fn arrivals() -> Vec<Value> {
     [
         json_of(ClaimedArrival::samples()),
+        json_of(StartedArrival::samples()),
+        json_of(EndedArrival::samples()),
         json_of(GoneArrival::samples()),
         json_of(ReturnArrival::samples()),
     ]

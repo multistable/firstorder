@@ -22,6 +22,18 @@ const LOST: &str = "The card's last turn was lost: its attempts failed too many 
 /// The reason that a card is handed on with where its last turn reached its limit.
 const OVER_DEADLINE: &str = "The card's last turn ran to its time limit and was ended.";
 
+/// The reason that a card is handed on with where its last turn failed.
+const FAILED: &str = "The card's last turn failed: it could not go on with its work.";
+
+/// The reason that a card is handed on with where its last turn had no step left.
+const OUT_OF_STEPS: &str = "The card's last turn took every step that it may take, and ended.";
+
+/// The reason that a card is handed on with where its last turn had no money left.
+const OUT_OF_MONEY: &str = "The card's last turn spent all that it may spend, and ended.";
+
+/// The reason that a card is handed on with where its last turn ended in a way that a newer program wrote.
+const NOT_KNOWN: &str = "The card's last turn ended in a way that this program does not know.";
+
 /// A card whose step the engine takes, as its unit locked it and read it: `card` as the unit's last act left it, its `run`, and the attempts of it that the store keeps, `kept`; at the unit's time, `at`, under the policy of `judging`.
 pub(super) struct Stepping<'a, B, F, T, E, A> {
     /// The engine's parts in the card's organisation.
@@ -226,9 +238,11 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
             Turn::Settled(Some(ended)) => match &ended.how {
                 Open::Known(Ending::Lost) => LOST,
                 Open::Known(Ending::OverDeadline) => OVER_DEADLINE,
-                Open::Known(Ending::Stopped | Ending::Completed) | Open::Unknown(_) => {
-                    return Err(apart());
-                }
+                Open::Known(Ending::Failed) => FAILED,
+                Open::Known(Ending::OutOfSteps) => OUT_OF_STEPS,
+                Open::Known(Ending::OutOfMoney) => OUT_OF_MONEY,
+                Open::Unknown(_) => NOT_KNOWN,
+                Open::Known(Ending::Stopped | Ending::Completed) => return Err(apart()),
             },
             Turn::Settled(None) | Turn::Running(_) => return Err(apart()),
         };

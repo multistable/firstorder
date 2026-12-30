@@ -93,7 +93,15 @@ fn again(run: &Run, kind: Kind) -> Option<(SessionNumber, Occasion)> {
             Some((ended.session, *occasion))
         }
         (
-            Open::Known(Ending::Stopped | Ending::Lost | Ending::Completed | Ending::OverDeadline)
+            Open::Known(
+                Ending::Stopped
+                | Ending::Lost
+                | Ending::Completed
+                | Ending::OverDeadline
+                | Ending::Failed
+                | Ending::OutOfSteps
+                | Ending::OutOfMoney,
+            )
             | Open::Unknown(_),
             _,
         ) => None,
