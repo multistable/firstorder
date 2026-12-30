@@ -74,8 +74,8 @@ const NO_KEY: &str = "A command's key is 1 to 255 characters of visible ASCII, f
 const ANOTHER_KEY: &str =
     "Give `--key` a key that an earlier run printed, or leave it out to make a new one.";
 
-/// The roles that a card may be moved to, in the order of the board's columns.
-const ROLES: [&str; 9] = [
+/// The roles that a card may be moved to, in the order of the board's columns. The test of a role outside them, beside this file, reads them too.
+pub(super) const ROLES: [&str; 9] = [
     "intake",
     "waiting_for_yes",
     "waiting_to_start",

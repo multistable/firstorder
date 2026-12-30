@@ -234,6 +234,7 @@ fn a_link_that_nothing_answered_is_run_again_under_the_key_that_it_made() {
 /// - `card tag`, `card untag`, `card unlink`, `card ask`, `card withdraw-ask`, `card answer` and `card split` are among them, each of the level 1.
 #[test]
 fn a_command_that_changes_a_card_declares_that_it_writes_and_reaches_nothing_outside() {
+    // A card command that reads joins this exclusion by its words, never by the effect that it declares, so that one that writes and says that it reads does not pass by.
     let changing: Vec<&Command> = COMMANDS
         .iter()
         .filter(|command| command.words.starts_with("card ") && command.words != "card show")
@@ -241,7 +242,12 @@ fn a_command_that_changes_a_card_declares_that_it_writes_and_reaches_nothing_out
 
     for command in &changing {
         let declared = (command.effect, command.external);
-        assert_eq!(declared, (Effect::Writes, false), "{}", command.words);
+        assert_eq!(
+            declared,
+            (Effect::Writes, false),
+            "{}: a card command that reads joins the exclusion of `card show`, by its words",
+            command.words
+        );
     }
     for words in [
         "card tag",
