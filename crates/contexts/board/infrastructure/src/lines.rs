@@ -176,31 +176,57 @@ pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Failure> {
     Ok(board_domain::replay(&entries).map(|folded| Folded::Card(Box::new(folded))))
 }
 
-/// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole, or absent from a line that names no card.
+/// A row that does not read as a line, and is of no newer program's: what may be said of it, and nothing of its text.
+pub(crate) struct Unread {
+    /// Its number in the whole log, as its column holds it.
+    seq: i64,
+    /// Its event's kind.
+    pub(crate) kind: String,
+}
+
+/// Reads `row` as [`parsed`] does, for a caller that a line which does not read stops.
 ///
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where it is of a kind and a shape that this program knows, and does not read.
 pub(crate) fn readable(row: Row) -> Result<Readable, Failure> {
-    let unreadable = || {
+    parsed(row).map_err(|unread| {
         Failure::Corrupt(format!(
             "The line {} of the log does not read as a line of `{}`.",
-            row.seq, row.kind
+            unread.seq, unread.kind
         ))
-    };
-    let v = u16::try_from(row.v)
-        .ok()
-        .and_then(NonZeroU16::new)
-        .ok_or_else(unreadable)?;
+    })
+}
+
+/// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole, or absent from a line that names no card.
+///
+/// # Errors
+///
+/// [`Unread`] where it is of a kind and a shape that this program knows, and does not read, or where its shape is no number of one.
+pub(crate) fn parsed(row: Row) -> Result<Readable, Unread> {
+    let shape = u16::try_from(row.v).ok().and_then(NonZeroU16::new);
     let known = Event::KINDS
         .iter()
         .find(|(kind, _)| *kind == row.kind)
         .map(|(_, known)| *known);
-    if known.is_none_or(|known| v > known) {
-        return Ok(Readable::Newer { kind: row.kind, v });
-    }
-    let payload: Value = serde_json::from_str(&row.body).map_err(|_| unreadable())?;
-    let at = Timestamp::from_microsecond(row.at).map_err(|_| unreadable())?;
+    let read = match shape {
+        Some(v) if known.is_none_or(|known| v > known) => {
+            return Ok(Readable::Newer { kind: row.kind, v });
+        }
+        Some(_) => entry(&row),
+        None => None,
+    };
+    read.map(|entry| Readable::Entry(Box::new(entry)))
+        .ok_or(Unread {
+            seq: row.seq,
+            kind: row.kind,
+        })
+}
+
+/// Returns the entry that `row`, of a kind and a shape that this program knows, reads as, where it reads.
+fn entry(row: &Row) -> Option<Entry> {
+    let payload: Value = serde_json::from_str(&row.body).ok()?;
+    let at = Timestamp::from_microsecond(row.at).ok()?;
     let written = json!({
         "seq": row.seq,
         "card": row.card.map(|card| card.to_string()),
@@ -213,9 +239,7 @@ pub(crate) fn readable(row: Row) -> Result<Readable, Failure> {
         "policy": row.policy,
         "cause": row.cause,
     });
-    serde_json::from_value(written)
-        .map(|entry| Readable::Entry(Box::new(entry)))
-        .map_err(|_| unreadable())
+    serde_json::from_value(written).ok()
 }
 
 /// Returns `time` in microseconds since the Unix epoch, as the store reads it from Postgres, as a time.

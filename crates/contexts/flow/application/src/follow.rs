@@ -79,7 +79,8 @@ fn owed(lines: &[Fed]) -> (Vec<CardId>, Option<Seq>) {
                 card,
                 kind: _,
                 v: _,
-            } => (*seq, *card),
+            }
+            | Fed::Unread { seq, card, kind: _ } => (*seq, *card),
         };
         cards.extend(card);
         through = Some(seq);

@@ -45,19 +45,19 @@
           "format": "uint32",
           "minimum": 1,
           "maximum": 4294967295,
-          "description": "The card's revision after the line. Absent from a line about the organisation, and from one of a kind, or a shape of its kind, that the program does not know."
+          "description": "The card's revision after the line. Absent from a line about the organisation, and from one that the program does not read, since it does not know it or its text is spoilt."
         },
         "at": {
           "$ref": "#/$defs/Time",
-          "description": "When the line was written, by the database's clock. Absent from a line of a kind, or a shape of its kind, that the program does not know."
+          "description": "When the line was written, by the database's clock. Absent from a line that the program does not read, since it does not know it or its text is spoilt."
         },
         "actor": {
           "$ref": "#/$defs/ActorId",
-          "description": "Who did what the line says. Absent from a line of a kind, or a shape of its kind, that the program does not know."
+          "description": "Who did what the line says. Absent from a line that the program does not read, since it does not know it or its text is spoilt."
         },
         "via": {
           "$ref": "#/$defs/Via",
-          "description": "Through which door the act came. Absent from a line of a kind, or a shape of its kind, that the program does not know."
+          "description": "Through which door the act came. Absent from a line that the program does not read, since it does not know it or its text is spoilt."
         },
         "kind": {
           "type": "string",
@@ -66,7 +66,7 @@
         "payload": {
           "type": "object",
           "additionalProperties": true,
-          "description": "The kind's own fields, as the definition of `events.json` named for the kind says. Absent where the line holds private words that this reader may not see, or may hold some and the program cannot read its card, and from a line of a kind, or a shape of its kind, that the program does not know."
+          "description": "The kind's own fields, as the definition of `events.json` named for the kind says. Absent where the line holds private words that this reader may not see, or may hold some and the program cannot read its card, and from a line that the program does not read, since it does not know it or its text is spoilt."
         },
         "to": {
           "$ref": "#/$defs/Addressee",
@@ -74,18 +74,18 @@
         },
         "policy": {
           "$ref": "#/$defs/PolicyNumber",
-          "description": "The number of the policy that judged the act. Absent from a line of a kind, or a shape of its kind, that the program does not know."
+          "description": "The number of the policy that judged the act. Absent from a line that the program does not read, since it does not know it or its text is spoilt."
         },
         "cause": {
           "$ref": "#/$defs/Seq",
-          "description": "The `seq` of the line that led to this one. Absent from a line that no other line led to, and from one of a kind, or a shape of its kind, that the program does not know."
+          "description": "The `seq` of the line that led to this one. Absent from a line that no other line led to, and from one that the program does not read, since it does not know it or its text is spoilt."
         }
       },
       "required": [
         "seq",
         "kind"
       ],
-      "description": "A line of the log, as its reader may see it: whole, as an entry is written; without its payload, where it holds private words that the reader may not see; or by its number, its card and its kind alone, where a newer program wrote it, of a kind, or a shape of its kind, that the program does not know."
+      "description": "A line of the log, as its reader may see it: whole, as an entry is written; without its payload, where it holds private words that the reader may not see; or by its number, its card and its kind alone, where it is a line that the program does not read, since it does not know it or its text is spoilt."
     },
     "Seq": {
       "type": "integer",

@@ -45,7 +45,7 @@ struct Row {
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows, or a line's board, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Corrupt`] where a line's number is no line's, or its board no board's id; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn page(
     database: &Bound,
     after: Option<Seq>,
@@ -93,6 +93,10 @@ pub(crate) async fn page(
 }
 
 /// Returns `row` as the feed passes it, with its board.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where its board is no board's id, since nobody could then say who reads the line, or where its number is no line's.
 fn paged(row: Row) -> Result<Paged, Failure> {
     let board = match row.board {
         Some(board) => Some(BoardId::from_str(&board).map_err(|_| {

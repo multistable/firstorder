@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The feed's pages, as each caller reads them: a test for each line that a reader may not see, and the private words of a line held equal to those of a card's view; in `closed`, the lines of a board that the policy closes; in `pages`, pages held equal to the log read whole. That no page holds another organisation's lines is the store's to hold, by its suite.
+//! The feed's pages, as each caller reads them: a test for each line that a reader may not see, and the private words of a line held equal to those of a card's view; in `closed`, the lines of a board that the policy closes; in `pages`, pages held equal to the log read whole; in `unread`, pages over a line that does not read. That no page holds another organisation's lines is the store's to hold, by its suite.
 
 mod closed;
 mod pages;
+mod unread;
 
 use std::num::{NonZeroU16, NonZeroU32};
 
@@ -114,6 +115,11 @@ async fn log(store: &PostgresStore) -> Vec<Value> {
                 card: _,
                 kind: _,
                 v: _,
+            }
+            | Fed::Unread {
+                seq: _,
+                card: _,
+                kind: _,
             } => None,
         })
         .collect()

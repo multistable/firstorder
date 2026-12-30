@@ -99,7 +99,7 @@ struct Facts {
     member: bool,
     /// The readers asked of so far, each with whether the reader is one of them.
     held: BTreeMap<Readers, bool>,
-    /// The cards of the lines at hand that may hold private words, but one that holds a newer program's line, which does not fold.
+    /// The cards of the lines at hand that may hold private words, but one that does not fold, since it holds a newer program's line or one that is unread.
     cards: BTreeMap<CardId, Card>,
 }
 
@@ -195,7 +195,7 @@ async fn ask<S: Store, A: Grants<S::Unit>>(
     Ok(())
 }
 
-/// Reads anew each card whose private words one of `lines` may hold, where the reader reads the line at all.
+/// Reads anew each card whose private words one of `lines` may hold, where the reader reads the line at all. A card that does not fold is left out, and stops no page: nobody can say who reads its private words, so none are shown.
 async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Paged]) -> Result<(), Failure> {
     let cards: BTreeSet<CardId> = lines
         .iter()
@@ -210,27 +210,36 @@ async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Paged]) -> Result
                 card: _,
                 kind: _,
                 v: _,
+            }
+            | Fed::Unread {
+                seq: _,
+                card: _,
+                kind: _,
             } => None,
         })
         .collect();
     facts.cards.clear();
     for id in cards {
-        match store.read_card(id).await? {
-            Some(Read::Card(card)) => {
+        match store.read_card(id).await {
+            Ok(Some(Read::Card(card))) => {
                 facts.cards.insert(id, *card);
             }
-            Some(Read::Newer {
-                board: _,
-                kind: _,
-                v: _,
-            })
-            | None => {}
+            Ok(
+                Some(Read::Newer {
+                    board: _,
+                    kind: _,
+                    v: _,
+                })
+                | None,
+            )
+            | Err(Failure::Corrupt(_)) => {}
+            Err(failure) => return Err(failure),
         }
     }
     Ok(())
 }
 
-/// Returns `paged` as its reader may see it, decided on `facts`, as this function alone decides it: none where they may not read it, as nobody reads a line of a closed board who holds nothing there; its number, its card and its kind alone, where a newer program wrote it; without its words, where a view of its card would not show them; and else whole.
+/// Returns `paged` as its reader may see it, decided on `facts`, as this function alone decides it: none where they may not read it, as nobody reads a line of a closed board who holds nothing there; its number, its card and its kind alone, where a newer program wrote it or it is unread; without its words, where a view of its card would not show them; and else whole.
 fn told(paged: Paged, facts: &Facts) -> Option<FeedItem> {
     if !facts.reads(&paged) {
         return None;
@@ -242,7 +251,8 @@ fn told(paged: Paged, facts: &Facts) -> Option<FeedItem> {
             card,
             kind,
             v: _,
-        } => return Some(FeedItem::newer(seq, card, kind)),
+        }
+        | Fed::Unread { seq, card, kind } => return Some(FeedItem::newer(seq, card, kind)),
     };
     match sort(&entry.event) {
         Sort::Words(_) => {}
@@ -296,6 +306,11 @@ impl Facts {
                     card: _,
                     kind: _,
                     v: _,
+                }
+                | Fed::Unread {
+                    seq: _,
+                    card: _,
+                    kind: _,
                 } => None,
             })
             .filter(|(card, said)| said.read_by(card, self.reader_on(card)) == Words::Withheld)
@@ -332,6 +347,11 @@ fn readers(paged: &Paged) -> Option<Readers> {
             card: _,
             kind: _,
             v: _,
+        }
+        | Fed::Unread {
+            seq: _,
+            card: _,
+            kind: _,
         } => of_its_board(),
     }
 }
@@ -345,6 +365,11 @@ fn seq(line: &Fed) -> Seq {
             card: _,
             kind: _,
             v: _,
+        }
+        | Fed::Unread {
+            seq,
+            card: _,
+            kind: _,
         } => *seq,
     }
 }

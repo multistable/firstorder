@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The organisation and the board that each line of the log says: the rows kept before the tables carried the organisation are the organisation `local`'s, the lines kept before a line said its board take their card's, each line that a unit appends on a card takes its card's, and a line about the organisation names none.
+//! The organisation and the board that each line of the log says: the rows kept before the tables carried the organisation are the organisation `local`'s, the lines kept before a line said its board take their card's, each line that a unit appends on a card takes its card's, and a line about the organisation names none. Beside them, what each read of the log does of a line that does not read.
 
 use std::num::NonZeroU16;
 
 use board_ports::suite::{ByHand, Stores, board, card, created, created_on};
-use board_ports::{Failure, Store};
+use board_ports::{Failure, Fed, Followed, Paged, Read, Store};
 use firstorder_board_infrastructure::testing::Empty;
 use firstorder_board_infrastructure::{DIGESTS, HISTORY, NotMigrated, migratable, migrate};
 use pg::{Failure as Postgres, TestDatabase, Unmigrated};
-use wire::board::NoteAdded;
+use wire::board::{CardId, NoteAdded, Seq};
 use wire::log::Event;
 
 /// Returns the event that adds a note to a card.
@@ -151,14 +151,32 @@ async fn a_log_whose_lines_carry_no_digest_is_refused_and_left_as_it_was() {
     assert_eq!((answered, taken), (Ok(()), Ok(())));
 }
 
-/// A line that names no card, of a kind and a shape that this program knows, that does not read is `Corrupt` in a replay as in a follow, in the same words.
+/// Returns the line `seq`, about `card`, where it is about one, as the feed passes a note that does not read.
+fn unread(seq: u64, card: Option<CardId>) -> Fed {
+    Fed::Unread {
+        seq: Seq::new(seq).unwrap(),
+        card,
+        kind: "note.added".to_owned(),
+    }
+}
+
+/// Returns the failure of a read that ends at the line `seq`, a note that does not read, which says nothing of its row but that.
+fn ended_at(seq: u64) -> Failure {
+    Failure::Corrupt(format!(
+        "The line {seq} of the log does not read as a line of `note.added`."
+    ))
+}
+
+/// A line that names no card, of a kind and a shape that this program knows, that does not read is passed by a follow, by its number and its kind alone, and is `Corrupt` in a replay.
 ///
 /// Scenario: a line about the organisation of the kind `note.added`, in its shape 1, is written by hand with an empty body, which is not that kind's shape; the log is followed, and replayed.
 ///
 /// Expected behavior:
-/// - the follow and the replay are each `Corrupt`, naming the line 1 and its kind `note.added`.
+/// - the follow passes the line 1 as unread, with no card and its kind `note.added`, and the head 1;
+/// - the replay is `Corrupt`, naming the line 1 and its kind.
 #[tokio::test]
-async fn a_line_that_names_no_card_and_does_not_read_is_corrupt_in_a_replay_as_in_a_follow() {
+async fn a_line_that_names_no_card_and_does_not_read_is_passed_by_a_follow_and_corrupt_in_a_replay()
+{
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
     empty
@@ -169,14 +187,107 @@ async fn a_line_that_names_no_card_and_does_not_read_is_corrupt_in_a_replay_as_i
         })
         .await;
 
-    let followed = store.follow(None, NonZeroU16::MAX).await.err();
+    let followed = store.follow(None, NonZeroU16::MAX).await;
     let replayed = store.replay().await.err();
     empty.remove().await.unwrap();
 
-    let unread = Failure::Corrupt(
-        "The line 1 of the log does not read as a line of `note.added`.".to_owned(),
+    let passed = Followed {
+        lines: vec![unread(1, None)],
+        head: Seq::new(1),
+    };
+    assert_eq!(followed, Ok(passed));
+    assert_eq!(replayed, Some(ended_at(1)));
+}
+
+/// By hand, in the lines 2 to 7 of the organisation `test`, notes on one card, what a line cannot say: a body that is another shape's, one that is no JSON, a policy's number and a cause's that are none, and a shape and a revision that are none.
+const SPOILT: &str = r#"
+    UPDATE events SET body = '{"text": ["swordfish"]}' WHERE org = 'test' AND seq = 2;
+    UPDATE events SET body = 'swordfish' WHERE org = 'test' AND seq = 3;
+    UPDATE events SET policy = 0 WHERE org = 'test' AND seq = 4;
+    UPDATE events SET cause = 0 WHERE org = 'test' AND seq = 5;
+    UPDATE events SET v = 0 WHERE org = 'test' AND seq = 6;
+    UPDATE events SET revision = 0 WHERE org = 'test' AND seq = 7;
+"#;
+
+/// Whatever of a line on a card does not read, but its number, its card and its board, a follow and a page pass it by its number, its card and its kind alone, with the lines on both sides of it; its card does not read, and a replay ends there, each in a sentence that holds none of its words.
+///
+/// Scenario: the card 1 is created on `main` with six notes, and the card 2 after it. By hand, each of the six is spoilt in one way: its body is another shape's, or no JSON; its policy's number, its cause, its shape or its revision is 0. The log is followed, a page is read of it whole, both cards are read, and the log is replayed.
+///
+/// Expected behavior:
+/// - the follow and the page hold the two creations as they were kept, and the six lines between them as unread, on the card 1, and each line of the page is of `main`;
+/// - the card 2 reads, and the card 1 is `Corrupt`, as the replay is, at the line 7: each reads a card's lines by their revisions, and that line's is now the lowest.
+#[tokio::test]
+async fn whatever_of_a_line_does_not_read_the_feed_passes_it_and_its_card_does_not_fold() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    let main = board("main");
+    empty
+        .kept("INSERT INTO boards (org, id, next_number) VALUES ('test', 'main', 1)")
+        .await
+        .unwrap();
+    created_on(&store, &main, card(1), 1, &vec![noted(); 6]).await;
+    created_on(&store, &main, card(2), 2, &[]).await;
+    let mut expected = store.follow(None, NonZeroU16::MAX).await.unwrap().lines;
+    empty.kept(SPOILT).await.unwrap();
+
+    let followed = store.follow(None, NonZeroU16::MAX).await.unwrap().lines;
+    let page = store.page(None, None, NonZeroU16::MAX).await.unwrap();
+    let stopped = store.read_card(card(1)).await.err();
+    let other = store.read_card(card(2)).await;
+    let replayed = store.replay().await.err();
+    empty.remove().await.unwrap();
+
+    for (line, seq) in expected[1..7].iter_mut().zip(2..) {
+        *line = unread(seq, Some(card(1)));
+    }
+    assert_eq!(followed, expected);
+    let paged = expected.into_iter().map(|line| Paged {
+        board: Some(main.clone()),
+        line,
+    });
+    assert_eq!(page, paged.collect::<Vec<_>>());
+    assert!(matches!(other, Ok(Some(Read::Card(_)))), "{other:?}");
+    assert_eq!([stopped, replayed], [Some(ended_at(7)), Some(ended_at(7))]);
+}
+
+/// A line whose number or whose board does not read fails the read that needs it, since nobody could then say which line was passed, or who reads it.
+///
+/// Scenario: the card 1 is created on `main` and noted. By hand, the note's board becomes the empty text, the one that is no board's id, and the log is followed and a page of it read; then its board is `main` again and its number 2^53, one past the greatest of a line, while the head stays at 2, and both are read again.
+///
+/// Expected behavior:
+/// - the page is `Corrupt` at the line whose board does not read; the follow, which gives no board, passes both lines;
+/// - the follow and the page are each `Corrupt` at the line whose number does not read.
+#[tokio::test]
+async fn a_line_whose_number_or_board_does_not_read_fails_the_read_that_needs_it() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    empty
+        .kept("INSERT INTO boards (org, id, next_number) VALUES ('test', 'main', 1)")
+        .await
+        .unwrap();
+    created_on(&store, &board("main"), card(1), 1, &[noted()]).await;
+    empty
+        .kept("UPDATE events SET board = '' WHERE org = 'test' AND seq = 2")
+        .await
+        .unwrap();
+    let boardless = store.page(None, None, NonZeroU16::MAX).await.err();
+    let passed = store.follow(None, NonZeroU16::MAX).await.unwrap();
+    empty
+        .kept("UPDATE events SET board = 'main', seq = 9007199254740992 WHERE org = 'test' AND seq = 2")
+        .await
+        .unwrap();
+    let followed = store.follow(None, NonZeroU16::MAX).await.err();
+    let page = store.page(None, None, NonZeroU16::MAX).await.err();
+    empty.remove().await.unwrap();
+
+    let corrupt = |sentence: &str| Some(Failure::Corrupt(sentence.to_owned()));
+    assert_eq!(
+        boardless,
+        corrupt("The line 2 of the log names the board ``, which is no board's id.")
     );
-    assert_eq!((followed, replayed), (Some(unread.clone()), Some(unread)));
+    assert_eq!(passed.lines.len(), 2);
+    let numberless = corrupt("The `seq` 9007199254740992 is no line's number.");
+    assert_eq!((followed, page), (numberless.clone(), numberless));
 }
 
 /// Each line that a unit appends on a card says the board of its card, its creation and the lines after it alike, and a line about the organisation says none.
