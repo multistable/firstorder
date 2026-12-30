@@ -48,13 +48,12 @@ pub(crate) async fn card(database: &Bound, card: CardId) -> Result<Option<Read>,
     .await
     .map_err(|error| of(&error))?;
     // A card's row and its first line are kept by one unit, so the lines that a later
-    // statement reads hold its creation.
-    let rows = match kept {
-        Some(board) => Some((board, of_card(&mut reading, org, id).await?)),
-        None => None,
-    };
+    // statement reads hold its creation. They are asked for where there is no row too, so
+    // that a card that is not there takes the same statements as one that is, which its
+    // caller may not be told of.
+    let rows = of_card(&mut reading, org, id).await?;
     reading.finish().await.map_err(read)?;
-    rows.map(|(board, rows)| fold(id, &board, rows)).transpose()
+    kept.map(|board| fold(id, &board, rows)).transpose()
 }
 
 /// Returns the card numbered `number` on `board`, folded from its lines, as the port's `read_numbered` says.
