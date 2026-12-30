@@ -31,15 +31,15 @@ impl EffectId {
     }
 }
 
-/// What an effect does outside. Each kind says what makes a repeat of it safe, since a try whose answer was lost is made again. Nor is what a try answered enough to know what it did: one that its caller cut at its end is answered as late, though the act was done outside, and though the unit that settled it may have been kept just before. The effect's row and the card's log say what was kept, and the outside alone says what was done.
+/// What an effect does outside. Each kind says what makes a repeat of it safe, since a try whose answer was lost is made again; and what makes an ask that comes late safe, since a program that froze once it kept that a try began, and before it asked, asks when it wakes, though a newer try was settled by then or the card owes the act no more. Nor is what a try answered enough to know what it did: one that its caller cut at its end is answered as late, though the act was done outside, and though the unit that settled it may have been kept just before. The effect's row and the card's log say what was kept, and the outside alone says what was done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EffectKind {
-    /// It reads the card's pulls from the forge. A repeat is safe, since a read changes nothing there, and only a state that the log does not hold is written.
+    /// It reads the card's pulls from the forge. A repeat is safe, and so is an ask that comes late, since a read changes nothing there, and only a state that the log does not hold is written.
     ReadPulls,
 }
 
 impl EffectKind {
-    /// Every kind that this program performs.
+    /// Every kind that this program performs, each once. The store reads the rows of these alone, so an effect of a kind left out is never tried.
     pub const ALL: [Self; 1] = [Self::ReadPulls];
 
     /// Returns the number that the store keeps of the kind: a number, once given, is never another kind's.
@@ -56,7 +56,7 @@ impl EffectKind {
         Self::ALL.into_iter().find(|kind| kind.number() == number)
     }
 
-    /// Returns what the kind does, as a line (of the log) says it.
+    /// Returns what the kind does, as a line (of the log) says it: no two kinds say one act, so that of two effects of a card that fail from one time neither is taken for the other's line.
     const fn said(self) -> OwedAct {
         match self {
             Self::ReadPulls => OwedAct::ReadPulls,

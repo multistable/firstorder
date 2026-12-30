@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses that an effect (an act owed outside) keeps, whatever it does: each test takes the effect's kind, goes through every kind that the program performs, and holds it to one promise against the engine's own loop, over the stores on Postgres.
 //!
-//! What a clause asks of a kind is stated once, in the five functions that match over every kind: how a card comes to owe the act, how it comes to owe it no more, what the outside answers, what the record of an answer writes, and which lines (of the log) such a record is. So a new kind is held to every clause once it has its arm in each. The clauses speak of an effect, its row and its outcome, and of nothing that drives it: the engine's loop is the one driver that there is, and a second one brings it as an argument of these tests.
+//! What a clause asks of a kind is stated once, in the five functions that match over every kind: how a card comes to owe the act, how it comes to owe it no more, what the outside answers, what the record of an answer writes, and which lines (of the log) such a record is. So a new kind is held to every clause once it has its arm in each, which the compiler asks for, and stands in [`EffectKind::ALL`], to which the domain's tests hold the acts that a line can say. An ask that comes later than its try allows is in `asked_late`. The clauses speak of an effect, its row and its outcome, and of nothing that drives it: the engine's loop is the one driver that there is, and a second one brings it as an argument of these tests.
+
+mod asked_late;
 
 use flow_application::{EffectKind, KeptEffect};
 use landing_application::testing::{Scripted, found};
 use wire::board::CardId;
-use wire::flow::{PullClosed, PullOpened};
+use wire::flow::{EffectFailed, PullClosed, PullOpened};
 use wire::landing::{ForgeFailure, PullState};
 use wire::log::Event;
 
@@ -108,14 +110,14 @@ impl Both {
     }
 }
 
-/// Checks that the act of `kind` that `card` owes in `both` settles, and is recorded once, though one engine after another dies as it performs the act, from 100 s: the first at the call `first`, a name and how many calls after the first one of that name, and each next engine a call later, until one has died after the calls `last`, made one after another. Then no engine dies any more, and one beats. Each engine beats once the last lease ran out and the act may be tried again.
+/// Checks that the act of `kind` that `card` owes in `both` settles, and is recorded once, though one engine after another dies as it performs the act, from 100 s: the first at the call `first`, a name and how many calls after the first one of that name, and each next engine a call later, until one has died after the calls `last`, made one after another. Then no engine dies any more, and one beats. Each engine beats once the last lease ran out and the act may be tried again. It returns the card's lines that say that the act keeps failing.
 async fn check_outlives(
     both: Both,
     kind: EffectKind,
     card: CardId,
     first: (&'static str, usize),
     last: &[&str],
-) {
+) -> Vec<EffectFailed> {
     let outside = outside(kind, Says::One);
     let (name, skipped) = first;
 
@@ -131,10 +133,27 @@ async fn check_outlives(
     }
     both.works_over(None, &[seconds], &outside).await;
     both.check_settled().await;
-    let outcomes = both.outcomes(kind, card).await;
+    let (outcomes, told) = (both.outcomes(kind, card).await, both.told(card).await);
     both.remove().await;
 
     assert_eq!(outcomes, outcome(kind, Says::One), "{kind:?}, {deaths:?}");
+    told
+}
+
+/// The clauses see what an act of each kind brought back, and tell one answer of its outside from another: else they would pass whatever the engine wrote.
+///
+/// Scenario: for each kind, what the record of one answer writes on the card is asked for, and what that of the other does.
+///
+/// Expected behavior:
+/// - each writes something, and the two differ.
+#[test]
+fn an_act_of_each_kind_leaves_a_record_that_tells_its_answers_apart() {
+    for kind in EffectKind::ALL {
+        let [one, another] = [Says::One, Says::Another].map(|says| outcome(kind, says));
+
+        assert!(!one.is_empty() && !another.is_empty(), "{kind:?}");
+        assert_ne!(one, another, "{kind:?}");
+    }
 }
 
 /// An owed act settles, and is recorded once, whichever call of the unit that begins its try an engine dies at.
@@ -172,6 +191,31 @@ async fn an_act_settles_though_an_engine_dies_at_any_call_that_begins_a_try_afte
 
         let kept = ["keep_effect", "finish"];
         Box::pin(check_outlives(both, kind, card, ("effect", 0), &kept)).await;
+    }
+}
+
+/// An owed act that has failed for an hour settles, is recorded once and is told once, whichever call an engine dies at of the unit that begins a try and writes the effect's line of the one before, which nothing settled.
+///
+/// Scenario: for each kind, a card comes to owe the act at 6 s, and an engine performs it at 10 s over an outside that fails; another performs it at 3 700 s, and dies once the outside has answered it, so that its try failed at its end, more than an hour after the first failure. One engine after another beats once that try has ended, each once the last one's lease ran out: the first dies once it has read the effect's row, the second a call later, and so on, until one has died once the unit that begins the try was kept, with the line written in it. Then an engine beats as the act may be tried again.
+///
+/// Expected behavior:
+/// - what the act brought back is on the card's log, once, and so is the line that says that the effect fails since 10 s;
+/// - no effect that is owed has a try that nothing settled, or fails.
+#[tokio::test]
+async fn an_act_settles_though_an_engine_dies_at_any_call_that_tells_that_it_keeps_failing() {
+    for kind in EffectKind::ALL {
+        let mut both = Both::create().await;
+        let card = both.comes_to_owe(kind, 5).await;
+        let answers = outside(kind, Says::One);
+        both.works_over(None, &[10], &outside(kind, Says::Nothing))
+            .await;
+        both.killed_over(3_700, card, ANSWERED, &answers).await;
+
+        let kept = ["append", "keep_effect", "finish"];
+        let told = Box::pin(check_outlives(both, kind, card, ("effect", 0), &kept)).await;
+
+        let since: Vec<_> = told.iter().map(|line| line.since).collect();
+        assert_eq!(since, [at(10)], "{kind:?}");
     }
 }
 

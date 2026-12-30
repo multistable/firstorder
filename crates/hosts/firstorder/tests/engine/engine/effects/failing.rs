@@ -16,7 +16,7 @@ use super::{Held, again, linked, scripted};
 
 impl Both {
     /// Returns the lines (of the log) of `card` that say that an effect of its keeps failing, in order.
-    async fn told(&self, card: CardId) -> Vec<EffectFailed> {
+    pub(super) async fn told(&self, card: CardId) -> Vec<EffectFailed> {
         let mut told = Vec::new();
         for event in self.events(card).await {
             if let Event::EffectFailed(failed) = event {

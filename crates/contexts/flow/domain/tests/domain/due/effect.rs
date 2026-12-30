@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a try makes of an effect: when it begins and ends, whether what comes back from it stands, when the effect is due again, after a try that was settled, one that nothing settled and one that could not begin, and what its card's log is told of one that keeps failing.
+//! The kinds of an effect, each with its number and the act that a line says of it; and what a try makes of an effect: when it begins and ends, whether what comes back from it stands, when the effect is due again, after a try that was settled, one that nothing settled and one that could not begin, and what its card's log is told of one that keeps failing.
 
 use firstorder_flow_domain::{
     EffectId, EffectKind, KeptEffect, Standing, TOLD_AFTER_SECONDS, TRY_SECONDS,
@@ -37,6 +37,49 @@ fn a_kinds_number_is_its_own_for_good() {
 
     assert_eq!(numbers, [1]);
     assert_eq!(kinds, [None, Some(EffectKind::ReadPulls), None]);
+}
+
+/// The published contract of the log's events, whose `OwedAct` names every act that a line can say of an effect: what the program's list of its kinds is held to.
+const EVENTS: &str = include_str!("../../../../../../../contracts/events.json");
+
+/// Returns the act that a line says of an effect of `kind`, as the contract names it: a kind that the program gains stops the build here until its own is said.
+const fn act(kind: EffectKind) -> &'static str {
+    match kind {
+        EffectKind::ReadPulls => "read_pulls",
+    }
+}
+
+/// Each act that a line can say of an effect, as the published contract lists them, is that of one kind of the program's own list: so no kind is left out of that list, and no two are said as one act.
+///
+/// Scenario: an effect of each kind of `EffectKind::ALL` has failed for an hour, and its line says what it does; then the acts that the contract of the log's events names are read.
+///
+/// Expected behavior:
+/// - each kind is said as its own act;
+/// - the acts said are the contract's, each said once. So a kind that is left out of the program's list leaves its act unsaid, and one that is said as another is has that act said twice.
+#[test]
+fn each_act_that_a_line_can_say_is_that_of_one_kind() {
+    let mut said = Vec::new();
+    for kind in EffectKind::ALL {
+        let failing = KeptEffect {
+            kind,
+            failing_since: Some(at(0)),
+            ..owed()
+        };
+        let line = failing.told(at(3_600)).unwrap();
+        let written = serde_json::to_value(line.effect).unwrap();
+        assert_eq!(written, act(kind), "{kind:?}");
+        said.push(written.as_str().unwrap().to_owned());
+    }
+    said.sort_unstable();
+    let contract: serde_json::Value = serde_json::from_str(EVENTS).unwrap();
+    let mut known: Vec<&String> = contract["$defs"]["OwedAct"]["x-known-values"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .collect();
+    known.sort_unstable();
+
+    assert_eq!(said.iter().collect::<Vec<_>>(), known);
 }
 
 /// A try begins once the effect is due, and the next only once the one before was settled or its time has gone; a try whose time went by failed at its end, and the effect waits after it as after any failure.

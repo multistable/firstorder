@@ -22,7 +22,7 @@ pub use pulls::{REST_SECONDS, rest_until};
 pub enum Performed {
     /// Nothing more is owed: the effect has no row, or none any more.
     Settled,
-    /// It is owed again, and its next try may begin at `at`: its try did what it was to do and the effect comes round, or failed; or no try began, since the effect was not due, a try of it runs, or another unit held its card's lock.
+    /// It is owed again, and its next try may begin at `at`. Its try did what it was to do and the effect comes round, or failed; or its try came back and stands until its end, since a policy was kept after each of the two reads of the policy in force that its settling makes. Or no try began: the effect was not due, a try of it runs, or another unit held its card's lock; or, as the try after one that nothing settled was to begin, a policy was kept after each of the two such reads that this makes, or another try began and was lost between the unit's two reads of the row.
     Again {
         /// When its next try may begin.
         at: Time,

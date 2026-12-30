@@ -1,13 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a try of an effect meets another unit: the unit that settles it waits for the card's lock and for the effect's where another holds them, and an older try that comes back while a newer one still runs is told from it by its number.
+//! How a try of an effect meets another unit: the unit that settles it waits for the card's lock and for the effect's where another holds them; an older try that comes back while a newer one still runs is told from it by its number; and none begins after a lost one where a policy was kept after each read of it, or where another began and was lost as the engine read the row.
+
+use std::collections::VecDeque;
+use std::sync::Mutex;
 
 use board_ports::Store as _;
-use board_ports::suite::Stores as _;
+use board_ports::suite::{Stores as _, Twist, Twisted};
 use flow_application::{Effects as _, KeptEffect, Performed};
+use landing_application::testing::found;
 use wire::landing::PullState;
 
+use super::super::advance::unheld;
+use super::super::stalled::Stop;
 use super::super::{Both, at};
-use super::{Held, again, link};
+use super::{Held, again, link, scripted};
+use crate::policy::policy;
+
+impl Both {
+    /// Performs `effect` at 10 s and drops the call once the forge is asked, as where its program dies: its try is lost, ends at 190 s, and leaves the effect due at 200 s. Returns the effect as its row then says.
+    async fn lost(&self, effect: KeptEffect) -> KeptEffect {
+        let held = Held::holding(PullState::Open);
+        tokio::select! {
+            performed = self.performs(10, effect, &held) => panic!("the forge answered: {performed:?}"),
+            () = held.asked.notified() => {}
+        }
+        self.owing().await
+    }
+}
 
 /// The unit that settles a try waits for the locks that it takes, the card's and then the effect's, and settles the try once they are let go: an answer that came back while another unit held one is not lost.
 ///
@@ -94,4 +113,60 @@ async fn a_try_that_comes_back_while_a_newer_one_runs_keeps_nothing() {
     assert_eq!(running, runs);
     assert_eq!(second, Ok(again(1_100)));
     assert_eq!(lines, [(link(1), PullState::Open)]);
+}
+
+/// No try begins after a lost one where a policy was kept after each of the two reads of the policy in force by which it was to begin: the effect stays as it was, and a later call begins the try.
+///
+/// Scenario: a card owes the reading of pull 1 from 8 s, and its first try is lost at 10 s. The effect is performed at 200 s, over a forge that answers that the pull is open, through the board's store twisted so that a policy is kept right after each of the two reads of the policy in force that the performing makes before its unit; and once more at 201 s, through the store as it is.
+///
+/// Expected behavior:
+/// - at 200 s the answer is that the next try may begin at 200 s, as the lost try left it; the forge is not asked, and the row is as it was, with one try that nothing settled;
+/// - at 201 s the try begins and is settled, and the effect is due again at the floor, 900 s after it.
+#[tokio::test]
+async fn no_try_begins_after_a_lost_one_where_a_policy_is_kept_after_each_read_of_it() {
+    let mut both = Both::create().await;
+    let (_, _, effect) = both.owing_a_reading(&[1]).await;
+    let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
+
+    let lost = both.lost(effect).await;
+    let kept = Mutex::new(VecDeque::from([Some(policy()), None, Some(unheld())]));
+    let twisted = Twisted::new(both.board(200), Twist::KeptAfterThePolicy(kept));
+    let (overtaken, _) = both.tries_on(twisted, effect, &forge).await;
+    let (asked, left) = (forge.asked().len(), both.owing().await);
+    let later = both.performs(201, effect, &forge).await;
+    both.remove().await;
+
+    assert_eq!((lost.tries, lost.ends), (1, Some(at(190))));
+    assert_eq!((overtaken, asked), (Ok(again(200)), 0));
+    assert_eq!(left, lost);
+    assert_eq!((later, forge.asked().len()), (Ok(again(1_101)), 1));
+}
+
+/// No try begins where another began and was lost between the two reads of the row by which it was to begin, since the first read found no lost try, so that the unit does not hold the policy by which it would tell of one: the effect stays as that try left it, and a later call begins the next.
+///
+/// Scenario: a card owes the reading of pull 1 from 8 s. An engine beats at 200 s, over a forge that answers that the pull is open, and freezes once it has read the effect's row, with no try; meanwhile a try of the effect begins at 10 s, and is lost; then the engine wakes, and its beat ends. The effect is performed at 201 s.
+///
+/// Expected behavior:
+/// - the engine that froze asks the forge nothing, and the row is as the lost try left it;
+/// - at 201 s the next try begins and is settled, and the effect is due again at the floor, 900 s after it.
+#[tokio::test]
+async fn no_try_begins_where_another_was_lost_between_the_two_reads_of_the_row() {
+    let mut both = Both::create().await;
+    let (_, _, effect) = both.owing_a_reading(&[1]).await;
+    let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
+
+    let read = Stop::Since("effect", 0);
+    let lost = both
+        .frozen_over(200, None, read, &forge, both.lost(effect))
+        .await;
+    let (asked, left) = (forge.asked().len(), both.owing().await);
+    // The unit that began no try was dropped, and may hold the card that the next locks.
+    both.until_free().await;
+    let later = both.performs(201, effect, &forge).await;
+    both.remove().await;
+
+    assert_eq!((lost.tries, lost.ends), (1, Some(at(190))));
+    assert_eq!(asked, 0);
+    assert_eq!(left, lost);
+    assert_eq!((later, forge.asked().len()), (Ok(again(1_101)), 1));
 }
