@@ -1,6 +1,6 @@
 # Organisations are native to the program, in shared tables, with row-level security as the second line
 
-Status: accepted
+Status: narrowed by 2026-12-30-the-front-reads-two-columns-of-the-fleets-row-and-says-how-the-engine-stands.md
 
 ## Context
 
