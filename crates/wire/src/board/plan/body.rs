@@ -13,7 +13,7 @@ use crate::board::plan::{
     Criterion, Dollars, Id, Learned, Milestone, OpenQuestion, Oracle, Piece, PieceHolder,
     PlanDecision, Signer, Size,
 };
-use crate::board::{ActorId, CardType, TagName};
+use crate::board::{ActorId, CardType, TagId};
 use crate::landing::RepositoryName;
 use crate::sample::Sample;
 
@@ -190,7 +190,7 @@ fn pieces() -> Vec<Piece> {
             r#type: CardType::named("change"),
             size: Some(Size::M),
             repositories: vec![RepositoryName::named("example/service")],
-            tags: vec![TagName::named("area:log")],
+            tags: vec![TagId::named("area-log")],
             holder: PieceHolder::Program,
             proves: vec![number(2)],
             done_when: None,

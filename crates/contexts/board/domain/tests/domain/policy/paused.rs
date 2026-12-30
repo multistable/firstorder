@@ -67,11 +67,11 @@ fn the_default_policy_has_no_problem_of_the_boards() {
 
 /// A policy that declares no tag `paused` is a problem at the tag, after the boards' problems and the leads'.
 ///
-/// Scenario: the default policy loses `paused`; then, beside that, its one board is listed twice, and the sample's `channel:night`, which leads to ada@example.com, is declared, though the default names no person.
+/// Scenario: the default policy loses `paused`; then, beside that, its one board is listed twice, and the sample's `channel-night`, which leads to ada@example.com, is declared, though the default names no person.
 ///
 /// Expected behavior:
 /// - the first is one problem, at `/tag/paused` of `tags.toml`, which names the file and the lines that mend it;
-/// - the second is the second board's id and prefix, then `channel:night`'s lead, then `paused`, in that order.
+/// - the second is the second board's id and prefix, then `channel-night`'s lead, then `paused`, in that order.
 #[test]
 fn a_policy_that_declares_no_paused_is_a_problem_at_the_tag() {
     let mut alone = carried();
@@ -79,11 +79,11 @@ fn a_policy_that_declares_no_paused_is_a_problem_at_the_tag() {
     let mut beside = alone.clone();
     let board = beside.boards.board[0].clone();
     beside.boards.board.push(board);
-    let night = Policy::samples().remove(0).tags.tag[&tag("channel:night")].clone();
-    beside.tags.tag.insert(tag("channel:night"), night);
+    let night = Policy::samples().remove(0).tags.tag[&tag("channel-night")].clone();
+    beside.tags.tag.insert(tag("channel-night"), night);
     let lead = Problem::new(
         "tags.toml",
-        Location::value(&["tag", "channel:night", "route", "lead"]),
+        Location::value(&["tag", "channel-night", "route", "lead"]),
         "No person of `people.toml` has the email `ada@example.com`, and a tag's lead is the person whom the cards that it brings go to.",
     );
 
@@ -168,12 +168,12 @@ fn a_paused_that_a_kind_of_session_sets_is_a_problem_at_its_set_by() {
     );
 }
 
-/// A gift of one key of the sample's `channel:night` to the tag `paused`.
+/// A gift of one key of the sample's `channel-night` to the tag `paused`.
 type Gift = fn(&mut Tag, &Tag);
 
 /// A tag `paused` that declares a group, or an effect but its hold, is a problem at the pointer of that key, one for each such key, in the order of the keys in `tags.toml`; its meaning is none.
 ///
-/// Scenario: the default policy, given the sample's people, gives its `paused` one key of the sample's `channel:night` at a time: its `group`, `route`, `type`, `accept`, `runner`, `scope` and `require`; then `paused` becomes a copy of `channel:night` whole, with its meaning, a kind of session among its setters, and a hold of writes.
+/// Scenario: the default policy, given the sample's people, gives its `paused` one key of the sample's `channel-night` at a time: its `group`, `route`, `type`, `accept`, `runner`, `scope` and `require`; then `paused` becomes a copy of `channel-night` whole, with its meaning, a kind of session among its setters, and a hold of writes.
 ///
 /// Expected behavior:
 /// - each key alone is one problem, at `/tag/paused/<key>` of `tags.toml`, which names the key, says why, and says to take it out: of a group, a route, a type, an acceptance and a runner, so that a person can put the tag on every card; of a scope and a requirement, since a pause is its hold and nothing else;
@@ -181,7 +181,7 @@ type Gift = fn(&mut Tag, &Tag);
 #[test]
 fn a_paused_that_declares_a_group_or_an_effect_but_its_hold_is_a_problem_at_each_key() {
     let sample = Policy::samples().remove(0);
-    let night = sample.tags.tag[&tag("channel:night")].clone();
+    let night = sample.tags.tag[&tag("channel-night")].clone();
     let given = |gift: Gift| {
         let mut policy = carried();
         policy.people = sample.people.clone();

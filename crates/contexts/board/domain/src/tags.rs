@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use wire::board::{TagAdded, TagName};
+use wire::board::{TagAdded, TagId};
 use wire::policy::Over;
 
 use crate::given::Declared;
@@ -13,8 +13,8 @@ use crate::given::Declared;
 /// Returns the tags among `tags` that give a card their declared effects, each with its declaration in `declared`, the declared tags as the given facts hold them: a tag that was declared when it was added, and is declared now. A tag added while plain keeps no effect when the policy declares it later, until an engineer adds it again; and a tag that the policy no longer declares gives none.
 pub fn in_effect<'a, 'g>(
     tags: impl IntoIterator<Item = &'a TagAdded>,
-    declared: &'g BTreeMap<TagName, Declared>,
-) -> impl Iterator<Item = (&'a TagName, &'g Declared)> {
+    declared: &'g BTreeMap<TagId, Declared>,
+) -> impl Iterator<Item = (&'a TagId, &'g Declared)> {
     tags.into_iter()
         .filter(|added| !added.plain)
         .filter_map(|added| {

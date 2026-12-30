@@ -140,7 +140,7 @@ fn a_split_is_made_past_the_gate_and_each_piece_carries_its_cards_tags() {
     given.today.insert("hold".parse().unwrap(), 1);
     let mut bug = bug().0;
     for (name, plain) in [("hold", false), ("later", true), ("nobody", false)] {
-        let name: wire::board::TagName = name.parse().unwrap();
+        let name: wire::board::TagId = name.parse().unwrap();
         bug.tags.insert(name.clone(), TagAdded { name, plain });
     }
     let split = Command::Split(Split { pieces: pieces() });
@@ -201,7 +201,7 @@ fn create_tagged(tags: &[&str]) -> Command {
 fn carrying(tags: &[(&str, bool)]) -> Card {
     let mut card = bug().0;
     for (name, plain) in tags {
-        let name: wire::board::TagName = name.parse().unwrap();
+        let name: wire::board::TagId = name.parse().unwrap();
         card.tags.insert(
             name.clone(),
             TagAdded {

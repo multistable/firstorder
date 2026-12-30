@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use wire::access::{Kind, Role as PersonRole};
-use wire::board::{ActorId, Bytes, CardType, ChannelId, CheckName, FileId, Stage, TagName};
+use wire::board::{ActorId, Bytes, CardType, ChannelId, CheckName, FileId, Stage, TagId};
 use wire::policy::{Board, GroupName, Hold, Runner};
 
 /// The given facts, as the page names them: what a decision reads beside the card, the command and the caller.
@@ -20,13 +20,13 @@ pub struct Given {
     /// Who may own a card on the board, as [`may_own`] judges it.
     pub may_own: BTreeSet<ActorId>,
     /// The declared tags, each with the effects that the board judges, and those that it keeps as written for the contexts that judge them.
-    pub tags: BTreeMap<TagName, Declared>,
+    pub tags: BTreeMap<TagId, Declared>,
     /// The reporter of the card that a new card grows out of, which passes to it. Absent where the command names no such card.
     pub from_reporter: Option<ActorId>,
     /// The number to give the first card that the command makes; a split's pieces take the numbers after it, in their order.
     pub number: NonZeroU32,
     /// How many cards each capped tag has brought to the card's board today.
-    pub today: BTreeMap<TagName, u32>,
+    pub today: BTreeMap<TagId, u32>,
     /// The engineers, in the round robin's order.
     pub engineers: Vec<Engineer>,
     /// Who wrote the comment that the command cites. Absent where it cites none, or names none on the card.

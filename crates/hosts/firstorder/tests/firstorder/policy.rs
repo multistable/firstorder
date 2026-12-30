@@ -47,7 +47,7 @@ name = "Alan"
 role = "reporter"
 "#;
 
-/// A made-up policy's `tags.toml`: `channel:night`, which leads to `lead` and lets the extension `night` set it and accept by creating; and `paused` and `quarantined`, each of which holds turns.
+/// A made-up policy's `tags.toml`: `channel-night`, which leads to `lead` and lets the extension `night` set it and accept by creating; and `paused` and `quarantined`, each of which holds turns.
 fn tags(lead: &str) -> String {
     format!(
         r#"
@@ -59,7 +59,7 @@ hold = {{ what = "turns" }}
 means = "Put aside until an engineer has looked."
 hold = {{ what = "turns" }}
 
-[tag."channel:night"]
+[tag.channel-night]
 means = "Brought by last night's run."
 group = "channel"
 set_by = ["actor:night"]
@@ -149,7 +149,7 @@ fn what_the_board_refuses_in_a_made_up_policy_refuses_it() {
         at(&answer),
         [
             (&json!("board.toml"), &json!("/board/1/prefix")),
-            (&json!("tags.toml"), &json!("/tag/channel:night/route/lead")),
+            (&json!("tags.toml"), &json!("/tag/channel-night/route/lead")),
         ]
     );
     assert_eq!(

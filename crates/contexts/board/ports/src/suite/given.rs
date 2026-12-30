@@ -11,7 +11,7 @@ use wire::access::OrganisationId;
 use wire::board::{
     ActorId, Addressee, BoardId, CardCreated, CardId, CardSplit, CommentAdded, CommentEdited,
     CommentId, LinkAdded, LinkId, LinkKind, LinkRemoved, NoteAdded, Piece, PolicyNumber, TagAdded,
-    TagName, TagRemoved, Target, Via,
+    TagId, TagRemoved, Target, Via,
 };
 use wire::log::{Entry, Event};
 use wire::{Open, Sample, Time};
@@ -170,8 +170,8 @@ pub(super) fn edited(card: CardId, comment: CommentId) -> Line {
 }
 
 /// Returns the tag's name `name`.
-pub(super) fn tag(name: &str) -> TagName {
-    sure(TagName::from_str(name), "a tag's name")
+pub(super) fn tag(name: &str) -> TagId {
+    sure(TagId::from_str(name), "a tag's name")
 }
 
 /// The number past which the comments' ids are numbered, so that a comment's id never meets a card's.

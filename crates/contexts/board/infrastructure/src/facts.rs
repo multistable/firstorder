@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use board_ports::{Facts, Failure, Wanted};
 use pg::Transaction;
 use uuid::Uuid;
-use wire::board::{ActorId, BoardId, CardId, CommentId, Seq, TagName};
+use wire::board::{ActorId, BoardId, CardId, CommentId, Seq, TagId};
 use wire::log::Event;
 
 use crate::failures::{of, read};
@@ -70,8 +70,8 @@ async fn today(
     unit: &mut Transaction,
     org: &str,
     board: &BoardId,
-    tags: &[TagName],
-) -> Result<BTreeMap<TagName, u32>, Failure> {
+    tags: &[TagId],
+) -> Result<BTreeMap<TagId, u32>, Failure> {
     let micros = unit.time().await.map_err(read)?;
     let start = micros.saturating_sub(micros.rem_euclid(DAY));
     let rows = sqlx::query_as!(
@@ -100,7 +100,7 @@ async fn today(
         .filter_map(|made| made.from.map(CardId::as_uuid))
         .collect();
     let pieces = pieces(of_cards(unit, org, &parents).await?)?;
-    let mut counts: BTreeMap<TagName, u32> = tags.iter().map(|tag| (tag.clone(), 0)).collect();
+    let mut counts: BTreeMap<TagId, u32> = tags.iter().map(|tag| (tag.clone(), 0)).collect();
     for (card, made) in made {
         if pieces.contains(&card) {
             continue;
@@ -120,7 +120,7 @@ struct Made {
     /// The card that it grew out of, where it grew out of one.
     from: Option<CardId>,
     /// The tags that its creating unit added.
-    tags: BTreeSet<TagName>,
+    tags: BTreeSet<TagId>,
 }
 
 /// Returns each card that `rows`, the lines of creating units in the order of their cards' revisions, create, by its id. A line of a kind or a shape that this program does not know adds no tag.

@@ -7,7 +7,7 @@ mod in_every_policy;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use wire::board::{CardId, TagName};
+use wire::board::{CardId, TagId};
 use wire::policy::{
     Acceptance, ActorName, Board, Disagreeing, Email, Policy, PolicyFile, Setter, Tag,
 };
@@ -127,7 +127,7 @@ fn nobodies(policy: &Policy) -> Vec<Problem> {
 }
 
 /// Returns each person whom `tag`, declared under `name`, names by their address, in the order of the keys in `tags.toml`: each actor of its `set_by` that is one, as [`address`] tells, its lead, and each such actor of its `accept`.
-fn named(name: &TagName, tag: &Tag) -> Vec<Named> {
+fn named(name: &TagId, tag: &Tag) -> Vec<Named> {
     let at = |steps: &[&str]| Location::value(&[["tag", name.as_str()].as_slice(), steps].concat());
     let setters = tag.set_by.iter().enumerate().filter_map(|(index, setter)| {
         let actor = match setter {
@@ -171,7 +171,7 @@ pub fn address(name: &ActorName) -> Option<Email> {
 #[must_use]
 pub fn disagreeing<'a>(
     cards: impl IntoIterator<Item = &'a Card>,
-    declared: &BTreeMap<TagName, Declared>,
+    declared: &BTreeMap<TagId, Declared>,
 ) -> Vec<Disagreeing> {
     let open: BTreeMap<CardId, &Card> = cards
         .into_iter()
@@ -184,8 +184,8 @@ pub fn disagreeing<'a>(
 }
 
 /// Returns each pair of `card`'s tags in effect under `declared` that disagree, in the order of their names.
-fn pairs(card: &Card, declared: &BTreeMap<TagName, Declared>) -> Vec<Disagreeing> {
-    let carried: Vec<(&TagName, &Declared)> = in_effect(card.tags.values(), declared).collect();
+fn pairs(card: &Card, declared: &BTreeMap<TagId, Declared>) -> Vec<Disagreeing> {
+    let carried: Vec<(&TagId, &Declared)> = in_effect(card.tags.values(), declared).collect();
     let mut found = Vec::new();
     let mut rest = carried.as_slice();
     while let Some(((one, its), later)) = rest.split_first() {

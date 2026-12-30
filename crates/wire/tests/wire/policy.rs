@@ -66,7 +66,7 @@ role = "reporter"
 
 /// The tags file that the sample of [`Tags`] is.
 pub(crate) const TAGS: &str = r#"
-[tag."channel:night"]
+[tag.channel-night]
 means = "Created by last night's run, which went red."
 group = "channel"
 set_by = ["kind:investigate", "actor:night"]
@@ -81,7 +81,7 @@ require = [
   { status = "design-review", repository = "multistable/site", before = "merge" },
 ]
 
-[tag."channel:manual"]
+[tag.channel-manual]
 means = "Created by a person by hand."
 group = "channel"
 accept = { by = "engineer" }
@@ -146,10 +146,10 @@ fn refused<T: DeserializeOwned + std::fmt::Debug>(text: &str) -> String {
     toml::from_str::<T>(text).unwrap_err().message().to_owned()
 }
 
-/// The places of a policy file whose keys are names that a person chooses, which no type refuses: a board's types and the declared tags. `*` stands for any entry of a list.
-const KEYED_BY_NAME: [&[&str]; 2] = [&["board", "*", "types"], &["tag"]];
+/// The path of a policy file's table whose keys are names that a person chooses, any text but the empty one: a board's types. `*` stands for any entry of a list.
+const KEYED_BY_NAME: [&str; 3] = ["board", "*", "types"];
 
-/// Returns the path of each table at or below `value`, which is at `path`, an entry of a list by its index, but the tables whose keys are names.
+/// Returns the path of each table at or below `value`, which is at `path`, an entry of a list by its index, but each whose keys are names.
 fn tables(value: &Value, path: &[String]) -> Vec<Vec<String>> {
     let below = |key: String, inner: &Value| {
         let mut deeper = path.to_vec();
@@ -158,13 +158,11 @@ fn tables(value: &Value, path: &[String]) -> Vec<Vec<String>> {
     };
     match value {
         Value::Table(table) => {
-            let named = KEYED_BY_NAME.iter().any(|keyed| {
-                keyed.len() == path.len()
-                    && keyed
-                        .iter()
-                        .zip(path)
-                        .all(|(key, step)| *key == "*" || key == step)
-            });
+            let named = KEYED_BY_NAME.len() == path.len()
+                && KEYED_BY_NAME
+                    .iter()
+                    .zip(path)
+                    .all(|(key, step)| *key == "*" || key == step);
             let own = (!named).then(|| path.to_vec());
             own.into_iter()
                 .chain(
@@ -371,11 +369,11 @@ fn an_email_address_is_published_as_a_text_that_is_not_empty() {
 
 /// A key that no type knows refuses its whole file in every table of it, so that a rule written in the wrong place is never read as no rule.
 ///
-/// Scenario: in each table of the six sample files but the two whose keys are names, a board's types and the declared tags, a key of its own is planted in turn, and the file is read.
+/// Scenario: in each table of the six sample files but the one whose keys are names, a board's types, a key of its own is planted in turn, and the file is read. The table of the declared tags is among them: a key planted there holds an underscore, so it is no tag's id.
 ///
 /// Expected behavior:
 /// - each planting is refused, and its refusal names the planted key;
-/// - the board file holds 14 such tables, the people file 4, the tags file 19, the repositories file 4, the limits file 2 and the settings file 1.
+/// - the board file holds 14 such tables, the people file 4, the tags file 20, the repositories file 4, the limits file 2 and the settings file 1.
 #[test]
 fn a_key_planted_in_any_table_refuses_its_file() {
     assert_eq!(
@@ -387,7 +385,7 @@ fn a_key_planted_in_any_table_refuses_its_file() {
             plant_in_each_table::<Limits>(LIMITS),
             plant_in_each_table::<SettingsSpec>(SETTINGS),
         ],
-        [14, 4, 19, 4, 2, 1]
+        [14, 4, 20, 4, 2, 1]
     );
 }
 

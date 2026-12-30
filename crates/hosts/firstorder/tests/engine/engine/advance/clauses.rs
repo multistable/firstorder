@@ -14,8 +14,7 @@ use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{
-    CardClosed, CardDeclined, CardId, CardMoved, Grounds, PolicyNumber, Role, TagAdded, TagName,
-    Why,
+    CardClosed, CardDeclined, CardId, CardMoved, Grounds, PolicyNumber, Role, TagAdded, TagId, Why,
 };
 use wire::flow::{CardHandedOn, Ending, TurnNumber};
 use wire::log::Event;
@@ -239,7 +238,7 @@ async fn a_card_under_a_hold_of_turns_waits_at_no_time() {
         panic!("two cards")
     };
     let tag = TagAdded {
-        name: TagName::try_from("paused".to_owned()).unwrap(),
+        name: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
     };
     both.written(6, &[line(paused, Event::TagAdded(tag))]).await;
@@ -318,7 +317,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
         panic!("one card")
     };
     let tag = TagAdded {
-        name: TagName::try_from("paused".to_owned()).unwrap(),
+        name: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
     };
     both.written(6, &[line(made, Event::TagAdded(tag))]).await;

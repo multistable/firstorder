@@ -19,7 +19,7 @@ id = "read"
 title = "Read"
 type = "question"
 repositories = ["multistable/firstorder"]
-tags = ["area:log"]
+tags = ["area-log"]
 proves = [1]
 brief = "Read the log."
 
@@ -114,7 +114,7 @@ fn a_ready_piece_is_cut_as_a_card_that_waits_to_start() {
     };
     let read = CutCard {
         repositories: vec!["multistable/firstorder".parse().unwrap()],
-        tags: vec!["area:log".parse().unwrap()],
+        tags: vec!["area-log".parse().unwrap()],
         ..card(Holder::Program, "question", "Read", "Read the log.")
     };
     let export = card(

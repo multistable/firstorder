@@ -159,6 +159,51 @@ fn a_text_that_is_no_address_is_refused_where_the_policy_writes_it() {
     assert_eq!(read.people.person[1].email.as_str(), "ada@localhost");
 }
 
+/// A tag whose id is no slug is refused where `tags.toml` declares it, by the sentence of every id that is a slug, so that no such tag comes to hold on a card.
+///
+/// Scenario: the sample policy's tag `good-first`, whose table opens on the tags file's 26th line, is declared under a key with a colon in it, with a space, with a capital, with an underscore, with a digit first, with a hyphen last, with 64 letters, and with nothing; and then under one of 63 letters.
+///
+/// Expected behavior:
+/// - each of the eight is refused with one problem, at line 26, column 6, where the key opens, which says the key, that it is no tag's id, and what an id is;
+/// - the last reads, and the policy declares the tag under it.
+#[test]
+fn a_tag_whose_id_is_no_slug_is_refused_where_it_stands() {
+    let declared = |key: &str| {
+        let tags = TAGS.replace("[tag.good-first]", &format!("[tag.\"{key}\"]"));
+        files(&[("tags.toml", &tags)], &[])
+    };
+    let longer = "a".repeat(64);
+    let longest = "a".repeat(63);
+
+    for key in [
+        "channel:night",
+        "good first",
+        "Good-first",
+        "good_first",
+        "1st-good",
+        "good-",
+        &longer,
+        "",
+    ] {
+        let files = declared(key);
+        assert!(Policy::read(&files).is_err(), "{key:?} is read");
+        let (_, problems) = refused(&files);
+        assert_eq!(
+            problems,
+            json!([{
+                "file": "tags.toml",
+                "location": "text",
+                "line": 26,
+                "column": 6,
+                "message": format!("`{key}` is no tag's id: an id is a lower-case letter, then lower-case letters, digits and hyphens, the last a letter or a digit, 63 characters at most."),
+            }]),
+            "{key:?}"
+        );
+    }
+    let read = Policy::read(&declared(&longest)).unwrap();
+    assert!(read.tags.tag.keys().any(|id| id.as_str() == longest));
+}
+
 /// Each name that is no file of the policy is a problem beside three files that read, so that a file left in the folder is never passed over.
 ///
 /// Scenario: the three sample files are read with `README.md` and `kinds.toml` beside them.

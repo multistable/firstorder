@@ -18,7 +18,7 @@ use landing_application::Landing;
 use landing_application::testing::Scripted;
 use pg::Timeouts;
 use wire::access::OrganisationId;
-use wire::board::{ActorId, CardId, NoteAdded, PolicyNumber, Role, Seq, TagAdded, TagName, Why};
+use wire::board::{ActorId, CardId, NoteAdded, PolicyNumber, Role, Seq, TagAdded, TagId, Why};
 use wire::log::Event;
 
 use super::advance::{accepted, left_investigation, platform, unheld};
@@ -162,7 +162,7 @@ async fn each_organisation_is_judged_by_its_own_policy_and_moved_by_its_own_acto
         ActorId::from_str(&format!("00000000-0000-0000-0000-0000000000{end}0")).unwrap()
     });
     let tag = TagAdded {
-        name: TagName::try_from("paused".to_owned()).unwrap(),
+        name: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
     };
     let mut numbers: Vec<PolicyNumber> = Vec::new();

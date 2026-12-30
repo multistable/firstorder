@@ -2,7 +2,7 @@
 //! The commands against `contracts/commands.json`.
 
 use firstorder_wire::board::{AskDefault, Command};
-use firstorder_wire::{Open, Sample};
+use firstorder_wire::{Open, Sample, endpoints};
 use serde_json::{Value, json};
 
 use crate::contracts::{COMMANDS, EVENTS, admits, bare, definition, open_fields, schema};
@@ -212,6 +212,49 @@ fn a_command_reads_past_a_field_that_it_does_not_know() {
         serde_json::from_value::<Command>(newer).unwrap(),
         serde_json::from_value::<Command>(note).unwrap()
     );
+}
+
+/// A command that names a tag by a text that is no slug is refused as it is read, by the sentence of every id that is a slug, and its definition refuses it alike: an endpoint reads a request's body so, before the board judges anything.
+///
+/// Scenario: the arguments of `tag`, of `untag` and of `create` name the tag `channel:night`, and then `channel-night`; each is read as an endpoint reads it, and held to its command's definition.
+///
+/// Expected behavior:
+/// - `channel:night` is refused of each command, by a sentence that says it, that it is no tag's id, and what an id is, and no definition admits it;
+/// - `channel-night` is read, and admitted, of each.
+#[test]
+fn a_command_that_names_a_tag_by_no_slug_is_refused_as_it_is_read() {
+    let root = schema(COMMANDS);
+    let naming = |tag: &str| {
+        [
+            ("tag", json!({"name": tag})),
+            ("untag", json!({"name": tag})),
+            (
+                "create",
+                json!({"id": "00000000-0000-0000-0000-000000000001", "title": "Export", "tags": [tag]}),
+            ),
+        ]
+    };
+    let read = |name: &str, args: &Value| {
+        let body = args.to_string().into_bytes();
+        if name == "create" {
+            endpoints::create(&body).map(Command::Create)
+        } else {
+            endpoints::read(name, &body)
+        }
+    };
+
+    for (name, args) in naming("channel:night") {
+        let refused = read(name, &args).unwrap_err();
+        assert!(
+            refused.starts_with("`channel:night` is no tag's id: an id is a lower-case letter,"),
+            "{name}: {refused}"
+        );
+        assert!(!admits(&definition(&root, name), &args), "{name}");
+    }
+    for (name, args) in naming("channel-night") {
+        assert!(read(name, &args).is_ok(), "{name}");
+        assert!(admits(&definition(&root, name), &args), "{name}");
+    }
 }
 
 /// An ask's wait before its default is whole seconds from 1, in its type and in its published definition alike.

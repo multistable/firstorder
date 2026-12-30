@@ -9,7 +9,7 @@ use serde_json::json;
 use wire::Open;
 use wire::access::{Kind, Role as PersonRole};
 use wire::board::{
-    ActorId, Addressee, AskKind, Command, CommentId, Create, Role, SIGNOFF, Tag, TagAdded, TagName,
+    ActorId, Addressee, AskKind, Command, CommentId, Create, Role, SIGNOFF, Tag, TagAdded, TagId,
     Untag,
 };
 
@@ -45,12 +45,7 @@ pub(super) struct Case {
 }
 
 /// Returns the case `name` of `command` to `card`, given the declared tags `tags`.
-fn case(
-    name: &str,
-    card: Option<Card>,
-    command: Command,
-    tags: BTreeMap<TagName, Declared>,
-) -> Case {
+fn case(name: &str, card: Option<Card>, command: Command, tags: BTreeMap<TagId, Declared>) -> Case {
     Case {
         name: name.to_owned(),
         card,
@@ -79,7 +74,7 @@ fn comment(n: u128) -> CommentId {
 }
 
 /// Returns the policy's one declared tag, `urgent`, which `setters` may set.
-pub(super) fn guarded(setters: Vec<Setter>) -> BTreeMap<TagName, Declared> {
+pub(super) fn guarded(setters: Vec<Setter>) -> BTreeMap<TagId, Declared> {
     let declared = Declared {
         setters,
         ..declared()

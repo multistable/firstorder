@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use wire::Open;
 use wire::access::{Caller, Permission};
-use wire::board::{Answer, AskKind, Command, Create, Move, Role, SIGNOFF, TagName};
+use wire::board::{Answer, AskKind, Command, Create, Move, Role, SIGNOFF, TagId};
 
 use crate::card::Card;
 use crate::decide::{Who, actor, judged_as, names, turn};
@@ -36,7 +36,7 @@ pub fn asked(
     command: &Command,
     card: Option<&Card>,
     caller: &Caller,
-    tags: &BTreeMap<TagName, Declared>,
+    tags: &BTreeMap<TagId, Declared>,
 ) -> Asked {
     let first = match command {
         Command::Create(create) => {
@@ -82,7 +82,7 @@ pub fn asked(
 fn beside_a_create(
     command: &Create,
     caller: &Caller,
-    tags: &BTreeMap<TagName, Declared>,
+    tags: &BTreeMap<TagId, Declared>,
 ) -> BTreeSet<Permission> {
     let takes = (command.take == Some(true)).then_some(Permission::CardTake);
     command

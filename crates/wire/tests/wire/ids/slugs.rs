@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The ids that are slugs, an object's, a channel's and a role's: each is read from text and from JSON as the others are, refused in the same words and held to its published definition; and no contract publishes one that the list here lacks.
+//! The ids that are slugs, an object's, a channel's, a tag's and a role's: each is read from text and from JSON as the others are, refused in the same words and held to its published definition; and no contract publishes one that the list here lacks.
 
 use std::collections::BTreeSet;
 use std::fmt::Display;
 use std::str::FromStr;
 
 use firstorder_wire::access::RoleId;
-use firstorder_wire::board::ChannelId;
+use firstorder_wire::board::{ChannelId, TagId};
 use firstorder_wire::object::Id;
 use firstorder_wire::{Code, Refusal, generated};
 use serde::Serialize;
@@ -57,7 +57,7 @@ struct SlugId {
 }
 
 /// Each id that is a slug and that a contract publishes.
-const SLUG_IDS: [SlugId; 3] = [
+const SLUG_IDS: [SlugId; 4] = [
     SlugId {
         name: "Id",
         contract: BOARDS,
@@ -71,6 +71,13 @@ const SLUG_IDS: [SlugId; 3] = [
         sort: "channel",
         parsed: parsed::<ChannelId>,
         read: read::<ChannelId>,
+    },
+    SlugId {
+        name: "TagId",
+        contract: COMMANDS,
+        sort: "tag",
+        parsed: parsed::<TagId>,
+        read: read::<TagId>,
     },
     SlugId {
         name: "RoleId",
@@ -148,6 +155,43 @@ fn each_id_that_is_a_slug_is_read_refused_and_published_alike() {
             assert!(!admits(&published, &json!(text)), "{case}");
         }
     }
+}
+
+/// Each contract that holds an id that is a slug publishes it as one, the contract of a thing as it is read among them, which a plan's is.
+///
+/// Scenario: each contract, as the crate writes it, is searched for a definition of each of [`SLUG_IDS`].
+///
+/// Expected behavior:
+/// - each definition found gives the slug's pattern;
+/// - a tag's is found in five contracts, those of a card's view, the commands, the events, a plan and what `policy check` answers.
+#[test]
+fn each_contract_that_holds_an_id_that_is_a_slug_publishes_it_as_one() {
+    let mut holding_a_tag = Vec::new();
+
+    for file in generated() {
+        let root = schema(&file.text);
+        for id in SLUG_IDS {
+            let Some(published) = root["$defs"].get(id.name) else {
+                continue;
+            };
+            assert_eq!(published["pattern"], PATTERN, "{}: {}", file.path, id.name);
+            if id.name == "TagId" {
+                holding_a_tag.push(file.path);
+            }
+        }
+    }
+
+    holding_a_tag.sort_unstable();
+    assert_eq!(
+        holding_a_tag,
+        [
+            "contracts/card-view.json",
+            "contracts/commands.json",
+            "contracts/events.json",
+            "contracts/plan.json",
+            "contracts/policy-check.json",
+        ]
+    );
 }
 
 /// The contracts publish as a slug the ids of [`SLUG_IDS`] and nothing else, so that another id that is a slug is held as they are from the change that publishes it.

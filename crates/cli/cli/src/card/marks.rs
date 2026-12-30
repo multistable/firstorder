@@ -6,22 +6,25 @@ pub(crate) mod tag;
 pub(crate) mod unlink;
 pub(crate) mod untag;
 
-use wire::board::TagName;
+use wire::board::TagId;
 
-use crate::Refused;
-use crate::card::refusing;
-use crate::words::Flag;
+use crate::words::{Flag, Unread, Written};
 
-/// `--name`, the name of the tag to add or to take away.
-const NAMED: Flag = Flag::valued("--name").required();
+/// A tag's id, as a word of a line. It is not said where one is found: `card tag` takes the id of a tag that no card and no policy holds yet.
+const TAG: Written = Written {
+    how: "[a-z]([a-z0-9-]{0,61}[a-z0-9])?",
+    reads: |word| word.parse::<TagId>().is_ok(),
+    found: None,
+};
 
-/// Returns the name of a tag that `word`, the value of `--name`, gives, as the board reads one.
+/// `--name`, the tag to add or to take away, by its id, as [`tag_of`] reads it.
+const NAMING_A_TAG: Flag = Flag::written("--name", TAG).required();
+
+/// Returns the tag that `word`, the value of `--name`, names by its id.
 ///
 /// # Errors
 ///
-/// The refusal of an empty name, `bad_ref`, with what to do about it.
-fn tag_named(word: &str) -> Result<TagName, Box<Refused>> {
-    word.parse().map_err(refusing(
-        "Give `--name` the name of a tag, as `needs-data`.",
-    ))
+/// Why the form does not take a value that is no tag's id, which the program said before the leaf ran.
+fn tag_of(word: &str) -> Result<TagId, Unread> {
+    word.parse().map_err(|_| TAG.unread(NAMING_A_TAG.name))
 }

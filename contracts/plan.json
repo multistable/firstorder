@@ -218,7 +218,7 @@
         "tags": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/TagName"
+            "$ref": "#/$defs/TagId"
           },
           "description": "The tags that its card will carry, none of the project's among them unless named here. Absent where it names none."
         },
@@ -291,10 +291,10 @@
       "description": "A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.",
       "pattern": "^[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+/[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$"
     },
-    "TagName": {
+    "TagId": {
       "type": "string",
-      "description": "A tag's name.",
-      "minLength": 1
+      "description": "A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.",
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"
     },
     "PieceHolder": {
       "description": "The holder (of a piece): who will hold its card once it is cut, by its sort alone, since the person is the project's engineer; from a set that may grow, as a card's holder is. A command that holds a value that the program does not know is refused as invalid. Known values: `program`: The program, whose agents work its card. `person`: A person: the project's engineer holds its card, and no agent works it.",

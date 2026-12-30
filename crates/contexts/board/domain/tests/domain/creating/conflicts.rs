@@ -41,11 +41,11 @@ fn refusal(card: Option<&Card>, command: &Command, given: &Given) -> (Code, Stri
 
 /// A `tag_conflict` refusal names the first key that the two tags disagree over, at `create` and at `tag` alike: the group's sentence where they are of one group, whatever else they disagree over, and else the sentence of the one value.
 ///
-/// Scenario: `channel:manual` and `channel:night` are the first pair of the sample that `policy check` publishes: both of the group `channel`, the first letting an engineer accept, the second letting its creator ada accept and giving a route, a type and a runner. `one` routes to ada and `two` to grace. An engineer creates a card with each pair, and tags a bug that carries the first of each pair with the second.
+/// Scenario: `channel-manual` and `channel-night` are the first pair of the sample that `policy check` publishes: both of the group `channel`, the first letting an engineer accept, the second letting its creator ada accept and giving a route, a type and a runner. `one` routes to ada and `two` to grace. An engineer creates a card with each pair, and tags a bug that carries the first of each pair with the second.
 ///
 /// Expected behavior:
-/// - the create with `channel:manual` and `channel:night` is refused `tag_conflict`: "The tags `channel:manual` and `channel:night` are both of the group `channel`, and a card carries one at most.";
-/// - the tag of `channel:night` is refused `tag_conflict`: "The card carries `channel:manual`, of the same group `channel`, and a card carries one tag of a group at most: untag it first.";
+/// - the create with `channel-manual` and `channel-night` is refused `tag_conflict`: "The tags `channel-manual` and `channel-night` are both of the group `channel`, and a card carries one at most.";
+/// - the tag of `channel-night` is refused `tag_conflict`: "The card carries `channel-manual`, of the same group `channel`, and a card carries one tag of a group at most: untag it first.";
 /// - the create with `one` and `two` is refused `tag_conflict`: "The tags `one` and `two` give two values of `route`, and a card takes one.";
 /// - the tag of `two` is refused `tag_conflict`: "The card carries `one`, whose `route` differs from that of `two`, and a card takes one `route`: untag it first."
 #[test]
@@ -73,15 +73,15 @@ fn a_tag_conflict_names_the_first_key_at_create_and_at_tag() {
         ..of("channel")
     };
     for (name, declared) in [
-        ("channel:manual", manual),
-        ("channel:night", night),
+        ("channel-manual", manual),
+        ("channel-night", night),
         ("one", route(ada(), None)),
         ("two", route(grace(), None)),
     ] {
         given.tags.insert(name.parse().unwrap(), declared);
     }
 
-    let met = [("channel:manual", "channel:night"), ("one", "two")].map(|(first, second)| {
+    let met = [("channel-manual", "channel-night"), ("one", "two")].map(|(first, second)| {
         [
             refusal(None, &create_tagged(&[first, second]), &given),
             refusal(Some(&carrying(&[(first, false)])), &tag(second), &given),
@@ -94,10 +94,10 @@ fn a_tag_conflict_names_the_first_key_at_create_and_at_tag() {
         [
             [
                 conflict(
-                    "The tags `channel:manual` and `channel:night` are both of the group `channel`, and a card carries one at most."
+                    "The tags `channel-manual` and `channel-night` are both of the group `channel`, and a card carries one at most."
                 ),
                 conflict(
-                    "The card carries `channel:manual`, of the same group `channel`, and a card carries one tag of a group at most: untag it first."
+                    "The card carries `channel-manual`, of the same group `channel`, and a card carries one tag of a group at most: untag it first."
                 ),
             ],
             [

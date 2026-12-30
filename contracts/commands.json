@@ -27,10 +27,10 @@
         4
       ]
     },
-    "TagName": {
+    "TagId": {
       "type": "string",
-      "minLength": 1,
-      "description": "A tag's name."
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag."
     },
     "BoardId": {
       "type": "string",
@@ -352,7 +352,7 @@
         "tags": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/TagName"
+            "$ref": "#/$defs/TagId"
           },
           "description": "Its tags."
         },
@@ -622,7 +622,7 @@
       "type": "object",
       "properties": {
         "name": {
-          "$ref": "#/$defs/TagName",
+          "$ref": "#/$defs/TagId",
           "description": "The tag to add."
         }
       },
@@ -635,7 +635,7 @@
       "type": "object",
       "properties": {
         "name": {
-          "$ref": "#/$defs/TagName",
+          "$ref": "#/$defs/TagId",
           "description": "The tag to take away."
         }
       },

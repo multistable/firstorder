@@ -121,7 +121,7 @@ pub(crate) fn unknown(id: &BoardId) -> Refusal {
 }
 
 /// Returns the capped tags among `create`'s, those whose route the policy caps a day, whose counts for today a create's decision reads.
-pub(crate) fn capped(create: &Create, judging: &Judging) -> Vec<wire::board::TagName> {
+pub(crate) fn capped(create: &Create, judging: &Judging) -> Vec<wire::board::TagId> {
     create
         .tags
         .iter()

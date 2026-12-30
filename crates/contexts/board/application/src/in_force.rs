@@ -8,7 +8,7 @@ use board_domain::policy::address;
 use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
 use board_ports::{Busy, Failure, Store};
 use wire::access::Role as PersonRole;
-use wire::board::{ActorId, PolicyNumber, TagName};
+use wire::board::{ActorId, PolicyNumber, TagId};
 use wire::policy::{self, People, Policy, Requirement, Tag};
 
 use crate::failed::before_finish;
@@ -141,7 +141,7 @@ fn of_role(people: &People, actors: &BTreeMap<Email, ActorId>, role: PersonRole)
 }
 
 /// Returns the declared tags of `policy`, each with the effects that the board judges and its hold as written, its people by their actors.
-fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagName, Declared> {
+fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagId, Declared> {
     policy
         .tags
         .tag

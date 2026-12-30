@@ -51,7 +51,7 @@ export interface Checked {
    */
   read: PolicyFile[];
   /**
-   * Each open card that `policy check` is given, two of whose tags disagree under the policy, a pair of tags to an entry, in the order of the cards' ids and then of the tags' names; empty where none do. A caller sees it empty today, since `policy check` is given no card.
+   * Each open card that `policy check` is given, two of whose tags disagree under the policy, a pair of tags to an entry, in the order of the cards' ids and then of the tags' ids; empty where none do. A caller sees it empty today, since `policy check` is given no card.
    */
   disagreeing: Disagreeing[];
 }
@@ -70,12 +70,12 @@ export interface Disagreeing {
    */
   card: CardId;
   /**
-   * The two tags, in the order of their names.
+   * The two tags, in the order of their ids.
    *
    * @minItems 2
    * @maxItems 2
    */
-  tags: [TagName, TagName];
+  tags: [TagId, TagId];
   /**
    * Every key that they disagree over, each once, in the order of the keys in `tags.toml`: `group`, `route`, `type`, `accept`, `runner`. Never empty.
    *
@@ -90,9 +90,9 @@ export interface Disagreeing {
 export type CardId = string;
 
 /**
- * A tag's name.
+ * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
  */
-export type TagName = string;
+export type TagId = string;
 
 /**
  * A key of `tags.toml` that two tags of one card may disagree over, from a set that may grow: their group, or an effect that takes one value on a card. The cases stand in the order of the keys in the file. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `group`: Both are of one group, and a card carries one tag of a group at most. `route`: Each gives a route, and the two differ: in the lead, or in the cap. `type`: Each gives a type of card, and the two differ: in the type, or in its gate. `accept`: Each says who may accept the card, and the two differ. `runner`: Each says how the card's turns run, and the two differ.

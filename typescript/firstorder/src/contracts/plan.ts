@@ -141,7 +141,7 @@ export interface Piece {
   /**
    * The tags that its card will carry, none of the project's among them unless named here. Absent where it names none.
    */
-  tags?: TagName[];
+  tags?: TagId[];
   /**
    * Who will hold its card: the program where the plan says none.
    */
@@ -185,9 +185,9 @@ export type Size = "s" | "m" | "l";
 export type RepositoryName = string;
 
 /**
- * A tag's name.
+ * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
  */
-export type TagName = string;
+export type TagId = string;
 
 /**
  * The holder (of a piece): who will hold its card once it is cut, by its sort alone, since the person is the project's engineer; from a set that may grow, as a card's holder is. A command that holds a value that the program does not know is refused as invalid. Known values: `program`: The program, whose agents work its card. `person`: A person: the project's engineer holds its card, and no agent works it.

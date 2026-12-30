@@ -13,7 +13,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 
 use wire::board::plan::{Dollars, Id, Piece, Plan};
-use wire::board::{ActorId, CardId, CheckState, Role, TagName};
+use wire::board::{ActorId, CardId, CheckState, Role, TagId};
 use wire::policy::Board;
 use wire::{Code, Location, Open, Problem, Problems, Refusal};
 
@@ -88,5 +88,5 @@ pub struct PlanGiven {
     /// The ceiling of a budget: the most that a plan may let its project spend; none where none is given, and no policy states one yet.
     pub ceiling: Option<Dollars>,
     /// The declared tags, each with the effects that the board judges.
-    pub tags: BTreeMap<TagName, Declared>,
+    pub tags: BTreeMap<TagId, Declared>,
 }

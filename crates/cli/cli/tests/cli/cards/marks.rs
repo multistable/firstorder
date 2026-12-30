@@ -13,7 +13,7 @@ const LINK: &str = "0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f";
 
 /// Each command of the marks on a card sends, by one call, the board's command that its line says, with each argument that the line gives, and prints the line but for a card's words.
 ///
-/// Scenario: a tag and an untag of a name that holds a colon, the first under the key `k2` and at the revision 3; and an unlink for the reason `Secret`, at the revision 4, each of the card `ABC-1`, run against a server that answers each with what a command committed. A line that gives no key makes `k1`.
+/// Scenario: a tag and an untag of `area-log`, the first under the key `k2` and at the revision 3; and an unlink for the reason `Secret`, at the revision 4, each of the card `ABC-1`, run against a server that answers each with what a command committed. A line that gives no key makes `k1`.
 ///
 /// Expected behavior:
 /// - each makes one call: its card, the board's command with the arguments of its line and no other, its key, and the revision expected, or none;
@@ -23,16 +23,16 @@ const LINK: &str = "0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f";
 fn a_command_of_the_marks_on_a_card_sends_what_its_line_says() {
     let lines = [
         (
-            "card tag ABC-1 --name area:log --expect 3 --key k2".to_owned(),
-            json!({"command": "tag", "args": {"name": "area:log"}}),
+            "card tag ABC-1 --name area-log --expect 3 --key k2".to_owned(),
+            json!({"command": "tag", "args": {"name": "area-log"}}),
             ("k2", json!(3)),
-            json!({"card": "ABC-1", "name": "area:log", "expect": 3, "key": "k2"}),
+            json!({"card": "ABC-1", "name": "area-log", "expect": 3, "key": "k2"}),
         ),
         (
-            "card untag --name area:log ABC-1".to_owned(),
-            json!({"command": "untag", "args": {"name": "area:log"}}),
+            "card untag --name area-log ABC-1".to_owned(),
+            json!({"command": "untag", "args": {"name": "area-log"}}),
             ("k1", Value::Null),
-            json!({"card": "ABC-1", "name": "area:log", "key": "k1"}),
+            json!({"card": "ABC-1", "name": "area-log", "key": "k1"}),
         ),
         (
             format!("card unlink ABC-1 --link {LINK} --reason Secret --expect 4"),
@@ -69,23 +69,20 @@ fn an_unlink_that_nothing_answered_is_offered_again_without_its_reason() {
     assert!(!said.to_string().contains("Secret"), "{said}");
 }
 
-/// A line whose link is no id, or whose tag has no name, is refused before any call, with what to give in its place.
+/// A line whose link or whose tag is no id is a wrong line, refused before any call, with what to give in its place.
 ///
-/// Scenario: `card unlink ABC-1` of the link `s3cret`, which is no id; and `card tag ABC-1` and `card untag ABC-1` of an empty name, each run against a server that answers nothing.
+/// Scenario: `card unlink ABC-1` of the link `s3cret`, which is no UUID; and `card tag ABC-1` and `card untag ABC-1`, each of the tag `s3cret:night`, of `s3cret-`, whose last is a hyphen, and of an empty one, which are no slug, each run against a server that answers nothing.
 ///
 /// Expected behavior:
 /// - the link is a wrong line, `usage`, exit 2, with its flag and `a UUID` under `argument` and `written`, by a sentence that names the flag alone and a fix that says where the card's view gives such an id;
-/// - each empty name is `bad_ref`, exit 6, by a fix that shows a tag's name, and its line prints its arguments, which the link's does not;
+/// - each tag is such a line too, with its flag and the form of a slug under `argument` and `written`, by a sentence and a fix that name the two;
 /// - each offers `describe` alone, and holds no `s3cret`;
 /// - no call is made.
 #[test]
 fn a_mark_that_a_line_does_not_name_is_refused_before_any_call() {
-    let unnamed = RefusedLine::new(
-        (6, "bad_ref"),
-        "A tag's name is never empty.",
-        "Give `--name` the name of a tag, as `needs-data`.",
-    )
-    .printing(json!({"card": "ABC-1", "name": ""}));
+    let slug = "[a-z]([a-z0-9-]{0,61}[a-z0-9])?";
+    let tag = RefusedLine::unwritten("card tag", "--name", slug, "");
+    let untag = RefusedLine::unwritten("card untag", "--name", slug, "");
 
     assert_refused_before_any_call([
         (
@@ -97,7 +94,11 @@ fn a_mark_that_a_line_does_not_name_is_refused_before_any_call() {
                 ", as `card show` of the card gives it under `links`",
             ),
         ),
-        ("card tag ABC-1 --name ''", unnamed.clone()),
-        ("card untag ABC-1 --name ''", unnamed),
+        ("card tag ABC-1 --name s3cret:night", tag.clone()),
+        ("card tag ABC-1 --name s3cret-", tag.clone()),
+        ("card tag ABC-1 --name ''", tag),
+        ("card untag ABC-1 --name s3cret:night", untag.clone()),
+        ("card untag ABC-1 --name s3cret-", untag.clone()),
+        ("card untag ABC-1 --name ''", untag),
     ]);
 }

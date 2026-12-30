@@ -6,7 +6,7 @@ use std::num::NonZeroU32;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::{ActorId, BoardId, CardId, CardType, ChannelId, Holder, Role, TagName};
+use crate::board::{ActorId, BoardId, CardId, CardType, ChannelId, Holder, Role, TagId};
 use crate::sample::Sample;
 use crate::{Grows, Open};
 
@@ -160,7 +160,7 @@ pub struct Create {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub priority: Option<Priority>,
     /// Its tags.
-    pub tags: Vec<TagName>,
+    pub tags: Vec<TagId>,
     /// The board to create it on. Absent where the install has one board.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board: Option<BoardId>,
@@ -330,7 +330,7 @@ impl Sample for Create {
                 body: Some("Write the whole log to a file.".to_owned()),
                 r#type: None,
                 priority: Some(Priority(0)),
-                tags: vec![TagName::named("channel:manual")],
+                tags: vec![TagId::named("channel-manual")],
                 board: Some(BoardId::named("factory")),
                 from: None,
                 take: Some(false),

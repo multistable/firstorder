@@ -8,7 +8,7 @@ use board_domain::{Author, Card, Channel, Declared, Engineer, Gate, Given, may_o
 use board_ports::Facts;
 use wire::Open;
 use wire::access::Role as PersonRole;
-use wire::board::{ActorId, BoardId, PolicyNumber, TagName, Via};
+use wire::board::{ActorId, BoardId, PolicyNumber, TagId, Via};
 use wire::policy::{Board, People};
 
 /// What a command is judged by besides its card, its caller and the given facts that the store reads: the policy that judges it, as its caller holds it, with ids throughout but in [`Judging::people`], which holds the people's addresses. Each line that the command writes carries the policy's number.
@@ -21,7 +21,7 @@ pub struct Judging {
     /// The policy's boards, in its order.
     pub boards: Vec<Board>,
     /// The declared tags, each with the effects that the board judges.
-    pub tags: BTreeMap<TagName, Declared>,
+    pub tags: BTreeMap<TagId, Declared>,
     /// The engineers, in the round robin's order, each with whether present now.
     pub engineers: Vec<Engineer>,
     /// The role (of a person) of each person of the policy, and of nobody else: what the check (of a permission) of a command reads of the policy, beside the grants that the command's unit reads. Whoever holds `admin` by a grant alone is not here, but in [`Judging::roles`], as the grants stood before that unit.

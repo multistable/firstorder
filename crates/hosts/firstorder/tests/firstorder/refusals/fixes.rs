@@ -57,11 +57,12 @@ async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
 /// A request that meets one refusal, with what it answers: its code, its method, path and body, and its fix.
 type Met = (&'static str, &'static str, String, String, &'static str);
 
-/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, one that its caller may not send among them, and last one that expects a revision that the card has passed.
+/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, one that names a tag by no slug and one that its caller may not send among them, and last one that expects a revision that the card has passed.
 fn met() -> Vec<Met> {
     [
         read_and_create(),
         sent(),
+        misnamed_tag(),
         not_permitted(),
         unlisted_owner(),
         stale(),
@@ -184,7 +185,7 @@ fn sent() -> Vec<Met> {
             "person_only",
             "POST",
             to("tag"),
-            json!({ "name": "channel:night" }).to_string(),
+            json!({ "name": "channel-night" }).to_string(),
             A_PERSON,
         ),
         (
@@ -217,6 +218,17 @@ fn sent() -> Vec<Met> {
             "Leave it to whom the refusal's sentence names: the same command from this token is refused again.",
         ),
     ]
+}
+
+/// The request that names a tag by a text that is no slug, which is no request of the endpoint's, and meets `bad_request`.
+fn misnamed_tag() -> Vec<Met> {
+    vec![(
+        "bad_request",
+        "POST",
+        format!("/v1/orgs/local/cards/{CARD}/tag"),
+        json!({ "name": "channel:night" }).to_string(),
+        "Send the arguments of `tag` as JSON, as the contract `contracts/commands.json` states them.",
+    )]
 }
 
 /// The request of an edit of the card 1, which the policy's reporter may not send, and meets `not_permitted`.

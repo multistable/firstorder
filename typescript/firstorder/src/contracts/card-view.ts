@@ -40,7 +40,7 @@ export interface Answered {
 }
 
 /**
- * A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id, or of its name for a tag.
+ * A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id.
  */
 export interface CardView {
   /**
@@ -124,7 +124,7 @@ export interface CardView {
    */
   pieces: CardId[];
   /**
-   * Its tags, in the order of their names.
+   * Its tags, in the order of their ids.
    */
   tags: TagAdded[];
   /**
@@ -242,17 +242,17 @@ export interface TagAdded {
   /**
    * The tag.
    */
-  name: TagName;
+  name: TagId;
   /**
-   * Whether the policy declared no tag of that name when it was added, so that it had no effect then, and keeps none.
+   * Whether the policy declared no tag of that id when it was added, so that it had no effect then, and keeps none.
    */
   plain: boolean;
 }
 
 /**
- * A tag's name.
+ * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
  */
-export type TagName = string;
+export type TagId = string;
 
 /**
  * The payload of `link.added`.

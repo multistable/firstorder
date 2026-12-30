@@ -148,9 +148,9 @@ export type Assignment = string;
 export type Addressee = string;
 
 /**
- * A tag's name.
+ * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
  */
-export type TagName = string;
+export type TagId = string;
 
 /**
  * A link's id.
@@ -686,9 +686,9 @@ export interface TagAdded {
   /**
    * The tag.
    */
-  name: TagName;
+  name: TagId;
   /**
-   * Whether the policy declared no tag of that name when it was added, so that it had no effect then, and keeps none.
+   * Whether the policy declared no tag of that id when it was added, so that it had no effect then, and keeps none.
    */
   plain: boolean;
 }
@@ -700,7 +700,7 @@ export interface TagRemoved {
   /**
    * The tag.
    */
-  name: TagName;
+  name: TagId;
 }
 
 /**

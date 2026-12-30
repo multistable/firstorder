@@ -16,7 +16,7 @@ use super::{card, fold, revision};
 use crate::fixtures::{engineer, id, turn};
 
 /// Returns the declared tag `name`, keyed by its name.
-fn tag(name: &str) -> (wire::board::TagName, TagAdded) {
+fn tag(name: &str) -> (wire::board::TagId, TagAdded) {
     (
         name.parse().unwrap(),
         TagAdded {
@@ -27,7 +27,7 @@ fn tag(name: &str) -> (wire::board::TagName, TagAdded) {
 }
 
 /// Returns the plain tag `name`, keyed by its name.
-fn plain(name: &str) -> (wire::board::TagName, TagAdded) {
+fn plain(name: &str) -> (wire::board::TagId, TagAdded) {
     let (name, added) = tag(name);
     (
         name,

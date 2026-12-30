@@ -2,7 +2,7 @@
 //! What a plan handed in is judged by beside its project's facts, which the plan does not hold: the newest revision of its plan, the ceiling of a budget, the project's card's asks, the ids and the criteria's numbers that earlier revisions dropped, the pieces cut already, the board's types, the declared tags and the organisation's people.
 
 use wire::Code;
-use wire::board::TagName;
+use wire::board::TagId;
 use wire::board::plan::{Milestone, Piece, Plan, Signer};
 
 use crate::decide::{Who, may_set_by, new_tags};
@@ -155,7 +155,7 @@ pub(super) fn card_of(piece: &Piece, index: usize, given: &PlanGiven) -> Vec<Fou
             &["piece", &place, "type"],
         ));
     }
-    let judged = new_tags(&piece.tags, &given.tags, |name: &TagName, declared| {
+    let judged = new_tags(&piece.tags, &given.tags, |name: &TagId, declared| {
         may_set_by(name, declared, Who::Engineer, |_| false)
     });
     for (step, refused) in judged.iter().enumerate() {

@@ -31,7 +31,7 @@ pub enum Code {
     NoLink,
     /// The card has no check of this name.
     NoCheck,
-    /// The card carries no tag of this name.
+    /// The card carries no tag of this id.
     NoTag,
     /// The address names no organisation of the caller's: it is another's, none has that id, or the text is no organisation's id. Which it was is never said.
     NoOrganisation,

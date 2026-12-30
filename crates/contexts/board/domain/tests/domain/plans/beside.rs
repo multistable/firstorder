@@ -8,7 +8,7 @@ use firstorder_board_domain::{Declared, PlanGiven, Setter};
 use serde_json::json;
 use wire::access::Kind;
 use wire::board::plan::Id;
-use wire::board::{Role, TagName};
+use wire::board::{Role, TagId};
 
 use super::{LEAST, cut_as, each, given, problems, refused, said, taking};
 use crate::fixtures::declared;
@@ -23,7 +23,7 @@ const M: &str = "\n[[milestone]]\nid = \"m\"\ntitle = \"M\"\n";
 const SIGNED_BY_9: &str = "signs = \"00000000-0000-0000-0000-000000000009\"\n";
 
 /// Returns the declared tag `name` of the group `area`, with no other effect.
-fn of_area(name: &str) -> (TagName, Declared) {
+fn of_area(name: &str) -> (TagId, Declared) {
     (
         name.parse().unwrap(),
         Declared {
@@ -50,7 +50,7 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
         ..given()
     };
     let areas = PlanGiven {
-        tags: [of_area("area:log"), of_area("area:read")].into(),
+        tags: [of_area("area-log"), of_area("area-read")].into(),
         ..given()
     };
     let cases = [
@@ -95,7 +95,7 @@ fn each_refusal_beside_the_project_is_given_by_the_smallest_plan_that_earns_it()
             said("duplicate", "/piece/0/tags/1"),
         ),
         (
-            format!("{LEAST}{ONE}tags = [\"area:log\", \"area:read\"]\n"),
+            format!("{LEAST}{ONE}tags = [\"area-log\", \"area-read\"]\n"),
             areas,
             said("tag_conflict", "/piece/0/tags/1"),
         ),
@@ -157,7 +157,7 @@ fn a_plan_not_written_against_the_newest_revision_is_stale() {
 
 /// A plan that earns every refusal of the law at once, of the plan alone and beside its project, is answered in the order that the law states.
 ///
-/// Scenario: beside the tests' project, whose newest revision is the 4th, where the piece `one` is cut as the least plan with it writes it, an earlier revision dropped `gone`, and `area:log` and `area:read` are declared tags of one group, a plan is handed in written against the revision 3, with no aim, nothing said of what keeps the work from users, no criterion, a budget of 1001 and a decision on the ask 8. Its piece `one` is retitled, proves nothing and needs `ghost`. Its piece `two` proves nothing, is of the type `chore`, carries the tags `log`, `log`, `area:log` and `area:read`, and needs the milestone `m` and `ghost`. Its piece `gone` proves criterion 9 and needs `ghost`. A fourth piece takes the id `two` again. Its milestone `m` follows `two` and `ghost`, asks for criterion 9, and is signed by the person numbered 9.
+/// Scenario: beside the tests' project, whose newest revision is the 4th, where the piece `one` is cut as the least plan with it writes it, an earlier revision dropped `gone`, and `area-log` and `area-read` are declared tags of one group, a plan is handed in written against the revision 3, with no aim, nothing said of what keeps the work from users, no criterion, a budget of 1001 and a decision on the ask 8. Its piece `one` is retitled, proves nothing and needs `ghost`. Its piece `two` proves nothing, is of the type `chore`, carries the tags `log`, `log`, `area-log` and `area-read`, and needs the milestone `m` and `ghost`. Its piece `gone` proves criterion 9 and needs `ghost`. A fourth piece takes the id `two` again. Its milestone `m` follows `two` and `ghost`, asks for criterion 9, and is signed by the person numbered 9.
 ///
 /// Expected behavior:
 /// - it answers, in this order: `stale` at `/on`; `plan_without_aim` at `/aim`; `plan_without_behind` at `/behind`; `plan_without_proof` at `/criterion`; `budget_over_ceiling` at `/budget`; `decision_unknown` at `/decision/0/ask`; `plan_shape` at `/piece/3/id`; `piece_id_reused` at `/piece/2/id`;
@@ -173,7 +173,7 @@ fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
     let beside = PlanGiven {
         cut: cut_as(&format!("{LEAST}{ONE}"), Role::Working),
         dropped_ids: ["gone".parse::<Id>().unwrap()].into(),
-        tags: [of_area("area:log"), of_area("area:read")].into(),
+        tags: [of_area("area-log"), of_area("area-read")].into(),
         newest: NonZeroU32::new(4),
         ..given()
     };
@@ -182,7 +182,7 @@ fn every_refusal_of_the_law_comes_in_the_order_that_it_states() {
         "\n[[decision]]\nask = 8\n",
         "\n[[piece]]\nid = \"one\"\ntitle = \"One, again\"\nneeds = [\"ghost\"]\n",
         "\n[[piece]]\nid = \"two\"\ntitle = \"Two\"\ntype = \"chore\"\n",
-        "tags = [\"log\", \"log\", \"area:log\", \"area:read\"]\nneeds = [\"m\", \"ghost\"]\n",
+        "tags = [\"log\", \"log\", \"area-log\", \"area-read\"]\nneeds = [\"m\", \"ghost\"]\n",
         "\n[[piece]]\nid = \"gone\"\ntitle = \"Gone\"\nproves = [9]\nneeds = [\"ghost\"]\n",
         "\n[[piece]]\nid = \"two\"\ntitle = \"Two, again\"\ndone_when = \"it is written\"\n",
         "\n[[milestone]]\nid = \"m\"\ntitle = \"M\"\nafter = [\"two\", \"ghost\"]\ncriteria = [9]\n",
@@ -256,13 +256,13 @@ fn a_criterions_number_that_an_earlier_revision_dropped_is_not_given_again() {
 
 /// What a project gives beside its plan lets the plan be handed in where it holds: written against the newest revision, a budget at the ceiling, a cut piece carried as it was cut, a person's signature, and a tag that only an engineer or its setters may set.
 ///
-/// Scenario: beside the tests' project, whose newest revision is the 4th, with the piece `one` cut as the least plan with it writes it and a declared tag `area:log` that only an investigation's turn may set besides an engineer, the least plan is handed in written against the revision 4, with a budget of 1000, the piece `one` as it was cut, a piece `two` of the type `change` that carries `area:log`, and a milestone signed by the person numbered 4; then the same plan beside a project that sets no ceiling and asks for a budget of a million.
+/// Scenario: beside the tests' project, whose newest revision is the 4th, with the piece `one` cut as the least plan with it writes it and a declared tag `area-log` that only an investigation's turn may set besides an engineer, the least plan is handed in written against the revision 4, with a budget of 1000, the piece `one` as it was cut, a piece `two` of the type `change` that carries `area-log`, and a milestone signed by the person numbered 4; then the same plan beside a project that sets no ceiling and asks for a budget of a million.
 ///
 /// Expected behavior:
 /// - both answer no problem: the tag is judged as an engineer's, since an engineer accepts the plan.
 #[test]
 fn what_the_project_gives_lets_a_plan_that_holds_be_handed_in() {
-    let tag: TagName = "area:log".parse().unwrap();
+    let tag: TagId = "area-log".parse().unwrap();
     let beside = PlanGiven {
         cut: cut_as(&format!("{LEAST}{ONE}"), Role::Working),
         tags: [(
@@ -278,7 +278,7 @@ fn what_the_project_gives_lets_a_plan_that_holds_be_handed_in() {
     };
     let text = |budget: u32| {
         format!(
-            "{}{ONE}\n[[piece]]\nid = \"two\"\ntitle = \"Two\"\nproves = [1]\ntype = \"change\"\ntags = [\"area:log\"]\n{M}signs = \"00000000-0000-0000-0000-000000000004\"\n",
+            "{}{ONE}\n[[piece]]\nid = \"two\"\ntitle = \"Two\"\nproves = [1]\ntype = \"change\"\ntags = [\"area-log\"]\n{M}signs = \"00000000-0000-0000-0000-000000000004\"\n",
             LEAST.replace("v = 2\n", &format!("v = 2\non = 4\nbudget = {budget}\n"))
         )
     };
@@ -293,17 +293,17 @@ fn what_the_project_gives_lets_a_plan_that_holds_be_handed_in() {
 
 /// A piece that is cut already, and that the plan carries as it was cut, is not judged again by its card's type and tags, which the board's types and the declared tags may no longer let a card be created with.
 ///
-/// Scenario: the piece `one`, of the type `change` with the tags `area:log` and `area:read`, was cut as the least plan with it writes it; since then, its project's board takes `question` alone, and both tags are declared of one group. The least plan with `one` as it was cut is handed in beside that project, and then beside the same project where `one` is not cut.
+/// Scenario: the piece `one`, of the type `change` with the tags `area-log` and `area-read`, was cut as the least plan with it writes it; since then, its project's board takes `question` alone, and both tags are declared of one group. The least plan with `one` as it was cut is handed in beside that project, and then beside the same project where `one` is not cut.
 ///
 /// Expected behavior:
 /// - beside the project where `one` is cut, it answers no problem;
 /// - beside the one where it is not, it answers `type_unknown` at `/piece/0/type` and `tag_conflict` at `/piece/0/tags/1`.
 #[test]
 fn a_cut_piece_carried_as_it_was_is_not_judged_by_its_cards_type_and_tags() {
-    let text = format!("{LEAST}{ONE}tags = [\"area:log\", \"area:read\"]\n");
+    let text = format!("{LEAST}{ONE}tags = [\"area-log\", \"area-read\"]\n");
     let since = PlanGiven {
         board: taking(&["question"]),
-        tags: [of_area("area:log"), of_area("area:read")].into(),
+        tags: [of_area("area-log"), of_area("area-read")].into(),
         ..given()
     };
     let cut = PlanGiven {

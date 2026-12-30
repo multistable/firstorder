@@ -10,7 +10,7 @@ use flow_application::{
 };
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{ActorId, CardId, Role, TagAdded, TagName, TagRemoved};
+use wire::board::{ActorId, CardId, Role, TagAdded, TagId, TagRemoved};
 use wire::flow::{
     AttemptNumber, AttemptRef, ClaimAnswer, Claims, ConversationStart, HandedClaim, Occasion,
     OrderLimits, OrderSession, OrderVersion, ReturnCall, ReturnedLoss, SessionNumber, TagRunner,
@@ -82,7 +82,7 @@ impl Program {
     /// Adds to `card` the tag `name`.
     pub(super) async fn tagged(&mut self, card: CardId, name: &str) {
         let tag = TagAdded {
-            name: TagName::try_from(name.to_owned()).unwrap(),
+            name: TagId::try_from(name.to_owned()).unwrap(),
             plain: false,
         };
         self.writes(Event::TagAdded(tag), card).await;
@@ -91,7 +91,7 @@ impl Program {
     /// Takes from `card` the tag `name`.
     pub(super) async fn untagged(&mut self, card: CardId, name: &str) {
         let tag = TagRemoved {
-            name: TagName::try_from(name.to_owned()).unwrap(),
+            name: TagId::try_from(name.to_owned()).unwrap(),
         };
         self.writes(Event::TagRemoved(tag), card).await;
     }

@@ -10,7 +10,7 @@ use std::collections::HashSet;
 use std::num::{NonZeroU32, NonZeroU64};
 
 use firstorder_wire::board::{
-    CardId, CardKey, CommandKey, GREATEST_EXACT, LinkKind, Prefix, Priority, TagName,
+    CardId, CardKey, CardType, CommandKey, GREATEST_EXACT, LinkKind, Prefix, Priority,
 };
 use firstorder_wire::endpoints::revision;
 use firstorder_wire::flow::{AttemptNumber, SessionNumber, TurnNumber, UsdMicros};
@@ -87,7 +87,7 @@ fn an_id_numbered_n_is_the_uuid_whose_number_is_n() {
 
 /// A name is any text but the empty one.
 ///
-/// Scenario: a tag's name is read from a text with a colon in it, and from the empty text; then each is read from JSON.
+/// Scenario: the name of a type of card is read from a text with a colon in it, and from the empty text; then each is read from JSON.
 ///
 /// Expected behavior:
 /// - the text is read as it is;
@@ -95,12 +95,12 @@ fn an_id_numbered_n_is_the_uuid_whose_number_is_n() {
 #[test]
 fn a_name_is_any_text_but_the_empty_one() {
     assert_eq!(
-        "channel:slack".parse::<TagName>().unwrap().as_str(),
-        "channel:slack"
+        "bug:night".parse::<CardType>().unwrap().as_str(),
+        "bug:night"
     );
-    assert_eq!("".parse::<TagName>().unwrap_err().code(), Code::BadRef);
-    assert!(serde_json::from_value::<TagName>(json!("channel:slack")).is_ok());
-    assert!(serde_json::from_value::<TagName>(json!("")).is_err());
+    assert_eq!("".parse::<CardType>().unwrap_err().code(), Code::BadRef);
+    assert!(serde_json::from_value::<CardType>(json!("bug:night")).is_ok());
+    assert!(serde_json::from_value::<CardType>(json!("")).is_err());
 }
 
 /// A command's key is 1 to 255 characters of visible ASCII, and nothing else.
@@ -210,14 +210,7 @@ fn a_revision_is_read_from_decimal_digits_alone() {
 #[test]
 fn each_name_and_the_priority_are_published_as_they_are_read() {
     let root = schema(COMMANDS);
-    let names = [
-        "BoardId",
-        "CardType",
-        "TagName",
-        "LinkKind",
-        "CheckName",
-        "OptionKey",
-    ];
+    let names = ["BoardId", "CardType", "LinkKind", "CheckName", "OptionKey"];
 
     for name in names {
         assert!(admits(&definition(&root, name), &json!("x")), "{name}");

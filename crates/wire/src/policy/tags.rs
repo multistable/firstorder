@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 use serde::Deserialize;
 
 use crate::access::Kind;
-use crate::board::{CardType, CheckName, Stage, TagName, name};
+use crate::board::{CardType, CheckName, Stage, TagId, name};
 use crate::landing::{RepositoryName, StatusName};
 use crate::policy::{Email, PAUSED, QUARANTINED};
 use crate::sample::Sample;
@@ -26,12 +26,12 @@ name!(
     "actor's name"
 );
 
-/// The file `tags.toml`: each declared tag, as `[tag."<name>"]` lists it.
+/// The file `tags.toml`: each declared tag, as `[tag.<id>]` lists it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Tags {
-    /// The declared tags, by name.
-    pub tag: BTreeMap<TagName, Tag>,
+    /// The declared tags, by id.
+    pub tag: BTreeMap<TagId, Tag>,
 }
 
 /// A declared tag: its meaning in words, and its effects.
@@ -355,14 +355,14 @@ impl Sample for Tags {
             ..plain("Put aside until an engineer has looked.")
         };
         let tags = [
-            ("channel:night", night),
-            ("channel:manual", manual),
+            ("channel-night", night),
+            ("channel-manual", manual),
             ("product", product),
             ("good-first", plain("A small change for a newcomer.")),
             (PAUSED, paused),
             (QUARANTINED, quarantined),
         ]
-        .map(|(name, tag)| (TagName::named(name), tag));
+        .map(|(id, tag)| (TagId::named(id), tag));
         vec![Self { tag: tags.into() }]
     }
 }

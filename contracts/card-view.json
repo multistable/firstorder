@@ -152,7 +152,7 @@
           "items": {
             "$ref": "#/$defs/TagAdded"
           },
-          "description": "Its tags, in the order of their names."
+          "description": "Its tags, in the order of their ids."
         },
         "links": {
           "type": "array",
@@ -223,7 +223,7 @@
         "asks",
         "checks"
       ],
-      "description": "A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id, or of its name for a tag."
+      "description": "A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id."
     },
     "CardId": {
       "type": "string",
@@ -371,12 +371,12 @@
       "type": "object",
       "properties": {
         "name": {
-          "$ref": "#/$defs/TagName",
+          "$ref": "#/$defs/TagId",
           "description": "The tag."
         },
         "plain": {
           "type": "boolean",
-          "description": "Whether the policy declared no tag of that name when it was added, so that it had no effect then, and keeps none."
+          "description": "Whether the policy declared no tag of that id when it was added, so that it had no effect then, and keeps none."
         }
       },
       "required": [
@@ -385,10 +385,10 @@
       ],
       "description": "The payload of `tag.added`."
     },
-    "TagName": {
+    "TagId": {
       "type": "string",
-      "minLength": 1,
-      "description": "A tag's name."
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag."
     },
     "LinkAdded": {
       "type": "object",

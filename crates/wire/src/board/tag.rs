@@ -4,15 +4,15 @@
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::TagName;
+use crate::board::TagId;
 use crate::sample::Sample;
 
 /// The payload of `tag.added`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TagAdded {
     /// The tag.
-    pub name: TagName,
-    /// Whether the policy declared no tag of that name when it was added, so that it had no effect then, and keeps none.
+    pub name: TagId,
+    /// Whether the policy declared no tag of that id when it was added, so that it had no effect then, and keeps none.
     pub plain: bool,
 }
 
@@ -20,27 +20,27 @@ pub struct TagAdded {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TagRemoved {
     /// The tag.
-    pub name: TagName,
+    pub name: TagId,
 }
 
 /// What `tag` takes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Tag {
     /// The tag to add.
-    pub name: TagName,
+    pub name: TagId,
 }
 
 /// What `untag` takes.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Untag {
     /// The tag to take away.
-    pub name: TagName,
+    pub name: TagId,
 }
 
 impl Sample for TagAdded {
     fn samples() -> Vec<Self> {
         vec![Self {
-            name: TagName::named("channel:manual"),
+            name: TagId::named("channel-manual"),
             plain: false,
         }]
     }
@@ -49,7 +49,7 @@ impl Sample for TagAdded {
 impl Sample for TagRemoved {
     fn samples() -> Vec<Self> {
         vec![Self {
-            name: TagName::named("needs-data"),
+            name: TagId::named("needs-data"),
         }]
     }
 }
@@ -57,7 +57,7 @@ impl Sample for TagRemoved {
 impl Sample for Tag {
     fn samples() -> Vec<Self> {
         vec![Self {
-            name: TagName::named("needs-data"),
+            name: TagId::named("needs-data"),
         }]
     }
 }
@@ -65,7 +65,7 @@ impl Sample for Tag {
 impl Sample for Untag {
     fn samples() -> Vec<Self> {
         vec![Self {
-            name: TagName::named("needs-data"),
+            name: TagId::named("needs-data"),
         }]
     }
 }

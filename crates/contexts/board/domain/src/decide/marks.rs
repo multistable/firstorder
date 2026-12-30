@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use wire::access::Caller;
 use wire::board::{
-    Attach, CardEdited, FileAttached, Link, LinkAdded, LinkKind, LinkRemoved, Tag, TagAdded,
-    TagName, TagRemoved, Target, Unlink, Untag,
+    Attach, CardEdited, FileAttached, Link, LinkAdded, LinkKind, LinkRemoved, Tag, TagAdded, TagId,
+    TagRemoved, Target, Unlink, Untag,
 };
 use wire::log::Event;
 use wire::policy::Over;
@@ -104,8 +104,8 @@ pub(super) fn untag(
 /// Returns the declaration by which removing the tag `name` is judged, among `declared`, the tags that the policy declares: that of a tag in effect on the card; none for one that the card carries plain, or that is no longer declared; and for one that the card does not carry, what the policy declares of it.
 pub(crate) fn judged_as<'a>(
     card: Option<&Card>,
-    name: &TagName,
-    declared: &'a BTreeMap<TagName, Declared>,
+    name: &TagId,
+    declared: &'a BTreeMap<TagId, Declared>,
 ) -> Option<&'a Declared> {
     match card.and_then(|card| card.tags.get(name)) {
         Some(carried) => in_effect([carried], declared)
@@ -130,7 +130,7 @@ pub(crate) fn names(setter: &Setter, caller: &Caller) -> bool {
 ///
 /// Returns `person_only` or `not_yours` where the caller may not.
 pub(super) fn may_set(
-    name: &TagName,
+    name: &TagId,
     declared: Option<&Declared>,
     caller: &Caller,
 ) -> Result<(), Refused> {
@@ -145,7 +145,7 @@ pub(super) fn may_set(
 ///
 /// Returns `person_only` or `not_yours` where they may not.
 pub(crate) fn may_set_by(
-    name: &TagName,
+    name: &TagId,
     declared: Option<&Declared>,
     who: Who,
     is: impl Fn(&Setter) -> bool,
@@ -182,12 +182,12 @@ pub(crate) fn may_set_by(
 
 /// Returns, for each tag of `names` that a new card would be created with, in its order, what refuses it, judged as a `tag` would be beside the tags named before it: a tag named a second time, `duplicate`; one that `sets` refuses; and a declared tag, by `declared`, that disagrees with one named before it, `tag_conflict`, whose sentence names the first key that they disagree over. None for a tag that the card may carry. Every rule that judges the tags of a new card asks this: a create, and a plan's pieces.
 pub(crate) fn new_tags(
-    names: &[TagName],
-    declared: &BTreeMap<TagName, Declared>,
-    sets: impl Fn(&TagName, Option<&Declared>) -> Result<(), Refused>,
+    names: &[TagId],
+    declared: &BTreeMap<TagId, Declared>,
+    sets: impl Fn(&TagId, Option<&Declared>) -> Result<(), Refused>,
 ) -> Vec<Option<Refused>> {
     let mut seen = BTreeSet::new();
-    let mut standing: Vec<(&TagName, &Declared)> = Vec::new();
+    let mut standing: Vec<(&TagId, &Declared)> = Vec::new();
     names
         .iter()
         .map(|name| {
