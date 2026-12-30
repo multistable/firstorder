@@ -19,9 +19,9 @@ const TITLES = [
 ];
 
 /**
- * Every title of the signed boards is the kit's, at a desk's size and at a phone's.
+ * Every title of the signed boards is the kit's, at a desk's width and at a phone's.
  *
- * Scenario: each title is drawn at both sizes, and the one that was signed at a desk alone at that size.
+ * Scenario: each title is drawn at both widths, and the one that was signed at a desk alone at that width.
  *
  * Expected behavior:
  * - the kit's titles at a desk are the boards', and so are those on a phone.
@@ -29,14 +29,14 @@ const TITLES = [
 test("every title is drawn as the signed boards draw it", () => {
   const desk = parts(
     [...TITLES, "Alert when the lag passes a minute"].map((title) => (
-      <Title key={title} size="desk">
+      <Title key={title} width="desk">
         {title}
       </Title>
     )),
   );
   const phone = parts(
     TITLES.map((title) => (
-      <Title key={title} size="phone">
+      <Title key={title} width="phone">
         {title}
       </Title>
     )),

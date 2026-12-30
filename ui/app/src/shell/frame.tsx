@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 // What stands round every page: the ground that it is drawn on, in the reader's theme and at the
-// window's size, and the bar.
+// window's width, and the bar.
 import { type Addresses, Bar, type Place } from "firstorder-kit/frame";
 import type { ReactElement, ReactNode } from "react";
 
+import type { ADDRESSES } from "./addresses.ts";
 import type { Fit } from "./fit.ts";
 import type { FramePort } from "./port.ts";
 
-/** Where the bar leads: addresses of the table, which the bar of every page has, built yet or not. */
-const ADDRESSES: Addresses = { overview: "/", projects: "/projects", settings: "/settings" };
+/** Where the bar leads: addresses of the table, by its type, which the bar of every page has, built yet or not. */
+const BAR_LEADS: Readonly<Record<keyof Addresses, (typeof ADDRESSES)[number][0]>> = {
+  overview: "/",
+  projects: "/projects",
+  settings: "/settings",
+};
 
 /** Returns the initials of a person's name: the first letter of its first word, and of its last. */
 export function initials(name: string): string {
@@ -24,7 +29,7 @@ function openSearch(): void {
 /** A page in its frame. `lit` says that the page holds something that waits for its reader. */
 export function Frame({
   port,
-  fit: { theme, size },
+  fit: { theme, width },
   at,
   lit,
   children,
@@ -36,13 +41,13 @@ export function Frame({
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <div className="k-board" data-theme={theme} data-size={size} data-lit={lit ? "yes" : "no"}>
+    <div className="k-board" data-theme={theme} data-size={width} data-lit={lit ? "yes" : "no"}>
       <Bar
         organisation={port.organisation}
         initials={initials(port.reader)}
-        size={size}
+        width={width}
         at={at}
-        addresses={ADDRESSES}
+        addresses={BAR_LEADS}
         onSearch={openSearch}
       />
       <main className="sheet">{children}</main>
