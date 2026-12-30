@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `migrate`, `org create`, `org invite` and `org list` as the command line reads their words, the file of `migrate`'s organisations and the database's address, and what they answer. The work itself is held by the built program's tests, in `crates/hosts/firstorder/`, which reach a database.
+//! The commands of organisations, but the one that makes an automation, as the command line reads their words, the file of `migrate`'s organisations and the database's address, and what they answer. The work itself is held by the built program's tests, in `crates/hosts/firstorder/`, which reach a database.
 
 mod invite;
 
