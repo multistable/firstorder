@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cell's side of the store on Postgres: the port's calls of the cell, each in a transaction of its own on a database bound to no organisation.
+//! The cell's side of the store on Postgres: the port's calls of the cell, each in a transaction of its own on a database bound to no organisation; and beside it what the front reads of the fleet's row, which is no call of the port.
 
 use flow_domain::{Lease, LeaseNumber};
 use flow_ports::{Cell, Failure, Place};
@@ -43,17 +43,17 @@ impl PostgresCell {
     async fn begin(&self) -> Result<Transaction, Failure> {
         self.database.begin().await.map_err(read)
     }
+}
 
-    /// Begins a transaction of its own, bound to no organisation, that writes nothing.
-    ///
-    /// # Errors
-    ///
-    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-    async fn reading(&self) -> Result<Transaction, Failure> {
-        let mut reading = self.begin().await?;
-        reading.read_only().await.map_err(read)?;
-        Ok(reading)
-    }
+/// Begins on `database`, which is bound to no organisation, a transaction that writes nothing.
+///
+/// # Errors
+///
+/// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+async fn reading(database: &Database) -> Result<Transaction, Failure> {
+    let mut reading = database.begin().await.map_err(read)?;
+    reading.read_only().await.map_err(read)?;
+    Ok(reading)
 }
 
 impl Cell for PostgresCell {
@@ -75,16 +75,42 @@ impl Cell for PostgresCell {
     }
 
     async fn places(&self) -> Result<Vec<(OrganisationId, Place)>, Failure> {
-        let mut reading = self.reading().await?;
+        let mut reading = reading(&self.database).await?;
         let every = places::every(&mut reading).await?;
         reading.finish().await.map_err(read)?;
         Ok(every)
     }
 
     async fn organisations_due(&self) -> Result<Vec<OrganisationId>, Failure> {
-        let mut reading = self.reading().await?;
+        let mut reading = reading(&self.database).await?;
         let due = runs::organisations_due(&mut reading).await?;
         reading.finish().await.map_err(read)?;
         Ok(due)
+    }
+}
+
+/// What the front reads of the fleet's row, on a Postgres database whose shape [`migrate`](crate::migrate) made: when the engine's lease runs out, and nothing else of it. It is no call of the port [`Cell`], whose every call the engine makes, and it writes nothing. The program runs it as the callers' database role, which the migrations grant the read of that one column of the row, so that the front can say how the engine stands, which nothing can ask of the engine itself.
+pub struct PostgresFleet {
+    /// The database, bound to no organisation, as the fleet's row is no organisation's.
+    database: Database,
+}
+
+impl PostgresFleet {
+    /// Returns what reads the fleet's row on `database`, which is bound to no organisation.
+    #[must_use]
+    pub const fn new(database: Database) -> Self {
+        Self { database }
+    }
+
+    /// Returns when the last lease that an engine claimed runs out, or ran out, in whole seconds since the start of 1970 in UTC, what is finer than a second dropped, by the clock by which the lease was written, the database's; none where no engine ever had one. It takes no lock, so it waits for no engine and keeps none waiting.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    pub async fn runs_out(&self) -> Result<Option<i64>, Failure> {
+        let mut reading = reading(&self.database).await?;
+        let runs_out = fleet::runs_out(&mut reading).await?;
+        reading.finish().await.map_err(read)?;
+        Ok(runs_out)
     }
 }

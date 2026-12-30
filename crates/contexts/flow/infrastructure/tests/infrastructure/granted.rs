@@ -3,8 +3,8 @@
 
 use pg::TestDatabase;
 
-/// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 40] = [
+/// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and the front's read of the fleet's row, and nothing else.
+pub(crate) const GRANTED: [(&str, &str, &str); 41] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order; and `keep_listed`, which finds each attempt.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
@@ -15,6 +15,9 @@ pub(crate) const GRANTED: [(&str, &str, &str); 40] = [
     // `keep_claim`, which names the runner that claimed an attempt; and the locks of
     // `lock_claims` and `lock_offers`, which ask one of the three.
     (TestDatabase::ROLES.callers, "attempts.runner", "UPDATE"),
+    // The front's read of when the engine's lease runs out, `runs_out` of `PostgresFleet`,
+    // which is no call of a port.
+    (TestDatabase::ROLES.callers, "fleet.until", "SELECT"),
     // The program's start, which reads whether the tables fit its migrations.
     (TestDatabase::ROLES.callers, "flow_migrations", "SELECT"),
     // `keep_pool`, `lock_organisation` and `share_organisation`, which make the
