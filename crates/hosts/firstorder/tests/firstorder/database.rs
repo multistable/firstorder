@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`'s database, as the built program reads its address and opens it: an address out of place, or asking for TLS that would not prove which server answers, refused as it is read; a password that the address leaves to a file; a database that cannot be reached, that its server refuses, or whose server asks for a way to sign in that the driver lacks.
+//! `serve`'s database, as the built program reads its address and opens it: an address out of place, or asking for TLS that would not prove which server answers, refused as it is read; a password that the address leaves to a file; a database that cannot be reached, that its server refuses, or whose server asks for a way to sign in that the driver lacks. A login by a token is in `login`.
+
+mod login;
 
 use std::ffi::OsStr;
 use std::fs;

@@ -6,16 +6,22 @@ use std::num::NonZeroU16;
 use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::{Empty, keep_main};
 use board_ports::suite::{ByHand, board, card, created_on};
+use cli::Refused;
 use pg::TestDatabase;
 use serde_json::json;
 use wire::Code;
 use wire::board::{CardId, Replayed};
 
-use super::replayed;
+use crate::database::tests::{by_password, opener};
 use crate::database::{local, local_id};
 use crate::handed::address;
 use crate::refused::parts;
 use crate::unreached::NOWHERE;
+
+/// Replays the database at `database`, logged in to by the password that its address holds.
+async fn replayed(database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
+    super::replayed(&opener(), &by_password(database)).await
+}
 
 /// Makes a database of the board's shape that holds the board `main` and the cards 1 and 2 on it, each created by a unit of its own, one line each, in the organisation that `up` makes, whose rows `dev replay` reads.
 async fn two_cards() -> Empty {
