@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or the code of the failure to keep it, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; and each card passed over is one, by its `event`, its organisation and its card, with no code.
+//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or, where a card's failure or an arrival's was not kept, the code of why it was not, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; and each card passed over is one, by its `event`, its organisation and its card, with no code.
 
-use flow_application::{Failing, read_code};
+use flow_application::{Failing, Failure, read_code};
 use flow_processes::{NotAdvanced, NotTaken, Told};
 use tracing::field::display;
 use wire::Saying;
@@ -108,14 +108,15 @@ fn not_advanced(organisation: &OrganisationId, card: CardId, why: &NotAdvanced) 
     );
 }
 
-/// Writes the log line, at `warn`, of the next arrival of `organisation` that the engine did not take, for `why`.
+/// Writes the log line, at `warn`, of the next arrival of `organisation` that the engine did not take, for `why`. A failed taking that was not kept is one line too, which holds the code of that second failure as `unkept`.
 fn not_taken(organisation: &OrganisationId, why: &NotTaken) {
     match why {
-        NotTaken::Failed(failure) => tracing::warn!(
+        NotTaken::Failed(failed) => tracing::warn!(
             event = "engine.take",
             outcome = "failed",
             org = %organisation,
-            code = failure.code()
+            code = failed.failure.code(),
+            unkept = failed.unkept.as_ref().map(Failure::code)
         ),
         NotTaken::UnknownKind(arrival) => tracing::warn!(
             event = "engine.take",

@@ -8,7 +8,7 @@ use flow_application::{Advanced, ArrivalNumber, Engine, Failed, Failure, Taking}
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
-use crate::beat::{Beat, NotAdvanced, NotWorked, Worked, beat};
+use crate::beat::{Beat, FailedTaking, NotAdvanced, NotWorked, Worked, beat};
 use crate::holding::Unrenewed;
 use crate::portion::Rotation;
 use crate::ticks::Ticks;
@@ -16,8 +16,8 @@ use crate::ticks::Ticks;
 /// Why an organisation's next arrival was not taken.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotTaken {
-    /// The taking failed so, or panicked.
-    Failed(Failure),
+    /// The taking failed so, or panicked, with why that was not kept, where it was to be and was not.
+    Failed(FailedTaking),
     /// The arrival, of this number, is of a kind that this program does not know.
     UnknownKind(ArrivalNumber),
     /// The card of the arrival, of this number, holds a line that a newer program wrote.
@@ -190,14 +190,14 @@ fn tell_work(
 /// Tells `tell` what a person reads of what the takings in `organisation` answered, `taken`: the arrival that was not taken, or its card that was passed over; and then the arrival that was set aside, `set_aside`, where one was.
 fn tell_taken(
     organisation: &OrganisationId,
-    taken: Vec<Result<Taking, Failure>>,
+    taken: Vec<Result<Taking, FailedTaking>>,
     set_aside: Option<ArrivalNumber>,
     tell: &mut impl FnMut(Told),
 ) {
     for took in taken {
         let organisation = organisation.clone();
         let why = match took {
-            Err(failure) => NotTaken::Failed(failure),
+            Err(failed) => NotTaken::Failed(failed),
             Ok(Taking::Unknown(arrival)) => NotTaken::UnknownKind(arrival),
             Ok(Taking::Newer(arrival)) => NotTaken::NewerLine(arrival),
             Ok(Taking::PassedOver(card)) => {

@@ -3,7 +3,9 @@
 
 use std::num::NonZeroU64;
 
-use firstorder_flow_processes::{CARDS_A_BEAT, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run};
+use firstorder_flow_processes::{
+    CARDS_A_BEAT, FailedTaking, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run,
+};
 use flow_application::{ArrivalNumber, Failure, Following, Taken, Taking};
 
 use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, worked};
@@ -17,6 +19,14 @@ fn taken(n: u64) -> Taking {
 /// Returns the number of the arrival `n`.
 fn number(n: u64) -> ArrivalNumber {
     ArrivalNumber::new(n).unwrap()
+}
+
+/// Returns that a taking failed for `failure`, and that no keeping of it failed.
+fn failed(failure: Failure) -> FailedTaking {
+    FailedTaking {
+        failure,
+        unkept: None,
+    }
 }
 
 /// A beat takes an organisation's arrivals one by one until none is left, and only then follows its log and advances its cards.
@@ -72,7 +82,7 @@ async fn an_arrival_not_taken_holds_back_the_later_ones_alone() {
         let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
 
         let did = worked(beaten);
-        assert_eq!(did.taken, [first]);
+        assert_eq!(did.taken, [first.map_err(failed)]);
         assert_eq!(did.advanced.len(), 1);
     }
 }
@@ -105,7 +115,7 @@ async fn a_taking_that_panics_is_a_failed_taking_and_ends_neither_its_beat_nor_t
     assert_eq!(within.collect::<Vec<_>>(), [each, each].concat());
     let panicked = Told::NotTaken {
         organisation: acme(),
-        why: NotTaken::Failed(Failure::Panicked),
+        why: NotTaken::Failed(failed(Failure::Panicked)),
     };
     assert_eq!(told, [panicked.clone(), panicked]);
 }
@@ -227,7 +237,7 @@ async fn an_arrival_not_taken_is_told_though_its_organisations_portion_then_fail
         [
             not_taken(NotTaken::UnknownKind(number(1))),
             not_worked.clone(),
-            not_taken(NotTaken::Failed(missing)),
+            not_taken(NotTaken::Failed(failed(missing))),
             aside,
             not_worked,
         ]
@@ -260,7 +270,7 @@ async fn the_loop_tells_each_arrival_not_taken_once_a_beat() {
     run(&engine, &mut ticks, stop, |said| told.push(said)).await;
 
     let expected = [
-        NotTaken::Failed(BUSY),
+        NotTaken::Failed(failed(BUSY)),
         NotTaken::UnknownKind(number(2)),
         NotTaken::UnknownKind(number(2)),
         NotTaken::NewerLine(number(2)),
@@ -308,25 +318,32 @@ async fn a_taking_that_no_later_try_mends_is_kept_once_a_beat() {
     }
 }
 
-/// The loop tells an arrival that is set aside, after the failure that set it aside; and a failure that was not kept, after the one that was to be.
+/// The loop tells an arrival that is set aside, after the failure that set it aside; and a taking's failure that was not kept once, with why it was not.
 ///
 /// Scenario: an engine loops for one beat, whose taking finds that the arrival's card is not held; once where keeping that answers that the arrival 1 is set aside, and once where it answers that the store was busy.
 ///
 /// Expected behavior:
-/// - each time the loop tells the taking's failure first, with its organisation;
-/// - it then tells that the arrival 1 was set aside, or the store's failure, and nothing more.
+/// - where the arrival is set aside, the loop tells the taking's failure alone, and then that the arrival 1 was set aside, each with its organisation;
+/// - where the failure was not kept, it tells one failed taking, with its organisation, the taking's failure and the store's;
+/// - it tells nothing more.
 #[tokio::test(start_paused = true)]
 async fn the_loop_tells_an_arrival_set_aside_or_that_its_failure_was_not_kept() {
-    let not_taken = |failure| Told::NotTaken {
+    let missing = Failure::NoSuchCard(card(1));
+    let not_taken = |unkept| Told::NotTaken {
         organisation: acme(),
-        why: NotTaken::Failed(failure),
+        why: NotTaken::Failed(FailedTaking {
+            failure: missing.clone(),
+            unkept,
+        }),
     };
     let aside = Told::SetAside {
         organisation: acme(),
         arrival: number(1),
     };
-    for (kept, then) in [(Ok(Some(number(1))), aside), (Err(BUSY), not_taken(BUSY))] {
-        let missing = Failure::NoSuchCard(card(1));
+    for (kept, tells) in [
+        (Ok(Some(number(1))), vec![not_taken(None), aside]),
+        (Err(BUSY), vec![not_taken(Some(BUSY))]),
+    ] {
         let engine = StandIn::new(&[Some(lease(1))], &[], None)
             .arrived(&[Err(missing.clone())], 0)
             .untaken(kept);
@@ -336,6 +353,6 @@ async fn the_loop_tells_an_arrival_set_aside_or_that_its_failure_was_not_kept() 
 
         run(&engine, &mut ticks, stop, |said| told.push(said)).await;
 
-        assert_eq!(told, [not_taken(missing), then]);
+        assert_eq!(told, tells);
     }
 }
