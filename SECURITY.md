@@ -26,7 +26,7 @@ Out of scope: a weakness of a service that firstorder talks to, which is that se
 
 ## Supported versions
 
-Nothing is released yet. Until the first release, a fix lands on `main` and reaches the next development build. After it, only the latest release receives fixes: a vulnerability is fixed in a new release, never in an older one.
+Nothing is released yet. Until the first release, a fix lands on `main`, and the image and charts that the merge publishes hold it; the next development build holds it too. After the first release, only the latest release receives fixes: a vulnerability is fixed in a new release, never in an older one.
 
 ## How firstorder is kept safe
 

@@ -2,7 +2,7 @@
 # The chart of a cell: the program serving, as the front and the engine. See `README.md`.
 apiVersion: v2
 name: firstorder
-description: "A production system for software: the factory runs itself, and you decide where it goes."
+description: "Not ready, do not use it yet: the chart of a cell of firstorder, its front and its engine."
 type: application
 # From the tree, the chart is 0.0.0, and it names no build of the program. The packaging of
 # the published chart writes the merge's version here, and in `values.yaml` the digest of the
