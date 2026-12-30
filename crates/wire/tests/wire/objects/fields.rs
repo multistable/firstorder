@@ -232,7 +232,7 @@ fn marks(shape: &Value) -> Vec<(String, &'static str)> {
     found
 }
 
-/// Returns each object that a contract holds, as its root or as a definition, with the contract's path, the object's name, the object itself and its spec. An object is found by its field `spec`, so that a new collection is read once a contract holds it.
+/// Returns each object that a contract holds, as its root or as a definition, with the contract's path, the object's name, the object itself and its spec. An object is found by its fields `spec` and `etag`, which what a write takes does not state, so that a new collection is read once a contract holds it.
 fn objects() -> Vec<(&'static str, String, Value, Value)> {
     let mut found = Vec::new();
     for file in generated() {
@@ -241,7 +241,10 @@ fn objects() -> Vec<(&'static str, String, Value, Value)> {
         let definitions = root["$defs"].as_object().into_iter().flatten();
         let named = definitions.map(|(name, shape)| (name.as_str(), shape));
         for (name, object) in std::iter::once((title, &root)).chain(named) {
-            let Some(spec) = object.pointer("/properties/spec/$ref") else {
+            let Some(spec) = object
+                .pointer("/properties/spec/$ref")
+                .filter(|_| object.pointer("/properties/etag").is_some())
+            else {
                 continue;
             };
             let spec = root.pointer(spec.as_str().unwrap().trim_start_matches('#'));
@@ -279,7 +282,7 @@ fn each_field_that_a_client_must_give_is_listed() {
 ///
 /// Expected behavior:
 /// - each object marks its `id` as `x-fixed`, its `etag`, `generation`, `defaults` and `status` as `readOnly`, and no other field of its own;
-/// - the objects are `Board`, whose spec marks its `prefix` as `x-fixed` and nothing else, and `Settings` and `Tag`, whose specs mark nothing: each is defined under its collection's name.
+/// - the objects are `Board`, whose spec marks its `prefix` as `x-fixed` and nothing else, and `Settings`, `Tag` and `Pool`, whose specs mark nothing: each is defined under its collection's name.
 #[test]
 fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
     let mut specs = Vec::new();
@@ -309,6 +312,7 @@ fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
             ),
             ("contracts/settings.json", "Settings".to_owned(), vec![]),
             ("contracts/tags.json", "Tag".to_owned(), vec![]),
+            ("contracts/pools.json", "Pool".to_owned(), vec![]),
         ]
     );
 }

@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's endpoints over HTTP: the four calls that a pool's runner (of a pool) makes, mounted where `wire::endpoints` gives their addresses.
+//! The flow's endpoints over HTTP: the making of a pool, by [`making`], and the four calls that a pool's runner (of a pool) makes, by [`endpoints`], mounted where `wire::endpoints` gives their addresses.
 //!
-//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. A request is read in one order: its token, a pool's and no other, held to the organisation that the path names; the path's pool, whose id reads as one; the pool that the token is of, which is the path's; its body, up to its limit; and then the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and a fix of its own.
+//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. The making of a pool, which is a person's to ask, is read as the file `make` says. A call is read in one order: its token, a pool's and no other, held to the organisation that the path names; the path's pool, whose id reads as one; the pool that the token is of, which is the path's; its body, up to its limit; and then the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and a fix of its own.
 //!
-//! A request's work ends with its caller. So a `claim` that waits is judged no more once its runner (of a pool) gave it up; and a call that is cut as it is kept is kept whole or not at all, as one whose answer was lost.
+//! A request's work ends with its caller: a pool whose maker has gone before it is kept is not made. So a `claim` that waits is judged no more once its runner (of a pool) gave it up; and a call that is cut as it is kept is kept whole or not at all, as one whose answer was lost.
 //!
 //! Nothing here writes a line to either stream: no body is printed, at any level.
 
 mod http;
+mod make;
 
 use std::future::Future;
 
@@ -27,6 +28,8 @@ use wire::object::Id;
 use crate::http::{
     Stop, body, bounded, bug, failed, filter, no_pool, read, refused, said, shown, unproven,
 };
+
+pub use make::making;
 
 /// The four calls, each of which has an endpoint.
 #[derive(Clone, Copy)]
@@ -76,7 +79,7 @@ where
         let calls = calls.clone();
         let handler = move |path: Result<Path<(String, String)>, PathRejection>,
                             request: Request| {
-            ended(call, taken(call, path, request, calls))
+            ended(call.name(), taken(call, path, request, calls))
         };
         let address = call.address();
         router.route(address.path, on(filter(address.method), handler))
@@ -128,16 +131,7 @@ async fn entered<C: PoolCalls>(
     headers: &HeaderMap,
     calls: impl Fn(&OrganisationId) -> C,
 ) -> Result<(C, Id), Stop> {
-    // A path that is no text once it is read names no pool, and its organisation by what was sent, which no token's text is where it needed reading.
-    let (organisation, pool) = path.map_or_else(
-        |_| {
-            (
-                uri.path().split('/').nth(3).unwrap_or_default().to_owned(),
-                None,
-            )
-        },
-        |Path((organisation, pool))| (organisation, Some(pool)),
-    );
+    let (organisation, pool) = named(path, uri);
     let token = pool_token_at(&organisation, shown(headers)).map_err(unproven)?;
     let pool = pool
         .and_then(|pool| pool.parse::<Id>().ok())
@@ -153,9 +147,25 @@ async fn entered<C: PoolCalls>(
     Ok((calls, pool))
 }
 
-/// Runs `work`, which `call` asks, in a task of its own that ends where this is dropped, as it is once the caller has gone, and returns its answer. Work that did not end is a `bug`, whose sentence never holds a panic's own words, which may hold a value from outside.
+/// Returns the texts by which `path`, that of `uri`, names an organisation and a pool. A path that is no text once it is read names no pool, and its organisation by what was sent, which no token's text is where it needed reading.
+fn named(
+    path: Result<Path<(String, String)>, PathRejection>,
+    uri: &Uri,
+) -> (String, Option<String>) {
+    path.map_or_else(
+        |_| {
+            (
+                uri.path().split('/').nth(3).unwrap_or_default().to_owned(),
+                None,
+            )
+        },
+        |Path((organisation, pool))| (organisation, Some(pool)),
+    )
+}
+
+/// Runs `work`, which the request `name` asks, in a task of its own that ends where this is dropped, as it is once the caller has gone, and returns its answer. Work that did not end is a `bug`, whose sentence never holds a panic's own words, which may hold a value from outside.
 async fn ended(
-    call: Call,
+    name: &str,
     work: impl Future<Output = Result<Response, Stop>> + Send + 'static,
 ) -> Response {
     let mut tasks = JoinSet::new();
@@ -166,5 +176,5 @@ async fn ended(
         Some(Err(error)) if error.is_panic() => bug("The call's work did not end: it panicked."),
         Some(Err(_)) | None => bug("The call's work did not end: it was cancelled."),
     };
-    refused(call.name(), &stop)
+    refused(name, &stop)
 }
