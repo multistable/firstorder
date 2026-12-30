@@ -51,7 +51,7 @@ Owns:
 - **migrated**: `migrate`'s answer, `Migrated`: ids `made` and `kept`.
 - **invited**: `org invite`'s answer, `OrgInvited`: the `organisation`, the `member`, their `address`, the `file` that holds their code, which the answer never does, and when the code `ends`.
 - **organisations (listed)**: `org list`'s answer, `Organisations`: `organisations`, each a `KeptOrganisation` of `id`, `made` and any `removed`; and `after`, the last id, past its `MOST`.
-- **page (of a list)**: `Page`: its `items`, their `count`, the `total` there are, whether `truncated`, and, cut or empty, `guidance`, a sentence.
+- **page (of a list)**: `Page`: its `items`, their `count`, the `total` there are, whether `truncated`, any `after` for the next, and, cut or empty, `guidance`, a sentence.
 - **permission (published)**: `PublishedPermission`: a `permission`, and whether it is `personal`, of the `configuration` and given `by_relation`.
 - **policy (told whole)**: the policy in force as it was written, `PolicyWhole`: its `number`, and `files`, each policy file's text by its name.
 - **signature (of a message)**: what a key made of it, `Signature`, by which the program knows a message for its own; **unsigned**, where none was made, `Unsigned`. The port `Signatures` signs by one key and checks by each that it knows, named by its **id (of a key)**, `KeyId`. It leaves in no contract.

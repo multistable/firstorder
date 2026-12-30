@@ -186,7 +186,7 @@ async fn a_unit_says_its_one_time() {
 }
 
 /// Returns, for `bytes`, how Postgres writes them in the JSON of a row that holds them.
-async fn in_json(empty: &Empty, bytes: &[u8]) -> String {
+pub(crate) async fn in_json(empty: &Empty, bytes: &[u8]) -> String {
     let mut reading = empty.database().begin().await.unwrap();
     sqlx::query_scalar("SELECT to_json($1::bytea)::text")
         .bind(bytes)

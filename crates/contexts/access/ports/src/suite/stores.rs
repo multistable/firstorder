@@ -10,7 +10,7 @@ use wire::board::ActorId;
 use crate::suite::given::{ORGANISATION, organisation};
 use crate::{SignIns, Store};
 
-/// What a store's tests hand each clause: an empty database with access's shape, which keeps no organisation, no actor, no token, no grant and no member's binding, the store of each organisation over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
+/// What a store's tests hand each clause: an empty database with access's shape, which keeps no organisation, no actor, no token, no grant, no member's binding, no request to sign in and no browser's sign-in, the store of each organisation over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
 pub trait Stores {
     /// The store under test, over the empty database.
     type Store: SignIns;
@@ -34,6 +34,12 @@ pub trait Stores {
     fn begin(&self, at: Time) -> impl Future<Output = <Self::Store as Store>::Unit> {
         self.begin_in(organisation(ORGANISATION), at)
     }
+
+    /// Begins a unit bound to the organisation `id`, as [`Stores::begin_in`] does, but one that reads the database's clock, so that a clause works out a time from the one that a read outside a unit is judged by.
+    fn begin_by_clock(
+        &self,
+        id: OrganisationId,
+    ) -> impl Future<Output = <Self::Store as Store>::Unit>;
 
     /// Begins a unit bound to no organisation, on a database bound to none, as the program begins the unit in which it makes an organisation, which reads the database's clock.
     fn unbound(&self) -> impl Future<Output = <Self::Store as Store>::Unit>;

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log's lines, as a unit hands them to the store and as the store reads them back: a card, the feed and a replay.
+//! The log's lines, as a unit hands them to the store and as the store reads them back: a card, the feed, a list of cards and a replay.
 
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU32};
 
-use board_domain::Card;
-use wire::board::{ActorId, BoardId, CardId, PolicyNumber, Seq, Via};
+use board_domain::{Card, Listed};
+use wire::board::{ActorId, BoardId, CardId, PolicyNumber, Role, Seq, Via};
 use wire::log::{Entry, Event};
+use wire::{Open, Time};
 
 /// A line that a unit hands to the store to write: what happened on a card, or to the organisation itself, before the store gives it its `seq`, its card's revision and its time.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,6 +84,62 @@ pub struct Paged {
     pub board: Option<BoardId>,
     /// The line, as a follower reads it.
     pub line: Fed,
+}
+
+/// Whoever a list of cards is for, with what of each board's cards they read. Of a board that none of the three names, a list tells nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ListReader {
+    /// Who they are.
+    pub actor: ActorId,
+    /// The boards of which they read every card.
+    pub whole: Vec<BoardId>,
+    /// The boards of which they read the cards that they reported.
+    pub reported: Vec<BoardId>,
+    /// The boards of which they read the cards that they own.
+    pub owned: Vec<BoardId>,
+}
+
+impl ListReader {
+    /// Returns whether they read no card of any board, so that a list for them holds none.
+    #[must_use]
+    pub const fn reads_none(&self) -> bool {
+        self.whole.is_empty() && self.reported.is_empty() && self.owned.is_empty()
+    }
+}
+
+/// What the store reads for one page of a list of cards, all at one moment.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ListedCards {
+    /// The page's cards, the newest first.
+    pub cards: Vec<KeptCard>,
+    /// The count of each role that a card of the list stands in, whatever page is read, by the role's name.
+    pub counts: Vec<Counted>,
+}
+
+/// A card as the store keeps it for a list: folded from no line as it is read.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptCard {
+    /// Its id.
+    pub id: CardId,
+    /// Its board.
+    pub board: BoardId,
+    /// Its number on the board.
+    pub number: NonZeroU32,
+    /// How many lines of the log are about it.
+    pub revision: NonZeroU32,
+    /// What a list tells of it beside.
+    pub listed: Listed,
+}
+
+/// The count of the cards of a list that stand in the columns of one role.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Counted {
+    /// The role.
+    pub role: Open<Role>,
+    /// How many cards stand there, one at the least.
+    pub cards: u64,
+    /// Since when the one that has stood there longest does.
+    pub oldest: Time,
 }
 
 /// What a replay of the whole log found: how much it folded, and each card as kept that differs from the fold of its lines.
