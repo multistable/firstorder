@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM sign_ins WHERE org = $1::text AND member = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "84e631713b9af0b7d4fe9e385eeba3340acd6471384e01c9402a1b88eb2f6b8b"
+}

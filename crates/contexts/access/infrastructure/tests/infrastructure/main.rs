@@ -4,11 +4,15 @@
 #[cfg(test)]
 mod apart;
 #[cfg(test)]
+mod browsers;
+#[cfg(test)]
 mod granted;
 #[cfg(test)]
 mod grants;
 #[cfg(test)]
 mod organisations;
+#[cfg(test)]
+mod requests;
 #[cfg(test)]
 mod routes;
 #[cfg(test)]
