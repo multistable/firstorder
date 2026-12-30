@@ -14,8 +14,9 @@ use serde_json::Value;
 #[cfg(test)]
 mod tests;
 
-/// The command that writes the public half of the key in `signing-key.pem` to a file, whole, as the fix that asks for one gives it. It prints nothing.
-const WRITES_CHECKING_KEY: &str = "openssl pkey -in signing-key.pem -pubout -out checking-key.pem";
+/// The command that writes the public half of the key in `signing-key.pem` to a file, whole, as the fix that asks for one gives it. It prints nothing, and writes over no file that stands, as [`MAKES_SIGNING_KEY`] says of itself; and its file is one that its owner alone may write, whatever its reader's umask.
+const WRITES_CHECKING_KEY: &str =
+    "(umask 022; set -C; openssl pkey -in signing-key.pem -pubout > checking-key.pem)";
 
 /// The user `root`, who may read and write every file, whatever its rights say.
 const ROOT: u32 = 0;
@@ -109,6 +110,9 @@ impl Half {
     /// Refuses the file `path`, which was opened and is not read for `why`. Followed as it is written, no fix leads to the same refusal again, nor to one that came before it.
     fn barred(self, path: &Path, why: Unfit) -> Box<Refused> {
         let shown = quoted(&path.display().to_string());
+        let another = format!(
+            "then, where others may have read it, make another key as the user who runs this program, in a folder that holds no `signing-key.pem`, with `{MAKES_SIGNING_KEY}`, and give its file."
+        );
         let (why, fix) = match (self, why) {
             (_, Unfit::NoFile) => (
                 "is a folder, a pipe or a device, and no file",
@@ -127,13 +131,13 @@ impl Half {
             (Self::Private, Unfit::Shared) => (
                 "may be read or written by others than its owner",
                 format!(
-                    "Let its owner alone read it, as `chmod 600 {shown}`; then, where others may have read it, make another key with `{MAKES_SIGNING_KEY}`, and give its file."
+                    "Let its owner alone read it, as `chmod 600 {shown}`; {another}"
                 ),
             ),
             (Self::Private, Unfit::SharedByRoot) => (
                 "may be read or written by others than root and a group that reads it",
                 format!(
-                    "As root, let one group alone read it, as `chmod 440 {shown}`, with the user who runs this program in that group, or have it mounted so; then, where others may have read it, make another key with `{MAKES_SIGNING_KEY}`, and give its file."
+                    "As root, let one group alone read it, as `chmod 440 {shown}`, with the user who runs this program in that group, or have it mounted so; {another}"
                 ),
             ),
             (Self::Public, Unfit::Shared | Unfit::SharedByRoot) => (
@@ -144,19 +148,21 @@ impl Half {
         self.refused(path, why, &fix)
     }
 
-    /// Refuses the file `path`, which was read and holds no such half.
+    /// Refuses the file `path`, which was read and holds no such half. It may be the empty file of a command that failed, as where there is no `openssl`, which the same command would not write over: so its fix asks for a folder that holds no file of that name.
     pub(super) fn keyless(self, path: &Path) -> Box<Refused> {
         match self {
             Self::Private => self.refused(
                 path,
                 "holds no private key of P-256 in PEM, as PKCS#8 with its public half",
-                &format!("Make one with `{MAKES_SIGNING_KEY}`, and give its file."),
+                &format!(
+                    "Make one, in a folder that holds no `signing-key.pem`, with `{MAKES_SIGNING_KEY}`, and give its file."
+                ),
             ),
             Self::Public => self.refused(
                 path,
                 "holds no public key of P-256 in PEM",
                 &format!(
-                    "Write one from the key's own file, as `{WRITES_CHECKING_KEY}` does from `signing-key.pem`, and give what it writes."
+                    "Write one from the key's own file, as `{WRITES_CHECKING_KEY}` does in a folder that holds `signing-key.pem` and no `checking-key.pem`, and give what it writes."
                 ),
             ),
         }

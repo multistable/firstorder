@@ -16,10 +16,11 @@ use super::{Half, Unfit};
 use crate::refused::parts;
 
 /// The command that makes a key's file, written out: it is run as it stands, so each of its words counts.
-const MAKES: &str = "umask 077; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve -out signing-key.pem";
+const MAKES: &str = "(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > signing-key.pem)";
 
 /// The command that writes a key's public half to a file, written out.
-const WRITES: &str = "openssl pkey -in signing-key.pem -pubout -out checking-key.pem";
+const WRITES: &str =
+    "(umask 022; set -C; openssl pkey -in signing-key.pem -pubout > checking-key.pem)";
 
 /// A user who runs the program, and is not root.
 const USER: u32 = 501;
@@ -125,7 +126,7 @@ fn what_is_no_file_and_what_others_may_use_are_each_refused_with_how_to_mend_it(
             "What `--signing-key` names, `{private_name}`, may be read or written by others than its owner."
         ),
         format!(
-            "Let its owner alone read it, as `chmod 600 {private_name}`; then, where others may have read it, make another key with `{MAKES}`, and give its file."
+            "Let its owner alone read it, as `chmod 600 {private_name}`; then, where others may have read it, make another key as the user who runs this program, in a folder that holds no `signing-key.pem`, with `{MAKES}`, and give its file."
         ),
         &private,
     ));
@@ -161,7 +162,7 @@ fn what_is_no_file_and_what_others_may_use_are_each_refused_with_how_to_mend_it(
 ///
 /// Expected behavior:
 /// - of another user's, each says that the program's user has to own it, or root: of a private half, by making another key, with the whole command, where no file of its name stands already; of a public one, by a copy;
-/// - of root's, it says that root gives it to one group that the program's user is in, by `chmod 440`, and gives the command that makes another key.
+/// - of root's, it says that root gives it to one group that the program's user is in, by `chmod 440`, and gives the command by which the program's user, and not root, makes another key, where no file of its name stands already.
 #[test]
 fn a_file_that_another_user_has_to_mend_is_refused_in_words_that_say_who() {
     let path = Path::new("/keys/one.pem");
@@ -189,7 +190,7 @@ fn a_file_that_another_user_has_to_mend_is_refused_in_words_that_say_who() {
         refusal(
             "What `--signing-key` names, `/keys/one.pem`, may be read or written by others than root and a group that reads it.".to_owned(),
             format!(
-                "As root, let one group alone read it, as `chmod 440 /keys/one.pem`, with the user who runs this program in that group, or have it mounted so; then, where others may have read it, make another key with `{MAKES}`, and give its file."
+                "As root, let one group alone read it, as `chmod 440 /keys/one.pem`, with the user who runs this program in that group, or have it mounted so; then, where others may have read it, make another key as the user who runs this program, in a folder that holds no `signing-key.pem`, with `{MAKES}`, and give its file."
             ),
             path,
         ),
@@ -231,7 +232,7 @@ fn what_names_no_file_that_can_be_read_is_not_said_back() {
 /// Scenario: as the key that signs are given a key's public half, a key in the form that opens `BEGIN EC PRIVATE KEY`, whose number and point are one key of the curve, and a text of no PEM; and as the key that signs nothing, a key's private half, which its owner alone may write, and the published key's public half with the last bit of its point turned, which is no point of the curve.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, since it holds no such key of P-256, with its path and the whole command that makes one, whose curve is asked for by its name, or that writes a public half;
+/// - each is refused `usage`, since it holds no such key of P-256, with its path and the whole command that makes one, whose curve is asked for by its name, or that writes a public half, where no file of the name that it writes stands already;
 /// - no refusal holds a line of the file.
 #[test]
 fn a_file_that_holds_no_such_key_is_refused_with_none_of_it() {
@@ -257,9 +258,11 @@ fn a_file_that_holds_no_such_key_is_refused_with_none_of_it() {
     let no_private = [&public, &other, &text].map(|path| (path, Keys::read(path, None)));
     let no_public = [&private, &off].map(|path| (path, Keys::read(&private, Some(path))));
 
-    let private_fix = format!("Make one with `{MAKES}`, and give its file.");
+    let private_fix = format!(
+        "Make one, in a folder that holds no `signing-key.pem`, with `{MAKES}`, and give its file."
+    );
     let public_fix = format!(
-        "Write one from the key's own file, as `{WRITES}` does from `signing-key.pem`, and give what it writes."
+        "Write one from the key's own file, as `{WRITES}` does in a folder that holds `signing-key.pem` and no `checking-key.pem`, and give what it writes."
     );
     let is_none = [
         "holds no private key of P-256 in PEM, as PKCS#8 with its public half",

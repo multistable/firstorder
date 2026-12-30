@@ -341,7 +341,7 @@ fn a_front_that_is_given_no_key_to_sign_with_is_refused() {
                     "retryable": false,
                     "details": {"argument": "--signing-key"},
                 },
-                "fix": "Give `serve` `--signing-key` and the file of a private key of P-256 in PEM, as `umask 077; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve -out signing-key.pem` makes one, or run `up`, which draws one and runs both parts on one machine.",
+                "fix": "Give `serve` `--signing-key` and the file of a private key of P-256 in PEM, as `(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > signing-key.pem)` makes one, or run `up`, which draws one and runs both parts on one machine.",
                 "next_actions": [testing::describe_action()],
             });
             assert_eq!((exit, said), (2, refused), "{line}");

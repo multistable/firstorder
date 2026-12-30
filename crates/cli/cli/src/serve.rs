@@ -50,8 +50,8 @@ pub(crate) const CHECKING_KEY: Flag = Flag::valued("--checking-key")
     .withheld()
     .not_with("--part", ENGINE);
 
-/// The command that makes a key for the front to sign with, whole, as each fix that asks for a key gives it: it writes the key to a new file that its maker alone may read, and prints nothing of it. It asks for the curve by its name, since the `openssl` of macOS writes the curve's numbers where it is not asked, and a key written so is not read.
-pub const MAKES_SIGNING_KEY: &str = "umask 077; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve -out signing-key.pem";
+/// The command that makes a key for the front to sign with, whole, as each fix that asks for a key gives it: it writes the key to a new file that its maker alone may read, and prints nothing of it. The shell opens that file, and where one of its name stands already it refuses and runs nothing, so that no key is lost; what it sets for that is set in a shell of its own, and not in its reader's. It asks for the curve by its name, since the `openssl` of macOS writes the curve's numbers where it is not asked, and a key written so is not read.
+pub const MAKES_SIGNING_KEY: &str = "(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > signing-key.pem)";
 
 /// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, and only the front signs. It is never printed, since what names the file of a key may be the key's own text.
 #[derive(Clone)]
