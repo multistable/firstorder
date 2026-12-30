@@ -34,7 +34,7 @@ use token::Token;
 /// How long an issuer has to answer what the port asks of it, however many questions that comes to and whatever another asking waits for: a person waits for it, with nothing on their screen.
 const LONGEST: Duration = Duration::from_secs(10);
 
-/// How long after the keys were asked for again they are not asked for once more, whatever key a token names: whoever sends made-up tokens has the program ask its issuer once a minute, and no more.
+/// How long after the keys were asked for again they are not asked for once more, whatever key a token names: an issuer whose tokens name a key that it does not publish is not asked for it at each sign-in.
 const AGAIN: Duration = Duration::from_secs(60);
 
 /// How many bytes of an answer are read. A description, a set of keys and one person's tokens are each a few thousand; past this an answer is no issuer's, and the program's memory is not its sender's to fill.
@@ -428,7 +428,7 @@ fn port(address: &Uri) -> u16 {
 /// Returns the crypto library that HTTPS is spoken with.
 #[expect(
     deprecated,
-    reason = "the library calls its `ring` provider deprecated for having no post-quantum key exchange; `ring` is the build's one crypto library, and what is sent to an issuer is worth nothing minutes later"
+    reason = "the library calls its `ring` provider deprecated for having no post-quantum key exchange; `ring` is the build's one crypto library, and a code or a token that is read off the wire years later opens nothing"
 )]
 fn crypto() -> CryptoProvider {
     rustls::crypto::ring::default_provider()

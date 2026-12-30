@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use access_domain::sign_in::ClaimedAddress;
+use access_domain::sign_in::{ClaimedAddress, Client};
 use access_ports::suite::{asked, email};
 use access_ports::{Away, Issuer as _, NotExchanged, Refused, Untrusted};
 use serde_json::{Value, json};
@@ -73,10 +73,8 @@ async fn the_standards_own_token_is_signed_by_its_own_key() {
 
     assert_eq!(claims.issuer.as_str(), "https://server.example.com");
     assert_eq!(claims.subject.as_str(), "248289761001");
-    assert_eq!(
-        format!("{:?}", claims.audiences),
-        r#"{Client("s6BhdRkqt3")}"#
-    );
+    let audience = Client::read("s6BhdRkqt3").unwrap();
+    assert_eq!(claims.audiences, BTreeSet::from([audience]));
     let times = [claims.issued, claims.ends].map(|time| jiff::Timestamp::from(time).as_second());
     assert_eq!(times, [1_311_280_970, 1_311_281_970]);
     assert_eq!(claims.nonce, None);
