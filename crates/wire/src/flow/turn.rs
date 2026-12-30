@@ -36,7 +36,7 @@ impl Grows for Occasion {}
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Loss {
-    /// Where it ran crashed: the attempt counts against its turn.
+    /// Where it ran crashed, or it stopped with nothing asking it to: the attempt counts against its turn.
     Crashed,
     /// Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn.
     Preempted,
@@ -65,6 +65,12 @@ pub enum Ending {
     Completed,
     /// It ran past its limit, counted from when a pool first claimed one of its attempts, whatever became of them.
     OverDeadline,
+    /// It could not go on with its work, as where its model refused it.
+    Failed,
+    /// It took every step that it may take.
+    OutOfSteps,
+    /// It spent all that it may spend.
+    OutOfMoney,
 }
 
 impl Grows for Ending {}
@@ -91,7 +97,7 @@ pub struct AttemptLost {
     pub attempt: AttemptNumber,
     /// What took it.
     pub how: Open<Loss>,
-    /// What the attempt had spent when it was last heard of, where that is known. Its turn's end names what the whole turn spent, over all of its attempts.
+    /// What this attempt alone had spent when it was last heard of, where that is known. Its turn's end names what the whole turn spent, over all of its attempts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spend: Option<Spend>,
 }
@@ -114,7 +120,7 @@ pub struct TurnEnded {
     pub attempt: AttemptNumber,
     /// How it ended.
     pub how: Open<Ending>,
-    /// What it cost.
+    /// What the whole turn cost, over all of its attempts.
     pub spend: Spend,
     /// The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The platform's moves that a yes, a no or a duplicate link calls for, and that a held card's pulls call for, each following its line (of the log) once; the move for `begun`, which follows a turn's first claim; and the hand-on that a turn ended lost or over its deadline owes, once.
+//! The platform's moves that a yes, a no or a duplicate link calls for, and that a held card's pulls call for, each following its line (of the log) once; the move for `begun`, which follows a turn's first claim; and the hand-on that the end of a turn owes, once, and which ends owe it.
 
 mod pulls;
 
@@ -10,8 +10,8 @@ use wire::board::{Grounds, Holder, Role, Via, Why};
 use wire::flow::{Ending, Loss, Occasion};
 
 use crate::fixtures::{
-    Log, at, claimed, declined, duplicate, ended, into, lost, moved, person, platform, pull,
-    sample, session, situation, started, stopping, turn, unlinked,
+    Log, at, claimed, declined, duplicate, ended, into, lost, moved, newer_end, person, platform,
+    pull, sample, session, situation, started, stopping, turn, unlinked,
 };
 
 /// Returns a log in which an investigation ran its first turn in session 1.
@@ -301,6 +301,51 @@ fn a_turn_over_its_deadline_hands_its_card_on_as_a_lost_one_does() {
         next_step(&again.run(), &situation(Role::NeedsPerson), at(60)),
         Step::HandOn { turn: turn(2) }
     );
+}
+
+/// Each end of a turn past which the program's work goes no further hands the turn's card on, once, and no other end does: no such turn is begun again of itself.
+///
+/// Scenario: a build's first turn ends on a card in working: lost, over its deadline, failed, out of steps, out of money, in a way that a newer program writes, stopped, and completed. Each is asked its step a minute after noon. The first six are asked once more, each once its card is handed on and stands in needs a person.
+///
+/// Expected behavior:
+/// - the first six hand the card on, for turn 1, and once it is handed on they wait for no time;
+/// - the card whose turn was stopped begins turn 2 in the same session, for the same occasion;
+/// - the card whose turn completed waits for no time.
+#[test]
+fn each_end_that_a_person_must_take_up_hands_its_card_on_and_no_other_does() {
+    let waits = Step::Wait { until: None };
+    let over = |end| {
+        Log::default()
+            .program(started(1, 1, Kind::Build))
+            .program(end)
+    };
+
+    for (name, end) in [
+        ("lost", ended(1, 1, Ending::Lost)),
+        ("over its deadline", ended(1, 1, Ending::OverDeadline)),
+        ("failed", ended(1, 1, Ending::Failed)),
+        ("out of steps", ended(1, 1, Ending::OutOfSteps)),
+        ("out of money", ended(1, 1, Ending::OutOfMoney)),
+        ("in a way that is not known", newer_end(1, 1, 1)),
+    ] {
+        let log = over(end);
+        let step = next_step(&log.run(), &situation(Role::Working), at(60));
+        let handed = log.program(sample("card.handed_on"));
+        let then = next_step(&handed.run(), &situation(Role::NeedsPerson), at(60));
+
+        assert_eq!(step, Step::HandOn { turn: turn(1) }, "{name}");
+        assert_eq!(then, waits, "{name}, once handed on");
+    }
+    for (end, expected) in [
+        (Ending::Stopped, second(1, Kind::Build, Occasion::First)),
+        (Ending::Completed, waits),
+    ] {
+        let log = over(ended(1, 1, end));
+
+        let step = next_step(&log.run(), &situation(Role::Working), at(60));
+
+        assert_eq!(step, expected, "{end:?}");
+    }
 }
 
 /// A card waits to start until a pool claims its turn: the move for `begun` follows the turn's first claim, and comes before nothing else.

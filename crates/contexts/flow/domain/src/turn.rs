@@ -14,7 +14,8 @@ use crate::attempt::LoggedAttempt;
 use crate::loss::counts;
 
 pub use lines::{
-    GoneLine, StopLine, claim_line, gone_line, limit_line, lost_line, start_line, stop_line,
+    GoneLine, StopLine, claim_line, ended_line, gone_line, heard_line, limit_line, lost_line,
+    start_line, stop_line,
 };
 
 /// How many minutes a turn may run, from its first claim, before it reaches its limit.

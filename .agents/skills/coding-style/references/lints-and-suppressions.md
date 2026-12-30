@@ -25,7 +25,7 @@ Held by LINTS-001.
 | an id, such as `SUM-001` | a rule of ours | `cargo xtask explain SUM-001` |
 | `clippy/<lint>`, `rustc/<lint>`, `rustdoc/<lint>` | a lint of that tool | `cargo xtask explain clippy/<lint>` prints the rule of ours that the lint holds, or else where its tool explains it |
 | `cargo-deny/<code>` | the policy of [`deny.toml`](../../../../deny.toml) | [`the-map.md`](../../architecture/references/the-map.md), on a crate from outside |
-| `betterleaks/<rule>` | a secret, under SECRET-001 | revoke it first: it may have been read |
+| `betterleaks/<rule>` | a secret, under SECRET-001 | revoke it first: it may have been read. Where the line holds none, write it otherwise: nothing turns the scan off for one line |
 | a check's name, such as `rustfmt` or `test` | what that check's tool found and named no rule for | the `fix` of the line |
 
 A line that opens with `tool` and the tool's name is no finding: the tool could not judge. Do what its fix says, and run the check again.

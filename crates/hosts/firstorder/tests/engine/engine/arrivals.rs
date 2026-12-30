@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`, one that keeps failing in `aside`, and the policy that judges a taking, with one that states no board of an arrival's card, in `judged`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
+//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival that a pool's calls keep makes is in `kinds`, what the word of what runs an attempt makes in `ended`, one that keeps failing in `aside`, and the policy that judges a taking, with one that states no board of an arrival's card, in `judged`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
 
 mod aside;
+pub(super) mod ended;
 mod judged;
 pub(super) mod kinds;
 

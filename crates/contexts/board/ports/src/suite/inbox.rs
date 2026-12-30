@@ -386,7 +386,7 @@ fn attempt((card, turn, attempt): (u8, u8, u8)) -> AttemptRef {
     }
 }
 
-/// Returns what a runner tells of the attempt `of`, by its card, its turn and its number: `kind`, with `body` and no trace.
+/// Returns what is told of the attempt `of`, by its card, its turn and its number: `kind`, with `body` and no trace.
 fn told(kind: ArrivalKind, of: (u8, u8, u8), body: &str) -> Arrival {
     Arrival::of_attempt(kind, attempt(of), body.to_owned(), None)
 }
