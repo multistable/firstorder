@@ -8,13 +8,13 @@ import { opensMenu, type Unfolded } from "./opens.ts";
  * How a button looks: the filled one; amber, for the answer that a recommendation names; quiet, for
  * the others; and red, for an act that stops or closes.
  */
-export type Look = "primary" | "person" | "quiet" | "stop";
+export type ButtonLook = "primary" | "person" | "quiet" | "stop";
 
 /** How large a button is: regular, as on a phone, or small, as at a desk. */
 export type Size = "regular" | "small";
 
 /** Returns a button's classes: the button, its look and its size where each is not the first, then whether it is held down. */
-function classes(look: Look, size: Size, menu: Unfolded | undefined): string {
+function classes(look: ButtonLook, size: Size, menu: Unfolded | undefined): string {
   return [
     "k-button",
     ...(look === "primary" ? [] : [`k-button--${look}`]),
@@ -31,7 +31,7 @@ export function Button({
   onPress,
   children,
 }: {
-  readonly look?: Look;
+  readonly look?: ButtonLook;
   readonly size?: Size;
   readonly menu?: Unfolded;
   readonly onPress: () => void;

@@ -46,6 +46,8 @@ Owns:
 - **post-it**: a note on a board of a canvas, which says a choice, or names the additions that the board draws.
 - **state (of the kit)**: one of the conditions that the kit draws a thing in, each with its look. Which state a value of the TypeScript client takes is a screen's to say. Never board's state of a piece or of a check, nor landing's of a pull or of a status.
 - **look (of a state)**: how the kit draws a state: the shape of its mark, its tone and its word.
+- **look (of a button)**: how a button is drawn: filled, amber for the answer that is recommended, quiet, or red for an act that stops or closes (`ButtonLook`). Another sense than a state's look.
+- **place (of the app)**: one of the two that stand under the bar of every page, Overview and Projects (`Place`). Another sense than the board that a screen calls a project, than access's, where a role is given, and than the engine's.
 - **shape (of a mark)**: one of the forms that a mark takes, each unlike every other in form or fill, so that a state reads without colour. Never a published shape, which is the wire's.
 - **tone**: the colour that the kit draws a state in, one of the five that its classes `k-tone-` give.
 - **mark (of a state)**: a state's shape in its tone, in a box of 16 by 16. Assistive technology does not read it, since the state's word stands beside it. Another sense than landing's mark, a status that the program sets on a commit.
