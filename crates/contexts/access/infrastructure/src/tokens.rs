@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The statements of the tokens, which the store runs in a unit that it has seen is its organisation's: the tokens' lock, with whether an owner holds a live one, and a token kept for its bearer, an actor or a pool; and a token's row, which it reads outside any unit.
+//! The statements of the tokens, which the store runs in a unit that it has seen is its organisation's: the tokens' lock, alone or with whether an owner holds a live one, and a token kept for its bearer, an actor or a pool; and a token's row, which it reads outside any unit.
 
 use access_domain::{Bearer, Email, Hash, TokenType};
 use access_ports::{Failure, Found};
@@ -12,6 +12,37 @@ use crate::failures::{of, read};
 /// The rank of the tokens' lock among a unit's steps: after the grants' lock and before the unit's time, as the board's store leaves room for. It has no key: the unit's organisation names it.
 const TOKENS: u16 = 700;
 
+/// Locks the tokens of the organisation `key` until `unit` ends.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where `unit` has taken a lock that comes after the tokens'; and the failure of a statement.
+pub(crate) async fn lock(unit: &mut Transaction, key: &str) -> Result<(), Failure> {
+    let late = "`lock_tokens` came after a lock that comes after the tokens'.";
+    locked(unit, key, late).await?;
+    Ok(())
+}
+
+/// Locks the tokens of the organisation `key` until `unit` ends, and returns the unit's time, read after the lock.
+///
+/// # Errors
+///
+/// [`Failure::Misused`], by the sentence `late`, which names the store's call that locks, where `unit` has taken a lock that comes after the tokens'; and the failure of a statement.
+async fn locked(unit: &mut Transaction, key: &str, late: &'static str) -> Result<i64, Failure> {
+    unit.take(TOKENS, &[]).map_err(|_| Failure::Misused(late))?;
+    // The lock is the organisation's, so that one organisation's token waits for no other's.
+    sqlx::query!(
+        "SELECT FROM pg_advisory_xact_lock(hashtextextended('access tokens ' || $1::text, 0))",
+        key
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    // The time is read after the lock, so that a unit that waited for it reads its time
+    // after the unit before it ended.
+    unit.time().await.map_err(read)
+}
+
 /// Locks the tokens of the organisation `key` until `unit` ends, and returns whether any actor there whose address is among `owners` holds one that has not ended by the unit's time.
 ///
 /// # Errors
@@ -22,20 +53,8 @@ pub(crate) async fn live(
     key: &str,
     owners: &[Email],
 ) -> Result<bool, Failure> {
-    unit.take(TOKENS, &[])
-        .map_err(|_| Failure::Misused("`live` came after a lock that comes after the tokens'."))?;
-    // The lock is the organisation's, so that one organisation's first token waits for no
-    // other's.
-    sqlx::query!(
-        "SELECT FROM pg_advisory_xact_lock(hashtextextended('access tokens ' || $1::text, 0))",
-        key
-    )
-    .execute(unit.connection())
-    .await
-    .map_err(|error| of(&error))?;
-    // The time is read after the lock, so that a unit that waited for it reads its time
-    // after the unit before it ended.
-    let now = unit.time().await.map_err(read)?;
+    let late = "`live` came after a lock that comes after the tokens'.";
+    let now = locked(unit, key, late).await?;
     let owners: Vec<String> = owners
         .iter()
         .map(|owner| owner.as_str().to_owned())
@@ -60,7 +79,7 @@ pub(crate) async fn live(
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where `unit` has not locked the tokens by [`live`]; [`Failure::Corrupt`] where `bearer` is the platform's actor; and the failure of a statement, which refuses an actor that the organisation does not keep, and a token that it keeps already.
+/// [`Failure::Misused`] where `unit` has not locked the tokens by [`lock`] or by [`live`]; [`Failure::Corrupt`] where `bearer` is an actor of another kind than its type of token is for; and the failure of a statement, which refuses an actor that the organisation does not keep, and a token that it keeps already.
 pub(crate) async fn keep(
     unit: &mut Transaction,
     key: &str,
@@ -69,12 +88,16 @@ pub(crate) async fn keep(
 ) -> Result<(), Failure> {
     if !unit.taken(TOKENS, &[]) {
         return Err(Failure::Misused(
-            "`keep_token` came in a unit that has not locked the tokens by `live`.",
+            "`keep_token` came in a unit that has not locked the tokens by `lock_tokens`.",
         ));
     }
     let (actor, pool) = match bearer {
         Bearer::Laptop(actor) => {
-            of_a_person(unit, key, *actor).await?;
+            of_kind(unit, key, *actor, "person").await?;
+            (Some(actor.as_uuid()), None)
+        }
+        Bearer::Automation(actor) => {
+            of_kind(unit, key, *actor, "automation").await?;
             (Some(actor.as_uuid()), None)
         }
         Bearer::Pool(pool) => (None, Some(pool.as_str())),
@@ -102,26 +125,31 @@ pub(crate) async fn keep(
     Ok(())
 }
 
-/// Reads that `actor` is not the platform's in the organisation `key`, since the platform holds no token; an actor that the organisation does not keep is left to the reference to refuse.
+/// Reads that `actor` is of `kind`, the one kind of actor that its token's type is for, in the organisation `key`, so that no token of a person's is an automation's, nor the other way about, and the platform holds none; an actor that the organisation does not keep is left to the reference to refuse.
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where `actor` is the platform's; and the failure of the statement.
-async fn of_a_person(unit: &mut Transaction, key: &str, actor: ActorId) -> Result<(), Failure> {
-    let platform = sqlx::query_scalar!(
-        r#"SELECT kind = 'platform' AS "platform!" FROM actors WHERE org = $1::text AND id = $2"#,
+/// [`Failure::Corrupt`] where `actor` is of another kind; and the failure of the statement.
+async fn of_kind(
+    unit: &mut Transaction,
+    key: &str,
+    actor: ActorId,
+    kind: &'static str,
+) -> Result<(), Failure> {
+    let found = sqlx::query_scalar!(
+        "SELECT kind FROM actors WHERE org = $1::text AND id = $2",
         key,
         actor.as_uuid()
     )
     .fetch_optional(unit.connection())
     .await
     .map_err(|error| of(&error))?;
-    if platform == Some(true) {
-        return Err(Failure::Corrupt(format!(
-            "A token was to be kept for the platform's actor, {actor}, which holds none."
-        )));
+    match found {
+        Some(found) if found != kind => Err(Failure::Corrupt(format!(
+            "A token for an actor of the kind `{kind}` was to be kept for {actor}, which is of the kind `{found}`."
+        ))),
+        Some(_) | None => Ok(()),
     }
-    Ok(())
 }
 
 /// A token's row, as its reading finds it.
@@ -178,6 +206,9 @@ impl Row {
             (TokenType::Laptop, Some(actor), None) => {
                 Ok(Found::Live(Bearer::Laptop(ActorId::from_uuid(actor))))
             }
+            (TokenType::Automation, Some(actor), None) => {
+                Ok(Found::Live(Bearer::Automation(ActorId::from_uuid(actor))))
+            }
             (TokenType::Pool, None, Some(pool)) => pool
                 .parse()
                 .map(|pool| Found::Live(Bearer::Pool(pool)))
@@ -186,10 +217,12 @@ impl Row {
                         "A token's pool, `{pool}`, does not read as a pool's id."
                     ))
                 }),
-            (TokenType::Laptop | TokenType::Pool, _, _) => Err(Failure::Corrupt(format!(
-                "A token of the type `{}` is not of its type's bearer alone: a laptop's is an actor's, and a pool's a pool's.",
-                r#type.word()
-            ))),
+            (TokenType::Laptop | TokenType::Pool | TokenType::Automation, _, _) => {
+                Err(Failure::Corrupt(format!(
+                    "A token of the type `{}` is not of its type's bearer alone: a laptop's and an automation's are an actor's, and a pool's a pool's.",
+                    r#type.word()
+                )))
+            }
         }
     }
 }

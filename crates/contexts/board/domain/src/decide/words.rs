@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Words on a card: comments, which anyone may write and only their author edits or withdraws, and notes, which agents write.
+//! Words on a card: comments, which anyone but an automation may write and only their author edits or withdraws, and notes, which agents write.
 
 use wire::access::Caller;
 use wire::board::{
@@ -12,7 +12,7 @@ use wire::{Code, Open};
 use super::who::{Refused, Who, actor, may, refuse, words};
 use crate::card::{Card, Comment as Written, Standing};
 
-/// Decides a comment, which every caller may write.
+/// Decides a comment, which every caller may write but an automation, whom [`tabled`](super::who::tabled) refuses before, since no row of the command table is one's.
 pub(super) fn comment(card: &Card, command: &Comment) -> Result<Vec<Event>, Refused> {
     if card.comments.contains_key(&command.comment) {
         return Err(refuse(

@@ -1,0 +1,152 @@
+// SPDX-License-Identifier: Apache-2.0
+// A small menu of acts, open over the page under the press that opens it (DS-OVER-004), and walked by
+// keyboard. The signed boards draw each act as a link, so it is one here, which acts and goes nowhere.
+import type {
+  FocusEventHandler,
+  KeyboardEvent,
+  KeyboardEventHandler,
+  MouseEvent,
+  MouseEventHandler,
+  ReactElement,
+  ReactNode,
+} from "react";
+
+import { styled } from "../text/index.ts";
+
+/**
+ * Keeps the focus in the menu, or gives it to the press, as a pointer goes down on either. Safari gives
+ * neither a link nor a button the focus then, so a menu that shuts as the focus leaves it would be gone
+ * before the pointer comes up on its act.
+ */
+function keeps(event: MouseEvent<HTMLElement>): void {
+  event.preventDefault();
+  if (event.target instanceof Element) {
+    event.target.closest("button")?.focus();
+  }
+}
+
+/** Puts the focus back on the press that opened the menu, from what holds the two or anything in it. */
+function goBack(from: Element): void {
+  from.closest(".floats")?.querySelector("button")?.focus();
+}
+
+/** What shuts a menu, while it is open. */
+type Shuts = (() => void) | undefined;
+
+/** Returns what leaves an open menu by Esc, from an act of it or from its press, which takes the focus. */
+function leaves(onShut: Shuts): KeyboardEventHandler<HTMLElement> {
+  return (event) => {
+    if (event.key === "Escape" && onShut !== undefined) {
+      event.preventDefault();
+      goBack(event.currentTarget);
+      onShut();
+    }
+  };
+}
+
+/**
+ * Returns what shuts an open menu once the focus is on neither the menu nor its press. Where the window
+ * itself lost the focus, what had it is the document's active element still, and the menu stays open.
+ */
+function left(onShut: Shuts): FocusEventHandler<HTMLElement> {
+  return ({ currentTarget: floats, relatedTarget, target }) => {
+    if (!floats.contains(relatedTarget) && target.ownerDocument.activeElement !== target) {
+      onShut?.();
+    }
+  };
+}
+
+/**
+ * What holds a press and the menu that it opens: the press first, then its `Menu` where that is open.
+ * `onShut` shuts the menu, and is given while it is open: by Esc, and as the focus leaves the two.
+ */
+export function Floats({
+  onShut,
+  children,
+}: {
+  readonly onShut: Shuts;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- it takes no act: it only minds where the focus stands, and the press and the menu that it holds take theirs
+    <span className="floats" onMouseDown={keeps} onKeyDown={leaves(onShut)} onBlur={left(onShut)}>
+      {children}
+    </span>
+  );
+}
+
+/** Puts the focus on a menu's first act, as the menu opens. */
+function enter(menu: HTMLElement | null): void {
+  menu?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+}
+
+/** Walks a menu by the arrow keys, and takes an act by the space bar, as Enter takes a link. */
+function walk(event: KeyboardEvent<HTMLElement>): void {
+  const { currentTarget: menu, key, target } = event;
+  const acts = [...menu.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  const at = acts.findIndex((act) => act === target);
+  switch (key) {
+    case "ArrowDown":
+      acts[(at + 1) % acts.length]?.focus();
+      break;
+    case "ArrowUp":
+      acts.at(at - 1)?.focus();
+      break;
+    case " ":
+      acts[at]?.click();
+      break;
+    default:
+      return;
+  }
+  event.preventDefault();
+}
+
+/** An open menu, named for a screen reader by the press that opens it. It holds each `MenuAct`. */
+export function Menu({
+  label,
+  children,
+}: {
+  readonly label: string;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <div className="float float-end">
+      {/* oxlint-disable-next-line jsx-a11y/interactive-supports-focus -- the focus stands on one of its acts, never on the menu itself */}
+      <div ref={enter} className="k-chooser" role="menu" aria-label={label} onKeyDown={walk}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+/** Returns what takes an act of a menu, and goes nowhere: the focus goes back before the menu shuts, or it would be lost with it. */
+function taken(onPress: () => void): MouseEventHandler {
+  return (event) => {
+    event.preventDefault();
+    goBack(event.currentTarget);
+    onPress();
+  };
+}
+
+/** An act of a menu, by its place there from 0. */
+export function MenuAct({
+  at,
+  onPress,
+  children,
+}: {
+  readonly at: number;
+  readonly onPress: () => void;
+  readonly children: ReactNode;
+}): ReactElement {
+  return (
+    <a
+      className="k-chooser-option"
+      href={`#menu-${String(at)}`}
+      role="menuitem"
+      onClick={taken(onPress)}
+    >
+      <span />
+      <span className={styled("s")}>{children}</span>
+    </a>
+  );
+}

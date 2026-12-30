@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The contracts of a pool: the work order that a claim hands its runner (of a pool), the four calls that the runner makes, and the bodies of the arrivals that the inbox holds of its attempts.
 
+use schemars::JsonSchema;
 use serde_json::{Map, Value};
 
-use super::{KEPT, bounded, said, schema};
+use super::{KEPT, bounded, own_bounded, said, schema};
 use crate::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, GoneArrival, RegisterCall, RetireCall,
     ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
 };
+use crate::{Answered, Refused};
 
 /// Returns the schema of a work order: every whole number bounded, and each set that may grow kept as the log's are.
 pub(super) fn work_order() -> Map<String, Value> {
@@ -16,11 +18,11 @@ pub(super) fn work_order() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the definitions of a pool's four calls, what each takes and what it answers. No union of them is published, since a call's name is its endpoint.
+/// Returns the definitions of a pool's four calls: what each takes, what it answers, that answer in the envelope that its endpoint writes, named for the call, and a refusal of any of them. No union of them is published, since a call's name is its endpoint.
 pub(super) fn runner() -> Map<String, Value> {
-    defined(
+    let root = defined(
         "PoolRunner",
-        "What a pool's calls take and answer, each a definition named for its type.",
+        "What a pool's calls take and answer, each a definition named for its type; and, named for each call, the whole answer that its endpoint writes, as `ClaimAnswered`, beside `Refused`, that of a call that was refused.",
         [
             schema::<RegisterCall>(),
             schema::<ClaimCall>(),
@@ -29,8 +31,21 @@ pub(super) fn runner() -> Map<String, Value> {
             schema::<ReturnAnswer>(),
             schema::<RetireCall>(),
             schema::<Acknowledged>(),
+            answered::<Acknowledged>("RegisterAnswered"),
+            answered::<ClaimAnswer>("ClaimAnswered"),
+            answered::<ReturnAnswer>("ReturnAnswered"),
+            answered::<Acknowledged>("RetireAnswered"),
+            schema::<Refused>(),
         ],
-    )
+    );
+    said(root, KEPT)
+}
+
+/// Returns the schema of the envelope of an answer `R`, titled `name`, so that a contract may hold more than one.
+fn answered<R: JsonSchema>(name: &str) -> Map<String, Value> {
+    let mut root = schema::<Answered<R>>();
+    root.insert("title".to_owned(), name.into());
+    root
 }
 
 /// Returns the definitions of the bodies of an attempt's arrivals, each set that may grow kept as the log's are. No union of them is published, since an arrival's kind says which its body is.
@@ -47,7 +62,7 @@ pub(super) fn arrivals() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns a contract titled `title` that `says` what it holds: the definition of each of `shapes`, named for its type, beside every definition that they refer to, every whole number bounded.
+/// Returns a contract titled `title` that `says` what it holds: the definition of each of `shapes`, named for its type, beside every definition that they refer to, every whole number bounded but the envelope's scalar, as [`own_bounded`] says.
 fn defined<const N: usize>(
     title: &str,
     says: &str,
@@ -69,6 +84,6 @@ fn defined<const N: usize>(
     root.insert("description".to_owned(), says.into());
     root.insert("title".to_owned(), title.into());
     root.insert("$defs".to_owned(), Value::Object(definitions));
-    root.values_mut().for_each(bounded);
+    own_bounded(&mut root);
     root
 }

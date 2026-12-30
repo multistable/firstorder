@@ -7,7 +7,7 @@ use crate::{Failure, Store};
 
 /// A call out of the unit's order is `Misused`, and the order that the port states is not.
 ///
-/// Scenario: fresh units at 1 s each make one call without the fence: the place read, a card made due, a due time read and one kept, and since when a card has failed read and kept. The cell's side claims a lease at 0 s; a unit at 0 s is fenced for it, and makes the card 1 due through the line 3. Fresh units at 1 s are then each fenced for the lease and make one call out of order: a second fence; the card 1 made due through the line 3, the engine's place, and through the line 2, before it. Last, a unit at 1 s is fenced and makes the card 1 due through the line 4.
+/// Scenario: fresh units at 1 s each make one call without the fence: the place read, a card made due through a line and one through none, a due time read and one kept, and since when a card has failed read and kept. The cell's side claims a lease at 0 s; a unit at 0 s is fenced for it, and makes the card 1 due through the line 3. Fresh units at 1 s are then each fenced for the lease and make one call out of order: a second fence; the card 1 made due through the line 3, the engine's place, and through the line 2, before it. Last, a unit at 1 s is fenced and makes the card 1 due through the line 4.
 ///
 /// Expected behavior:
 /// - each call out of order is `Misused`;
@@ -64,6 +64,12 @@ async fn unfenced<S: Stores>(stores: &S) {
         .await
         .err();
     assert_misused(met.as_ref(), "a card made due without the fence");
+    let unit = stores.begin(at(1, 0)).await;
+    let met = store.make_due(unit, &[card(1)], at(1, 0)).await.err();
+    assert_misused(
+        met.as_ref(),
+        "a card made due through no line without the fence",
+    );
     let unit = stores.begin(at(1, 0)).await;
     let met = store.due_at(unit, card(1)).await.err();
     assert_misused(met.as_ref(), "a due time read without the fence");

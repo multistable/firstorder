@@ -95,14 +95,14 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
         Ok((unit, Advanced::Turned(Turned::Began(attempt))))
     }
 
-    /// Waits until `until`, or until a claim of the card's lapses, as [`Stepping::heard`] says; and, where the turn that runs goes on with an attempt that is not offered yet, since the one before it is gone, offers that one. No line says so: the loss before it does. Where the offer goes nowhere, the card waits as its step says. It returns until when the card waits too.
+    /// Waits until `until`, or until a claim of the card's lapses, as [`Stepping::lapses`] says; and, where the turn that runs goes on with an attempt that is not offered yet, since the one before it is gone, offers that one. No line says so: the loss before it does. Where the offer goes nowhere, the card waits as its step says. It returns until when the card waits too.
     async fn wait(
         &self,
         unit: B::Unit,
         until: Option<Time>,
     ) -> Result<(B::Unit, Option<Time>, Advanced), Failure> {
         let Some(running) = self.owes_an_offer() else {
-            return self.heard(unit, until).await;
+            return self.lapses(unit, until).await;
         };
         let attempt = self.named(running.turn, running.attempt);
         let session = self.run.sessions.get(&running.session);
@@ -115,7 +115,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
     }
 
     /// Looks at the claim of the card's attempt that nothing asked to go, where a pool holds one: the card waits until it lapses, counted from when it was last heard of, or until `until` where that is sooner, so that each look finds a claim that was heard of since and waits on; and one that has lapsed is marked so, which asks its attempt to go. No line says that: its loss does, once it is known to be gone.
-    async fn heard(
+    async fn lapses(
         &self,
         unit: B::Unit,
         until: Option<Time>,

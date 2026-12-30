@@ -35,7 +35,7 @@ async fn each_command_of_the_marks_on_a_card_changes_a_served_card() {
         let view = sent("show", &[]).1["result"].clone();
         json!([view["tags"], view["links"]])
     };
-    let named = ["--name", "needs-data"];
+    let named = ["--tag", "needs-data"];
 
     let tagged = (sent("tag", &named), marks());
     let tagged_again = sent("tag", &named);
@@ -54,7 +54,7 @@ async fn each_command_of_the_marks_on_a_card_changes_a_served_card() {
     for ((exit, said), _) in [&tagged, &untagged, &linked, &unlinked] {
         assert_eq!(*exit, Some(0), "{said}");
     }
-    let carried = json!([[{"name": "needs-data", "plain": true}], []]);
+    let carried = json!([[{"tag": "needs-data", "plain": true}], []]);
     assert_eq!(tagged.1, carried);
     assert_eq!(untagged.1, json!([[], []]));
     let target = json!({"form": "address", "locator": "example.com/threads/1"});
@@ -97,7 +97,7 @@ async fn a_tag_that_the_policy_declares_is_refused_to_a_laptop() {
     let card = created["args"]["card"].as_str().unwrap_or_default();
 
     let guarded = ["tag", "untag"]
-        .map(|command| commanded(&server, &["card", command, card, "--name", "paused"]));
+        .map(|command| commanded(&server, &["card", command, card, "--tag", "paused"]));
     let shown = commanded(&server, &["card", "show", card]).1;
     drop(server);
     test.remove().await.unwrap();

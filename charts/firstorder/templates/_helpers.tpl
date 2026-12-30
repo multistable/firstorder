@@ -93,8 +93,9 @@ into the part's pod, as the file `.name` under `firstorder.secrets`, which the p
 {{- end -}}
 
 {{- /* Fails the render where the front's secret or the engine's names the key of a Secret that
-another value names too, since one workload would then be given what another holds. Where two
-database roles share one, `firstorder.database.own-logins` says so. */ -}}
+another value names too, since one workload would then be given what another holds. A value that is
+not given names none, and is passed over. Where two database roles share one,
+`firstorder.database.own-logins` says so. */ -}}
 {{- define "firstorder.secrets.own" -}}
 {{- $roles := .Values.database.roles -}}
 {{- $given := list
@@ -105,7 +106,7 @@ database roles share one, `firstorder.database.own-logins` says so. */ -}}
   (list "engine.clientSecret" .Values.engine.clientSecret) -}}
 {{- range $at, $later := $given -}}
 {{- $ref := index $later 1 -}}
-{{- if ge $at 3 -}}
+{{- if and $ref (ge $at 3) -}}
 {{- range $earlier := slice $given 0 $at -}}
 {{- with index $earlier 1 -}}
 {{- if and (eq .secret $ref.secret) (eq .key $ref.key) -}}

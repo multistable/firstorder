@@ -1,10 +1,27 @@
 # The chart of a cell
 
-This Helm chart runs a cell's control plane: the program serving, as its two parts, the front and the engine, which [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) defines. firstorder is not ready for use, and no release of this chart is published. The chart is written ahead of the program: the program does not take yet all that the chart passes to it, and [what it assumes](#what-it-assumes) says which.
+This Helm chart runs a cell's control plane: the program serving, as its two parts, the front and the engine, which [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) defines. firstorder is not ready for use, and no release of this chart is published: what is published is [the chart of each merge](#the-published-chart). The chart is written ahead of the program: the program does not take yet all that the chart passes to it, and [what it assumes](#what-it-assumes) says which.
 
 ```sh
 helm template firstorder charts/firstorder --values cell.yaml
 ```
+
+## The published chart
+
+Each merge to `main` publishes this chart at `oci://ghcr.io/multistable/charts/firstorder`, under [the merge's version](../../packaging/README.md#the-image-of-each-merge), such as `0.1.0-alpha.1.17`. It is the chart of that commit, and its `values.yaml` names by its digest the image that the same merge built, so that one version of the chart names one build of the program. Every such version is a pre-release: helm takes one that is asked for by name, or by a range that admits pre-releases, as `>=0.1.0-0` does.
+
+A tag can be pushed over, and a digest cannot. `helm pull` prints the digest of the chart that it fetched, and the attestation of that digest names the workflow that published it, `refs/heads/main` and the commit:
+
+```sh
+helm pull oci://ghcr.io/multistable/charts/firstorder --version <version>   # prints the digest
+gh attestation verify oci://ghcr.io/multistable/charts/firstorder@<digest> --repo multistable/firstorder \
+  --signer-workflow multistable/firstorder/.github/workflows/image.yml \
+  --source-ref refs/heads/main --source-digest <commit>
+```
+
+The certificate of the attestation names the commit, and the same command prints it with `--format json` in place of `--source-digest <commit>`, a flag for whoever knows the commit already.
+
+`helm show values` with the same address and version prints the image's digest, and [an image is checked](../../packaging/README.md#the-image-of-each-merge) the same way.
 
 ## What it runs
 
@@ -39,7 +56,7 @@ A network policy for each part, and one for the job before a roll-out, names bot
 
 ## The keys, by holder
 
-The chart takes each key or secret that a part holds by reference, as one key of a Secret that exists, and gives that key alone to the one part that holds it. Each of the two secrets is a file under `/etc/firstorder/secrets`; a database role's password, where it logs in by one, is the variable `PGPASSWORD`, from its key, as [the database](#the-database) says:
+The chart takes each key or secret that a part holds by reference, as one key of a Secret that exists, and gives that key alone to the one part that holds it. Each of the two secrets of the forge's app is passed only where its value is given, as a file under `/etc/firstorder/secrets`: where it is not, the part that would hold it is passed no flag, no file and no volume for it. A database role's password, where it logs in by one, is the variable `PGPASSWORD`, from its key, as [the database](#the-database) says:
 
 | Key or secret | Held by | Its value |
 |---|---|---|
@@ -47,7 +64,7 @@ The chart takes each key or secret that a part holds by reference, as one key of
 | the forge's app's client secret, to trade a consent's code | the engine | `engine.clientSecret` |
 | each database role's login | the workload that logs in as it | `database.roles.<role>.login` |
 
-The render fails where two of these values name one key of one Secret, so that no workload is given what another holds. The keys that live in the cloud's key service, which each workload's role of the cloud may use and no Secret holds, are [to come](#what-it-assumes).
+The render fails where two of these values name one key of one Secret, so that no workload is given what another holds; a value that is not given names none. The keys that live in the cloud's key service, which each workload's role of the cloud may use and no Secret holds, are [to come](#what-it-assumes).
 
 ## The database
 
@@ -65,7 +82,7 @@ The chart takes the database's address, the certificate of the authority that si
 | Value | What it is | Who sets it | In `values.yaml` |
 |---|---|---|---|
 | `image.repository` | The registry and path that the cluster pulls the image from, with no tag. | whoever deploys from another registry | where the program's image is published |
-| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. | whoever packages the chart for a release | 64 zeros, which name no image |
+| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. | the packaging, in [the published chart](#the-published-chart) | 64 zeros, which name no image |
 | `host` | The host that the cell is reached at from outside the cluster, which the Ingress names: a name of the DNS, and never an address. | whoever deploys | a host in `.invalid` |
 | `front.replicas` | How many fronts run: one at least. | whoever deploys | 2 |
 | `front.port` | The port that the front listens on and that its Service names: 1024 or more, since the program runs with no capability. | whoever deploys | 7171 |
@@ -74,7 +91,7 @@ The chart takes the database's address, the certificate of the authority that si
 | `ingress.enabled` | Whether the chart renders the Ingress. | whoever deploys | `true` |
 | `ingress.className` | The IngressClass that takes the Ingress: where it is not given, the cluster's default class does. | whoever deploys | not given |
 | `ingress.secret` | The Secret that exists, of type `kubernetes.io/tls`, that holds the host's certificate and its key. | whoever deploys | `firstorder-tls` |
-| `front.deliverySecret`, `engine.clientSecret` | Each a Secret that exists, `secret`, and its key, `key`. | whoever deploys | the Secrets `firstorder-front` and `firstorder-engine` |
+| `front.deliverySecret`, `engine.clientSecret` | Each a Secret that exists, `secret`, and its key, `key`: where one is not given, its part is passed none. | whoever deploys | not given |
 | `network.wayIn`, `network.metrics`, `network.resolver` | Each the labels of a namespace, `namespace`, and of its pods, `pods`. | whoever deploys | the namespaces `ingress` and `monitoring`, and the cluster's own resolver |
 | `network.database` | The ranges of the database's addresses, one at least. | whoever deploys | a range kept for documentation |
 | `network.outside` | The ranges that the engine reaches at port 443, each a `cidr` and what it leaves out, `except`, one at least. One that holds `169.254.169.254` leaves it out. | whoever deploys | every IPv4 address but the private, shared and link ranges |
@@ -84,7 +101,7 @@ The chart takes the database's address, the certificate of the authority that si
 | `database.roles.<role>.login` | `password`, with its Secret's `secret` and `key`, or `token: {}`: one of the two. | whoever deploys | a password from the Secret `firstorder-database-<role>`, key `password` |
 | `organisations` | A list of the cell's organisations, each its `id`, as `example`, and its first admin's email address, `admin`. | whoever deploys | none |
 
-**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. Whoever packages the chart for a release writes over it, in `values.yaml`, the digest of the image that the same release built, and the release's version over `version` in `Chart.yaml`, so that one version of the chart names one build of the program. No step packages the chart yet, and neither is written in the tree. Likewise the cell's host and the database's end in `.invalid`, which never resolves, and no ConfigMap or Secret that `values.yaml` names exists until a deployment makes it, so that no pod that logs in starts and no certificate is served for the host. The database's range is kept for documentation, so that a policy rendered with it reaches no database.
+**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. In [the published chart](#the-published-chart) the packaging has written over it the digest of the image that the same merge built, and the merge's version over `version` in `Chart.yaml`; neither is written in the tree. Likewise the cell's host and the database's end in `.invalid`, which never resolves, and no ConfigMap or Secret that `values.yaml` names exists until a deployment makes it, so that no pod that logs in starts and no certificate is served for the host. The database's range is kept for documentation, so that a policy rendered with it reaches no database.
 
 ## What it assumes
 
@@ -105,7 +122,7 @@ What the chart passes to the program, flag by flag, and whether `main` has it:
 | `migrate` | yes |
 | `--callers-role <name>`, `--platform-role <name>`, to `migrate` | yes |
 | `--organisations <file>`, to `migrate`: a list of JSON, each with its `id` and its `admin` | yes |
-| `--delivery-secret <file>`, to the front; `--client-secret <file>`, to the engine | no |
+| `--delivery-secret <file>`, to the front, where `front.deliverySecret` is given; `--client-secret <file>`, to the engine, where `engine.clientSecret` is | no |
 
 The keys that live in the cloud's key service are to come, each with the change to the program that first uses it, and the chart names none of them yet: the key that signs attempt tokens and gateway tokens, the front's; the forge's app's private key, and the key that signs work orders, the engine's; and, with the first desk, the desks' secrets and the key that seals what the engine keeps. So is the front's way out to the sign-in issuer and to the key service, which its policy does not name yet; and so is the way out at port 443 to the cloud's token service, which a login by `token` needs where the cloud gives the workload its role by web identity, and which the front's policy and the job's do not name yet.
 
@@ -115,7 +132,7 @@ What the program checks, and the schema cannot: `migrate` refuses two organisati
 
 A login by `token` needs the region in which the program signs its token, and the chart passes none: it is assumed that the program finds it in the workload's own environment, or that `token` takes it as a value, which it can grow to since it is closed and empty now, as the program's reader of the login decides. That is not built.
 
-Today's `serve` therefore does not run under the chart: it takes neither `--metrics` nor `--delivery-secret`, which the front is passed, nor `--client-secret`, which the engine is, nor, where a part's database role logs in by `token`, `--database-login`. Today's `migrate` takes all that the chart passes it where its database role logs in by password, and not `--database-login`, where that is by `token`. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, at the address that each policy names, whether a login by `token` succeeds is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
+Today's front therefore does not run under the chart: the chart always passes it `--metrics`, which `serve` does not take. Nor does `serve` take `--delivery-secret` or `--client-secret`, which a part is passed where its secret is given, or `--database-login`, which a part is passed where its database role logs in by `token`. It takes all that the engine is passed where `engine.clientSecret` is not given and the engine's database role logs in by password. Today's `migrate` takes all that the chart passes it where its database role logs in by password, and not `--database-login`, where that is by `token`. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, at the address that each policy names, whether a login by `token` succeeds is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
 
 ## What it does not render
 

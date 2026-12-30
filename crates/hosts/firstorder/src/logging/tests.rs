@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The one logger as the program sets it up, over a writer of the test's own: what its filter admits, the log lines of what the engine tells, and that of a panic.
 
+mod taken;
+
 use std::ffi::OsString;
 use std::io;
 use std::os::unix::ffi::OsStringExt as _;
@@ -274,7 +276,7 @@ fn a_card_passed_over_is_one_line_that_names_no_failure() {
 fn an_arrival_not_taken_is_one_line_with_the_code_or_the_number() {
     let seventh = ArrivalNumber::new(7).unwrap();
     let told = [
-        NotTaken::Failed(flow_application::Failure::Board(Failure::Lost)),
+        taken::failed(flow_application::Failure::Board(Failure::Lost), None),
         NotTaken::UnknownKind(seventh),
         NotTaken::NewerLine(seventh),
     ]

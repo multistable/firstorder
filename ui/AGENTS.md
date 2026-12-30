@@ -9,7 +9,7 @@ The app, its design system, kit and tools.
 - **The exports of the tools and of the app need not state their types,** since nothing reads their declarations: their settings leave out the client's `isolatedDeclarations`. The planted faults of TypeScript stand beside their code, but that one. Held by `tools/xtask/tests/xtask/planted.rs`.
 - **A test ends within 4 seconds,** as in the other languages. Held by the setting `--testTimeout` in each package's manifest. The app's `browser/`, which `verify` does not run, takes 30.
 - **A generated file and the canvas are written by their programs, never by hand, but for the sheet that the boards link,** copied there by hand, then signed off. Held by the checks `gen` and `draw`, and by the tests "the committed generated files are what their sources write", "the committed canvas is what its sources draw" and "the generated sheet is the signed-off one, byte for byte".
-- **What a board of a canvas draws, and what a design rule says, changes only where the change is signed off.** The boards, the sheet that they link, `kit.css` and `additions.css` are laid out by no tool. Held by review, and by the root `.prettierignore`.
+- **What a board of a canvas draws, and what a design rule says, changes only where the change is signed off,** and its record then says so: [`design-system/sign-off.md`](design-system/sign-off.md), or the signed screens' own. The boards, the sheet that they link, `kit.css` and `additions.css` are laid out by no tool. Held by the tests "a board of the design system, and its sheet, is kept byte for byte as it was signed off", "a design rule is kept word for word as it was signed off" and "a signed screen is kept byte for byte"; by the root `.prettierignore`; and by review, which alone sees that the maintainer gave the sign-off.
 - **Change this file in the change that adds a package to the workspace, or a word to its language.** Held by review.
 
 ## Map
@@ -21,7 +21,7 @@ The app, its design system, kit and tools.
 - `ui/design-system/`: the design tokens, the leaves, the kit in CSS, the faces and the canvas.
 - `ui/tools/`: the programs that the commands below run, their modules in `src/` and their tests in `tests/`. `draw.ts` draws from `src/draw/`. `render.ts` fails for a board's fault, unless the root's `known.toml` lists it: [how](README.md#run-it). `screens.ts` holds the app's pages to their signed boards, and the present sheet to every one of them, from `src/screens/`.
 - `ui/bundle/`: where the app is built, `files/`, which git does not hold.
-- `ui/packages/kit/`: the kit in React, by area in `src/<area>/`. `src/state/` draws a state; the other seven draw what a page is built of, `src/frame/` the bar round every page, each part held by a test to a signed board's markup.
+- `ui/packages/kit/`: the kit in React, by area in `src/<area>/`. `src/state/` draws a state; the other ten draw what a page is built of, `src/frame/` the bar round every page, each part held by a test to a signed board's markup, but `src/refusal/`, which no signed screen draws: to the design system's own.
 
 ## Language
 
@@ -46,11 +46,13 @@ Owns:
 - **post-it**: a note on a board of a canvas, which says a choice, or names the additions that the board draws.
 - **state (of the kit)**: one of the conditions that the kit draws a thing in, each with its look. Which state a value of the TypeScript client takes is a screen's to say. Never board's state of a piece or of a check, nor landing's of a pull or of a status.
 - **look (of a state)**: how the kit draws a state: the shape of its mark, its tone and its word.
+- **look (of a button)**: how a button is drawn: filled, amber for a recommended answer, quiet, or red for an act that stops or closes. Another sense than a state's look.
+- **place (of the app)**: one of the two that stand under the bar of every page, Overview and Projects. Another sense than the board that a screen calls a project, than access's, where a role is given, and than the engine's.
 - **shape (of a mark)**: one of the forms that a mark takes, each unlike every other in form or fill, so that a state reads without colour. Never a published shape, which is the wire's.
 - **tone**: the colour that the kit draws a state in, one of the five that its classes `k-tone-` give.
 - **mark (of a state)**: a state's shape in its tone, in a box of 16 by 16. Assistive technology does not read it, since the state's word stands beside it. Another sense than landing's mark, a status that the program sets on a commit.
 
-Reads from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check; from [`board.md`](../docs/spec/board.md): state (of a piece).
+Reads from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check; from [`board.md`](../docs/spec/board.md): state (of a piece), check (of a card) and ask, which the kit draws for a quarantined piece too; from [`wire`](../crates/wire/AGENTS.md): refusal.
 
 Translates at: a screen, where the pages' card is a piece, their board, the place, a project, and their project, an aim inside that place, a plan (DS-WORDS-001). Board's page owns the three words in other senses: a part of a card's work, a card whose work other cards do, and that card's brief.
 

@@ -57,11 +57,12 @@ async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
 /// A request that meets one refusal, with what it answers: its code, its method, path and body, and its fix.
 type Met = (&'static str, &'static str, String, String, &'static str);
 
-/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, one that its caller may not send among them, and last one that expects a revision that the card has passed.
+/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, one that names a tag by no slug and one that its caller may not send among them, and last one that expects a revision that the card has passed.
 fn met() -> Vec<Met> {
     [
         read_and_create(),
         sent(),
+        misnamed_tag(),
         not_permitted(),
         unlisted_owner(),
         stale(),
@@ -70,7 +71,7 @@ fn met() -> Vec<Met> {
 }
 
 /// The fix of a command that names what is not there: a board that the policy does not state, and a channel that the board does not have.
-const NAMES_NOTHING: &str = "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states, a channel that the board has, a card by its id or its key, an option that the ask offers. No endpoint stores a file's bytes yet, so `attach` is not sent here.";
+const NAMES_NOTHING: &str = "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states and that this caller sees, a channel that the board has, a card by its id or its key, an option that the ask offers. A caller who sees no board has none to name: leave it until a person lists them in the policy's people file, as an `engineer` or a `reporter`, and then send the create again under a new key. No endpoint stores a file's bytes yet, so `attach` is not sent here.";
 
 /// The requests of a token, of an organisation, of a read and of a create that each meet one refusal.
 fn read_and_create() -> Vec<Met> {
@@ -81,7 +82,7 @@ fn read_and_create() -> Vec<Met> {
             "GET",
             card.clone(),
             String::new(),
-            "Call with a live token of ours: on this machine's own server, for the organisation `local`, the one that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.",
+            "Call with a live token of a type that this endpoint takes, a laptop's or an automation's: on this machine's own server, for the organisation `local`, the laptop's that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.",
         ),
         (
             "token_ended",
@@ -170,8 +171,8 @@ fn sent() -> Vec<Met> {
             "no_tag",
             "POST",
             to("untag"),
-            json!({ "name": "plain" }).to_string(),
-            "Send nothing, or name under a new key a tag that the card carries, by a name that its card view lists under `tags`.",
+            json!({ "tag": "plain" }).to_string(),
+            "Send nothing, or name under a new key a tag that the card carries, by an id that its card view lists under `tags`.",
         ),
         (
             "person_only",
@@ -184,7 +185,7 @@ fn sent() -> Vec<Met> {
             "person_only",
             "POST",
             to("tag"),
-            json!({ "name": "channel:night" }).to_string(),
+            json!({ "tag": "channel-night" }).to_string(),
             A_PERSON,
         ),
         (
@@ -219,6 +220,17 @@ fn sent() -> Vec<Met> {
     ]
 }
 
+/// The request that names a tag by a text that is no slug, which is no request of the endpoint's, and meets `bad_request`.
+fn misnamed_tag() -> Vec<Met> {
+    vec![(
+        "bad_request",
+        "POST",
+        format!("/v1/orgs/local/cards/{CARD}/tag"),
+        json!({ "tag": "channel:night" }).to_string(),
+        "Send the arguments of `tag` as JSON, as the contract `contracts/commands.json` states them.",
+    )]
+}
+
 /// The request of an edit of the card 1, which the policy's reporter may not send, and meets `not_permitted`.
 fn not_permitted() -> Vec<Met> {
     vec![(
@@ -226,7 +238,7 @@ fn not_permitted() -> Vec<Met> {
         "POST",
         format!("/v1/orgs/local/cards/{CARD}/edit"),
         json!({ "title": "Export the whole log" }).to_string(),
-        "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key, but for an act that is a person's own, which no such listing lets a laptop take. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.",
+        "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to a person who holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key, but for an act that is a person's own, which no such listing lets a laptop take. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.",
     )]
 }
 
