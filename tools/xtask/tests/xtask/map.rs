@@ -278,7 +278,7 @@ fn a_crate_stands_where_the_map_puts_it() {
 /// Scenario: a workspace holds one crate in its place. The map is a table that never closes; and then it is this repository's with a key that is none.
 ///
 /// Expected behavior:
-/// - each run exits 2, with no finding, and says in one line that the map is not of its form, with the parser's words, and to correct it as its comments say.
+/// - each run exits 2, with no finding; it says first that the map is not of its form, then the parser's words, and last to correct it as its comments say.
 #[test]
 fn a_map_of_a_wrong_form_is_a_failure() {
     let tree = workspace(

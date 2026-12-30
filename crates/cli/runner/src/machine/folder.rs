@@ -52,7 +52,7 @@ pub enum Process {
 impl Process {
     /// Returns how the attempt stands, by what became of its process.
     ///
-    /// Only a program that exited with 0 ended well. One that went with no word of how it ended is lost as one that crashed is: the machine cannot tell the two apart, and a runner returns no loss of one that is said to have ended. A machine never says that an attempt was preempted, or could not reach the program.
+    /// Only a program that exited with 0 ended well. Of one that went with no word of how it ended, nothing says what took it. It is lost as `crashed` all the same, since a runner returns no loss of one that is said to have ended. A machine never says that an attempt was preempted, or could not reach the program.
     pub(super) const fn standing(self) -> Standing {
         match self {
             Self::NeverBegan => Standing::Lost(ReturnedLoss::NeverStarted),

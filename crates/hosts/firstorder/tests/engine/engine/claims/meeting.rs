@@ -3,12 +3,8 @@
 
 use board_ports::Store as _;
 use board_ports::suite::Stores as _;
-use flow_application::{
-    AfterStop, Attempts as _, Claiming, Judged, Pausing, Resuming, Store as _, claim, pause,
-    resume, stop,
-};
+use flow_application::{AfterStop, Attempts as _, Claiming, Judged, Store as _, claim, stop};
 use pg::TestDatabase;
-use wire::board::ActorId;
 use wire::flow::Loss;
 
 use super::{
@@ -78,26 +74,13 @@ async fn a_pause_waits_for_a_claim_and_then_hands_out_nothing_until_it_is_resume
     assert!(offered(&both, &both.attempts(), 6, lease, &fourth).await);
 
     let (unit, _) = open(&both, 7).await;
-    let (board, pools) = (both.board(8), both.pools());
-    let begun = board.begin().await.unwrap();
-    let pausing = pause(&board, &pools, begun, ActorId::numbered(1), "A bill.");
-    let (paused, ()) = TestDatabase::both(pausing, async {
+    let ((), ()) = TestDatabase::both(both.paused(8), async {
         both.empty.waiting().await;
         drop(unit);
     })
     .await;
-    let unit = match paused.unwrap() {
-        Pausing::Paused(unit, _) => unit,
-        Pausing::Already(_) => panic!("the organisation was paused already"),
-    };
-    board.finish(unit).await.unwrap();
     let under_it = claims(&both, 9, "one", Some(&names[..1])).await.unwrap();
-    let begun = board.begin().await.unwrap();
-    let unit = match resume(&pools, begun).await.unwrap() {
-        Resuming::Resumed(unit, _) => unit,
-        Resuming::NotPaused => panic!("the organisation was not paused"),
-    };
-    board.finish(unit).await.unwrap();
+    both.resumed(10).await;
     let after = claims(&both, 11, "one", Some(&names[..1])).await.unwrap();
     both.remove().await;
 

@@ -26,10 +26,10 @@ struct Lines(Vec<(String, String)>);
 impl Lines {
     /// Reads each place's own line.
     fn read(root: &Path, tree: &Tree) -> Result<Self, Failure> {
-        let table = |path: &str| -> Result<toml::Table, Failure> {
+        let table = |path: &str, fix: &str| -> Result<toml::Table, Failure> {
             let text = std::fs::read_to_string(root.join(path))
                 .map_err(|error| unreadable(path, &error))?;
-            toml::from_str(&text).map_err(|error| malformed(path, &error, CORRECT))
+            toml::from_str(&text).map_err(|error| malformed(path, &error, fix))
         };
         let said = |table: &toml::Table, group: &str, key: &str| -> Vec<(String, String)> {
             let entries = table
@@ -43,8 +43,8 @@ impl Lines {
                 })
                 .collect()
         };
-        let mut lines = said(&table(members::FILE)?, "member", "holds");
-        let map = table(map::FILE)?;
+        let mut lines = said(&table(members::FILE, CORRECT)?, "member", "holds");
+        let map = table(map::FILE, map::CORRECT)?;
         lines.extend(
             said(&map, "row", "says")
                 .into_iter()
@@ -63,7 +63,7 @@ impl Lines {
                 }),
             );
         }
-        let workspace = table("Cargo.toml")?;
+        let workspace = table("Cargo.toml", CORRECT)?;
         let crates = workspace
             .get("workspace")
             .and_then(|one| one.get("members"))
