@@ -35,7 +35,7 @@ use client::{Client, Read, Stop};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
-use wire::board::{Addressee, AskId, CommandKey, CommentId, Committed, Role, UuidId};
+use wire::board::{ActorId, Addressee, AskId, CommandKey, CommentId, Committed, Role, UuidId};
 use wire::{Code, Envelope, NextAction, Param, Refusal};
 
 use crate::Refused;
@@ -83,6 +83,10 @@ pub(crate) fn id_of<T: UuidId>(
 ) -> Result<T, Unread> {
     word.parse().map_err(|_| written.unread(flag))
 }
+
+/// The id of a card's owner, by which `card assign` names the one that it sets and `card list` the one whose cards it lists, as [`id_of`] reads it.
+pub(crate) const OWNER: Written =
+    an_id::<ActorId>("as `card show` of a card that they own gives it under `owner`");
 
 /// The id of a comment on the card of a line.
 const COMMENT: Written = an_id::<CommentId>("as `card show` of the card gives it under `comments`");

@@ -2,12 +2,12 @@
 //! `card list`: a page of the open cards that the caller reads, narrowed as the line says, with how many of them stand in the columns of each role.
 
 use client::{Client, Read, Stop};
-use wire::board::{ActorId, BoardId, CardFilter, CardType, CardsPage, Role, Seq, TagId};
+use wire::board::{BoardId, CardFilter, CardType, CardsPage, Role, Seq, TagId};
 use wire::endpoints::holder;
 use wire::{Effect, Envelope, Level};
 
 use crate::answers::{Answer, Program, misread};
-use crate::card::{Unsent, an_id, id_of, refusing, roles};
+use crate::card::{OWNER, Unsent, id_of, marks, refusing, roles};
 use crate::commands::Command;
 use crate::describe::offered;
 use crate::words::{Choice, Flag, Form, Given, LIMIT, Places, Written, limit_of};
@@ -46,10 +46,6 @@ pub(crate) const CARD_LIST: Command = Command {
 /// The roles whose columns a list may be narrowed to: each role of the published language.
 const ROLE: Choice = Choice { valid: roles };
 
-/// The id of an owner.
-const OWNER: Written =
-    an_id::<ActorId>("as `card show` of a card that they own gives it under `owner`");
-
 /// Who holds a card, read as the endpoint reads it: [`wire::endpoints::holder`].
 const HOLDER: Written = Written {
     how: "program, no_one or a person's UUID",
@@ -57,11 +53,10 @@ const HOLDER: Written = Written {
     found: Some("as `card show` of a card that they hold gives it under `holder`"),
 };
 
-/// The id of a tag that a card carries.
+/// The id of a tag that a card carries, written as every tag's that a line gives, with where to find one.
 const TAG: Written = Written {
-    how: "[a-z]([a-z0-9-]{0,61}[a-z0-9])?",
-    reads: |word| word.parse::<TagId>().is_ok(),
     found: Some("as `card show` of a card that carries it gives it under `tags`"),
+    ..marks::TAG
 };
 
 /// The card after which a page begins, by the number of the line that created it, as a word of a line, read as the endpoint reads it: [`wire::endpoints::after`].
