@@ -95,7 +95,7 @@ async fn the_standards_own_token_is_signed_by_its_own_key() {
 /// Scenario: a stand-in gives a token for this program and for two more, issued to this one, which says that it is an identity token.
 ///
 /// Expected behavior:
-/// - the claims hold the three audiences, and this program as the authorised party.
+/// - the token is taken, and its claims hold the three audiences, and this program as the authorised party.
 #[tokio::test]
 async fn each_audience_and_the_authorised_party_are_read() {
     let signer = Signer::new("one");
@@ -107,12 +107,12 @@ async fn each_audience_and_the_authorised_party_are_read() {
     ];
     stand_in.gives(&changed(&signer, stand_in.claims(), &changes));
 
-    let claims = exchange(&stand_in.issuer()).await.unwrap();
+    let told = exchange(&stand_in.issuer()).await;
 
+    let read = told.map(|claims| (claims.audiences, claims.authorised_party));
     let client = |id| Client::read(id).unwrap();
     let audiences = ["another", CLIENT, "zeta"].map(client);
-    assert_eq!(claims.audiences, BTreeSet::from(audiences));
-    assert_eq!(claims.authorised_party, Some(client(CLIENT)));
+    assert_eq!(read, Ok((BTreeSet::from(audiences), Some(client(CLIENT)))));
 }
 
 /// Returns the token of `claims` with `changes` made to them, a claim changed to null taken out, which `signer` signs.
