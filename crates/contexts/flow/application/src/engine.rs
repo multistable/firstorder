@@ -257,14 +257,7 @@ where
     A: access::Store,
 {
     fn take(&self, lease: LeaseNumber) -> impl Future<Output = Result<Taking, Failure>> + Send {
-        take_once(
-            &self.board,
-            &self.flow,
-            &self.attempts,
-            &self.access,
-            self.actor,
-            lease,
-        )
+        take_once(self, lease)
     }
 
     fn keep_untaken(

@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The suite that every store is held to, the same for each database: each clause is a function that a store's tests call with what [`Stores`] gives them, and that asserts for them. It drives no runtime and starts no thread: what runs two units at once, and what shows that a unit waits, are the store's tests' own.
+//!
+//! Beside it, the suite that every issuer is held to: the clauses that its tests call with what [`Issuers`] gives them.
 
 mod actors;
 mod apart;
 mod browsers;
 mod given;
 mod grants;
+mod issuer;
 mod organisations;
 mod persons;
 mod platform;
@@ -48,6 +51,11 @@ pub use grants::{
     a_revoked_grant_is_kept_and_read_as_revoked, an_actor_who_is_no_member_has_no_grants,
     of_two_units_that_lock_the_grants_at_once_the_second_waits,
     the_live_grants_are_every_members_that_are_not_revoked,
+};
+pub use issuer::{
+    Issuers, Scripts, a_browser_is_sent_with_what_the_issuer_is_to_have_alone,
+    a_code_is_exchanged_once_with_its_verifier,
+    a_refusal_an_absence_and_a_token_not_believed_are_told_apart, asked, code,
 };
 pub use organisations::{
     a_removed_organisation_is_never_made_again,

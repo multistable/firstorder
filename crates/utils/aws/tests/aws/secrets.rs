@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What no form of a value or a failure of the crate writes: a token, or the credentials that signed it.
+//! What no form of a value or a failure of the crate, and no line of the log, writes: a token, or the credentials that signed it.
 
 use aws_smithy_http_client::test_util::StaticReplayClient;
 use firstorder_aws::{
@@ -7,8 +7,9 @@ use firstorder_aws::{
     NoSignature, Region, Token, Unsigned,
 };
 use jiff::Timestamp;
+use serde_json::Value;
 
-use crate::given::keys_answered_by;
+use crate::given::{Logger, keys_answered_by};
 
 /// No form that the crate writes of credentials, a token, what holds credentials, or a failure holds a token's text or a credential.
 ///
@@ -59,8 +60,10 @@ fn no_form_of_a_value_or_a_failure_writes_a_token_or_a_credential() {
         NoHost.to_string(),
         format!("{NoRegion:?}"),
         NoRegion.to_string(),
-        format!("{NoCredentials:?}"),
-        NoCredentials.to_string(),
+        format!("{:?}", NoCredentials::Missing),
+        NoCredentials::Missing.to_string(),
+        format!("{:?}", NoCredentials::Failed),
+        NoCredentials::Failed.to_string(),
         format!("{NoKey:?}"),
         NoKey.to_string(),
         format!("{NoSignature:?}"),
@@ -88,4 +91,27 @@ fn no_form_of_a_value_or_a_failure_writes_a_token_or_a_credential() {
             assert!(!form.contains(secret), "{form:?} holds {secret:?}");
         }
     }
+}
+
+/// A token's signing writes no line, so that no caller has to silence it: the SDK's signer writes what it signs at `trace`, and temporary credentials' session token is in it.
+///
+/// Scenario: a token of a made-up login is signed with made-up temporary credentials, under a logger that writes every line of every crate, the one that sees the span of an ask for credentials.
+///
+/// Expected behavior:
+/// - the token carries the session token;
+/// - no line is written.
+#[test]
+fn a_tokens_signing_writes_no_line() {
+    let credentials = Credentials::new("MADE-UP-KEY-ID".to_owned(), "made-up-secret".to_owned())
+        .temporary("made-up-session-token".to_owned());
+    let region = Region::read("eu-west-2").unwrap();
+    let login = Login::new("database.made-up.example", 5432, "made-up-user", region).unwrap();
+    let at = "2026-01-02T03:04:05Z".parse::<Timestamp>().unwrap();
+
+    let logger = Logger::start();
+    let token = Token::sign(&login, &credentials, at).unwrap();
+    let lines = logger.lines();
+
+    assert!(token.reveal().contains("made-up-session-token"));
+    assert_eq!(lines, Vec::<Value>::new());
 }

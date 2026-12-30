@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The bodies of an attempt's arrivals against `contracts/attempt-arrivals.json`: each is written as its definition says and reads back from that text as it was; an arrival's kind says which body is read; one that a newer program wrote is read, with a loss or an ending that no program here knows kept as it came; and one that lacks what its type needs is refused.
+//! The bodies of an attempt's arrivals against `contracts/attempt-arrivals.json`: each is written as its definition says and reads back from that text as it was; an arrival's kind says which body is read; one that a newer program wrote is read, with a loss or an ending that no program here knows kept as it came; and one that lacks what its type needs is refused. And the one sum of what an arrival tells, which reads a kind with its body, and writes each body.
 
 use std::fmt::Debug;
 
 use firstorder_wire::flow::{
-    AttemptArrival, AttemptNumber, AttemptRef, ClaimedArrival, EndedArrival, Ending, GoneArrival,
-    Loss, ReturnArrival, StartedArrival, TurnNumber,
+    Arrived, AttemptArrival, AttemptNumber, AttemptRef, ClaimedArrival, EndedArrival, Ending,
+    GoneArrival, Loss, ReturnArrival, StartedArrival, TurnNumber,
 };
+use firstorder_wire::landing::DeliveryArrival;
 use firstorder_wire::{Open, Sample};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -168,6 +169,37 @@ fn an_arrivals_kind_says_which_body_is_read_of_it() {
     }
     let unknown = AttemptArrival::read("newer", &text(&claimed[0])).unwrap();
     assert_eq!(unknown, None);
+}
+
+/// What an arrival tells writes its body, which its kind reads back as it was: an attempt's and a delivery's (of the forge) alike.
+///
+/// Scenario: each sample of what an arrival tells, two of an attempt that has ended, two of one that is gone, two of a return and one of each other kind, writes its body, which is read as one of its kind; the delivery's body is read as one of the kind `gone`; and `{}` is read as one of the kind `delivery`, and as one of the kind `newer`, which no program here knows.
+///
+/// Expected behavior:
+/// - each reads back as it was;
+/// - the delivery's body names its event and holds the forge's body, and reads as nothing of an attempt;
+/// - `{}` is no delivery's body, and of the kind that is not known nothing is read, which is no fault.
+#[test]
+fn what_an_arrival_tells_writes_the_body_that_its_kind_reads() {
+    let told = Arrived::samples();
+    let kinds = [
+        "claimed", "started", "ended", "ended", "gone", "gone", "return", "return", "delivery",
+    ];
+    let delivery = Arrived::Delivery(DeliveryArrival::samples().remove(0));
+
+    assert_eq!(told.len(), kinds.len());
+    for (arrived, kind) in told.iter().zip(kinds) {
+        let read = Arrived::read(kind, &arrived.body()).unwrap();
+
+        assert_eq!(read.as_ref(), Some(arrived));
+    }
+    assert_eq!(
+        delivery.body(),
+        r#"{"event":"pull_request","body":"{\"action\":\"opened\"}"}"#
+    );
+    assert!(Arrived::read("gone", &delivery.body()).is_err());
+    assert!(Arrived::read("delivery", "{}").is_err());
+    assert_eq!(Arrived::read("newer", "{}").unwrap(), None);
 }
 
 /// A body that a newer program wrote is read, and a loss or an ending that this program does not know is kept as it came: never as another, nor as none.

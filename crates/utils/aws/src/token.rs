@@ -11,6 +11,8 @@ use aws_sigv4::http_request::{
 };
 use aws_sigv4::sign::v4;
 use jiff::{SignedDuration, Timestamp};
+use tracing::Dispatch;
+use tracing::dispatcher::with_default;
 use url::Url;
 
 use crate::credentials::Credentials;
@@ -33,7 +35,7 @@ impl Token {
     /// How long a token lives: fifteen minutes, the longest that the database takes.
     pub const LIFE: SignedDuration = SignedDuration::from_mins(15);
 
-    /// Returns the token of `login`, signed with `credentials` at `at`, in the steps of the database service's own generator of tokens (`aws-sdk-rds` 1.169.0, `src/auth_token.rs`): the link `https://<host>:<port>/?Action=connect&DBUser=<user>`, its host as the link writes it and its user encoded but for the characters that a link leaves as they are, signed in its query for [`Token::LIFE`], and given without its scheme. Temporary credentials' session token is carried in the query too, as `X-Amz-Security-Token`, and signed with the rest.
+    /// Returns the token of `login`, signed with `credentials` at `at`, in the steps of the database service's own generator of tokens (`aws-sdk-rds` 1.169.0, `src/auth_token.rs`): the link `https://<host>:<port>/?Action=connect&DBUser=<user>`, its host as the link writes it and its user encoded but for the characters that a link leaves as they are, signed in its query for [`Token::LIFE`], and given without its scheme. Temporary credentials' session token is carried in the query too, as `X-Amz-Security-Token`, and signed with the rest. No line is logged of the signing, at any level.
     ///
     /// # Errors
     ///
@@ -62,9 +64,11 @@ impl Token {
         let request =
             SignableRequest::new("GET", link.as_str(), iter::empty(), SignableBody::empty())
                 .map_err(|_| Unsigned)?;
-        let (instructions, _) = http_request::sign(request, &params.into())
-            .map_err(|_| Unsigned)?
-            .into_parts();
+        // The signer writes what it signs in a line at `trace`, and the credentials' session token is in it, so it signs with no logger.
+        let signed = with_default(&Dispatch::none(), || {
+            http_request::sign(request, &params.into())
+        });
+        let (instructions, _) = signed.map_err(|_| Unsigned)?.into_parts();
         for (name, value) in instructions.params() {
             link.query_pairs_mut().append_pair(name, value);
         }

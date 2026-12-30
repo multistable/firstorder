@@ -11,6 +11,8 @@ use aws_credential_types::credential_fn::provide_credentials_fn;
 use aws_credential_types::provider::error::CredentialsError;
 use aws_credential_types::provider::{ProvideCredentials, SharedCredentialsProvider};
 use aws_smithy_async::rt::sleep::TokioSleep;
+use tracing::field::Empty;
+use tracing::{Instrument as _, Span};
 
 use crate::credentials::Credentials;
 use crate::https::Https;
@@ -62,15 +64,24 @@ impl Chain {
 
     /// Returns the credentials that the chain finds now, as a database's login token is signed with.
     ///
+    /// The ask is one span, `credentials`, wherever the chain looks: a call outward, opened at `debug`, since it is detail that an operator asks for. OpenTelemetry's semantic conventions name no such call, and the span takes one field of theirs, `error.type`, which says why no credentials came by [`NoCredentials`]'s own word, and nothing of what was asked, found or answered. An ask that its caller drops before it is answered, as one that waited as long as it would, is one that failed.
+    ///
     /// # Errors
     ///
-    /// [`NoCredentials`] where it finds none, or where what it asked could not give them.
+    /// [`NoCredentials::Missing`] where it finds none, and [`NoCredentials::Failed`] where what it asked did not give them.
     pub async fn credentials(&self) -> Result<Credentials, NoCredentials> {
+        let mut ask = Ask {
+            span: tracing::debug_span!("credentials", "error.type" = Empty),
+            gave_none: Some(NoCredentials::Failed),
+        };
         let found = self
             .provider
             .provide_credentials()
+            .instrument(ask.span.clone())
             .await
-            .map_err(|_| NoCredentials)?;
+            .map_err(|error| NoCredentials::of(&error));
+        ask.gave_none = found.as_ref().err().copied();
+        let found = found?;
         let credentials = Credentials::new(
             found.access_key_id().to_owned(),
             found.secret_access_key().to_owned(),
@@ -94,16 +105,68 @@ impl Debug for Chain {
     }
 }
 
-/// Why a chain gave no credentials: it found none, or what it asked could not give them. It keeps nothing of what was said.
+/// One ask of a chain for its credentials, whose span says why it gave none as the ask ends: once it is answered, or where its caller drops it before, when no other line of the ask runs.
+struct Ask {
+    /// Its span.
+    span: Span,
+    /// Why it gives no credentials, as far as is known: [`NoCredentials::Failed`] until it is answered.
+    gave_none: Option<NoCredentials>,
+}
+
+impl Drop for Ask {
+    fn drop(&mut self) {
+        if let Some(why) = self.gave_none {
+            self.span.record("error.type", why.word());
+        }
+    }
+}
+
+/// Why a chain gave no credentials, told apart by what its caller does next. It keeps nothing of what was said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct NoCredentials;
+pub enum NoCredentials {
+    /// It found none: the workload has no identity where it runs, which asking again does not change.
+    Missing,
+    /// What it asked for them failed, refused or did not answer in time, which asking again may change.
+    Failed,
+}
+
+impl NoCredentials {
+    /// Returns why the SDK's chain gave none, as `error` says: its chain ends in the one kind where each place was looked in and none gives an identity, and in any other as soon as one that does could not give the credentials.
+    fn of(error: &CredentialsError) -> Self {
+        match error {
+            CredentialsError::CredentialsNotLoaded(_) => Self::Missing,
+            // The SDK's enum may gain a kind, which would say that something was asked too.
+            CredentialsError::ProviderTimedOut(_)
+            | CredentialsError::InvalidConfiguration(_)
+            | CredentialsError::ProviderError(_)
+            | CredentialsError::Unhandled(_)
+            | _ => Self::Failed,
+        }
+    }
+
+    /// Returns its word, the value of a span's field `error.type`.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Missing => "missing",
+            Self::Failed => "failed",
+        }
+    }
+}
 
 impl Display for NoCredentials {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str(
-            "No credentials of AWS were found: the workload has no identity where it runs, or what was asked for its credentials could not give them.",
-        )
+        formatter.write_str(match self {
+            Self::Missing => {
+                "No credentials of AWS were found: the workload has no identity where it runs."
+            }
+            Self::Failed => {
+                "The credentials of AWS were not given: what was asked for them failed, refused or did not answer in time."
+            }
+        })
     }
 }
 
 impl Error for NoCredentials {}
+
+#[cfg(test)]
+mod tests;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The fleet's row: the lease, claimed, renewed, given back and fenced under its lock. It is no organisation's: the engine's place in each organisation's log is a row of that organisation's (`places`).
+//! The fleet's row: the lease, claimed, renewed, given back and fenced under its lock, and read with none for when it runs out. It is no organisation's: the engine's place in each organisation's log is a row of that organisation's (`places`).
 
 use flow_domain::{LEASE_SECONDS, Lease, LeaseNumber};
 use flow_ports::Failure;
@@ -121,6 +121,21 @@ pub(crate) async fn fence(
     unit.take(FENCED, &[])
         .map_err(|_| Failure::Misused("The fence came out of the unit's order."))?;
     Ok(unit)
+}
+
+/// Returns when the last lease claimed runs out, or ran out, in whole seconds since the Unix epoch, what is finer dropped, as [`PostgresFleet::runs_out`](crate::PostgresFleet::runs_out) says; none where no engine ever had one, which the row keeps as a lease that ran out before every time. It reads one column of the row, `until`, which is all that the front's database role may read of it, and takes no lock.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn runs_out(reading: &mut Transaction) -> Result<Option<i64>, Failure> {
+    sqlx::query_scalar!(
+        "SELECT CASE WHEN until <> '-infinity' THEN floor(extract(epoch FROM until))::bigint END AS runs_out FROM fleet"
+    )
+    .fetch_optional(reading.connection())
+    .await
+    .map_err(|error| of(&error))?
+    .ok_or_else(missing)
 }
 
 /// Takes the fleet's step, then locks its row until the unit ends, and returns the number of the last lease that a kept unit claimed, 0 where none was.

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, and what its pages answer in `pages`. A claim that its calls answer and its keys sign is in `claimed`. How the program ends with its engine's loop is in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, and what the start check refuses in `unready`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, what its pages answer in `pages`, and what its metrics do in `metrics`. A claim that its calls answer and its keys sign is in `claimed`. How a front logs in to its database by a token is in `login`, how the program ends with its engine's loop in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, and what the start check refuses in `unready`.
 
 mod alone;
 mod claimed;
 mod forge;
+mod login;
 mod looped;
+mod metrics;
 mod mounted;
 /// What a router mounts, which these tests and the built program's both read: one file, which both reach.
 #[path = "../../tests/shared/mounts.rs"]
@@ -30,7 +32,8 @@ use tokio::sync::oneshot;
 use wire::{Code, Saying};
 
 use super::signing::tests::Folder;
-use super::{Ready, SETTINGS, Settings, bound, listening, run, served};
+use super::{Ready, SETTINGS, Settings, bound, listening, run, served, unbound};
+use crate::database::tests::{by_password, opener};
 use crate::handed::address_as;
 use crate::refusals::{unopened, unstored};
 use crate::refused::parts;
@@ -69,13 +72,14 @@ async fn fresh_with(timeouts: Timeouts) -> TestDatabase {
 /// The address that a test's server is asked to listen on: a port of the loopback that the system chooses, which the server says.
 const LOOPBACK: &str = "127.0.0.1:0";
 
-/// Returns what `serve` is asked to serve: its front on the test database, as the callers' database role, listening on [`LOOPBACK`], with a key drawn for the test, which `folder` holds.
+/// Returns what `serve` is asked to serve: its front on the test database, as the callers' database role, listening on [`LOOPBACK`], told no address for its metrics, with a key drawn for the test, which `folder` holds.
 fn front(test: &TestDatabase, folder: &Folder) -> Serving {
     let [signing_key, _] = folder.key("front");
     Serving {
-        database: address_as(test, TestDatabase::ROLES.callers),
+        database: by_password(address_as(test, TestDatabase::ROLES.callers)),
         part: Part::Front {
             listen: LOOPBACK.parse().unwrap(),
+            metrics: None,
             signing_key,
             checking_key: None,
         },
@@ -85,7 +89,7 @@ fn front(test: &TestDatabase, folder: &Folder) -> Serving {
 /// Returns what `serve` is asked to serve: its engine on the test database, as the platform's database role.
 fn engine(test: &TestDatabase) -> Serving {
     Serving {
-        database: address_as(test, TestDatabase::ROLES.platform),
+        database: by_password(address_as(test, TestDatabase::ROLES.platform)),
         part: Part::Engine,
     }
 }
@@ -100,7 +104,7 @@ async fn both<F>(
 where
     F: Future<Output = ()> + Send + 'static,
 {
-    let (socket, listened) = bound(LOOPBACK.parse().unwrap()).await?;
+    let (socket, listened) = bound(LOOPBACK.parse().unwrap(), unbound).await?;
     let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
     let ready = Ready {
         socket,
@@ -292,17 +296,19 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
     assert!(ended.is_ok());
 }
 
-/// The program's own settings are those that `serve`'s description says, so that a change to one is a change to a test too.
+/// The program's own settings are those that `serve`'s description says, and the limit of a scrape's read is the one that flow's law 70 says, so that a change to one is a change to a test too.
 ///
-/// Scenario: the settings that the composition gives `serve` are read.
+/// Scenario: the settings that the composition gives `serve` are read, and the limit that it gives the metrics.
 ///
 /// Expected behavior:
-/// - a stop waits 10 s at most, and not zero, which a stop would read as no bound at all.
+/// - a stop waits 10 s at most, and not zero, which a stop would read as no bound at all;
+/// - the read of a scrape takes 5 s at most.
 #[test]
 fn the_programs_settings_are_its_own_numbers() {
     let stop = Duration::from_secs(10);
 
     assert_eq!(SETTINGS, Settings { stop });
+    assert_eq!(super::metrics::LIMIT, Duration::from_secs(5));
 }
 
 /// `serve`'s published sentence names the seconds that the program's stop waits, and what its second wait of as many is for, so that a change to the setting, or to what a stop waits for, cannot leave what `describe` lists false.
@@ -403,6 +409,7 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
     let mut said = Vec::new();
     let ended = served(
         front(&test, &folder),
+        &opener(),
         QUICK,
         || Ok(nowhere()),
         || Ok(async {}),
@@ -442,7 +449,8 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
         true
     };
     let alone = front(&test, &folder);
-    let alone = served(alone, QUICK, || Ok(nowhere()), stops, &mut saying).await;
+    let landing = || Ok(nowhere());
+    let alone = served(alone, &opener(), QUICK, landing, stops, &mut saying).await;
     let together = both(&test, QUICK, stops, &mut saying).await;
     test.remove().await.unwrap();
 
@@ -468,7 +476,8 @@ async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
         false
     };
     let alone = front(&test, &folder);
-    let alone = served(alone, QUICK, || Ok(nowhere()), stops, &mut saying);
+    let (opener, landing) = (opener(), || Ok(nowhere()));
+    let alone = served(alone, &opener, QUICK, landing, stops, &mut saying);
     let alone = tokio::time::timeout(WAIT, alone).await;
     let together = tokio::time::timeout(WAIT, both(&test, QUICK, stops, &mut saying)).await;
     test.remove().await.unwrap();

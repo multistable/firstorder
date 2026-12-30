@@ -4,7 +4,7 @@
 use std::cell::RefCell;
 use std::ffi::OsString;
 
-use firstorder_cli::{AddressRead, COMMANDS, DevReplay, Program, Refused};
+use firstorder_cli::{AddressRead, COMMANDS, DatabaseGiven, DevReplay, Program, Refused};
 use serde_json::{Value, json};
 use wire::board::{CardId, Replayed};
 use wire::{Code, Effect};
@@ -33,8 +33,8 @@ impl Finds {
 }
 
 impl DevReplay for Finds {
-    fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
-        self.asked.borrow_mut().push(database.to_owned());
+    fn replay(&self, database: &DatabaseGiven) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
+        self.asked.borrow_mut().push(database.address.clone());
         match &self.drifted {
             Some(drifted) => Ok((Replayed::new(3, 12, 1).unwrap(), drifted.clone())),
             None => Err(Refused::new(

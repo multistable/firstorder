@@ -3,10 +3,12 @@
 
 use std::pin::Pin;
 
-use landing_ports::Forge;
+use landing_domain::Said;
+use landing_ports::{Forge, Unreadable};
 use wire::board::LinkAdded;
-use wire::landing::{ForgeFailure, PullFound, PullRef};
+use wire::landing::{DeliveryArrival, EventName, ForgeFailure, PullFound, PullRef};
 
+use crate::Heard;
 use crate::asking::{Asking, named};
 
 /// What one asking of the forge answers, as [`Forge::read`] gives it.
@@ -19,6 +21,13 @@ trait HeldForge: Send + Sync {
         &'a self,
         pulls: &'a [PullRef],
     ) -> Pin<Box<dyn Future<Output = Answers> + Send + 'a>>;
+
+    /// Returns what the delivery (of the forge) says whose event is `event` and whose body is `body`, as [`Forge::told`] does.
+    ///
+    /// # Errors
+    ///
+    /// As [`Forge::told`] fails.
+    fn say(&self, event: &EventName, body: &str) -> Result<Said, Unreadable>;
 }
 
 impl<F: Forge> HeldForge for F {
@@ -27,6 +36,10 @@ impl<F: Forge> HeldForge for F {
         pulls: &'a [PullRef],
     ) -> Pin<Box<dyn Future<Output = Answers> + Send + 'a>> {
         Box::pin(self.read(pulls))
+    }
+
+    fn say(&self, event: &EventName, body: &str) -> Result<Said, Unreadable> {
+        self.told(event, body)
     }
 }
 
@@ -55,6 +68,17 @@ impl Landing {
     /// Asks the forge for `pulls`, in one asking, and answers what it holds now of each, in their order, as its port gives it: the pull as found, or the failure (of the forge) that says why it was not found. It is what [`Landing::read`] asks, for a caller that names pulls and not links.
     pub async fn ask(&self, pulls: &[PullRef]) -> Vec<Result<PullFound, ForgeFailure>> {
         self.forge.ask(pulls).await
+    }
+
+    /// Hears `delivery`, a delivery that the forge sent, and says which pull something was done to. It asks the forge nothing, and says nothing of what was done: what the pull is now, the forge alone says.
+    #[must_use]
+    pub fn hear(&self, delivery: &DeliveryArrival) -> Heard {
+        match self.forge.say(&delivery.event, &delivery.body) {
+            Ok(said) => said.pull().cloned().map_or(Heard::NoPull, Heard::Pull),
+            Err(Unreadable::NoObject | Unreadable::Missing(_) | Unreadable::Misshapen(_)) => {
+                Heard::Unreadable
+            }
+        }
     }
 }
 

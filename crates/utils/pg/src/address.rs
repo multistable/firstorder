@@ -71,6 +71,23 @@ impl Address {
         })
     }
 
+    /// Returns what a connection to it logs in by but for a password: its host, an IPv6 one in its brackets, whether its text gave them or not, its port and its user, each as the driver uses it, wherever it came from.
+    ///
+    /// # Errors
+    ///
+    /// [`BySocket`] where the address, or `PGHOST` for one that names no host, leads through a socket's folder, which is no host.
+    pub fn login(&self) -> Result<Login, BySocket> {
+        let host = self.options.get_host();
+        if self.options.get_socket().is_some() || host.starts_with('/') {
+            return Err(BySocket);
+        }
+        Ok(Login {
+            host: bracketed(host),
+            port: self.options.get_port(),
+            user: self.options.get_username().to_owned(),
+        })
+    }
+
     /// Returns what to connect to.
     pub(crate) const fn options(&self) -> &PgConnectOptions {
         &self.options
@@ -83,6 +100,17 @@ impl Address {
             sqlx::postgres::PgSslMode::VerifyFull
         )
     }
+}
+
+/// What a connection to an address logs in by but for its password, as [`Address::login`] gives it: what a password that is made for one login is made for. Its host is one that [`Address`] takes, and its user any text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Login {
+    /// The server's host: a name of plain characters, or an address in numbers, an IPv6 one in its brackets.
+    pub host: String,
+    /// The port that the server listens on.
+    pub port: u16,
+    /// The user who logs in.
+    pub user: String,
 }
 
 /// Returns whether `character` is one that a host's name, a socket's folder or a database's name may hold: a letter or a digit of ASCII, `.`, `-` or `_`.
@@ -105,12 +133,12 @@ fn host(host: &str) -> bool {
     numbers || (!host.is_empty() && host.chars().all(plain))
 }
 
-/// Writes `host` as it is, but an IPv6 address whose text gave no brackets in them.
-fn bracketed(host: &str, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+/// Returns `host` as it is, but an IPv6 address whose text gave no brackets in them.
+fn bracketed(host: &str) -> String {
     if host.parse::<Ipv6Addr>().is_ok() {
-        write!(formatter, "[{host}]")
+        format!("[{host}]")
     } else {
-        formatter.write_str(host)
+        host.to_owned()
     }
 }
 
@@ -130,7 +158,7 @@ impl fmt::Display for Address {
         let options = &self.options;
         match options.get_socket() {
             Some(folder) => write!(formatter, "{}", folder.display())?,
-            None => bracketed(options.get_host(), formatter)?,
+            None => formatter.write_str(&bracketed(options.get_host()))?,
         }
         match options.get_database() {
             Some(database) => write!(formatter, "/{database}"),
@@ -235,3 +263,23 @@ impl fmt::Display for Unread {
 }
 
 impl std::error::Error for Unread {}
+
+/// Why an address gives no login: it leads to its server through a socket's folder, and a login names a host and its port. An address through one is read all the same.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BySocket;
+
+impl BySocket {
+    /// Returns what to do about it.
+    #[must_use]
+    pub const fn fix(self) -> &'static str {
+        "Name the server's host and its port in the database's address, as `postgresql://<user>@<host>:<port>/<database>` does, and no socket's folder."
+    }
+}
+
+impl fmt::Display for BySocket {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("The address leads to its server through a socket's folder, by its own host or by `PGHOST`, which the driver reads where the address names none, and names no host and port to log in at.")
+    }
+}
+
+impl std::error::Error for BySocket {}

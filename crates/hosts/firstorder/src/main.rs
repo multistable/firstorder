@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `dev replay` replays with and what `migrate`, `org create`, `org invite` and `org list` work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `serve`, `dev replay`, `migrate`, `org create`, `org invite` and `org list` open a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
 
 mod card;
 mod cases;
@@ -43,10 +43,11 @@ mod unreached;
 
 use std::os::fd::AsFd as _;
 use std::process::ExitCode;
+use std::sync::Arc;
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "this is the one place that opens the program's input and output"
+    reason = "this is the one place that opens the program's input and output, and that names its clock"
 )]
 fn main() -> std::io::Result<ExitCode> {
     let mut words = std::env::args_os();
@@ -60,11 +61,17 @@ fn main() -> std::io::Result<ExitCode> {
     let words: Vec<_> = words.collect();
     let database = database::Reader {
         variable: std::env::var_os(cli::DATABASE_VARIABLE),
+        beside: std::env::var_os(cli::PASSWORD_VARIABLE),
     };
     let server = serve::Server {
         forge: read::OnGitHub {
             address: landing_infrastructure::ADDRESS,
             token: std::env::var_os(cli::FORGE_TOKEN_VARIABLE),
+        },
+        opener: database::Opener {
+            regions: database::REGION_VARIABLES.map(std::env::var_os),
+            clock: jiff::Timestamp::now,
+            identity: Arc::new(database::Workload),
         },
         settings: serve::SETTINGS,
     };
@@ -94,7 +101,7 @@ fn main() -> std::io::Result<ExitCode> {
     Ok(ExitCode::from(exit))
 }
 
-/// Returns the program, its parts made of `database`, `machine`, the machine's server, that server's forge and `transport`, which the program's environment fills, and of its own rules, judgements, replay and keys. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
+/// Returns the program, its parts made of `database`, `machine`, the machine's server, that server's forge and opener of a database, and `transport`, which the program's environment fills, and of its own rules, judgements and keys. `main` and the tests of the composed program make it here alone, so that a part that enters `cli::Program` enters here.
 pub(crate) fn program<'a>(
     database: &'a database::Reader,
     machine: &'a up::Machine<'a>,
@@ -108,8 +115,8 @@ pub(crate) fn program<'a>(
         serve: machine.server,
         up: machine,
         dev_read: &machine.server.forge,
-        dev_replay: &replay::Replayer,
-        operate: &org::Operator,
+        dev_replay: &machine.server.opener,
+        operate: &machine.server.opener,
         transport,
         keys: &card::Fresh,
     }
