@@ -82,7 +82,7 @@ impl Program {
     /// Adds to `card` the tag `id`.
     pub(super) async fn tagged(&mut self, card: CardId, id: &str) {
         let tag = TagAdded {
-            name: TagId::try_from(id.to_owned()).unwrap(),
+            tag: TagId::try_from(id.to_owned()).unwrap(),
             plain: false,
         };
         self.writes(Event::TagAdded(tag), card).await;
@@ -91,7 +91,7 @@ impl Program {
     /// Takes from `card` the tag `id`.
     pub(super) async fn untagged(&mut self, card: CardId, id: &str) {
         let tag = TagRemoved {
-            name: TagId::try_from(id.to_owned()).unwrap(),
+            tag: TagId::try_from(id.to_owned()).unwrap(),
         };
         self.writes(Event::TagRemoved(tag), card).await;
     }

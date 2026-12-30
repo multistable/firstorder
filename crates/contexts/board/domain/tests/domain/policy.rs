@@ -387,7 +387,7 @@ fn card(n: u128, number: u32, carried: &[(&str, bool)]) -> Card {
         .iter()
         .map(|(name, plain)| {
             let added = TagAdded {
-                name: tag(name),
+                tag: tag(name),
                 plain: *plain,
             };
             (tag(name), added)

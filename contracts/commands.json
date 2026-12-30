@@ -621,26 +621,26 @@
     "tag": {
       "type": "object",
       "properties": {
-        "name": {
+        "tag": {
           "$ref": "#/$defs/TagId",
           "description": "The tag to add."
         }
       },
       "required": [
-        "name"
+        "tag"
       ],
       "description": "What `tag` takes."
     },
     "untag": {
       "type": "object",
       "properties": {
-        "name": {
+        "tag": {
           "$ref": "#/$defs/TagId",
           "description": "The tag to take away."
         }
       },
       "required": [
-        "name"
+        "tag"
       ],
       "description": "What `untag` takes."
     },

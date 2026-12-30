@@ -370,7 +370,7 @@
     "TagAdded": {
       "type": "object",
       "properties": {
-        "name": {
+        "tag": {
           "$ref": "#/$defs/TagId",
           "description": "The tag."
         },
@@ -380,7 +380,7 @@
         }
       },
       "required": [
-        "name",
+        "tag",
         "plain"
       ],
       "description": "The payload of `tag.added`."

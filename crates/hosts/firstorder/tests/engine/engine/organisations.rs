@@ -162,7 +162,7 @@ async fn each_organisation_is_judged_by_its_own_policy_and_moved_by_its_own_acto
         ActorId::from_str(&format!("00000000-0000-0000-0000-0000000000{end}0")).unwrap()
     });
     let tag = TagAdded {
-        name: TagId::try_from("paused".to_owned()).unwrap(),
+        tag: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
     };
     let mut numbers: Vec<PolicyNumber> = Vec::new();

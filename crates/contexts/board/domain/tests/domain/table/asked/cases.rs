@@ -85,14 +85,14 @@ pub(super) fn guarded(setters: Vec<Setter>) -> BTreeMap<TagId, Declared> {
 /// Returns the marked bug as it carries `added`.
 pub(super) fn carrying(added: TagAdded) -> Card {
     let mut card = marked();
-    card.tags.insert(added.name.clone(), added);
+    card.tags.insert(added.tag.clone(), added);
     card
 }
 
 /// Returns the tag `urgent` as a card carries it that was given it while the policy declared it.
 pub(super) fn in_effect() -> TagAdded {
     TagAdded {
-        name: "urgent".parse().unwrap(),
+        tag: "urgent".parse().unwrap(),
         plain: false,
     }
 }
@@ -100,7 +100,7 @@ pub(super) fn in_effect() -> TagAdded {
 /// Returns the untag of `urgent`.
 pub(super) fn untag() -> Command {
     Command::Untag(Untag {
-        name: "urgent".parse().unwrap(),
+        tag: "urgent".parse().unwrap(),
     })
 }
 
@@ -267,7 +267,7 @@ fn citations() -> Vec<Case> {
 /// Returns the tag and the untag of a guarded tag, by whom the policy names as its setter: nobody, builds, the reporter, or the extension.
 fn guarded_tags() -> Vec<Case> {
     let tag = Command::Tag(Tag {
-        name: "urgent".parse().unwrap(),
+        tag: "urgent".parse().unwrap(),
     });
     [
         ("", Vec::new()),

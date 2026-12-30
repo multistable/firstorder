@@ -211,10 +211,10 @@ fn mark_commands() -> impl Strategy<Value = Command> {
     ]);
     prop_oneof![
         tag.clone().prop_map(|name| Command::Tag(Tag {
-            name: name.parse().unwrap()
+            tag: name.parse().unwrap()
         })),
         tag.prop_map(|name| Command::Untag(Untag {
-            name: name.parse().unwrap()
+            tag: name.parse().unwrap()
         })),
         (0_u128..2).prop_map(|n| Command::Link(Link {
             link: id(300 + n),

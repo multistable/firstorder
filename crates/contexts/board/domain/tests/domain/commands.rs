@@ -102,7 +102,7 @@ fn creating_a_card_writes_it_its_tags_and_a_creators_acceptance() {
                 owner: Some(steward()),
             }),
             Event::TagAdded(TagAdded {
-                name: "form".parse().unwrap(),
+                tag: "form".parse().unwrap(),
                 plain: false,
             }),
             Event::CardAccepted(CardAccepted {
@@ -148,12 +148,12 @@ fn a_tags_cap_and_its_group_refuse_what_would_pass_them() {
     card.tags.insert(
         "p1".parse().unwrap(),
         TagAdded {
-            name: "p1".parse().unwrap(),
+            tag: "p1".parse().unwrap(),
             plain: false,
         },
     );
     let tag = Command::Tag(Tag {
-        name: "p2".parse().unwrap(),
+        tag: "p2".parse().unwrap(),
     });
 
     let over = decide(None, &create, &engineer(), &given, now()).unwrap_err();
@@ -191,12 +191,12 @@ fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
     };
     let tag = |name: &str| {
         Command::Tag(Tag {
-            name: name.parse().unwrap(),
+            tag: name.parse().unwrap(),
         })
     };
     let added = |name: &str, plain| {
         Ok(vec![Event::TagAdded(TagAdded {
-            name: name.parse().unwrap(),
+            tag: name.parse().unwrap(),
             plain,
         })])
     };
@@ -205,12 +205,12 @@ fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
     tagged.tags.insert(
         "urgent".parse().unwrap(),
         TagAdded {
-            name: "urgent".parse().unwrap(),
+            tag: "urgent".parse().unwrap(),
             plain: false,
         },
     );
     let untag = Command::Untag(Untag {
-        name: "urgent".parse().unwrap(),
+        tag: "urgent".parse().unwrap(),
     });
     let met = |card, command: &Command, caller: &Caller| {
         decide(Some(card), command, caller, &given, now())
@@ -436,7 +436,7 @@ fn a_command_to_no_card_and_a_second_create_are_refused() {
 #[test]
 fn untagging_a_tag_that_the_card_does_not_carry_is_refused_no_tag() {
     let untag = Command::Untag(Untag {
-        name: "flaky".parse().unwrap(),
+        tag: "flaky".parse().unwrap(),
     });
 
     assert_eq!(

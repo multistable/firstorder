@@ -425,7 +425,7 @@ export interface Tag {
   /**
    * The tag to add.
    */
-  name: TagId;
+  tag: TagId;
 }
 
 /**
@@ -435,7 +435,7 @@ export interface Untag {
   /**
    * The tag to take away.
    */
-  name: TagId;
+  tag: TagId;
 }
 
 /**

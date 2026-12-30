@@ -27,13 +27,13 @@ pub(super) fn tag(
     caller: &Caller,
     given: &Given,
 ) -> Result<Vec<Event>, Refused> {
-    let declared = given.tags.get(&command.name);
-    may_set(&command.name, declared, caller)?;
-    let carried = card.tags.get(&command.name);
+    let declared = given.tags.get(&command.tag);
+    may_set(&command.tag, declared, caller)?;
+    let carried = card.tags.get(&command.tag);
     if carried.is_some_and(|added| !added.plain || declared.is_none()) {
         return Err(refuse(
             Code::Duplicate,
-            &format!("The card carries the tag `{}` already.", command.name),
+            &format!("The card carries the tag `{}` already.", command.tag),
         ));
     }
     if let Some(declared) = declared {
@@ -52,7 +52,7 @@ pub(super) fn tag(
                     (key, _) => format!(
                         "The card carries `{beside}`, whose `{}` differs from that of `{}`, and a card takes one `{}`: untag it first.",
                         key.name(),
-                        command.name,
+                        command.tag,
                         key.name()
                     ),
                 },
@@ -60,7 +60,7 @@ pub(super) fn tag(
         }
     }
     let mut events = vec![Event::TagAdded(TagAdded {
-        name: command.name.clone(),
+        tag: command.tag.clone(),
         plain: declared.is_none(),
     })];
     let typed = declared
@@ -85,19 +85,19 @@ pub(super) fn untag(
     caller: &Caller,
     given: &Given,
 ) -> Result<Vec<Event>, Refused> {
-    let declared = judged_as(Some(card), &command.name, &given.tags);
-    may_set(&command.name, declared, caller)?;
-    if !card.tags.contains_key(&command.name) {
+    let declared = judged_as(Some(card), &command.tag, &given.tags);
+    may_set(&command.tag, declared, caller)?;
+    if !card.tags.contains_key(&command.tag) {
         return Err(refuse(
             Code::NoTag,
             &format!(
                 "The card carries no tag `{}`: there is nothing to remove.",
-                command.name
+                command.tag
             ),
         ));
     }
     Ok(vec![Event::TagRemoved(TagRemoved {
-        name: command.name.clone(),
+        tag: command.tag.clone(),
     })])
 }
 

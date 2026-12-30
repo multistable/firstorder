@@ -137,7 +137,7 @@ fn created(rows: Vec<Row>) -> Result<BTreeMap<Uuid, Made>, Failure> {
                 card.from = creation.from;
             }
             if let Event::TagAdded(tag) = entry.event {
-                card.tags.insert(tag.name);
+                card.tags.insert(tag.tag);
             }
         }
     }

@@ -235,10 +235,8 @@ fn word_command(name: &str) -> Option<Command> {
 fn mark_command(name: &str) -> Option<Command> {
     let tag = |name: &str| name.parse().unwrap();
     Some(match name {
-        "tag" => Command::Tag(Tag { name: tag("later") }),
-        "untag" => Command::Untag(Untag {
-            name: tag("triage"),
-        }),
+        "tag" => Command::Tag(Tag { tag: tag("later") }),
+        "untag" => Command::Untag(Untag { tag: tag("triage") }),
         "link" => link(41),
         "unlink" => Command::Unlink(Unlink {
             link: id(40),
@@ -324,7 +322,7 @@ pub(crate) fn marked() -> Card {
         (said(32, "Not needed any more."), the_reporter),
         (
             Command::Tag(Tag {
-                name: "triage".parse().unwrap(),
+                tag: "triage".parse().unwrap(),
             }),
             engineer(),
         ),

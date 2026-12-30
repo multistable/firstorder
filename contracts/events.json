@@ -1165,7 +1165,7 @@
     "tag.added": {
       "type": "object",
       "properties": {
-        "name": {
+        "tag": {
           "$ref": "#/$defs/TagId",
           "description": "The tag."
         },
@@ -1175,7 +1175,7 @@
         }
       },
       "required": [
-        "name",
+        "tag",
         "plain"
       ],
       "description": "The payload of `tag.added`."
@@ -1183,13 +1183,13 @@
     "tag.removed": {
       "type": "object",
       "properties": {
-        "name": {
+        "tag": {
           "$ref": "#/$defs/TagId",
           "description": "The tag."
         }
       },
       "required": [
-        "name"
+        "tag"
       ],
       "description": "The payload of `tag.removed`."
     },

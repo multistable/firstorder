@@ -242,7 +242,7 @@ export interface TagAdded {
   /**
    * The tag.
    */
-  name: TagId;
+  tag: TagId;
   /**
    * Whether the policy declared no tag of that id when it was added, so that it had no effect then, and keeps none.
    */

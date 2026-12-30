@@ -19,8 +19,8 @@ pub fn in_effect<'a, 'g>(
         .filter(|added| !added.plain)
         .filter_map(|added| {
             declared
-                .get(&added.name)
-                .map(|declaration| (&added.name, declaration))
+                .get(&added.tag)
+                .map(|declaration| (&added.tag, declaration))
         })
 }
 

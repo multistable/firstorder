@@ -23,16 +23,16 @@ const LINK: &str = "0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f";
 fn a_command_of_the_marks_on_a_card_sends_what_its_line_says() {
     let lines = [
         (
-            "card tag ABC-1 --name area-log --expect 3 --key k2".to_owned(),
-            json!({"command": "tag", "args": {"name": "area-log"}}),
+            "card tag ABC-1 --tag area-log --expect 3 --key k2".to_owned(),
+            json!({"command": "tag", "args": {"tag": "area-log"}}),
             ("k2", json!(3)),
-            json!({"card": "ABC-1", "name": "area-log", "expect": 3, "key": "k2"}),
+            json!({"card": "ABC-1", "tag": "area-log", "expect": 3, "key": "k2"}),
         ),
         (
-            "card untag --name area-log ABC-1".to_owned(),
-            json!({"command": "untag", "args": {"name": "area-log"}}),
+            "card untag --tag area-log ABC-1".to_owned(),
+            json!({"command": "untag", "args": {"tag": "area-log"}}),
             ("k1", Value::Null),
-            json!({"card": "ABC-1", "name": "area-log", "key": "k1"}),
+            json!({"card": "ABC-1", "tag": "area-log", "key": "k1"}),
         ),
         (
             format!("card unlink ABC-1 --link {LINK} --reason Secret --expect 4"),
@@ -81,8 +81,8 @@ fn an_unlink_that_nothing_answered_is_offered_again_without_its_reason() {
 #[test]
 fn a_mark_that_a_line_does_not_name_is_refused_before_any_call() {
     let slug = "[a-z]([a-z0-9-]{0,61}[a-z0-9])?";
-    let tag = RefusedLine::unwritten("card tag", "--name", slug, "");
-    let untag = RefusedLine::unwritten("card untag", "--name", slug, "");
+    let tag = RefusedLine::unwritten("card tag", "--tag", slug, "");
+    let untag = RefusedLine::unwritten("card untag", "--tag", slug, "");
 
     assert_refused_before_any_call([
         (
@@ -94,11 +94,11 @@ fn a_mark_that_a_line_does_not_name_is_refused_before_any_call() {
                 ", as `card show` of the card gives it under `links`",
             ),
         ),
-        ("card tag ABC-1 --name s3cret:night", tag.clone()),
-        ("card tag ABC-1 --name s3cret-", tag.clone()),
-        ("card tag ABC-1 --name ''", tag),
-        ("card untag ABC-1 --name s3cret:night", untag.clone()),
-        ("card untag ABC-1 --name s3cret-", untag.clone()),
-        ("card untag ABC-1 --name ''", untag),
+        ("card tag ABC-1 --tag s3cret:night", tag.clone()),
+        ("card tag ABC-1 --tag s3cret-", tag.clone()),
+        ("card tag ABC-1 --tag ''", tag),
+        ("card untag ABC-1 --tag s3cret:night", untag.clone()),
+        ("card untag ABC-1 --tag s3cret-", untag.clone()),
+        ("card untag ABC-1 --tag ''", untag),
     ]);
 }

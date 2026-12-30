@@ -171,7 +171,7 @@ fn sent() -> Vec<Met> {
             "no_tag",
             "POST",
             to("untag"),
-            json!({ "name": "plain" }).to_string(),
+            json!({ "tag": "plain" }).to_string(),
             "Send nothing, or name under a new key a tag that the card carries, by an id that its card view lists under `tags`.",
         ),
         (
@@ -185,7 +185,7 @@ fn sent() -> Vec<Met> {
             "person_only",
             "POST",
             to("tag"),
-            json!({ "name": "channel-night" }).to_string(),
+            json!({ "tag": "channel-night" }).to_string(),
             A_PERSON,
         ),
         (
@@ -226,7 +226,7 @@ fn misnamed_tag() -> Vec<Met> {
         "bad_request",
         "POST",
         format!("/v1/orgs/local/cards/{CARD}/tag"),
-        json!({ "name": "channel:night" }).to_string(),
+        json!({ "tag": "channel:night" }).to_string(),
         "Send the arguments of `tag` as JSON, as the contract `contracts/commands.json` states them.",
     )]
 }

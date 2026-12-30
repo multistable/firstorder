@@ -20,7 +20,7 @@ fn tag(id: &str) -> (wire::board::TagId, TagAdded) {
     (
         id.parse().unwrap(),
         TagAdded {
-            name: id.parse().unwrap(),
+            tag: id.parse().unwrap(),
             plain: false,
         },
     )
@@ -99,7 +99,7 @@ fn tag_removed_takes_the_tag_off_the_card() {
         ..card()
     };
     let removed = Event::TagRemoved(TagRemoved {
-        name: "flaky".parse().unwrap(),
+        tag: "flaky".parse().unwrap(),
     });
 
     assert_eq!(

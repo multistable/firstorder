@@ -17,10 +17,10 @@ const TAG: Written = Written {
     found: None,
 };
 
-/// `--name`, the tag to add or to take away, by its id, as [`tag_of`] reads it.
-const NAMING_A_TAG: Flag = Flag::written("--name", TAG).required();
+/// `--tag`, the tag to add or to take away, by its id, as [`tag_of`] reads it.
+const NAMING_A_TAG: Flag = Flag::written("--tag", TAG).required();
 
-/// Returns the tag that `word`, the value of `--name`, names by its id.
+/// Returns the tag that `word`, the value of `--tag`, names by its id.
 ///
 /// # Errors
 ///

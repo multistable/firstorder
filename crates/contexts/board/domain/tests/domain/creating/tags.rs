@@ -89,7 +89,7 @@ fn decided(
 /// Returns the event that adds the tag `id`, declared.
 fn added(id: &str) -> Event {
     Event::TagAdded(TagAdded {
-        name: id.parse().unwrap(),
+        tag: id.parse().unwrap(),
         plain: false,
     })
 }
@@ -227,7 +227,7 @@ fn a_plain_tag_declared_later_gains_its_effect_by_being_added_again() {
     assert_eq!(
         folded.tags.get(&"front".parse().unwrap()),
         Some(&TagAdded {
-            name: "front".parse().unwrap(),
+            tag: "front".parse().unwrap(),
             plain: false,
         })
     );
@@ -285,7 +285,7 @@ fn a_create_writes_a_tag_plain_where_the_policy_does_not_declare_it() {
         .map(|card| decided(card, &tag("back"), &engineer(), &declaring()));
 
     let front = |plain| TagAdded {
-        name: "front".parse().unwrap(),
+        tag: "front".parse().unwrap(),
         plain,
     };
     assert_eq!(
@@ -322,12 +322,12 @@ fn an_untag_is_judged_by_the_tag_that_the_card_carries() {
     let build = turn(Kind::Build, Attempt::Live);
     let untag = |name: &str| {
         Command::Untag(Untag {
-            name: name.parse().unwrap(),
+            tag: name.parse().unwrap(),
         })
     };
     let removed = |name: &str| {
         Ok(vec![Event::TagRemoved(TagRemoved {
-            name: name.parse().unwrap(),
+            tag: name.parse().unwrap(),
         })])
     };
 

@@ -47,8 +47,8 @@ pub fn asked(
         }
         Command::ConfirmShown(_) => return Asked::Connector,
         Command::Move(command) => by_move(command, card, caller),
-        Command::Tag(tag) => by_tag(tags.get(&tag.name), caller),
-        Command::Untag(untag) => by_tag(judged_as(card, &untag.name, tags), caller),
+        Command::Tag(tag) => by_tag(tags.get(&tag.tag), caller),
+        Command::Untag(untag) => by_tag(judged_as(card, &untag.tag, tags), caller),
         Command::Answer(answer) => match by_answer(answer, card) {
             Some(permission) => permission,
             None => return Asked::Unknown,

@@ -226,8 +226,8 @@ fn a_command_that_names_a_tag_by_no_slug_is_refused_as_it_is_read() {
     let root = schema(COMMANDS);
     let naming = |tag: &str| {
         [
-            ("tag", json!({"name": tag})),
-            ("untag", json!({"name": tag})),
+            ("tag", json!({"tag": tag})),
+            ("untag", json!({"tag": tag})),
             (
                 "create",
                 json!({"id": "00000000-0000-0000-0000-000000000001", "title": "Export", "tags": [tag]}),
