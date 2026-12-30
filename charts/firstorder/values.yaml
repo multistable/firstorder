@@ -25,22 +25,19 @@ front:
   resources:
     cpu: 100m
     memory: 256Mi
-  # The secret that the forge's app signs each of its deliveries with, from a Secret that exists:
-  # the front alone is given it, to check each delivery by.
-  deliverySecret:
-    secret: firstorder-front
-    key: delivery-secret
+  # `deliverySecret`, where it is given, names the secret that the forge's app signs each of its
+  # deliveries with, as the `secret` and the `key` of a Secret that exists: the front alone is
+  # given it, to check each delivery by. Where it is not, the front is passed none.
 
 # The engine, which advances cards and acts outside, and the job before a roll-out: what each
-# pod asks for. The forge's app's client secret, from a Secret that exists, is given to the
-# engine alone, to trade a consent's code.
+# pod asks for.
 engine:
   resources:
     cpu: 100m
     memory: 256Mi
-  clientSecret:
-    secret: firstorder-engine
-    key: client-secret
+  # `clientSecret`, where it is given, names the forge's app's client secret, as the `secret` and
+  # the `key` of a Secret that exists: the engine alone is given it, to trade a consent's code.
+  # Where it is not, the engine is passed none.
 migrate:
   resources:
     cpu: 100m

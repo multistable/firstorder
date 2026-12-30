@@ -33,7 +33,7 @@
       "description": "The front, which answers requests.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["replicas", "port", "metricsPort", "resources", "deliverySecret"],
+      "required": ["replicas", "port", "metricsPort", "resources"],
       "properties": {
         "replicas": {
           "description": "How many fronts run: one at least, since a cell with none answers nothing.",
@@ -53,7 +53,7 @@
           "$ref": "#/definitions/resources"
         },
         "deliverySecret": {
-          "description": "The secret that the forge's app signs each of its deliveries with, which the front alone is given, to check each delivery by.",
+          "description": "The secret that the forge's app signs each of its deliveries with, which the front alone is given, to check each delivery by. Where it is not given, the front is passed none.",
           "$ref": "#/definitions/secretKey"
         }
       }
@@ -62,14 +62,14 @@
       "description": "The engine, which advances cards and acts outside.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["resources", "clientSecret"],
+      "required": ["resources"],
       "properties": {
         "resources": {
           "description": "What each engine's pod asks for.",
           "$ref": "#/definitions/resources"
         },
         "clientSecret": {
-          "description": "The forge's app's client secret, which the engine alone is given, to trade a consent's code.",
+          "description": "The forge's app's client secret, which the engine alone is given, to trade a consent's code. Where it is not given, the engine is passed none.",
           "$ref": "#/definitions/secretKey"
         }
       }

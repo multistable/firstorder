@@ -39,7 +39,7 @@ A network policy for each part, and one for the job before a roll-out, names bot
 
 ## The keys, by holder
 
-The chart takes each key or secret that a part holds by reference, as one key of a Secret that exists, and gives that key alone to the one part that holds it. Each of the two secrets is a file under `/etc/firstorder/secrets`; a database role's password, where it logs in by one, is the variable `PGPASSWORD`, from its key, as [the database](#the-database) says:
+The chart takes each key or secret that a part holds by reference, as one key of a Secret that exists, and gives that key alone to the one part that holds it. Each of the two secrets of the forge's app is passed only where its value is given, as a file under `/etc/firstorder/secrets`: where it is not, the part that would hold it is passed no flag, no file and no volume for it. A database role's password, where it logs in by one, is the variable `PGPASSWORD`, from its key, as [the database](#the-database) says:
 
 | Key or secret | Held by | Its value |
 |---|---|---|
@@ -47,7 +47,7 @@ The chart takes each key or secret that a part holds by reference, as one key of
 | the forge's app's client secret, to trade a consent's code | the engine | `engine.clientSecret` |
 | each database role's login | the workload that logs in as it | `database.roles.<role>.login` |
 
-The render fails where two of these values name one key of one Secret, so that no workload is given what another holds. The keys that live in the cloud's key service, which each workload's role of the cloud may use and no Secret holds, are [to come](#what-it-assumes).
+The render fails where two of these values name one key of one Secret, so that no workload is given what another holds; a value that is not given names none. The keys that live in the cloud's key service, which each workload's role of the cloud may use and no Secret holds, are [to come](#what-it-assumes).
 
 ## The database
 
@@ -74,7 +74,7 @@ The chart takes the database's address, the certificate of the authority that si
 | `ingress.enabled` | Whether the chart renders the Ingress. | whoever deploys | `true` |
 | `ingress.className` | The IngressClass that takes the Ingress: where it is not given, the cluster's default class does. | whoever deploys | not given |
 | `ingress.secret` | The Secret that exists, of type `kubernetes.io/tls`, that holds the host's certificate and its key. | whoever deploys | `firstorder-tls` |
-| `front.deliverySecret`, `engine.clientSecret` | Each a Secret that exists, `secret`, and its key, `key`. | whoever deploys | the Secrets `firstorder-front` and `firstorder-engine` |
+| `front.deliverySecret`, `engine.clientSecret` | Each a Secret that exists, `secret`, and its key, `key`: where one is not given, its part is passed none. | whoever deploys | not given |
 | `network.wayIn`, `network.metrics`, `network.resolver` | Each the labels of a namespace, `namespace`, and of its pods, `pods`. | whoever deploys | the namespaces `ingress` and `monitoring`, and the cluster's own resolver |
 | `network.database` | The ranges of the database's addresses, one at least. | whoever deploys | a range kept for documentation |
 | `network.outside` | The ranges that the engine reaches at port 443, each a `cidr` and what it leaves out, `except`, one at least. One that holds `169.254.169.254` leaves it out. | whoever deploys | every IPv4 address but the private, shared and link ranges |
@@ -105,7 +105,7 @@ What the chart passes to the program, flag by flag, and whether `main` has it:
 | `migrate` | yes |
 | `--callers-role <name>`, `--platform-role <name>`, to `migrate` | yes |
 | `--organisations <file>`, to `migrate`: a list of JSON, each with its `id` and its `admin` | yes |
-| `--delivery-secret <file>`, to the front; `--client-secret <file>`, to the engine | no |
+| `--delivery-secret <file>`, to the front, where `front.deliverySecret` is given; `--client-secret <file>`, to the engine, where `engine.clientSecret` is | no |
 
 The keys that live in the cloud's key service are to come, each with the change to the program that first uses it, and the chart names none of them yet: the key that signs attempt tokens and gateway tokens, the front's; the forge's app's private key, and the key that signs work orders, the engine's; and, with the first desk, the desks' secrets and the key that seals what the engine keeps. So is the front's way out to the sign-in issuer and to the key service, which its policy does not name yet; and so is the way out at port 443 to the cloud's token service, which a login by `token` needs where the cloud gives the workload its role by web identity, and which the front's policy and the job's do not name yet.
 
@@ -115,7 +115,7 @@ What the program checks, and the schema cannot: `migrate` refuses two organisati
 
 A login by `token` needs the region in which the program signs its token, and the chart passes none: it is assumed that the program finds it in the workload's own environment, or that `token` takes it as a value, which it can grow to since it is closed and empty now, as the program's reader of the login decides. That is not built.
 
-Today's `serve` therefore does not run under the chart: it takes neither `--metrics` nor `--delivery-secret`, which the front is passed, nor `--client-secret`, which the engine is, nor, where a part's database role logs in by `token`, `--database-login`. Today's `migrate` takes all that the chart passes it where its database role logs in by password, and not `--database-login`, where that is by `token`. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, at the address that each policy names, whether a login by `token` succeeds is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
+Today's front therefore does not run under the chart: the chart always passes it `--metrics`, which `serve` does not take. Nor does `serve` take `--delivery-secret` or `--client-secret`, which a part is passed where its secret is given, or `--database-login`, which a part is passed where its database role logs in by `token`. It takes all that the engine is passed where `engine.clientSecret` is not given and the engine's database role logs in by password. Today's `migrate` takes all that the chart passes it where its database role logs in by password, and not `--database-login`, where that is by `token`. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, at the address that each policy names, whether a login by `token` succeeds is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
 
 ## What it does not render
 
