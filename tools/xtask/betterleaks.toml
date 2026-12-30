@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 # What `cargo xtask secrets` scans with: the scanner's own rules. Its own prefilter skips
-# images, fonts and lock files by their names, and `false` here skips no name. It still
-# skips a program, a database or a PDF by its first bytes, and a text that is named as an
-# archive, and no setting changes that: so `tools/xtask/src/checks/secrets.rs` gives it a copy
-# that opens with a text and is named as one.
+# images, fonts, lock files and the folders of dependencies by their names. The one here is
+# added to it, and `false` adds no name: a test puts one in its place. The scanner skips
+# most texts that are named as an archive too, and no setting changes either: so
+# `tools/xtask/src/checks/secrets.rs` gives it a copy that opens with a text and is named as
+# one.
 title = "firstorder"
 prefilter = '''false'''
 
