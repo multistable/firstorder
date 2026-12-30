@@ -2,7 +2,7 @@
 
 **A production system for software: the factory runs itself, and you decide where it goes.**
 
-> **Not ready. Do not use it yet.** firstorder is being built in the open, and nothing in it is released. Names, formats and commands change without notice, and the packages listed below hold no code, except that PyPI may hold development builds of `firstorder-cli`.
+> **Not ready. Do not use it yet.** firstorder is being built in the open, and nothing in it is released. Names, formats and commands change without notice. Each merge to `main` publishes the program's image and its Helm charts, and PyPI may hold development builds of `firstorder-cli`; the other packages listed below hold no code.
 
 ## What is coming
 
@@ -12,9 +12,9 @@ firstorder will turn what a system developer intends into change that is merged,
 
 ## The names
 
-These are the names that firstorder's packages will carry. Until the first release, each holds a placeholder with no code, built from [`packaging/names/`](packaging/names/); PyPI may also hold development builds of `firstorder-cli`, each under a pre-release version ([`packaging/README.md`](packaging/README.md#on-pypi)).
+These are the names that firstorder's packages carry. Until the first release, each name on crates.io, PyPI and npm holds a placeholder with no code, built from [`packaging/names/`](packaging/names/), and PyPI may also hold development builds of `firstorder-cli`, each under a pre-release version; the names on GitHub's container registry hold what each merge publishes. [`packaging/README.md`](packaging/README.md) says how the program is taken today.
 
-| Registry | Name | It will hold |
+| Registry | Name | What it is for |
 |---|---|---|
 | crates.io | `firstorder` | the program |
 | crates.io | `firstorder-cli` | the program's commands |
@@ -22,6 +22,8 @@ These are the names that firstorder's packages will carry. Until the first relea
 | PyPI | `firstorder-cli` | the program, as a wheel that carries it |
 | PyPI | `firstorder-claude` | the Claude agent |
 | npm | `firstorder` | the TypeScript client |
+| GitHub's container registry | `ghcr.io/multistable/firstorder` | the program, as a container image |
+| GitHub's container registry | `ghcr.io/multistable/charts/` | the Helm charts, each under a name of its own |
 
 ## Taking part
 

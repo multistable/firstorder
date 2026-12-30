@@ -4,9 +4,9 @@
 use access_ports::Failure;
 use pg::{Failure as Postgres, Reading, Unmigrated};
 
-/// What a row of a unique key already kept means in access: its caller gave again an actor's id that another address holds, a token or a grant's id that the store keeps already, or the id of a grant that is revoked already, to revoke it, and the rows are sound. No caller that draws its ids and its tokens at random, and that reads a grant under the grants' lock before it revokes it, meets one.
+/// What a row of a unique key already kept means in access: its caller gave again an actor's id that another address holds, a token or a grant's id that the store keeps already, the id of a grant that is revoked already, to revoke it, or an identity that another member is bound to, and the rows are sound. No caller that draws its ids and its tokens at random, that reads a grant under the grants' lock before it revokes it, and that reads whom an identity is bound to under the tokens' lock before it binds one, meets one.
 const UNIQUE: &str =
-    "Another row already holds that id or that token, which its caller gave again.";
+    "Another row already holds that id, that token or that identity, which its caller gave again.";
 
 /// Reads the driver's `error` as the store's.
 pub(crate) fn of(error: &sqlx::Error) -> Failure {
