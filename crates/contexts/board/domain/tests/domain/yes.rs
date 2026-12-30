@@ -456,9 +456,9 @@ fn a_tags_setter_sets_its_word_on_the_gate_and_on_who_accepts() {
     };
     given.tags.insert("quick".parse().unwrap(), quick);
     given.tags.insert("held".parse().unwrap(), held);
-    let tag = |name: &str| {
+    let tag = |id: &str| {
         Command::Tag(Tag {
-            tag: name.parse().unwrap(),
+            tag: id.parse().unwrap(),
         })
     };
     let working = Command::Move(Move {

@@ -72,13 +72,13 @@ fn a_tag_conflict_names_the_first_key_at_create_and_at_tag() {
         route: route(ada(), Some(5)).route,
         ..of("channel")
     };
-    for (name, declared) in [
+    for (id, declared) in [
         ("channel-manual", manual),
         ("channel-night", night),
         ("one", route(ada(), None)),
         ("two", route(grace(), None)),
     ] {
-        given.tags.insert(name.parse().unwrap(), declared);
+        given.tags.insert(id.parse().unwrap(), declared);
     }
 
     let met = [("channel-manual", "channel-night"), ("one", "two")].map(|(first, second)| {
@@ -131,8 +131,8 @@ fn a_tag_that_meets_two_tags_names_the_first() {
     ]
     .map(|(aaa, zzz)| {
         let mut given = given();
-        for (name, declared) in [("aaa", aaa), ("zzz", zzz), ("mid", mid.clone())] {
-            given.tags.insert(name.parse().unwrap(), declared);
+        for (id, declared) in [("aaa", aaa), ("zzz", zzz), ("mid", mid.clone())] {
+            given.tags.insert(id.parse().unwrap(), declared);
         }
         [
             refusal(

@@ -189,14 +189,14 @@ fn a_declared_tag_is_an_engineers_or_its_setters_and_never_a_laptops() {
         actor: id(8),
         role: PersonRole::Reporter,
     };
-    let tag = |name: &str| {
+    let tag = |id: &str| {
         Command::Tag(Tag {
-            tag: name.parse().unwrap(),
+            tag: id.parse().unwrap(),
         })
     };
-    let added = |name: &str, plain| {
+    let added = |id: &str, plain| {
         Ok(vec![Event::TagAdded(TagAdded {
-            tag: name.parse().unwrap(),
+            tag: id.parse().unwrap(),
             plain,
         })])
     };

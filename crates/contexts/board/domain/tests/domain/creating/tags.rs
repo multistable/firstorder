@@ -320,22 +320,22 @@ fn an_untag_is_judged_by_the_tag_that_the_card_carries() {
         role: PersonRole::Engineer,
     };
     let build = turn(Kind::Build, Attempt::Live);
-    let untag = |name: &str| {
+    let untag = |id: &str| {
         Command::Untag(Untag {
-            tag: name.parse().unwrap(),
+            tag: id.parse().unwrap(),
         })
     };
-    let removed = |name: &str| {
+    let removed = |id: &str| {
         Ok(vec![Event::TagRemoved(TagRemoved {
-            tag: name.parse().unwrap(),
+            tag: id.parse().unwrap(),
         })])
     };
 
     let met = [&laptop, &build].map(|caller| {
-        ["front", "gone", "aside"].map(|name| decided(&bug, &untag(name), caller, &given))
+        ["front", "gone", "aside"].map(|id| decided(&bug, &untag(id), caller, &given))
     });
     let by_ada = decided(&bug, &untag("aside"), &engineer(), &given);
-    let not_carried = ["back", "never"].map(|name| decided(&bug, &untag(name), &laptop, &given));
+    let not_carried = ["back", "never"].map(|id| decided(&bug, &untag(id), &laptop, &given));
 
     assert_eq!(
         met,

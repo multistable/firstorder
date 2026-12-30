@@ -210,11 +210,11 @@ fn mark_commands() -> impl Strategy<Value = Command> {
         CheckState::NotNeeded,
     ]);
     prop_oneof![
-        tag.clone().prop_map(|name| Command::Tag(Tag {
-            tag: name.parse().unwrap()
+        tag.clone().prop_map(|id| Command::Tag(Tag {
+            tag: id.parse().unwrap()
         })),
-        tag.prop_map(|name| Command::Untag(Untag {
-            tag: name.parse().unwrap()
+        tag.prop_map(|id| Command::Untag(Untag {
+            tag: id.parse().unwrap()
         })),
         (0_u128..2).prop_map(|n| Command::Link(Link {
             link: id(300 + n),

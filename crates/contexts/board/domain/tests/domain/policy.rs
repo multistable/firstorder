@@ -111,18 +111,18 @@ fn the_problems_come_in_the_order_of_their_entries() {
 fn a_lead_whom_no_person_has_is_a_problem_at_its_tag() {
     let mut policy = named(&[("main", "FO"), ("main", "FO")]);
     let night = policy.tags.tag[&tag("channel-night")].clone();
-    for (name, lead) in [
+    for (id, lead) in [
         ("zeta", "No.One@example.com"),
         ("alpha", "nobody@example.com"),
     ] {
         let mut copy = night.clone();
         copy.route.as_mut().unwrap().lead = lead.parse().unwrap();
-        policy.tags.tag.insert(tag(name), copy);
+        policy.tags.tag.insert(tag(id), copy);
     }
-    let led = |name: &str, lead: &str| {
+    let led = |id: &str, lead: &str| {
         Problem::new(
             "tags.toml",
-            Location::value(&["tag", name, "route", "lead"]),
+            Location::value(&["tag", id, "route", "lead"]),
             &format!(
                 "No person of `people.toml` has the email `{lead}`, and a tag's lead is the person whom the cards that it brings go to."
             ),
@@ -385,12 +385,12 @@ fn card(n: u128, number: u32, carried: &[(&str, bool)]) -> Card {
     card.number = NonZeroU32::new(number).unwrap();
     card.tags = carried
         .iter()
-        .map(|(name, plain)| {
+        .map(|(id, plain)| {
             let added = TagAdded {
-                tag: tag(name),
+                tag: tag(id),
                 plain: *plain,
             };
-            (tag(name), added)
+            (tag(id), added)
         })
         .collect();
     card

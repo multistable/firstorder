@@ -104,10 +104,10 @@ fn a_split_makes_numbered_pieces_of_an_open_card_alone() {
 
 /// Returns the `tag.added` of the tags `hold`, `later` and `nobody` about the piece `n`, as the card carries them: `later` plain, the others declared.
 fn tags_on(n: u128) -> [Written; 3] {
-    [("hold", false), ("later", true), ("nobody", false)].map(|(name, plain)| Written {
+    [("hold", false), ("later", true), ("nobody", false)].map(|(tag, plain)| Written {
         card: id(n),
         event: Event::TagAdded(TagAdded {
-            tag: name.parse().unwrap(),
+            tag: tag.parse().unwrap(),
             plain,
         }),
     })

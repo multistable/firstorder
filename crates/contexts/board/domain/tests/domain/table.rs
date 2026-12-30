@@ -233,7 +233,7 @@ fn word_command(name: &str) -> Option<Command> {
 
 /// Returns the commands that mark a card, by their row's name.
 fn mark_command(name: &str) -> Option<Command> {
-    let tag = |name: &str| name.parse().unwrap();
+    let tag = |id: &str| id.parse().unwrap();
     Some(match name {
         "tag" => Command::Tag(Tag { tag: tag("later") }),
         "untag" => Command::Untag(Untag { tag: tag("triage") }),
