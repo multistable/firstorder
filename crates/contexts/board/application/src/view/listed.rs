@@ -38,7 +38,7 @@ pub struct CardsAsked {
 ///
 /// # Errors
 ///
-/// `not_permitted` where the credential of `sender` holds no `card.read`, as an automation's does not; and `busy` or `bug` where a store failed, as a read is answered.
+/// `not_permitted` where the credential of `sender` holds no `card.read`, as an automation's does not, whichever boards the policy states, hides or closes and whichever `asked` names; and `busy` or `bug` where a store failed, as a read is answered.
 pub async fn list_cards<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
@@ -120,13 +120,21 @@ async fn reader<S: Store, A: Grants<S::Unit>>(
             .await
             .map_err(|failure| failed(access_failed(failure)))?;
         unit = asked;
-        match share.map_err(|refused| unpermitted(&refused))? {
+        match share {
             Share::Whole => reader.whole.push(board.id.clone()),
             Share::Theirs { reported, owned } => {
                 reader.reported.extend(reported.then(|| board.id.clone()));
                 reader.owned.extend(owned.then(|| board.id.clone()));
             }
         }
+    }
+    // Whoever reads none is answered that there is none, whichever boards were asked of, or though none was; but where their credential reads no card, they are told that.
+    if reader.reads_none() {
+        let (_, held) = asking
+            .within_ceiling(access, unit)
+            .await
+            .map_err(|failure| failed(access_failed(failure)))?;
+        held.map_err(|refused| unpermitted(&refused))?;
     }
     Ok(reader)
 }

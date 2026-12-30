@@ -301,13 +301,13 @@ async fn a_hidden_board_is_left_out_of_a_list_unless_it_is_named() {
     assert_eq!(met, [(vec![card(1)], 1), (vec![card(2)], 1)]);
 }
 
-/// A caller whose credential holds no read of a card is refused a list, and is not told that there is none; and a turn, which reads its own card by its id, is listed none.
+/// A caller whose credential holds no read of a card is refused a list, whatever boards there are, and is not told that there is none; and a guest, whose credential holds it, and a turn, which reads its own card by its id, are listed none where they read none.
 ///
-/// Scenario: a card stands on `main`, open to the organisation. An automation asks for the list, and so does the live turn of that card.
+/// Scenario: another's card stands on `main`, open to the organisation. An automation, a guest and the live turn of that card each ask for the list with no board named, for that of the board `attic`, which the policy does not state, and, once the policy hides each of its boards, for the list with no board named again.
 ///
 /// Expected behavior:
-/// - the automation is refused `not_permitted`, whose words name `card.read`;
-/// - the turn is listed nothing, and counted nothing.
+/// - the automation is refused `not_permitted` each time, in the same words, which name `card.read`;
+/// - the guest and the turn are listed nothing and counted nothing each time.
 #[tokio::test]
 async fn a_credential_that_reads_no_card_is_refused_a_list() {
     let empty = kept(&["main"]).await;
@@ -320,19 +320,39 @@ async fn a_credential_that_reads_no_card_is_refused_a_list() {
         live: true,
     });
     let automation = Caller::Automation { actor: ANOTHER };
+    let every = CardsAsked::default();
+    let on_the_attic = CardsAsked {
+        filter: CardFilter {
+            board: Some(board("attic")),
+            ..CardFilter::default()
+        },
+        ..CardsAsked::default()
+    };
 
-    let (access, judging) = (Granted::default(), judging(&["main"]));
-    let mut met = Vec::new();
-    for caller in [&automation, &turn] {
-        met.push(listed(&store, (&access, &judging), caller, &CardsAsked::default()).await);
+    let (access, shown) = (Granted::default(), judging(&["main"]));
+    let mut hidden = judging(&["main"]);
+    hidden.boards[0].hidden = true;
+    let (mut refused, mut empties) = (Vec::new(), Vec::new());
+    for (judging, asked) in [(&shown, &every), (&shown, &on_the_attic), (&hidden, &every)] {
+        let by = (&access, judging);
+        refused.push(listed(&store, by, &automation, asked).await);
+        empties.push(listed(&store, by, &reader(), asked).await);
+        empties.push(listed(&store, by, &turn, asked).await);
     }
     empty.remove().await.unwrap();
 
-    assert_eq!(code(&met[0]), Some(Code::NotPermitted));
-    let refused = met.remove(0).unwrap_err().to_string();
-    assert!(refused.contains("`card.read`"), "{refused}");
-    let page = met.remove(0).unwrap();
-    assert_eq!((ids(&page), counted(&page)), (Vec::new(), 0));
+    let codes: Vec<Option<Code>> = refused.iter().map(code).collect();
+    assert_eq!(codes, [Some(Code::NotPermitted); 3]);
+    let words: Vec<String> = refused
+        .into_iter()
+        .map(|refused| refused.unwrap_err().to_string())
+        .collect();
+    assert!(words[0].contains("`card.read`"), "{}", words[0]);
+    assert_eq!(words[1..], [words[0].clone(), words[0].clone()]);
+    for page in empties {
+        let page = page.unwrap();
+        assert_eq!((ids(&page), counted(&page)), (Vec::new(), 0));
+    }
 }
 
 /// A page tells of each card what a reader finds it by, says after which card the next begins where it was cut, and stands beside the counts of the whole list; and the last page says of none that follows.

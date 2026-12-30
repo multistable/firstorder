@@ -106,28 +106,47 @@ impl<'a> Asking<'a> {
         self.holds(access, unit, Permission::CardRead, target).await
     }
 
-    /// Returns which cards of the board `board` the caller reads, as [`Asking::reads`] says it of each: every one, where the check gives them `card.read` on the board; else those that they reported and those that they own, each where it gives it them on a card there of which they are that and nobody is anything else; and none, asked no more, where the board is hidden from them. A turn, which reads its own card alone, is told that it reads none.
+    /// Asks whether the caller's credential holds `card.read` at all, whatever they are granted and whatever boards the policy states, so that one whose credential reads no card is told so, and not that there is none. The check is asked of the organisation, which is hidden from no caller but a turn, and what it refuses for another reason than its ceiling is no refusal here.
     ///
     /// # Errors
     ///
-    /// Access's failure, as its calls say; and inside, the refusal of a caller whose credential holds no `card.read`, whatever they are granted, so that no list says of them that there is nothing to read.
+    /// Access's failure, as its calls say.
+    pub(crate) async fn within_ceiling<Unit, G: Grants<Unit>>(
+        &self,
+        access: &G,
+        unit: Unit,
+    ) -> Result<(Unit, Result<(), Refused>), Failure> {
+        let (unit, judged) = self
+            .holds(access, unit, Permission::CardRead, Target::Organisation)
+            .await?;
+        let held = judged.or_else(|refused| match refused.step {
+            Step::Ceiling => Err(refused),
+            Step::Organisation | Step::Personal | Step::Given => Ok(()),
+        });
+        Ok((unit, held))
+    }
+
+    /// Returns which cards of the board `board` the caller reads, as [`Asking::reads`] says it of each: every one, where the check gives them `card.read` on the board; else those that they reported and those that they own, each where it gives it them on a card there of which they are that and nobody is anything else; and none, asked no more, where the board is hidden from them, or their credential holds no `card.read`, which [`Asking::within_ceiling`] tells apart. A turn, which reads its own card alone, is told that it reads none.
+    ///
+    /// # Errors
+    ///
+    /// Access's failure, as its calls say.
     pub(crate) async fn share<Unit, G: Grants<Unit>>(
         &self,
         access: &G,
         unit: Unit,
         board: &BoardId,
-    ) -> Result<(Unit, Result<Share, Refused>), Failure> {
+    ) -> Result<(Unit, Share), Failure> {
         let board = as_checked(board, self.judging);
         let whole = Target::Board(board.clone());
         let (mut unit, judged) = self
             .holds(access, unit, Permission::CardRead, whole)
             .await?;
         let Err(refused) = judged else {
-            return Ok((unit, Ok(Share::Whole)));
+            return Ok((unit, Share::Whole));
         };
         match refused.step {
-            Step::Organisation => return Ok((unit, Ok(Share::NONE))),
-            Step::Ceiling => return Ok((unit, Err(refused))),
+            Step::Organisation | Step::Ceiling => return Ok((unit, Share::NONE)),
             Step::Personal | Step::Given => {}
         }
         let mut reads = [false; 2];
@@ -142,7 +161,7 @@ impl<'a> Asking<'a> {
             *reads = judged.is_ok();
         }
         let [reported, owned] = reads;
-        Ok((unit, Ok(Share::Theirs { reported, owned })))
+        Ok((unit, Share::Theirs { reported, owned }))
     }
 
     /// Returns `named`, the card that a create on the board `on` says it grows out of, where the store holds it, as `read`, and the caller reads it; and none else. The check is asked whether or not the store holds the card, and of one that it does not hold as of nobody's card on `on`, were it closed, so that a member and a guest are refused, and the refusal logged, of a card that is not there as of one that is hidden from them.
