@@ -15,7 +15,7 @@ use crate::keys;
 use crate::lines::number;
 use crate::steps::{self, POLICY};
 
-pub(crate) use objects::{keep_object, last_with};
+pub(crate) use objects::{keep_object, last_with, last_with_all};
 
 /// Locks the policy of the organisation `org`, as the port's `lock_policy` says, by a lock of the unit's own named by the hash of the organisation's id and the word `policy`. What a unit reads after it, it reads in a later statement, so one that waited for the lock reads what the unit before it kept.
 ///

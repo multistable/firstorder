@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the store keeps of an object of the policy, beside the policy.
 
-use wire::object::{Generation, ManagedBy};
+use std::collections::BTreeMap;
+
+use wire::object::{Generation, Id, ManagedBy};
 
 use crate::KeptPolicy;
 
@@ -29,4 +31,13 @@ pub struct PolicyAndObject {
     pub policy: KeptPolicy,
     /// What the store keeps of the object beside it.
     pub object: KeptObject,
+}
+
+/// The last policy kept, and what the store keeps beside it of the objects of one collection, all as they stood at one moment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PolicyAndObjects {
+    /// The policy, whose files hold each object's spec, and alone say which objects there are.
+    pub policy: KeptPolicy,
+    /// What the store keeps of each object of the collection, by its id. An object that is not here is [`KeptObject::UNWRITTEN`], and one that is here and not in the policy is no object.
+    pub objects: BTreeMap<Id, KeptObject>,
 }

@@ -6,7 +6,7 @@ use wire::Refusal;
 use wire::access::Caller;
 use wire::board::ActorId;
 
-use crate::failed::before_finish;
+use crate::failed::{Doing, met};
 use crate::in_force::access_failed;
 use crate::judging::Judging;
 
@@ -35,10 +35,11 @@ pub fn token_at(org: &str, shown: Option<&str>) -> Result<Token, Box<Refusal>> {
 ///
 /// # Errors
 ///
-/// `not_signed_in` where `token` is a pool's, where the store does not keep it or keeps it live for another type's bearer, or where its organisation was removed, whether the token is live or has ended; `token_ended` where any other has ended, by the database's clock; `no_organisation` where it is a token of another organisation than the store's; `busy` or `bug` where access's store failed.
+/// `not_signed_in` where `token` is a pool's, where the store does not keep it or keeps it live for another type's bearer, or where its organisation was removed, whether the token is live or has ended; `token_ended` where any other has ended, by the database's clock; `no_organisation` where it is a token of another organisation than the store's; `busy` or `bug` where access's store failed, in the words of what the request does, `doing`.
 pub async fn bearer<A: access_application::Store>(
     access: &A,
     token: &Token,
+    doing: Doing,
 ) -> Result<SignedIn, Box<Refusal>> {
     let found = match token.r#type() {
         TokenType::Laptop | TokenType::Pool => actor_of(access, token)
@@ -50,7 +51,7 @@ pub async fn bearer<A: access_application::Store>(
     };
     match found {
         Ok(signed_in) => signed_in.map_err(refused),
-        Err(failure) => Err(Box::new(before_finish(access_failed(failure)))),
+        Err(failure) => Err(met(access_failed(failure), doing)),
     }
 }
 

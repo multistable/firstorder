@@ -42,7 +42,7 @@ pub(super) fn runner() -> Map<String, Value> {
 }
 
 /// Returns the schema of the envelope of an answer `R`, titled `name`, so that a contract may hold more than one.
-fn answered<R: JsonSchema>(name: &str) -> Map<String, Value> {
+pub(super) fn answered<R: JsonSchema>(name: &str) -> Map<String, Value> {
     let mut root = schema::<Answered<R>>();
     root.insert("title".to_owned(), name.into());
     root
@@ -63,7 +63,7 @@ pub(super) fn arrivals() -> Map<String, Value> {
 }
 
 /// Returns a contract titled `title` that `says` what it holds: the definition of each of `shapes`, named for its type, beside every definition that they refer to, every whole number bounded but the envelope's scalar, as [`own_bounded`] says.
-fn defined<const N: usize>(
+pub(super) fn defined<const N: usize>(
     title: &str,
     says: &str,
     shapes: [Map<String, Value>; N],

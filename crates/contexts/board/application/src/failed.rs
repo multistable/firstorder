@@ -1,8 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command, and a write of an object, is answered where the store failed: `busy` where the same, sent again, may pass, and `bug` where the program broke a bound of its own. A command is sent again under its key; a write has none, and its etag keeps it from being kept twice.
+//! What a command, a read, and a write of an object, is answered where the store failed: `busy` where the same, sent again, may pass, and `bug` where the program broke a bound of its own. A command is sent again under its key; a write has none, and its etag keeps it from being kept twice; and a read, which keeps nothing, is asked again as it is.
 
 use board_ports::{Busy, Failure};
 use wire::{Code, Refusal};
+
+/// What a request does, so that whoever sent it is told in words that are true of it what they may send again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Doing {
+    /// It sends a command, under its key.
+    Sending,
+    /// It reads, and keeps nothing.
+    Reading,
+}
+
+/// Returns the refusal that a failure of the store answers a request that does `doing`, met before anything of it was kept: a command's, as [`before_finish`] says, or a read's.
+pub(crate) fn met(failure: Failure, doing: Doing) -> Box<Refusal> {
+    Box::new(match doing {
+        Doing::Sending => before_finish(failure),
+        Doing::Reading => unread(failure),
+    })
+}
+
+/// Returns the refusal that a failure of the store answers a read: `busy` for a connection not given in time and for one gone; `bug` as [`before_finish`] says.
+fn unread(failure: Failure) -> Refusal {
+    match failure {
+        Failure::Busy(Busy::NotGiven | Busy::NumberTaken) | Failure::Lost => Refusal::new(
+            Code::Busy,
+            "The store was busy, or its connection went, before what was asked for was read. Ask for it again.",
+        ),
+        Failure::Raced | Failure::Misused(_) | Failure::Corrupt(_) => before_finish(failure),
+    }
+}
 
 /// Returns the refusal that a failure of the store answers before [`finish`](board_ports::Store::finish), where nothing of the unit was kept: `busy` for a lock or a connection not given in time, for a policy's number that another writer kept first and for a connection gone, `bug` for a call out of the port's order, for what the store holds that breaks its shape, and for a race that the command met again after running once more.
 pub(crate) fn before_finish(failure: Failure) -> Refusal {
