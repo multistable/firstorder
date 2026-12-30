@@ -19,7 +19,7 @@ use crate::credentials::{Server, Source, URL_VARIABLE};
 /// The most bytes of an answer's body that a call reads: the library's own bound for a body read whole, 10 MiB, stated here. A body past it is no envelope.
 const BODY: u64 = 10 * 1024 * 1024;
 
-/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`] for the card commands. Past it, nothing answered. A pool's runner has a longer one of its own, since a `claim` may wait at the server for as long as this.
+/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`] for the card commands and `feed`. Past it, nothing answered. A pool's runner has a longer one of its own, since a `claim` may wait at the server for as long as this.
 pub const CALL: Duration = Duration::from_secs(30);
 
 /// The transport over HTTP, to the server that was found, or carrying why none was.
@@ -31,7 +31,7 @@ pub struct Http {
 }
 
 impl Http {
-    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`] for the card commands, and a pool's runner a longer one.
+    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`] for the card commands and `feed`, and a pool's runner a longer one.
     #[must_use]
     pub fn new(server: Result<Server, Box<Stop>>, bound: Duration) -> Self {
         let agent = Agent::config_builder()
