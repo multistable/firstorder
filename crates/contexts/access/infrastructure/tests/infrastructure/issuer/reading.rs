@@ -1,20 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The readings of what an issuer says of itself, its description and its keys: when one is begun, who waits for it and for how long, and what stands after it.
 
+use std::future::pending;
+
 use access_ports::suite::asked;
 use access_ports::{Away, Issuer as _, Untrusted};
 use firstorder_access_infrastructure::OpenIdIssuer;
+use serde_json::{Value, json};
 use tokio::time::Instant;
 use wiremock::ResponseTemplate;
 
-use super::stand_in::{self, DESCRIPTION, Gate, KEYS, Question, Signer, StandIn, exchange, later};
+use super::stand_in::{
+    self, DESCRIPTION, Gate, KEYS, Question, Signer, StandIn, exchange, later, part,
+};
 
-/// A key that the issuer has published since its keys were read is found by one more read, and the description is never read again.
+/// A key that the issuer has published since its keys were read is found by one more read, whose keys stand in the place of those that were held; and the description is never read again.
 ///
-/// Scenario: a stand-in gives a token of its one key, then publishes a second key in its place and gives two tokens of that one.
+/// Scenario: a stand-in gives a token of its one key, then publishes a second key in its place and gives two tokens of that one, and then one more of the key that went.
 ///
 /// Expected behavior:
-/// - each of the three tokens gives its claims;
+/// - each of the first three tokens gives its claims;
+/// - the last is refused as of an unknown key;
 /// - the keys were read twice, and the description once.
 #[tokio::test]
 async fn a_key_published_since_is_found_by_one_more_read() {
@@ -27,9 +33,12 @@ async fn a_key_published_since_is_found_by_one_more_read() {
     stand_in.publishes(&[second.published()]);
     stand_in.gives(&second.token(&stand_in.claims()));
     let after = [exchange(&issuer).await, exchange(&issuer).await];
+    stand_in.gives(&first.token(&stand_in.claims()));
+    let gone = exchange(&issuer).await;
 
     assert!(before.is_ok(), "{before:?}");
     assert!(after.iter().all(Result::is_ok), "{after:?}");
+    assert_eq!(gone, Err(Untrusted::UnknownKey.into()));
     assert_eq!(stand_in.times(KEYS).await, 2);
     assert_eq!(stand_in.times(DESCRIPTION).await, 1);
 }
@@ -87,6 +96,14 @@ async fn an_unknown_key_that_cannot_be_asked_for_is_an_issuer_away() {
     assert!(back.is_ok(), "{back:?}");
 }
 
+/// Returns the key of `signer` as an issuer that names no key publishes it, and a token of `stand_in` that it signs and that names none.
+fn unnamed(stand_in: &StandIn, signer: &Signer) -> (Value, String) {
+    let mut key = signer.published();
+    key.as_object_mut().unwrap().remove("kid");
+    let claims = stand_in.claims().to_string();
+    (key, signer.signs(r#"{"alg":"ES256"}"#, &claims))
+}
+
 /// An issuer that names no key and changes its one key is signed in by still: a token that the one key did not sign may be of a later one.
 ///
 /// Scenario: a stand-in publishes one key with no id and gives a token of it that names none; then it publishes another in its place, and gives such a token of that one; then it gives one of a third that it does not publish.
@@ -98,43 +115,112 @@ async fn an_unknown_key_that_cannot_be_asked_for_is_an_issuer_away() {
 async fn an_issuer_that_names_no_key_may_change_it() {
     let stand_in = StandIn::publishing(&[]).await;
     let issuer = stand_in.issuer();
-    let claims = stand_in.claims().to_string();
-    let unnamed = |signer: &Signer| {
-        let mut key = signer.published();
-        key.as_object_mut().unwrap().remove("kid");
-        (key, signer.signs(r#"{"alg":"ES256"}"#, &claims))
-    };
 
     for signer in [Signer::new("one"), Signer::new("two")] {
-        let (key, token) = unnamed(&signer);
+        let (key, token) = unnamed(&stand_in, &signer);
         stand_in.publishes(&[key]);
         stand_in.gives(&token);
         let told = exchange(&issuer).await;
         assert!(told.is_ok(), "{told:?}");
     }
-    stand_in.gives(&unnamed(&Signer::new("three")).1);
+    stand_in.gives(&unnamed(&stand_in, &Signer::new("three")).1);
     let third = exchange(&issuer).await;
 
     assert_eq!(third, Err(Untrusted::Signature.into()));
     assert_eq!(stand_in.times(KEYS).await, 2);
 }
 
-/// A token that names a key that is held, and that this key did not sign, has the keys read no second time: its key is there, and says no.
+/// An issuer that names no key may change the method that it signs by: where no key that is held is of a token's method, it may be of a later one.
 ///
-/// Scenario: a stand-in gives a token that another key signed under the id of its own.
+/// Scenario: a stand-in publishes an RSA key with no id and gives a token of `ES256` that names none; as soon as its keys were read, it publishes in their place the key that signed the token, with no id either.
 ///
 /// Expected behavior:
-/// - it is refused for its signature;
-/// - the keys were read once.
+/// - the token gives its claims;
+/// - the keys were read twice.
 #[tokio::test]
-async fn a_token_that_its_own_key_did_not_sign_is_refused_at_once() {
-    let stand_in = StandIn::publishing(&[Signer::new("one").published()]).await;
-    stand_in.gives(&Signer::new("one").token(&stand_in.claims()));
+async fn an_issuer_that_names_no_key_may_change_its_method() {
+    let other = json!({"kty": "RSA", "e": "AQAB", "n": part([0x80; 256])});
+    let stand_in = StandIn::publishing(&[other]).await;
+    let gate = Gate::before(&stand_in).await;
+    stand_in.describes(&gate, &["jwks_uri"]);
+    let (key, token) = unnamed(&stand_in, &Signer::new("one"));
+    stand_in.gives(&token);
+    let issuer = stand_in.issuer();
 
-    let told = exchange(&stand_in.issuer()).await;
+    let told = tokio::select! {
+        told = exchange(&issuer) => told,
+        never = async {
+            gate.asked().await.passes().await;
+            stand_in.publishes(&[key]);
+            gate.open(pending()).await
+        } => never,
+    };
 
-    assert_eq!(told, Err(Untrusted::Signature.into()));
-    assert_eq!(stand_in.times(KEYS).await, 1);
+    assert!(told.is_ok(), "{told:?}");
+    assert_eq!(stand_in.times(KEYS).await, 2);
+}
+
+/// An issuer that names no key and shows two for a while, as it changes them, is signed in by again once it shows one: a token that several keys could have signed has them read again too, once a minute at most.
+///
+/// Scenario: a stand-in publishes a key with no id and gives a token of it that names none; then it publishes a second beside it, and gives such a token of the second; 50 seconds later it publishes the second alone, and gives the same token, and once more 10 seconds after.
+///
+/// Expected behavior:
+/// - the first gives its claims, by one reading;
+/// - the second is refused as of several keys, by one reading more, and so it is within the minute, by none;
+/// - it gives its claims once the minute is over, by a third.
+#[tokio::test]
+async fn an_issuer_that_names_no_key_may_show_two_for_a_while() {
+    let stand_in = StandIn::publishing(&[]).await;
+    let issuer = stand_in.issuer();
+    let (old, old_token) = unnamed(&stand_in, &Signer::new("old"));
+    let (new, new_token) = unnamed(&stand_in, &Signer::new("new"));
+    let steps = [
+        (0, vec![old.clone()], &old_token),
+        (0, vec![old, new.clone()], &new_token),
+        (50, vec![new.clone()], &new_token),
+        (10, vec![new], &new_token),
+    ];
+    let mut told = Vec::new();
+
+    for (wait, keys, token) in steps {
+        later(wait).await;
+        stand_in.publishes(&keys);
+        stand_in.gives(token);
+        let why = exchange(&issuer).await.err();
+        told.push((why, stand_in.times(KEYS).await));
+    }
+
+    let several = || Some(Untrusted::SeveralKeys.into());
+    assert_eq!(told, [(None, 1), (several(), 2), (several(), 2), (None, 3)]);
+}
+
+/// A token that names a key that is held has the keys read no second time: its key is there and says no, or two are, and neither is taken.
+///
+/// Scenario: a stand-in publishes one key, and gives a token that another signed under its id; a second publishes two keys under one id, and gives a token of one of them.
+///
+/// Expected behavior:
+/// - the first token is refused for its signature, and the second as of several keys;
+/// - the keys were read once for each.
+#[tokio::test]
+async fn a_token_that_names_a_held_key_is_refused_at_once() {
+    let (one, twin) = (Signer::new("one"), Signer::new("one"));
+    let cases = [
+        (vec![twin.published()], Untrusted::Signature),
+        (
+            vec![one.published(), twin.published()],
+            Untrusted::SeveralKeys,
+        ),
+    ];
+
+    for (keys, why) in cases {
+        let stand_in = StandIn::publishing(&keys).await;
+        stand_in.gives(&one.token(&stand_in.claims()));
+
+        let told = exchange(&stand_in.issuer()).await;
+
+        assert_eq!(told, Err(why.into()));
+        assert_eq!(stand_in.times(KEYS).await, 1, "{why:?}");
+    }
 }
 
 /// An answer that is no set of keys leaves the keys that are held as they were, and says of an unknown key only that nobody knows.
@@ -207,7 +293,7 @@ async fn a_reading_outlasts_whoever_began_it() {
 
 /// Whoever waits for a reading waits no longer than their own ten seconds, and the reading has ten of its own.
 ///
-/// Scenario: a stand-in changes its key, and gives a token of the new one nine seconds after it was asked; its keys come only once that person was told, as somebody else exchanges a code.
+/// Scenario: a stand-in changes its key, and gives a token of the new one five seconds after it was asked; its keys come only once that person was told, as somebody else exchanges a code.
 ///
 /// Expected behavior:
 /// - the first person finds the issuer unreachable, ten seconds after they asked;
@@ -223,7 +309,7 @@ async fn whoever_waits_for_a_reading_waits_ten_seconds_in_all() {
 
     let (first, question) = tokio::join!(exchange(&issuer), async {
         let question = gate.asked().await;
-        later(9).await;
+        later(5).await;
         question.passes().await;
         let question = gate.asked().await;
         tokio::time::pause();

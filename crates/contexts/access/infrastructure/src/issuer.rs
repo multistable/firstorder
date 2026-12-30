@@ -179,7 +179,7 @@ impl OpenIdIssuer {
         Ok(given.id_token)
     }
 
-    /// Returns what `token` says, where one of the issuer's keys signed it. Where none of those that the program holds is the token's, they are read again, or were within the minute, and the token is judged by what was read then, once more and no further.
+    /// Returns what `token` says, where one of the issuer's keys signed it. Where none of those that the program holds is known to be the token's, they are read again, or were within the minute, and the token is judged by what was read then, once more and no further.
     async fn claims(
         &self,
         description: &Description,
