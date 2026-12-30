@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of what the store keeps of an object beside the policy: that it is kept anew by each write, under its collection and its id alone, and that it is read with the policy of the same moment.
+//! The clauses of what the store keeps of an object beside the policy: that it is kept anew by each write, under its collection and its id alone, that it is read with the policy of the same moment, and that a collection's are read together.
 
+use std::collections::BTreeMap;
 use std::str::FromStr;
 
 use serde_json::Value;
@@ -109,6 +110,65 @@ pub async fn an_object_is_read_as_the_last_unit_kept_it_with_the_last_policy<S: 
     );
 }
 
+/// A policy is read with what the store keeps of every object of one collection, each by its id, and with nothing of another collection's.
+///
+/// Scenario: the collection `tags` is read before any policy, and after a first. Then one unit keeps a second policy, `night` of `tags` at generation 2, managed by the Terraform workspace `infra`, `paused` of `tags` at 3, managed by hand, and `settings` of `settings` at 4; and one that keeps `night` at generation 9 is dropped. Then the collections `tags`, `settings` and `boards` are read.
+///
+/// Expected behavior:
+/// - no policy and no object is read before the first policy;
+/// - with the first, no object is;
+/// - with the second, `tags` holds `night` and `paused` as that unit kept them, `settings` holds its one, and `boards` none.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_policy_is_read_with_one_collections_objects<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let kept = |n, manager| KeptObject {
+        generation: generation(n),
+        manager,
+    };
+    let infra = ManagedBy {
+        manager: Open::Known(Manager::Terraform),
+        id: sure(ManagerId::from_str("infra"), "a manager's id"),
+    };
+    let night = (id("night"), kept(2, Some(infra)));
+    let paused = (id("paused"), kept(3, None));
+    let settings = (id("settings"), kept(4, None));
+
+    let mut read = vec![read_all(&store, "tags").await];
+    kept_policy(&store, &policy(&["main"])).await;
+    read.push(read_all(&store, "tags").await);
+    let unit = sure(store.begin().await, "begin");
+    let unit = sure(store.lock_policy(unit).await, "lock_policy");
+    let second = policy(&["main", "other"]);
+    let (mut unit, _) = sure(store.keep_policy(unit, &second).await, "keep_policy");
+    for (collection, (id, object)) in [("tags", &night), ("tags", &paused), (SETTINGS, &settings)] {
+        let keeping = store.keep_object(unit, collection, id, object).await;
+        unit = sure(keeping, "keep_object");
+    }
+    sure(store.finish(unit).await, "finish");
+    let unit = sure(store.begin().await, "begin");
+    let unit = sure(store.lock_policy(unit).await, "lock_policy");
+    let ninth = kept(9, None);
+    let dropped = store.keep_object(unit, "tags", &night.0, &ninth).await;
+    drop(sure(dropped, "keep_object"));
+    for collection in ["tags", SETTINGS, "boards"] {
+        read.push(read_all(&store, collection).await);
+    }
+
+    assert_eq!(
+        read,
+        [
+            None,
+            Some((1, BTreeMap::new())),
+            Some((2, BTreeMap::from([night, paused]))),
+            Some((2, BTreeMap::from([settings]))),
+            Some((2, BTreeMap::new())),
+        ]
+    );
+}
+
 /// How many policies the writer of [`a_policy_and_an_object_are_read_at_one_moment`] keeps after the first.
 const WRITES: u64 = 20;
 
@@ -185,6 +245,19 @@ async fn read<S: Store>(store: &S, collection: &str, id: &Id) -> Option<(u32, Ke
         "policy_and_object",
     );
     read.map(|kept| (kept.policy.number.get().get(), kept.object))
+}
+
+/// Returns the number of the last policy and what is kept of each object of `collection`, read in a unit that is then dropped.
+async fn read_all<S: Store>(
+    store: &S,
+    collection: &str,
+) -> Option<(u32, BTreeMap<Id, KeptObject>)> {
+    let unit = sure(store.begin().await, "begin");
+    let (_, read) = sure(
+        store.policy_and_objects(unit, collection).await,
+        "policy_and_objects",
+    );
+    read.map(|kept| (kept.policy.number.get().get(), kept.objects))
 }
 
 /// Returns a unit of `store`, still open, that locked the policy and kept `object` of the settings `id`.

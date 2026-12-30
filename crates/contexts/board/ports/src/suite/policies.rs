@@ -14,7 +14,7 @@ use crate::suite::given::{
 use crate::{Busy, Failure, KeptObject, KeptPolicy, Store};
 
 pub use objects::{
-    a_policy_and_an_object_are_read_at_one_moment,
+    a_policy_and_an_object_are_read_at_one_moment, a_policy_is_read_with_one_collections_objects,
     an_object_is_read_as_the_last_unit_kept_it_with_the_last_policy,
 };
 
