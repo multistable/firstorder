@@ -3,7 +3,7 @@
    `k-` that they use and the parts are written with, where the design system's sheet has no rule. An app
    takes that sheet first, then this one. */
 
-/* a row, a column, what fills a row, and a head whose two ends stand apart */
+/* a row, a column, and what fills a row */
 .row {
   display: flex;
   flex-wrap: wrap;
@@ -19,13 +19,6 @@
 }
 .cell {
   flex: 1 1 0;
-  min-width: 0;
-}
-.head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-12);
   min-width: 0;
 }
 
