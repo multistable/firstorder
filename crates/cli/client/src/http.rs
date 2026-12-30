@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use serde_json::{Map, Value};
 use ureq::Agent;
-use wire::board::{CardId, Seq};
+use wire::board::{CardId, CommandKey, Seq};
 use wire::endpoints::{
     AFTER, Address, CARD_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT, KEY, Method,
     OF_CARD, REGISTER_AT, RETIRE_AT, RETURN_AT, TOKEN,
@@ -82,30 +82,10 @@ impl Transport for Http {
                 let path = format!("{}{}", of(server, FEED_AT), asked(after, card));
                 (FEED_AT.method, path, None, Vec::new())
             }
-            Call::Register { pool, call } => (
-                REGISTER_AT.method,
-                of_a_pool(server, REGISTER_AT, pool),
-                None,
-                json(call)?,
-            ),
-            Call::Claim { pool, call } => (
-                CLAIM_AT.method,
-                of_a_pool(server, CLAIM_AT, pool),
-                None,
-                json(call)?,
-            ),
-            Call::Return { pool, call } => (
-                RETURN_AT.method,
-                of_a_pool(server, RETURN_AT, pool),
-                None,
-                json(call)?,
-            ),
-            Call::Retire { pool, call } => (
-                RETIRE_AT.method,
-                of_a_pool(server, RETIRE_AT, pool),
-                None,
-                json(call)?,
-            ),
+            Call::Register { pool, call } => of_a_pool(server, REGISTER_AT, pool, json(call)?),
+            Call::Claim { pool, call } => of_a_pool(server, CLAIM_AT, pool, json(call)?),
+            Call::Return { pool, call } => of_a_pool(server, RETURN_AT, pool, json(call)?),
+            Call::Retire { pool, call } => of_a_pool(server, RETIRE_AT, pool, json(call)?),
         };
         let url = format!("{}{path}", server.url());
         let token = format!("Bearer {}", server.token());
@@ -153,9 +133,15 @@ fn of_a_command(server: &Server, card: &str, name: &str) -> String {
         .replace("{command}", &segment(name))
 }
 
-/// Returns the path of `address`, that of one of the four calls of a pool, with its `{org}` filled in as [`of`] does, and its `{pool}` with `pool`.
-fn of_a_pool(server: &Server, address: Address, pool: &Id) -> String {
-    of(server, address).replace("{pool}", &segment(pool.as_str()))
+/// Returns what a call of a pool sends, at `address`, that of one of the four: its method; its path, with its `{org}` filled in as [`of`] does, and its `{pool}` with `pool`; no key, since such a call has none; and `body`, what it says.
+fn of_a_pool(
+    server: &Server,
+    address: Address,
+    pool: &Id,
+    body: Vec<u8>,
+) -> (Method, String, Option<&'static CommandKey>, Vec<u8>) {
+    let path = of(server, address).replace("{pool}", &segment(pool.as_str()));
+    (address.method, path, None, body)
 }
 
 /// Returns the query of a read of the feed that begins after the line `after`, of the lines of `card`, each where it is given, with its `?`; nothing where neither is. A line's number and a card's id hold no character that a query sets apart.
