@@ -26,8 +26,9 @@ The row:
 3. Is it a command, the typed client, a pool's runner, a turn's host or a pool's egress? `cli`.
 4. Does it decide, in the words of one context? `contexts`: then the context and the layer, below.
 5. Is it a closed language and its reader, which knows no word of the program? `mechanisms`. Its code and its tests use no context's word in that context's sense: a word it shares with a context is in the sense of the language it reads, and its hub tells the two apart.
-6. Is it a shape that leaves the program? `wire`.
-7. Is it a helper that decides nothing and knows no part of the program? `utils`.
+6. Is it how a request over HTTP is read or its answer written, the same whichever endpoint it reaches? `http`. What one context alone does to a request, such as the fix of a code of its own, is that context's `api`.
+7. Is it a shape that leaves the program? `wire`.
+8. Is it a helper that decides nothing and knows no part of the program? `utils`.
 
 Two of the questions are easily answered too soon:
 
