@@ -1,25 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a request shows besides its path: the token, the command's key, what its query holds, the revision that a command expects or the page of the feed or of a collection that is asked for, and the body, each read before the board is touched, and none printed.
+//! What a request of the board's shows besides what every endpoint reads alike: the command's key, and what its query holds, the revision that a command expects or the page of the feed or of a collection that is asked for, each read before the board is touched, and none printed.
 
 use std::num::NonZeroU32;
 
-use axum::body::{Body, Bytes, to_bytes};
-use axum::http::{HeaderMap, header};
+use axum::http::HeaderMap;
+use firstorder_http::Stop;
 use wire::board::{CardId, CommandKey, Seq};
-use wire::endpoints::{AFTER, EXPECT, KEY, LIMIT, OF_CARD, PAGE_LIMIT, page_limit};
+use wire::endpoints::{AFTER, EXPECT, KEY, OF_CARD, PAGE_LIMIT, page_limit};
 use wire::object::Id;
-use wire::{Code, Page, Refusal};
+use wire::{Code, Page};
 
-use crate::answer::{BAD_KEY, Stop};
-
-/// Returns the text of the token that `headers` show, as `Authorization: Bearer <token>`; none where they show none, or one not written so.
-pub(crate) fn token(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get(header::AUTHORIZATION)?
-        .to_str()
-        .ok()?
-        .strip_prefix("Bearer ")
-}
+use crate::answer::BAD_KEY;
 
 /// Returns the command's key that `headers` hold, in `Idempotency-Key`.
 ///
@@ -27,10 +18,7 @@ pub(crate) fn token(headers: &HeaderMap) -> Option<&str> {
 ///
 /// `bad_key` where they hold none, or one that is not a key.
 pub(crate) fn key(headers: &HeaderMap) -> Result<CommandKey, Stop> {
-    let refused = |message: &str| Stop {
-        refusal: Box::new(Refusal::new(Code::BadKey, message)),
-        fix: Some(BAD_KEY.to_owned()),
-    };
+    let refused = |message: &str| Stop::new(Code::BadKey, message, BAD_KEY);
     let Some(value) = headers.get(KEY) else {
         return Err(refused("The request holds no key for its command."));
     };
@@ -48,7 +36,8 @@ pub(crate) fn key(headers: &HeaderMap) -> Result<CommandKey, Stop> {
 /// `bad_request` where the query holds a name but `expect`, holds `expect` more than once, or gives it a value that is no whole number from 1, written in decimal digits alone.
 pub(crate) fn expected(query: Option<&str>) -> Result<Option<NonZeroU32>, Stop> {
     let refused = |what: &str| {
-        bad_request(
+        Stop::new(
+            Code::BadRequest,
             &format!(
                 "The command's query {what}: it holds `{EXPECT}` alone, at most once, with the revision of the card that the command expects."
             ),
@@ -80,7 +69,8 @@ pub(crate) fn expected(query: Option<&str>) -> Result<Option<NonZeroU32>, Stop> 
 /// `bad_request` where the query holds any other name, holds one of the two more than once, or gives `after` a value that is no whole number from 1, written in decimal digits alone, or `card` one that is no card's id.
 pub(crate) fn page(query: Option<&str>) -> Result<(Option<Seq>, Option<CardId>), Stop> {
     let refused = |what: &str| {
-        bad_request(
+        Stop::new(
+            Code::BadRequest,
             &format!(
                 "The feed's query {what}: it holds `{AFTER}`, with the number of a line, and `{OF_CARD}`, with a card's id, each at most once, and nothing else."
             ),
@@ -110,7 +100,8 @@ pub(crate) fn page(query: Option<&str>) -> Result<(Option<Seq>, Option<CardId>),
 pub(crate) fn listed(query: Option<&str>) -> Result<(Option<Id>, Option<usize>), Stop> {
     let most = Page::<()>::MOST;
     let refused = |what: &str| {
-        bad_request(
+        Stop::new(
+            Code::BadRequest,
             &format!(
                 "The list's query {what}: it holds `{AFTER}`, with an object's id, and `{PAGE_LIMIT}`, with a whole number from 1 to {most}, each at most once, and nothing else."
             ),
@@ -186,39 +177,4 @@ fn pairs(query: Option<&str>) -> impl Iterator<Item = (&str, Option<&str>)> {
             pair.split_once('=')
                 .map_or((pair, None), |(name, value)| (name, Some(value)))
         })
-}
-
-/// Returns `body`, which `headers` came with, read whole where it holds [`LIMIT`] bytes at most. A body that states a greater length is refused before any of it is read, and one that does not is refused at its first byte past the limit.
-///
-/// # Errors
-///
-/// `bad_request` where the body is past the limit, or did not arrive whole.
-pub(crate) async fn body(headers: &HeaderMap, body: Body) -> Result<Bytes, Stop> {
-    let past = || {
-        bad_request(
-            &format!("The body holds more than {LIMIT} bytes, the most that this endpoint reads."),
-            &format!("Send a body of {LIMIT} bytes at most."),
-        )
-    };
-    let stated = headers
-        .get(header::CONTENT_LENGTH)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|text| text.parse::<u64>().ok());
-    if stated.is_some_and(|length| length > LIMIT as u64) {
-        return Err(past());
-    }
-    to_bytes(body, LIMIT).await.map_err(|_| {
-        bad_request(
-            &format!("The body was not read whole: it holds more than {LIMIT} bytes, the most that this endpoint reads, or did not arrive whole."),
-            &format!("Send a body of {LIMIT} bytes at most, whole."),
-        )
-    })
-}
-
-/// The refusal `bad_request`, which `message` words, with its `fix`, which says what to send.
-pub(crate) fn bad_request(message: &str, fix: &str) -> Stop {
-    Stop {
-        refusal: Box::new(Refusal::new(Code::BadRequest, message)),
-        fix: Some(fix.to_owned()),
-    }
 }

@@ -28,6 +28,8 @@ cli.workspace = true
 # The card commands' transport, which the program hands the commands with what it found.
 client.workspace = true
 diffs.workspace = true
+# The one answer to a path or a method that no endpoint holds.
+firstorder-http.workspace = true
 # The making of a pool and the endpoints of its runner, which `serve` mounts; and the flow's use
 # cases, its store on Postgres, and the engine's loop, which `serve` runs.
 flow-api.workspace = true

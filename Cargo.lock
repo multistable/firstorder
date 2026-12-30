@@ -1305,6 +1305,7 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "axum",
  "firstorder-board-application",
+ "firstorder-http",
  "firstorder-wire",
  "serde",
  "serde_json",

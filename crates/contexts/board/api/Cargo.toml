@@ -16,9 +16,15 @@ workspace = true
 # The endpoints, as `serve` mounts them.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 board-application.workspace = true
-# The answers, written as JSON.
-serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
-serde_json.workspace = true
+# What every endpoint reads of a request, and answers, alike.
+firstorder-http.workspace = true
+# What a read's path gives, and what its answer writes.
+serde = { version = "1.0.228", default-features = false, features = ["std"] }
 # A request's work runs to its end in a task of its own, though its caller goes.
 tokio = { workspace = true, features = ["rt"] }
 wire.workspace = true
+
+[dev-dependencies]
+# The rule that a fix is held to, whichever endpoint gives it.
+firstorder-http = { workspace = true, features = ["testing"] }
+serde_json.workspace = true

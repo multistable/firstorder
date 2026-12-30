@@ -37,7 +37,7 @@ fn answered(listen: SocketAddr, method: &str, path: &str) -> String {
 /// Scenario: the board's router is served over stores whose making panics with marked words; a card is created, a comment sent to a card, a card read, the feed read, the settings read, the tags listed and a tag read, each by a token of the organisation that its address names, so that the work of each comes to ask for its stores.
 ///
 /// Expected behavior:
-/// - each is answered 500 `bug`, by a sentence that says that the request's work panicked, and nothing more;
+/// - each is answered 500 `bug`, for the reason `panicked`, by a sentence that says that the request's work panicked, and nothing more;
 /// - the marked words are in no byte of any answer, its head or its body.
 #[tokio::test]
 async fn a_request_whose_work_panics_is_answered_a_bug_with_none_of_its_words() {
@@ -67,6 +67,7 @@ async fn a_request_whose_work_panics_is_answered_a_bug_with_none_of_its_words() 
         let (status, body) = parsed(&answer);
         assert_eq!(status, 500, "{body}");
         assert_eq!(body["error"]["code"], "bug", "{body}");
+        assert_eq!(body["error"]["reason"], "panicked", "{body}");
         assert_eq!(
             body["error"]["message"], "The request's work did not end: it panicked.",
             "{body}"
