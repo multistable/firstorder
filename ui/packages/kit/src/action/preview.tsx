@@ -2,9 +2,30 @@
 // The second step of an act that destroys: what it will do, said before it is confirmed (DS-KIT-006).
 import type { ReactElement, ReactNode } from "react";
 
-import { Paragraph } from "../text/index.ts";
+import { focused, Paragraph } from "../text/index.ts";
 
-/** An act previewed, named for a screen reader by the act: what it will do, then what it asks, then its `PreviewActs`. */
+/**
+ * Puts the focus on a step as it opens, and returns what gives it back as the step goes: to what had it
+ * before, the press that opened the step. A focus that has left the step since stays where it is.
+ */
+function enter(step: HTMLElement | null): (() => void) | undefined {
+  if (step === null) {
+    return undefined;
+  }
+  const { ownerDocument: page } = step;
+  const opener = page.activeElement;
+  focused(step);
+  return () => {
+    if (opener instanceof HTMLElement && step.contains(page.activeElement)) {
+      opener.focus();
+    }
+  };
+}
+
+/**
+ * An act previewed, named for a screen reader by the act: what it will do, then what it asks, then its
+ * `PreviewActs`. It takes the focus as it opens, and gives it back as it goes.
+ */
 export function Preview({
   act,
   says,
@@ -16,7 +37,7 @@ export function Preview({
 }): ReactElement {
   return (
     // oxlint-disable-next-line jsx-a11y/prefer-tag-over-role -- the signed boards draw this element with this role, and an element of another name draws otherwise
-    <div className="k-preview" role="group" aria-label={act}>
+    <div ref={enter} className="k-preview" role="group" aria-label={act}>
       <Paragraph>
         <b>{says}</b>
       </Paragraph>
