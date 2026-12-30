@@ -41,7 +41,7 @@ const NAMINGS: [Naming; 2] = [
     },
 ];
 
-/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then each email address that a tag gives as an actor of its `set_by`, as its lead or as an actor of its `accept`, and that no person of the policy has, at that address, in the order of the tags' names and then of the keys in `tags.toml`; then, for the tag [`PAUSED`](wire::policy::PAUSED) and then for [`QUARANTINED`](wire::policy::QUARANTINED), a problem at the tag where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, or anyone sets `quarantined`, and at its `hold` where it is a hold of writes or of landing, or none; and last, the organisation's zone, where `settings.toml` gives a name that no zone of the time zone database has. Empty where the policy names each board once, each address that a tag names is a person's, it declares both tags, each with a hold of turns, no such setter, no group and no effect but its hold, and its zone is one or is left out.
+/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then each email address that a tag gives as an actor of its `set_by`, as its lead or as an actor of its `accept`, and that no person of the policy has, at that address, in the order of the tags' ids and then of the keys in `tags.toml`; then, for the tag [`PAUSED`](wire::policy::PAUSED) and then for [`QUARANTINED`](wire::policy::QUARANTINED), a problem at the tag where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, or anyone sets `quarantined`, and at its `hold` where it is a hold of writes or of landing, or none; and last, the organisation's zone, where `settings.toml` gives a name that no zone of the time zone database has. Empty where the policy names each board once, each address that a tag names is a person's, it declares both tags, each with a hold of turns, no such setter, no group and no effect but its hold, and its zone is one or is left out.
 #[must_use]
 pub fn problems(policy: &Policy) -> Vec<Problem> {
     boards(policy)
@@ -104,7 +104,7 @@ struct Named {
     naming: String,
 }
 
-/// Returns a problem for each email address that a tag names and that no person of the policy has, in any case of its letters `A` to `Z`: at its own pointer, in the order of the tags' names, and then of [`named`]. One rule for every person whom a tag names.
+/// Returns a problem for each email address that a tag names and that no person of the policy has, in any case of its letters `A` to `Z`: at its own pointer, in the order of the tags' ids, and then of [`named`]. One rule for every person whom a tag names.
 fn nobodies(policy: &Policy) -> Vec<Problem> {
     let people: BTreeSet<String> = policy
         .people
@@ -116,7 +116,7 @@ fn nobodies(policy: &Policy) -> Vec<Problem> {
         .tags
         .tag
         .iter()
-        .flat_map(|(name, tag)| named(name, tag))
+        .flat_map(|(id, tag)| named(id, tag))
         .filter(|named| !people.contains(&named.email.folded()))
         .map(|Named { email, at, naming }| {
             let message =
@@ -126,9 +126,9 @@ fn nobodies(policy: &Policy) -> Vec<Problem> {
         .collect()
 }
 
-/// Returns each person whom `tag`, declared under `name`, names by their address, in the order of the keys in `tags.toml`: each actor of its `set_by` that is one, as [`address`] tells, its lead, and each such actor of its `accept`.
-fn named(name: &TagId, tag: &Tag) -> Vec<Named> {
-    let at = |steps: &[&str]| Location::value(&[["tag", name.as_str()].as_slice(), steps].concat());
+/// Returns each person whom `tag`, declared under `id`, names by their address, in the order of the keys in `tags.toml`: each actor of its `set_by` that is one, as [`address`] tells, its lead, and each such actor of its `accept`.
+fn named(id: &TagId, tag: &Tag) -> Vec<Named> {
+    let at = |steps: &[&str]| Location::value(&[["tag", id.as_str()].as_slice(), steps].concat());
     let setters = tag.set_by.iter().enumerate().filter_map(|(index, setter)| {
         let actor = match setter {
             Setter::Kind(_) => return None,
@@ -137,7 +137,7 @@ fn named(name: &TagId, tag: &Tag) -> Vec<Named> {
         Some(Named {
             email: address(actor)?,
             at: at(&["set_by", &index.to_string()]),
-            naming: format!("the tag `{name}` names them in its `set_by`, as one who may set it"),
+            naming: format!("the tag `{id}` names them in its `set_by`, as one who may set it"),
         })
     });
     let lead = tag.route.iter().map(|route| Named {
@@ -154,7 +154,7 @@ fn named(name: &TagId, tag: &Tag) -> Vec<Named> {
             email: address(actor)?,
             at: at(&["accept", "actors", &index.to_string()]),
             naming: format!(
-                "the tag `{name}` names them in its `accept.actors`, as one whose creating a card accepts it"
+                "the tag `{id}` names them in its `accept.actors`, as one whose creating a card accepts it"
             ),
         })
     });
@@ -167,7 +167,7 @@ pub fn address(name: &ActorName) -> Option<Email> {
     name.as_str().parse().ok()
 }
 
-/// Returns each open card among `cards` that carries two tags in effect which disagree under `declared`, the declared tags as the given facts hold them: one entry for each such pair, with every key that the two disagree over. A closed card is never listed, nor a tag carried plain or no longer declared. The entries come in the order of the cards' ids, which is not that of their keys, and then of the tags' names; a card given twice is read once.
+/// Returns each open card among `cards` that carries two tags in effect which disagree under `declared`, the declared tags as the given facts hold them: one entry for each such pair, with every key that the two disagree over. A closed card is never listed, nor a tag carried plain or no longer declared. The entries come in the order of the cards' ids, which is not that of their keys, and then of the tags' ids; a card given twice is read once.
 #[must_use]
 pub fn disagreeing<'a>(
     cards: impl IntoIterator<Item = &'a Card>,
@@ -183,7 +183,7 @@ pub fn disagreeing<'a>(
         .collect()
 }
 
-/// Returns each pair of `card`'s tags in effect under `declared` that disagree, in the order of their names.
+/// Returns each pair of `card`'s tags in effect under `declared` that disagree, in the order of their ids.
 fn pairs(card: &Card, declared: &BTreeMap<TagId, Declared>) -> Vec<Disagreeing> {
     let carried: Vec<(&TagId, &Declared)> = in_effect(card.tags.values(), declared).collect();
     let mut found = Vec::new();

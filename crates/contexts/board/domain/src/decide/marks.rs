@@ -78,7 +78,7 @@ pub(super) fn tag(
     Ok(events)
 }
 
-/// Decides an untag, judged by the tag that the card carries: one in effect by its declaration, and one carried plain, or no longer declared, as a plain tag, whatever the policy declares of its name now, since removing it changes no effect. A tag that the card does not carry is judged by what the policy declares, and then refused `no_tag`.
+/// Decides an untag, judged by the tag that the card carries: one in effect by its declaration, and one carried plain, or no longer declared, as a plain tag, whatever the policy declares of its id now, since removing it changes no effect. A tag that the card does not carry is judged by what the policy declares, and then refused `no_tag`.
 pub(super) fn untag(
     card: &Card,
     command: &Untag,
@@ -101,17 +101,17 @@ pub(super) fn untag(
     })])
 }
 
-/// Returns the declaration by which removing the tag `name` is judged, among `declared`, the tags that the policy declares: that of a tag in effect on the card; none for one that the card carries plain, or that is no longer declared; and for one that the card does not carry, what the policy declares of it.
+/// Returns the declaration by which removing the tag `id` is judged, among `declared`, the tags that the policy declares: that of a tag in effect on the card; none for one that the card carries plain, or that is no longer declared; and for one that the card does not carry, what the policy declares of it.
 pub(crate) fn judged_as<'a>(
     card: Option<&Card>,
-    name: &TagId,
+    id: &TagId,
     declared: &'a BTreeMap<TagId, Declared>,
 ) -> Option<&'a Declared> {
-    match card.and_then(|card| card.tags.get(name)) {
+    match card.and_then(|card| card.tags.get(id)) {
         Some(carried) => in_effect([carried], declared)
             .next()
             .map(|(_, declaration)| declaration),
-        None => declared.get(name),
+        None => declared.get(id),
     }
 }
 
@@ -124,28 +124,28 @@ pub(crate) fn names(setter: &Setter, caller: &Caller) -> bool {
     }
 }
 
-/// Judges whether `caller` may add the tag `name` or remove it: a plain tag by whoever marks cards; a declared one, which carries an effect, by an engineer themself or by one of its setters, and never by a laptop's session, whoever its person is.
+/// Judges whether `caller` may add the tag `id` or remove it: a plain tag by whoever marks cards; a declared one, which carries an effect, by an engineer themself or by one of its setters, and never by a laptop's session, whoever its person is.
 ///
 /// # Errors
 ///
 /// Returns `person_only` or `not_yours` where the caller may not.
 pub(super) fn may_set(
-    name: &TagId,
+    id: &TagId,
     declared: Option<&Declared>,
     caller: &Caller,
 ) -> Result<(), Refused> {
-    may_set_by(name, declared, Who::of(caller), |setter| {
+    may_set_by(id, declared, Who::of(caller), |setter| {
         names(setter, caller)
     })
 }
 
-/// Judges whether `who` may add the tag `name` or remove it, as [`may_set`] says, where `is` says whether a setter that the tag declares is the caller.
+/// Judges whether `who` may add the tag `id` or remove it, as [`may_set`] says, where `is` says whether a setter that the tag declares is the caller.
 ///
 /// # Errors
 ///
 /// Returns `person_only` or `not_yours` where they may not.
 pub(crate) fn may_set_by(
-    name: &TagId,
+    id: &TagId,
     declared: Option<&Declared>,
     who: Who,
     is: impl Fn(&Setter) -> bool,
@@ -166,7 +166,7 @@ pub(crate) fn may_set_by(
         return Err(refuse(
             Code::PersonOnly,
             &format!(
-                "The tag `{name}` carries an effect, so an engineer adds or removes it themself, or one of its setters does, never a laptop's session."
+                "The tag `{id}` carries an effect, so an engineer adds or removes it themself, or one of its setters does, never a laptop's session."
             ),
         ));
     }
@@ -175,30 +175,29 @@ pub(crate) fn may_set_by(
     } else {
         Err(refuse(
             Code::NotYours,
-            &format!("Only an engineer, or one of its setters, adds or removes the tag `{name}`."),
+            &format!("Only an engineer, or one of its setters, adds or removes the tag `{id}`."),
         ))
     }
 }
 
-/// Returns, for each tag of `names` that a new card would be created with, in its order, what refuses it, judged as a `tag` would be beside the tags named before it: a tag named a second time, `duplicate`; one that `sets` refuses; and a declared tag, by `declared`, that disagrees with one named before it, `tag_conflict`, whose sentence names the first key that they disagree over. None for a tag that the card may carry. Every rule that judges the tags of a new card asks this: a create, and a plan's pieces.
+/// Returns, for each tag of `ids` that a new card would be created with, in its order, what refuses it, judged as a `tag` would be beside the tags named before it: a tag named a second time, `duplicate`; one that `sets` refuses; and a declared tag, by `declared`, that disagrees with one named before it, `tag_conflict`, whose sentence names the first key that they disagree over. None for a tag that the card may carry. Every rule that judges the tags of a new card asks this: a create, and a plan's pieces.
 pub(crate) fn new_tags(
-    names: &[TagId],
+    ids: &[TagId],
     declared: &BTreeMap<TagId, Declared>,
     sets: impl Fn(&TagId, Option<&Declared>) -> Result<(), Refused>,
 ) -> Vec<Option<Refused>> {
     let mut seen = BTreeSet::new();
     let mut standing: Vec<(&TagId, &Declared)> = Vec::new();
-    names
-        .iter()
-        .map(|name| {
-            if !seen.insert(name) {
+    ids.iter()
+        .map(|id| {
+            if !seen.insert(id) {
                 return Some(refuse(
                     Code::Duplicate,
-                    &format!("The tag `{name}` is named twice."),
+                    &format!("The tag `{id}` is named twice."),
                 ));
             }
-            let declaration = declared.get(name);
-            if let Err(refused) = sets(name, declaration) {
+            let declaration = declared.get(id);
+            if let Err(refused) = sets(id, declaration) {
                 return Some(refused);
             }
             let declaration = declaration?;
@@ -212,16 +211,16 @@ pub(crate) fn new_tags(
                     Code::TagConflict,
                     &match (first, declaration.group.as_ref()) {
                         (Over::Group, Some(group)) => format!(
-                            "The tags `{other}` and `{name}` are both of the group `{group}`, and a card carries one at most."
+                            "The tags `{other}` and `{id}` are both of the group `{group}`, and a card carries one at most."
                         ),
                         (key, _) => format!(
-                            "The tags `{other}` and `{name}` give two values of `{}`, and a card takes one.",
+                            "The tags `{other}` and `{id}` give two values of `{}`, and a card takes one.",
                             key.name()
                         ),
                     },
                 ));
             }
-            standing.push((name, declaration));
+            standing.push((id, declaration));
             None
         })
         .collect()

@@ -86,10 +86,10 @@ fn decided(
         .map_err(|refused| code_of(&refused))
 }
 
-/// Returns the event that adds the tag `name`, declared.
-fn added(name: &str) -> Event {
+/// Returns the event that adds the tag `id`, declared.
+fn added(id: &str) -> Event {
     Event::TagAdded(TagAdded {
-        name: name.parse().unwrap(),
+        name: id.parse().unwrap(),
         plain: false,
     })
 }
@@ -302,7 +302,7 @@ fn a_create_writes_a_tag_plain_where_the_policy_does_not_declare_it() {
     assert_eq!(backs, [Ok(vec![added("back")]), Err(Code::TagConflict)]);
 }
 
-/// An untag is judged by the tag that the card carries: one in effect by its declaration, an engineer's or a setter's and never a laptop's; one carried plain, or no longer declared, as a plain tag, by whoever marks cards, whatever the policy declares of its name now, since removing it changes no effect. A tag that the card does not carry is judged by what the policy declares of its name, and only then refused `no_tag`.
+/// An untag is judged by the tag that the card carries: one in effect by its declaration, an engineer's or a setter's and never a laptop's; one carried plain, or no longer declared, as a plain tag, by whoever marks cards, whatever the policy declares of its id now, since removing it changes no effect. A tag that the card does not carry is judged by what the policy declares of its id, and only then refused `no_tag`.
 ///
 /// Scenario: the policy declares `front`, `back` and `aside`, as [`declaring`] says, and no longer declares `gone`. The bug carries `front` plain, added before the policy declared it; `aside` declared; and `gone`, declared when it was added. Ada's laptop and a build's turn, which is no setter, each untag the three; ada untags `aside`. Ada's laptop untags `back`, which the bug does not carry, and `never`, which the policy does not declare and the bug does not carry.
 ///

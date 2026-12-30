@@ -23,9 +23,9 @@ pub(super) fn of_paused(steps: &[&str], message: &str) -> Problem {
     problem_of("paused", steps, message)
 }
 
-/// Returns the problem of the tag `name` at `steps` below it, saying `message`.
-pub(super) fn problem_of(name: &str, steps: &[&str], message: &str) -> Problem {
-    let pointer = [["tag", name].as_slice(), steps].concat();
+/// Returns the problem of the tag `id` at `steps` below it, saying `message`.
+pub(super) fn problem_of(id: &str, steps: &[&str], message: &str) -> Problem {
+    let pointer = [["tag", id].as_slice(), steps].concat();
     Problem::new("tags.toml", Location::value(&pointer), message)
 }
 

@@ -4,10 +4,10 @@
 use wire::policy::{Hold, PAUSED, Policy, PolicyFile, QUARANTINED, Setter, Stops, Tag};
 use wire::{Location, Problem};
 
-/// A tag that every policy declares with a hold of turns: its name, whom it may name to set it, and what is said where a policy lacks it or weakens it.
+/// A tag that every policy declares with a hold of turns: its id, whom it may name to set it, and what is said where a policy lacks it or weakens it.
 struct InEveryPolicy {
-    /// The tag's name.
-    name: &'static str,
+    /// The tag's id.
+    id: &'static str,
     /// Whom its `set_by` may name.
     settable: Settable,
     /// What is said of a policy that declares no such tag.
@@ -45,7 +45,7 @@ impl Settable {
 /// The tags that every policy declares with a hold of turns, in the order in which their problems are said.
 const IN_EVERY_POLICY: [InEveryPolicy; 2] = [
     InEveryPolicy {
-        name: PAUSED,
+        id: PAUSED,
         settable: Settable::ByActors,
         undeclared: "`tags.toml` declares no tag `paused`, and every policy declares it, so that a person can stop a card's turns: add `[tag.paused]`, with its `means` and `hold = { what = \"turns\" }`.",
         set_by: "A kind of session may set the tag `paused`, and no agent lifts it: take each `kind:` out of `set_by` under `[tag.paused]` in `tags.toml`.",
@@ -54,7 +54,7 @@ const IN_EVERY_POLICY: [InEveryPolicy; 2] = [
         only_its_hold: "it declares no scope and no requirement, since a pause is its hold and nothing else",
     },
     InEveryPolicy {
-        name: QUARANTINED,
+        id: QUARANTINED,
         settable: Settable::ByNoOne,
         undeclared: "`tags.toml` declares no tag `quarantined`, and every policy declares it, so that an engineer can put aside a card whose work looks wrong: add `[tag.quarantined]`, with its `means` and `hold = { what = \"turns\" }`.",
         set_by: "The tag `quarantined` names who may set it, and only an engineer adds it or removes it: take `set_by` out of `[tag.quarantined]` in `tags.toml`.",
@@ -75,17 +75,17 @@ pub(super) fn problems(policy: &Policy) -> Vec<Problem> {
 impl InEveryPolicy {
     /// Returns the problem of the tag at `key` below it, or at the tag itself where that is none, saying `message`.
     fn problem(&self, key: Option<&str>, message: &str) -> Problem {
-        let steps: Vec<&str> = ["tag", self.name].into_iter().chain(key).collect();
+        let steps: Vec<&str> = ["tag", self.id].into_iter().chain(key).collect();
         Problem::new(PolicyFile::Tags.name(), Location::value(&steps), message)
     }
 
     /// Returns the problem of a tag that declares the key `key`, its group or an effect but its hold, for the reason `why`.
     fn beside(&self, key: &str, why: &str) -> Problem {
-        let name = self.name;
+        let id = self.id;
         self.problem(
             Some(key),
             &format!(
-                "The tag `{name}` declares `{key}`, and {why}: take `{key}` out of `[tag.{name}]` in `tags.toml`."
+                "The tag `{id}` declares `{key}`, and {why}: take `{key}` out of `[tag.{id}]` in `tags.toml`."
             ),
         )
     }
@@ -96,7 +96,7 @@ impl InEveryPolicy {
             .tags
             .tag
             .iter()
-            .find(|(name, _)| name.as_str() == self.name);
+            .find(|(id, _)| id.as_str() == self.id);
         let Some((_, tag)) = declared else {
             return vec![self.problem(None, self.undeclared)];
         };

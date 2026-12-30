@@ -22,10 +22,10 @@ const M: &str = "\n[[milestone]]\nid = \"m\"\ntitle = \"M\"\n";
 /// What the tests add to a milestone so that the person numbered 9, who is none of the organisation's, signs it.
 const SIGNED_BY_9: &str = "signs = \"00000000-0000-0000-0000-000000000009\"\n";
 
-/// Returns the declared tag `name` of the group `area`, with no other effect.
-fn of_area(name: &str) -> (TagId, Declared) {
+/// Returns the declared tag `id` of the group `area`, with no other effect.
+fn of_area(id: &str) -> (TagId, Declared) {
     (
-        name.parse().unwrap(),
+        id.parse().unwrap(),
         Declared {
             group: Some(serde_json::from_value(json!("area")).unwrap()),
             ..declared()

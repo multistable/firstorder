@@ -115,20 +115,20 @@ pub(super) fn reported(card: CardId, board: &BoardId, number: u32, reporter: Act
     made
 }
 
-/// Returns a line that adds the tag `name` to `card`.
-pub(super) fn tagged(card: CardId, name: &str) -> Line {
+/// Returns a line that adds the tag `id` to `card`.
+pub(super) fn tagged(card: CardId, id: &str) -> Line {
     line(
         card,
         Event::TagAdded(TagAdded {
-            name: tag(name),
+            name: tag(id),
             plain: false,
         }),
     )
 }
 
-/// Returns a line that removes the tag `name` from `card`.
-pub(super) fn untagged(card: CardId, name: &str) -> Line {
-    line(card, Event::TagRemoved(TagRemoved { name: tag(name) }))
+/// Returns a line that removes the tag `id` from `card`.
+pub(super) fn untagged(card: CardId, id: &str) -> Line {
+    line(card, Event::TagRemoved(TagRemoved { name: tag(id) }))
 }
 
 /// Returns a line that splits `card` into `pieces`.
@@ -169,9 +169,9 @@ pub(super) fn edited(card: CardId, comment: CommentId) -> Line {
     )
 }
 
-/// Returns the tag's name `name`.
-pub(super) fn tag(name: &str) -> TagId {
-    sure(TagId::from_str(name), "a tag's name")
+/// Returns the tag's id `id`.
+pub(super) fn tag(id: &str) -> TagId {
+    sure(TagId::from_str(id), "a tag's id")
 }
 
 /// The number past which the comments' ids are numbered, so that a comment's id never meets a card's.

@@ -137,31 +137,31 @@ fn creator_accepts(tags: &[TagAdded], caller: &Caller, given: &Given) -> bool {
 
 /// Returns the tags that a create adds, each judged as [`new_tags`] judges a new card's, by whether `caller` may set it, and then by the day's cap of its route.
 fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded>, Refused> {
-    let judged = new_tags(&command.tags, &given.tags, |name, declared| {
-        may_set(name, declared, caller)
+    let judged = new_tags(&command.tags, &given.tags, |id, declared| {
+        may_set(id, declared, caller)
     });
     let mut added = Vec::new();
-    for (name, fault) in command.tags.iter().zip(judged) {
+    for (id, fault) in command.tags.iter().zip(judged) {
         if let Some(refused) = fault {
             return Err(refused);
         }
-        let declared = given.tags.get(name);
+        let declared = given.tags.get(id);
         let cap = declared
             .and_then(|declared| declared.route.as_ref())
             .and_then(|route| route.cap_per_day);
-        let today = given.today.get(name).copied().unwrap_or(0);
+        let today = given.today.get(id).copied().unwrap_or(0);
         if let Some(cap) = cap
             && today >= cap.get()
         {
             return Err(refuse(
                 Code::OverCap,
                 &format!(
-                    "The tag `{name}` has brought its {cap} cards to the board today, its cap: create the card tomorrow, or without the tag."
+                    "The tag `{id}` has brought its {cap} cards to the board today, its cap: create the card tomorrow, or without the tag."
                 ),
             ));
         }
         added.push(TagAdded {
-            name: name.clone(),
+            name: id.clone(),
             plain: declared.is_none(),
         });
     }

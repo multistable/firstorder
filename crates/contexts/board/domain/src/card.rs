@@ -56,7 +56,7 @@ pub struct Card {
     pub closed: Option<Closed>,
     /// The pieces that it was split into, in their order.
     pub pieces: Vec<CardId>,
-    /// Its tags, by name.
+    /// Its tags, by id.
     pub tags: BTreeMap<TagId, TagAdded>,
     /// Its links, by id.
     pub links: BTreeMap<LinkId, LinkAdded>,

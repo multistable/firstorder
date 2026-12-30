@@ -146,7 +146,7 @@ fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagI
         .tags
         .tag
         .iter()
-        .map(|(name, tag)| (name.clone(), one(tag, actors)))
+        .map(|(id, tag)| (id.clone(), one(tag, actors)))
         .collect()
 }
 

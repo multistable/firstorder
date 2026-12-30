@@ -99,7 +99,7 @@ fn the_problems_come_in_the_order_of_their_entries() {
     );
 }
 
-/// A tag's lead whose email no person of the policy has is a problem at its lead, after the boards' problems, in the order of the tags' names.
+/// A tag's lead whose email no person of the policy has is a problem at its lead, after the boards' problems, in the order of the tags' ids.
 ///
 /// Scenario: the sample policy, whose people are grace, ada and alan, lists `main` with `FO` twice; its tag `channel-night` leads to ada@example.com. Two copies of `channel-night` are added: `zeta`, which leads to No.One@example.com, and `alpha`, which leads to nobody@example.com.
 ///
@@ -164,7 +164,7 @@ fn a_lead_written_in_another_case_is_found() {
     assert_eq!(found, [Vec::new(), Vec::new()]);
 }
 
-/// Returns the sample policy, whose people are grace, ada and alan, with a copy of its tag `good-first`, which has no effect, under the name `release`, set by the actors `set_by` and accepted by the creating of a card by one of `accept`.
+/// Returns the sample policy, whose people are grace, ada and alan, with a copy of its tag `good-first`, which has no effect, under the id `release`, set by the actors `set_by` and accepted by the creating of a card by one of `accept`.
 fn naming(set_by: &[&str], accept: &[&str]) -> Policy {
     let mut policy = Policy::samples().remove(0);
     let mut release = policy.tags.tag[&tag("good-first")].clone();
@@ -340,12 +340,12 @@ fn a_zone_that_the_time_zone_database_does_not_name_is_a_problem_at_the_setting(
     );
 }
 
-/// Returns the name `name` of a tag.
-fn tag(name: &str) -> TagId {
-    name.parse().unwrap()
+/// Returns the id `id` of a tag.
+fn tag(id: &str) -> TagId {
+    id.parse().unwrap()
 }
 
-/// Returns the declared tags of the listing's tests: `manual` and `night`, of one group, the first accepted by no one and the second by an engineer; `to-ada` and `to-grace`, each routing to its lead; and `memo`, with no effect, whose name falls between `manual` and `night`.
+/// Returns the declared tags of the listing's tests: `manual` and `night`, of one group, the first accepted by no one and the second by an engineer; `to-ada` and `to-grace`, each routing to its lead; and `memo`, with no effect, whose id falls between `manual` and `night`.
 fn tags() -> BTreeMap<TagId, Declared> {
     let channel = || Some("channel".parse().unwrap());
     let route = |lead| Declared {
@@ -407,7 +407,7 @@ fn entry(n: u128, pair: [&str; 2], over: &[Over]) -> Disagreeing {
 
 /// The open cards whose tags in effect disagree are listed pair by pair, each with every key that its two tags disagree over.
 ///
-/// Scenario: one open card carries, in effect, `manual` and `night`, of one group and two acceptances; `to-ada` and `to-grace`, two routes; and `memo`, which says nothing and stands between `manual` and `night` by name.
+/// Scenario: one open card carries, in effect, `manual` and `night`, of one group and two acceptances; `to-ada` and `to-grace`, two routes; and `memo`, which says nothing and stands between `manual` and `night` by id.
 ///
 /// Expected behavior:
 /// - the card is listed twice: `manual` and `night` over their group and their acceptance, in that order, and `to-ada` and `to-grace` over their route;
@@ -460,15 +460,15 @@ fn a_closed_card_and_a_plain_tag_are_not_listed() {
     assert_eq!(listed, []);
 }
 
-/// The listing follows the cards' ids, whatever their keys and whatever order they are given in, and then the tags' names; a card given twice is listed once.
+/// The listing follows the cards' ids, whatever their keys and whatever order they are given in, and then the tags' ids; a card given twice is listed once.
 ///
 /// Scenario: the card of id 200, the first on its board, and the card of id 100, the second, each carry `manual`, `night`, `to-ada` and `to-grace` in effect; they are given the higher id first, and the lower id twice.
 ///
 /// Expected behavior:
-/// - the card of the lower id comes first, though its key comes second, and each card's pairs come in the order of the tags' names;
+/// - the card of the lower id comes first, though its key comes second, and each card's pairs come in the order of the tags' ids;
 /// - the card given twice is listed once.
 #[test]
-fn the_listing_follows_the_cards_ids_and_then_the_tags_names() {
+fn the_listing_follows_the_cards_ids_and_then_the_tags_ids() {
     let carried = [
         ("to-grace", false),
         ("night", false),

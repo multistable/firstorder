@@ -112,7 +112,7 @@ fn a_tag_conflict_names_the_first_key_at_create_and_at_tag() {
     );
 }
 
-/// A tag that disagrees with two tags, one by their group and the other by a value, is refused naming the first of them: at `tag`, the first carried tag by name; at `create`, the first named before it. Each is told by its own key.
+/// A tag that disagrees with two tags, one by their group and the other by a value, is refused naming the first of them: at `tag`, the first carried tag by id; at `create`, the first named before it. Each is told by its own key.
 ///
 /// Scenario: `mid` is of the group `side` and routes to ada. In one policy `aaa` routes to grace and `zzz` is of `side`; in the other `aaa` is of `side` and `zzz` routes to grace. In each, an engineer tags a bug that carries `aaa` and `zzz` with `mid`, and creates a card with `aaa`, `zzz` and `mid`.
 ///

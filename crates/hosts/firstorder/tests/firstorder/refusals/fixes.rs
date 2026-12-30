@@ -172,7 +172,7 @@ fn sent() -> Vec<Met> {
             "POST",
             to("untag"),
             json!({ "name": "plain" }).to_string(),
-            "Send nothing, or name under a new key a tag that the card carries, by a name that its card view lists under `tags`.",
+            "Send nothing, or name under a new key a tag that the card carries, by an id that its card view lists under `tags`.",
         ),
         (
             "person_only",

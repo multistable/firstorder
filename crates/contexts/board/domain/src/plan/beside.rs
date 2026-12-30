@@ -155,8 +155,8 @@ pub(super) fn card_of(piece: &Piece, index: usize, given: &PlanGiven) -> Vec<Fou
             &["piece", &place, "type"],
         ));
     }
-    let judged = new_tags(&piece.tags, &given.tags, |name: &TagId, declared| {
-        may_set_by(name, declared, Who::Engineer, |_| false)
+    let judged = new_tags(&piece.tags, &given.tags, |id: &TagId, declared| {
+        may_set_by(id, declared, Who::Engineer, |_| false)
     });
     for (step, refused) in judged.iter().enumerate() {
         if let Some(refused) = refused {

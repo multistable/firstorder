@@ -88,7 +88,7 @@ fn beside_a_create(
     command
         .tags
         .iter()
-        .map(|name| by_tag(tags.get(name), caller))
+        .map(|id| by_tag(tags.get(id), caller))
         .chain(takes)
         .collect()
 }

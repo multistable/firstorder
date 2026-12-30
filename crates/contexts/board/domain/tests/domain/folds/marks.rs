@@ -15,22 +15,22 @@ use wire::log::Event;
 use super::{card, fold, revision};
 use crate::fixtures::{engineer, id, turn};
 
-/// Returns the declared tag `name`, keyed by its name.
-fn tag(name: &str) -> (wire::board::TagId, TagAdded) {
+/// Returns the declared tag `id`, keyed by its id.
+fn tag(id: &str) -> (wire::board::TagId, TagAdded) {
     (
-        name.parse().unwrap(),
+        id.parse().unwrap(),
         TagAdded {
-            name: name.parse().unwrap(),
+            name: id.parse().unwrap(),
             plain: false,
         },
     )
 }
 
-/// Returns the plain tag `name`, keyed by its name.
-fn plain(name: &str) -> (wire::board::TagId, TagAdded) {
-    let (name, added) = tag(name);
+/// Returns the plain tag `id`, keyed by its id.
+fn plain(id: &str) -> (wire::board::TagId, TagAdded) {
+    let (id, added) = tag(id);
     (
-        name,
+        id,
         TagAdded {
             plain: true,
             ..added

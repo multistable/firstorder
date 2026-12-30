@@ -213,10 +213,10 @@ fn carrying(tags: &[(&str, bool)]) -> Card {
     card
 }
 
-/// Returns a tag of `name`.
-fn tag(name: &str) -> Command {
+/// Returns a `tag` of the tag `id`.
+fn tag(id: &str) -> Command {
     Command::Tag(Tag {
-        name: name.parse().unwrap(),
+        name: id.parse().unwrap(),
     })
 }
 

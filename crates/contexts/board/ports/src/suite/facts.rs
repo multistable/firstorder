@@ -48,8 +48,8 @@ pub async fn a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_wit
         at(86_400, 0),
     );
     kept_policy(&first, &policy(&["main", "other"])).await;
-    let tags = |card: CardId, names: &[&str]| -> Vec<Line> {
-        names.iter().map(|name| tagged(card, name)).collect()
+    let tags = |card: CardId, ids: &[&str]| -> Vec<Line> {
+        ids.iter().map(|id| tagged(card, id)).collect()
     };
     let make = |card: CardId, board: &BoardId, number: u32, names: &[&str]| -> Vec<Line> {
         let mut lines = vec![created(card, board, number)];
