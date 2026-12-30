@@ -6,6 +6,8 @@ mod answers;
 #[cfg(test)]
 mod credentials;
 #[cfg(test)]
+mod feed;
+#[cfg(test)]
 mod ids;
 #[cfg(test)]
 mod pool;

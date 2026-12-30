@@ -11,7 +11,8 @@ use wire::{Effect, Envelope, Level};
 use crate::Refused;
 use crate::answers::{Answer, Program};
 use crate::card::{
-    ADDRESSED, EXPECTED, Made, Sending, Unsent, addressee, chosen, names, private, refusing,
+    ADDRESSED, EXPECTED, ListOf, Made, Sending, Unsent, addressee, named, names, objects, private,
+    refusing,
 };
 use crate::commands::Command;
 use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread, Written};
@@ -19,7 +20,7 @@ use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread, Written};
 /// An ask put on a card, on the server. Nothing takes it off it whole: an ask withdrawn stands on the card as withdrawn.
 pub(crate) const CARD_ASK: Command = Command {
     words: "card ask",
-    says: "Ask a person on the card named after these words, by its id or the card's key: put the question of `--question`, an ask of the kind of `--kind`, to whom `--to` names, and to them alone with `--private`, for what `--need` says is needed; offer the options of `--options` where it is given, a JSON list of objects of a `key` and a `text`, recommend the one whose key is that of `--recommend`, and give as its default, for when no one answers within the seconds of `--after-seconds` after it was shown, the one whose key is that of `--default`; say with `--reversible` that what its answer decides can be undone, and with `--blocking` that the card waits on it; expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the ask wrote.",
+    says: "Ask a person on the card named after these words, by its id or the card's key: put the question of `--question`, an ask of the kind of `--kind`, to whom `--to` names, and shown with `--private` to nobody but them, whoever asked it and whoever holds `private.read` on the card's board, for what `--need` says is needed; offer the options of `--options` where it is given, a JSON list of objects of a `key` and a `text`, recommend the one whose key is that of `--recommend`, and give as its default, for when no one answers within the seconds of `--after-seconds` after it was shown, the one whose key is that of `--default`; say with `--reversible` that what its answer decides can be undone, and with `--blocking` that the card waits on it; expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the ask wrote.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
@@ -37,7 +38,7 @@ pub(crate) const CARD_ASK: Command = Command {
             Flag::alone("--private"),
             Flag::one_of("--need", NEED).required(),
             Flag::valued("--question").withheld().required(),
-            Flag::valued("--options").withheld(),
+            Flag::valued(OPTIONS.flag).withheld(),
             Flag::valued("--recommend"),
             Flag::valued("--default").together_with("--after-seconds"),
             Flag::written("--after-seconds", WAIT).together_with("--default"),
@@ -78,6 +79,14 @@ const NEEDS: [Need; 6] = [
     Need::Governance,
     Need::Findable,
 ];
+
+/// The options that an ask offers, whose texts are a card's words, and so withheld. A list of none offers none, as a line that leaves the flag out does.
+const OPTIONS: ListOf = ListOf {
+    flag: "--options",
+    what: "the options of an ask",
+    least: 0,
+    fix: "Give `card ask` `--options` a JSON list with an object for each option, its `key`, which is not empty, and its `text`, as `[{\"key\":\"keep\",\"text\":\"Keep it\"}]`, in one word of the line; or leave `--options` out, so that words answer the ask.",
+};
 
 /// A wait in seconds, as a word of a line, which [`seconds`] reads.
 const WAIT: Written = Written {
@@ -126,7 +135,7 @@ fn put(given: &Given<'_>, ask: AskId) -> Result<Ask, Unsent> {
     });
     Ok(Ask {
         ask,
-        kind: chosen(&KINDS, "--kind", value("--kind")?)?,
+        kind: named(&KINDS, value("--kind")?).ok_or_else(|| KIND.unread("--kind"))?,
         to,
         private: private(&CARD_ASK, given, Some(to))?,
         question: value("--question")?.to_owned(),
@@ -135,7 +144,7 @@ fn put(given: &Given<'_>, ask: AskId) -> Result<Ask, Unsent> {
         default: default(given)?,
         reversible: said("--reversible"),
         blocking: said("--blocking"),
-        need: chosen(&NEEDS, "--need", value("--need")?)?,
+        need: named(&NEEDS, value("--need")?).ok_or_else(|| NEED.unread("--need"))?,
     })
 }
 
@@ -143,18 +152,12 @@ fn put(given: &Given<'_>, ask: AskId) -> Result<Ask, Unsent> {
 ///
 /// # Errors
 ///
-/// `usage`, with what to do about it, where the value is no such list. It says nothing of the value, which may hold a card's words.
+/// As [`objects`] says.
 fn options(given: &Given<'_>) -> Result<Vec<AskOption>, Box<Refused>> {
-    let Some(list) = given.value("--options") else {
-        return Ok(Vec::new());
-    };
-    serde_json::from_str(list).map_err(|_| {
-        Refused::usage(
-            "This line gives `--options` a value that is no JSON list of the options of an ask.",
-            "Give `card ask` `--options` a JSON list with an object for each option, its `key`, which is not empty, and its `text`, as `[{\"key\":\"keep\",\"text\":\"Keep it\"}]`, in one word of the line; or leave `--options` out, so that words answer the ask.",
-        )
-        .told([("argument", Value::from("--options"))])
-    })
+    match given.value(OPTIONS.flag) {
+        Some(list) => objects(&OPTIONS, list),
+        None => Ok(Vec::new()),
+    }
 }
 
 /// Returns the default that `given` gives the ask, the option and its wait, which the form takes together or not at all.

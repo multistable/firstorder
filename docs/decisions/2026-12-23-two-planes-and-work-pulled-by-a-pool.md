@@ -1,6 +1,6 @@
 # The program runs in two planes, and a pool pulls work from the plane that keeps the record
 
-Status: accepted
+Status: narrowed by 2026-12-29-each-part-logs-in-as-its-own-database-role.md
 
 ## Context
 

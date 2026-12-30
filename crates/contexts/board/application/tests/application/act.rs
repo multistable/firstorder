@@ -6,13 +6,15 @@ mod turns;
 use firstorder_board_application::{
     Act, Card, Failure, Read, Store, TurnLine, act, begin, finish, lock,
 };
-use wire::board::{ActorId, Command, LinkId, Piece, PlatformCommand, Role, Split, Why};
+use wire::board::{ActorId, Command, LinkId, Piece, PlatformCommand, Role, Split, Via, Why};
 use wire::flow::{AttemptNumber, AttemptStarted, TurnNumber};
 use wire::landing::PullState;
+use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::commit::code;
 use crate::given::{card, create, head, judging, kept, sent};
+use turns::platforms;
 
 /// A platform's command acts in a unit that its caller opened: what it writes is kept when the caller finishes the unit, and a refused one writes nothing and leaves the unit going on.
 ///
@@ -108,15 +110,16 @@ async fn a_second_act_on_a_card_is_decided_on_the_card_as_the_first_left_it() {
     );
 }
 
-/// What the platform writes of a card is refused where the policy that judges it does not state the card's board, as a command is, and nothing of it is written: a line of the card's turn, and what was found of its pulls.
+/// The platform's command to a card, and what it found of the card's pulls, are refused where the policy that judges them does not state the card's board, as a caller's command is, and nothing of either is written.
 ///
-/// Scenario: a person creates the card 1 on the board `main`; a unit locks the card, and acts on it, judged by a policy that states the board `side` alone, that an attempt of its turn was heard to run, and then that a pull of it is open; the unit finishes.
+/// Scenario: a person creates the card 1 on the board `main`; a unit locks the card, and acts on it, judged by a policy that states the board `side` alone, the platform's move into working for a pull request opened, and then that a pull of it is open; the unit finishes.
 ///
 /// Expected behavior:
 /// - each is refused `bug`, and the unit goes on;
 /// - the log's head does not move.
 #[tokio::test]
-async fn what_the_platform_writes_on_a_board_that_the_policy_does_not_state_is_refused_bug() {
+async fn a_platforms_command_and_what_it_found_on_a_board_that_the_policy_does_not_state_are_refused_bug()
+ {
     let empty = kept(&["main"]).await;
     let store = empty.store();
     sent(&store, card(1), &create(1, None), "create-1")
@@ -131,14 +134,7 @@ async fn what_the_platform_writes_on_a_board_that_the_policy_does_not_state_is_r
     let locked = folded(read);
     let mut refused = Vec::new();
     for given in [
-        Act::Turn {
-            card: &locked,
-            lines: &[TurnLine::Heard(AttemptStarted {
-                turn: TurnNumber::FIRST,
-                attempt: AttemptNumber::FIRST,
-            })],
-            actor: ActorId::numbered(0xf001),
-        },
+        platform(&locked, Role::Working, Why::PullOpened),
         Act::Found {
             card: &locked,
             found: &[(LinkId::numbered(0xa_0001), PullState::Open)],
@@ -155,6 +151,69 @@ async fn what_the_platform_writes_on_a_board_that_the_policy_does_not_state_is_r
 
     assert_eq!(refused, [Some(Code::Bug), Some(Code::Bug)]);
     assert_eq!(after, before);
+}
+
+/// A line of a card's turn is written though the policy does not state the card's board, since nothing judges it, and a second act in the unit goes on from the card as the line left it.
+///
+/// Scenario: a person creates the card 1 on the board `main`; through the store run as the platform's database role, a unit locks the card, and acts on it, by a policy that states the board `side` alone, that an attempt of its turn was heard to run, twice, the second time on the card as the first act handed it back; the unit finishes.
+///
+/// Expected behavior:
+/// - each act writes its one line, `attempt.started`, by the platform's actor through the engine, under the policy's number, at the card's next revision;
+/// - the store reads the card that the second act handed back, still on the board `main`;
+/// - the log holds two lines more.
+#[tokio::test]
+async fn a_turns_line_is_written_on_a_board_that_the_policy_does_not_state() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    sent(&store, card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let before = head(&store).await;
+    let judging = judging(&["side"]);
+    let heard = AttemptStarted {
+        turn: TurnNumber::FIRST,
+        attempt: AttemptNumber::FIRST,
+    };
+    let actor = ActorId::numbered(0xf001);
+    let engines = platforms(&empty);
+
+    let unit = begin(&engines).await.unwrap();
+    let (mut unit, read) = lock(&engines, unit, card(1)).await.unwrap();
+    let locked = folded(read);
+    let (mut left, mut wrote) = (locked.clone(), Vec::new());
+    for _ in 1..=2 {
+        let turn = Act::Turn {
+            card: &left,
+            lines: &[TurnLine::Heard(heard)],
+            actor,
+        };
+        let acted;
+        (unit, acted) = act(&engines, unit, &judging, turn).await.unwrap();
+        let acted = acted.unwrap();
+        wrote.extend(acted.entries);
+        left = acted.card.unwrap();
+    }
+    finish(&engines, unit).await.unwrap();
+    let after = head(&store).await;
+    let read = folded(store.read_card(card(1)).await.unwrap());
+    empty.remove().await.unwrap();
+
+    let [first, second] = &wrote[..] else {
+        panic!("one line an act: {wrote:?}")
+    };
+    for (entry, on) in [(first, 1), (second, 2)] {
+        assert_eq!(entry.event, Event::AttemptStarted(heard), "act {on}");
+        let by = (entry.actor, &entry.via, entry.policy);
+        let policy = judging.policy;
+        assert_eq!(by, (actor, &Open::Known(Via::Engine), policy), "act {on}");
+        let revision = entry.spot.unwrap().revision.get();
+        assert_eq!(revision, locked.revision.get() + on, "act {on}");
+    }
+    assert_eq!((&read, &read.board), (&left, &locked.board));
+    assert_eq!(
+        after.map(|seq| seq.get().get()),
+        before.map(|seq| seq.get().get() + 2)
+    );
 }
 
 /// Returns a split into the cards numbered `pieces`.
@@ -193,6 +252,11 @@ pub(crate) fn platform(card: &Card, to: Role, why: Why) -> Act<'_> {
 pub(crate) fn folded(read: Option<Read>) -> Card {
     match read {
         Some(Read::Card(card)) => *card,
-        Some(Read::Newer { kind: _, v: _ }) | None => panic!("the card is kept, and read"),
+        Some(Read::Newer {
+            board: _,
+            kind: _,
+            v: _,
+        })
+        | None => panic!("the card is kept, and read"),
     }
 }

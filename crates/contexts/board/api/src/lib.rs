@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, and an organisation's settings read.
+//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, a page of the feed read, and an organisation's settings read.
 //!
 //! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
 //!
-//! Each request is read in one order: its path, and one whose parts are no text is refused before anything else, while whoever mounts the endpoints answers a path or a method that none of them holds; the token that it shows, a laptop's and no other type's, held first to the organisation that its path names, before any store is made or asked, and then read, before the board is touched; then what it asks, the command's name, its key, the revision of the card that a command's query expects, and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, a refusal with the HTTP status of its class and the fix of its code at that endpoint, never an answer in another's words. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
+//! Each request is read in one order: its path, and one whose parts are no text is refused before anything else, while whoever mounts the endpoints answers a path or a method that none of them holds; the token that it shows, a laptop's and no other type's, held first to the organisation that its path names, before any store is made or asked, and then read, before the board is touched; then what it asks, the command's name, its key, what its query holds, and its body, which is refused unread past its limit; then the policy in force, read from the store for that request alone, and who the caller is under it; and last the board's use case. Each answers the envelope that every command answers, but the feed, whose page is lines; a refusal is that envelope everywhere, with the HTTP status of its class and the fix of its code at that endpoint, never an answer in another's words. A request's work runs to its end in a task of its own, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
 //!
 //! Nothing here writes a line to either stream: no header's value and no body is printed, at any level.
 
 mod answer;
+mod feed;
 mod objects;
 mod read;
 
@@ -21,12 +22,12 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::{MethodFilter, on};
 use board_application::{
-    Addressed, Sender, Sent, Store, access, bearer, caller, card_addressed, card_named, commit,
-    judging, token_at, view,
+    Addressed, Sender, Sent, Store, access, bearer, caller, card_addressed, commit, judging,
+    token_at, view,
 };
 use wire::access::OrganisationId;
 use wire::board::{ActorId, Command};
-use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, SETTINGS_AT, commands};
+use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT, commands};
 use wire::{Code, Refusal};
 
 pub use crate::answer::fix;
@@ -41,7 +42,7 @@ pub struct Stores<S, A> {
     pub access: A,
 }
 
-/// Returns the board's endpoints, those that `wire::endpoints` names of the cards and of the settings, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its token both name, and drops what it made as it ends, so making them must ask the database nothing.
+/// Returns the board's endpoints, those that `wire::endpoints` names of the cards, of the feed and of the settings, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its token both name, and drops what it made as it ends, so making them must ask the database nothing.
 pub fn endpoints<S, A, M>(stores: M) -> Router
 where
     S: Store + Send + Sync + 'static,
@@ -117,6 +118,7 @@ where
                 },
             ),
         )
+        .merge(feed::endpoints(stores.clone()))
         .merge(objects::endpoints(stores))
 }
 
@@ -245,8 +247,8 @@ async fn sent<S: Store, A: access::Store<Unit = S::Unit>>(
     }
 }
 
-/// Reads the card of the organisation that `org` names that `card` names, by its id or its key, as its view.
-async fn shown<S: Store, A: access::Store>(
+/// Reads the card of the organisation that `org` names that `card` names, by its id or its key, as its view, for a caller who may read it.
+async fn shown<S: Store, A: access::Store<Unit = S::Unit>>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
     org: String,
     card: String,
@@ -255,9 +257,11 @@ async fn shown<S: Store, A: access::Store>(
     let work = async {
         let (actor, stores) = entered(stores, &org, &headers).await?;
         let judging = judging(&stores.board, &stores.access).await?;
-        let caller = caller(actor, &judging);
-        let read = card_named(&stores.board, &judging, &card).await?;
-        Ok::<_, Stop>(view(read, &judging, &caller)?)
+        let sender = Sender {
+            organisation: &its(&org)?,
+            caller: &caller(actor, &judging),
+        };
+        Ok::<_, Stop>(view(&stores.board, &stores.access, &judging, &sender, &card).await?)
     };
     match work.await {
         Ok(view) => answered("card", view),
@@ -276,7 +280,7 @@ fn unread(method: &Method, uri: &Uri) -> Response {
                 "No endpoint reads `{asked}`: an `{{org}}`, a `{{card}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
             ),
             &format!(
-                "Name the organisation by its id, the card by its id or its key, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}` and `{SETTINGS_AT}` take them."
+                "Name the organisation by its id, the card by its id or its key, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{FEED_AT}` and `{SETTINGS_AT}` take them."
             ),
         ),
     )

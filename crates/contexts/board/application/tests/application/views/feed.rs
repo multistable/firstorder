@@ -10,7 +10,7 @@ use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::{DatabaseRole, Empty};
 use board_ports::Line;
 use board_ports::suite::{ByHand, Stores as _, created_on};
-use firstorder_board_application::{Fed, Judging, Sender, Store, card_named, feed, follow, view};
+use firstorder_board_application::{Fed, Judging, Sender, Store, feed, follow};
 use serde_json::{Value, json};
 use wire::access::{
     At, Caller, Connector, GrantGiven, GrantRevoked, Kind, OrgCreated, Role, Surface, Turn,
@@ -20,9 +20,12 @@ use wire::board::{
     CommentEdited, CommentId, NoteAdded, PolicyNumber, Seq, Via,
 };
 use wire::log::Event;
+use wire::policy::PolicyChanged;
 use wire::{Code, Refusal, Sample};
 
-use crate::given::{Granted, ORGANISATION, board, card, comment_id, first_owner, judging, kept};
+use crate::given::{
+    self, Granted, ORGANISATION, board, card, comment_id, first_owner, judging, kept,
+};
 
 /// The boards of every policy here.
 const BOARDS: [&str; 2] = ["main", "other"];
@@ -235,33 +238,31 @@ fn viewed(view: &CardView, entry: &Value) -> Option<bool> {
 
 /// Private words are left out of the feed as a view of their card leaves them out: the line stands, with who wrote it, when and for whom, and without its words, for each reader to whom the view would not show them.
 ///
-/// Scenario: the card 1 is created on `main` with a comment for everyone, one for its reporter alone, written again, and two asks of its engineer alone, one answered and one withdrawn. Four engineers of the board read the feed, and view the card: the writer, the card's reporter, its engineer, and one who is nobody to it.
+/// Scenario: the card 1 is created on `main` with a comment for everyone, one for its reporter alone, written again, and two asks of its engineer alone, one answered and one withdrawn. Four whom the policy lists as reporters, who hold no `private.read`, read the feed, and view the card: the writer, the card's reporter, its engineer, and one who is nobody to it; and so does the policy's first owner, who is nobody to it and holds every permission.
 ///
 /// Expected behavior:
 /// - for each reader and each of the seven lines, the line holds its payload where, and only where, the view shows the words of its comment or its ask;
-/// - the writer is told each line whole; the reporter not the asks' four; the engineer not the comment's two; and the last none of the six;
+/// - the writer is told each line whole; the reporter not the asks' four; the engineer not the comment's two; whoever is nobody to it none of the six; and the first owner each line whole;
 /// - a line without its words is what the log holds of it but its payload, and `to`, whom the words are for;
-/// - what the last is told holds no private word.
+/// - what whoever is nobody to it is told holds no private word.
 #[tokio::test]
 async fn private_words_are_left_out_of_the_feed_as_a_view_leaves_them_out() {
     let empty = kept(&BOARDS).await;
     let store = empty.store();
     created_on(&store, &board("main"), card(1), 1, &words()).await;
     let readers = [WRITER, REPORTER, ENGINEER, OTHER];
-    let judging = listing(&readers);
+    let mut judging = listing(&[]);
+    let listed = readers.map(|actor| (actor, Role::Reporter));
+    judging.listed.extend(listed);
     let nobody = Granted::default();
     let whole = log(&store).await;
-    let folded = card_named(&store, &judging, &card(1).to_string())
-        .await
-        .unwrap();
+    let named = card(1).to_string();
 
     let mut withheld = Vec::new();
-    for actor in readers {
-        let caller = on_page(actor, Role::Engineer);
-        let page = read(&store, (&nobody, &judging), &caller, None, None)
-            .await
-            .unwrap();
-        let view = view(folded.clone(), &judging, &caller).unwrap();
+    for (actor, role) in listed.into_iter().chain([(first_owner(), Role::Owner)]) {
+        let (caller, by) = (on_page(actor, role), (&nobody, &judging));
+        let page = read(&store, by, &caller, None, None).await.unwrap();
+        let view = given::viewed(&store, by, &named, &caller).await.unwrap();
         let mut without = Vec::new();
         for (line, entry) in page.iter().zip(&whole).skip(1) {
             let shown = line["item"].get("payload").is_some();
@@ -291,18 +292,24 @@ async fn private_words_are_left_out_of_the_feed_as_a_view_leaves_them_out() {
 
     assert_eq!(
         withheld,
-        [vec![], vec![5, 6, 7, 8], vec![3, 4], vec![3, 4, 5, 6, 7, 8]]
+        [
+            vec![],
+            vec![5, 6, 7, 8],
+            vec![3, 4],
+            vec![3, 4, 5, 6, 7, 8],
+            vec![]
+        ]
     );
 }
 
 /// The organisation's own lines are its administrators' to read, but its making, which every member reads, and no guest.
 ///
-/// Scenario: a log holds the making of the organisation, a grant given at the board `main`, and its revocation, none on a card. The feed is read by the administrator; by an engineer; by a reporter; by a guest who is granted an engineer's role on `main`, the board that the grant names; and by a guest who is granted nothing.
+/// Scenario: a log holds the making of the organisation, a grant given at the board `main`, its revocation, and a change of the policy, none on a card. The feed is read by the administrator; by an engineer; by a reporter; by a guest who is granted an engineer's role on `main`, the board that the grant names; and by a guest who is granted nothing.
 ///
 /// Expected behavior:
-/// - the administrator reads the three lines whole;
+/// - the administrator reads the four lines whole;
 /// - the engineer and the reporter read the making alone;
-/// - neither guest reads any, and each is told that the log was read to its third line.
+/// - neither guest reads any, and each is told that the log was read to its fourth line.
 #[tokio::test]
 async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
     // The board's own commands write no line of an organisation's making, so the store runs
@@ -315,6 +322,7 @@ async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
         Event::OrgCreated(OrgCreated::samples().remove(0)),
         Event::GrantGiven(given),
         Event::GrantRevoked(revoked),
+        Event::PolicyChanged(PolicyChanged::samples().remove(0)),
     ]
     .map(|event| Line {
         card: None,
@@ -343,7 +351,7 @@ async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
     let whole = log(&store).await;
     empty.remove().await.unwrap();
 
-    assert_eq!(pages[0][..3], whole);
+    assert_eq!(pages[0][..4], whole);
     for page in &pages[1..3] {
         assert_eq!(page[..1], whole[..1]);
         assert_eq!(told(page), (vec![1], "closed"));
@@ -351,7 +359,7 @@ async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
     for page in &pages[3..] {
         assert_eq!(told(page), (vec![], "closed"));
     }
-    assert!(pages.iter().all(|page| gone(page) == Some(3)), "{pages:?}");
+    assert!(pages.iter().all(|page| gone(page) == Some(4)), "{pages:?}");
 }
 
 /// A line of a kind, or a shape of its kind, that this program does not know goes out by its number, its card and its kind alone, to whoever reads its board, or to the administrators where it is on no card.

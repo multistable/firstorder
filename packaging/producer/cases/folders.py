@@ -13,6 +13,7 @@ from producer.notices import (
     WRITTEN_FROM,
     Notices,
     crates_file,
+    font_licences,
     keep,
     kept_records,
     library_record,
@@ -95,7 +96,8 @@ def sum_cases(release: Release, whole: Path, folder: Path) -> Cases:
         (
             (
                 "a folder says the sum of the lock, of cargo-about's configuration, of the "
-                "template, of the records of the kept files and of each kept file"
+                "template, of the records of the kept files, of each kept file, of the lock of "
+                "the pages' packages and of the licence of each of their fonts"
             ),
             [line.partition("  ")[2] for line in lines]
             == [
@@ -104,6 +106,8 @@ def sum_cases(release: Release, whole: Path, folder: Path) -> Cases:
                 "packaging/notices/notices.hbs\n",
                 "packaging/notices/linked.toml\n",
                 *(f"packaging/notices/{kept['file']}\n" for kept in kept_records()),
+                "ui/pnpm-lock.yaml\n",
+                *(f"ui/design-system/fonts/{name}\n" for name in font_licences()),
             ],
         )
     ]

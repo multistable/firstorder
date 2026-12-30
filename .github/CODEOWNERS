@@ -41,6 +41,9 @@
 /typescript/firstorder/pnpm-workspace.yaml @raufer
 /typescript/firstorder/references.ts @raufer
 /typescript/firstorder/tsconfig.json @raufer
+/ui/app/package.json @raufer
+/ui/app/tsconfig.json @raufer
+/ui/app/vite.config.ts @raufer
 /ui/package.json @raufer
 /ui/packages/kit/package.json @raufer
 /ui/packages/kit/tsconfig.json @raufer
@@ -50,6 +53,7 @@
 /ui/tools/generate.ts @raufer
 /ui/tools/package.json @raufer
 /ui/tools/render.ts @raufer
+/ui/tools/screens.ts @raufer
 /ui/tools/src/ @raufer
 /ui/tools/tsconfig.json @raufer
 /zizmor.yml @raufer

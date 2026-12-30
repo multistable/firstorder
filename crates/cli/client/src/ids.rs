@@ -15,6 +15,11 @@ pub fn card(key: &CommandKey) -> CardId {
     CardId::of_bytes(made("card", key))
 }
 
+/// Returns the id of the card of each piece that a `split` under `key` makes, in the order of the pieces, without end: the first is made of the name `piece 1 <key>`, the next of `piece 2 <key>`.
+pub fn pieces(key: &CommandKey) -> impl Iterator<Item = CardId> {
+    (1_u64..).map(move |n| CardId::of_bytes(made(&format!("piece {n}"), key)))
+}
+
 /// Returns the id of the comment that a `comment` under `key` makes.
 #[must_use]
 pub fn comment(key: &CommandKey) -> CommentId {

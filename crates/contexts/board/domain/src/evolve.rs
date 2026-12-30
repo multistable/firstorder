@@ -80,7 +80,8 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::AttemptStarted(_)
         | Event::GrantGiven(_)
         | Event::GrantRevoked(_)
-        | Event::OrgCreated(_) => {}
+        | Event::OrgCreated(_)
+        | Event::PolicyChanged(_) => {}
         Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
         Event::CardAccepted(accepted) => {
@@ -106,10 +107,10 @@ fn fold(card: &mut Card, entry: &Entry) {
         Event::CardAssigned(assigned) => card.engineer = Some(assigned.engineer),
         Event::CardOwnerSet(set) => card.owner = set.owner,
         Event::TagAdded(tag) => {
-            card.tags.insert(tag.name.clone(), tag.clone());
+            card.tags.insert(tag.tag.clone(), tag.clone());
         }
         Event::TagRemoved(tag) => {
-            card.tags.remove(&tag.name);
+            card.tags.remove(&tag.tag);
         }
         Event::LinkAdded(link) => {
             card.links.insert(link.link, link.clone());
@@ -325,6 +326,7 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::AttemptStarted(_)
         | Event::GrantGiven(_)
         | Event::GrantRevoked(_)
-        | Event::OrgCreated(_) => {}
+        | Event::OrgCreated(_)
+        | Event::PolicyChanged(_) => {}
     }
 }

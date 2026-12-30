@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The command table of the page: who may send each command, for every sort of caller; and in `asked`, what each command asks of them.
+//! The command table of the page: who may send each command, for every sort of caller; in `answers`, which asks a laptop answers; and in `asked`, what each command asks of them.
 
+#[cfg(test)]
+mod answers;
 #[cfg(test)]
 mod asked;
 
@@ -106,7 +108,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "answer",
-        "ok ok ok ok person_only person_only person_only person_only not_yours not_yours ok",
+        "ok ok ok ok ok ok not_yours not_yours not_yours not_yours ok",
     ),
     (
         "withdraw_ask",
@@ -231,12 +233,10 @@ fn word_command(name: &str) -> Option<Command> {
 
 /// Returns the commands that mark a card, by their row's name.
 fn mark_command(name: &str) -> Option<Command> {
-    let tag = |name: &str| name.parse().unwrap();
+    let tag = |id: &str| id.parse().unwrap();
     Some(match name {
-        "tag" => Command::Tag(Tag { name: tag("later") }),
-        "untag" => Command::Untag(Untag {
-            name: tag("triage"),
-        }),
+        "tag" => Command::Tag(Tag { tag: tag("later") }),
+        "untag" => Command::Untag(Untag { tag: tag("triage") }),
         "link" => link(41),
         "unlink" => Command::Unlink(Unlink {
             link: id(40),
@@ -322,7 +322,7 @@ pub(crate) fn marked() -> Card {
         (said(32, "Not needed any more."), the_reporter),
         (
             Command::Tag(Tag {
-                name: "triage".parse().unwrap(),
+                tag: "triage".parse().unwrap(),
             }),
             engineer(),
         ),
@@ -417,9 +417,8 @@ fn the_command_table_gives_each_command_to_its_callers() {
 /// Scenario: an engineer puts ask 52 on the bug of [`marked`], for the reporters of its duplicates; each sort of caller answers it.
 ///
 /// Expected behavior:
-/// - an engineer, an owner and a connector for an engineer answer it;
-/// - the card's reporter and a guest are refused `not_yours`, an extension and the platform too;
-/// - every laptop and turn is refused `person_only`.
+/// - an engineer, their laptop, an owner and a connector for an engineer answer it, since it is a question;
+/// - the card's reporter, their laptop and a guest are refused `not_yours`, and each turn, an extension and the platform too.
 #[test]
 fn an_ask_for_the_reporters_of_duplicates_is_an_engineers_to_answer() {
     let put = ask_to(52, Addressee::DuplicateReporters);
@@ -445,7 +444,7 @@ fn an_ask_for_the_reporters_of_duplicates_is_an_engineers_to_answer() {
 
     assert_eq!(
         met.join(" "),
-        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok"
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok"
     );
 }
 

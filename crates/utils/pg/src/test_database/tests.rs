@@ -8,7 +8,7 @@ use sqlx::ConnectOptions as _;
 use uuid::Uuid;
 
 use super::{NotMade, PREFIX, TestDatabase, address, server};
-use crate::{Address, Database, Failure, Timeouts};
+use crate::{Address, Database, Failure, Flaw, Timeouts, Unready, unready};
 
 /// An unset variable and an empty one are both unset.
 ///
@@ -147,7 +147,7 @@ async fn an_address_with_another_user_logs_in_by_the_same_password() {
     let given = Address::read(test.address.to_url_lossy().as_str()).unwrap();
     let other = given.with_user(role).unwrap();
 
-    let opened = Database::open(&other, TestDatabase::TIMEOUTS).await;
+    let opened = Database::open(&other).await;
     let read: Result<(String, String), Failure> = match opened {
         Ok(database) => {
             let mut reading = database.begin().await.unwrap();
@@ -164,5 +164,62 @@ async fn an_address_with_another_user_logs_in_by_the_same_password() {
     assert_eq!(
         (given.holds_password(), other.holds_password(), read),
         (true, true, Ok((role.to_owned(), name)))
+    );
+}
+
+/// A superuser's login is read as itself, though its address asks for another session's role: Postgres sets `session_authorization` itself as a login completes, over what a client sends as it opens, and says nothing of what was sent. So no login hides behind a role that a row rule binds.
+///
+/// Scenario: a role of the test's own is made a superuser; the test database is opened as it by two addresses, whose options set `session_authorization`, and then `role`, to the named role, which a row rule binds; of each, what keeps it from serving is read, and the two roles that a connection shows.
+///
+/// Expected behavior:
+/// - the server lets both in, and each logged in as the test's own role;
+/// - the first runs as that role too, and its one reason is that it is a superuser;
+/// - the second runs as the named role, and its one reason is that it is switched: so the server was sent what each address's options hold.
+#[tokio::test]
+async fn a_superusers_login_that_asks_for_another_sessions_role_is_read_as_itself() {
+    let bound = "firstorder_test_bound";
+    let login = format!("firstorder_planted_{}_session", Uuid::new_v4().simple());
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[&login, bound])
+        .await
+        .unwrap();
+    test.administered(format!("ALTER ROLE {login} SUPERUSER"))
+        .await
+        .unwrap();
+
+    let mut read = Vec::new();
+    for setting in ["session_authorization", "role"] {
+        let mut given = test.address.to_url_lossy();
+        let option = format!("options[{setting}]");
+        given.query_pairs_mut().append_pair(&option, bound);
+        let asking = Address::read(given.as_str()).unwrap();
+        let database = Database::open(&asking.with_user(&login).unwrap())
+            .await
+            .unwrap();
+        let reasons = unready(&database).await.unwrap();
+        let mut reading = database.begin().await.unwrap();
+        let shown: (String, String) =
+            sqlx::query_as("SELECT session_user::text, current_user::text")
+                .fetch_one(reading.connection())
+                .await
+                .unwrap();
+        read.push((shown, reasons));
+    }
+    test.administered(format!("DROP ROLE {login}"))
+        .await
+        .unwrap();
+    test.remove().await.unwrap();
+
+    let itself = (login.clone(), login.clone());
+    let superuser = Flaw::Superuser {
+        role: login.clone(),
+    };
+    let role = bound.to_owned();
+    let other = (login.clone(), role.clone());
+    assert_eq!(
+        read,
+        [
+            (itself, vec![Unready::Passes(superuser)]),
+            (other, vec![Unready::Switched { login, role }]),
+        ]
     );
 }

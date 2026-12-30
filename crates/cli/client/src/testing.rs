@@ -36,7 +36,7 @@ impl Answering {
         }
     }
 
-    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; a pool's call's `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`.
+    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; for a read of the feed, `feed`, with its `after` and its `card`; and, for a call of a pool, `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`.
     #[must_use]
     pub fn calls(&self) -> Vec<Value> {
         self.calls.borrow().clone()
@@ -54,6 +54,7 @@ impl Transport for Answering {
                 expect,
             } => json!({"card": card, "command": command, "key": key.as_str(), "expect": expect}),
             Call::Read { card } => json!({"read": card}),
+            Call::Feed { after, card } => json!({"feed": {"after": after, "card": card}}),
             Call::Register { pool, call } => json!({"pool": pool, "register": call}),
             Call::Claim { pool, call } => json!({"pool": pool, "claim": call}),
             Call::Return { pool, call } => json!({"pool": pool, "return": call}),

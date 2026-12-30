@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
+//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
 
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::slice;
 use std::str::FromStr;
 
 use access_application::{
     Bearer, Founders, Made, NewOrganisation, Store, Token, TokenType, make_organisation,
 };
 use access_domain::Email;
+use access_ports::Found;
+use access_ports::suite::{LONG_AGO, keep_persons_token, keep_pools_token};
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
@@ -20,7 +21,7 @@ use wire::policy;
 
 use crate::organisations::{files, made_with_token};
 use crate::running::{Running, WAIT};
-use crate::serve::{LOCAL, LOOPBACK, VARIABLE, asked, local, serve, started};
+use crate::serve::{LOCAL, asked, front_of, local, started};
 
 /// The schema of what `GET /v1/orgs/{org}/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../../contracts/card-view.json");
@@ -37,11 +38,8 @@ pub(crate) const OTHER: &str = "00000000-0000-4000-8000-000000000002";
 /// The id of the second organisation, which [`beta`] makes.
 pub(crate) const BETA: &str = "beta";
 
-/// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
-pub(crate) const LONG_AGO: i64 = 978_307_200_000_000;
-
 /// The fix of a path or a method that no endpoint holds: the address of each endpoint, every command on a card under one.
-pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/settings`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire`.";
+pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire`.";
 
 /// A program that serves, with where it listens and a token to call it by.
 pub(crate) struct Served {
@@ -69,11 +67,10 @@ pub(crate) fn served(
     }
 }
 
-/// Starts `serve` on `test`, which is of the program's tables, on a port of the loopback that the system chooses, with `environment` besides, and returns it with the address that it says that it listens on, once it is ready.
+/// Starts `serve` for its front on `test`, which is of the program's tables, on a port of the loopback that the system chooses, with `environment` besides, and returns it with the address that it says that it listens on, once it is ready.
 pub(crate) fn serving(test: &TestDatabase, environment: &[(&str, &str)]) -> (Running, SocketAddr) {
-    let mut command = serve(&["--listen", LOOPBACK]);
+    let mut command = front_of(test);
     command.envs(environment.iter().copied());
-    test.hand_to(&mut command, VARIABLE);
     let (running, listen) = started(&mut command);
     assert_eq!(asked(listen, "/readyz"), 200);
     (running, listen)
@@ -133,14 +130,29 @@ async fn kept_token_of(bound: &Bound, org: &str, address: &str, bytes: &[u8; 32]
     let address = Email::read(&policy::Email::from_str(address).unwrap());
     let token = Token::made(TokenType::Laptop, &organisation, bytes);
     let unit = bound.begin().await.unwrap();
-    let (unit, _) = store.live(unit, slice::from_ref(&address)).await.unwrap();
     let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();
-    let (unit, actor) = store.actor(unit, &address, id).await.unwrap();
-    let unit = store
-        .keep_token(unit, &token.hash(), &Bearer::Laptop(actor))
-        .await
-        .unwrap();
-    unit.finish().await.unwrap();
+    let kept = keep_persons_token(&store, unit, &address, id, &token).await;
+    kept.unwrap().finish().await.unwrap();
+    token.written().to_owned()
+}
+
+/// Keeps for the pool `pool` of the organisation `org`, to which `bound` is bound, a token whose random bytes are each `byte`, made at the time of the unit that `bound` begins, and returns it.
+pub(crate) async fn kept_for_a_pool(bound: &Bound, org: &str, pool: &str, byte: u8) -> Token {
+    let store = access_infrastructure::PostgresStore::new(bound.clone());
+    let token = Token::made(TokenType::Pool, &org.parse().unwrap(), &[byte; 32]);
+    let unit = bound.begin().await.unwrap();
+    let kept = keep_pools_token(&store, unit, &pool.parse().unwrap(), &token).await;
+    kept.unwrap().finish().await.unwrap();
+    token
+}
+
+/// Keeps on `test`, which a program has brought to access's shape, a live token of the organisation `local` for its pool `main`, of which nothing else is kept, and holds that access finds it live and that pool's; returns its text, as a request shows it.
+pub(crate) async fn pools_token(test: &TestDatabase) -> String {
+    let bound = local(test);
+    let token = kept_for_a_pool(&bound, LOCAL, "main", 10).await;
+    let store = access_infrastructure::PostgresStore::new(bound);
+    let found = store.token(&token.hash()).await.unwrap();
+    assert_eq!(found, Found::Live(Bearer::Pool("main".parse().unwrap())));
     token.written().to_owned()
 }
 
@@ -167,7 +179,18 @@ pub(crate) fn settings_of(org: &str, listen: SocketAddr, token: &str) -> (u16, V
     )
 }
 
-/// Sends `method` to `path` at `listen` with `headers` and `body`, and returns the status and the JSON that it answers. Its write and its read are each bounded by [`WAIT`].
+/// Reads the page of the feed that `query` asks for, written with its `?`, of the organisation that `org` gives in the address, by `token`, and returns what it answers.
+pub(crate) fn feed_of(org: &str, listen: SocketAddr, token: &str, query: &str) -> (u16, Value) {
+    http(
+        listen,
+        "GET",
+        &format!("/v1/orgs/{org}/feed{query}"),
+        &pairs(&by(token, None)),
+        "",
+    )
+}
+
+/// Sends `method` to `path` at `listen` with `headers` and `body`, and returns the status and the JSON that it answers, as [`answer_text`] does its whole text.
 pub(crate) fn http(
     listen: SocketAddr,
     method: &str,
@@ -175,11 +198,27 @@ pub(crate) fn http(
     headers: &[(&str, &str)],
     body: &str,
 ) -> (u16, Value) {
+    parsed(&answer_text(listen, method, path, headers, body))
+}
+
+/// Sends `method` to `path` at `listen` with `headers` and `body`, and returns the whole text that it answers, its head too, but for the line of its head that says when it was sent. Its write and its read are each bounded by [`WAIT`].
+pub(crate) fn answer_text(
+    listen: SocketAddr,
+    method: &str,
+    path: &str,
+    headers: &[(&str, &str)],
+    body: &str,
+) -> String {
     let mut stream = TcpStream::connect(listen).unwrap();
     stream.set_read_timeout(Some(WAIT)).unwrap();
     stream.set_write_timeout(Some(WAIT)).unwrap();
-    write!(stream, "{}", request(method, path, headers, body)).unwrap();
-    answer(&mut stream)
+    let asked = request(method, path, headers, body);
+    stream.write_all(asked.as_bytes()).unwrap();
+    let mut text = String::new();
+    stream.read_to_string(&mut text).unwrap();
+    text.split_inclusive("\r\n")
+        .filter(|line| !line.starts_with("date: "))
+        .collect()
 }
 
 /// Returns the text of a request of `method` to `path`, with `headers`, and `body` of a stated length.
@@ -220,11 +259,16 @@ pub(crate) fn answer_unread(stream: &mut TcpStream) -> (u16, Value) {
     parsed(&String::from_utf8(bytes).unwrap())
 }
 
-/// Returns the status and the JSON of the answer `text`, which must be whole.
+/// Returns the status and the JSON of the answer `text`, which must be whole: of an answer that is lines, the list of them, each ended by a line feed.
 pub(crate) fn parsed(text: &str) -> (u16, Value) {
     let status = text.split(' ').nth(1).unwrap().parse().unwrap();
-    let (_, body) = text.split_once("\r\n\r\n").unwrap();
-    (status, serde_json::from_str(body).unwrap())
+    let (head, body) = text.split_once("\r\n\r\n").unwrap();
+    if !head.contains("content-type: application/x-ndjson") {
+        return (status, serde_json::from_str(body).unwrap());
+    }
+    let lines = body.strip_suffix('\n').unwrap().split('\n');
+    let lines = lines.map(|line| serde_json::from_str::<Value>(line).unwrap());
+    (status, lines.collect())
 }
 
 /// Returns the headers of a call by `token`, under the key `key` where there is one.

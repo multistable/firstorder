@@ -1,6 +1,6 @@
 The runner of a pool: it claims attempts, starts each that it can where its pool runs turns, and hands back what it cannot run.
 
-The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [hub](../AGENTS.md) its rules join. Built today: the round, and the loop that registers, goes round and retires. It calls `serve` over HTTP, with its pool's token. One launcher starts attempts, as processes of the runner's own machine. No command runs a runner yet.
+The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [hub](../AGENTS.md) its rules join. Built today: the round, the loop that registers, goes round and retires, and the launcher for a machine. The runner calls `serve` over HTTP, with its pool's token. No command runs a runner or makes a pool.
 
 ## Rules
 

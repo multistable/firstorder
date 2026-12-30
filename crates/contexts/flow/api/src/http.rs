@@ -49,14 +49,14 @@ pub(crate) fn shown(headers: &HeaderMap) -> Option<&str> {
         .strip_prefix("Bearer ")
 }
 
-/// The refusal of a call whose request signs no pool in, for the reason `none`, in access's words, with a fix for whoever runs the pool's runner (of a pool).
+/// The refusal of a call whose request signs no pool in, for the reason `none`, in access's words, with a fix for whoever runs the pool's runner (of a pool). The fix for a token of another organisation is, word for word, the one that every context's endpoints give.
 pub(crate) fn unproven(none: NoBearer) -> Stop {
     let fix = match none {
         NoBearer::Unknown => {
             "Make the call with the token of the pool that the address names, as `Authorization: Bearer fo_pool_…`."
         }
         NoBearer::Elsewhere => {
-            "Make the call at the address of the organisation that the token names, the part of its text after `fo_pool_`."
+            "Name the organisation that the token is of, which the token's own text names after its type."
         }
         NoBearer::Ended => "Give the runner a new token of its pool's, and make the call with it.",
     };

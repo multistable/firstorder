@@ -59,8 +59,12 @@ held = [
     # The client's settings of the compiler, which can loosen what `tsconfig.base.json` asks.
     "typescript/firstorder/tsconfig.json",
     # The workspace of `ui/`: its tools at their versions and the scripts that its checks run,
-    # each package's settings of the compiler, and the programs that write and check the
-    # design system, which a check of the member runs, or, for the render, a job of CI.
+    # each package's settings of the compiler, the app's of its build, and the programs that
+    # write and check the design system and the pages, which a check of the member runs, or,
+    # for the render and the check `screens`, a job of CI.
+    "ui/app/package.json",
+    "ui/app/tsconfig.json",
+    "ui/app/vite.config.ts",
     "ui/package.json",
     "ui/packages/kit/package.json",
     "ui/packages/kit/tsconfig.json",
@@ -70,6 +74,7 @@ held = [
     "ui/tools/generate.ts",
     "ui/tools/package.json",
     "ui/tools/render.ts",
+    "ui/tools/screens.ts",
     "ui/tools/src",
     "ui/tools/tsconfig.json",
     "zizmor.yml",

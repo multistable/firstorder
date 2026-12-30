@@ -179,7 +179,7 @@ async fn a_call_that_signs_no_pool_in_is_refused_by_one_answer_for_each_reason()
                 "not_found",
                 "The address names no organisation of the caller's.",
             ),
-            "Make the call at the address of the organisation that the token names, the part of its text after `fo_pool_`.",
+            "Name the organisation that the token is of, which the token's own text names after its type.",
         );
         let mut each = vec![(401, unknown); 4];
         each.push((401, ended));

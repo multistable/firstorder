@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A client's write of an object: its body as it is read, and how it is judged against the object as held.
 //!
-//! A body may be what a read answered, edited: the fields that are the server's own, which the object's schema says are read-only, are taken and dropped, so that a read, an edit and a write work for any client. Any other field that the write does not know is refused `invalid`, at its pointer, so that a misspelt field never passes as no field. Whether the write may go ahead is judged before anything is written: `already_exists` where it would make an object that is there, `managed_elsewhere` where another manager manages it, and `stale` where it was read at another etag.
+//! A body may be what a read answered, edited: the fields that are the server's own, which the object's schema says are read-only, are taken and dropped, so that a read, an edit and a write work for any client. Any other field that the write does not know is refused `invalid`, at its pointer, so that a misspelt field never passes as no field. Whether the write may go ahead is judged before anything is written: `already_exists` where it would make an object that is there, `managed_elsewhere` where another manager manages it, `stale` where it was read at another etag, and `invalid` where it changes a field of the spec that is fixed when the object is made, which the object's schema says too.
 
 use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, Schema};
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
@@ -36,6 +37,19 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
     ///
     /// Refuses the body `invalid`, with each of its problems in `details`, as [`Problems::refusal`] says them, each in no file: a body that is not an object, as a whole; and each at its pointer from the top of the body, an `id` that is not the address's, a `managed_by` that does not read, a field at the top, or of the spec, that the write does not know, and a value of the spec that does not read. Those of the body's top come in the order of its fields, then those of its spec in the order of the spec's.
     pub fn read(address: &Id, body: &Value) -> Result<Self, Box<Refusal>> {
+        Self::read_and_judge(address, body, |_| Vec::new())
+    }
+
+    /// Reads the body of a write as [`Write::read`] does, and has `judge` judge its spec, so that what does not read and what does not hold are said in one refusal. Where a field of the spec does not read, `judge` is given the spec without it.
+    ///
+    /// # Errors
+    ///
+    /// Refuses the body `invalid` as [`Write::read`] does, and where `judge` finds a problem, whose problems come after the reading's.
+    pub fn read_and_judge(
+        address: &Id,
+        body: &Value,
+        judge: impl FnOnce(&S) -> Vec<Problem>,
+    ) -> Result<Self, Box<Refusal>> {
         let Some(fields) = body.as_object() else {
             return Err(invalid(
                 &Problem::at(Location::Whole, "A write is a JSON object."),
@@ -70,7 +84,9 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
                 )),
             }
         }
-        match (spec_of::<S>(spec, &mut problems), problems.split_first()) {
+        let spec = spec_of::<S>(spec, &mut problems);
+        problems.extend(spec.as_ref().map_or_default(judge));
+        match (spec, problems.split_first()) {
             (Some(spec), None) => Ok(Self { spec, managed_by }),
             (Some(_) | None, Some((first, rest))) => Err(invalid(first, rest)),
             // A spec that does not read adds its problem, so none with no problem is not met; were it met, it would be the spec as a whole that does not read.
@@ -79,7 +95,7 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
     }
 }
 
-/// Returns the spec that `spec` holds, adding to `problems` each field of it that `S` does not know, and each value that does not read; none where there is one.
+/// Returns the spec that `spec` holds, without each field of it that `S` does not know and each whose value does not read, which it adds to `problems`; none where the rest reads as no spec, a problem too.
 fn spec_of<S: DeserializeOwned + JsonSchema>(
     spec: &Value,
     problems: &mut Vec<Problem>,
@@ -89,7 +105,7 @@ fn spec_of<S: DeserializeOwned + JsonSchema>(
         return None;
     };
     let known = fields_of::<S>();
-    let before = problems.len();
+    let mut readable = Map::new();
     for (name, value) in fields {
         if !known.contains(name) {
             problems.push(problem(
@@ -100,14 +116,14 @@ fn spec_of<S: DeserializeOwned + JsonSchema>(
         }
         // Every field that a spec reads alone, as it stands with no other, is told apart this way: the shape's own reading says no path.
         let alone = Value::Object(Map::from_iter([(name.clone(), value.clone())]));
-        if let Err(error) = serde_json::from_value::<S>(alone) {
-            problems.push(problem(&["spec", name], &unread(&error)));
+        match serde_json::from_value::<S>(alone) {
+            Ok(_) => {
+                readable.insert(name.clone(), value.clone());
+            }
+            Err(error) => problems.push(problem(&["spec", name], &unread(&error))),
         }
     }
-    if problems.len() > before {
-        return None;
-    }
-    serde_json::from_value(spec.clone())
+    serde_json::from_value(Value::Object(readable))
         .map_err(|error| problems.push(problem(&["spec"], &unread(&error))))
         .ok()
 }
@@ -120,6 +136,11 @@ fn fields_of<S: JsonSchema>() -> Vec<String> {
 /// Returns the names of the fields of `T` that its schema says are read-only: the server's own, which a write may carry and which are dropped.
 fn read_only<T: JsonSchema>() -> Vec<String> {
     named::<T>(|field| field.get("readOnly") == Some(&Value::Bool(true)))
+}
+
+/// Returns the names of the fields of `S` that its schema says are fixed: set when the object is made, and never changed.
+fn fixed<S: JsonSchema>() -> Vec<String> {
+    named::<S>(|field| field.get("x-fixed") == Some(&Value::Bool(true)))
 }
 
 /// Returns the names of the fields of `T` whose schema `chosen` takes, as the schema of `T` states them.
@@ -158,16 +179,16 @@ fn invalid(first: &Problem, rest: &[Problem]) -> Box<Refusal> {
     Box::new(Problems::refusal(Code::Invalid, "write", first, rest))
 }
 
-/// Judges a write against the object as held under its id, `held`, or none: what the write expects of it, `expect`; who writes, `writer`, a manager or none for a person; and the manager that the write hands it to, `handed`. Returns who manages the object once the write is made: the manager that the write names; else whoever managed it; else the writer, where a manager writes an object that nobody manages.
+/// Judges `write` against the object as held under its id, `held`, or none: what the write expects of it, `expect`; who writes, `writer`, a manager or none for a person; and what the write says. Returns who manages the object once the write is made: the manager that the write names; else whoever managed it; else the writer, where a manager writes an object that nobody manages.
 ///
 /// # Errors
 ///
-/// Refuses `already_exists` a write that makes an object where one is held; `managed_elsewhere` a write by anyone but the manager of an object that one manages, with that manager in `details`; and `stale` a write that replaces an object that is not held at the etag that it read, or not held at all.
-pub fn judged<S>(
+/// Refuses `already_exists` a write that makes an object where one is held; `managed_elsewhere` a write by anyone but the manager of an object that one manages, with that manager in `details`; `stale` a write that replaces an object that is not held at the etag that it read, or not held at all; and `invalid`, at its pointer, each field of the spec that is fixed when the object is made and that the write does not carry as it stands.
+pub fn judged<S: Serialize + JsonSchema>(
     held: Option<&Object<S>>,
     expect: &Expect,
     writer: Option<&ManagedBy>,
-    handed: Option<ManagedBy>,
+    write: &Write<S>,
 ) -> Result<Option<ManagedBy>, Box<Refusal>> {
     let stale = || {
         Box::new(Refusal::new(
@@ -177,7 +198,7 @@ pub fn judged<S>(
     };
     let Some(held) = held else {
         return match expect {
-            Expect::Absent => Ok(handed.or_else(|| writer.cloned())),
+            Expect::Absent => Ok(write.managed_by.as_ref().or(writer).cloned()),
             Expect::At(_) => Err(stale()),
         };
     };
@@ -200,10 +221,35 @@ pub fn judged<S>(
                 .with_shape(manager),
             ));
         }
-        Some(_) | None => held.managed_by.clone().or_else(|| writer.cloned()),
+        Some(_) | None => held.managed_by.as_ref().or(writer),
     };
     if *etag != held.etag {
         return Err(stale());
     }
-    Ok(handed.or(manager))
+    match changed_fixed(held, &write.spec).split_first() {
+        Some((first, rest)) => Err(invalid(first, rest)),
+        None => Ok(write.managed_by.as_ref().or(manager).cloned()),
+    }
+}
+
+/// Returns the problem of each field of `spec` that is fixed when the object is made and that `spec` does not carry as `held` does: a field that `held` gives is given again with its value, and one that `held` leaves out is left out, or given with the value in force.
+fn changed_fixed<S: Serialize + JsonSchema>(held: &Object<S>, spec: &S) -> Vec<Problem> {
+    let value = |spec: &S, name: &str| -> Option<Value> {
+        // A spec is a JSON object, which is always written; one that were not would have no field to compare.
+        serde_json::to_value(spec).ok()?.get(name).cloned()
+    };
+    fixed::<S>()
+        .iter()
+        .filter(|name| {
+            let (stands, written) = (value(&held.spec, name), value(spec, name));
+            let in_force = held.defaults.get(*name).and_then(|taken| taken.value.clone());
+            written != stands && (written.is_none() || written != in_force)
+        })
+        .map(|name| {
+            problem(
+                &["spec", name],
+                "The field is set when the object is made, and never changed: a write gives it as it stands.",
+            )
+        })
+        .collect()
 }

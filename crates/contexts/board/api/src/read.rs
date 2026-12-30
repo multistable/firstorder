@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a request shows besides its path: the token, the command's key, the revision that a command's query expects and the body, each read before the board is touched, and none printed.
+//! What a request shows besides its path: the token, the command's key, what its query holds, the revision that a command expects or the page of the feed that is asked for, and the body, each read before the board is touched, and none printed.
 
 use std::num::NonZeroU32;
 
 use axum::body::{Body, Bytes, to_bytes};
 use axum::http::{HeaderMap, header};
-use wire::board::CommandKey;
-use wire::endpoints::{EXPECT, KEY, LIMIT};
+use wire::board::{CardId, CommandKey, Seq};
+use wire::endpoints::{AFTER, EXPECT, KEY, LIMIT, OF_CARD};
 use wire::{Code, Refusal};
 
 use crate::answer::{BAD_KEY, Stop};
@@ -57,14 +57,7 @@ pub(crate) fn expected(query: Option<&str>) -> Result<Option<NonZeroU32>, Stop> 
         )
     };
     let mut expect = None;
-    for pair in query
-        .unwrap_or_default()
-        .split('&')
-        .filter(|pair| !pair.is_empty())
-    {
-        let (name, value) = pair
-            .split_once('=')
-            .map_or((pair, None), |(name, value)| (name, Some(value)));
+    for (name, value) in pairs(query) {
         if name != EXPECT {
             return Err(refused("holds a name that the endpoint does not read"));
         }
@@ -77,6 +70,56 @@ pub(crate) fn expected(query: Option<&str>) -> Result<Option<NonZeroU32>, Stop> 
         expect = Some(revision);
     }
     Ok(expect)
+}
+
+/// Returns what `query`, the feed's, asks for: the line after which the page begins, as `after=<seq>`, and the one card whose lines it holds, as `card=<id>`; none of each that it leaves out.
+///
+/// # Errors
+///
+/// `bad_request` where the query holds any other name, holds one of the two more than once, or gives `after` a value that is no whole number from 1, written in decimal digits alone, or `card` one that is no card's id.
+pub(crate) fn page(query: Option<&str>) -> Result<(Option<Seq>, Option<CardId>), Stop> {
+    let refused = |what: &str| {
+        bad_request(
+            &format!(
+                "The feed's query {what}: it holds `{AFTER}`, with the number of a line, and `{OF_CARD}`, with a card's id, each at most once, and nothing else."
+            ),
+            &format!(
+                "Ask for the first page with no query; for the next, with `?{AFTER}=<seq>`, the `after` of the last page's end; and for one card's lines, with `{OF_CARD}=<id>`, the card's id and not its key."
+            ),
+        )
+    };
+    let (mut after, mut card) = (None, None);
+    for (name, value) in pairs(query) {
+        let again = match name {
+            AFTER => after
+                .replace(value.and_then(wire::endpoints::after).ok_or_else(|| {
+                    refused(&format!("gives `{AFTER}` a value that is no line's number"))
+                })?)
+                .is_some(),
+            OF_CARD => card
+                .replace(value.and_then(|id| id.parse().ok()).ok_or_else(|| {
+                    refused(&format!("gives `{OF_CARD}` a value that is no card's id"))
+                })?)
+                .is_some(),
+            _ => return Err(refused("holds a name that the endpoint does not read")),
+        };
+        if again {
+            return Err(refused(&format!("gives `{name}` more than once")));
+        }
+    }
+    Ok((after, card))
+}
+
+/// Returns each name that `query` holds, in its order, with its value, or none where it is given none.
+fn pairs(query: Option<&str>) -> impl Iterator<Item = (&str, Option<&str>)> {
+    query
+        .unwrap_or_default()
+        .split('&')
+        .filter(|pair| !pair.is_empty())
+        .map(|pair| {
+            pair.split_once('=')
+                .map_or((pair, None), |(name, value)| (name, Some(value)))
+        })
 }
 
 /// Returns `body`, which `headers` came with, read whole where it holds [`LIMIT`] bytes at most. A body that states a greater length is refused before any of it is read, and one that does not is refused at its first byte past the limit.

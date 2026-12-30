@@ -152,7 +152,7 @@
           "items": {
             "$ref": "#/$defs/TagAdded"
           },
-          "description": "Its tags, in the order of their names."
+          "description": "Its tags, in the order of their ids."
         },
         "links": {
           "type": "array",
@@ -223,7 +223,7 @@
         "asks",
         "checks"
       ],
-      "description": "A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id, or of its name for a tag."
+      "description": "A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id."
     },
     "CardId": {
       "type": "string",
@@ -370,25 +370,25 @@
     "TagAdded": {
       "type": "object",
       "properties": {
-        "name": {
-          "$ref": "#/$defs/TagName",
+        "tag": {
+          "$ref": "#/$defs/TagId",
           "description": "The tag."
         },
         "plain": {
           "type": "boolean",
-          "description": "Whether the policy declared no tag of that name when it was added, so that it had no effect then, and keeps none."
+          "description": "Whether the policy declared no tag of that id when it was added, so that it had no effect then, and keeps none."
         }
       },
       "required": [
-        "name",
+        "tag",
         "plain"
       ],
       "description": "The payload of `tag.added`."
     },
-    "TagName": {
+    "TagId": {
       "type": "string",
-      "minLength": 1,
-      "description": "A tag's name."
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag."
     },
     "LinkAdded": {
       "type": "object",
@@ -485,11 +485,11 @@
         },
         "private": {
           "type": "boolean",
-          "description": "Whether it is for that person alone."
+          "description": "Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else."
         },
         "body": {
           "type": "string",
-          "description": "Its words, as last written. Absent where they are private, and the reader neither wrote them nor is whom they are for."
+          "description": "Its words, as last written. Absent where they are private, and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board."
         },
         "body_hides": {
           "type": "boolean",
@@ -517,7 +517,7 @@
         "revision",
         "standing"
       ],
-      "description": "A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them nor is whom they are for."
+      "description": "A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board."
     },
     "CommentId": {
       "type": "string",
@@ -634,11 +634,11 @@
         },
         "private": {
           "type": "boolean",
-          "description": "Whether it is for that person alone."
+          "description": "Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else."
         },
         "put": {
           "$ref": "#/$defs/AskPut",
-          "description": "The ask, as it was put. Absent where it is private, and the reader neither asked it nor is whom it is for."
+          "description": "The ask, as it was put. Absent where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board."
         },
         "put_hides": {
           "type": "boolean",
@@ -667,7 +667,7 @@
         "private",
         "asker"
       ],
-      "description": "An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it nor is whom it is for."
+      "description": "An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board."
     },
     "AskId": {
       "type": "string",
@@ -691,7 +691,7 @@
         },
         "private": {
           "type": "boolean",
-          "description": "Whether it is for that person alone."
+          "description": "Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else."
         },
         "question": {
           "type": "string",

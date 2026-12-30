@@ -52,7 +52,12 @@ async fn a_card_is_found_by_its_key() {
 fn id(read: Option<Read>) -> Option<CardId> {
     match read {
         Some(Read::Card(card)) => Some(card.id),
-        Some(Read::Newer { kind: _, v: _ }) | None => None,
+        Some(Read::Newer {
+            board: _,
+            kind: _,
+            v: _,
+        })
+        | None => None,
     }
 }
 

@@ -181,13 +181,13 @@ async fn a_board_that_is_hidden_is_answered_as_one_that_the_policy_does_not_stat
     assert_eq!(code(&met[0]), Some(Code::BadRef));
 }
 
-/// A card that holds a line that a newer program wrote is told of to whoever reads the cards of every board, and to the turn that works on it; to anyone else it is as a card that is not there, since it says neither its board nor who reported it.
+/// A card that holds a line that a newer program wrote is told of to whoever reads the cards of its board, and to the turn that works on it; to anyone else it is as a card that is not there, whoever reported it, since it does not say who did.
 ///
-/// Scenario: the policy states the boards `main` and `side`; a guest creates the card 1 on `main`, and so reported it; through a store whose lock of a card reads a newer program's line, the card is commented on by an engineer, a reporter, the turn on it, a turn on the card 2, a person whom the policy does not list and who holds an engineer's grant at `main` alone, and the guest; and the guest comments on the card 9, which nobody created, through the store itself.
+/// Scenario: the policy states the boards `main` and `side`; a guest creates the card 1 on `main`, and so reported it; through a store whose lock of a card reads a newer program's line, the card is commented on by an engineer, a reporter, the turn on it, a turn on the card 2, a person whom the policy does not list and who holds an engineer's grant at `main` alone, one who holds it at `side` alone, and the guest; and the guest comments on the card 9, which nobody created, through the store itself.
 ///
 /// Expected behavior:
-/// - the first three are refused `newer_card`;
-/// - the other turn, the person of the one board and the guest are refused `no_card`, in the words that the guest is told of the card 9.
+/// - the first three and the person of `main` are refused `newer_card`;
+/// - the other turn, the person of `side` and the guest are refused `no_card`, in the words that the guest is told of the card 9.
 #[tokio::test]
 async fn a_newer_programs_card_is_told_of_only_to_whoever_may_see_it() {
     let empty = kept(&["main", "side"]).await;
@@ -200,18 +200,21 @@ async fn a_newer_programs_card_is_told_of_only_to_whoever_may_see_it() {
         .commits(&guest(), card(9), &comment(1, "Seen."), "nobodys", None)
         .await;
     let newer = Door::on(Twisted::new(empty.store(), Twist::Newer), &["main", "side"]);
-    let of_main = on_page(0xe017, Role::Guest);
-    newer
-        .access
-        .give(*of_main.actor(), "engineer", At::Board(board("main")));
+    let [of_main, of_side] = [(0xe017, "main"), (0xe016, "side")].map(|(n, on)| {
+        let person = on_page(n, Role::Guest);
+        let at = At::Board(board(on));
+        newer.access.give(*person.actor(), "engineer", at);
+        person
+    });
 
     let mut told = Vec::new();
     for (key, caller) in [
         ("engineer", caller()),
         ("reporter", reporter()),
         ("its-turn", Caller::Turn(turn(Kind::Build, 1))),
-        ("another-turn", Caller::Turn(turn(Kind::Build, 2))),
         ("of-main", of_main),
+        ("another-turn", Caller::Turn(turn(Kind::Build, 2))),
+        ("of-side", of_side),
         ("guest", guest()),
     ] {
         let words = comment(1, "Seen.");
@@ -228,16 +231,17 @@ async fn a_newer_programs_card_is_told_of_only_to_whoever_may_see_it() {
             "newer_card",
             "newer_card",
             "newer_card",
+            "newer_card",
             "no_card",
             "no_card",
             "no_card"
         ]
     );
     let nobodys = written(nobodys);
-    assert_eq!(told[3..], [nobodys.clone(), nobodys.clone(), nobodys]);
+    assert_eq!(told[4..], [nobodys.clone(), nobodys.clone(), nobodys]);
 }
 
-/// A card that holds a line that a newer program wrote, named by its key for a command, is told of to whoever reads the cards of every board, and to anyone else is a key that no card has.
+/// A card that holds a line that a newer program wrote, named by its key for a command, is told of to whoever reads the cards of its board, and to anyone else is a key that no card has.
 ///
 /// Scenario: an engineer creates the card 1, whose key is `PA-1`; through a store whose read of a card by its number reads a newer program's line, `PA-1` is commented on by the engineer, by a guest and by the live turn that works on the card; and the guest comments on it in other words under the same key.
 ///

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The statements of the pools' side that read and claim attempts, each but [`could_claim`] in a unit of the board's store of the organisation: [`PostgresPools`](crate::PostgresPools) calls them, once it has checked that the unit is its organisation's.
 
-use flow_domain::{Attempt, ClaimedAttempt, KeptAttempt, Listing, Slots};
+use flow_domain::{ClaimedAttempt, Listing, Slots};
 use flow_ports::Failure;
 use pg::{Bound, Transaction};
 use serde_json::Value;
-use wire::Time;
 use wire::flow::{AttemptRef, HandedOrder, RunnerId};
 use wire::object::Id;
+use wire::{Open, Time};
 
-use crate::attempts::{named, tied};
-use crate::columns::{time, written};
+use crate::attempts::{Row, as_kept, named, tied};
+use crate::columns::written;
 use crate::failures::{of, read};
 use crate::steps::{CLAIMS, POOL};
 
@@ -44,20 +44,17 @@ pub(crate) async fn lock_claims(
     .map_err(|error| tied(&error))?;
     let mut claimed = Vec::new();
     for row in rows {
-        let is = if row.lapsed || row.stopped.is_some() {
-            Attempt::Leaving
-        } else {
-            Attempt::Claimed
-        };
         let attempt = named(row.card, row.turn, row.attempt)?;
         unit.hold(CLAIMS, &key(id, attempt));
+        // The statement reads no row but one that the pool claimed.
+        let says = Row {
+            claimed: true,
+            lapsed: row.lapsed,
+            heard: row.heard,
+            stopped: row.stopped,
+        };
         claimed.push(ClaimedAttempt {
-            kept: KeptAttempt {
-                attempt,
-                is,
-                heard: row.heard.map(time).transpose()?,
-                stopped: row.stopped.map(time).transpose()?,
-            },
+            kept: as_kept(attempt, says)?,
             kind: serde_json::from_value(Value::String(row.kind))
                 .map_err(|error| Failure::Corrupt(error.to_string()))?,
             listing: if row.listed {
@@ -88,7 +85,7 @@ pub(crate) async fn lock_offers(
     )?;
     step(unit, id)?;
     let mut offered = Vec::new();
-    for (kind, slots) in [("build", free.build), ("investigate", free.investigate)] {
+    for (kind, slots) in free.by_kind() {
         if slots == 0 {
             continue;
         }
@@ -98,7 +95,7 @@ pub(crate) async fn lock_offers(
             ORDER BY offered_at, card, turn LIMIT $4 FOR UPDATE SKIP LOCKED",
             org,
             id.as_str(),
-            kind,
+            Open::Known(kind).to_string(),
             i64::from(slots)
         )
         .fetch_all(unit.connection())
@@ -231,12 +228,17 @@ pub(crate) async fn keep_listed(
 ///
 /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn could_claim(database: &Bound, id: &Id) -> Result<bool, Failure> {
+    // An offer of a kind that this program does not know is one that no claim of it finds.
+    let kinds = Slots::default()
+        .by_kind()
+        .map(|(kind, _)| Open::Known(kind).to_string());
     let mut reading = database.begin().await.map_err(read)?;
     let could = sqlx::query_scalar!(
         r#"SELECT EXISTS (
             SELECT FROM pools
             JOIN attempts AS offered ON offered.org = pools.org AND offered.pool = pools.id
             WHERE pools.org = $1 AND pools.id = $2 AND offered.runner IS NULL
+                AND offered.kind = ANY($3)
                 AND (pools.slots ->> offered.kind)::int > (
                     SELECT count(*) FROM attempts AS held
                     WHERE held.org = $1 AND held.pool = $2 AND held.kind = offered.kind
@@ -247,7 +249,8 @@ pub(crate) async fn could_claim(database: &Bound, id: &Id) -> Result<bool, Failu
                 )
         ) AS "could!""#,
         database.key().as_str(),
-        id.as_str()
+        id.as_str(),
+        &kinds[..]
     )
     .fetch_one(reading.connection())
     .await

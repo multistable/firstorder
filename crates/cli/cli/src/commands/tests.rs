@@ -4,8 +4,8 @@
 use serde_json::{Map, Value, json};
 use wire::{Code, Refusal};
 
-use super::{COMMANDS, Command, DEV_CASES, DEV_READ, DOCTOR_REPLAY, SERVE};
-use crate::card::link::CARD_LINK;
+use super::{COMMANDS, Command, DEV_CASES, DEV_READ, DEV_REPLAY, SERVE};
+use crate::card::marks::link::CARD_LINK;
 use crate::card::show::CARD_SHOW;
 use crate::card::{linking, moving, show};
 use crate::org::{create::ORG_CREATE, migrate::MIGRATE};
@@ -69,7 +69,7 @@ fn each_commands_sentence_names_what_its_form_takes() {
 
 /// The test refuses a command whose sentence of what it takes leaves out what its form takes, or says against it.
 ///
-/// Scenario: commands of the list are planted, one fault each, with a `given` that names no card for `card show`; no `--callers-role` for `migrate`; no `--address` for `card link`; nothing for `doctor --replay`, which takes a flag; and a word by place for `dev cases`, which takes nothing.
+/// Scenario: commands of the list are planted, one fault each, with a `given` that names no card for `card show`; no `--callers-role` for `migrate`; no `--address` for `card link`; nothing for `dev replay`, which takes a flag; and a word by place for `dev cases`, which takes nothing.
 ///
 /// Expected behavior:
 /// - each is refused for its own fault alone.
@@ -100,7 +100,7 @@ fn a_planted_sentence_of_what_a_command_takes_is_refused() {
         (
             Command {
                 given: NOTHING,
-                ..DOCTOR_REPLAY
+                ..DEV_REPLAY
             },
             "it says that it takes nothing, or does not say so of a form that does",
         ),
@@ -157,12 +157,12 @@ fn no_two_arguments_of_a_command_are_printed_under_one_name() {
 
 /// A command that opens a database prints and offers to run again all that its line gave, each word one of a shell, but the database's address, which has a placeholder in its place and is printed nowhere.
 ///
-/// Scenario: `serve` with each of its flags, the database's first; `org create` with a first token's file `it's`, which a shell would part, and its database in the middle; and `doctor --replay` with its database; each read by its form.
+/// Scenario: `serve` with each of its flags, the database's first and the part, `front`, last; `org create` with a first token's file `it's`, which a shell would part, and its database in the middle; and `dev replay` with its database; each read by its form.
 ///
 /// Expected behavior:
-/// - `serve` prints its address to listen on, and its line to run again gives it as it was typed, and then `--database <database>`;
+/// - `serve` prints its part and its address to listen on, and its line to run again gives the two as they were typed, and then `--database <database>`;
 /// - `org create` prints its id, its first admin's address, the first token's file and the server's address; its line to run again gives the four as they were typed, the file between quotes, and then `--database <database>`;
-/// - `doctor --replay` prints nothing, and its line gives `--database <database>`;
+/// - `dev replay` prints nothing, and its line gives `--database <database>`;
 /// - each line says what running it does, and that `database` is the one that was given before.
 #[test]
 fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_its_address() {
@@ -171,9 +171,9 @@ fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_its_ad
     let lines = [
         (
             SERVE,
-            format!("{address} --listen 127.0.0.1:0"),
-            json!({"listen": "127.0.0.1:0"}),
-            "firstorder serve --listen 127.0.0.1:0 --database <database>",
+            format!("{address} --listen 127.0.0.1:0 --part front"),
+            json!({"part": "front", "listen": "127.0.0.1:0"}),
+            "firstorder serve --part front --listen 127.0.0.1:0 --database <database>",
         ),
         (
             ORG_CREATE,
@@ -184,10 +184,10 @@ fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_its_ad
             r"firstorder org create acme --admin ada@example.com --first-token 'it'\''s' --server http://127.0.0.1:7171 --database <database>",
         ),
         (
-            DOCTOR_REPLAY,
+            DEV_REPLAY,
             address.to_owned(),
             json!({}),
-            "firstorder doctor --replay --database <database>",
+            "firstorder dev replay --database <database>",
         ),
     ];
 

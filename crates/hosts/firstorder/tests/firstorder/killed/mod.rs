@@ -138,7 +138,7 @@ impl Kept {
             u32::try_from(committed.seqs.len()).unwrap();
     }
 
-    /// Returns what `doctor --replay` answers of what was kept: the cards, the lines and none newer.
+    /// Returns what `dev replay` answers of what was kept: the cards, the lines and none newer.
     fn replayed(&self) -> Value {
         json!({"cards": self.cards.len(), "lines": self.seqs.len(), "newer": 0})
     }
@@ -184,9 +184,9 @@ async fn head(store: &PostgresStore) -> Option<Seq> {
     follow(store, None, NonZeroU16::MIN).await.unwrap().head
 }
 
-/// Runs `doctor --replay` of the built program on `test` to its end, and returns its status and its line.
+/// Runs `dev replay` of the built program on `test` to its end, and returns its status and its line.
 fn replayed(test: &TestDatabase) -> (Option<i32>, Value) {
-    let mut command = program(&["doctor", "--replay"]);
+    let mut command = program(&["dev", "replay"]);
     test.hand_to(&mut command, VARIABLE);
     ended(&mut command)
 }
@@ -200,7 +200,7 @@ fn kills() -> usize {
     })
 }
 
-/// After a kill and a start, checks one round, and adds what it kept to `kept`: the calls that nothing answered are sent again and each commits, and those of them that the program had kept before the kill are told by their lines, which the log's head read after the start holds; `doctor --replay`, run before any call was sent again, exits 0 with the counts of what was kept at the kill; and each answered call, sent again, answers as it did.
+/// After a kill and a start, checks one round, and adds what it kept to `kept`: the calls that nothing answered are sent again and each commits, and those of them that the program had kept before the kill are told by their lines, which the log's head read after the start holds; `dev replay`, run before any call was sent again, exits 0 with the counts of what was kept at the kill; and each answered call, sent again, answers as it did.
 async fn checked(
     round: Round,
     client: &Client<'_>,
@@ -244,7 +244,7 @@ async fn checked(
 ///
 /// Expected behavior:
 /// - after each kill the program, started again, says where it listens and is ready, with no step by hand;
-/// - `doctor --replay`, run then, exits 0, and answers as many cards and lines as were kept at the kill: every call that the program answered, and those that nothing answered that the log's head shows it kept;
+/// - `dev replay`, run then, exits 0, and answers as many cards and lines as were kept at the kill: every call that the program answered, and those that nothing answered that the log's head shows it kept;
 /// - each call that nothing answered, sent again under its key, commits, so that it had kept it whole or nothing of it; each that it answered, sent again, answers the same;
 /// - last, every card reads at a revision of as many lines as were kept of it;
 /// - at every kill, calls had been sent that the program had not yet answered: no kill fell while the writers waited.

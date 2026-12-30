@@ -24,7 +24,7 @@ use crate::unreached::NOWHERE;
 /// - it offers `serve` again first, as it ran, with the database as a placeholder, `<database>`, that it says.
 #[test]
 fn a_database_that_cannot_be_reached_is_away() {
-    let mut command = serve(&["--listen", LOOPBACK]);
+    let mut command = serve(&["--part", "front", "--listen", LOOPBACK]);
     command
         .args(["--database", NOWHERE])
         .env(VARIABLE, OsStr::from_bytes(&[0xff]));
@@ -48,7 +48,7 @@ fn a_database_that_cannot_be_reached_is_away() {
     let again = &answer["next_actions"][0];
     assert_eq!(
         again["command"],
-        format!("firstorder serve --listen {LOOPBACK} --database <database>")
+        format!("firstorder serve --part front --listen {LOOPBACK} --database <database>")
     );
     assert!(
         again["params"]["database"]["description"].is_string(),
@@ -78,19 +78,19 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
     ];
     let mut runs = Vec::new();
     for address in slipped {
-        let mut given = serve(&["--listen", LOOPBACK]);
+        let mut given = serve(&["--part", "front", "--listen", LOOPBACK]);
         given.args(["--database", address]);
-        let mut held = serve(&["--listen", LOOPBACK]);
+        let mut held = serve(&["--part", "front", "--listen", LOOPBACK]);
         held.env(VARIABLE, address);
         runs.push((ended(&mut given), "does not read"));
         runs.push((ended(&mut held), "does not read"));
     }
-    let mut hosted = serve(&["--listen", LOOPBACK]);
+    let mut hosted = serve(&["--part", "front", "--listen", LOOPBACK]);
     hosted
         .env(VARIABLE, "postgresql:///served")
         .env("PGHOST", "keeper:s3cret@127.0.0.1");
     runs.push((ended(&mut hosted), "does not read"));
-    let mut encoded = serve(&["--listen", LOOPBACK]);
+    let mut encoded = serve(&["--part", "front", "--listen", LOOPBACK]);
     encoded.args([
         "--database",
         "postgresql://keeper@db.example/served?pass%77ord=xxxx",
@@ -120,20 +120,20 @@ fn an_address_out_of_place_is_refused_and_no_line_holds_its_password() {
 /// - the last is not refused for TLS: it reads, and is `away`.
 #[test]
 fn an_address_whose_tls_proves_no_server_is_refused_as_it_is_read() {
-    let mut given = serve(&["--listen", LOOPBACK]);
+    let mut given = serve(&["--part", "front", "--listen", LOOPBACK]);
     given.args([
         "--database",
         "postgresql://keeper@127.0.0.1:5433/served?sslmode=require",
     ]);
-    let mut held = serve(&["--listen", LOOPBACK]);
+    let mut held = serve(&["--part", "front", "--listen", LOOPBACK]);
     held.env(
         VARIABLE,
         "postgresql://keeper@127.0.0.1:5433/served?sslmode=verify-full",
     );
 
-    let mut asked = serve(&["--listen", LOOPBACK]);
+    let mut asked = serve(&["--part", "front", "--listen", LOOPBACK]);
     asked.env(VARIABLE, NOWHERE).env("PGSSLMODE", "require");
-    let mut fixed = serve(&["--listen", LOOPBACK]);
+    let mut fixed = serve(&["--part", "front", "--listen", LOOPBACK]);
     fixed.env(VARIABLE, NOWHERE).env("PGSSLMODE", "prefer");
 
     let runs = [
@@ -183,7 +183,7 @@ fn an_address_whose_tls_proves_no_server_is_refused_as_it_is_read() {
 #[tokio::test]
 async fn a_database_that_its_server_refuses_is_usage() {
     let test = fresh().await;
-    let mut command = serve(&["--listen", LOOPBACK]);
+    let mut command = serve(&["--part", "front", "--listen", LOOPBACK]);
     test.hand_to(&mut command, VARIABLE);
     let name = test.name().to_owned();
     test.remove().await.unwrap();
@@ -235,7 +235,7 @@ fn a_server_that_asks_for_a_way_to_sign_in_that_the_driver_lacks_is_usage() {
     let database = TcpListener::bind("127.0.0.1:0").unwrap();
     let port = database.local_addr().unwrap().port();
     thread::spawn(move || asks_for_gssapi(&database));
-    let mut command = serve(&["--listen", LOOPBACK]);
+    let mut command = serve(&["--part", "front", "--listen", LOOPBACK]);
     command.env(
         VARIABLE,
         format!("postgresql://keeper@127.0.0.1:{port}/served"),

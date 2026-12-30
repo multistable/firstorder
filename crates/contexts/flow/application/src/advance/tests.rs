@@ -25,6 +25,7 @@ fn card(n: u8) -> CardId {
 fn a_card_of_a_newer_line_is_left_alone_and_one_that_the_board_does_not_hold_is_an_error() {
     let v = NonZeroU16::new(2).unwrap();
     let newer = Read::Newer {
+        board: "main".parse().unwrap(),
         kind: "card.newer".to_owned(),
         v,
     };

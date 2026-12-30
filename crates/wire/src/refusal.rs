@@ -31,11 +31,11 @@ pub enum Code {
     NoLink,
     /// The card has no check of this name.
     NoCheck,
-    /// The card carries no tag of this name.
+    /// The card carries no tag of this id.
     NoTag,
     /// The address names no organisation of the caller's: it is another's, none has that id, or the text is no organisation's id. Which it was is never said.
     NoOrganisation,
-    /// The address names no pool that its organisation has: it is another's, none has that id, or the text is no id. Which it was is never said.
+    /// The address names no pool that its organisation has: it is another's, none has that id, or the text is no id; or the request's token is of another pool of the organisation. Which it was is never said.
     NoPool,
     /// The tag cannot stand beside a tag that the card already has.
     TagConflict,

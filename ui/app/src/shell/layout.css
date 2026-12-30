@@ -1,0 +1,96 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The layout that every page of the app shares: what the signed boards styled for themselves, under the
+   names that they use, where the design system's sheet has no rule. The sheet stands before this file. */
+body {
+  margin: 0;
+}
+
+/* a page's body under the bar, and what it is laid out in: a row, a column, what fills a row, a grid of three */
+.sheet {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-24);
+  padding: var(--space-24) var(--space-32) var(--space-48);
+}
+[data-size="phone"] .sheet {
+  gap: var(--space-16);
+  padding: var(--space-16) var(--space-16) var(--space-32);
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.col {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  min-width: 0;
+}
+.cell {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--space-16);
+}
+[data-size="phone"] .grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-12);
+  min-width: 0;
+}
+
+/* quiet words, a text with no margin of its own, and the short texts whose lines are balanced */
+.note {
+  color: var(--ink-muted);
+  margin: 0;
+}
+.now {
+  margin: 0;
+}
+.k-caption,
+.row > span {
+  text-wrap-style: balance;
+}
+
+/* what opens over the page, under its press: at the press's start edge or at its end edge */
+.floats {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  vertical-align: top;
+}
+.float {
+  position: absolute;
+  top: calc(100% + var(--space-4));
+  left: 0;
+  z-index: 3;
+}
+[data-size="phone"] .float {
+  max-width: calc(100vw - 2 * var(--space-16));
+}
+.float-end {
+  left: auto;
+  right: 0;
+}
+
+/* where a page's markup departs from its board's, and is drawn alike: a press drawn as a link is set in the
+   face of its sentence, and the place where the reader stands is filled, as its board fills it */
+:where(button.k-link) {
+  font: inherit;
+  letter-spacing: inherit;
+}
+header.line .k-tabs a.k-tab[aria-current="page"] {
+  color: var(--tab-on-ink);
+  background: var(--tab-on-fill);
+  text-decoration-line: none;
+}

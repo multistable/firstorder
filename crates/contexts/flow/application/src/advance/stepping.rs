@@ -319,7 +319,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
 ///
 /// # Errors
 ///
-/// [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Board`] where the store fails; [`Failure::Refused`] where the policy of `judging` states no board of the card's.
+/// [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Board`] where the store fails; [`Failure::Refused`] where the board refuses the line, which it does with none of a turn's.
 pub(super) async fn told<B: Store>(
     board: &B,
     unit: B::Unit,

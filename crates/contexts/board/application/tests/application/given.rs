@@ -6,6 +6,7 @@ use std::future::{Future, ready};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::Empty;
@@ -13,7 +14,7 @@ use firstorder_board_application::{Addressed, Judging, Sender, Sent, Store, acce
 use wire::Refusal;
 use wire::access::{At, Caller, GrantGiven, GrantId, OrganisationId, Role, Surface, To};
 use wire::board::{
-    ActorId, BoardId, CardId, Command, CommandKey, Comment, CommentId, Committed, Create,
+    ActorId, BoardId, CardId, CardView, Command, CommandKey, Comment, CommentId, Committed, Create,
     PolicyNumber, Seq,
 };
 use wire::policy::Policy;
@@ -26,6 +27,8 @@ pub(crate) const ORGANISATION: &str = "acme";
 pub(crate) struct Granted {
     /// The live grants of each person who holds some.
     live: Mutex<BTreeMap<ActorId, Vec<GrantGiven>>>,
+    /// How many times the grants of a person were read.
+    asked: AtomicUsize,
 }
 
 impl Granted {
@@ -45,6 +48,11 @@ impl Granted {
     pub(crate) fn revoke(&self, member: ActorId) {
         self.live.lock().unwrap().remove(&member);
     }
+
+    /// Returns how many times the grants of a person were read so far, as each asking of the check reads them.
+    pub(crate) fn asked(&self) -> usize {
+        self.asked.load(Ordering::Relaxed)
+    }
 }
 
 impl<Unit: Send> access::Grants<Unit> for Granted {
@@ -57,6 +65,7 @@ impl<Unit: Send> access::Grants<Unit> for Granted {
         unit: Unit,
         member: ActorId,
     ) -> impl Future<Output = Result<(Unit, Vec<GrantGiven>), access::Failure>> + Send {
+        self.asked.fetch_add(1, Ordering::Relaxed);
         let live = self.live.lock().unwrap().get(&member).cloned();
         ready(Ok((unit, live.unwrap_or_default())))
     }
@@ -115,6 +124,7 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
     let policy = Policy::read(&files(boards)).unwrap();
     Judging {
         policy: PolicyNumber::new(NonZeroU32::MIN),
+        people: policy.people,
         boards: policy.boards.board,
         tags: BTreeMap::new(),
         engineers: Vec::new(),
@@ -252,6 +262,20 @@ pub(crate) async fn sent(
         None,
     )
     .await
+}
+
+/// Returns the view of the card that `named` names, by its id or its key, as `caller` reads it under `judging`, where `access` holds the grants.
+pub(crate) async fn viewed<S: Store>(
+    store: &S,
+    (access, judging): (&Granted, &Judging),
+    named: &str,
+    caller: &Caller,
+) -> Result<CardView, Box<Refusal>> {
+    let sender = Sender {
+        organisation: &ORGANISATION.parse().unwrap(),
+        caller,
+    };
+    firstorder_board_application::view(store, access, judging, &sender, named).await
 }
 
 /// Returns the log's head, as a follower reads it.

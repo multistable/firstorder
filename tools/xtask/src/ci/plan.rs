@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a run owes: the jobs, and whether `verify` runs whole, or the checks that run no test with the tests that the change owes.
 //!
-//! A pull request owes what [`owed::of`] says of its change: everything, or the checks that run no test, which every change owes, with the tests of some members and of some crates. `members=` names a member only where it owes a check of the test kind: one whose checks are lints alone owes no more than the checks that run no test, which every run gives. A plan of the base that names a member or a crate that the change no longer has owes everything; one that names no crates, as a planner older than the list of crates prints it, owes every crate's tests. A change that owes every member that owes a check of the test kind, with every crate's tests, runs `verify` whole, so that an entry of the list of known findings that covers less than it says is found. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it once. A run owes `render` where its change touches a file under `ui/`, whose boards that job draws in a browser. Every pull request owes `verify`: where it owes no member's tests, `members=` is empty and `whole=no`, and `verify` runs the checks that run no test alone, which is no whole run: it takes out the findings that the list of known findings names, and refuses an entry that the change adds with no trailer, but does not say which entry covers less than it says. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
+//! A pull request owes what [`owed::of`] says of its change: everything, or the checks that run no test, which every change owes, with the tests of some members and of some crates. `members=` names a member only where it owes a check of the test kind: one whose checks are lints alone owes no more than the checks that run no test, which every run gives. A plan of the base that names a member or a crate that the change no longer has owes everything; one that names no crates, as a planner older than the list of crates prints it, owes every crate's tests. A change that owes every member that owes a check of the test kind, with every crate's tests, runs `verify` whole, so that an entry of the list of known findings that covers less than it says is found. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it, and `bundle` before that, which builds the app's pages, since a release build with none is refused. A run owes `render` where its change touches a file under `ui/`, whose boards and pages that job draws in a browser, or the code of the TypeScript client, which the pages are built with. Every pull request owes `verify`: where it owes no member's tests, `members=` is empty and `whole=no`, and `verify` runs the checks that run no test alone, which is no whole run: it takes out the findings that the list of known findings names, and refuses an entry that the change adds with no trailer, but does not say which entry covers less than it says. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -17,9 +17,11 @@ use crate::{members, tool};
 pub(crate) enum Job {
     /// `verify`: whole, or the checks that run no test, the repository's among them, with the tests of each member and each crate that the run owes.
     Verify,
-    /// `program`: the program built as a release builds it, and run once, beside `verify`, which reads nothing of it. Every run that owes `verify` owes it.
+    /// `bundle`: the app built into the files that the program embeds, for `program`, which waits on it. Every run that owes `program` owes it.
+    Bundle,
+    /// `program`: the program built as a release builds it, with the bundle, and run, its pages opened in the pinned browser among what it runs, beside `verify`, which reads nothing of it. Every run that owes `verify` owes it.
     Program,
-    /// `render`: the boards of the design system, drawn in the pinned browser and measured, beside `verify`, no check of which starts a browser.
+    /// `render`: the boards of the design system, drawn in the pinned browser and measured, and the app's pages held to their signed boards, beside `verify`, no check of which starts a browser.
     Render,
     /// The advisories about the dependencies, which change with no change here.
     Advisories,
@@ -29,8 +31,9 @@ pub(crate) enum Job {
 
 impl Job {
     /// Every job, in the workflow's order.
-    const ALL: [Self; 5] = [
+    const ALL: [Self; 6] = [
         Self::Verify,
+        Self::Bundle,
         Self::Program,
         Self::Render,
         Self::Advisories,
@@ -41,6 +44,7 @@ impl Job {
     fn name(self) -> &'static str {
         match self {
             Self::Verify => "verify",
+            Self::Bundle => "bundle",
             Self::Program => "program",
             Self::Render => "render",
             Self::Advisories => "advisories",
@@ -49,8 +53,8 @@ impl Job {
     }
 }
 
-/// The folder whose change makes `render` due: the boards, the sheet that they link, and the programs that draw and measure them.
-const DRAWN: &str = "ui/";
+/// The folders whose change makes `render` due: the boards, the sheet that they link, the app and the programs that draw and measure them; and the TypeScript client's code, which is built into the app.
+const DRAWN: [&str; 2] = ["ui/", "typescript/firstorder/src/"];
 
 /// The names of the files whose change makes the advisories due, wherever they stand.
 const DEPENDENCIES: [&str; 5] = [
@@ -255,8 +259,9 @@ pub(super) fn files(root: &Path, base: &str, head: &str) -> Result<Vec<String>, 
 /// Returns what the change between `base` and `head` owes: what [`owed::of`] says of it, with `render` where it changes a file under [`DRAWN`], and the advisories where it changes one that [`DEPENDENCIES`] names.
 fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
     let files = files(root, base, head)?;
-    let mut jobs = BTreeSet::from([Job::Verify, Job::Program]);
-    if files.iter().any(|file| file.starts_with(DRAWN)) {
+    let mut jobs = BTreeSet::from([Job::Verify, Job::Bundle, Job::Program]);
+    let drawn = |file: &String| DRAWN.iter().any(|folder| file.starts_with(folder));
+    if files.iter().any(drawn) {
         jobs.insert(Job::Render);
     }
     let named = |file: &String| file.rsplit('/').next().unwrap_or_default().to_owned();
@@ -322,7 +327,13 @@ fn everything(root: &Path) -> Result<Plan, Failure> {
     // The file must still be read, so that a run of a tree that cannot be read fails here.
     checked(root)?;
     Ok(Plan {
-        jobs: BTreeSet::from([Job::Verify, Job::Program, Job::Render, Job::Advisories]),
+        jobs: BTreeSet::from([
+            Job::Verify,
+            Job::Bundle,
+            Job::Program,
+            Job::Render,
+            Job::Advisories,
+        ]),
         scope: Scope::Whole,
     })
 }

@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a page is to the table of addresses: what its folder under `src/pages/` gives it.
+import type { ReactNode } from "react";
+
+/** The words that an address holds, by their names in the table: a project's name, a piece's key. */
+export type Held = Readonly<Record<string, string>>;
+
+/** A page: not built yet, or how it is drawn from the words that its address holds. */
+export type Page =
+  | { readonly kind: "unbuilt" }
+  | { readonly kind: "built"; readonly draw: (held: Held) => ReactNode };
+
+/** A page that is not built yet. It draws nothing, and no link leads to it. */
+export const UNBUILT: Page = { kind: "unbuilt" };

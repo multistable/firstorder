@@ -96,7 +96,7 @@ pub struct AskPut {
     pub kind: Open<AskKind>,
     /// Whom it is for.
     pub to: Open<Addressee>,
-    /// Whether it is for that person alone.
+    /// Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else.
     pub private: bool,
     /// The question, in words.
     pub question: String,
@@ -156,7 +156,7 @@ pub struct Ask {
     pub kind: AskKind,
     /// Whom it is for.
     pub to: Addressee,
-    /// Whether it is for that person alone. Absent where it is not.
+    /// Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else. Absent where it is not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub private: Option<bool>,
     /// The question, in words.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The events: what an entry of the log says happened, each a kind with a payload of its own. The log is one, so its sum holds the board's kinds, the flow's and access's, each payload in the module of the context that states it.
+//! The events: what an entry of the log says happened, each a kind with a payload of its own. The log is one, so its sum holds the board's kinds, the flow's, access's and the policy's one, each payload in the module of the context that states it.
 //!
 //! In the code the kinds are one closed sum, so that every fold handles each. Outside, a kind is any text and its payload an object, so that an older reader keeps a line of a kind that it does not know: the schema lists each known kind with its sentence, and gives each kind's payload a definition named for the kind. That form is written from this one list, by [`open_tagged`](crate::open::open_tagged).
 
@@ -19,6 +19,7 @@ use crate::flow::{
     AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, PullClosed, PullMerged, PullOpened,
     TurnEnded, TurnStarted, TurnStopping,
 };
+use crate::policy::PolicyChanged;
 use crate::sample::Sample;
 
 /// What happened: an entry's kind, and its payload.
@@ -145,6 +146,9 @@ pub enum Event {
     /// An organisation was made, with its first admin.
     #[serde(rename = "org.created")]
     OrgCreated(OrgCreated),
+    /// Objects of the policy were written or removed, and the policy took its next number.
+    #[serde(rename = "policy.changed")]
+    PolicyChanged(PolicyChanged),
 }
 
 impl Event {
@@ -190,6 +194,7 @@ impl Event {
         ("grant.revoked", NonZeroU16::MIN),
         ("card.owner_set", NonZeroU16::MIN),
         ("org.created", NonZeroU16::MIN),
+        ("policy.changed", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -247,6 +252,7 @@ impl Event {
             Self::GrantRevoked(_) => Self::at::<37>(),
             Self::CardOwnerSet(_) => Self::at::<38>(),
             Self::OrgCreated(_) => Self::at::<39>(),
+            Self::PolicyChanged(_) => Self::at::<40>(),
         }
     }
 
@@ -325,6 +331,11 @@ impl Sample for Event {
         all.extend(GrantRevoked::samples().into_iter().map(Self::GrantRevoked));
         all.extend(CardOwnerSet::samples().into_iter().map(Self::CardOwnerSet));
         all.extend(OrgCreated::samples().into_iter().map(Self::OrgCreated));
+        all.extend(
+            PolicyChanged::samples()
+                .into_iter()
+                .map(Self::PolicyChanged),
+        );
         all
     }
 }

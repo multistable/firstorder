@@ -748,18 +748,14 @@ guest | card.ask | not_yours | no_card | another code
 
 [answer] on=card owner=reporter addressed=everyone cited=nobody
 # The card is hidden from this guest, but the ask is put to them, and an addressee's relation gives them its answer, and nothing else of the card.
-engineer owner reporter guest connector | card.answer | ok | ok | -
-engineers_laptop reporters_laptop | card.answer | person_only | ok | the check allows, the board refuses
-build investigation | card.answer | person_only | not_permitted | another code
-extension platform | card.answer | not_yours | not_permitted | another code
+engineer owner reporter guest engineers_laptop reporters_laptop connector | card.answer | ok | ok | -
+build investigation extension platform | card.answer | not_yours | not_permitted | another code
 
 [answer, a question put to the engineer] on=card owner=reporter addressed=engineer cited=nobody
-engineer owner connector | card.answer | ok | ok | -
-reporter | card.answer | not_yours | ok | the check allows, the board refuses
+engineer owner engineers_laptop connector | card.answer | ok | ok | -
+reporter reporters_laptop | card.answer | not_yours | ok | the check allows, the board refuses
 guest | card.answer | not_yours | no_card | another code
-extension platform | card.answer | not_yours | not_permitted | another code
-engineers_laptop reporters_laptop | card.answer | person_only | ok | the check allows, the board refuses
-build investigation | card.answer | person_only | not_permitted | another code
+build investigation extension platform | card.answer | not_yours | not_permitted | another code
 
 [answer, an acceptance put to the reporter] on=card owner=reporter addressed=reporter cited=nobody
 # To accept is an engineer's, whoever the ask is put to.

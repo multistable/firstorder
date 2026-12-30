@@ -2,9 +2,8 @@
 //! A database's address, read once from its text.
 
 use std::net::Ipv6Addr;
-use std::time::Duration;
 
-use firstorder_pg::{Address, Asker, Database, Failure, TestServer, Timeouts, Unread};
+use firstorder_pg::{Address, Asker, Database, Failure, TestServer, Unread};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
 
@@ -279,12 +278,8 @@ async fn a_database_whose_socket_is_not_found_is_lost() {
     let address =
         Address::read("postgres:///firstorder?host=/firstorder-no-such-folder&user=keeper")
             .unwrap();
-    let timeouts = Timeouts {
-        lock: Duration::from_secs(1),
-        idle: Duration::from_secs(1),
-    };
 
-    let opened = Database::open(&address, timeouts).await.err();
+    let opened = Database::open(&address).await.err();
 
     assert_eq!(opened, Some(Failure::Lost));
 }

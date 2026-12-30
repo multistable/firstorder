@@ -26,8 +26,11 @@ fn plain(text: &str) -> String {
 /// Reads the workflow command of an error.
 ///
 /// Ruff titles it `ruff (<code>)`, and ty `ty (<code>)`, and each says the place, from the folder that it ran in, and the code again before the message, and its help after, on a line of its own. Oxlint titles it `<plugin>(<rule>)`, or `oxlint` where the fault is of no rule, such as a suppression that silences nothing or code that does not parse, and says the place again before the message, as `<file>:<line>:<col>: `, which is taken off whole, so that a path that holds `: ` keeps the message. Vitest titles it by the test, after the file and a space, by the file alone where it failed as a whole, and `Unhandled error` where no test caught the error. A program of `ui/tools/` titles it by a word of its own, such as `stale`, with no space and no dot, which no title of vitest's is, and gives its help on the last line: the rule is `ui/<word>`.
+///
+/// The command opens the line, or stands behind pnpm's prefix, as [`passed_on`] reads it.
 fn command(line: &str) -> Option<Told> {
-    let (properties, text) = line.strip_prefix("::error ")?.split_once("::")?;
+    let error = line.strip_prefix("::error ").or_else(|| passed_on(line))?;
+    let (properties, text) = error.split_once("::")?;
     let properties = format!(",{properties}");
     // A value ends where the next name begins, and a path that holds a comma and then one of these names is cut there.
     let property = |name: &str| {
@@ -66,6 +69,14 @@ fn command(line: &str) -> Option<Told> {
         _ => return Some(Told::test(&title, at, text.lines().take(1))),
     };
     Some(Told::new(Some(rule), at, message, fix))
+}
+
+/// Returns what follows `::error ` in a line that `pnpm --recursive run` passed on from one of several packages. pnpm opens each such line with the package's folder, from where pnpm ran, a space, the script's name and `: `, as in `packages/kit test: `. So the command is read only behind two words parted by one space, and a folder or a script whose name holds a space is not read.
+fn passed_on(line: &str) -> Option<&str> {
+    let (prefix, error) = line.split_once(": ::error ")?;
+    let (folder, script) = prefix.split_once(' ')?;
+    let are_words = !folder.is_empty() && !script.is_empty() && !script.contains(' ');
+    are_words.then_some(error)
 }
 
 /// Parts what a tool said into its message and its help: the help is the last line, where it opens with `help: ` after its indent, and every line before it is the message. Where the last line opens otherwise, all of it is the message.

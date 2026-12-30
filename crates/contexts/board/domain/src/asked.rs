@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a command asks: the permissions that its caller needs, read from the command, its arguments, what the card holds and the policy's declared tags.
 //!
-//! Most commands ask the one permission of their endpoint. One whose arguments mean another act asks that act's instead: a move by anyone but a turn that accepts, declines, closes or withdraws the card, a turn's move that cites a person's words to accept or withdraw it, an answer that settles an acceptance, a sign-off or a trial, and the check `signoff`. Whether the caller holds what the command asks is access's to say, and is asked before the command is decided: [`decide`](crate::decide) then judges it by the caller's sort too. The board keeps rules of its own beside the check, among them: to whom an ask was put and who asked it, that no laptop answers one, whose comment it is, that no person writes a note, which checks no agent sets and who first set one, and which moves the agent's table opens.
+//! Most commands ask the one permission of their endpoint. One whose arguments mean another act asks that act's instead: a move by anyone but a turn that accepts, declines, closes or withdraws the card, a turn's move that cites a person's words to accept or withdraw it, an answer that settles an acceptance, a sign-off or a trial, and the check `signoff`. Whether the caller holds what the command asks is access's to say, and is asked before the command is decided: [`decide`](crate::decide) then judges it by the caller's sort too. The board keeps rules of its own beside the check, among them: to whom an ask was put and who asked it, whose comment it is, that no person writes a note, which checks no agent sets and who first set one, and which moves the agent's table opens.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use wire::Open;
 use wire::access::{Caller, Permission};
-use wire::board::{Answer, AskKind, Command, Create, Move, Role, SIGNOFF, TagName};
+use wire::board::{Answer, AskKind, Command, Create, Move, Role, SIGNOFF, TagId};
 
 use crate::card::Card;
 use crate::decide::{Who, actor, judged_as, names, turn};
@@ -36,7 +36,7 @@ pub fn asked(
     command: &Command,
     card: Option<&Card>,
     caller: &Caller,
-    tags: &BTreeMap<TagName, Declared>,
+    tags: &BTreeMap<TagId, Declared>,
 ) -> Asked {
     let first = match command {
         Command::Create(create) => {
@@ -47,8 +47,8 @@ pub fn asked(
         }
         Command::ConfirmShown(_) => return Asked::Connector,
         Command::Move(command) => by_move(command, card, caller),
-        Command::Tag(tag) => by_tag(tags.get(&tag.name), caller),
-        Command::Untag(untag) => by_tag(judged_as(card, &untag.name, tags), caller),
+        Command::Tag(tag) => by_tag(tags.get(&tag.tag), caller),
+        Command::Untag(untag) => by_tag(judged_as(card, &untag.tag, tags), caller),
         Command::Answer(answer) => match by_answer(answer, card) {
             Some(permission) => permission,
             None => return Asked::Unknown,
@@ -82,13 +82,13 @@ pub fn asked(
 fn beside_a_create(
     command: &Create,
     caller: &Caller,
-    tags: &BTreeMap<TagName, Declared>,
+    tags: &BTreeMap<TagId, Declared>,
 ) -> BTreeSet<Permission> {
     let takes = (command.take == Some(true)).then_some(Permission::CardTake);
     command
         .tags
         .iter()
-        .map(|name| by_tag(tags.get(name), caller))
+        .map(|id| by_tag(tags.get(id), caller))
         .chain(takes)
         .collect()
 }

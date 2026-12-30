@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU32;
 
-use wire::board::{Command, CommandKey, Create};
+use wire::board::{CardId, Command, CommandKey, Create, Seq};
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 use wire::object::Id;
 use wire::{Code, Refusal};
@@ -33,6 +33,13 @@ pub enum Call<'a> {
     Read {
         /// The card, by its id or its key.
         card: &'a str,
+    },
+    /// Reads a page of the feed.
+    Feed {
+        /// The line after which the page begins, by its number; the log's first where it is absent.
+        after: Option<Seq>,
+        /// The card whose lines alone are read, by its id, which is all that the endpoint takes; every card's where it is absent.
+        card: Option<CardId>,
     },
     /// Makes the call `register` of `pool`, as one of its runners does.
     Register {
@@ -69,6 +76,9 @@ impl Call<'_> {
     pub(crate) fn again(&self) -> String {
         match *self {
             Self::Read { card: _ } => "Read the card again once the server answers.".to_owned(),
+            Self::Feed { after: _, card: _ } => {
+                "Read the feed again once the server answers.".to_owned()
+            }
             Self::Create { create: _, key }
             | Self::Send {
                 card: _,
@@ -125,12 +135,12 @@ impl Stop {
     }
 }
 
-/// What answered a call: its body, and what the client says where that body is no envelope, which the transport alone can word, since it knows its door.
+/// What answered a call: its body, and what the client says where that body is no envelope and, where the feed was read, no page of it either, which the transport alone can word, since it knows its door.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Response {
     /// The body of the answer, as it came.
     pub body: Vec<u8>,
-    /// What the client says where the body is no envelope: `away` where trying again may help, as where a gateway answered for the server, and `usage` where it cannot.
+    /// What the client says where the body is neither: `away` where trying again may help, as where a gateway answered for the server, and `usage` where it cannot.
     pub unread: Stop,
 }
 

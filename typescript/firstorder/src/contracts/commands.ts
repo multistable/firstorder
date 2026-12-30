@@ -25,9 +25,9 @@ export type CardType = string;
 export type Priority = number;
 
 /**
- * A tag's name.
+ * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
  */
-export type TagName = string;
+export type TagId = string;
 
 /**
  * A board's id, which its policy gives it.
@@ -207,13 +207,13 @@ export interface Create {
   /**
    * Its tags.
    */
-  tags: TagName[];
+  tags: TagId[];
   /**
-   * The board to create it on. Absent where the install has one board.
+   * The board to create it on. Absent where its caller sees one board alone, to which it then goes: where they see none, or several, a create that names none is refused.
    */
   board?: BoardId;
   /**
-   * The card that it grows out of, which passes its reporter and its place to it. Absent where it grows out of none.
+   * The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none.
    */
   from?: CardId;
   /**
@@ -375,7 +375,7 @@ export interface Comment {
    */
   to?: Addressee;
   /**
-   * Whether it is for that person alone. Absent where it is not.
+   * Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else. Absent where it is not.
    */
   private?: boolean;
   /**
@@ -425,7 +425,7 @@ export interface Tag {
   /**
    * The tag to add.
    */
-  name: TagName;
+  tag: TagId;
 }
 
 /**
@@ -435,7 +435,7 @@ export interface Untag {
   /**
    * The tag to take away.
    */
-  name: TagName;
+  tag: TagId;
 }
 
 /**
@@ -497,7 +497,7 @@ export interface Ask {
    */
   to: Addressee;
   /**
-   * Whether it is for that person alone. Absent where it is not.
+   * Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else. Absent where it is not.
    */
   private?: boolean;
   /**

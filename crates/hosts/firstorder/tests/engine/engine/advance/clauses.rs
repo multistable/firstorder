@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of the advance's law that read the card as the board gives it: a retired run, a line of a newer program's, a board that the policy no longer states, a hand-on, a hold of turns, a yes and the gate, and a card that the board reads closed in an open role; and the policy that judges an advance and the platform's command that it sends, the one that the advance's unit reads as the last kept, though it was kept after the engine's value was built, or after the engine read the policy.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Mutex;
 
@@ -14,14 +14,15 @@ use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{
-    CardClosed, CardDeclined, CardId, CardMoved, Grounds, PolicyNumber, Role, TagAdded, TagName,
-    Why,
+    CardClosed, CardDeclined, CardId, CardMoved, Grounds, PolicyNumber, Role, TagAdded, TagId, Why,
 };
 use wire::flow::{CardHandedOn, Ending, TurnNumber};
 use wire::log::Event;
 
 use super::super::{Both, line};
-use super::{UNREAD, accepted, investigation, left_first, left_investigation, platform, unheld};
+use super::{
+    UNREAD, accepted, elsewhere, investigation, left_first, left_investigation, platform, unheld,
+};
 use crate::policy::{policy, typed};
 
 /// Returns a person's move of `card` from intake into working, by their own right.
@@ -34,17 +35,6 @@ fn into_working(card: CardId) -> Line {
             grounds: Grounds::Own,
         }),
     )
-}
-
-/// Returns the files of the tests' policy, but that its one board is `ot`, and not the board of the tests' cards.
-fn elsewhere() -> BTreeMap<String, String> {
-    let mut files = policy();
-    let board = files["board.toml"].replace(
-        "id = \"fo\"\nprefix = \"FO\"",
-        "id = \"ot\"\nprefix = \"OT\"",
-    );
-    files.insert("board.toml".to_owned(), board);
-    files
 }
 
 /// A closed card that owes nothing is retired, and due at no time, after the move that closed it made it due.
@@ -248,7 +238,7 @@ async fn a_card_under_a_hold_of_turns_waits_at_no_time() {
         panic!("two cards")
     };
     let tag = TagAdded {
-        name: TagName::try_from("paused".to_owned()).unwrap(),
+        tag: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
     };
     both.written(6, &[line(paused, Event::TagAdded(tag))]).await;
@@ -327,7 +317,7 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
         panic!("one card")
     };
     let tag = TagAdded {
-        name: TagName::try_from("paused".to_owned()).unwrap(),
+        tag: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
     };
     both.written(6, &[line(made, Event::TagAdded(tag))]).await;

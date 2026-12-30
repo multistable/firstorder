@@ -5,6 +5,7 @@ use std::net::SocketAddr;
 use std::num::NonZeroU32;
 use std::time::Duration;
 
+use access_ports::suite::LONG_AGO;
 use board_infrastructure::PostgresStore;
 use board_ports::{ArrivalKind, Inbox as _, Store as _};
 use client::{Server, Stop};
@@ -24,11 +25,11 @@ use wire::flow::{
 use wire::{Code, Envelope, Open, Refusal, Sample as _};
 
 use super::pool::OnThisMachine;
-use crate::calls::{LONG_AGO, made_up, served};
+use crate::calls::{made_up, served};
 use crate::cards::http::{Canned, answer, nowhere};
 use crate::endpoints::runners::{pool, token};
 use crate::policy::folder;
-use crate::serve::{LOCAL, fresh, local};
+use crate::serve::{LOCAL, beating, engine_of, fresh, local};
 use crate::served_engine::held;
 
 /// The pool whose runner calls here.
@@ -100,7 +101,7 @@ fn run(runner: &Runner, program: &ProgramOverHttp) -> (Finished, Vec<Went>) {
     (ended, all)
 }
 
-/// Offers `order`'s attempt on `test`, in a unit fenced for the lease of the engine that serves there, as that engine does.
+/// Offers `order`'s attempt on `test`, in a unit fenced for the lease of the engine that runs there, as that engine does.
 async fn offered(test: &TestDatabase, order: &WorkOrder) {
     held(test).await;
     let board = PostgresStore::new(local(test));
@@ -132,7 +133,7 @@ async fn told(test: &TestDatabase) -> Vec<(Open<ArrivalKind>, Value)> {
 
 /// A runner registers with a program that serves, claims the attempt that is offered, starts it from its order and its token, hands it back once it crashed, and retires, each by a call over HTTP with its pool's token.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database, with a pool `main` and its live token, both kept by hand, and an attempt is offered to that pool, of a card that the board does not hold, so that no engine takes what arrives for it. A runner runs over the launcher for a machine; once its first round is over, the program of the attempt that it started crashes; it goes round again, and is then had to retire.
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine runs beside it; there are a pool `main` and its live token, both kept by hand, and an attempt is offered to that pool, of a card that the board does not hold, so that the engine takes nothing of what arrives for it. A runner runs over the launcher for a machine; once its first round is over, the program of the attempt that it started crashes; it goes round again, and is then had to retire.
 ///
 /// Expected behavior:
 /// - the attempt was started once, from the order that was offered, and from a token;
@@ -143,6 +144,7 @@ async fn a_runner_works_a_pool_of_a_program_that_serves() {
     let test = fresh().await;
     let policy = folder("runner whole", "OPS", "grace@example.com");
     let server = served(&test, &policy, "runner whole", &[]);
+    let engine = beating(&mut engine_of(&test));
     let bound = local(&test);
     pool(&bound, POOL).await;
     let own = token(&bound, LOCAL, POOL, 1).await;
@@ -177,7 +179,7 @@ async fn a_runner_works_a_pool_of_a_program_that_serves() {
         },
     );
     let arrived = told(&test).await;
-    drop(server);
+    drop((server, engine));
     test.remove().await.unwrap();
 
     assert_eq!((ended, went), (Finished::Retired, vec![Went::Well; 3]));

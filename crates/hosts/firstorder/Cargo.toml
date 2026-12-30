@@ -15,8 +15,8 @@ workspace = true
 [dependencies]
 access-application.workspace = true
 access-infrastructure.workspace = true
-# The health and the readiness that `serve` answers, beside the contexts' endpoints, and its
-# answer to any other path.
+# The health, the readiness and the pages that `serve` answers, beside the contexts'
+# endpoints, and its answer to any other path.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64.workspace = true
 # The board's endpoints, which `serve` mounts.
@@ -44,6 +44,8 @@ hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
 landing-application.workspace = true
 landing-domain.workspace = true
 landing-infrastructure.workspace = true
+# The built files of the program's pages, which `serve` answers.
+pages.workspace = true
 pg.workspace = true
 # The Postgres that `up` runs itself, where no database is named. It is taken by its path,
 # since no other crate's code imports it.
@@ -69,9 +71,10 @@ uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true
 
 [dev-dependencies]
-# The tests read an address as access keeps it, and what its store finds of a token.
+# The tests read an address as access keeps it, and what its store finds of a token, and keep
+# one for a person or a pool as access's suite does.
 access-domain.workspace = true
-access-ports.workspace = true
+access-ports = { workspace = true, features = ["suite"] }
 # The tests hand `up`'s credential's step, and `org create`'s, a board's store whose unit ends
 # as they choose, and the engine a board's store whose lock reads a newer program's line, as
 # the suite twists one.
@@ -86,7 +89,6 @@ board-infrastructure = { workspace = true, features = ["testing"] }
 # the client's stand-in server, with the command line's stand-ins for the program's parts.
 cli = { workspace = true, features = ["testing"] }
 client = { workspace = true, features = ["testing"] }
-
 # The program that stands in for this one in a runner's tests is held to flow's own table of
 # an attempt.
 flow-domain.workspace = true

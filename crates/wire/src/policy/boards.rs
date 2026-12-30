@@ -28,7 +28,7 @@ pub struct Board {
     /// Whether the board is left out of the lists that show every board. Absent where it is shown.
     #[serde(default)]
     pub hidden: bool,
-    /// Whether the board is open to the whole organisation. Absent where it is. A command of a person or an extension on a closed one is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; no read is judged by it yet.
+    /// Whether the board is open to the whole organisation. Absent where it is. A person's or an extension's command on a closed one, or read of a card there, is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; and the feed leaves its lines out for anyone else.
     #[serde(default = "open")]
     pub open: bool,
     /// The board's columns, each with its name and its role (of a column).

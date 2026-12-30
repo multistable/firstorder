@@ -13,17 +13,17 @@ use crate::calls::{
 };
 use crate::logged::{logged, ours};
 use crate::policy::folder;
-use crate::serve::{LOCAL, fresh};
+use crate::serve::{LOCAL, beating, engine_of, fresh, signalled};
 use crate::served_engine::due_long_ago;
 
 /// The server prints no token and no words of a request, at its most talkative level, whether it answers the request or refuses it.
 ///
-/// Scenario: a test database is brought to the program's tables with a card due long ago that the board does not hold, so that the engine writes a log line; the program serves on it with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, and a token of the reporter's that has ended is kept; the card 1 is created by the first token with a title of marked words, read, and sent a comment of marked words; then are refused: a comment whose body is no JSON, and one whose body is JSON of another shape, each of marked words; a command whose name is a marked word; a read whose `{card}` is a marked word, and a comment to a `{card}` that is another; a read by a made-up token, and one by the ended token; reads, and comments, whose `{card}` is the made-up token, and the ended one; and reads whose `{org}` is the made-up token, the ended one, and a marked word; the program is stopped.
+/// Scenario: a test database is brought to the program's tables with a card due long ago that the board does not hold, so that the engine writes a log line; the program's front serves on it, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, and a token of the reporter's that has ended is kept; the card 1 is created by the first token with a title of marked words, read, and sent a comment of marked words; then are refused: a comment whose body is no JSON, and one whose body is JSON of another shape, each of marked words; a command whose name is a marked word; a read whose `{card}` is a marked word, and a comment to a `{card}` that is another; a read by a made-up token, and one by the ended token; reads, and comments, whose `{card}` is the made-up token, and the ended one; and reads whose `{org}` is the made-up token, the ended one, and a marked word; both are stopped.
 ///
 /// Expected behavior:
-/// - neither stream holds the first token, the made-up one, the ended one, or any marked word;
-/// - standard output holds the program's two lines, where it listens and its answer;
-/// - standard error holds at least one line, and each is a log line of the program's own targets.
+/// - neither stream of either holds the first token, the made-up one, the ended one, or any marked word;
+/// - standard output holds two lines of each, the front's where it listens, the engine's that it beats, and the answer;
+/// - standard error holds at least one line of the engine's, and each line of either is a log line of the program's own targets.
 #[tokio::test]
 async fn the_server_prints_no_token_and_no_words() {
     let test = fresh().await;
@@ -31,6 +31,7 @@ async fn the_server_prints_no_token_and_no_words() {
     due_long_ago(&test, &[(LOCAL, due)]).await;
     let policy = folder("endpoints quiet", "OPS", "grace@example.com");
     let server = served(&test, &policy, "quiet", &[(LOG_VARIABLE, "trace")]);
+    let engine = beating(engine_of(&test).env(LOG_VARIABLE, "trace"));
     let token = server.token.clone();
     let listen = server.listen;
     let made_up = made_up(LOCAL);
@@ -53,22 +54,15 @@ async fn the_server_prints_no_token_and_no_words() {
         &json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Okapiwords in the comment." }).to_string(),
     );
     refused(listen, &token, &[made_up.as_str(), ended.as_str()]);
-    let output = {
-        let Served { running, .. } = server;
-        let sent = std::process::Command::new("kill")
-            .args(["-TERM".to_owned(), running.id().to_string()])
-            .status()
-            .unwrap();
-        assert!(sent.success());
-        running.output()
-    };
+    let Served { running, .. } = server;
+    let [front, engine] = [running, engine].map(|running| {
+        signalled(&running, "TERM");
+        let output = running.output();
+        [output.stdout, output.stderr].map(|text| String::from_utf8(text).unwrap())
+    });
     test.remove().await.unwrap();
 
-    let printed = [
-        String::from_utf8_lossy(&output.stdout),
-        String::from_utf8_lossy(&output.stderr),
-    ]
-    .concat();
+    let printed = [front.concat(), engine.concat()].concat();
     for secret in [
         token.as_str(),
         made_up.as_str(),
@@ -85,14 +79,12 @@ async fn the_server_prints_no_token_and_no_words() {
     ] {
         assert!(!printed.contains(secret), "{printed}");
     }
-    assert_eq!(
-        String::from_utf8_lossy(&output.stdout).lines().count(),
-        2,
-        "{printed}"
-    );
-    let errors = String::from_utf8_lossy(&output.stderr);
+    let [[front, front_errors], [engine, engine_errors]] = [front, engine];
+    let said = [front, engine].map(|text| text.lines().count());
+    assert_eq!(said, [2, 2], "{printed}");
+    assert!(!engine_errors.is_empty(), "{printed}");
+    let errors = [front_errors, engine_errors].concat();
     let lines: Vec<Value> = errors.lines().map(logged).collect();
-    assert!(!lines.is_empty(), "{printed}");
     assert!(lines.iter().all(ours), "{printed}");
 }
 

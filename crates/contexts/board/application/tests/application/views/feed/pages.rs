@@ -72,7 +72,7 @@ const LONG: &str = r"
     UPDATE head SET seq = 5102 WHERE org = 'test'
 ";
 
-/// One request pages through 5,000 lines at most, beside the cards that it folds to judge private words, whatever it finds, and says how far it read, so that a reader of few lines goes on from there and pages through no line twice.
+/// One request pages through 5,000 lines at most, beside the cards that it folds to judge private words, whatever it finds, and says how far it read, so that a reader of few lines goes on from there and is shown or passed over no line twice.
 ///
 /// Scenario: a log holds a line on `main`, 5,100 on `other` and one on `main` again. A person who is an engineer on `main` alone reads the feed from its start, then after the line that the end says, and then so again; and asks for the lines of the card on `other`.
 ///

@@ -10,7 +10,8 @@
 # It holds nothing worth taking. Every job here runs the repository's code, a
 # compiler, a package manager or BuildKit, so none has a permission, an
 # environment, a secret or a cache: each reads the public repository as anyone
-# can, and hands its files on as artifacts of the run that called it: `notices`,
+# can, and hands its files on as artifacts of the run that called it: `bundle`,
+# the app's built pages, which every program embeds, `notices`,
 # `wheel-<target>` for each platform, `image-<target>` for each Linux runner's
 # image, and `image`, that one image with its `SHA256SUMS`. Nothing here
 # publishes, attests or signs: the workflow that calls it does, in jobs of its
@@ -94,6 +95,11 @@ jobs:
   # writes them from the crates' own packages, with nothing fetched but the
   # lock's crates, and they are refused unless they name exactly the crates that
   # cargo lists for the three programs.
+  #
+  # Every program embeds the app's pages, which are built here too, once, and
+  # before the notices, which carry those of the packages that the app bundles
+  # and of its fonts. `bundle` hands them to each platform's build, so that every
+  # wheel carries the same pages, and the notices of those.
   notices:
     name: notices
     runs-on: ubuntu-24.04
@@ -109,6 +115,18 @@ jobs:
           rustc --version
       - name: Install the tools that tools/xtask/tools.toml pins, each by its hash
         run: cargo xtask doctor --install
+      - name: Build the app's pages
+        run: |
+          export PATH="$PWD/target/tools/bin:$PATH"
+          pnpm --dir ui install --frozen-lockfile
+          pnpm --dir ui --recursive run build
+          (cd ui/bundle/files && find . -type f -exec sha256sum {} +)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle
+          path: ui/bundle/files
+          if-no-files-found: error
+          retention-days: 1
       - name: Write the notices, and hold them to the crates that cargo lists for each platform
         run: |
           python3 -I packaging/package.py notices --out "$RUNNER_TEMP/notices"
@@ -164,6 +182,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes --no-install-recommends musl-tools
           musl-gcc --version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+          path: ui/bundle/files
       - name: Build the program
         run: |
           if [ "$RUNNER_OS" = Linux ]; then

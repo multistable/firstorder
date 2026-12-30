@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The refusal `drifted`, and the answer that it stands beside, `Replayed`, each written as the contract of `doctor --replay` says.
+//! The refusal `drifted`, and the answer that it stands beside, `Replayed`, each written as the contract of `dev replay` says.
 
 use firstorder_wire::board::{CardId, Drifted, GREATEST_EXACT, Replayed, drifted};
 use firstorder_wire::{Envelope, NextAction, Sample};
 use serde_json::{Value, json};
 
-use crate::contracts::{DOCTOR_REPLAY, admits, schema};
+use crate::contracts::{DEV_REPLAY, admits, schema};
 
 /// A replay that found no card that drifted refuses nothing, and one that did names each card by its id, beside its counts.
 ///
@@ -75,7 +75,7 @@ fn a_count_past_the_greatest_exact_number_is_no_replay() {
     }
 }
 
-/// What `doctor --replay` answers, and its refusal `drifted`, are written as its contract says, which states the refusal's `details` and takes a newer field beside them.
+/// What `dev replay` answers, and its refusal `drifted`, are written as its contract says, which states the refusal's `details` and takes a newer field beside them.
 ///
 /// Scenario: the sample answer is written in an envelope, and so is the refusal of a replay that found two cards that drifted; then the answer is planted with a count missing and with one past 2^53 − 1, and the refusal with no `details`, with its list of cards empty, with a count missing and with a card that is no id; then each is given a field that no program knows.
 ///
@@ -85,8 +85,8 @@ fn a_count_past_the_greatest_exact_number_is_no_replay() {
 /// - each newer value is admitted.
 #[test]
 fn the_answer_and_the_refusal_of_a_replay_are_written_as_its_contract_says() {
-    let contract = schema(DOCTOR_REPLAY);
-    let command = "firstorder doctor --replay";
+    let contract = schema(DEV_REPLAY);
+    let command = "firstorder dev replay";
     let replayed = Replayed::samples().remove(0);
     let answer = serde_json::to_value(Envelope::answered(command, replayed, Vec::new())).unwrap();
     let describe = vec![NextAction::literal(

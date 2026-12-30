@@ -18,6 +18,9 @@ use crate::{Failure, Store};
 /// The instant from which the clauses count their times: 20 December 2026, 10:00:00 UTC, in seconds since the Unix epoch.
 const START: i64 = 1_797_760_800;
 
+/// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under. A store's own tests take it too, and those of the layers above.
+pub const LONG_AGO: i64 = 978_307_200_000_000;
+
 /// The id of the suite's organisation, whose store and units a clause takes unless it names another.
 pub(super) const ORGANISATION: &str = "acme";
 
@@ -58,9 +61,9 @@ pub fn at(seconds: i64, micros: i64) -> Time {
     Time::from(sure(Timestamp::from_microsecond(micros), "an instant"))
 }
 
-/// Returns 1 January 2001, 00:00:00 UTC: a token made then has ended by any clock that a test runs under.
+/// Returns the instant [`LONG_AGO`].
 pub(super) fn long_ago() -> Time {
-    Time::from(sure(Timestamp::from_second(978_307_200), "an instant"))
+    Time::from(sure(Timestamp::from_microsecond(LONG_AGO), "an instant"))
 }
 
 /// Returns 1 January 2999, 00:00:00 UTC: a token made then has not ended by any clock that a test runs under.
@@ -89,6 +92,40 @@ pub fn token(n: u8) -> Token {
     Token::made(TokenType::Laptop, &organisation(ORGANISATION), &[n; 32])
 }
 
+/// Keeps `token` for the person at `address`, whose actor is kept by `id` where `store` keeps none for them, in `unit`, which its caller began and finishes, once the unit has locked the tokens. It never asks which type `token` is, so that a test can keep one for the other type's bearer. A store's own tests take it too, and those of the layers above.
+///
+/// # Errors
+///
+/// The store's failure, of the first of its three calls that fails: the lock, the actor or the token.
+pub async fn keep_persons_token<S: Store>(
+    store: &S,
+    unit: S::Unit,
+    address: &Email,
+    id: ActorId,
+    token: &Token,
+) -> Result<S::Unit, Failure> {
+    let unit = store.lock_tokens(unit).await?;
+    let (unit, person) = store.actor(unit, address, id).await?;
+    let bearer = Bearer::Laptop(person);
+    store.keep_token(unit, &token.hash(), &bearer).await
+}
+
+/// Keeps `token` for the pool of the id `pool`, in `unit`, as [`keep_persons_token`] keeps one for a person. A store's own tests take it too, and those of the layers above.
+///
+/// # Errors
+///
+/// The store's failure, of the lock or of the token.
+pub async fn keep_pools_token<S: Store>(
+    store: &S,
+    unit: S::Unit,
+    pool: &Id,
+    token: &Token,
+) -> Result<S::Unit, Failure> {
+    let unit = store.lock_tokens(unit).await?;
+    let bearer = Bearer::Pool(pool.clone());
+    store.keep_token(unit, &token.hash(), &bearer).await
+}
+
 /// Keeps the laptop's token `n` of the actor `id` at `address`, in a unit whose time is `at`, where no actor of `address` holds a live token, and keeps the unit; returns whether the token was kept.
 pub(super) async fn kept<S: Stores>(stores: &S, at: Time, address: &str, id: u8, n: u8) -> bool {
     let store = stores.store();
@@ -99,14 +136,8 @@ pub(super) async fn kept<S: Stores>(stores: &S, at: Time, address: &str, id: u8,
         stores.finish(unit).await;
         return false;
     }
-    let (unit, holder) = sure(store.actor(unit, &owner, actor(id)).await, "actor");
-    let unit = sure(
-        store
-            .keep_token(unit, &token(n).hash(), &Bearer::Laptop(holder))
-            .await,
-        "keep_token",
-    );
-    stores.finish(unit).await;
+    let made = keep_persons_token(&store, unit, &owner, actor(id), &token(n)).await;
+    stores.finish(sure(made, "keep_persons_token")).await;
     true
 }
 
@@ -119,13 +150,8 @@ pub(super) fn pool(text: &str) -> Id {
 pub(super) async fn kept_for_pool<S: Stores>(stores: &S, at: Time, id: &str, n: u8) {
     let store = stores.store();
     let unit = stores.begin(at).await;
-    let (unit, _) = sure(store.live(unit, &[]).await, "live");
-    let bearer = Bearer::Pool(pool(id));
-    let unit = sure(
-        store.keep_token(unit, &token(n).hash(), &bearer).await,
-        "keep_token",
-    );
-    stores.finish(unit).await;
+    let made = keep_pools_token(&store, unit, &pool(id), &token(n)).await;
+    stores.finish(sure(made, "keep_pools_token")).await;
 }
 
 /// Keeps each of `actors` in the organisation `id`, by an address that its id makes, and makes them members of it. A store's own tests take it too.
