@@ -1,6 +1,6 @@
 # Packaging
 
-What packs the built program for each place that it is installed from. Nothing is released yet. Until the first release the program is taken in one of three ways, none ready for use: [the image of each merge](#the-image-of-each-merge), [the charts of each merge](#the-charts-of-each-merge), which install that image in a cluster, or [a development build](#a-development-build), whose wheels [PyPI](#on-pypi) may hold too. Whatever else carries firstorder's names on crates.io, npm and PyPI is a placeholder, with no code.
+What packs the built program for each place that it is installed from. Nothing is released yet. Until the first release the program is taken in one of three ways, none ready for use: [the image of each merge](#the-image-of-each-merge), [the charts of each merge](#the-charts-of-each-merge), which name that image for a cluster, and under which the program does not run whole yet, or [a development build](#a-development-build), whose wheels [PyPI](#on-pypi) may hold too. Whatever else carries firstorder's names on crates.io, npm and PyPI is a placeholder, with no code.
 
 | Here | What it is |
 |---|---|

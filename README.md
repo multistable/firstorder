@@ -14,7 +14,7 @@ firstorder will turn what a system developer intends into change that is merged,
 
 These are the names that firstorder's packages carry. Until the first release, each name on crates.io, PyPI and npm holds a placeholder with no code, built from [`packaging/names/`](packaging/names/), and PyPI may also hold development builds of `firstorder-cli`, each under a pre-release version; the names on GitHub's container registry hold what each merge publishes. [`packaging/README.md`](packaging/README.md) says how the program is taken today.
 
-| Registry | Name | It will hold |
+| Registry | Name | What it is for |
 |---|---|---|
 | crates.io | `firstorder` | the program |
 | crates.io | `firstorder-cli` | the program's commands |
