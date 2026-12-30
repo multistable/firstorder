@@ -65,7 +65,7 @@ pub(crate) async fn owe<E: Effects>(
     }
 }
 
-/// Returns what a try of the reading asks the forge for: the links of `card` that are due a read, by its whole log, given `read`, what `unit` read of the card as it locked it. None of a card that the board does not hold, or that holds a line of a newer program's.
+/// Returns what a try of the reading asks the forge for: the links of `card` that are due a read, by its whole log, given `read`, what `unit` read of the card as it locked it, with the card itself. None where no link is, as of a card that the board does not hold, or that holds a line of a newer program's.
 ///
 /// # Errors
 ///
@@ -75,13 +75,13 @@ pub(super) async fn look<B: Store>(
     unit: B::Unit,
     card: CardId,
     read: Option<Read>,
-) -> Result<(B::Unit, Vec<LinkAdded>), Failure> {
+) -> Result<(B::Unit, Option<(Box<Card>, Vec<LinkAdded>)>), Failure> {
     let Some(held) = readable(read) else {
-        return Ok((unit, Vec::new()));
+        return Ok((unit, None));
     };
     let (unit, run) = folded(board, unit, card).await?;
-    let links = due_links(&held, &run).cloned().collect();
-    Ok((unit, links))
+    let links: Vec<LinkAdded> = due_links(&held, &run).cloned().collect();
+    Ok((unit, (!links.is_empty()).then_some((held, links))))
 }
 
 /// What a try of the reading brought back, to be recorded in the unit that settles the try, at the unit's time.
@@ -101,7 +101,7 @@ pub(super) struct Recording<'a, B, F, T, E, A> {
 }
 
 impl<B: Store, F, T, E, A> Recording<'_, B, F, T, E, A> {
-    /// Writes in `unit`, as the platform's, the line of the state that the reading owes the card's log of each link that is due a read now and that it reached, given `read`, what the unit read of the card as it locked it; and returns the effect as the try leaves it, or none where the card owes it no more: where no link of it is due a read once those lines are written, or where the card is not to be read, as one on a board that the policy in force does not state.
+    /// Writes in `unit`, as the platform's, the line of the state that the reading owes the card's log of each link that is due a read now and that it reached, given `read`, what the unit read of the card as it locked it; and returns the card as those lines left it with the effect as the try leaves it, or none where the card owes it no more: where no link of it is due a read once those lines are written, or where the card is not to be read, as one on a board that the policy in force does not state.
     ///
     /// # Errors
     ///
@@ -110,7 +110,7 @@ impl<B: Store, F, T, E, A> Recording<'_, B, F, T, E, A> {
         &self,
         unit: B::Unit,
         read: Option<Read>,
-    ) -> Result<(B::Unit, Option<KeptEffect>), Failure> {
+    ) -> Result<(B::Unit, Option<(Box<Card>, KeptEffect)>), Failure> {
         let board = &self.parts.board;
         let Some(held) = readable(read).filter(|held| gate(held, self.judging).is_some()) else {
             return Ok((unit, None));
@@ -136,7 +136,7 @@ impl<B: Store, F, T, E, A> Recording<'_, B, F, T, E, A> {
             return Ok((unit, None));
         }
         let next = next_read(*self.tried, self.looked(&due), self.at);
-        Ok((unit, Some(next)))
+        Ok((unit, Some((held, next))))
     }
 
     /// Returns the state that the reading owes the card's log of each of `due` that it reached, given what `run` holds of its pull, in the order of `due`.

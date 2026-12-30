@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An effect (an act owed outside) as its row holds it, and what a try makes of it: when a try may begin and when it ends by the row alone, whether what comes back from one still stands, and when the effect is due again, whether its try did what it was to do, failed, was never settled or could not begin.
+//! An effect (an act owed outside) as its row holds it, and what a try makes of it: when a try may begin and when it ends by the row alone, whether what comes back from one still stands, when the effect is due again, whether its try did what it was to do, failed, was never settled or could not begin, and what its card's log is told of one whose tries have failed for an hour.
 
-use wire::Time;
 use wire::board::CardId;
+use wire::flow::{EffectFailed, OwedAct};
+use wire::{Open, Time};
 
 use super::again_at;
 
 /// How long one try of an effect may take, in seconds, from the time of the unit that begins it: 3 minutes, more than one asking of the forge for a card's few pulls takes. Nothing of a try is kept from its end on, and one that nothing settled by then failed there, so that an effect whose program died falls due by itself.
 pub const TRY_SECONDS: u32 = 180;
+
+/// How long the tries of an effect fail, in seconds, before its card's log is told so: an hour, past what a forge that is away for a while takes.
+pub const TOLD_AFTER_SECONDS: u32 = 3_600;
 
 /// The id of an effect's row, which names it alone: one that is owed anew, once its row was removed, has another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -50,6 +54,13 @@ impl EffectKind {
     #[must_use]
     pub fn of(number: i16) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.number() == number)
+    }
+
+    /// Returns what the kind does, as a line (of the log) says it.
+    const fn said(self) -> OwedAct {
+        match self {
+            Self::ReadPulls => OwedAct::ReadPulls,
+        }
     }
 }
 
@@ -164,5 +175,16 @@ impl KeptEffect {
     pub fn hurried(self, at: Time) -> Option<Self> {
         let waits = self.ends.is_none() && self.failing_since.is_none() && at < self.due;
         waits.then_some(Self { due: at, ..self })
+    }
+
+    /// Returns the line (of the log) that the failure at `at` of a try owes the effect's card, given the effect as that failure leaves it: `effect.failed`, with the time from which its tries fail, once they have failed for [`TOLD_AFTER_SECONDS`]. None before that, and none of an effect that does not fail. It is the same line at every later failure, until a try does what it was to do; so whoever writes it writes it once, by finding it in the card's log.
+    #[must_use]
+    pub fn told(&self, at: Time) -> Option<EffectFailed> {
+        let since = self.failing_since?;
+        let told = since.plus_seconds(TOLD_AFTER_SECONDS) <= at;
+        told.then(|| EffectFailed {
+            effect: Open::Known(self.kind.said()),
+            since,
+        })
     }
 }

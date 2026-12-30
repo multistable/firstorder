@@ -76,6 +76,7 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::PullClosed(_)
         | Event::AttemptClaimed(_)
         | Event::AttemptStarted(_)
+        | Event::EffectFailed(_)
         | Event::GrantGiven(_)
         | Event::GrantRevoked(_)
         | Event::OrgCreated(_)

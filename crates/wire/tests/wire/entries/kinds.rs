@@ -72,5 +72,6 @@ const fn placed(event: &Event) -> usize {
         Event::CardOwnerSet(_) => 38,
         Event::OrgCreated(_) => 39,
         Event::PolicyChanged(_) => 40,
+        Event::EffectFailed(_) => 41,
     }
 }

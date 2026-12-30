@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Performs an effect (an act owed outside), by its row's id: begins a try of it in one unit, calls the outside in none, and settles what came back in a second. Each kind states what it looks for, how it calls and what it records in a module of its own, `pulls` for the read of a card's pulls.
+//! Performs an effect (an act owed outside), by its row's id: begins a try of it in one unit, calls the outside in none, and settles what came back in a second; and it writes the card's line of an effect whose tries have failed for an hour. Each kind states what it looks for, how it calls and what it records in a module of its own, `pulls` for the read of a card's pulls.
 
 mod pulls;
 
-use board_application::{Store, access, begin, finish, lock, now};
+use board_application::{Act, Card, Judging, Store, access, act, begin, finish, lines, lock, now};
 use flow_domain::{EffectId, EffectKind, KeptEffect, Standing};
 use flow_ports::{Attempts, Effects};
 use landing_application::{Asking, Failed};
 use wire::Time;
 use wire::board::LinkAdded;
+use wire::log::Event;
 
-use crate::advance::{free, judged};
+use crate::advance::{free, judged, unwritten};
 use crate::{EngineParts, Failure};
 
 pub(crate) use pulls::owe;
@@ -59,6 +60,8 @@ enum Begun {
 
 /// Performs the effect of the row `id` on `parts`, those of its organisation. In one unit it reads the effect, looks at its card and keeps that a try of it began, with the try's number and its end, [`TRY_SECONDS`](flow_domain::TRY_SECONDS) on; then it calls the outside, in no unit; and in a second unit, which reads the policy in force as the last kept, it keeps what came back, where the try is still the row's last and has not ended, with when the effect is due again. It removes the row where the look or the record finds nothing more to do.
 ///
+/// Where the tries of the effect have failed for an hour, the unit that keeps a failure writes the card's line that says so, `effect.failed`, once for each time from which they fail: the second unit, of the try that it settles as failed; and the first, of the try before the one that it begins, where nothing settled that.
+///
 /// It may be called twice for one effect, at once or not: one try runs at a time, and a try whose program died ends by its row alone, so that the effect falls due by itself. It asks for no lease, since the row holds the try: a caller that has none may call it. It writes nothing of when the card is due: the line that a try writes makes the card due, as any line does.
 ///
 /// It writes in `rest` the rest that a call which the outside itself failed begins, or none, once the call came back and before the second unit begins: so the caller has it whatever becomes of the try after that, a failure, a panic and a cut among them. The rest is reckoned from the time that the second unit reads; where that unit comes to read none, from the try's end, which no answer comes after, so that it is never too short.
@@ -90,7 +93,7 @@ where
     settled(parts, &tried, &asking, rest).await
 }
 
-/// Begins a try of the effect of the row `id`, in a unit of its own, where one may begin and its card's look finds something to do.
+/// Begins a try of the effect of the row `id`, in a unit of its own, where one may begin and its card's look finds something to do. Where nothing settled the try before it, that one failed at its end, and the unit is one that holds the policy in force, since it is the first that can write the card's line of that failure.
 ///
 /// # Errors
 ///
@@ -102,12 +105,24 @@ async fn begun<B, F, T, E, A>(
 where
     B: Store,
     E: Effects<Unit = B::Unit>,
+    A: access::Store,
 {
     let (board, effects) = (&parts.board, &parts.effects);
     let unit = begin(board).await.map_err(Failure::Board)?;
     let (unit, owed) = effects.effect(unit, id).await.map_err(Failure::Flow)?;
     let Some(owed) = owed else {
         return Ok(Begun::Not(Performed::Settled));
+    };
+    let (unit, judging) = if owed.ends.is_some() {
+        // The policy is read outside any unit, and this one has only read.
+        drop(unit);
+        let judged = judged(board, &parts.access).await;
+        let Some((judging, unit)) = judged.map_err(Failure::Board)? else {
+            return Ok(Begun::Not(Performed::Again { at: owed.next() }));
+        };
+        (unit, Some(judging))
+    } else {
+        (unit, None)
     };
     let Some((unit, read)) = free(board, unit, owed.card).await.map_err(Failure::Board)? else {
         return Ok(Begun::Not(Performed::Again { at: owed.next() }));
@@ -122,15 +137,28 @@ where
         Ok(tried) => tried,
         Err(next) => return Ok(Begun::Not(Performed::Again { at: next })),
     };
-    let (unit, links) = match effect.kind {
+    let (unit, due) = match effect.kind {
         EffectKind::ReadPulls => pulls::look(board, unit, effect.card, read).await?,
     };
-    let (kept, begun) = if links.is_empty() {
-        let removed = effects.remove_effect(unit, &effect).await;
-        (removed, Begun::Not(Performed::Settled))
-    } else {
-        let kept = effects.keep_effect(unit, &tried).await;
-        (kept, Begun::Tried(tried, links))
+    let (kept, begun) = match due {
+        None => {
+            let removed = effects.remove_effect(unit, &effect).await;
+            (removed, Begun::Not(Performed::Settled))
+        }
+        Some((held, links)) => {
+            let unit = match (effect.ends, &judging) {
+                (Some(ended), Some(judging)) => {
+                    tell(parts, unit, judging, &held, &tried, ended).await?
+                }
+                // A try began and ended between the unit's two reads of the row: the next call begins this one.
+                (Some(_), None) => {
+                    return Ok(Begun::Not(Performed::Again { at: effect.next() }));
+                }
+                (None, Some(_) | None) => unit,
+            };
+            let kept = effects.keep_effect(unit, &tried).await;
+            (kept, Begun::Tried(tried, links))
+        }
     };
     let unit = kept.map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
@@ -186,7 +214,8 @@ where
             let removed = effects.remove_effect(unit, tried).await;
             (removed, Performed::Settled)
         }
-        Some(effect) => {
+        Some((held, effect)) => {
+            let unit = tell(parts, unit, &judging, &held, &effect, at).await?;
             let kept = effects.keep_effect(unit, &effect).await;
             (kept, Performed::Again { at: effect.next() })
         }
@@ -194,4 +223,37 @@ where
     let unit = kept.map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
     Ok(performed)
+}
+
+/// Writes in `unit`, by the platform's actor, the line (of the log) that the failure at `failed` of a try of `effect` owes `card`, as [`KeptEffect::told`] says, where the card's log does not hold it already, so that each time from which an effect fails is told once. `effect` is as that failure leaves it, and `card` as the unit's last act on it left it. The log is read only where a line is owed.
+///
+/// # Errors
+///
+/// [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Board`] where the board's store fails; and [`Failure::Refused`] where the board refuses the line, which it never does.
+async fn tell<B: Store, F, T, E, A>(
+    parts: &EngineParts<B, F, T, E, A>,
+    unit: B::Unit,
+    judging: &Judging,
+    card: &Card,
+    effect: &KeptEffect,
+    failed: Time,
+) -> Result<B::Unit, Failure> {
+    let Some(line) = effect.told(failed) else {
+        return Ok(unit);
+    };
+    let board = &parts.board;
+    let (unit, entries) = lines(board, unit, card.id).await.map_err(Failure::Board)?;
+    let told = |event: &Event| matches!(event, Event::EffectFailed(told) if *told == line);
+    if entries.iter().any(|entry| told(&entry.event)) {
+        return Ok(unit);
+    }
+    let telling = Act::EffectFailed {
+        card,
+        failed: &line,
+        actor: parts.actor,
+    };
+    let acted = act(board, unit, judging, telling).await;
+    let (unit, acted) = acted.map_err(unwritten)?;
+    acted.map_err(Failure::Refused)?;
+    Ok(unit)
 }

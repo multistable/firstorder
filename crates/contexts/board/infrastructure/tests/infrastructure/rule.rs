@@ -40,8 +40,8 @@ const THE_PLATFORMS: [&str; 6] = ["arrivals", "cards", "events", "head", "inbox"
 /// The tables that hold one row for each organisation, whose number the platform's database role reads of every one, bound to none.
 const ACROSS: [&str; 2] = ["arrivals", "head"];
 
-/// The kinds that only the engine writes, flow's own: a turn's lines, an attempt's, the program's hand-on and what the engine found of a pull.
-const THE_ENGINES: [&str; 10] = [
+/// The kinds that only the engine writes, flow's own: a turn's lines, an attempt's, the program's hand-on, what the engine found of a pull and an effect that keeps failing.
+const THE_ENGINES: [&str; 11] = [
     "turn.started",
     "attempt.lost",
     "turn.stopping",
@@ -52,6 +52,7 @@ const THE_ENGINES: [&str; 10] = [
     "pull.closed",
     "attempt.claimed",
     "attempt.started",
+    "effect.failed",
 ];
 
 /// A row of `acme` in each of the board's tables, kept by hand as the migrations' database role: its board `main`, its card 1 on it, a line on the card, its head, a receipt, a link, an object, a policy and an arrival with its number.
@@ -207,7 +208,7 @@ async fn the_callers_keep_the_kinds_of_the_boards_own_commands_alone() {
         .map(|&(kind, _)| kind)
         .chain(["org.unknown"])
         .collect();
-    let mut refused: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
+    let mut refused: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
     let mut seqs = 1_i64..;
 
     for (role, taken) in ROLES {
@@ -229,14 +230,17 @@ async fn the_callers_keep_the_kinds_of_the_boards_own_commands_alone() {
                 Err(error) => {
                     let code = TestDatabase::code(&Postgres::of(&error));
                     assert_eq!(code, "42501", "{role} {kind}");
-                    refused.entry(role).or_default().push(kind);
+                    refused.entry(role).or_default().insert(kind);
                 }
             }
         }
     }
     empty.remove().await.unwrap();
 
-    let not_theirs = [&THE_ENGINES[..], &["org.created", "org.unknown"]].concat();
+    let not_theirs = THE_ENGINES
+        .into_iter()
+        .chain(["org.created", "org.unknown"])
+        .collect();
     assert_eq!(refused.get(CALLERS), Some(&not_theirs));
     assert_eq!(refused.get(PLATFORM), None);
 }

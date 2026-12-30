@@ -16,8 +16,8 @@ use crate::board::{
     FileAttached, LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
 };
 use crate::flow::{
-    AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, PullClosed, PullMerged, PullOpened,
-    TurnEnded, TurnStarted, TurnStopping,
+    AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, EffectFailed, PullClosed,
+    PullMerged, PullOpened, TurnEnded, TurnStarted, TurnStopping,
 };
 use crate::policy::PolicyChanged;
 use crate::sample::Sample;
@@ -149,6 +149,9 @@ pub enum Event {
     /// Objects of the policy were written or removed, and the policy took its next number.
     #[serde(rename = "policy.changed")]
     PolicyChanged(PolicyChanged),
+    /// An act that the program owes outside for a card has failed for an hour, and the program goes on trying.
+    #[serde(rename = "effect.failed")]
+    EffectFailed(EffectFailed),
 }
 
 impl Event {
@@ -195,6 +198,7 @@ impl Event {
         ("card.owner_set", NonZeroU16::MIN),
         ("org.created", NonZeroU16::MIN),
         ("policy.changed", NonZeroU16::MIN),
+        ("effect.failed", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -253,6 +257,7 @@ impl Event {
             Self::CardOwnerSet(_) => Self::at::<38>(),
             Self::OrgCreated(_) => Self::at::<39>(),
             Self::PolicyChanged(_) => Self::at::<40>(),
+            Self::EffectFailed(_) => Self::at::<41>(),
         }
     }
 
@@ -336,6 +341,7 @@ impl Sample for Event {
                 .into_iter()
                 .map(Self::PolicyChanged),
         );
+        all.extend(EffectFailed::samples().into_iter().map(Self::EffectFailed));
         all
     }
 }

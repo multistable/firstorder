@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a try makes of an effect: when it begins and ends, whether what comes back from it stands, and when the effect is due again, after a try that was settled, one that nothing settled and one that could not begin.
+//! What a try makes of an effect: when it begins and ends, whether what comes back from it stands, when the effect is due again, after a try that was settled, one that nothing settled and one that could not begin, and what its card's log is told of one that keeps failing.
 
-use firstorder_flow_domain::{EffectId, EffectKind, KeptEffect, Standing, TRY_SECONDS};
+use firstorder_flow_domain::{
+    EffectId, EffectKind, KeptEffect, Standing, TOLD_AFTER_SECONDS, TRY_SECONDS,
+};
+use wire::Open;
 use wire::board::CardId;
+use wire::flow::{EffectFailed, OwedAct};
 
 use crate::fixtures::at;
 
@@ -248,4 +252,32 @@ fn only_an_effect_that_waits_for_its_time_is_hurried() {
     assert_eq!(tried.hurried(at(0)), None);
     assert_eq!(failing.hurried(at(0)), None);
     assert_eq!(owed().hurried(at(0)), None);
+}
+
+/// A card's log is owed the line of an effect once the effect's tries have failed for an hour, the same line at each failure after it, and none once a try did what it was to do.
+///
+/// Scenario: a try of an effect that has failed since noon fails 59 minutes and 59 seconds past noon, an hour past it and two hours past it; and, two hours past noon, a try of it does what it was to do, and the first try of one that never failed fails.
+///
+/// Expected behavior:
+/// - nothing is owed a second before the hour;
+/// - at the hour, and at two, the line is owed that the reading of the card's pulls fails since noon;
+/// - nothing is owed of the effect whose try was good, nor of the one that fails for the first time.
+#[test]
+fn an_effect_owes_its_cards_log_a_line_once_it_has_failed_for_an_hour() {
+    let failing = KeptEffect {
+        failing_since: Some(at(0)),
+        ..owed()
+    };
+    let line = Some(EffectFailed {
+        effect: Open::Known(OwedAct::ReadPulls),
+        since: at(0),
+    });
+    let failed = |s| failing.failed(at(s), at(s)).told(at(s));
+
+    assert_eq!(failed(3_599), None);
+    assert_eq!(failed(3_600), line);
+    assert_eq!(failed(7_200), line);
+    assert_eq!(failing.done(at(8_100)).told(at(7_200)), None);
+    assert_eq!(owed().failed(at(7_200), at(7_200)).told(at(7_200)), None);
+    assert_eq!(TOLD_AFTER_SECONDS, 3_600);
 }
