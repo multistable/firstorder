@@ -142,8 +142,11 @@ async fn org_invite_writes_the_first_admins_code_to_a_file_alone() {
     let answer: Value = serde_json::from_str(&out).unwrap();
     assert_eq!(output.status.code(), Some(0), "{answer}");
     assert!(admitted(ORG_INVITE, &answer), "{answer}");
-    let Binding::Invited(kept) = stands else {
-        panic!("the first admin is invited: {stands:?}");
+    let kept = match stands {
+        Binding::Invited(kept) => kept,
+        Binding::Uninvited | Binding::Bound(_) => {
+            panic!("the first admin is not invited: {stands:?}")
+        }
     };
     assert_eq!(
         answer["result"],
