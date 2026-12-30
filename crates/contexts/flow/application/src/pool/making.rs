@@ -4,16 +4,16 @@
 use std::future::Future;
 
 use access_application::{
-    Asker, Bearer, Missing, NoBearer, Refused, Resource, Store as Access, Target, Token, TokenType,
-    actor_of, permitted, token_at,
+    Asker, Bearer, NoBearer, Resource, Store as Access, Target, Token, TokenType, actor_of,
+    permitted, token_at,
 };
-use board_application::{Busy, Judging, Store, caller, etag, finish};
+use board_application::{Busy, Judging, Store, caller, etag, finish, unpermitted};
 use flow_domain::{Pool, Proof, Slots};
 use flow_ports::Pools;
+use wire::Refusal;
 use wire::access::{Caller, Permission};
 use wire::board::ActorId;
 use wire::object::{Generation, Id, Object, PoolMade, PoolSlots, PoolSpec, PoolToken};
-use wire::{Code, Refusal};
 
 use super::{Making, Means, PoolParts, make_pool};
 use crate::advance::judged;
@@ -26,7 +26,7 @@ pub enum MakingAsked {
     Made(Box<PoolMade>),
     /// The organisation has a pool of that id already, which stays as it was, and its token with it.
     Kept,
-    /// The caller may not make it, by the check's refusal: nothing was kept, and nothing is said of the pools that there are.
+    /// The caller may not make it, by the check's refusal: nothing was kept. Whoever holds no grant for it is refused in the same words whether or not the organisation has a pool, as [`PoolParts::make_as`] says.
     NotPermitted(Box<Refusal>),
 }
 
@@ -90,7 +90,7 @@ where
 {
     /// Makes the pool `id` as `spec` writes it, with one slot of each kind of session where it states none, and a token by which the pool proves itself, for the caller that `asking` gives under the policy in force, where they may make it.
     ///
-    /// One unit does it all, under the policy that it reads as the last kept. It locks the organisation's tokens first, so that of two callers at once the second waits, and then reads whether the organisation has a pool: the check asks `pool.manage` of the caller, of the organisation's first pool where it has none, which a laptop may make for whoever may, and of the organisation where it has one. It then keeps the pool, with the organisation's row, and the token by its hash. One log line at `info` says a pool that is made, the event `flow.pool`, with the organisation, the pool and its maker, and nothing of the token.
+    /// One unit does it all, under the policy that it reads as the last kept. It locks the organisation's tokens first, so that of two callers at once the second waits, and then reads whether the organisation has a pool. The check asks `pool.manage` of the caller at the organisation's first pool, which a laptop may make for whoever may, whether or not there is a pool; and, where there is one, at the organisation too, which no laptop passes. So a caller whom no grant gives it is refused alike before the first pool and after it, and only one who holds it learns that there is a pool. It then keeps the pool, with the organisation's row, and the token by its hash. One log line at `info` says a pool that is made, the event `flow.pool`, with the organisation, the pool and its maker, and nothing of the token.
     ///
     /// # Errors
     ///
@@ -119,19 +119,21 @@ where
             cites: None,
             board: None,
         };
-        let resource = Resource {
-            organisation: self.organisation.clone(),
-            target: if has {
-                Target::Organisation
-            } else {
-                Target::FirstPool
-            },
-        };
-        let manage = [Permission::PoolManage];
-        let checked = permitted(access, unit, &asker, &manage, &resource).await;
-        let (unit, allowed) = checked.map_err(Failure::Access)?;
-        if let Err(refused) = allowed {
-            return Ok(MakingAsked::NotPermitted(Box::new(refusal(&refused))));
+        let later = has.then_some(Target::Organisation);
+        let mut unit = unit;
+        for target in [Some(Target::FirstPool), later].into_iter().flatten() {
+            let organisation = self.organisation.clone();
+            let resource = Resource {
+                organisation,
+                target,
+            };
+            let manage = [Permission::PoolManage];
+            let checked = permitted(access, unit, &asker, &manage, &resource).await;
+            let (judged, allowed) = checked.map_err(Failure::Access)?;
+            if let Err(refused) = allowed {
+                return Ok(MakingAsked::NotPermitted(unpermitted(&refused)));
+            }
+            unit = judged;
         }
         let unit = match make_pool(pools, unit, &pool).await? {
             Making::Made(unit, _) => unit,
@@ -175,32 +177,4 @@ fn described(id: &Id, spec: PoolSpec) -> Result<(Pool, Object<PoolSpec>), Failur
     })?;
     let object = Object::new(id.clone(), etag, first, None, spec, defaults);
     Ok((pool, object))
-}
-
-/// Returns what the check's refusal `refused` answers whoever asked to make a pool, in the words and with the details that a command on a card is refused by: that their credential does not hold the permission, whatever its person is granted, or that no grant of theirs gives it.
-fn refusal(refused: &Refused) -> Refusal {
-    let permission = refused.permission;
-    let why = match refused.missing {
-        Missing::Ceiling => format!(
-            "their credential does not hold `{permission}`, whatever its person is granted."
-        ),
-        Missing::Resource
-        | Missing::OwnAct
-        | Missing::OwnCard
-        | Missing::NotLive
-        | Missing::Grant
-        | Missing::Exceeds
-        | Missing::Place => {
-            format!("no grant or relation of theirs gives `{permission}` here.")
-        }
-    };
-    let ask: Vec<&str> = refused.ask.iter().map(|role| role.id()).collect();
-    let details = [
-        ("step".to_owned(), refused.step.to_string().into()),
-        ("permission".to_owned(), permission.to_string().into()),
-        ("missing".to_owned(), refused.missing.to_string().into()),
-        ("ask".to_owned(), ask.into()),
-    ];
-    let said = format!("This caller may not do this: {why}");
-    Refusal::new(Code::NotPermitted, &said).with_details(details.into_iter().collect())
 }

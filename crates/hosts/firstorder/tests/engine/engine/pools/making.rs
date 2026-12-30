@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A pool made for a caller who asks for it: who may, what is kept with it, and what its maker is shown. Callers are given here by their kind, a person signed in as themselves among them, whom no endpoint knows yet; what a request is answered is in the test target `firstorder`, in `endpoints/pools.rs`.
 
-use access_domain::Email;
+use access_domain::{Bearer, Email, Token, TokenType};
 use access_ports::Store as _;
 use board_ports::Store as _;
-use flow_application::{MakingAsked, PoolCalls as _, pool_token_at};
+use board_ports::suite::Stores as _;
+use flow_application::{Making, MakingAsked, PoolCalls as _, make_pool, pool_token_at};
+use pg::TestDatabase;
 use serde_json::{Value, json};
 use wire::Refusal;
 use wire::access::{Caller, Role, Surface};
@@ -143,6 +145,93 @@ async fn a_pool_is_made_once_and_by_whoever_may_alone() {
     );
     assert_eq!(main, pool("main", 2));
     assert_eq!(two, Ok(()));
+}
+
+/// Of two callers who ask at once for the organisation's first pool the second waits, and is then judged as one who asks for a later one, so that an organisation gets no two first pools.
+///
+/// Scenario: a unit locks the organisation's tokens, makes the pool `main` and keeps a token of it, as a making does, and stays open. Grace's laptop asks for the pool `spare`, and once it waits, the unit is kept.
+///
+/// Expected behavior:
+/// - Grace's laptop waits for the first, and is refused by its ceiling, as at a second pool;
+/// - there is the pool `main`, no pool `spare`, and one pool and one token in all.
+#[tokio::test]
+async fn of_two_who_ask_for_the_first_pool_at_once_the_second_waits_and_is_refused() {
+    let (both, lease) = peopled().await;
+    let given = Given::new(&both, lease);
+    let (board, access) = (both.board(1), both.access());
+    let token = Token::made(TokenType::Pool, &"local".parse().unwrap(), &[9; 32]);
+
+    let unit = board.begin().await.unwrap();
+    let unit = access.lock_tokens(unit).await.unwrap();
+    let first = pool("main", 2);
+    let unit = match make_pool(&both.pools(), unit, &first).await.unwrap() {
+        Making::Made(unit, _) => unit,
+        Making::Kept => panic!("the pool was there already"),
+    };
+    let whose = Bearer::Pool(first.id.clone());
+    let unit = access.keep_token(unit, &token.hash(), &whose).await;
+    let second = asked(&given, 2, laptop(GRACE, Role::Owner), "spare", 1);
+    let (second, ()) = TestDatabase::both(second, async {
+        both.empty.waiting().await;
+        board.finish(unit.unwrap()).await.unwrap();
+    })
+    .await;
+    let main = kept(&both, "main").await.unwrap().pool;
+    let spare = kept(&both, "spare").await;
+    let one_each = "DO $$ BEGIN
+        ASSERT (SELECT count(*) = 1 FROM pools);
+        ASSERT (SELECT count(*) = 1 FROM tokens);
+    END $$";
+    let alone = both.empty.kept(one_each).await;
+    both.remove().await;
+
+    assert_eq!(word(&second), "ceiling");
+    assert_eq!(main, first);
+    assert_eq!(spare, None);
+    assert_eq!(alone, Ok(()));
+}
+
+/// Whoever no grant gives `pool.manage` is refused alike before the organisation's first pool and after it, so that the refusal does not tell them whether there is a pool.
+///
+/// Scenario: Alan, a reporter, asks by his laptop for the pool `main`; Grace's laptop makes it; and Alan's asks for it again, and for the pool `spare`.
+///
+/// Expected behavior:
+/// - Alan is refused for want of a grant, with `admin` as whom to ask;
+/// - the three refusals are one, in their words and in their details.
+#[tokio::test]
+async fn whoever_has_no_grant_is_refused_alike_before_the_first_pool_and_after_it() {
+    let (both, lease) = peopled().await;
+    let given = Given::new(&both, lease);
+    let asks = [
+        (ALAN, Role::Reporter, "main"),
+        (GRACE, Role::Owner, "main"),
+        (ALAN, Role::Reporter, "main"),
+        (ALAN, Role::Reporter, "spare"),
+    ];
+
+    let mut refusals = Vec::new();
+    for (id, role, pool) in asks {
+        match asked(&given, 1, laptop(id, role), pool, 1).await {
+            MakingAsked::NotPermitted(refusal) => refusals.push(json!(refusal)),
+            MakingAsked::Made(_) => assert_eq!(id, GRACE),
+            MakingAsked::Kept => panic!("a caller was told that the pool is there"),
+        }
+    }
+    both.remove().await;
+
+    let refused = json!({
+        "code": "not_permitted",
+        "class": "forbidden",
+        "message": "This caller may not do this: no grant or relation of theirs gives `pool.manage` here.",
+        "retryable": false,
+        "details": {
+            "step": "given",
+            "permission": "pool.manage",
+            "missing": "grant",
+            "ask": ["admin"],
+        },
+    });
+    assert_eq!(refusals, vec![refused; 3]);
 }
 
 /// A pool and its token are kept by one unit, so that there is neither without the other; and its maker is shown the pool as an object, and beside it the token, which proves that pool.
