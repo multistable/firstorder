@@ -114,9 +114,10 @@ where
             let database = opening(FRONT).await?;
             let line = listening(&listened);
             let fleet = PostgresFleet::new(database.clone());
+            let router = metrics::router(fleet, metrics::LIMIT);
             let answers = |stop| {
                 let front = answering(socket, database, stop, settings.stop);
-                metrics::beside(scraped, fleet, front)
+                metrics::beside(scraped, router, front)
             };
             part::front(&line, answers, stops, saying).await?;
             Some(listened)

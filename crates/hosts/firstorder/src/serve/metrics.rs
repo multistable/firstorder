@@ -5,6 +5,7 @@ use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::extract::State;
@@ -20,20 +21,23 @@ use wire::Code;
 /// The path at which the metrics are answered, which the chart's page names.
 const METRICS: &str = "/metrics";
 
+/// The longest that the read of one scrape takes: its waits for a connection, for a lock and for the database's answer, all together. What scrapes is a machine with a limit of its own, 10 seconds where nobody set another, and an answer that comes after that is none: so this limit is what lets the 503 arrive, and it ends the first two waits sooner than their own limits do.
+pub(super) const LIMIT: Duration = Duration::from_secs(5);
+
 /// The media type of the metrics: the text form of version 0.0.4, which what scrapes them reads.
 const TEXT: &str = "text/plain; version=0.0.4";
 
 /// The name of the gauge of when the engine's lease runs out. It is read outside this repository, by the rules of each cell's alerts, so a change of it breaks them.
 const LEASE_END: &str = "firstorder_engine_lease_end_timestamp_seconds";
 
-/// Answers the metrics that `fleet` reads at `socket`, where the line gave an address for them, until `front`, the server of the API, ends, and returns what that ended with: so they end with the front, and no stop waits for them.
+/// Serves `metrics`, the [`router`] of the metrics' address, at `socket`, where the line gave an address for them, until `front`, the server of the API, ends, and returns what that ended with: so they end with the front, and no stop waits for them.
 ///
 /// # Errors
 ///
 /// What `front` refuses; and `bug` where the metrics' server ended first, which axum's never does of itself.
 pub(super) async fn beside(
     socket: Option<TcpListener>,
-    fleet: PostgresFleet,
+    metrics: Router,
     front: impl Future<Output = Result<(), Box<Refused>>>,
 ) -> Result<(), Box<Refused>> {
     let Some(socket) = socket else {
@@ -43,24 +47,24 @@ pub(super) async fn beside(
         // The front's end is read first, so that one that is ready with the other's is the same answer at every run.
         biased;
         ended = front => ended,
-        _ = axum::serve(socket, router(fleet)).into_future() => {
+        _ = axum::serve(socket, metrics).into_future() => {
             Err(Refused::bug("The server of the metrics ended before the front did."))
         }
     }
 }
 
-/// Returns the router of the metrics' address: [`METRICS`] alone, by `GET`; any other path there is 404, with no body.
-pub(super) fn router(fleet: PostgresFleet) -> Router {
+/// Returns the router of the metrics' address: [`METRICS`] alone, by `GET`; any other path there is 404, with no body. Each request reads `fleet` for `limit` at most, which is [`LIMIT`] where the program serves.
+pub(super) fn router(fleet: PostgresFleet, limit: Duration) -> Router {
     Router::new()
         .route(METRICS, get(metrics))
-        .with_state(Arc::new(fleet))
+        .with_state((Arc::new(fleet), limit))
 }
 
-/// Answers the metrics as the fleet's row holds them now; or 503, with no number, where it cannot be read, so that the scrape itself fails: the last known number would hide what an alert is for.
-async fn metrics(State(fleet): State<Arc<PostgresFleet>>) -> Response {
-    match fleet.runs_out().await {
-        Ok(runs_out) => ([(header::CONTENT_TYPE, TEXT)], text(runs_out)).into_response(),
-        Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
+/// Answers the metrics as the fleet's row holds them now; or 503, with no number, where it cannot be read within the limit, whatever the read waits for, so that the scrape itself fails: the last known number would hide what an alert is for.
+async fn metrics(State((fleet, limit)): State<(Arc<PostgresFleet>, Duration)>) -> Response {
+    match tokio::time::timeout(limit, fleet.runs_out()).await {
+        Ok(Ok(runs_out)) => ([(header::CONTENT_TYPE, TEXT)], text(runs_out)).into_response(),
+        Ok(Err(_)) | Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
     }
 }
 

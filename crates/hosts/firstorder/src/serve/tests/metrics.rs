@@ -6,14 +6,16 @@ use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
+use axum::Router;
 use flow_application::hold_lease;
 use flow_infrastructure::{PostgresCell, PostgresFleet};
 use pg::{TestDatabase, Timeouts};
 use tokio::net::TcpListener;
+use tokio::time::error::Elapsed;
 
 use super::mounts::mounted;
 use super::{LOOPBACK, WAIT, connected, fresh, fresh_with};
-use crate::serve::metrics::{beside, router};
+use crate::serve::metrics::{LIMIT, beside, router};
 
 /// What the metrics say before the number of the gauge, with a space after the gauge's name.
 const BEFORE: &str = "\
@@ -35,13 +37,14 @@ fn bare(status: u16) -> Answer {
     (status, None, String::new())
 }
 
-/// Returns what reads the fleet's row of `test`, as the front does: as the callers' database role.
-fn fleet(test: &TestDatabase) -> PostgresFleet {
-    PostgresFleet::new(test.as_role(TestDatabase::ROLES.callers).unwrap())
+/// Returns the router of the metrics that read the fleet's row of `test` as the front does, as the callers' database role, each read for `limit` at most.
+fn reading(test: &TestDatabase, limit: Duration) -> Router {
+    let front = test.as_role(TestDatabase::ROLES.callers).unwrap();
+    router(PostgresFleet::new(front), limit)
 }
 
-/// Serves the metrics that `fleet` reads, on a port of the loopback that the system chooses, beside a front that is `asking`, handed that address, and that ends once it has asked; and returns what it found.
-async fn scraped<T>(fleet: PostgresFleet, asking: impl AsyncFnOnce(SocketAddr) -> T) -> T {
+/// Serves `metrics`, their router, on a port of the loopback that the system chooses, beside a front that is `asking`, handed that address, and that ends once it has asked; and returns what it found.
+async fn scraped<T>(metrics: Router, asking: impl AsyncFnOnce(SocketAddr) -> T) -> T {
     let socket = TcpListener::bind(LOOPBACK).await.unwrap();
     let listen = socket.local_addr().unwrap();
     let mut found = None;
@@ -49,7 +52,7 @@ async fn scraped<T>(fleet: PostgresFleet, asking: impl AsyncFnOnce(SocketAddr) -
         found = Some(asking(listen).await);
         Ok(())
     };
-    beside(Some(socket), fleet, front).await.ok().unwrap();
+    beside(Some(socket), metrics, front).await.ok().unwrap();
     found.unwrap()
 }
 
@@ -90,7 +93,7 @@ async fn the_metrics_say_when_the_lease_runs_out_and_0_where_no_engine_ever_had_
     let platform = test.as_role(TestDatabase::ROLES.platform).unwrap();
     let cell = PostgresCell::new(platform.fixed(1_797_760_800_000_000));
 
-    let (never, claimed, stands) = scraped(fleet(&test), async |listen| {
+    let (never, claimed, stands) = scraped(reading(&test, LIMIT), async |listen| {
         let never = answer(listen, "/metrics").await;
         let claimed = hold_lease(&cell, None).await;
         (never, claimed, answer(listen, "/metrics").await)
@@ -117,7 +120,7 @@ async fn the_metrics_answer_503_and_no_number_once_the_database_is_gone() {
     let cell = PostgresCell::new(platform.fixed(1_797_760_800_000_000));
     hold_lease(&cell, None).await.unwrap().unwrap();
 
-    let (before, after) = scraped(fleet(&test), async |listen| {
+    let (before, after) = scraped(reading(&test, LIMIT), async |listen| {
         let before = answer(listen, "/metrics").await;
         test.remove().await.unwrap();
         (before, answer(listen, "/metrics").await)
@@ -126,6 +129,27 @@ async fn the_metrics_answer_503_and_no_number_once_the_database_is_gone() {
 
     assert_eq!(before, gauge(1_797_760_845));
     assert_eq!(after, bare(503));
+}
+
+/// Takes the fleet's table of `test` for the migrations' database role alone, holds it for 30 s, and asks for the metrics meanwhile, each read of which takes `limit` at most, again and again, until an answer is no 200, for the tests' wait at most; returns that answer, which came while the table was still held.
+async fn stalled(test: &TestDatabase, limit: Duration) -> Result<Answer, Elapsed> {
+    scraped(reading(test, limit), async |listen| {
+        let holding = test.kept("LOCK TABLE fleet IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(30)");
+        let failing = async {
+            loop {
+                let answered = answer(listen, "/metrics").await;
+                if answered.0 != 200 {
+                    break answered;
+                }
+            }
+        };
+        tokio::select! {
+            biased;
+            ended = holding => panic!("the table is held no longer: {ended:?}"),
+            answered = tokio::time::timeout(WAIT, failing) => answered,
+        }
+    })
+    .await
 }
 
 /// Where the database is slow and not gone, since another session holds the fleet's table, the metrics answer 503 and no number once the database role's own wait for a lock ends, and not when the table is let go.
@@ -143,26 +167,31 @@ async fn the_metrics_answer_503_once_the_wait_for_a_held_table_ends() {
     })
     .await;
 
-    let stalled = scraped(fleet(&test), async |listen| {
-        let holding = test.kept("LOCK TABLE fleet IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(30)");
-        let failing = async {
-            loop {
-                let answered = answer(listen, "/metrics").await;
-                if answered.0 != 200 {
-                    break answered;
-                }
-            }
-        };
-        tokio::select! {
-            biased;
-            ended = holding => panic!("the table is held no longer: {ended:?}"),
-            answered = tokio::time::timeout(WAIT, failing) => answered,
-        }
-    })
-    .await;
+    let answered = stalled(&test, LIMIT).await;
     test.remove().await.unwrap();
 
-    assert_eq!(stalled, Ok(bare(503)));
+    assert_eq!(answered, Ok(bare(503)));
+}
+
+/// The read of a scrape ends at its own limit, whatever it waits for, and the metrics then answer 503 and no number. The limit is over the whole read and does not ask what holds it up, so this holds too for a wait for a connection, and for a server that takes the connection and then says nothing, which no limit of the database's or of the driver's ends.
+///
+/// Scenario: on a test database whose roles wait 30 s for a lock, which is longer than the test waits, the migrations' database role takes the fleet's table for itself alone, and holds it for 30 s; the metrics, whose every read is given 300 ms, are asked for, again and again, until an answer is no 200, for the test's wait of 2 s at most.
+///
+/// Expected behavior:
+/// - that answer comes while the table is still held, and while the role would wait on;
+/// - it is 503, with no body.
+#[tokio::test]
+async fn the_metrics_answer_503_once_a_reads_limit_is_past_whatever_it_waits_for() {
+    let test = fresh_with(Timeouts {
+        lock: Duration::from_secs(30),
+        idle: TestDatabase::TIMEOUTS.idle,
+    })
+    .await;
+
+    let answered = stalled(&test, Duration::from_millis(300)).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(answered, Ok(bare(503)));
 }
 
 /// The address of the metrics answers `/metrics` alone, and nothing of the API, of the server's health or of its pages, and it ends with the front.
@@ -184,7 +213,7 @@ async fn the_metrics_address_answers_the_metrics_alone_and_ends_with_the_front()
         "/metrics/more",
     ];
 
-    let (listen, answers) = scraped(fleet(&test), async |listen| {
+    let (listen, answers) = scraped(reading(&test, LIMIT), async |listen| {
         let mut answers = Vec::new();
         for path in paths {
             answers.push(answer(listen, path).await);
@@ -192,7 +221,7 @@ async fn the_metrics_address_answers_the_metrics_alone_and_ends_with_the_front()
         (listen, answers)
     })
     .await;
-    let mounts = mounted(&router(fleet(&test)));
+    let mounts = mounted(&reading(&test, LIMIT));
     test.remove().await.unwrap();
 
     assert_eq!(mounts, BTreeSet::from(["get /metrics".to_owned()]));

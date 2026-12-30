@@ -254,17 +254,19 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
     assert!(ended.is_ok());
 }
 
-/// The program's own settings are those that `serve`'s description says, so that a change to one is a change to a test too.
+/// The program's own settings are those that `serve`'s description says, and the limit of a scrape's read is the one that flow's law 58 says, so that a change to one is a change to a test too.
 ///
-/// Scenario: the settings that the composition gives `serve` are read.
+/// Scenario: the settings that the composition gives `serve` are read, and the limit that it gives the metrics.
 ///
 /// Expected behavior:
-/// - a stop waits 10 s at most, and not zero, which a stop would read as no bound at all.
+/// - a stop waits 10 s at most, and not zero, which a stop would read as no bound at all;
+/// - the read of a scrape takes 5 s at most.
 #[test]
 fn the_programs_settings_are_its_own_numbers() {
     let stop = Duration::from_secs(10);
 
     assert_eq!(SETTINGS, Settings { stop });
+    assert_eq!(super::metrics::LIMIT, Duration::from_secs(5));
 }
 
 /// `serve`'s published sentence names the seconds that the program's stop waits, and what its second wait of as many is for, so that a change to the setting, or to what a stop waits for, cannot leave what `describe` lists false.
