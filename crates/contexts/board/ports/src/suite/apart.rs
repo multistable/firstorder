@@ -409,6 +409,11 @@ async fn logged<S: Store>(store: &S) -> (Vec<u64>, Option<u64>) {
                 card: _,
                 kind: _,
                 v: _,
+            }
+            | Fed::Unread {
+                seq,
+                card: _,
+                kind: _,
             } => seq.get().get(),
         })
         .collect();

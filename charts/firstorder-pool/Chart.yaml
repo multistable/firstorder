@@ -3,7 +3,7 @@
 # `README.md`.
 apiVersion: v2
 name: firstorder-pool
-description: "A pool runs an organisation's sessions."
+description: "Not ready, do not use it yet: the chart of a pool of firstorder, its runner and its sessions' namespace."
 type: application
 # From the tree, the chart is 0.0.0, and it names no build of the program. The packaging of
 # the published chart writes the merge's version here, and in `values.yaml` the digest of the

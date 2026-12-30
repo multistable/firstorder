@@ -1,21 +1,10 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT board, seq, card, revision,\n                    (extract(epoch FROM at) * 1000000)::bigint AS \"at!\",\n                    actor, via, kind, v, body, policy, cause\n                FROM events WHERE org = $1 AND card = $2 AND seq > $3\n                ORDER BY revision LIMIT $4",
+  "query": "SELECT seq, card, revision,\n            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'\n                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,\n            actor, via, kind, v, body, policy, cause\n        FROM events WHERE org = $1 ORDER BY card, revision",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "board",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "events",
-            "name": "board"
-          }
-        }
-      },
-      {
-        "ordinal": 1,
         "name": "seq",
         "type_info": "Int8",
         "origin": {
@@ -26,7 +15,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 1,
         "name": "card",
         "type_info": "Uuid",
         "origin": {
@@ -37,7 +26,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 2,
         "name": "revision",
         "type_info": "Int8",
         "origin": {
@@ -48,13 +37,13 @@
         }
       },
       {
-        "ordinal": 4,
-        "name": "at!",
+        "ordinal": 3,
+        "name": "at",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 5,
+        "ordinal": 4,
         "name": "actor",
         "type_info": "Uuid",
         "origin": {
@@ -65,7 +54,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 5,
         "name": "via",
         "type_info": "Text",
         "origin": {
@@ -76,7 +65,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "kind",
         "type_info": "Text",
         "origin": {
@@ -87,7 +76,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 7,
         "name": "v",
         "type_info": "Int4",
         "origin": {
@@ -98,7 +87,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 8,
         "name": "body",
         "type_info": "Text",
         "origin": {
@@ -109,7 +98,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 9,
         "name": "policy",
         "type_info": "Int8",
         "origin": {
@@ -120,7 +109,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 10,
         "name": "cause",
         "type_info": "Int8",
         "origin": {
@@ -133,14 +122,10 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Uuid",
-        "Int8",
-        "Int8"
+        "Text"
       ]
     },
     "nullable": [
-      true,
       false,
       true,
       true,
@@ -154,5 +139,5 @@
       true
     ]
   },
-  "hash": "44d79e33eb1e2d8cdf7723ac739f0525967d46ba955779c39158b2f3cd58e36a"
+  "hash": "bebb619fca387a0e079e810e619c846c14a936dbbe784ec52881870f3032cbca"
 }

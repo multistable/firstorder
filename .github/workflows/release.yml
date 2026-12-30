@@ -3,9 +3,11 @@
 # 776a5a7b0f3f6d47ecca4017e5283f121b2c65c1, by The kinegraph Authors, with the
 # names changed.
 #
-# The project's release. There is nothing to release yet. The registries hold
-# the packages' names with placeholders that hold no code (`packaging/names/`),
-# and PyPI takes the development builds of `firstorder-cli`. It has the
+# The project's release. There is nothing to release yet. crates.io, npm and PyPI
+# hold the packages' names with placeholders that hold no code
+# (`packaging/names/`), and PyPI takes the development builds of
+# `firstorder-cli`; the image and the charts are published at each merge, by
+# `image.yml`, and `packaging/README.md` lists the ways to take them. It has the
 # release's name from the start because a registry trusts a workflow by its
 # file: a publisher registered now is still right for the first release.
 #
@@ -40,11 +42,11 @@
 #           `.github/allowed_signers` as `main` holds it. Then it uploads them
 #           in the environment `release`, passing over a wheel that PyPI holds.
 #
-# Nothing goes to a registry without a signature by a key of the signers' file:
-# an OpenSSH signature (`ssh-keygen -Y sign`) under the namespace
-# `firstorder-release`, by a key of a security-key type whose signature says that
-# a person touched it, over this text, each line ending in a line feed, the
-# repository in lower case:
+# This workflow uploads to PyPI, and to no other registry. Nothing goes to PyPI
+# without a signature by a key of the signers' file: an OpenSSH signature
+# (`ssh-keygen -Y sign`) under the namespace `firstorder-release`, by a key of a
+# security-key type whose signature says that a person touched it, over this
+# text, each line ending in a line feed, the repository in lower case:
 #
 #   firstorder release v1
 #   repository <owner>/<name>

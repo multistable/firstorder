@@ -70,7 +70,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] after a card of a greater id, after the time was read or after the head, [`Failure::Busy`] where the lock was not given in time, and [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or no line creates a card that the store keeps.
+    /// [`Failure::Misused`] after a card of a greater id, after the time was read or after the head, [`Failure::Busy`] where the lock was not given in time, [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Corrupt`] where no line creates a card that the store keeps.
     fn lock(
         &self,
         unit: Self::Unit,
@@ -92,7 +92,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where the unit has not locked `card`, or where the card holds a line that a newer program wrote, which its lock answered as [`Read::Newer`]; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where the unit has not locked `card`, or where the card holds a line that a newer program wrote, which its lock answered as [`Read::Newer`]; [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn lines(
         &self,
         unit: Self::Unit,
@@ -113,7 +113,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] for a count of a board that the unit has not locked, for a comment on a card that it has not locked, or before the time was read; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] for a count of a board that the unit has not locked, for a comment on a card that it has not locked, or before the time was read; [`Failure::Unread`] where a line of a kind and a shape that this program knows, which the reporter or the cause is read from, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn facts(
         &self,
         unit: Self::Unit,
@@ -217,7 +217,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Corrupt`] where no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn read_card(&self, card: CardId)
     -> impl Future<Output = Result<Option<Read>, Failure>> + Send;
 
@@ -239,22 +239,22 @@ pub trait Store: Send + Sync {
     /// [`Failure::Corrupt`] where what the store keeps of a link does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn linked(&self, address: &str) -> impl Future<Output = Result<Vec<CardId>, Failure>> + Send;
 
-    /// Returns the lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, with the head, outside any unit. It answers only lines whose unit was kept, so a follower never passes a line that is kept later. A follower keeps its own place, and asks again for more.
+    /// Returns the lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, with the head, outside any unit. It answers only lines whose unit was kept, so a follower never passes a line that is kept later. A line that does not read is answered as [`Fed::Unread`](crate::Fed::Unread), and the lines after it follow. A follower keeps its own place, and asks again for more.
     ///
     /// # Errors
     ///
-    /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Corrupt`] where a line's number is no line's, since nobody could then say which line was passed; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn follow(
         &self,
         after: Option<Seq>,
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Followed, Failure>> + Send;
 
-    /// Returns the lines after `after`, from the first where it is absent, of the whole log, or of `card` alone where it is given, in `seq` order and at most `limit` of them, each with its board, outside any unit: what a page of the feed is made from. It answers only lines whose unit was kept, as [`Store::follow`] does, and none of a card that the store does not hold. Who may read a line is the caller's to judge.
+    /// Returns the lines after `after`, from the first where it is absent, of the whole log, or of `card` alone where it is given, in `seq` order and at most `limit` of them, each with its board, outside any unit: what a page of the feed is made from. It answers only lines whose unit was kept, and one that does not read, as [`Store::follow`] does, and none of a card that the store does not hold. Who may read a line is the caller's to judge.
     ///
     /// # Errors
     ///
-    /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows, or a line's board, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Corrupt`] where a line's number is no line's, or its board no board's id, since nobody could then say who reads it; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn page(
         &self,
         after: Option<Seq>,
@@ -277,7 +277,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn replay(&self) -> impl Future<Output = Result<Replay, Failure>> + Send;
 }
 

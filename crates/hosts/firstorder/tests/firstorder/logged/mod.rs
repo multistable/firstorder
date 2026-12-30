@@ -20,7 +20,7 @@ use crate::served_engine::due_long_ago;
 #[path = "../../shared/logged.rs"]
 mod shared;
 
-pub(crate) use shared::{engine, logged, ours};
+pub(crate) use shared::{ENGINE, engine, logged, ours};
 
 /// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, of the portion of one in the organisation `local`, of the taking of what arrived there, or of a lease that it could not give back: the board's store's, or the flow's.
 pub(crate) fn lost(line: &str) -> bool {
