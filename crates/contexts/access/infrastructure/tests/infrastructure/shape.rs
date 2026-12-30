@@ -15,42 +15,7 @@ use pg::{Failure as Postgres, StoreDatabase, TestDatabase, Unmigrated, catalogue
 use sqlx::AssertSqlSafe;
 
 use crate::apart::{id, kept};
-
-/// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-const GRANTED: [(&str, &str, &str); 15] = [
-    // The program's start, which reads whether the tables fit its migrations.
-    (TestDatabase::ROLES.callers, "access_migrations", "SELECT"),
-    // `actor`, as the first token keeps its person's actor.
-    (TestDatabase::ROLES.callers, "actors", "INSERT"),
-    // `actors`, as a request reads the policy in force; and `live` and `keep_token`, which
-    // read a token's actor.
-    (TestDatabase::ROLES.callers, "actors", "SELECT"),
-    // `keep_grant`, as a member is given a role.
-    (TestDatabase::ROLES.callers, "grants", "INSERT"),
-    // `grants` and `grant`, as a caller's grants are read, and a grant to revoke.
-    (TestDatabase::ROLES.callers, "grants", "SELECT"),
-    // `token`, which reads whether the request's organisation was removed.
-    (TestDatabase::ROLES.callers, "organisations", "SELECT"),
-    // `revoke_grant`, as a grant is revoked.
-    (TestDatabase::ROLES.callers, "revocations", "INSERT"),
-    // `grants` and `grant`, which read whether a grant is revoked.
-    (TestDatabase::ROLES.callers, "revocations", "SELECT"),
-    // `keep_token`, as the first token is kept.
-    (TestDatabase::ROLES.callers, "tokens", "INSERT"),
-    // `token`, as a request's token is read; and `live`, as the first token asks whether
-    // an owner holds one.
-    (TestDatabase::ROLES.callers, "tokens", "SELECT"),
-    // The program's start, which reads whether the tables fit its migrations.
-    (TestDatabase::ROLES.platform, "access_migrations", "SELECT"),
-    // `platform`, as the platform keeps its own actor.
-    (TestDatabase::ROLES.platform, "actors", "INSERT"),
-    // `platform`, which reads it back; and `actors`, as the platform reads the policy in force.
-    (TestDatabase::ROLES.platform, "actors", "SELECT"),
-    // `live_grants`, as the platform reads who holds `admin` at the organisation.
-    (TestDatabase::ROLES.platform, "grants", "SELECT"),
-    // `live_grants`, which reads whether a grant is revoked.
-    (TestDatabase::ROLES.platform, "revocations", "SELECT"),
-];
+use crate::granted::GRANTED;
 
 /// The store runs as the database role that a test makes it as, and as the callers' where the test names none.
 ///
@@ -465,7 +430,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
         .err();
     empty.remove().await.unwrap();
 
-    let said = "Another row already holds that id or that token, which its caller gave again.";
+    let said = "Another row already holds that id, that token or that identity, which its caller gave again.";
     assert_eq!(
         id,
         Some(Failure::Corrupt(format!(
