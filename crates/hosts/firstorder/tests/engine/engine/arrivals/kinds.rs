@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What each kind of arrival makes of its card's log and of the attempt's row: a claim, an attempt that is gone, and one that its runner (of a pool) gave back.
 
-use board_ports::ArrivalKind;
+use board_ports::{ArrivalKind, Store as _};
 use flow_application::{Attempts as _, LeaseNumber, Taking};
 use flow_domain::{Attempt, Run, Turn, fold};
 use wire::Open;
@@ -76,7 +76,9 @@ impl Both {
     /// Returns each attempt that the store keeps of the card `n`, by its number, and where it stands.
     pub(super) async fn kept_of(&self, n: u32) -> Vec<(AttemptNumber, Attempt)> {
         let unit = self.locked(0, &[card(n)]).await;
-        let (_, kept) = self.attempts().lock_attempts(unit, card(n)).await.unwrap();
+        let (unit, kept) = self.attempts().lock_attempts(unit, card(n)).await.unwrap();
+        // Finished, and not dropped: a dropped unit is rolled back later, by a task of the driver's, and until then an advance passes over the card.
+        self.board(0).finish(unit).await.unwrap();
         kept.iter()
             .map(|kept| (kept.attempt.attempt, kept.is))
             .collect()

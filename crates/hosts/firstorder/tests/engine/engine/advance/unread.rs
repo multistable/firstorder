@@ -79,6 +79,8 @@ async fn a_line_that_does_not_read_stops_its_card_alone() {
         }
         let engine = both.engine(seconds, &Scripted::default());
         let beaten = beat(&engine, &mut mine, &mut rest, &mut rotation).await;
+        // The unit that failed the card 1 was dropped, and a later beat looks at the card again.
+        both.until_free().await;
         match beaten.unwrap() {
             Beat::Held {
                 lease: _,
