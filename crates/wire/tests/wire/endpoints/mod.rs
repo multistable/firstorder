@@ -9,8 +9,8 @@ use firstorder_wire::board::Command;
 use firstorder_wire::endpoints::{Asks, Endpoint, Method, Query, Shape, Takes, declared};
 use serde_json::{Value, json};
 
-/// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the one permission that it asks, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 36] = [
+/// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
+const ROWS: [(&str, &str, &str, Option<&str>); 37] = [
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
     ("cards.move", "POST", "/{card}/move", Some("card.move")),
@@ -103,6 +103,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 36] = [
     ("settings.read", "GET", "", Some("settings.read")),
     ("tags.list", "GET", "", Some("policy.read")),
     ("tags.read", "GET", "/{tag}", Some("policy.read")),
+    ("policy.read", "GET", "", Some("policy.read")),
     (
         "pools.runner-register",
         "POST",
@@ -114,12 +115,12 @@ const ROWS: [(&str, &str, &str, Option<&str>); 36] = [
     ("pools.runner-retire", "POST", "/{pool}/runner/retire", None),
 ];
 
-/// The table declares each endpoint with its address and the one permission that a caller needs to call it.
+/// The table declares each endpoint with its address and the permission that a caller needs to call it, the first of them where it asks several.
 ///
 /// Scenario: each row of the table is read beside the list of this file.
 ///
 /// Expected behavior:
-/// - the rows are the 36 of the list, in its order, each with its name, its method, its path and its permission.
+/// - the rows are the 37 of the list, in its order, each with its name, its method, its path and its permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()

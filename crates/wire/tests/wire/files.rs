@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::contracts::{
     API, ATTEMPT_ARRIVALS, BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ,
     DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_LIST, ORGANISATION_ID,
-    PERMISSION_LIST, PERMISSIONS, PLAN, POLICY_CHECK, POOL_RUNNER, RECEIPT, REFUSAL, SERVE,
+    PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUNNER, RECEIPT, REFUSAL, SERVE,
     SERVE_SAYINGS, SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
 };
 
@@ -58,7 +58,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the thirty-one contracts, at their paths;
+/// - the crate generates the thirty-two contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -85,6 +85,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/organisation-id.json", ORGANISATION_ID),
         ("contracts/permissions.json", PERMISSIONS),
         ("contracts/permission-list.json", PERMISSION_LIST),
+        ("contracts/policy.json", POLICY),
         ("contracts/boards.json", BOARDS),
         ("contracts/settings.json", SETTINGS),
         ("contracts/tags.json", TAGS),
@@ -264,7 +265,7 @@ fn line_at(field: &str, n: u64) -> Value {
 ///
 /// Expected behavior:
 /// - in the events', the commands', the receipt's, `serve`'s sayings', the plan's, a work order's, an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a board's as an object, the settings', the tags', a pool's calls', `dev replay`, the listing, `permission list` and `feed`, only the scalar's number has neither;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a board's as an object, the settings', the tags', a pool's calls', `dev replay`, the listing, `permission list`, `feed` and the whole policy's, only the scalar's number has neither;
 /// - each planted number is found.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded() {
@@ -294,6 +295,7 @@ fn each_whole_number_in_a_contract_is_bounded() {
         PERMISSION_LIST,
         FEED_PAGE,
         TAGS,
+        POLICY,
     ]
     .map(schema);
     let mut planted = schema(COMMANDS);
@@ -326,6 +328,7 @@ fn each_whole_number_in_a_contract_is_bounded() {
             Vec::new(),
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             Vec::new(),
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],

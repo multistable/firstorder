@@ -2,7 +2,7 @@
 //! The contract of the API, against the table that it is put together from, the other contracts that it refers to, and what the endpoints read.
 
 use firstorder_wire::board::CommandKey;
-use firstorder_wire::endpoints::{LIMIT, after, declared, page_limit, revision};
+use firstorder_wire::endpoints::{LIMIT, POLICY_ASKS, after, declared, page_limit, revision};
 use firstorder_wire::generated;
 use serde_json::{Value, json};
 
@@ -216,6 +216,50 @@ fn the_contract_holds_the_two_reads_of_the_tags() {
             "{key}"
         );
     }
+}
+
+/// The read of the whole policy is published as one that asks more than the permission that is listed of it: its description names each, and the document says so of it alone.
+///
+/// Scenario: the endpoint `GET /v1/orgs/{org}/policy` of the committed contract is read, with the document's own description, beside the permissions that the program asks there.
+///
+/// Expected behavior:
+/// - it names its organisation and nothing else, lists `policy.read`, takes no body, and answers what the policy's contract states;
+/// - its description names `policy.read`, `member.read`, `repository.read` and `settings.read`, in this order, and no other, and the program asks these, in this order;
+/// - the document says that one endpoint asks more than the one that is listed of it, the read of the whole policy.
+#[test]
+fn the_read_of_the_whole_policy_names_each_permission_that_it_asks() {
+    let api = schema(API);
+    let policy = &api["paths"]["/v1/orgs/{org}/policy"]["get"];
+    let said = policy["description"].as_str().unwrap();
+    let named: Vec<&str> = said.split('`').skip(1).step_by(2).collect();
+    let document = api["info"]["description"].as_str().unwrap();
+
+    assert_eq!(
+        policy["parameters"],
+        json!([{"$ref": "#/components/parameters/org"}])
+    );
+    assert_eq!(policy["security"], json!([{"token": ["policy.read"]}]));
+    assert_eq!(policy.get("requestBody"), None);
+    assert_eq!(
+        policy["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+        "policy.json#/$defs/Answered"
+    );
+    assert_eq!(
+        named,
+        [
+            "policy.read",
+            "member.read",
+            "repository.read",
+            "settings.read"
+        ]
+    );
+    assert_eq!(json!(POLICY_ASKS), json!(named));
+    assert!(
+        document.contains(
+            "One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy,"
+        ),
+        "{document}"
+    );
 }
 
 /// The read of the feed is published as one that answers lines, and refuses as every endpoint does.
