@@ -9,3 +9,5 @@ mod credentials;
 mod feed;
 #[cfg(test)]
 mod ids;
+#[cfg(test)]
+mod pool;

@@ -6,7 +6,7 @@ mod asks;
 #[cfg(test)]
 mod hidden;
 #[cfg(test)]
-mod http;
+pub(crate) mod http;
 #[cfg(test)]
 mod itself;
 #[cfg(test)]

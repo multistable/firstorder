@@ -4,7 +4,7 @@
 //! The stand-in has no move for an attempt that started. So six of the table's columns are played: a claim, of an offered attempt alone, by the call that hands it out, which one that could not read its pool never does; a stop; a lapse; a return, crashed; and a call that names every attempt that the pool holds and not this one, where no call listed it before and where one did. The column of a start and the row of a started attempt are not played.
 
 use flow_domain::{Afterwards, Attempt, Listing, Phase};
-use runner::PoolCalls;
+use runner::ProgramCalls;
 use runner::suite::{attempt, claim};
 use runner::testing::ProgramOfAPool;
 use wire::Sample;
