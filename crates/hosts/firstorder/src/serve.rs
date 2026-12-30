@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`opened`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, which answer for each organisation of the database, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`opened`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, which answer for each organisation of the database, its pages, as [`pages`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod engine;
+mod pages;
 mod part;
 
 use std::future::{Future, IntoFuture};
@@ -270,7 +271,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health, and the board's endpoints, which ask `stores` for each request. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health, the board's endpoints, which ask `stores` for each request, and the program's pages. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -284,6 +285,7 @@ fn router(
         .route(HEALTH, get(healthz))
         .route(READY, get(readyz))
         .merge(board_api::endpoints(stores).with_state::<Database>(()))
+        .merge(pages::pages())
 }
 
 /// Returns what makes an organisation's stores, the board's and access's, on `database` bound to that organisation, as the endpoints ask it for each request. It takes a clone of the pool and asks the database nothing, so that a request for an organisation that there is none of makes nothing there.

@@ -15,7 +15,7 @@ workspace = true
 [dependencies]
 access-application.workspace = true
 access-infrastructure.workspace = true
-# The health and the readiness that `serve` answers, beside the board's endpoints.
+# The health, the readiness and the pages that `serve` answers, beside the board's endpoints.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 base64.workspace = true
 # The board's endpoints, which `serve` mounts.
@@ -41,6 +41,8 @@ hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
 landing-application.workspace = true
 landing-domain.workspace = true
 landing-infrastructure.workspace = true
+# The built files of the program's pages, which `serve` answers.
+pages.workspace = true
 pg.workspace = true
 # The Postgres that `up` runs itself, where no database is named. It is taken by its path,
 # since no other crate's code imports it.

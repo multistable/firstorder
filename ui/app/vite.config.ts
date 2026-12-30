@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // Origin: kinegraph's file of the same path at d1a5293, by The kinegraph Authors; adapted (ORIGIN.md).
-// Builds the app into `ui/bundle/files/`, which no program embeds or serves yet; and, in the mode
+// Builds the app into `ui/bundle/files/`, which the program embeds and serves; and, in the mode
 // `states`, the pages in the states that their signed boards draw into `target/states/`, for the
 // check `screens` alone. The first is built from `index.html`, which names no state, so that no
 // state's invented data enters the bundle.
