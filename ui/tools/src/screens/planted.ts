@@ -4,7 +4,9 @@
 //
 // Each is planted in a stand-in: a signed board drawn as a page would draw it, with the design
 // system's present sheet and with the markup of the departures. The stand-in itself has no fault, so
-// what is found of a plant is the plant's. Each `plant` runs in the browser.
+// what is found of a plant is the plant's. The fault of the sheet, `screen-sheet`, is planted in every
+// drawing of that board with the present sheet, the one with the board's own markup among them. Each
+// `plant` runs in the browser.
 import type { Change } from "./departures.ts";
 import type { Title } from "./compare.ts";
 
@@ -74,8 +76,6 @@ export const UNPLANTED = {
     "said of a state of a page: that it does not start, or that no board is named as it says; a plant stands in a signed board, which is no state",
   "screen-check":
     "said of the check itself: that a plant was not refused, or that a board drawn twice differs",
-  "screen-sheet":
-    "said of a signed board that the present sheet draws otherwise than it was signed, whatever is found of it beside its first drawing: each plant is refused by that same comparison",
 } as const satisfies Partial<Record<Title, string>>;
 
 /** Every fault planted. */
@@ -219,5 +219,17 @@ export const PLANTS: readonly Plant[] = [
     },
     title: "screen-part",
     names: 'the board does not have <button class="k-tab"',
+  },
+  {
+    fault: "a sheet that fills no selected place, which the board's own markup alone tells",
+    plant: () => {
+      const sheet = new CSSStyleSheet();
+      sheet.replaceSync(
+        ".k-tab[aria-selected='true'] { background: var(--ground); color: var(--ink); }",
+      );
+      document.adoptedStyleSheets.push(sheet);
+    },
+    title: "screen-sheet",
+    names: "in light, with its own markup: screen-picture",
   },
 ];

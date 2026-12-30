@@ -41,14 +41,15 @@ export function brief([first, ...more]: readonly Found[]): string {
 /**
  * Returns the finding of a signed board that the design system's present sheet draws otherwise than
  * it was signed, from what is found of the second drawing beside the first; or none where nothing is.
+ * It says how the second was drawn: the theme, and whose markup where that is the board's own.
  */
-export function sheetMoves(theme: string, found: readonly Found[]): Found[] {
+export function sheetMoves(drawn: string, found: readonly Found[]): Found[] {
   return found.length === 0
     ? []
     : [
         {
           title: "screen-sheet",
-          says: `the design system's present sheet draws it otherwise than it was signed, in ${theme}: ${brief(found)}`,
+          says: `the design system's present sheet draws it otherwise than it was signed, in ${drawn}: ${brief(found)}`,
         },
       ];
 }

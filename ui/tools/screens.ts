@@ -8,8 +8,9 @@
 // an accessibility checker of both.
 //
 // Before it opens a page it holds the design system's present sheet to every signed board, whether a
-// page is built from it or not: it draws the board as a page would, with that sheet, in light and in
-// dark, and a board that is drawn otherwise than it was signed is a finding by the board's name.
+// page is built from it or not: it draws the board with that sheet, by the board's own markup, whose
+// picture is held, then as a page would, in light and in dark. A board that is drawn otherwise than it
+// was signed is a finding by the board's name.
 //
 // Every run proves itself first. It draws each signed board twice, which must be the same picture.
 // And it plants the faults of `src/screens/planted.ts`, each of which must be refused by its own
@@ -26,11 +27,18 @@ import { argv, exit } from "node:process";
 import { type Browser, type Page, started } from "./src/browser.ts";
 import { finding, say } from "./src/findings.ts";
 import { brief, type Found, MENDS, sheetMoves, type Title } from "./src/screens/compare.ts";
-import { amiss, beside, draw } from "./src/screens/draw.ts";
+import { amiss, beside, draw, type Drawn } from "./src/screens/draw.ts";
 import { between, measure } from "./src/screens/picture.ts";
-import { PLANTED_BOARD, PLANTS } from "./src/screens/planted.ts";
+import { type Plant, PLANTED_BOARD, PLANTS } from "./src/screens/planted.ts";
 import { rawFiles } from "./src/screens/raw.ts";
-import { asPage, asSigned, boardsOf, CANVAS, signedBoards } from "./src/screens/signed.ts";
+import {
+  asPage,
+  asPresent,
+  asSigned,
+  boardsOf,
+  CANVAS,
+  signedBoards,
+} from "./src/screens/signed.ts";
 import { asBuilt, fileOf, type State, statesOf, unlisted } from "./src/screens/states.ts";
 
 const ROOT = new URL("../../", import.meta.url);
@@ -45,26 +53,58 @@ function said(path: string, title: Title, says: string, line = 1): string {
 }
 
 /**
- * Draws a signed board twice, then as a page would, with the present sheet, in each theme. Returns a
- * finding where the first two pictures differ, and one for each theme that it is drawn otherwise in.
+ * Draws a signed board twice; then with the present sheet, by its own markup, and as a page would in
+ * each theme. Returns a finding where the first two pictures differ, one where the third differs from
+ * them, and one for each theme that a page would draw it otherwise in. A fault given is planted in
+ * each drawing with the present sheet.
+ *
+ * The board's own markup is drawn too, since a page's meets other rules of the sheet: the place where
+ * the reader stands is `aria-selected` on a board, and `aria-current` on a page.
  */
-async function proved(browser: Browser, blank: Page, file: string): Promise<string[]> {
-  const [once, again, light, dark] = await Promise.all([
+async function proved(
+  browser: Browser,
+  blank: Page,
+  file: string,
+  plant?: () => void,
+): Promise<Found[]> {
+  const [once, again, own, light, dark] = await Promise.all([
     draw(browser, asSigned(ROOT, file)),
     draw(browser, asSigned(ROOT, file)),
-    draw(browser, asPage(ROOT, file, "light")),
-    draw(browser, asPage(ROOT, file, "dark")),
+    draw(browser, asPresent(ROOT, file, plant)),
+    draw(browser, asPage(ROOT, file, "light", plant)),
+    draw(browser, asPage(ROOT, file, "dark", plant)),
   ]);
-  const path = `${CANVAS}/${file}`;
   const twice = await between(blank, once.picture, again.picture);
-  const wrong =
-    twice === undefined ? [] : [said(path, "screen-check", `drawn twice, ${measure(twice)}`)];
+  const moved = await between(blank, once.picture, own.picture);
+  const all: Found[] =
+    twice === undefined ? [] : [{ title: "screen-check", says: `drawn twice, ${measure(twice)}` }];
+  const picture: Found[] =
+    moved === undefined ? [] : [{ title: "screen-picture", says: measure(moved) }];
+  all.push(...sheetMoves("light, with its own markup", picture));
   for (const [theme, one] of Object.entries({ light, dark })) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- the two are said in their order
-    const found = sheetMoves(theme, await beside(blank, once, one));
-    wrong.push(...found.map(({ title, says }) => said(path, title, says)));
+    all.push(...sheetMoves(theme, await beside(blank, once, one)));
   }
-  return wrong;
+  return all;
+}
+
+/**
+ * Returns what is found of the plants' board with a fault planted in it: a fault of the sheet as every
+ * signed board is held to the present sheet, any other as a page is held to its signed board.
+ */
+async function foundOf(
+  browser: Browser,
+  blank: Page,
+  signed: Drawn,
+  { plant, theme, title }: Plant,
+): Promise<Found[]> {
+  if (title === "screen-sheet") {
+    const moved = await proved(browser, blank, PLANTED_BOARD, plant);
+    return moved;
+  }
+  const page = await draw(browser, asPage(ROOT, PLANTED_BOARD, theme ?? "light", plant));
+  const found = await beside(blank, signed, page);
+  return found;
 }
 
 /** Plants each fault in a board that has none. Returns a finding for each that is not refused by its own. */
@@ -79,18 +119,18 @@ async function planted(browser: Browser, blank: Page): Promise<string[]> {
     before.length > 0
       ? [said(PLANTED, "screen-check", `with no fault planted, found: ${brief(before)}`)]
       : [];
-  for (const { fault, plant, theme = "light", title, names } of PLANTS) {
+  for (const planting of PLANTS) {
+    const { fault, theme, title, names } = planting;
     // oxlint-disable-next-line eslint/no-await-in-loop -- one plant at a time, each said in its order
-    const page = await draw(browser, asPage(ROOT, PLANTED_BOARD, theme, plant));
-    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
-    const found = await beside(blank, signed, page);
+    const found = await foundOf(browser, blank, signed, planting);
     const caught = found.find((one) => one.title === title && one.says.includes(names));
     if (caught === undefined) {
       wrong.push(said(PLANTED, "screen-check", `not refused: ${fault} (found: ${brief(found)})`));
     } else {
       const none = theme === "dark" ? "no picture is compared" : "no pixel differs";
       const picture = found.find((one) => one.title === "screen-picture")?.says ?? none;
-      const more = title === "screen-picture" ? "" : ` (${picture})`;
+      // these two say by themselves how the pictures differ
+      const more = title === "screen-picture" || title === "screen-sheet" ? "" : ` (${picture})`;
       say(`screens: planted, ${fault}: ${title}, ${caught.says}${more}`);
     }
   }
@@ -160,10 +200,11 @@ async function main(words: readonly string[]): Promise<number> {
     const raw = wrong.length;
     for (const file of files) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one board at a time, so that the browser holds a few pages
-      wrong.push(...(await proved(browser, blank, file)));
+      const found = await proved(browser, blank, file);
+      wrong.push(...found.map(({ title, says }) => said(`${CANVAS}/${file}`, title, says)));
     }
     say(
-      `screens: ${files.length} signed boards drawn twice, then with the present sheet in light and in dark, ${wrong.length - raw} findings`,
+      `screens: ${files.length} signed boards drawn twice, then with the present sheet, by their own markup and as a page in light and in dark, ${wrong.length - raw} findings`,
     );
     const plants = await planted(browser, blank);
     const pages = await states(browser, blank);

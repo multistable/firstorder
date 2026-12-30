@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 // How a page is held to its signed board, from what the browser says of both: the words in their
 // order, the parts, where each stands and its colours; and the departures, which stand in a list or
-// are refused. What the browser says of a page only a browser shows, and the check itself proves that
-// by its plants.
+// are refused. How the present sheet is held to the signed boards: what is said of one that it moves,
+// and which sheet each drawing reads. What the browser says of a page only a browser shows, and the
+// check itself proves that by its plants.
+import { fileURLToPath } from "node:url";
+
 import { expect, test } from "vitest";
 
 import { differences, sheetMoves } from "../../src/screens/compare.ts";
 import type { Part, Seen } from "../../src/screens/look.ts";
+import { asPage, asPresent, asSigned } from "../../src/screens/signed.ts";
+import { ROOT } from "../helpers/repository.ts";
 
 /** Returns a part of a page, with what is given of it. */
 function part(element: string, given: Partial<Part> = {}): Part {
@@ -188,4 +193,31 @@ test("a signed board that the present sheet moves is a finding, and another is n
       },
     ],
   ]);
+});
+
+/**
+ * Each drawing of a signed board reads the sheet that it is said to read, so that the present sheet
+ * is what a board is held to.
+ *
+ * Scenario: one signed board is opened as it was signed, with its own markup and the present sheet,
+ * and as a page in light and in dark; and each is asked which file answers the sheet's address.
+ *
+ * Expected behavior:
+ * - as it was signed, it reads the sheet that stands beside it in its canvas;
+ * - each other drawing reads the design system's generated sheet.
+ */
+test("a signed board is drawn with the canvas's sheet, and held to the generated one", () => {
+  const file = "piece-26-brief-1440-light.dc.html";
+  const sheet = new URL("https://firstorder.invalid/ds/firstorder/firstorder.css");
+  const generated = fileURLToPath(new URL("ui/design-system/canvas/kit/firstorder.css", ROOT));
+  const beside = "ui/design-system/canvases/screens/ds/firstorder/firstorder.css";
+
+  const read = [
+    asSigned(ROOT, file),
+    asPresent(ROOT, file),
+    asPage(ROOT, file, "light"),
+    asPage(ROOT, file, "dark"),
+  ].map(({ answers }) => answers?.(sheet));
+
+  expect(read).toEqual([fileURLToPath(new URL(beside, ROOT)), generated, generated, generated]);
 });
