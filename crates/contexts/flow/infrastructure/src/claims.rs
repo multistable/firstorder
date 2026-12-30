@@ -5,9 +5,9 @@ use flow_domain::{ClaimedAttempt, Listing, Slots};
 use flow_ports::Failure;
 use pg::{Bound, Transaction};
 use serde_json::Value;
-use wire::Time;
 use wire::flow::{AttemptRef, HandedOrder, RunnerId};
 use wire::object::Id;
+use wire::{Open, Time};
 
 use crate::attempts::{Row, as_kept, named, tied};
 use crate::columns::written;
@@ -85,7 +85,7 @@ pub(crate) async fn lock_offers(
     )?;
     step(unit, id)?;
     let mut offered = Vec::new();
-    for (kind, slots) in [("build", free.build), ("investigate", free.investigate)] {
+    for (kind, slots) in free.by_kind() {
         if slots == 0 {
             continue;
         }
@@ -95,7 +95,7 @@ pub(crate) async fn lock_offers(
             ORDER BY offered_at, card, turn LIMIT $4 FOR UPDATE SKIP LOCKED",
             org,
             id.as_str(),
-            kind,
+            Open::Known(kind).to_string(),
             i64::from(slots)
         )
         .fetch_all(unit.connection())
@@ -228,12 +228,17 @@ pub(crate) async fn keep_listed(
 ///
 /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn could_claim(database: &Bound, id: &Id) -> Result<bool, Failure> {
+    // An offer of a kind that this program does not know is one that no claim of it finds.
+    let kinds = Slots::default()
+        .by_kind()
+        .map(|(kind, _)| Open::Known(kind).to_string());
     let mut reading = database.begin().await.map_err(read)?;
     let could = sqlx::query_scalar!(
         r#"SELECT EXISTS (
             SELECT FROM pools
             JOIN attempts AS offered ON offered.org = pools.org AND offered.pool = pools.id
             WHERE pools.org = $1 AND pools.id = $2 AND offered.runner IS NULL
+                AND offered.kind = ANY($3)
                 AND (pools.slots ->> offered.kind)::int > (
                     SELECT count(*) FROM attempts AS held
                     WHERE held.org = $1 AND held.pool = $2 AND held.kind = offered.kind
@@ -244,7 +249,8 @@ pub(crate) async fn could_claim(database: &Bound, id: &Id) -> Result<bool, Failu
                 )
         ) AS "could!""#,
         database.key().as_str(),
-        id.as_str()
+        id.as_str(),
+        &kinds[..]
     )
     .fetch_one(reading.connection())
     .await

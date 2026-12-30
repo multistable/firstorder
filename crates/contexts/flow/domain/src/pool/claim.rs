@@ -69,18 +69,16 @@ pub struct JudgedClaim {
 /// Returns the slots of `slots` that are free for a `claim` that names `named`, where the pool claimed `claimed`: of each kind of session, those that none of `claimed` takes, a leaving attempt, and one that is gone and still kept, among them. No slot is free for a call that names nothing, since its runner (of a pool) could not read what the pool holds, and so starts no claim.
 #[must_use]
 pub fn free_slots(slots: Slots, claimed: &[ClaimedAttempt], named: Option<&[AttemptRef]>) -> Slots {
+    let mut free = Slots::default();
     if named.is_none() {
-        return Slots::default();
+        return free;
     }
-    let free = |of: u16, kind: Kind| {
-        let kind = Open::Known(kind);
-        let taken = claimed.iter().filter(|one| one.kind == kind).count();
-        of.saturating_sub(u16::try_from(taken).unwrap_or(u16::MAX))
-    };
-    Slots {
-        build: free(slots.build, Kind::Build),
-        investigate: free(slots.investigate, Kind::Investigate),
+    for (kind, of) in slots.by_kind() {
+        let known = Open::Known(kind);
+        let taken = claimed.iter().filter(|one| one.kind == known).count();
+        *free.of_mut(kind) = of.saturating_sub(u16::try_from(taken).unwrap_or(u16::MAX));
     }
+    free
 }
 
 /// Judges a `claim` of the pool that claimed `claimed`: `named` is every attempt that the pool holds, or none where its runner (of a pool) could not read them all; `offered`, the offers (of an attempt) found for the slots that [`free_slots`] gives; and `pause`, the pause of the organisation, where one stands.

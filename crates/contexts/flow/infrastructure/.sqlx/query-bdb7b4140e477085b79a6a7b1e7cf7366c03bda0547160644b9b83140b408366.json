@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n            SELECT FROM pools\n            JOIN attempts AS offered ON offered.org = pools.org AND offered.pool = pools.id\n            WHERE pools.org = $1 AND pools.id = $2 AND offered.runner IS NULL\n                AND offered.kind = ANY($3)\n                AND (pools.slots ->> offered.kind)::int > (\n                    SELECT count(*) FROM attempts AS held\n                    WHERE held.org = $1 AND held.pool = $2 AND held.kind = offered.kind\n                        AND held.runner IS NOT NULL\n                )\n                AND NOT EXISTS (\n                    SELECT FROM organisation_flow WHERE org = $1 AND paused_since IS NOT NULL\n                )\n        ) AS \"could!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "could!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bdb7b4140e477085b79a6a7b1e7cf7366c03bda0547160644b9b83140b408366"
+}

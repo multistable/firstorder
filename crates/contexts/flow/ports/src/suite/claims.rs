@@ -293,12 +293,13 @@ const fn one_slot(kind: Kind) -> Slots {
     Slots { build, investigate }
 }
 
-/// Every kind of session that the program names has its slots in a pool, which are kept and read back; and an offer (of an attempt) of it is found for a free slot of that kind, and for no other kind's: so that a kind that one of the store's statements does not name fails here.
+/// Every kind of session that the program names has its slots in a pool, which are kept and read back; and an offer (of an attempt) of it is one that the pool could claim, and is found for a free slot of that kind, and for no other kind's: so that a kind that one of the store's statements does not name fails here.
 ///
-/// Scenario: for each kind, a pool of its own is kept with one slot of that kind and none of another, and an attempt of that kind is offered to it. A unit locks the pool and what it claimed, and asks for the offers of one slot of each kind in turn.
+/// Scenario: for each kind, a pool of its own is kept with one slot of that kind and none of another, and an attempt of that kind is offered to it. The pool is asked whether it could claim. A unit then locks the pool and what it claimed, and asks for the offers of one slot of each kind in turn.
 ///
 /// Expected behavior:
-/// - each pool is read back with the slot of its kind alone;
+/// - each pool could claim;
+/// - it is read back with the slot of its kind alone;
 /// - its offer is found for that kind's slot, and for no other's.
 ///
 /// # Panics
@@ -316,6 +317,7 @@ pub async fn every_kind_of_session_has_its_slots_and_its_offers<S: Stores>(store
         (order.pool, order.kind) = (pool.id.clone(), Open::Known(*kind));
         stores.make_offer(&order, at(1, 0)).await;
 
+        let could = sure(pools.could_claim(&pool.id).await, "could_claim");
         let unit = stores.begin(at(2, 0)).await;
         let (unit, read) = sure(pools.lock_pool(unit, &pool.id).await, "lock_pool");
         let (mut unit, _) = sure(pools.lock_claims(unit, &pool.id).await, "lock_claims");
@@ -327,6 +329,7 @@ pub async fn every_kind_of_session_has_its_slots_and_its_offers<S: Stores>(store
             found.extend(offers.into_iter().map(|attempt| (*of, attempt)));
         }
 
+        assert!(could, "{kind:?}");
         assert_eq!(read.map(|read| read.pool.slots), Some(pool.slots));
         assert_eq!(found, [(*kind, order.attempt_ref())]);
     }
