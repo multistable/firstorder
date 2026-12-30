@@ -77,6 +77,9 @@ pub(crate) async fn held(empty: &Empty) -> Held {
                     kind,
                     v,
                 } => panic!("the line {seq:?} is of a newer program: {kind} {v}"),
+                Fed::Unread { seq, card: _, kind } => {
+                    panic!("the line {seq:?} does not read: {kind}")
+                }
             })
             .collect(),
     }

@@ -26,8 +26,8 @@ pub(crate) struct Row {
     pub(crate) card: Option<Uuid>,
     /// Its card's revision after it, where it names a card.
     pub(crate) revision: Option<i64>,
-    /// When it was written.
-    pub(crate) at: i64,
+    /// When it was written. Absent where microseconds count no such instant, as in the read for the check of the chain, which says why: the line is then unread, and fails no read whole.
+    pub(crate) at: Option<i64>,
     /// Who did what it says.
     pub(crate) actor: Uuid,
     /// The door that the act came through.
@@ -79,9 +79,11 @@ pub(crate) async fn of_card(
 ) -> Result<Vec<Row>, Failure> {
     sqlx::query_as!(
         Row,
-        r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+        "SELECT seq, card, revision,
+            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'
+                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE org = $1 AND card = $2 ORDER BY revision"#,
+        FROM events WHERE org = $1 AND card = $2 ORDER BY revision",
         org,
         id
     )
@@ -105,9 +107,11 @@ pub(crate) async fn of_cards(
     }
     sqlx::query_as!(
         Row,
-        r#"SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+        "SELECT seq, card, revision,
+            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'
+                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,
             actor, via, kind, v, body, policy, cause
-        FROM events WHERE org = $1 AND card = ANY($2) ORDER BY card, revision"#,
+        FROM events WHERE org = $1 AND card = ANY($2) ORDER BY card, revision",
         org,
         ids
     )
@@ -141,7 +145,7 @@ pub(crate) enum Folded {
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, where the lines make no card, or where `board` is no board's id.
+/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Corrupt`] where the lines make no card, or where `board` is no board's id.
 pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Failure> {
     match folded(rows)? {
         Some(Folded::Card(card)) => Ok(Read::Card(card)),
@@ -164,7 +168,7 @@ pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Fail
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read.
+/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read.
 pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Failure> {
     let mut entries = Vec::with_capacity(rows.len());
     for row in rows {
@@ -176,31 +180,57 @@ pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Failure> {
     Ok(board_domain::replay(&entries).map(|folded| Folded::Card(Box::new(folded))))
 }
 
+/// A row that does not read as a line, and is of no newer program's: what may be said of it, and nothing of its text.
+pub(crate) struct Unread {
+    /// Its number in the whole log, as its column holds it.
+    seq: i64,
+    /// Its event's kind.
+    pub(crate) kind: String,
+}
+
+/// Reads `row` as [`parsed`] does, for a caller that a line which does not read stops.
+///
+/// # Errors
+///
+/// [`Failure::Unread`] where it is of a kind and a shape that this program knows, and does not read.
+pub(crate) fn readable(row: Row) -> Result<Readable, Failure> {
+    parsed(row).map_err(|unread| {
+        Failure::Unread(format!(
+            "The line {} of the log does not read as a line of `{}`.",
+            unread.seq, unread.kind
+        ))
+    })
+}
+
 /// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole, or absent from a line that names no card.
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where it is of a kind and a shape that this program knows, and does not read.
-pub(crate) fn readable(row: Row) -> Result<Readable, Failure> {
-    let unreadable = || {
-        Failure::Corrupt(format!(
-            "The line {} of the log does not read as a line of `{}`.",
-            row.seq, row.kind
-        ))
-    };
-    let v = u16::try_from(row.v)
-        .ok()
-        .and_then(NonZeroU16::new)
-        .ok_or_else(unreadable)?;
+/// [`Unread`] where it is of a kind and a shape that this program knows, and does not read, or where its shape is no number of one.
+pub(crate) fn parsed(row: Row) -> Result<Readable, Unread> {
+    let shape = u16::try_from(row.v).ok().and_then(NonZeroU16::new);
     let known = Event::KINDS
         .iter()
         .find(|(kind, _)| *kind == row.kind)
         .map(|(_, known)| *known);
-    if known.is_none_or(|known| v > known) {
-        return Ok(Readable::Newer { kind: row.kind, v });
-    }
-    let payload: Value = serde_json::from_str(&row.body).map_err(|_| unreadable())?;
-    let at = Timestamp::from_microsecond(row.at).map_err(|_| unreadable())?;
+    let read = match shape {
+        Some(v) if known.is_none_or(|known| v > known) => {
+            return Ok(Readable::Newer { kind: row.kind, v });
+        }
+        Some(_) => entry(&row),
+        None => None,
+    };
+    read.map(|entry| Readable::Entry(Box::new(entry)))
+        .ok_or(Unread {
+            seq: row.seq,
+            kind: row.kind,
+        })
+}
+
+/// Returns the entry that `row`, of a kind and a shape that this program knows, reads as, where it reads.
+fn entry(row: &Row) -> Option<Entry> {
+    let payload: Value = serde_json::from_str(&row.body).ok()?;
+    let at = Timestamp::from_microsecond(row.at?).ok()?;
     let written = json!({
         "seq": row.seq,
         "card": row.card.map(|card| card.to_string()),
@@ -213,9 +243,7 @@ pub(crate) fn readable(row: Row) -> Result<Readable, Failure> {
         "policy": row.policy,
         "cause": row.cause,
     });
-    serde_json::from_value(written)
-        .map(|entry| Readable::Entry(Box::new(entry)))
-        .map_err(|_| unreadable())
+    serde_json::from_value(written).ok()
 }
 
 /// Returns `time` in microseconds since the Unix epoch, as the store reads it from Postgres, as a time.
