@@ -8,10 +8,8 @@ use firstorder_pg::{
     Bound, Failure, Key, TestAuthority, TestDatabase, TestServer, Timeouts, Transaction,
 };
 use serde_json::{Value, json};
-use tracing::Level;
-use tracing_subscriber::fmt::format::FmtSpan;
 
-use crate::captured::Captured;
+use crate::logged::{Captured, lines_of, logging};
 use crate::tls::{HOST, address, authority, checked, opened, proof};
 use crate::{fresh, fresh_with};
 
@@ -27,37 +25,17 @@ struct Spans(Captured);
 impl Spans {
     /// Begins to keep the spans of this thread, each a line when it opens and another when it closes, without its times.
     fn begin() -> Self {
-        Self(Captured::by(|kept| {
-            tracing_subscriber::fmt()
-                .json()
-                .flatten_event(true)
-                .without_time()
-                .with_max_level(Level::TRACE)
-                .with_span_events(FmtSpan::NEW | FmtSpan::CLOSE)
-                .with_span_list(false)
-                .with_writer(kept)
-                .finish()
-        }))
-    }
-
-    /// Returns each line that was written so far of the targets that begin with `target`, in order.
-    fn lines_of(&self, target: &str) -> Vec<Value> {
-        self.0
-            .lines()
-            .iter()
-            .map(|line| serde_json::from_str::<Value>(line).unwrap())
-            .filter(|line| line["target"].as_str().unwrap().starts_with(target))
-            .collect()
+        Self(logging())
     }
 
     /// Returns each line of the crate's own that was written so far, in order.
     fn lines(&self) -> Vec<Value> {
-        self.lines_of(OURS)
+        lines_of(&self.0, OURS)
     }
 
     /// Returns each statement that the driver told so far, in order, by its first words, and the name of the span that it stood under, none where it stood under none.
     fn statements(&self) -> Vec<(Value, Value)> {
-        self.lines_of("sqlx::query")
+        lines_of(&self.0, "sqlx::query")
             .into_iter()
             .map(|line| (line["summary"].clone(), line["span"]["name"].clone()))
             .collect()

@@ -9,8 +9,8 @@ use crate::object::{BoardSpec, Object, SettingsSpec};
 use crate::policy::Tag;
 use crate::{Page, Refused};
 
-/// Returns the files of the configured objects, one for each collection: of one that is read alone, the object in the envelope; and of one that is listed too, as [`listed`] says.
-pub(super) fn objects() -> [Generated; 3] {
+/// Returns the files of the configured objects, one for each collection: of one that is read alone, the object in the envelope; of one that is listed too, as [`listed`] says; and of a pool, which is made and not read, what its making takes and what it answers, as [`pool::pools`] says.
+pub(super) fn objects() -> [Generated; 4] {
     [
         Generated::of(
             "contracts/boards.json",
@@ -21,6 +21,7 @@ pub(super) fn objects() -> [Generated; 3] {
             named(answered::<Object<SettingsSpec>>()),
         ),
         Generated::of("contracts/tags.json", listed::<Tag>("Tags")),
+        Generated::of("contracts/pools.json", named(pool::pools())),
     ]
 }
 

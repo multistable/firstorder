@@ -26,8 +26,9 @@ test-server = ["dep:tokio-rustls", "tokio/io-util", "tokio/net", "tokio/sync"]
 # `aws_lc_rs`, a second crypto library; and `logging`.
 rustls = { version = "0.23.49", default-features = false, features = ["std"] }
 sqlx.workspace = true
-# `join!`: a test's two units, run at once on one task.
-tokio.workspace = true
+# `join!`: a test's two units, run at once on one task. `time`: when a database's password is
+# asked again, and how long an ask waits; the task that asks is the runtime's own.
+tokio = { workspace = true, features = ["time"] }
 # `ring`: TLS as the driver speaks it, over the one crypto library of the build. Left out:
 # `aws_lc_rs`, a second one, whose build compiles C with a C toolchain and cmake; `tls12`, an
 # older TLS, which the stand-in does not need; and `logging`.
@@ -53,4 +54,7 @@ rcgen = { version = "0.14.12", default-features = false, features = ["pem", "rin
 # Tests only: a logger of the test's own, and the JSON of the lines that it writes, by which a
 # test reads the spans of its transactions as the program's logger writes them.
 serde_json.workspace = true
+# Tests only: a clock that a test moves on, so that none waits out the five minutes between two
+# asks for a password; and a channel, by which a test's source tells it of each ask.
+tokio = { workspace = true, features = ["sync", "test-util"] }
 tracing-subscriber.workspace = true

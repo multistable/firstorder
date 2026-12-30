@@ -9,8 +9,8 @@ use serde_json::{Value, json};
 use crate::contracts::{
     API, ATTEMPT_ARRIVALS, BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ,
     DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_LIST, ORGANISATION_ID,
-    PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUNNER, RECEIPT, REFUSAL, SERVE,
-    SERVE_SAYINGS, SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
+    PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUNNER, POOLS, RECEIPT, REFUSAL,
+    SERVE, SERVE_SAYINGS, SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -58,7 +58,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the thirty-two contracts, at their paths;
+/// - the crate generates the thirty-three contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -89,6 +89,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/boards.json", BOARDS),
         ("contracts/settings.json", SETTINGS),
         ("contracts/tags.json", TAGS),
+        ("contracts/pools.json", POOLS),
         ("contracts/plan.json", PLAN),
         ("contracts/work-order.json", WORK_ORDER),
         ("contracts/pool-runner.json", POOL_RUNNER),
@@ -252,6 +253,16 @@ fn past_exact(root: &Value) -> Vec<String> {
         .collect()
 }
 
+/// Returns the commands' contract, one of whose whole numbers has no greatest value.
+fn without_a_greatest() -> Value {
+    let mut planted = schema(COMMANDS);
+    planted["$defs"]["accept"]["properties"]["brief_revision"]
+        .as_object_mut()
+        .unwrap()
+        .remove("maximum");
+    planted
+}
+
 /// Returns the first sample line of the log, whose `field` is the number `n`.
 fn line_at(field: &str, n: u64) -> Value {
     let mut line = serde_json::to_value(&Entry::samples()[0]).unwrap();
@@ -265,7 +276,7 @@ fn line_at(field: &str, n: u64) -> Value {
 ///
 /// Expected behavior:
 /// - in the events', the commands', the receipt's, `serve`'s sayings', the plan's, a work order's, an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a board's as an object, the settings', the tags', a pool's calls', `dev replay`, the listing, `permission list`, `feed` and the whole policy's, only the scalar's number has neither;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a board's as an object, the settings', the tags', a pool's calls', a pool's as an object, `dev replay`, the listing, `permission list`, `feed` and the whole policy's, only the scalar's number has neither;
 /// - each planted number is found.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded() {
@@ -291,6 +302,7 @@ fn each_whole_number_in_a_contract_is_bounded() {
         API,
         SETTINGS,
         ATTEMPT_ARRIVALS,
+        POOLS,
         FEED,
         PERMISSION_LIST,
         FEED_PAGE,
@@ -298,9 +310,7 @@ fn each_whole_number_in_a_contract_is_bounded() {
         POLICY,
     ]
     .map(schema);
-    let mut planted = schema(COMMANDS);
-    let number = &mut planted["$defs"]["accept"]["properties"]["brief_revision"];
-    number.as_object_mut().unwrap().remove("maximum");
+    let planted = without_a_greatest();
     let mut wide = schema(EVENTS);
     wide["$defs"]["Seq"]["maximum"] = json!(u64::MAX);
 
@@ -328,6 +338,7 @@ fn each_whole_number_in_a_contract_is_bounded() {
             Vec::new(),
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             Vec::new(),
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
