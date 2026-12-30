@@ -15,7 +15,7 @@ The app, its design system, kit and tools.
 ## Map
 
 <!-- begin generated map -->
-- [`app/`](app/AGENTS.md): the app's web pages, built into a bundle that no program embeds or serves yet.
+- [`app/`](app/AGENTS.md): the app's web pages, built into a bundle that the program embeds and serves.
 <!-- end generated map -->
 
 - `ui/design-system/`: the design tokens, the leaves, the kit in CSS, the faces and the canvas.

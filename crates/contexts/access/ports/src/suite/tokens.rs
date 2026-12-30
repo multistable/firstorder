@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the tokens: read by their hash and the database's clock, and not kept once their organisation was removed, live by a unit's time until their type has lasted and for any owner asked, kept only under the tokens' lock, once, for an actor kept, and one unit after another.
+//! The clauses of the tokens: read by their hash and the database's clock, and not kept once their organisation was removed, live by a unit's time until their type has lasted and for any owner asked, kept only under the tokens' lock, once, for an actor kept or for a pool, and one unit after another.
 
 use std::slice;
 
-use access_domain::TokenType;
+use access_domain::{Bearer, TokenType};
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, actor, asked, at, case, email, far_ahead, kept, long_ago, organisation,
-    sure, token,
+    ORGANISATION, OTHER, actor, asked, at, case, email, far_ahead, kept, kept_for_pool, long_ago,
+    organisation, pool, sure, token,
 };
 use crate::{Found, Store};
 
@@ -42,14 +42,34 @@ pub async fn a_token_is_read_as_not_kept_ended_or_live_by_the_databases_clock<S:
 
     assert!(first && second, "each token was kept");
     assert_eq!(ended, Found::Ended);
-    assert_eq!(
-        live,
-        Found::Live {
-            actor: actor(1),
-            r#type: TokenType::Laptop
-        }
-    );
+    assert_eq!(live, Found::Live(Bearer::Laptop(actor(1))));
     assert_eq!(none, Found::NotKept);
+}
+
+/// A pool's token is read as its pool's, by the database's clock, and is no person's.
+///
+/// Scenario: the pool `main`'s token 1 is kept in a unit of 1 January 2001, and its token 2 in a unit of 1 January 2999, with no actor kept; both are read by their hashes, outside any unit; and a unit of 1 January 2999 asks whether Grace holds a live token.
+///
+/// Expected behavior:
+/// - the token 1 has ended;
+/// - the token 2 is live, the pool `main`'s;
+/// - Grace holds no live token.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_pools_token_is_its_pools_until_it_ends_and_no_persons<S: Stores>(stores: &S) {
+    let store = stores.store();
+    kept_for_pool(stores, long_ago(), "main", 1).await;
+    kept_for_pool(stores, far_ahead(), "main", 2).await;
+
+    let ended = sure(store.token(&token(1).hash()).await, "token");
+    let live = sure(store.token(&token(2).hash()).await, "token");
+    let grace = asked(stores, far_ahead(), &email("grace@example.com")).await;
+
+    assert_eq!(ended, Found::Ended);
+    assert_eq!(live, Found::Live(Bearer::Pool(pool("main"))));
+    assert!(!grace, "a pool's token is no person's");
 }
 
 /// Returns what `store` finds of the tokens 1, 2 and 3, each read by its hash.
@@ -86,12 +106,9 @@ pub async fn a_removed_organisations_tokens_are_not_kept<S: Stores>(stores: &S) 
     let removed = found(&store).await;
 
     assert!(first && second, "each token was kept");
-    let live = Found::Live {
-        actor: actor(1),
-        r#type: TokenType::Laptop,
-    };
+    let live = Found::Live(Bearer::Laptop(actor(1)));
     assert_eq!(standing, [Found::Ended, live, Found::NotKept]);
-    assert_eq!(removed, [Found::NotKept; 3]);
+    assert_eq!(removed, [const { Found::NotKept }; 3]);
 }
 
 /// A token is live, by a unit's time, until its type has lasted from when it was made, and only for its own actor's address.
@@ -136,7 +153,7 @@ pub async fn a_token_kept_without_the_tokens_lock_is_misused<S: Stores>(stores: 
     let unit = stores.begin(at(0, 0)).await;
     let (unit, owner) = sure(store.actor(unit, &grace, actor(1)).await, "actor");
     let misused = store
-        .keep_token(unit, &token(1).hash(), owner, TokenType::Laptop)
+        .keep_token(unit, &token(1).hash(), &Bearer::Laptop(owner))
         .await
         .err();
     let unit = stores.begin(at(1, 0)).await;
@@ -167,7 +184,7 @@ pub async fn of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_
     let (unit, owner) = sure(store.actor(unit, &grace, actor(1)).await, "actor");
     let holding = sure(
         store
-            .keep_token(unit, &token(1).hash(), owner, TokenType::Laptop)
+            .keep_token(unit, &token(1).hash(), &Bearer::Laptop(owner))
             .await,
         "keep_token",
     );
@@ -230,7 +247,7 @@ pub async fn a_token_kept_twice_is_corrupt<S: Stores>(stores: &S) {
     let (unit, _) = sure(store.live(unit, slice::from_ref(&ada)).await, "live");
     let (unit, holder) = sure(store.actor(unit, &ada, actor(2)).await, "actor");
     let again = store
-        .keep_token(unit, &token(1).hash(), holder, TokenType::Laptop)
+        .keep_token(unit, &token(1).hash(), &Bearer::Laptop(holder))
         .await
         .err();
 
@@ -256,7 +273,7 @@ pub async fn a_token_kept_for_an_actor_that_no_unit_kept_is_corrupt<S: Stores>(s
     let unit = stores.begin(at(0, 0)).await;
     let (unit, _) = sure(store.live(unit, slice::from_ref(&grace)).await, "live");
     let unknown = store
-        .keep_token(unit, &token(1).hash(), actor(9), TokenType::Laptop)
+        .keep_token(unit, &token(1).hash(), &Bearer::Laptop(actor(9)))
         .await
         .err();
     let found = sure(store.token(&token(1).hash()).await, "token");

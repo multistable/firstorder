@@ -7,7 +7,7 @@ use std::str::FromStr;
 use access_infrastructure::testing::Empty;
 use access_ports::suite::Stores;
 use access_ports::{Failure, Found};
-use firstorder_access_application::{Email, First, Store, TokenType, When, first_token, owners};
+use firstorder_access_application::{Bearer, Email, First, Store, When, first_token, owners};
 use wire::Sample;
 use wire::access::Role;
 use wire::policy::{self, People, Person};
@@ -79,13 +79,7 @@ async fn the_first_token_is_kept_for_the_first_owner_once() {
     assert_eq!(first, First::Kept(actor(1)));
     assert_eq!(grace, actor(1));
     assert_eq!(second, First::Held);
-    assert_eq!(
-        one,
-        Found::Live {
-            actor: actor(1),
-            r#type: TokenType::Laptop
-        }
-    );
+    assert_eq!(one, Found::Live(Bearer::Laptop(actor(1))));
     assert_eq!(two, Found::NotKept);
 }
 
@@ -104,7 +98,7 @@ async fn no_first_token_is_kept_where_another_owner_holds_a_live_one() {
     let (unit, _) = store.live(unit, slice::from_ref(&hopper)).await.unwrap();
     let (unit, holder) = store.actor(unit, &hopper, actor(9)).await.unwrap();
     let unit = store
-        .keep_token(unit, &token(9).hash(), holder, TokenType::Laptop)
+        .keep_token(unit, &token(9).hash(), &Bearer::Laptop(holder))
         .await
         .unwrap();
     empty.finish(unit).await;
@@ -137,12 +131,9 @@ async fn another_token_is_kept_beside_a_live_one_where_it_is_always_asked_for() 
     let hopper = store.actors(&addresses).await.unwrap();
     empty.remove().await.unwrap();
 
-    let live = Found::Live {
-        actor: actor(1),
-        r#type: TokenType::Laptop,
-    };
+    let live = Found::Live(Bearer::Laptop(actor(1)));
     assert_eq!([first, second], [First::Kept(actor(1)); 2]);
-    assert_eq!([one, two], [live; 2]);
+    assert_eq!([one, two], [live.clone(), live]);
     assert_eq!(hopper, [(address("hopper@example.com"), actor(1))].into());
 }
 

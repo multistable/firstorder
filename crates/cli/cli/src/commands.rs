@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, as those of `migrate`, `org create`, `org list` and `up` do, and each other's here. Its group (of commands) is read from its words.
+//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, as those of `migrate`, `org create`, `org list`, `up` and `feed` do, and each other's here. Its group (of commands) is read from its words.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead};
@@ -10,6 +10,7 @@ use wire::landing::PullRef;
 use wire::{Effect, Level, NextAction, Param, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program, misread, search};
+use crate::feed::page::FEED;
 use crate::org::{create::ORG_CREATE, list::ORG_LIST, migrate::MIGRATE};
 use crate::serving::up::UP;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
@@ -178,6 +179,7 @@ pub const COMMANDS: &[Command] = &[
     POLICY_CHECK,
     SERVE,
     UP,
+    FEED,
     card::create::CARD_CREATE,
     card::show::CARD_SHOW,
     card::moves::CARD_MOVE,

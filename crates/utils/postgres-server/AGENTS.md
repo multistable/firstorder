@@ -1,4 +1,4 @@
-A Postgres server on a person's own machine, which decides nothing and knows no part of the program.
+A Postgres server on a person's own machine.
 
 The crate `postgres-server/`, the package `firstorder-postgres-server`, of the row `utils`, whose [hub](../AGENTS.md) its rules join. It is no client of Postgres: that is [`pg/`](../pg/AGENTS.md). `Server::start` starts a server in the folders that its caller gives, fetching, checking and unpacking the build where the cache folder holds none, and the server ends as its value drops. Why one maker's builds, each pinned in this source, and what was refused: [the record](../../../docs/decisions/2026-12-27-one-makers-builds-of-postgres-pinned-by-digest.md).
 

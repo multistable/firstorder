@@ -7,6 +7,11 @@ mod cards;
 mod cases;
 #[cfg(test)]
 mod census;
+/// The command that reads the feed, whose leaf's file stands in `src/feed/`.
+#[cfg(test)]
+mod feed {
+    mod page;
+}
 #[cfg(test)]
 mod help;
 #[cfg(test)]
