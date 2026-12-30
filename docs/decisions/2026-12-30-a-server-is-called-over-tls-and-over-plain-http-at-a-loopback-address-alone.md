@@ -15,7 +15,7 @@ Status: accepted
 - Plain HTTP goes to a loopback address, written as an address, and nowhere else. Any other address of plain HTTP is refused as it is read, before anything is sent.
 - No option turns either off.
 - A server that is not believed ends a pool's runner. The same call would meet the same certificate until a person mends it, so a runner that went on calling would look like one that waits for a server, and nobody would come. One that is away does not end it: a server that restarts, or a connection that is lost, mends by itself, and the next call may find it.
-- Once the handshake is done, whatever breaks the call leaves the server away. It was believed, and may have heard the call, so a write is sent again under the same key.
+- A call that breaks once the handshake is done leaves the server away: it was believed, and may have heard the call, so a write is sent again under the same key. One answer is told apart: that the server asks its callers for a certificate of their own. It took no call, and the next would fare no better, so that ends the call, and a runner.
 
 ## Alternatives
 
