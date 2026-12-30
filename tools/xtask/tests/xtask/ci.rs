@@ -234,6 +234,69 @@ fn unready() -> Vec<Unready> {
     ]
 }
 
+/// A pull request that owes a test is green only where the job `tests` ran and passed: the planted faults of the tests' own job.
+///
+/// Scenario: a pull request changes a file of `docs`, whose tests it owes; the jobs that its plan names are given to `ci-ok`'s judge, as the workflow gives them, with a run in which each of the others succeeded, and `tests` succeeded, was skipped, was cancelled, has not ended, or is not in the list, as in a run of a workflow that has no such job.
+///
+/// Expected behavior:
+/// - the first is green, and prints nothing;
+/// - each of the others exits 1, with one finding, at the line of `tests` in the workflow, which says how that job ended.
+#[test]
+fn a_run_that_left_out_the_tests_that_it_owes_is_refused() {
+    let tree = repository("ci-verdict-tests");
+    tree.write(
+        ".github/workflows/ci.yml",
+        "jobs:\n  plan:\n  verify:\n  tests:\n  bundle:\n  program:\n  ci-ok:\n",
+    );
+    let from = commit(&tree);
+    tree.write("docs/a.md", "b\n");
+    let to = commit(&tree);
+    let plan = tree.xtask(&format!(
+        "ci plan --event pull_request --between {from} {to}"
+    ));
+    let due = plan.out.lines().next().unwrap().trim_start_matches("due=");
+    // The words of a line are the arguments of what it runs, and the list of the jobs is one argument.
+    tree.write(
+        "target/judge.sh",
+        &format!("exec \"$1\" ci verdict --due \"{due}\" --jobs target/jobs.json\n"),
+    );
+    let judged = |tests: Option<&str>| {
+        let ended = ["plan", "verify", "bundle", "program"].map(|name| (name, "\"success\""));
+        let listed: Vec<String> = ended
+            .into_iter()
+            .chain(tests.map(|ended| ("tests", ended)))
+            .map(|(name, ended)| format!("{{\"name\": \"{name}\", \"conclusion\": {ended}}}"))
+            .collect();
+        tree.write(
+            "target/jobs.json",
+            &format!("{{\"jobs\": [{}]}}", listed.join(", ")),
+        );
+        let said = tree.run(&format!(
+            "sh target/judge.sh {}",
+            env!("CARGO_BIN_EXE_xtask")
+        ));
+        let found: Vec<String> = said
+            .out
+            .lines()
+            .map(|line| line.split(" — fix: ").next().unwrap().to_owned())
+            .collect();
+        (said.exit, found)
+    };
+
+    assert_eq!(judged(Some("\"success\"")), (Some(0), Vec::new()));
+    for (tests, how) in [
+        (Some("\"skipped\""), "ended `skipped`"),
+        (Some("\"cancelled\""), "ended `cancelled`"),
+        (Some("null"), "has not ended"),
+        (None, "is not in the run"),
+    ] {
+        let line = format!(
+            "[CI-001] .github/workflows/ci.yml:4: The job `tests`, which the run owes, {how}."
+        );
+        assert_eq!(judged(tests), (Some(1), vec![line]), "{tests:?}");
+    }
+}
+
 /// The workflow takes an image's pinned reference from the tool's own reader of the pins, which reads the row in any layout that TOML allows, and says so where no image has the name.
 ///
 /// Scenario: the pins hold the image `postgres` with its keys in another order than the repository's, with no spaces round `=`, and with a comment after its header; the tool is asked for `postgres`, then for `redis`, which is pinned nowhere.

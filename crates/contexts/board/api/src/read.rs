@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a request shows besides its path: the token, the command's key, what its query holds, the revision that a command expects or the page of the feed that is asked for, and the body, each read before the board is touched, and none printed.
+//! What a request shows besides its path: the token, the command's key, what its query holds, the revision that a command expects or the page of the feed or of a collection that is asked for, and the body, each read before the board is touched, and none printed.
 
 use std::num::NonZeroU32;
 
 use axum::body::{Body, Bytes, to_bytes};
 use axum::http::{HeaderMap, header};
 use wire::board::{CardId, CommandKey, Seq};
-use wire::endpoints::{AFTER, EXPECT, KEY, LIMIT, OF_CARD};
-use wire::{Code, Refusal};
+use wire::endpoints::{AFTER, EXPECT, KEY, LIMIT, OF_CARD, PAGE_LIMIT, page_limit};
+use wire::object::Id;
+use wire::{Code, Page, Refusal};
 
 use crate::answer::{BAD_KEY, Stop};
 
@@ -88,26 +89,91 @@ pub(crate) fn page(query: Option<&str>) -> Result<(Option<Seq>, Option<CardId>),
             ),
         )
     };
-    let (mut after, mut card) = (None, None);
+    let after = Named {
+        name: AFTER,
+        what: "line's number",
+        read: wire::endpoints::after,
+    };
+    let card = Named {
+        name: OF_CARD,
+        what: "card's id",
+        read: |id| id.parse().ok(),
+    };
+    both(query, &after, &card, refused)
+}
+
+/// Returns what `query`, that of a read that lists a collection, asks for: the id after which the page begins, as `after=<id>`, and the most objects that it holds, as `limit=<number>`; none of each that it leaves out.
+///
+/// # Errors
+///
+/// `bad_request` where the query holds any other name, holds one of the two more than once, or gives `after` a value that is no object's id, or `limit` one that is no whole number from 1 to [`Page::MOST`], written in decimal digits alone.
+pub(crate) fn listed(query: Option<&str>) -> Result<(Option<Id>, Option<usize>), Stop> {
+    let most = Page::<()>::MOST;
+    let refused = |what: &str| {
+        bad_request(
+            &format!(
+                "The list's query {what}: it holds `{AFTER}`, with an object's id, and `{PAGE_LIMIT}`, with a whole number from 1 to {most}, each at most once, and nothing else."
+            ),
+            &format!(
+                "Ask for the first page with no query; for the next, as the `guidance` of the last says, with `?{AFTER}=<id>`, the id of the last object that it lists; and for a page of fewer than {most}, with `{PAGE_LIMIT}=<number>`."
+            ),
+        )
+    };
+    let after = Named {
+        name: AFTER,
+        what: "object's id",
+        read: |id| id.parse().ok(),
+    };
+    let limit = Named {
+        name: PAGE_LIMIT,
+        what: "number of objects that a page holds",
+        read: page_limit,
+    };
+    both(query, &after, &limit, refused)
+}
+
+/// A name that a query may hold, once at the most, and what its value is.
+struct Named<T> {
+    /// The name.
+    name: &'static str,
+    /// What its value is, as the refusal of another says it.
+    what: &'static str,
+    /// Reads its value; none where the text is no such thing.
+    read: fn(&str) -> Option<T>,
+}
+
+/// Returns the values that `query` gives `one` and `other`, none of each that it leaves out.
+///
+/// # Errors
+///
+/// What `refused` returns of what the query does wrong: it holds any other name, holds one of the two more than once, or gives one a value that is no such thing.
+fn both<A, B>(
+    query: Option<&str>,
+    one: &Named<A>,
+    other: &Named<B>,
+    refused: impl Fn(&str) -> Stop,
+) -> Result<(Option<A>, Option<B>), Stop> {
+    let no = |name: &str, what: &str| refused(&format!("gives `{name}` a value that is no {what}"));
+    let (mut first, mut second) = (None, None);
     for (name, value) in pairs(query) {
-        let again = match name {
-            AFTER => after
-                .replace(value.and_then(wire::endpoints::after).ok_or_else(|| {
-                    refused(&format!("gives `{AFTER}` a value that is no line's number"))
-                })?)
-                .is_some(),
-            OF_CARD => card
-                .replace(value.and_then(|id| id.parse().ok()).ok_or_else(|| {
-                    refused(&format!("gives `{OF_CARD}` a value that is no card's id"))
-                })?)
-                .is_some(),
-            _ => return Err(refused("holds a name that the endpoint does not read")),
+        let again = if name == one.name {
+            let value = value.and_then(one.read);
+            first
+                .replace(value.ok_or_else(|| no(name, one.what))?)
+                .is_some()
+        } else if name == other.name {
+            let value = value.and_then(other.read);
+            second
+                .replace(value.ok_or_else(|| no(name, other.what))?)
+                .is_some()
+        } else {
+            return Err(refused("holds a name that the endpoint does not read"));
         };
         if again {
             return Err(refused(&format!("gives `{name}` more than once")));
         }
     }
-    Ok((after, card))
+    Ok((first, second))
 }
 
 /// Returns each name that `query` holds, in its order, with its value, or none where it is given none.

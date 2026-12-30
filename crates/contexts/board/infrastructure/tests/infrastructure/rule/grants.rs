@@ -59,13 +59,13 @@ const GRANTED: [(&str, &str, &str); 47] = [
     (CALLERS, "links", "UPDATE"),
     // `keep_object`, of an object of which nothing is kept.
     (CALLERS, "objects", "INSERT"),
-    // `policy_and_object`, and `keep_object`, which finds the row that it writes again.
+    // `policy_and_object`, `policy_and_objects`, and `keep_object`, which finds the row that it writes again.
     (CALLERS, "objects", "SELECT"),
     // `keep_object`, of an object of which something is kept.
     (CALLERS, "objects", "UPDATE"),
     // `keep_policy`.
     (CALLERS, "policies", "INSERT"),
-    // `policy` and `policy_and_object`, as a request reads the policy in force, and `keep_policy`, which numbers the next.
+    // `policy`, `policy_and_object` and `policy_and_objects`, as a request reads the policy in force, and `keep_policy`, which numbers the next.
     (CALLERS, "policies", "SELECT"),
     // The cell's side's `newest_arrivals`.
     (PLATFORM, "arrivals", "SELECT"),

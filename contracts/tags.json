@@ -1,0 +1,764 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What the reads of the collection answer: `ListAnswered`, a page of its objects; `ReadAnswered`, one of them; and `Refused`, where either was refused.",
+  "title": "Tags",
+  "$defs": {
+    "Page": {
+      "type": "object",
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tag"
+          },
+          "description": "What it lists, in the list's own order: the list's first things, or those after the one that its caller named."
+        },
+        "count": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How many it lists."
+        },
+        "total": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How many there are in all, with those that it leaves out."
+        },
+        "truncated": {
+          "type": "boolean",
+          "description": "Whether it was cut: whether more stand after the last that it lists."
+        },
+        "guidance": {
+          "type": "string",
+          "description": "Where the page was cut, what to know of the rest, and where it is empty, what was read, in one sentence. Absent from every other page."
+        }
+      },
+      "required": [
+        "items",
+        "count",
+        "total",
+        "truncated"
+      ],
+      "description": "One page of a list, 100 of its things at the most: what it lists, how many that is, how many there are in all, whether it was cut and, where it was cut or lists nothing, what to know of the rest."
+    },
+    "Tag": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id",
+          "description": "Its id, which its maker chose.",
+          "x-fixed": true
+        },
+        "etag": {
+          "$ref": "#/$defs/Etag",
+          "description": "Which state of it this is, for a write to send back.",
+          "readOnly": true
+        },
+        "generation": {
+          "$ref": "#/$defs/Generation",
+          "description": "How many writes to its spec it has had.",
+          "readOnly": true
+        },
+        "managed_by": {
+          "$ref": "#/$defs/ManagedBy",
+          "description": "Who manages it. Absent while it is managed by hand."
+        },
+        "spec": {
+          "$ref": "#/$defs/TagSpec",
+          "description": "What a client wrote of it, and only that."
+        },
+        "defaults": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/InForce"
+          },
+          "description": "Each value in force that its spec leaves out, by the field's name, with where it comes from.",
+          "readOnly": true
+        },
+        "status": {
+          "$ref": "#/$defs/Status",
+          "description": "What the server observed of it.",
+          "readOnly": true
+        }
+      },
+      "required": [
+        "id",
+        "etag",
+        "generation",
+        "spec",
+        "defaults",
+        "status"
+      ],
+      "description": "An object of a collection: its id, which state of it this is, who manages it, what a client wrote of it, the values in force beside that, and what the server observed of it."
+    },
+    "Id": {
+      "type": "string",
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "An object's id: a slug that its maker chooses and that never changes, of lower-case letters, digits and hyphens, beginning with a letter and ending with a letter or a digit, 63 characters at most."
+    },
+    "Etag": {
+      "type": "string",
+      "description": "What a client sends back to say which state of an object it read. It is opaque: a client compares it and never reads into it."
+    },
+    "Generation": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "How many writes to its spec an object has had, from 1, at most 2^53 − 1. It rises on a write to the spec alone."
+    },
+    "ManagedBy": {
+      "type": "object",
+      "properties": {
+        "manager": {
+          "$ref": "#/$defs/Manager",
+          "description": "Which manager it is."
+        },
+        "id": {
+          "$ref": "#/$defs/ManagerId",
+          "description": "The manager's own id."
+        }
+      },
+      "required": [
+        "manager",
+        "id"
+      ],
+      "description": "The manager of an object that one manages, and that manager's own id."
+    },
+    "Manager": {
+      "description": "Who manages an object, from a set that may grow: a manager that writes it with no person at hand. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `files`: A folder's applier, which writes the objects of a folder of files. `terraform`: A Terraform workspace.",
+      "type": "string",
+      "examples": [
+        "files",
+        "terraform"
+      ],
+      "x-known-values": {
+        "files": "A folder's applier, which writes the objects of a folder of files.",
+        "terraform": "A Terraform workspace."
+      }
+    },
+    "ManagerId": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A manager's own id: which folder's applier, or which Terraform workspace."
+    },
+    "TagSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "means": {
+          "type": "string",
+          "description": "What the tag means, in words that an agent reads."
+        },
+        "group": {
+          "$ref": "#/$defs/GroupName",
+          "x-default-from": "binary",
+          "description": "The group of tags that it is one of. Absent from a tag of no group."
+        },
+        "set_by": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Setter"
+          },
+          "description": "Who besides an engineer may add the tag or remove it. Absent, or empty, where only an engineer may.",
+          "x-default-from": "binary"
+        },
+        "route": {
+          "$ref": "#/$defs/Route",
+          "x-default-from": "binary",
+          "description": "Whom the cards that the tag brings go to, and how many it may bring a day. Absent from a tag that routes nothing."
+        },
+        "type": {
+          "$ref": "#/$defs/TagType",
+          "x-default-from": "binary",
+          "description": "The type of card that the tag gives. Absent from a tag that gives none."
+        },
+        "accept": {
+          "$ref": "#/$defs/Acceptance",
+          "x-default-from": "binary",
+          "description": "Who may accept a card that carries the tag. Absent from a tag that says nothing of it."
+        },
+        "hold": {
+          "$ref": "#/$defs/Hold",
+          "x-default-from": "binary",
+          "description": "What the tag stops. Absent from a tag that stops nothing."
+        },
+        "runner": {
+          "$ref": "#/$defs/Runner",
+          "x-default-from": "binary",
+          "description": "How the turns of a card that carries the tag run. Absent from a tag that says nothing of it."
+        },
+        "scope": {
+          "$ref": "#/$defs/Scope",
+          "x-default-from": "binary",
+          "description": "What the work of a card that carries the tag may reach. Absent from a tag that says nothing of it."
+        },
+        "require": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Requirement"
+          },
+          "description": "The checks and statuses that must pass before a stage. Absent, or empty, where there are none.",
+          "x-default-from": "binary"
+        }
+      },
+      "required": [
+        "means"
+      ],
+      "description": "A declared tag: its meaning in words, and its effects."
+    },
+    "GroupName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A group of tags, of which a card carries one at most."
+    },
+    "Setter": {
+      "type": "string",
+      "description": "Who besides an engineer may add a guarded tag or remove it, written `kind:<kind>` or `actor:<name>`.",
+      "pattern": "^(kind|actor):[\\s\\S]"
+    },
+    "Route": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "lead": {
+          "$ref": "#/$defs/Email",
+          "description": "The lead: the person whom the cards go to, by their email address."
+        },
+        "cap_per_day": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "How many cards the tag may bring to a board in a day. Absent where there is no limit."
+        }
+      },
+      "required": [
+        "lead"
+      ],
+      "description": "Whom the cards that a tag brings go to, its lead, and how many it may bring a day."
+    },
+    "Email": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A person's email address: a name, one `@` and a place, with no white space and no control character. The case of its letters is kept as it is written. The place needs no dot, so that `ada@localhost` is one."
+    },
+    "TagType": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "is": {
+          "$ref": "#/$defs/CardType",
+          "description": "The type."
+        },
+        "gated": {
+          "type": "boolean",
+          "description": "Whether a card of it waits for a person's yes before its work begins. Absent where the board's word for the type holds."
+        }
+      },
+      "required": [
+        "is"
+      ],
+      "description": "The type of card that a tag gives."
+    },
+    "CardType": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The name of a type of card, which a board's policy declares."
+    },
+    "Acceptance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "by": {
+          "$ref": "#/$defs/Accepter",
+          "description": "Who."
+        },
+        "actors": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ActorName"
+          },
+          "description": "The actors, by their names, where `by` is `creator`. Absent everywhere else."
+        }
+      },
+      "required": [
+        "by"
+      ],
+      "description": "Who may accept a card that carries a tag, written `{ by = \"<who>\" }`, with `actors` where `by` is `creator` and nowhere else."
+    },
+    "Accepter": {
+      "description": "Who may accept a card that carries a tag, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `engineer`: The card's engineer. `creator`: The card's creator. `nobody`: No one.",
+      "type": "string",
+      "examples": [
+        "engineer",
+        "creator",
+        "nobody"
+      ],
+      "x-known-values": {
+        "engineer": "The card's engineer.",
+        "creator": "The card's creator.",
+        "nobody": "No one."
+      }
+    },
+    "ActorName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "An actor as the policy names them: an extension by its name, or a person by their email address."
+    },
+    "Hold": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "what": {
+          "$ref": "#/$defs/Stops",
+          "description": "What it stops."
+        }
+      },
+      "required": [
+        "what"
+      ],
+      "description": "What a tag stops."
+    },
+    "Stops": {
+      "description": "What a hold stops, from the most to the least, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `turns`: Every turn: a running turn is stopped and none begins. `writes`: Every write: turns go on with a token that only reads, and nothing lands. `landing`: Landing: turns go on, nothing lands, and a queued pull request is taken out.",
+      "type": "string",
+      "examples": [
+        "turns",
+        "writes",
+        "landing"
+      ],
+      "x-known-values": {
+        "turns": "Every turn: a running turn is stopped and none begins.",
+        "writes": "Every write: turns go on with a token that only reads, and nothing lands.",
+        "landing": "Landing: turns go on, nothing lands, and a queued pull request is taken out."
+      }
+    },
+    "Runner": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "model": {
+          "type": "string",
+          "description": "The model. Absent where the tag names none."
+        },
+        "fallback": {
+          "type": "string",
+          "description": "The model to take when the first is overloaded. Absent where there is none."
+        },
+        "effort": {
+          "type": "string",
+          "description": "How hard the model works. Absent where the tag says nothing of it."
+        },
+        "steps": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "How many steps a turn may take. Absent where the tag sets no limit."
+        },
+        "fake": {
+          "type": "boolean",
+          "description": "Whether the turns run on the fake model, which costs nothing. Absent where they do not."
+        },
+        "runs_as": {
+          "type": "string",
+          "description": "What the turns run as in the cloud, by the name that the policy gives it. Absent where they run as their kind of session does."
+        }
+      },
+      "description": "How the turns of a card that carries a tag run. Flow judges each part; until it does, each is kept as written."
+    },
+    "Scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repos": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The repositories to clone. Absent, or empty, where the tag adds none."
+        },
+        "paths": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The paths that the work may change, as path rules. Absent, or empty, where the tag limits none."
+        }
+      },
+      "description": "What the work of a card that carries a tag may reach. Access judges it; until it does, each part is kept as written."
+    },
+    "Requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "check": {
+          "$ref": "#/$defs/CheckName",
+          "description": "The check, by its name. Absent where the requirement is a named status."
+        },
+        "status": {
+          "$ref": "#/$defs/StatusName",
+          "description": "The named status, by its name. Absent where the requirement is a check."
+        },
+        "repository": {
+          "$ref": "#/$defs/RepositoryName",
+          "description": "The repository whose pull owes the named status. Absent where the requirement is a check."
+        },
+        "before": {
+          "$ref": "#/$defs/Stage",
+          "description": "The stage that it holds up."
+        }
+      },
+      "required": [
+        "before"
+      ],
+      "description": "A condition that must hold before a stage: one of the card's checks, or a named status that the forge reports on the pull of one repository of the change. It is written with `before` and one of `check` or `status`, and a `status` with its `repository`."
+    },
+    "CheckName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A check's name, which is its id among the checks of one subject."
+    },
+    "StatusName": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A named status, by its name: what the forge calls a check, or a commit's status."
+    },
+    "RepositoryName": {
+      "type": "string",
+      "description": "A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.",
+      "pattern": "^[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+/[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$"
+    },
+    "Stage": {
+      "description": "What a check holds up until it passes, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `brief`: Handing in the brief. `build`: The first build. `landing`: The move into landing. `merge`: Every merge. `done`: Closing the card.",
+      "type": "string",
+      "examples": [
+        "brief",
+        "build",
+        "landing",
+        "merge",
+        "done"
+      ],
+      "x-known-values": {
+        "brief": "Handing in the brief.",
+        "build": "The first build.",
+        "landing": "The move into landing.",
+        "merge": "Every merge.",
+        "done": "Closing the card."
+      }
+    },
+    "InForce": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The value, as the field of the spec would write it. Absent where it is read from its source only when it is needed."
+        },
+        "from": {
+          "$ref": "#/$defs/Source",
+          "description": "Where it comes from."
+        }
+      },
+      "required": [
+        "from"
+      ],
+      "description": "A value in force that a spec leaves out, and where it comes from."
+    },
+    "Source": {
+      "description": "Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it.",
+      "type": "string",
+      "examples": [
+        "binary"
+      ],
+      "x-known-values": {
+        "binary": "The program, which gives it."
+      }
+    },
+    "Status": {
+      "type": "object",
+      "properties": {
+        "observed": {
+          "$ref": "#/$defs/Generation",
+          "description": "The generation that the server last acted on."
+        },
+        "conditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Condition"
+          },
+          "description": "What the object is waiting on or failing at; none where it waits on nothing."
+        }
+      },
+      "required": [
+        "observed",
+        "conditions"
+      ],
+      "description": "An object's status: the server's alone, which no write sets."
+    },
+    "Condition": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "description": "What the condition is about, as one word: `Removing` is an object whose removal has begun.",
+          "minLength": 1
+        },
+        "holds": {
+          "$ref": "#/$defs/Holds",
+          "description": "Whether it holds."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Why it holds as it does, as one word.",
+          "pattern": "^[A-Za-z][A-Za-z0-9]*$"
+        },
+        "message": {
+          "type": "string",
+          "description": "Why it holds as it does, in a sentence."
+        },
+        "since": {
+          "$ref": "#/$defs/Time",
+          "description": "Since when it has held as it does."
+        }
+      },
+      "required": [
+        "type",
+        "holds",
+        "reason",
+        "message",
+        "since"
+      ],
+      "description": "What an object is waiting on or failing at, said where one word of state would say too little."
+    },
+    "Holds": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "true",
+          "description": "It holds."
+        },
+        {
+          "type": "string",
+          "const": "false",
+          "description": "It does not hold."
+        },
+        {
+          "type": "string",
+          "const": "unknown",
+          "description": "The server does not know."
+        }
+      ],
+      "description": "Whether a condition holds: one of three, a closed set."
+    },
+    "Time": {
+      "type": "string",
+      "description": "An instant, written in RFC 3339 and in UTC.",
+      "format": "date-time"
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
+        },
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that can be run next."
+    },
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Scalar",
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "$ref": "#/$defs/Scalar",
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "ListAnswered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/Page",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "ReadAnswered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/Tag",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "Refusal": {
+      "$ref": "refusal.json"
+    },
+    "Code": {
+      "$ref": "refusal.json#/$defs/Code"
+    },
+    "Class": {
+      "$ref": "refusal.json#/$defs/Class"
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    }
+  }
+}
