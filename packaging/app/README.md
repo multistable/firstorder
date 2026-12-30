@@ -37,11 +37,11 @@ An owner of the organisation at GitHub does this. Someone who may manage all of 
    ```
 
    The address opens GitHub's form for a new app, filled in. It holds no secret.
-3. **Create the app.** Give it a name, and paste the secret of the first step as its webhook secret. Before you create it, compare the rights with [the table below](#what-each-right-is-for), and both addresses, whole, with these, where `<host>` is yours:
+3. **Create the app.** Give it a name, and paste the secret of the first step as its webhook secret. Untick *Allow wildcard matching* under the callback, which GitHub's form ticks by itself: with it, the code of a consent could be sent to any path or subdomain that matches, and not to the callback alone. Before you create it, compare the rights with [the table below](#what-each-right-is-for), and both addresses, whole, with these, where `<host>` is yours:
    - the callback: `https://<host>/v1/installations/callback/github`;
    - the webhook: `https://<host>/v1/deliveries/github`.
 4. **Keep its keys.** On the app's own page, make a private key and a client secret. Put both in your secret store, and then delete the file that GitHub downloaded with the key. Write down the app's id and its client id, which are no secrets.
-5. **Install it** on the repositories that you choose, and authorise it where GitHub asks.
+5. **Install it** on the repositories that you choose, and authorise it: GitHub asks for both by one button.
 
 **What the program is then given.** The secret of the deliveries goes to the front, which checks each delivery with it, and the client secret to the engine, which trades a consent's code with it: [the chart of a cell](../../charts/firstorder/README.md#the-keys-by-holder) names the value of each. The private key is to go to the engine alone, through a key service. None of this is taken yet, as [the last section](#what-is-not-built-yet) says, so keep them in your secret store.
 
