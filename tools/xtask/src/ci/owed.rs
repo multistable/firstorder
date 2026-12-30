@@ -336,11 +336,14 @@ pub(crate) fn locked(
     head: Option<&str>,
     crates: &[Crate],
 ) -> Result<BTreeSet<String>, Failure> {
-    let fix = "run `cargo metadata --locked`, and commit the lock that it keeps";
+    // Cargo reads the lock before it writes one, and refuses one that it cannot parse.
+    let fix = format!(
+        "take `{LOCK}` from the last commit that holds one of its form, run `cargo metadata`, and commit the lock that it writes"
+    );
     let read = |text: Option<&str>| -> Result<Vec<Locked>, Failure> {
         let text = text.unwrap_or_default();
         let lock: Lock =
-            toml::from_str(text).map_err(|error| tool::malformed(LOCK, &error, fix))?;
+            toml::from_str(text).map_err(|error| tool::malformed(LOCK, &error, &fix))?;
         Ok(lock.package)
     };
     let (base, head) = (read(base)?, read(head)?);

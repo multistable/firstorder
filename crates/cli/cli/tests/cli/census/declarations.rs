@@ -205,13 +205,17 @@ fn unreversible(declared: &Undoing) -> Vec<&'static str> {
 /// Scenario: each command of the list whose effect is that it reads is read for whether it declares that it can be undone.
 ///
 /// Expected behavior:
+/// - `describe` is among them;
 /// - no such command's declaration has a fault.
 #[test]
 fn each_command_that_reads_declares_that_it_can_be_undone() {
-    let reading = COMMANDS
+    let reading: Vec<&Command> = COMMANDS
         .iter()
-        .filter(|command| command.effect == Effect::Reads);
+        .filter(|command| command.effect == Effect::Reads)
+        .collect();
 
+    let held = reading.iter().any(|command| command.words == "describe");
+    assert!(held, "`describe` is not among the commands that read");
     for command in reading {
         assert_eq!(
             unreversible(&Undoing::of(command)),

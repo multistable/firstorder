@@ -50,6 +50,33 @@ async fn a_pool_could_claim_an_offer_that_it_has_a_free_slot_for_as_the_migratio
     empty.remove().await.unwrap();
 }
 
+/// A pool could not claim an offer (of an attempt) of a kind of session that this program does not know, though the pool has a free slot for it, since no claim of this program finds that offer; and it could claim one of a kind that this program knows beside it.
+///
+/// Scenario: as the migrations' database role, the pool `main` is made by hand as a newer program would have kept it, with one slot of the kind `a-newer-kind` and one of a build, and the attempt of the card 1, of that newer kind, is offered to it. The pool, as the callers' database role, is asked whether it could claim. Then the attempt of the card 2, of a build, is offered to it too, and it is asked again.
+///
+/// Expected behavior:
+/// - the pool could not claim while the newer kind's offer alone waits;
+/// - it could once the build's waits too.
+#[tokio::test]
+async fn a_pool_could_not_claim_an_offer_of_a_kind_that_this_program_does_not_know() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    let (pools, main) = (empty.pools(), "main".parse().unwrap());
+    let mut could = Vec::new();
+    for offer in [
+        r#"INSERT INTO pools (org, id, slots) VALUES ('acme', 'main', '{"a-newer-kind": 1, "build": 1}');
+        INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'a-newer-kind', 'main', '{}', now())"#,
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000002', 1, 1, 'build', 'main', '{}', now())",
+    ] {
+        empty.kept(offer).await.unwrap();
+        could.push(pools.could_claim(&main).await);
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(could, [Ok(false), Ok(true)]);
+}
+
 /// Every kind of session that the program names has its slots in a pool, and an offer (of an attempt) of it is found for a free slot of that kind alone, so that a kind that one of the store's statements does not name fails here.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the callers' database role.
@@ -126,7 +153,7 @@ fn first(n: u8) -> AttemptRef {
 }
 
 /// Begins a unit of the pools' side of `empty` that locks the pool `main`, what it claimed, and the offers (of an attempt) that wait for it, up to 9 builds, but those that another unit has locked.
-async fn claiming(empty: &Empty) -> Transaction {
+async fn locking_offers(empty: &Empty) -> Transaction {
     let (pools, main) = (empty.pools(), "main".parse().unwrap());
     let unit = empty.begin(at(0, 0)).await;
     let (unit, _) = pools.lock_pool(unit, &main).await.unwrap();
@@ -172,12 +199,12 @@ async fn a_claims_row_says_who_claimed_it_and_when_it_was_last_heard_of() {
         (one_turn, "one", at(2, 0)),
         (one_turn, "two", at(3, 0)),
     ] {
-        let (unit, by) = (claiming(&empty).await, runner(id, "a").id);
+        let (unit, by) = (locking_offers(&empty).await, runner(id, "a").id);
         let claim = pools.keep_claim(unit, &pool.id, attempt, &by, time);
         empty.finish(claim.await.unwrap().0).await;
         read.extend(texts(&empty, claims).await);
     }
-    let unit = claiming(&empty).await;
+    let unit = locking_offers(&empty).await;
     let listed = pools
         .keep_listed(unit, &pool.id, &[one_turn], at(4, 5))
         .await;
@@ -364,11 +391,11 @@ async fn a_claim_of_an_offer_that_another_unit_has_locked_is_misused_at_once() {
     let mut other = empty.superuser().begin().await.unwrap();
     locking(&mut other, 1).await.unwrap();
 
-    let unit = claiming(&empty).await;
+    let unit = locking_offers(&empty).await;
     let locked = pools.keep_claim(unit, &main, first(1), &one, at(1, 0));
     let locked = locked.await.map(drop);
     other.finish().await.unwrap();
-    let unit = claiming(&empty).await;
+    let unit = locking_offers(&empty).await;
     let free = pools.keep_claim(unit, &main, first(1), &one, at(1, 0));
     let free = free.await.map(drop);
     empty.remove().await.unwrap();

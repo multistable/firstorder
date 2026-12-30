@@ -30,17 +30,18 @@ fn pair(mark: &str) -> String {
 
 /// An example that must not compile is refused where its doc comment holds no example that compiles.
 ///
-/// Scenario: a file holds such an example beside its twin. Of four others, one holds the example alone; and in each of three the twin is marked, as one that must not compile, as one that is passed over, and as one that is no code.
+/// Scenario: a file holds such an example beside its twin. Of five others, one holds the example alone; one holds alone an example whose mark says `rust` before it says that it must not compile; and in each of three the twin is marked, as one that must not compile, as one that is passed over, and as one that is no code.
 ///
 /// Expected behavior:
 /// - the whole pair is no finding;
-/// - each example that must not compile in the other four is one of TEST-030, at the line of its opening fence, the marked twin among them, and there is no other;
+/// - each example that must not compile in the other five is one of TEST-030, at the line of its opening fence, the marked twin among them, and there is no other;
 /// - each finding says what is wrong, and what `explain` says to do of the rule.
 #[test]
 fn an_example_that_must_not_compile_has_a_twin() {
     let files = [
         ("whole.rs", pair("")),
         ("alone.rs", format!("/// What it is:\n{FAILING}")),
+        ("later.rs", FAILING.replace("```c", "```rust,c")),
         ("failing.rs", pair("compile_fail")),
         ("passed.rs", pair("ignore")),
         ("text.rs", pair("text")),
@@ -52,6 +53,7 @@ fn an_example_that_must_not_compile_has_a_twin() {
         "[TEST-030] alone.rs:2",
         "[TEST-030] failing.rs:2",
         "[TEST-030] failing.rs:6",
+        "[TEST-030] later.rs:1",
         "[TEST-030] passed.rs:6",
         "[TEST-030] text.rs:6",
     ];
@@ -112,7 +114,7 @@ fn a_twin_is_marked_by_no_word_that_keeps_it_from_compiling() {
 
 /// An example and its twin stand in one unbroken doc comment, whichever kind it is and wherever it stands.
 ///
-/// Scenario: a pair stands in the comment of a file, in a macro, between tildes, in a list, and with a twin that is set in and has no fence. Then a twin is parted from its example by an attribute, by a plain comment, by an empty line, by another item and by a comment of the other kind; one stands in a comment of four slashes, which is no doc comment; and one is set in by a space too few to be code. An example stands alone in a module's own comment, and in a file of TypeScript, a planted fault and a judged rule's case.
+/// Scenario: a pair stands in the comment of a file, in a macro, between tildes, in a list, with its twin after the example, and with a twin that is set in and has no fence. Then a twin is parted from its example by an attribute, by a plain comment, by an empty line, by another item and by a comment of the other kind; one stands in a comment of four slashes, which is no doc comment; and one is set in by a space too few to be code. An example stands alone in a module's own comment, and in a file of TypeScript, a planted fault and a judged rule's case.
 ///
 /// Expected behavior:
 /// - each pair of the first kind is whole;
@@ -138,6 +140,7 @@ fn an_example_and_its_twin_stand_in_one_unbroken_comment() {
             item.replace("/// ", "///   ")
                 .replacen("///   ", "/// - ", 1),
         ),
+        ("whole/after.rs", format!("{FAILING}///\n{twin}")),
         (
             "whole/set-in.rs",
             format!("/// What it is:\n///\n///     a();\n///\n{FAILING}"),
@@ -177,4 +180,24 @@ fn an_example_and_its_twin_stand_in_one_unbroken_comment() {
         "[TEST-030] parted/within.rs:2",
     ];
     assert_eq!(said.placed(), owed.to_vec(), "{}", said.err);
+}
+
+/// An example is passed over where every line of its comment is set in by five spaces or by a tab: one space is taken off each, and what is left is read as code with no mark.
+///
+/// Scenario: each of three files holds an example that must not compile, alone in its comment, whose every line is set in by four spaces, by five and by a tab.
+///
+/// Expected behavior:
+/// - the one that is set in by four spaces is a finding at its line, and neither of the others is.
+#[test]
+fn an_example_set_in_by_five_spaces_or_a_tab_is_passed_over() {
+    let alone = |indent: &str| FAILING.replace("/// ", &format!("///{indent}"));
+    let files = [
+        ("four.rs", alone("    ")),
+        ("five.rs", alone("     ")),
+        ("tab.rs", alone("\t")),
+    ];
+
+    let (_, said) = shape("examples-set-in", &files);
+
+    assert_eq!(said.placed(), ["[TEST-030] four.rs:1"], "{}", said.err);
 }

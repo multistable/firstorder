@@ -7,7 +7,6 @@ mod passed_over;
 mod reads;
 
 use std::collections::BTreeMap;
-use std::num::NonZeroU32;
 use std::str::FromStr;
 
 use access_infrastructure::PostgresStore as AccessStore;
@@ -124,13 +123,12 @@ fn investigated(card: CardId) -> [Line; 2] {
 
 /// Returns the lines of an investigation's first turn on `card`, started and then ended by the program as `how` says.
 fn investigation(card: CardId, how: Ending) -> [Line; 2] {
-    let one = NonZeroU32::MIN;
     [
         engine_line(
             card,
             Event::TurnStarted(TurnStarted {
-                turn: TurnNumber::new(one),
-                session: SessionNumber::new(one),
+                turn: TurnNumber::FIRST,
+                session: SessionNumber::FIRST,
                 kind: Open::Known(Kind::Investigate),
                 occasion: Open::Known(Occasion::First),
             }),
@@ -138,8 +136,8 @@ fn investigation(card: CardId, how: Ending) -> [Line; 2] {
         engine_line(
             card,
             Event::TurnEnded(TurnEnded {
-                turn: TurnNumber::new(one),
-                attempt: AttemptNumber::new(one),
+                turn: TurnNumber::FIRST,
+                attempt: AttemptNumber::FIRST,
                 how: Open::Known(how),
                 spend: Spend {
                     usd_micros: UsdMicros::new(0).unwrap(),
@@ -157,11 +155,10 @@ pub(super) fn left_investigation() -> Advanced {
 
 /// Returns the answer that leaves the beginning of a card's first turn, of `kind`, in session 1, since the organisation has no pool.
 fn left_first(kind: Kind) -> Advanced {
-    let one = NonZeroU32::MIN;
     Advanced::Left {
         step: Step::Begin(Begin {
-            turn: TurnNumber::new(one),
-            session: SessionNumber::new(one),
+            turn: TurnNumber::FIRST,
+            session: SessionNumber::FIRST,
             kind,
             occasion: Occasion::First,
         }),
@@ -288,12 +285,11 @@ async fn a_turn_is_due_at_its_limit_and_is_ended_there() {
     let [made] = both.created(5, 1).await[..] else {
         panic!("one card")
     };
-    let one = NonZeroU32::MIN;
     let started = engine_line(
         made,
         Event::TurnStarted(TurnStarted {
-            turn: TurnNumber::new(one),
-            session: SessionNumber::new(one),
+            turn: TurnNumber::FIRST,
+            session: SessionNumber::FIRST,
             kind: Open::Known(Kind::Investigate),
             occasion: Open::Known(Occasion::First),
         }),
@@ -302,8 +298,8 @@ async fn a_turn_is_due_at_its_limit_and_is_ended_there() {
     let claimed = engine_line(
         made,
         Event::AttemptClaimed(AttemptClaimed {
-            turn: TurnNumber::new(one),
-            attempt: AttemptNumber::new(one),
+            turn: TurnNumber::FIRST,
+            attempt: AttemptNumber::FIRST,
             pool: Id::try_from("default".to_owned()).unwrap(),
             runner: "runner-1".parse::<RunnerId>().unwrap(),
         }),
@@ -327,8 +323,8 @@ async fn a_turn_is_due_at_its_limit_and_is_ended_there() {
         Advanced::Turned(Turned::Ended(
             AttemptRef {
                 card: made,
-                turn: TurnNumber::new(one),
-                attempt: AttemptNumber::new(one),
+                turn: TurnNumber::FIRST,
+                attempt: AttemptNumber::FIRST,
             },
             Ending::OverDeadline
         ))
