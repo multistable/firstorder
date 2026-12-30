@@ -1,0 +1,202 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the front's metrics answer, served in the test's own process beside a front that ends when the test has asked what it asks: which numbers, where the database does not answer, at which path, and until when. That `serve` mounts them at the address of `--metrics` alone, and refuses one that it cannot take, is held by the built program's tests, in `tests/firstorder/serve/metrics.rs`.
+
+use std::collections::BTreeSet;
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::pin::pin;
+use std::time::Duration;
+
+use flow_application::hold_lease;
+use flow_infrastructure::{PostgresCell, PostgresFleet};
+use pg::{TestDatabase, Timeouts};
+use tokio::net::TcpListener;
+
+use super::mounts::mounted;
+use super::{LOOPBACK, connected, fresh, fresh_with};
+use crate::serve::metrics::{beside, router};
+
+/// What the metrics say before the number of the gauge, with a space after the gauge's name.
+const BEFORE: &str = "\
+# HELP firstorder_engine_lease_end_timestamp_seconds The time at which the engine's lease runs out, in seconds since the start of 1970 in UTC. It is by the database's clock. It is 0 where no engine ever had the lease.
+# TYPE firstorder_engine_lease_end_timestamp_seconds gauge
+firstorder_engine_lease_end_timestamp_seconds ";
+
+/// An answer: its status, its media type where it has one, and its body.
+type Answer = (u16, Option<String>, String);
+
+/// Returns the answer of the metrics where the lease runs out at `seconds`, or 0 where no engine ever had it.
+fn gauge(seconds: i64) -> Answer {
+    let media_type = "text/plain; version=0.0.4".to_owned();
+    (200, Some(media_type), format!("{BEFORE}{seconds}\n"))
+}
+
+/// Returns an answer of `status` with no media type and no body.
+fn bare(status: u16) -> Answer {
+    (status, None, String::new())
+}
+
+/// Returns what reads the fleet's row of `test`, as the front does: as the callers' database role.
+fn fleet(test: &TestDatabase) -> PostgresFleet {
+    PostgresFleet::new(test.as_role(TestDatabase::ROLES.callers).unwrap())
+}
+
+/// Serves the metrics that `fleet` reads, on a port of the loopback that the system chooses, beside a front that is `asking`, handed that address, and that ends once it has asked; and returns what it found.
+async fn scraped<T>(fleet: PostgresFleet, asking: impl AsyncFnOnce(SocketAddr) -> T) -> T {
+    let socket = TcpListener::bind(LOOPBACK).await.unwrap();
+    let listen = socket.local_addr().unwrap();
+    let mut found = None;
+    let front = async {
+        found = Some(asking(listen).await);
+        Ok(())
+    };
+    beside(Some(socket), fleet, front).await.ok().unwrap();
+    found.unwrap()
+}
+
+/// Asks for `path` at `listen`, on a thread that may wait, and returns the answer.
+async fn answer(listen: SocketAddr, path: &'static str) -> Answer {
+    let asking = tokio::task::spawn_blocking(move || {
+        let mut stream = connected(listen);
+        write!(
+            stream,
+            "GET {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\n\r\n"
+        )
+        .unwrap();
+        let mut answer = String::new();
+        stream
+            .read_to_string(&mut answer)
+            .expect("the metrics answer in time");
+        answer
+    });
+    let answer = asking.await.unwrap();
+    let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+    let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+    let media_type = head
+        .lines()
+        .find_map(|line| line.strip_prefix("content-type: "));
+    (status, media_type.map(str::to_owned), body.to_owned())
+}
+
+/// The metrics say when the engine's lease runs out, by the clock by which the engine wrote it, the database's, and 0 where no engine ever had one, in the text form that what scrapes them reads; each request reads the row again.
+///
+/// Scenario: on a test database, the metrics are asked for where no engine has claimed the lease; then the platform's database role claims it at 20 December 2026, 10:00:00 UTC, by the clock that the test gives its database, and they are asked for again.
+///
+/// Expected behavior:
+/// - each answer is 200, in plain text of version 0.0.4, and is one gauge, with its lines of help and of type;
+/// - the gauge is 0, and then 1797760845, which is 45 s after the claim, in seconds since 1970, whatever the time of the test's own machine.
+#[tokio::test]
+async fn the_metrics_say_when_the_lease_runs_out_and_0_where_no_engine_ever_had_it() {
+    let test = fresh().await;
+    let platform = test.as_role(TestDatabase::ROLES.platform).unwrap();
+    let cell = PostgresCell::new(platform.fixed(1_797_760_800_000_000));
+
+    let (never, claimed, stands) = scraped(fleet(&test), async |listen| {
+        let never = answer(listen, "/metrics").await;
+        let claimed = hold_lease(&cell, None).await;
+        (never, claimed, answer(listen, "/metrics").await)
+    })
+    .await;
+    test.remove().await.unwrap();
+
+    assert!(matches!(claimed, Ok(Some(_))), "{claimed:?}");
+    assert_eq!(never, gauge(0));
+    assert_eq!(stands, gauge(1_797_760_845));
+}
+
+/// Where the database is gone, the metrics answer 503 and no number, never the last that they knew.
+///
+/// Scenario: on a test database whose lease the platform's database role has claimed at 20 December 2026, 10:00:00 UTC, the metrics are asked for; the test database is then removed, and they are asked for again.
+///
+/// Expected behavior:
+/// - the first answer is the gauge, at 1797760845;
+/// - the second is 503, with no body.
+#[tokio::test]
+async fn the_metrics_answer_503_and_no_number_once_the_database_is_gone() {
+    let test = fresh().await;
+    let platform = test.as_role(TestDatabase::ROLES.platform).unwrap();
+    let cell = PostgresCell::new(platform.fixed(1_797_760_800_000_000));
+    hold_lease(&cell, None).await.unwrap().unwrap();
+
+    let (before, after) = scraped(fleet(&test), async |listen| {
+        let before = answer(listen, "/metrics").await;
+        test.remove().await.unwrap();
+        (before, answer(listen, "/metrics").await)
+    })
+    .await;
+
+    assert_eq!(before, gauge(1_797_760_845));
+    assert_eq!(after, bare(503));
+}
+
+/// Where the database is slow and not gone, since another session holds the fleet's table, the metrics answer 503 and no number once the database role's own wait for a lock ends, and not when the table is let go.
+///
+/// Scenario: on a test database whose roles wait 300 ms for a lock, the migrations' database role takes the fleet's table for itself alone, and holds it for 30 s; the metrics are asked for, again and again, until an answer is no 200, each within the test's wait of 2 s.
+///
+/// Expected behavior:
+/// - that answer comes while the table is still held;
+/// - it is 503, with no body.
+#[tokio::test]
+async fn the_metrics_answer_503_once_the_wait_for_a_held_table_ends() {
+    let test = fresh_with(Timeouts {
+        lock: Duration::from_millis(300),
+        idle: TestDatabase::TIMEOUTS.idle,
+    })
+    .await;
+
+    let stalled = scraped(fleet(&test), async |listen| {
+        let mut holding =
+            pin!(test.kept("LOCK TABLE fleet IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(30)"));
+        loop {
+            let answered = tokio::select! {
+                biased;
+                ended = &mut holding => panic!("the table is held no longer: {ended:?}"),
+                answered = answer(listen, "/metrics") => answered,
+            };
+            if answered.0 != 200 {
+                break answered;
+            }
+        }
+    })
+    .await;
+    test.remove().await.unwrap();
+
+    assert_eq!(stalled, bare(503));
+}
+
+/// The address of the metrics answers `/metrics` alone, and nothing of the API, of the server's health or of its pages, and it ends with the front.
+///
+/// Scenario: what the router of the metrics mounts is read; then, beside a front, a page's address, the two paths of the server's health, an endpoint and a path under `/metrics` are asked for at the metrics' address; the front then ends.
+///
+/// Expected behavior:
+/// - it mounts `/metrics` by `GET`, and no other;
+/// - each other path is 404, with no body;
+/// - once the front has ended, nothing listens at the address.
+#[tokio::test]
+async fn the_metrics_address_answers_the_metrics_alone_and_ends_with_the_front() {
+    let test = fresh().await;
+    let paths = [
+        "/",
+        "/healthz",
+        "/readyz",
+        "/v1/orgs/acme/settings",
+        "/metrics/more",
+    ];
+
+    let (listen, answers) = scraped(fleet(&test), async |listen| {
+        let mut answers = Vec::new();
+        for path in paths {
+            answers.push(answer(listen, path).await);
+        }
+        (listen, answers)
+    })
+    .await;
+    let mounts = mounted(&router(fleet(&test)));
+    test.remove().await.unwrap();
+
+    assert_eq!(mounts, BTreeSet::from(["get /metrics".to_owned()]));
+    for (path, answered) in paths.iter().zip(answers) {
+        assert_eq!(answered, bare(404), "{path}");
+    }
+    assert!(TcpStream::connect(listen).is_err());
+}

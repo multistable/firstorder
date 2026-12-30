@@ -334,7 +334,7 @@ pub(crate) const POLICY_CHECK: Command = Command {
 /// One of the program's two parts, the front, which serves the API, or the engine, run until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `dev replay`. Those who run a deployment meet it first; one person on one machine has `up`, which runs both parts.
 pub const SERVE: Command = Command {
     words: "serve",
-    says: "Run one of the program's two parts on the database that `--database` or `FIRSTORDER_DATABASE` names, as the database role that the address logs in as: with `--part front` the front, which serves the API for each organisation that the database keeps, and with `--part engine` the engine, which listens nowhere; `up` runs both on one machine. It says on a line of its own, once it serves, where the front listens or that the engine beats, and on another each time the engine begins to stand by while another program's holds the lease, until a signal stops it, or the engine's loop ends, which is a fault, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight and the give-back of its lease, and its answer says the address that the front listened on, and none of the engine. A role that passes the program's row rule by, or whose waits for a lock or in an idle transaction have no limit, is refused before anything is served. A database that lacks one of this program's migrations is refused and left as it was, for `migrate` to bring to its tables, and one that keeps no organisation is served with none, for `org create` to make. A signal that comes while it starts ends it, with no line.",
+    says: "Run one of the program's two parts on the database that `--database` or `FIRSTORDER_DATABASE` names, as the database role that the address logs in as: with `--part front` the front, which serves the API for each organisation that the database keeps, and with `--part engine` the engine, which listens nowhere; `up` runs both on one machine. Given `--metrics`, the front listens at that address too, and answers there `/metrics` alone, which says when the engine's lease runs out; it asks no token, so where no chart guards the address it is open to all that reach it. It says on a line of its own, once it serves, where the front listens or that the engine beats, and on another each time the engine begins to stand by while another program's holds the lease, until a signal stops it, or the engine's loop ends, which is a fault, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight and the give-back of its lease, and its answer says the address that the front listened on, and none of the engine. A role that passes the program's row rule by, or whose waits for a lock or in an idle transaction have no limit, is refused before anything is served. A database that lacks one of this program's migrations is refused and left as it was, for `migrate` to bring to its tables, and one that keeps no organisation is served with none, for `org create` to make. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
     reversible: false,
     external: true,
@@ -344,12 +344,13 @@ pub const SERVE: Command = Command {
         "serve --part front --listen 127.0.0.1:0",
         "serve --part engine --database postgresql://db.example/firstorder",
     ],
-    given: "and `--part` with the part to run, and at most `--listen` with its address, but beside `--part engine`, and `--database` with its own",
+    given: "and `--part` with the part to run, and at most `--listen` and `--metrics`, each with its address, but neither beside `--part engine`, and `--database` with its own",
     form: Form {
         places: Places::These(&[]),
         flags: &[
             serve::PART,
             Flag::written("--listen", serve::ADDRESS).not_with("--part", serve::ENGINE),
+            Flag::written("--metrics", serve::ADDRESS).not_with("--part", serve::ENGINE),
             Flag::valued("--database").withheld(),
         ],
         either: None,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the whole router that `serve` serves mounts, which no caller could show, since a request finds only the path that it asks for. No program runs and no database is asked.
+//! What the whole router that `serve` serves mounts at the address of `--listen`, which no caller could show, since a request finds only the path that it asks for. No program runs and no database is asked.
 
 use std::collections::BTreeSet;
 
@@ -50,7 +50,7 @@ fn owed(table: &str) -> BTreeSet<String> {
     owed
 }
 
-/// The program mounts the addresses that the table of the endpoints declares, its two paths of health, its pages, and nothing else, so that nothing is answered that no row declares, wherever it was mounted. Its pages stand at the addresses of the app's own table, to which this holds the program's list of them, and at the paths of its files.
+/// The program mounts, at the address of `--listen`, the addresses that the table of the endpoints declares, its two paths of health, its pages, and nothing else, so that nothing is answered that no row declares, wherever it was mounted. Its pages stand at the addresses of the app's own table, to which this holds the program's list of them, and at the paths of its files.
 ///
 /// Scenario: what the router that `serve` serves mounts is read beside the address of each row of the table, the two paths of its health, the address of each row of the app's table in `ui/app/src/shell/addresses.ts`, and the path of each embedded file but the index.
 ///

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: one of the program's two parts, the front, which serves the API, or the engine, run on a database until a signal stops it. A line names one address, which logs in as one database role, and each part runs as its own, so a line names one part; `up` runs both.
 //!
-//! This crate reads which part to run, the address to listen on and the database's address, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads which part to run, the address to listen on, that of the front's metrics and the database's address, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::net::SocketAddr;
 
@@ -17,7 +17,7 @@ use crate::words::{Choice, Flag, Given, Written};
 /// Where `serve` listens where `--listen` does not say: the loopback address, so that no other machine reaches it.
 pub(crate) const LISTEN: &str = "127.0.0.1:7171";
 
-/// An address to listen on, as a word of a line. A value that does not read as one is never said back, since it may be a database's address with its password, given to the wrong flag.
+/// An address to listen on, `--listen`'s or `--metrics`'s, as a word of a line. A value that does not read as one is never said back, since it may be a database's address with its password, given to the wrong flag.
 pub(crate) const ADDRESS: Written = Written {
     how: "<IP address>:<port>",
     reads: |word| word.parse::<SocketAddr>().is_ok(),
@@ -39,13 +39,15 @@ const PARTS: Choice = Choice {
 pub(crate) const PART: Flag =
     Flag::one_of("--part", PARTS).required_or("run `up`, which runs both parts on one machine");
 
-/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address.
+/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, or two.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Part {
     /// The front, which answers requests.
     Front {
         /// The address to listen on.
         listen: SocketAddr,
+        /// The address at which its metrics are answered, apart from the API, or none where the line gives none: it has no default, so a front that is not told serves no metrics.
+        metrics: Option<SocketAddr>,
     },
     /// The engine, which listens nowhere.
     Engine,
@@ -73,7 +75,7 @@ pub trait Serve {
     ) -> Result<Served, Box<Refused>>;
 }
 
-/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address is wrong is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens, and none of the engine.
+/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address is wrong is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens, and that of the metrics only where the line gives one; and none of the engine.
 pub(crate) fn answer(
     named: &dyn Addresses,
     serve: &dyn Serve,
@@ -84,15 +86,21 @@ pub(crate) fn answer(
     let Ok(listen) = listening.parse() else {
         return misread(&SERVE, &ADDRESS.unread("--listen"));
     };
+    let Ok(metrics) = given.value("--metrics").map(str::parse).transpose() else {
+        return misread(&SERVE, &ADDRESS.unread("--metrics"));
+    };
     let part = match given.value(PART.name) {
         None => return misread(&SERVE, &PART.left_out()),
-        Some(FRONT) => Part::Front { listen },
+        Some(FRONT) => Part::Front { listen, metrics },
         Some(ENGINE) => Part::Engine,
         Some(_) => return misread(&SERVE, &PARTS.unread(PART.name)),
     };
     let mut args = SERVE.args(given);
     match part {
-        Part::Front { listen: _ } => {
+        Part::Front {
+            listen: _,
+            metrics: _,
+        } => {
             args.insert("listen".to_owned(), Value::from(listening));
         }
         Part::Engine => {}

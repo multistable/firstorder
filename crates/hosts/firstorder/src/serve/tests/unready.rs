@@ -271,7 +271,10 @@ struct Start {
 /// Starts the part that `own` asks for four times, one after another: by the address of the role that owns every table of `test`, and then as the part's own role, by an address whose options set the organisation's key, turn the wait for a lock off, or turn the idle transaction's off.
 async fn unready_starts(test: &TestDatabase, own: &Serving) -> Vec<Start> {
     let role = match own.part {
-        Part::Front { listen: _ } => TestDatabase::ROLES.callers,
+        Part::Front {
+            listen: _,
+            metrics: _,
+        } => TestDatabase::ROLES.callers,
         Part::Engine => TestDatabase::ROLES.platform,
     };
     let on = |database: String| Serving {

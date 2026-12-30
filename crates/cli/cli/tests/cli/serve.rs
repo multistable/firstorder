@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` as the command line reads its words and its database's address, refused before anything connects. What it serves is held by the built program's tests, in `crates/hosts/firstorder/`, which may reach a database.
+//! `serve` as the command line reads its words and its database's address, refused before anything connects, and as the chart gives them. What it serves is held by the built program's tests, in `crates/hosts/firstorder/`, which may reach a database.
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 
-use firstorder_cli::{AddressRead, COMMANDS, DATABASE_VARIABLE, Program};
+use firstorder_cli::{AddressRead, COMMANDS, DATABASE_VARIABLE, Program, takes};
 use serde_json::{Value, json};
 use wire::Effect;
 
@@ -243,20 +243,24 @@ fn a_line_that_serve_does_not_take_is_refused() {
     }
 }
 
-/// A `--listen` that is no address to listen on is refused with how one is written, and is never said back, since it may be a database's address with its password, given to the wrong flag.
+/// A `--listen` or a `--metrics` that is no address to listen on is refused with how one is written, and is never said back, since it may be a database's address with its password, given to the wrong flag.
 ///
-/// Scenario: `serve` is given to listen on a database's address whose user's part holds a password; on the name of a host with a port; and on an address with no port.
+/// Scenario: `serve` is given to listen on a database's address whose user's part holds a password; on the name of a host with a port; and on an address with no port; and then the name of a host with a port as `--metrics`.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, with `--listen` under `argument` and `<IP address>:<port>` under `written`; the answer, whole, has no `args`, offers `describe` alone, and holds the value nowhere.
+/// - each is refused `usage`, exit 2, with its flag under `argument` and `<IP address>:<port>` under `written`; the answer, whole, has no `args`, offers `describe` alone, and holds the value nowhere.
 #[test]
 fn an_address_to_listen_on_that_is_none_is_refused_and_never_said_back() {
-    for value in [
-        "postgresql://keeper:s3cret@db.example/firstorder",
-        "localhost:7171",
-        "127.0.0.1",
+    for (flag, value) in [
+        (
+            "--listen",
+            "postgresql://keeper:s3cret@db.example/firstorder",
+        ),
+        ("--listen", "localhost:7171"),
+        ("--listen", "127.0.0.1"),
+        ("--metrics", "localhost:7172"),
     ] {
-        let line = format!("serve --listen {value}");
+        let line = format!("serve {flag} {value}");
         let (exit, text) = answered(&line, None, AddressRead::Address);
         let said: Value = serde_json::from_str(&text).unwrap();
 
@@ -266,24 +270,24 @@ fn an_address_to_listen_on_that_is_none_is_refused_and_never_said_back() {
             "error": {
                 "code": "usage",
                 "class": "usage",
-                "message": "This line gives `--listen` a value that is not written `<IP address>:<port>`.",
+                "message": format!("This line gives `{flag}` a value that is not written `<IP address>:<port>`."),
                 "retryable": false,
-                "details": {"argument": "--listen", "written": "<IP address>:<port>"},
+                "details": {"argument": flag, "written": "<IP address>:<port>"},
             },
-            "fix": "Give `serve` each `--listen` written `<IP address>:<port>`.",
+            "fix": format!("Give `serve` each `{flag}` written `<IP address>:<port>`."),
             "next_actions": [testing::describe_action()],
         });
-        assert_eq!((exit, said), (2, refused), "{value}");
+        assert_eq!((exit, said), (2, refused), "{flag} {value}");
     }
 }
 
-/// `serve` prints the part that it is given, and the address to listen on where that part listens: the engine listens nowhere, so none is printed of it.
+/// `serve` prints the part that it is given, the address to listen on where that part listens, and that of the metrics where the line gives one, since it has no default: the engine listens nowhere, so none is printed of it.
 ///
-/// Scenario: `serve` is given `--part front`, then that with `--listen`, and then `--part engine`; each names no database, so that it is refused before the server is asked to serve.
+/// Scenario: `serve` is given `--part front`, then that with `--listen`, then that with `--metrics`, and then `--part engine`; each names no database, so that it is refused before the server is asked to serve.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, since no database is named;
-/// - the front's arguments are its part and the default address, or the one that it was given; and the engine's are its part alone.
+/// - the front's arguments are its part and the default address, or the one that it was given, and that of the metrics where it was given one; and the engine's are its part alone.
 #[test]
 fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
     let lines = [
@@ -294,6 +298,10 @@ fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
         (
             "serve --part front --listen 127.0.0.1:0",
             json!({"part": "front", "listen": "127.0.0.1:0"}),
+        ),
+        (
+            "serve --part front --metrics 127.0.0.1:0",
+            json!({"part": "front", "listen": "127.0.0.1:7171", "metrics": "127.0.0.1:0"}),
         ),
         ("serve --part engine", json!({"part": "engine"})),
     ];
@@ -309,20 +317,21 @@ fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
     }
 }
 
-/// `--listen` beside `--part engine` is refused, since the engine listens nowhere, and is never said back.
+/// `--listen` beside `--part engine` is refused, and so is `--metrics`, since the engine listens nowhere, and neither is ever said back.
 ///
-/// Scenario: `serve` is given `--part engine` and then an address to listen on, and then the two the other way round, with `FIRSTORDER_DATABASE` naming a database.
+/// Scenario: for `--listen` and then for `--metrics`, `serve` is given `--part engine` and then the flag with an address, and then the two the other way round, with `FIRSTORDER_DATABASE` naming a database.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`: the answer, whole, names both flags under `flags`, says how each is given, has no `args`, offers `describe` alone, and holds the address nowhere.
 #[test]
 fn an_address_to_listen_on_beside_the_engine_alone_is_refused() {
-    for line in [
-        "serve --part engine --listen 127.0.0.1:7272",
-        "serve --listen 127.0.0.1:7272 --part engine",
-    ] {
+    for (flag, line) in ["--listen", "--metrics"].into_iter().flat_map(|flag| {
+        let after = format!("serve --part engine {flag} 127.0.0.1:7272");
+        let before = format!("serve {flag} 127.0.0.1:7272 --part engine");
+        [(flag, after), (flag, before)]
+    }) {
         let named = Some("postgresql://keeper@db.example/firstorder".into());
-        let (exit, text) = answered(line, named, AddressRead::Address);
+        let (exit, text) = answered(&line, named, AddressRead::Address);
         let said: Value = serde_json::from_str(&text).unwrap();
 
         let refused = json!({
@@ -331,11 +340,11 @@ fn an_address_to_listen_on_beside_the_engine_alone_is_refused() {
             "error": {
                 "code": "usage",
                 "class": "usage",
-                "message": "This line gives `serve` `--listen` beside `--part engine`, and it takes no `--listen` then.",
+                "message": format!("This line gives `serve` `{flag}` beside `--part engine`, and it takes no `{flag}` then."),
                 "retryable": false,
-                "details": {"flags": ["--listen", "--part"]},
+                "details": {"flags": [flag, "--part"]},
             },
-            "fix": "Give `serve` `--part engine` with no `--listen`, or `--listen` with no `--part engine`.",
+            "fix": format!("Give `serve` `--part engine` with no `{flag}`, or `{flag}` with no `--part engine`."),
             "next_actions": [testing::describe_action()],
         });
         assert_eq!((exit, said), (2, refused), "{line}");
@@ -398,6 +407,58 @@ fn a_part_that_is_neither_of_the_two_is_refused_with_the_words_that_it_takes() {
         "next_actions": [testing::describe_action()],
     });
     assert_eq!((exit, said), (2, refused));
+}
+
+/// What the chart renders from its own `values.yaml`, whose database roles log in by password and which gives no secret of the forge's app, as the repository keeps it beside the chart.
+const RENDERED: &str = include_str!("../../../../../charts/firstorder/ci/rendered/values.yaml");
+
+/// Returns the words of each list of `args` that `rendered` gives a container, in their order, and each word with no quotes around it.
+fn passed(rendered: &str) -> Vec<Vec<OsString>> {
+    let mut lists: Vec<Vec<OsString>> = Vec::new();
+    let mut listing = false;
+    for line in rendered.lines().map(str::trim) {
+        match line.strip_prefix("- ") {
+            Some(word) if listing => {
+                let word = serde_json::from_str(word).unwrap_or_else(|_| word.to_owned());
+                lists.last_mut().unwrap().push(word.into());
+            }
+            _ => {
+                listing = line == "args:";
+                lists.extend(listing.then(Vec::new));
+            }
+        }
+    }
+    lists
+}
+
+/// The program takes each line that its chart passes it, as the chart renders it from its own `values.yaml`; and a chart that passed a flag that the program does not take would be told.
+///
+/// Scenario: the `args` of each container are read from what the chart renders, and the program's own reader is asked whether it takes them; then the same, where what the chart renders writes `--measures` for `--metrics`.
+///
+/// Expected behavior:
+/// - there are three lines: the engine's, the front's, which gives `--metrics`, and that of the job that migrates; and the program takes each;
+/// - with the flag renamed, it takes the other two, and not the front's.
+#[test]
+fn the_program_takes_each_line_that_its_chart_passes_it() {
+    let lines = passed(RENDERED);
+    let telling = ["migrate", "serve", "engine", "front", "--metrics"];
+    let told = lines.iter().map(|line| {
+        let mut told = telling.to_vec();
+        told.retain(|word| line.iter().any(|given| given == word));
+        told
+    });
+    let told: Vec<Vec<&str>> = told.collect();
+    let renamed = passed(&RENDERED.replace("--metrics", "--measures"));
+    let taken = |lines: &[Vec<OsString>]| lines.iter().map(|line| takes(line)).collect::<Vec<_>>();
+
+    let parts: [&[&str]; 3] = [
+        &["serve", "engine"],
+        &["serve", "front", "--metrics"],
+        &["migrate"],
+    ];
+    assert_eq!(told, parts);
+    assert_eq!(taken(&lines), [true; 3], "{lines:?}");
+    assert_eq!(taken(&renamed), [true, false, true], "{renamed:?}");
 }
 
 /// `serve` declares that it writes: it serves the API, whose commands write, and its engine acts on the cards.

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, and what its pages answer in `pages`. How the program ends with its engine's loop is in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, and what the start check refuses in `unready`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, what its pages answer in `pages`, and what its metrics do in `metrics`. How the program ends with its engine's loop is in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, and what the start check refuses in `unready`.
 
 mod alone;
 mod forge;
 mod looped;
+mod metrics;
 mod mounted;
 /// What a router mounts, which these tests and the built program's both read: one file, which both reach.
 #[path = "../../tests/shared/mounts.rs"]
@@ -28,7 +29,7 @@ use serde_json::json;
 use tokio::sync::oneshot;
 use wire::{Code, Saying};
 
-use super::{Ready, SETTINGS, Settings, bound, listening, run, served};
+use super::{Ready, SETTINGS, Settings, bound, listening, run, served, unbound};
 use crate::handed::address_as;
 use crate::refusals::{unopened, unstored};
 use crate::refused::parts;
@@ -67,12 +68,13 @@ async fn fresh_with(timeouts: Timeouts) -> TestDatabase {
 /// The address that a test's server is asked to listen on: a port of the loopback that the system chooses, which the server says.
 const LOOPBACK: &str = "127.0.0.1:0";
 
-/// Returns what `serve` is asked to serve: its front on the test database, as the callers' database role, listening on [`LOOPBACK`].
+/// Returns what `serve` is asked to serve: its front on the test database, as the callers' database role, listening on [`LOOPBACK`], and told no address for its metrics.
 fn front(test: &TestDatabase) -> Serving {
     Serving {
         database: address_as(test, TestDatabase::ROLES.callers),
         part: Part::Front {
             listen: LOOPBACK.parse().unwrap(),
+            metrics: None,
         },
     }
 }
@@ -95,7 +97,7 @@ async fn both<F>(
 where
     F: Future<Output = ()> + Send + 'static,
 {
-    let (socket, listened) = bound(LOOPBACK.parse().unwrap()).await?;
+    let (socket, listened) = bound(LOOPBACK.parse().unwrap(), unbound).await?;
     let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
     let ready = Ready {
         socket,
