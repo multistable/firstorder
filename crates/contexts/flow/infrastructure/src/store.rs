@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The store on Postgres: the port's calls, each in a unit of the board's store of its organisation or in a transaction of its own, bound to that organisation.
 
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU64};
 
 use flow_domain::LeaseNumber;
 use flow_ports::{Failure, NOT_ITS_ORGANISATIONS, Store, Taken};
@@ -81,10 +81,20 @@ impl Store for PostgresStore {
     async fn count_failure(
         &self,
         unit: Transaction,
-        arrival: Taken,
+        arrival: NonZeroU64,
     ) -> Result<(Transaction, u32), Failure> {
         let org = self.ours(&unit)?;
         places::count_failure(unit, org, arrival).await
+    }
+
+    async fn make_due(
+        &self,
+        unit: Transaction,
+        cards: &[CardId],
+        at: Time,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        runs::make_due(unit, org, cards, at).await
     }
 
     async fn mark_due(

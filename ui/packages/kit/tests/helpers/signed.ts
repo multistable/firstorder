@@ -14,14 +14,21 @@ import {
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-/** The canvas of the signed screens. */
-const CANVAS = new URL("../../../../design-system/canvases/screens/", import.meta.url);
+/** The canvases of the design system. */
+const CANVASES = new URL("../../../../design-system/canvases/", import.meta.url);
 
-/** Returns the markup of each element of the signed boards that names a class, each once, with the element that holds it. */
-export function signed(name: string): { readonly markup: string; readonly within: string }[] {
-  const found = readdirSync(CANVAS)
+/**
+ * Returns the markup of each element that names a class, each once, with the element that holds it: of
+ * the signed screens, or of the canvas of the design system's own parts.
+ */
+export function signed(
+  name: string,
+  canvas: "screens" | "additions" = "screens",
+): { readonly markup: string; readonly within: string }[] {
+  const boards = new URL(`${canvas}/`, CANVASES);
+  const found = readdirSync(boards)
     .filter((file) => file.endsWith(".dc.html"))
-    .flatMap((file) => elements(parse(readFileSync(new URL(file, CANVAS), "utf8"))))
+    .flatMap((file) => elements(parse(readFileSync(new URL(file, boards), "utf8"))))
     .filter((element) => classList(element).includes(name))
     .map((element) => {
       const { parentNode } = element;
