@@ -114,6 +114,9 @@ const NO_TAG: &str = "Send nothing, or name under a new key a tag that the card 
 const NO_ORGANISATION: &str =
     "Name the organisation that the token is of, which the token's own text names after its type.";
 
+/// The fix of `no_object`.
+const NO_OBJECT: &str = "Name an object that the list of its collection holds, by its id.";
+
 /// The fix of `already_settled`.
 const ALREADY_SETTLED: &str =
     "Send nothing: the ask is settled, as its card view shows under `asks`.";
@@ -217,6 +220,7 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::NoLink => NO_LINK,
         Code::NoTag => NO_TAG,
         Code::NoOrganisation => NO_ORGANISATION,
+        Code::NoObject => NO_OBJECT,
         Code::AlreadySettled => ALREADY_SETTLED,
         Code::Duplicate => DUPLICATE,
         Code::PersonOnly => A_PERSON,

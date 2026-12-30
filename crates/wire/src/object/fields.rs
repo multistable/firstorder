@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What each field of an object states before any contract is written.
 //!
-//! A field of a spec says what it is for, in its doc comment, and where its default comes from, as `x-default-from`: a client that leaves the field out knows from the contract who gives the value in force, which the object then states under its `defaults`. And no field of an object takes a name that Terraform reserves in a resource, so that a Terraform provider names each field as the contract does. The example `schemas` asks this of every contract first, and writes none while a field owes something.
+//! A field of a spec says what it is for, in its doc comment, and where its default comes from, as `x-default-from`: a client that leaves the field out knows from the contract who gives the value in force, which the object then states under its `defaults`. A field that a client must give has no default, and says so by being required. And no field of an object takes a name that Terraform reserves in a resource, so that a Terraform provider names each field as the contract does. The example `schemas` asks this of every contract first, and writes none while a field owes something.
 
 use serde_json::{Map, Value};
 
@@ -81,6 +81,8 @@ fn owed(kind: &str, shape: &Value, definitions: Option<&Map<String, Value>>) -> 
             )
         })
         .collect();
+    let required = written.get("required").and_then(Value::as_array);
+    let required = |name: &str| required.is_some_and(|names| names.iter().any(|one| one == name));
     for (name, field) in fields(written) {
         let described = field.get("description").and_then(Value::as_str);
         if described.is_none_or(|said| said.trim().is_empty()) {
@@ -91,6 +93,7 @@ fn owed(kind: &str, shape: &Value, definitions: Option<&Map<String, Value>>) -> 
             ));
         }
         match field.get("x-default-from") {
+            None if required(name) => {}
             None => found.push((
                 "OUT-004",
                 format!("`{kind}`'s spec field `{name}` does not say where its default comes from."),

@@ -1,33 +1,71 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Who reads an organisation's configuration, by the role that they hold at the organisation, and what a read that a store failed is answered.
 
-use firstorder_board_application::{Judging, Sender, Store, card_addressed, feed, settings, view};
+use firstorder_board_application::{
+    Collected, Judging, PageAsked, Sender, Store, card_addressed, feed, list_objects, read_object,
+    view,
+};
 use serde_json::{Value, json};
 use wire::access::{At, Caller, Role};
 use wire::board::ActorId;
+use wire::endpoints::TAGS_AT;
 use wire::object::{Object, SettingsSpec};
-use wire::{Code, Open, Refusal};
+use wire::policy::Tag;
+use wire::{Code, Open, Page, Refusal};
 
 use crate::given::{Granted, judging, kept};
+use crate::objects::tags::{PAUSED, tagged};
 use crate::objects::written::{organisation, owner};
 
+/// Returns the object `id` of a collection of the tests' organisation, as `caller` reads it from `store` under `judging`, where `access` holds the grants.
+pub(crate) async fn read_by<C: Collected, S: Store>(
+    store: &S,
+    access: &Granted,
+    judging: &Judging,
+    caller: &Caller,
+    id: &str,
+) -> Result<Object<C>, Box<Refusal>> {
+    let sender = Sender {
+        organisation: &organisation(),
+        caller,
+    };
+    read_object(store, access, judging, &sender, id).await
+}
+
+/// Returns the page of a collection of the tests' organisation that begins after `after` and holds `limit` objects at the most, as `caller` reads it from `store` under `judging`, where `access` holds the grants. Its door lists the collection where the tags are listed.
+pub(crate) async fn page_by<C: Collected, S: Store>(
+    store: &S,
+    access: &Granted,
+    judging: &Judging,
+    caller: &Caller,
+    after: Option<&str>,
+    limit: Option<usize>,
+) -> Result<Page<Object<C>>, Box<Refusal>> {
+    let sender = Sender {
+        organisation: &organisation(),
+        caller,
+    };
+    let asked = PageAsked {
+        at: TAGS_AT,
+        after: after.map(|id| id.parse().unwrap()),
+        limit,
+    };
+    list_objects(store, access, judging, &sender, &asked).await
+}
+
 /// Returns the settings of the tests' organisation, as `caller` reads them from `store` under `judging`, where `access` holds the grants.
-async fn read_by<S: Store>(
+async fn settings_by<S: Store>(
     store: &S,
     access: &Granted,
     judging: &Judging,
     caller: &Caller,
 ) -> Result<Object<SettingsSpec>, Box<Refusal>> {
-    let sender = Sender {
-        organisation: &organisation(),
-        caller,
-    };
-    settings(store, access, judging, &sender).await
+    read_by(store, access, judging, caller, "settings").await
 }
 
 /// Returns the settings of the tests' organisation, as the policy's first owner reads them from `store`.
 pub(crate) async fn settings_of<S: Store>(store: &S) -> Result<Object<SettingsSpec>, Box<Refusal>> {
-    read_by(store, &Granted::default(), &judging(&["main"]), &owner()).await
+    settings_by(store, &Granted::default(), &judging(&["main"]), &owner()).await
 }
 
 /// Returns the laptop of a person whom the policy does not list.
@@ -64,17 +102,38 @@ fn answered<T: std::fmt::Debug>(answer: &Result<T, Box<Refusal>>) -> Answered {
 
 /// Whoever is no more than a guest at the organisation reads nothing of its configuration, and is told so before anything of it is said.
 ///
-/// Scenario: the laptop of a person whom the policy does not list, and who holds no grant, reads the settings.
+/// Scenario: the laptop of a person whom the policy does not list, and who holds no grant, reads the settings, lists the tags, and reads the tag `paused`, which the policy declares, and the tag `missing`, which it does not.
 ///
 /// Expected behavior:
-/// - it is refused `not_permitted` for want of a grant of `settings.read`, which an `admin` can give, in a sentence that says nothing of the settings.
+/// - it is refused the settings `not_permitted` for want of a grant of `settings.read`, which an `admin` can give, in a sentence that says nothing of them;
+/// - it is refused the list and each tag `not_permitted` for want of `policy.read`, in one text, which says neither whether there is a tag nor which.
 #[tokio::test]
 async fn a_guest_reads_no_configuration() {
-    let empty = kept(&["main"]).await;
+    let empty = tagged(PAUSED).await;
     let (store, access, judging) = (empty.store(), Granted::default(), judging(&["main"]));
+    let guest = stranger();
 
-    let settings = read_by(&store, &access, &judging, &stranger()).await;
+    let settings = settings_by(&store, &access, &judging, &guest).await;
+    let list = page_by::<Tag, _>(&store, &access, &judging, &guest, None, None).await;
+    let paused = read_by::<Tag, _>(&store, &access, &judging, &guest, "paused").await;
+    let missing = read_by::<Tag, _>(&store, &access, &judging, &guest, "missing").await;
     empty.remove().await.unwrap();
+
+    let [list, paused, missing] = [list.map(|_| ()), paused.map(|_| ()), missing.map(|_| ())]
+        .map(|read| json!(read.unwrap_err()));
+    assert_eq!(
+        [
+            &list["code"],
+            &list["message"],
+            &list["details"]["permission"]
+        ],
+        [
+            "not_permitted",
+            "This caller may not do this: no grant or relation of theirs gives `policy.read` here.",
+            "policy.read",
+        ]
+    );
+    assert_eq!([&paused, &missing], [&list, &list]);
 
     assert_eq!(
         json!(settings.unwrap_err()),
@@ -90,31 +149,35 @@ async fn a_guest_reads_no_configuration() {
 
 /// Each default role reads the collections of the configuration that this test's own table says, and no other, whether it is given at the organisation or a board's people hold it.
 ///
-/// Scenario: a person whom the policy does not list reads the settings, on their laptop, once for each default role, which they are given alone at the organisation.
+/// Scenario: a person whom the policy does not list reads the settings, lists the tags and reads the tag `paused`, on their laptop, once for each default role, which they are given alone at the organisation.
 ///
 /// Expected behavior:
-/// - `admin` alone reads the settings.
+/// - `admin` alone reads the settings;
+/// - `admin`, `member`, `maintainer`, `engineer` and `viewer` read the tags, the list and the one alike, and neither `reporter` nor `guest` does.
 #[tokio::test]
 async fn each_default_role_reads_what_the_table_says() {
     use Answered::{Read, Refused};
     let table = [
-        ("admin", Read),
-        ("member", Refused),
-        ("maintainer", Refused),
-        ("engineer", Refused),
-        ("reporter", Refused),
-        ("viewer", Refused),
-        ("guest", Refused),
+        ("admin", Read, Read),
+        ("member", Refused, Read),
+        ("maintainer", Refused, Read),
+        ("engineer", Refused, Read),
+        ("reporter", Refused, Refused),
+        ("viewer", Refused, Read),
+        ("guest", Refused, Refused),
     ];
-    let empty = kept(&["main"]).await;
+    let empty = tagged(PAUSED).await;
     let (store, judging) = (empty.store(), judging(&["main"]));
 
     let mut met = Vec::new();
-    for (role, _) in table {
-        let access = Granted::default();
-        access.give(*stranger().actor(), role, At::Organisation);
-        let settings = read_by(&store, &access, &judging, &stranger()).await;
-        met.push((role, answered(&settings)));
+    for (role, ..) in table {
+        let (access, person) = (Granted::default(), stranger());
+        access.give(*person.actor(), role, At::Organisation);
+        let settings = settings_by(&store, &access, &judging, &person).await;
+        let list = page_by::<Tag, _>(&store, &access, &judging, &person, None, None).await;
+        let paused = read_by::<Tag, _>(&store, &access, &judging, &person, "paused").await;
+        assert_eq!(answered(&list), answered(&paused), "{role}");
+        met.push((role, answered(&settings), answered(&list)));
     }
     empty.remove().await.unwrap();
 

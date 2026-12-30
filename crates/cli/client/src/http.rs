@@ -7,15 +7,13 @@ use serde_json::{Map, Value};
 use ureq::Agent;
 use wire::board::{CardId, Seq};
 use wire::endpoints::{
-    AFTER, Address, CARD_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT, KEY, Method, OF_CARD, TOKEN,
+    AFTER, Address, CARD_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT, KEY, LONGEST_ANSWER, Method,
+    OF_CARD, TOKEN,
 };
 use wire::{Code, Refusal};
 
 use crate::call::{Call, Response, Stop, Transport};
 use crate::credentials::{Server, Source, URL_VARIABLE};
-
-/// The most bytes of an answer's body that a call reads: the library's own bound for a body read whole, 10 MiB, stated here. A body past it is no envelope.
-const BODY: u64 = 10 * 1024 * 1024;
 
 /// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`]. Past it, nothing answered.
 pub const CALL: Duration = Duration::from_secs(30);
@@ -95,7 +93,8 @@ impl Transport for Http {
         };
         let response = answered.map_err(|error| Box::new(unanswered(&error, call, server)))?;
         let status = response.status().as_u16();
-        let body = match response.into_body().with_config().limit(BODY).read_to_vec() {
+        let mut body = response.into_body();
+        let body = match body.with_config().limit(LONGEST_ANSWER).read_to_vec() {
             Ok(body) => body,
             Err(ureq::Error::BodyExceedsLimit(_)) => {
                 return Err(Box::new(unread(status, call, server)));

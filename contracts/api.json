@@ -1748,6 +1748,95 @@
         }
       }
     },
+    "/v1/orgs/{org}/tags": {
+      "get": {
+        "operationId": "tags.list",
+        "description": "Lists a page of the tags that an organisation's policy declares, in the order of their ids, each as the read of it answers it. Where more follow, the page's `guidance` gives the address of the next.",
+        "security": [
+          {
+            "token": [
+              "policy.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/after-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "tags.json#/$defs/ListAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "tags.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/tags/{tag}": {
+      "get": {
+        "operationId": "tags.read",
+        "description": "Reads a tag that an organisation's policy declares: its meaning and its effects, and each value in force that it left out, with where that value comes from.",
+        "security": [
+          {
+            "token": [
+              "policy.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/tag"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "tags.json#/$defs/ReadAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "tags.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/pools/{pool}/runner/register": {
       "post": {
         "operationId": "pools.runner-register",
@@ -1986,6 +2075,15 @@
           "type": "string"
         }
       },
+      "tag": {
+        "name": "tag",
+        "in": "path",
+        "required": true,
+        "description": "The tag, by its id.",
+        "schema": {
+          "type": "string"
+        }
+      },
       "key": {
         "name": "idempotency-key",
         "in": "header",
@@ -2025,6 +2123,26 @@
         "description": "The one card whose lines the page holds, by its id. Without it the page is of the whole log.",
         "schema": {
           "$ref": "feed.json#/$defs/CardId"
+        }
+      },
+      "limit": {
+        "name": "limit",
+        "in": "query",
+        "required": false,
+        "description": "The most objects that the page holds. Without it the page holds 100 at the most. A page may hold fewer than it is asked for, where more would pass the bytes that a client reads: its `truncated` says whether more follow.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100
+        }
+      },
+      "after-id": {
+        "name": "after",
+        "in": "query",
+        "required": false,
+        "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: that of the last object of the page before. Without it the page begins at the collection's first object.",
+        "schema": {
+          "type": "string"
         }
       }
     },

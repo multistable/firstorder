@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, a page of the feed read, and an organisation's settings read.
+//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, a page of the feed read, an organisation's settings read, and its tags read, a page of them or one.
 //!
 //! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
 //!
@@ -27,7 +27,9 @@ use board_application::{
 };
 use wire::access::OrganisationId;
 use wire::board::{ActorId, Command};
-use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT, commands};
+use wire::endpoints::{
+    CARD_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT, TAG_AT, TAGS_AT, commands,
+};
 use wire::{Code, Refusal};
 
 pub use crate::answer::fix;
@@ -42,7 +44,7 @@ pub struct Stores<S, A> {
     pub access: A,
 }
 
-/// Returns the board's endpoints, those that `wire::endpoints` names of the cards, of the feed and of the settings, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its token both name, and drops what it made as it ends, so making them must ask the database nothing.
+/// Returns the board's endpoints, those that `wire::endpoints` names of the cards, of the feed, of the settings and of the tags, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its token both name, and drops what it made as it ends, so making them must ask the database nothing.
 pub fn endpoints<S, A, M>(stores: M) -> Router
 where
     S: Store + Send + Sync + 'static,
@@ -262,7 +264,7 @@ async fn shown<S: Store, A: access::Store<Unit = S::Unit>>(
     }
 }
 
-/// Answers a path that an endpoint holds, whose `{org}`, `{card}` or command is no text once its percent-encoding is read: `bad_request`, before anything else is read.
+/// Answers a path that an endpoint holds, whose `{org}`, `{card}`, `{tag}` or command is no text once its percent-encoding is read: `bad_request`, before anything else is read.
 fn unread(method: &Method, uri: &Uri) -> Response {
     let asked = format!("{method} {}", uri.path());
     refused(
@@ -270,10 +272,10 @@ fn unread(method: &Method, uri: &Uri) -> Response {
         CARD_AT.method,
         bad_request(
             &format!(
-                "No endpoint reads `{asked}`: an `{{org}}`, a `{{card}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
+                "No endpoint reads `{asked}`: an `{{org}}`, a `{{card}}`, a `{{tag}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
             ),
             &format!(
-                "Name the organisation by its id, the card by its id or its key, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{FEED_AT}` and `{SETTINGS_AT}` take them."
+                "Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{TAGS_AT}` and `{TAG_AT}` take them."
             ),
         ),
     )

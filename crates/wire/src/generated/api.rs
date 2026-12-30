@@ -3,9 +3,10 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::Page;
 use crate::endpoints::{
     AFTER, Answers, Asks, EXPECT, Endpoint, KEY, LIMIT, LINES, LONGEST_RUNNER, Method, OF_CARD,
-    Query, REFUSED, Shape, Takes, declared,
+    PAGE_LIMIT, Query, REFUSED, Shape, Takes, declared,
 };
 
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
@@ -110,6 +111,8 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         Query::Expect => "expect",
         Query::After => "after",
         Query::OfCard => "of-card",
+        Query::Limit => "limit",
+        Query::AfterId => "after-id",
     }));
     let mut operation = Map::from_iter([
         ("operationId".to_owned(), endpoint.name().into()),
@@ -192,6 +195,13 @@ fn parameters() -> Value {
             "description": "The pool, by its id: the one whose token its runner shows.",
             "schema": { "type": "string" },
         },
+        "tag": {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "description": "The tag, by its id.",
+            "schema": { "type": "string" },
+        },
         "key": {
             "name": KEY,
             "in": "header",
@@ -219,6 +229,20 @@ fn parameters() -> Value {
             "required": false,
             "description": "The one card whose lines the page holds, by its id. Without it the page is of the whole log.",
             "schema": { "$ref": "feed.json#/$defs/CardId" },
+        },
+        "limit": {
+            "name": PAGE_LIMIT,
+            "in": "query",
+            "required": false,
+            "description": "The most objects that the page holds. Without it the page holds 100 at the most. A page may hold fewer than it is asked for, where more would pass the bytes that a client reads: its `truncated` says whether more follow.",
+            "schema": { "type": "integer", "minimum": 1, "maximum": Page::<()>::MOST },
+        },
+        "after-id": {
+            "name": AFTER,
+            "in": "query",
+            "required": false,
+            "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: that of the last object of the page before. Without it the page begins at the collection's first object.",
+            "schema": { "type": "string" },
         },
     })
 }

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The contracts of the configured objects, one for each collection, in each of which the object's definition is named for the collection, as `Board` beside `BoardSpec`.
 
+use schemars::JsonSchema;
 use serde_json::{Map, Value};
 
-use super::{Generated, answered};
+use super::{Generated, KEPT, answered, pool, said, schema};
 use crate::object::{BoardSpec, Object, SettingsSpec};
+use crate::policy::Tag;
+use crate::{Page, Refused};
 
-/// Returns the files of the configured objects, one for each collection, each in the one form that a read of the object is answered in: the object in the envelope.
-pub(super) fn objects() -> [Generated; 2] {
+/// Returns the files of the configured objects, one for each collection: of one that is read alone, the object in the envelope; and of one that is listed too, as [`listed`] says.
+pub(super) fn objects() -> [Generated; 3] {
     [
         Generated::of(
             "contracts/boards.json",
@@ -17,7 +20,22 @@ pub(super) fn objects() -> [Generated; 2] {
             "contracts/settings.json",
             named(answered::<Object<SettingsSpec>>()),
         ),
+        Generated::of("contracts/tags.json", listed::<Tag>("Tags")),
     ]
+}
+
+/// Returns the contract, titled `title`, of a collection of objects of the spec `S` that is listed: the whole answer that each of its reads writes, named for the read, and a refusal of either. No union of them is published, since an answer's endpoint says which it is.
+fn listed<S: JsonSchema>(title: &str) -> Map<String, Value> {
+    let root = pool::defined(
+        title,
+        "What the reads of the collection answer: `ListAnswered`, a page of its objects; `ReadAnswered`, one of them; and `Refused`, where either was refused.",
+        [
+            pool::answered::<Page<Object<S>>>("ListAnswered"),
+            pool::answered::<Object<S>>("ReadAnswered"),
+            schema::<Refused>(),
+        ],
+    );
+    said(named(root), KEPT)
 }
 
 /// The reference to an object's definition, as the type writes it, whatever the object's spec.

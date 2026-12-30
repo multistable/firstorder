@@ -45,6 +45,80 @@ fn a_page_lists_as_many_as_it_is_asked_for_and_a_hundred_at_the_most() {
     }
 }
 
+/// Returns the page of `all` that begins at the thing numbered `start` and holds `limit` of them and `bytes` bytes at the most, as it is written, whose sentence says the total and the last that it was given.
+fn within(all: &[String], start: usize, limit: usize, bytes: u64) -> Value {
+    let page = Page::within(all.to_vec(), start, limit, bytes, |total, last| {
+        format!("Of {total}, after {last:?}.")
+    });
+    serde_json::to_value(page).unwrap()
+}
+
+/// A page that begins past the first says how many there are in all, not how many are left, and that it was cut where any follows it.
+///
+/// Scenario: of the five texts `a` to `e`, a page of 2 at the most is made from the third on, one from the fourth on, and one from past the last.
+///
+/// Expected behavior:
+/// - the first lists `c` and `d`, 2 of 5, was cut, and holds the sentence made of the 5 and of `d`, the last that it lists;
+/// - the second lists `d` and `e`, 2 of 5, and was not cut, and has no sentence;
+/// - the third lists none of 5, was not cut, and holds the sentence made of the 5 and of no last.
+#[test]
+fn a_page_that_begins_later_counts_the_whole_list() {
+    let all = ["a", "b", "c", "d", "e"].map(str::to_owned);
+    let page = |start| within(&all, start, 2, u64::MAX);
+
+    assert_eq!(
+        page(2),
+        json!({"items": ["c", "d"], "count": 2, "total": 5, "truncated": true, "guidance": "Of 5, after Some(\"d\")."})
+    );
+    assert_eq!(
+        page(3),
+        json!({"items": ["d", "e"], "count": 2, "total": 5, "truncated": false})
+    );
+    assert_eq!(
+        page(5),
+        json!({"items": [], "count": 0, "total": 5, "truncated": false, "guidance": "Of 5, after None."})
+    );
+}
+
+/// A page ends before what it holds passes the bytes that its caller names, but lists one at the least, so that a reader who goes on from its last reaches the end of the list.
+///
+/// Scenario: of twenty texts of 1000 characters, and among them one of 20000, the pages of 10000 bytes at the most, and of a hundred at the most, are made one after another, each from the one after the last before it, until one was not cut.
+///
+/// Expected behavior:
+/// - the pages hold every text once, in the list's order;
+/// - each is of 10000 bytes at the most as it is written, but the one that lists the longest, which lists nothing else;
+/// - each but the last says that it was cut.
+#[test]
+fn a_page_ends_before_its_bytes_pass_the_most_and_lists_one_at_the_least() {
+    let mut all = vec!["t".repeat(1000); 20];
+    all[7] = "t".repeat(20_000);
+
+    let mut pages: Vec<Value> = Vec::new();
+    let mut read = Vec::new();
+    while read.len() < all.len() && pages.len() < all.len() {
+        let page = within(&all, read.len(), 100, 10_000);
+        let items = page["items"].as_array().unwrap();
+        read.extend(items.iter().map(|text| text.as_str().unwrap().to_owned()));
+        pages.push(page);
+    }
+
+    assert_eq!(read, all);
+    for page in &pages {
+        let longest = page["items"][0].as_str().unwrap().len() > 1000;
+        if longest {
+            assert_eq!(page["count"], 1);
+        } else {
+            assert!(page.to_string().len() <= 10_000, "{}", page["count"]);
+        }
+    }
+    let cut: Vec<bool> = pages
+        .iter()
+        .map(|page| page["truncated"].as_bool().unwrap())
+        .collect();
+    let (last, before) = cut.split_last().unwrap();
+    assert!(!last && before.iter().all(|cut| *cut), "{cut:?}");
+}
+
 /// A page of an empty list is whole, and holds its sentence, so that a reader learns what was read.
 ///
 /// Scenario: a page is made of no number.
