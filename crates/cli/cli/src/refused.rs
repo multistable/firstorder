@@ -24,7 +24,7 @@ impl Refused {
         Self::of(Refusal::new(code, message), fix)
     }
 
-    /// Returns `refusal`, which a reader of the program's words gave, as it gave it, with `fix`.
+    /// Returns `refusal`, as it was made, with `fix`: one that a reader of the program's words gave, or one that a part made with its finer cause.
     #[must_use]
     pub fn of(refusal: Refusal, fix: &str) -> Box<Self> {
         Box::new(Self {

@@ -1,0 +1,28 @@
+{
+  "url": "https://github.com/multistable/firstorder",
+  "public": false,
+  "hook_attributes": { "url": "https://firstorder.example/v1/deliveries/github", "active": true },
+  "callback_urls": ["https://firstorder.example/v1/installations/callback/github"],
+  "request_oauth_on_install": true,
+  "default_permissions": {
+    "actions": "read",
+    "checks": "read",
+    "contents": "write",
+    "deployments": "read",
+    "issues": "read",
+    "metadata": "read",
+    "pull_requests": "write",
+    "statuses": "write"
+  },
+  "default_events": [
+    "check_run",
+    "deployment_status",
+    "issue_comment",
+    "pull_request",
+    "pull_request_review",
+    "pull_request_review_comment",
+    "pull_request_review_thread",
+    "push",
+    "status"
+  ]
+}
