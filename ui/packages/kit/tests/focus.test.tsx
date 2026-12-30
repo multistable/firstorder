@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+// Where the focus goes as a press opens something of the kit's, or brings it in. What React gives each
+// part as it comes and as it goes is given here by hand; the app's page is held in a browser too.
+import type { ReactNode } from "react";
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+
+import { Preview } from "../src/action/index.ts";
+import { Event, Trace } from "../src/event/index.ts";
+import { Paragraph } from "../src/text/index.ts";
+import { wired } from "./helpers/page.ts";
+
+/** What stands for the browser's document: what has the focus, and what the page was moved to. */
+interface Page {
+  activeElement: Stand | null;
+  readonly moved: Stand[];
+}
+
+/** What stands for an element of the browser's, as far as the focus asks of one. */
+class Stand {
+  tabIndex = 0;
+  readonly ownerDocument: Page;
+  readonly #holds: readonly Stand[];
+
+  constructor(page: Page, ...holds: readonly Stand[]) {
+    this.ownerDocument = page;
+    this.#holds = holds;
+  }
+
+  /** Takes the focus, and moves the page to itself unless it is told not to. */
+  focus({ preventScroll = false }: FocusOptions = {}): void {
+    this.ownerDocument.activeElement = this;
+    this.ownerDocument.moved.push(...(preventScroll ? [] : [this]));
+  }
+
+  /** Returns whether it is an element, or holds it. */
+  contains(other: Stand): boolean {
+    return other === this || this.#holds.includes(other);
+  }
+
+  /** Returns the first that it holds. */
+  querySelector(): Stand | undefined {
+    return this.#holds[0];
+  }
+}
+
+beforeEach(() => {
+  vi.stubGlobal("HTMLElement", Stand);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/** What a part gives React for an element that it draws: it is called as the element comes, and returns what is called as it goes. */
+type Ref = ((element: Stand) => (() => void) | undefined) | undefined;
+
+/** Gives a part the element that it is drawn as, as React does once it stands in the page. Returns what React does as it goes. */
+function comes(part: ReactNode, element: Stand): () => void {
+  // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what an element is given under this name is a function of it, or nothing
+  const goes = (wired(part, "ref") as Ref[]).map((ref) => ref?.(element));
+  return () => {
+    for (const go of goes) {
+      go?.();
+    }
+  };
+}
+
+/**
+ * The second step of an act takes the focus as it opens, and gives it back as it goes.
+ *
+ * Scenario: a step opens three times while the focus is on More, and goes: while the focus is on its
+ * Cancel, while it is on the step itself, and while it is on a box beyond it.
+ *
+ * Expected behavior:
+ * - the focus is on the step as it opens, and the page moves to it, but the tab key passes over it;
+ * - as the step goes the focus is back on More, but where it has left the step before: there it stays.
+ */
+test("a second step takes the focus as it opens, and gives it back as it goes", () => {
+  const page: Page = { activeElement: null, moved: [] };
+  const more = new Stand(page);
+  const cancel = new Stand(page);
+  const box = new Stand(page);
+  const step = new Stand(page, cancel);
+  const preview = (
+    <Preview act="Close" says="Closing ends its agent's work; Reopen brings it back.">
+      Cancel
+    </Preview>
+  );
+  const stood = [cancel, step, box].map((last) => {
+    more.focus();
+    const goes = comes(preview, step);
+    const opened = [page.activeElement === step, page.moved.at(-1) === step];
+    last.focus();
+    goes();
+    return { opened, back: page.activeElement === more, stays: page.activeElement === last };
+  });
+
+  const opened = [true, true];
+  expect(stood).toEqual([
+    { opened, back: true, stays: false },
+    { opened, back: true, stays: false },
+    { opened, back: false, stays: true },
+  ]);
+  expect(step.tabIndex).toBe(-1);
+});
+
+/**
+ * What a press brings in takes the focus, and the page stays where it is.
+ *
+ * Scenario: a paragraph, and a trace of one line, are drawn as a press brings them in, and as a page
+ * draws them by itself, while nothing has the focus.
+ *
+ * Expected behavior:
+ * - the paragraph that was brought in has the focus, and of the trace its first line, though the tab key
+ *   passes over both, and the page is moved to neither;
+ * - what a page draws by itself takes no focus.
+ */
+test("what a press brings in takes the focus", () => {
+  const stood = [true, false].map((broughtIn) => {
+    const page: Page = { activeElement: null, moved: [] };
+    const paragraph = new Stand(page);
+    const line = new Stand(page);
+    comes(<Paragraph broughtIn={broughtIn}>The undo is written beside it.</Paragraph>, paragraph);
+    const onParagraph = page.activeElement === paragraph;
+    comes(
+      <Trace broughtIn={broughtIn}>
+        <Event kind="note" says="Comparing the totals by month" at="09:30" />
+      </Trace>,
+      new Stand(page, line),
+    );
+    const onLine = page.activeElement === line;
+    return { onParagraph, onLine, tabs: [paragraph.tabIndex, line.tabIndex], moved: page.moved };
+  });
+
+  expect(stood).toEqual([
+    { onParagraph: true, onLine: true, tabs: [-1, -1], moved: [] },
+    { onParagraph: false, onLine: false, tabs: [0, 0], moved: [] },
+  ]);
+});

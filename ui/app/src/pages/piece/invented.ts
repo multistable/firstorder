@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: Apache-2.0
+// The data that the signed boards of a piece draw, as the page's port gives it: a port for each state.
+// It is invented, and stands behind the page for the check alone.
+import type { Done } from "../../shell/port.ts";
+import type { Acts, Entry, Piece, PiecePort } from "./port.ts";
+
+/** Does nothing, and says that it was done. */
+function done(): Done {
+  return Promise.resolve("done");
+}
+
+/** Every act, none of which does anything. */
+const ACTS: Acts = {
+  answer: done,
+  accept: done,
+  askForChanges: done,
+  pause: done,
+  resume: done,
+  takeOver: done,
+  handBack: done,
+  clear: done,
+  restart: done,
+  close: done,
+  reopen: done,
+  comment: done,
+};
+
+/** Returns the port of a piece that a person reads at an instant. */
+function port(reader: string, now: string, piece: Piece): PiecePort {
+  return {
+    organisation: "Quillmoor",
+    reader,
+    zone: "UTC",
+    now,
+    search: () => Promise.resolve([]),
+    piece,
+    acts: ACTS,
+  };
+}
+
+/** What follows a brief's opening, which the boards leave out under their press, more. */
+const REST = ["The boards draw no more of this brief."];
+
+const INSIGHTS = { name: "Insights", href: "#page-project/insights" };
+const PLATFORM = { name: "Platform", href: "#page-project/platform" };
+const STOREFRONT = { name: "Storefront", href: "#page-project/storefront" };
+const POSTGRES = { name: "Move to Postgres 17", href: "#page-plan/PLT-7" };
+
+/** What the agent asked of the refunds. */
+const QUESTION = "Count the refunds by the day they settled, or by the day they were made?";
+
+/** The refunds' piece, which is drawn as its agent asks and as it is answered. */
+const REFUNDS = {
+  key: "INS-12",
+  title: "Why did Tuesday's refunds total drop?",
+  within: [INSIGHTS],
+  brief: {
+    opens:
+      "Find why Tuesday's refunds total in finance's report fell against Monday's, from the refunds table, and name the cause.",
+    rest: REST,
+  },
+  owner: "Dara Quinn",
+  engineer: "Tomás Reyes",
+  limit: 30,
+  traced: true,
+  checks: [],
+} as const;
+
+/** The note that both of the refunds' boards draw. */
+const COUNTING: Entry = {
+  kind: "note",
+  at: "2026-12-10T13:53:00Z",
+  says: "Counting Monday's and Tuesday's refunds both ways",
+};
+
+/** The agent asks the reader something. */
+export const question: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
+  ...REFUNDS,
+  spend: 6,
+  standing: {
+    kind: "question",
+    asked: "2026-12-10T14:05:00Z",
+    question: QUESTION,
+    options: [
+      { option: "settled", says: "By the day they settled", recommended: true },
+      { option: "made", says: "By the day they were made", recommended: false },
+    ],
+  },
+  activity: [
+    {
+      kind: "note",
+      at: "2026-12-10T13:52:00Z",
+      says: "Reading how finance's report counts refunds",
+    },
+    COUNTING,
+  ],
+  earlier: false,
+});
+
+/** No agent has started the piece. */
+export const waiting: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
+  key: "PLT-30",
+  title: "Fail the accounts store over and back",
+  within: [PLATFORM, POSTGRES],
+  brief: {
+    opens:
+      "Fail the accounts store over to its 17 replica and back again, at a quiet hour, by the steps in failover-accounts.md.",
+    rest: REST,
+  },
+  owner: "Mira Okafor",
+  engineer: "Tomás Reyes",
+  spend: 0,
+  limit: 60,
+  standing: { kind: "waiting" },
+  activity: [
+    { kind: "created", at: "2026-12-02T16:00:00Z", by: "Mira Okafor" },
+    { kind: "unstarted" },
+  ],
+  earlier: false,
+  traced: false,
+  checks: [],
+});
+
+/** The brief waits for the reader to accept it. */
+export const brief: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
+  key: "STO-21",
+  title: "A dark theme for the account pages",
+  within: [STOREFRONT],
+  brief: {
+    opens:
+      "Give the account pages a dark theme that follows the phone's or the browser's own setting, with a switch on the account page. The checkout keeps its light theme. Done when every account page passes the contrast check in both themes.",
+    rest: [],
+  },
+  owner: "Dara Quinn",
+  engineer: "Priya Lund",
+  spend: 0,
+  limit: 30,
+  standing: {
+    kind: "brief",
+    asked: "2026-12-10T09:05:00Z",
+    why: "It is small, it touches the account pages alone, and the kit's tokens already carry a dark theme.",
+  },
+  activity: [
+    { kind: "created", at: "2026-12-10T08:52:00Z", by: "Dara Quinn" },
+    { kind: "unstarted" },
+  ],
+  earlier: false,
+  traced: false,
+  checks: [],
+});
+
+/** The reader paused it. */
+export const paused: PiecePort = port("Jun Hale", "2026-12-11T14:20:00Z", {
+  key: "PLT-28",
+  title: "Move the billing store",
+  within: [PLATFORM, POSTGRES],
+  brief: {
+    opens:
+      "Move the billing service's writes from its Postgres 15 primary to billing-17, the 17 replica that already follows it.",
+    rest: REST,
+  },
+  owner: "Mira Okafor",
+  engineer: "Jun Hale",
+  spend: 110,
+  limit: 120,
+  standing: {
+    kind: "paused",
+    by: { name: "Jun Hale", you: true },
+    at: "2026-12-11T11:34:00Z",
+  },
+  activity: [
+    { kind: "note", at: "2026-12-10T16:10:00Z", says: "Running the migration on the replica" },
+    {
+      kind: "note",
+      at: "2026-12-11T08:40:00Z",
+      says: "Running the migration on the replica again",
+    },
+    { kind: "note", at: "2026-12-11T10:45:00Z", says: "Switching billing's reads to the replica" },
+    { kind: "paused", at: "2026-12-11T11:34:00Z", by: "Jun Hale" },
+  ],
+  earlier: true,
+  traced: true,
+  checks: [
+    { check: "the billing tests on 17", stands: "passed" },
+    { check: "billing read-only under a minute", stands: "pending" },
+    {
+      check: "billing answers on 17 with its replication lag under a minute at peak",
+      stands: "pending",
+    },
+  ],
+});
+
+/** The reader took it over. */
+export const takenOver: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
+  key: "PLT-32",
+  title: "Alert when the lag passes a minute",
+  within: [PLATFORM, POSTGRES],
+  brief: {
+    opens:
+      "Alert the on-call engineer when the replication lag passes a minute for five minutes running.",
+    rest: REST,
+  },
+  owner: "Mira Okafor",
+  engineer: "Tomás Reyes",
+  spend: 14,
+  limit: 60,
+  standing: { kind: "taken-over" },
+  activity: [
+    {
+      kind: "note",
+      at: "2026-12-10T10:23:00Z",
+      says: "Writing the alert for a lag past a minute",
+    },
+    {
+      kind: "note",
+      at: "2026-12-10T10:31:00Z",
+      says: "Testing the alert against an hour of recorded lag",
+    },
+    { kind: "note", at: "2026-12-10T10:41:00Z", says: "Choosing whom the alert pages" },
+    { kind: "taken-over", at: "2026-12-10T11:05:00Z", by: "Tomás Reyes" },
+    { kind: "saved", branch: "saved/PLT-32" },
+  ],
+  earlier: true,
+  traced: true,
+  checks: [],
+});
+
+/** The platform stopped it, and it waits for the reader's word. */
+export const quarantined: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
+  key: "STO-19",
+  title: "Import the old orders",
+  within: [STOREFRONT],
+  brief: {
+    opens:
+      "Import the orders of the old shop from its export, orders-2019-2024.csv, into the store's orders table, each with its buyer and its lines.",
+    rest: REST,
+  },
+  owner: "Priya Lund",
+  engineer: "Priya Lund",
+  spend: 19,
+  limit: 60,
+  standing: {
+    kind: "quarantined",
+    at: "2026-12-10T09:45:00Z",
+    why: "It opened a connection to the production orders database, which its brief does not name.",
+  },
+  activity: [
+    {
+      kind: "note",
+      at: "2026-12-10T09:08:00Z",
+      says: "Writing the import into the store's orders table",
+    },
+    { kind: "note", at: "2026-12-10T09:30:00Z", says: "Comparing the totals by month" },
+    {
+      kind: "note",
+      at: "2026-12-10T09:43:00Z",
+      says: "Finding the three months whose totals differ",
+    },
+    { kind: "quarantined", at: "2026-12-10T09:45:00Z" },
+  ],
+  earlier: true,
+  traced: true,
+  checks: [],
+});
+
+/** It closed with an answer. */
+export const answered: PiecePort = port("Tomás Reyes", "2026-12-10T15:20:00Z", {
+  ...REFUNDS,
+  spend: 8,
+  standing: {
+    kind: "answered",
+    at: "2026-12-10T15:12:00Z",
+    answer:
+      "Tuesday's refunds total dropped because two refunds made on Tuesday settled on Wednesday: counted by the day they settled, Tuesday is $1,180 and Wednesday $1,640, both inside their usual band.",
+    evidence: [
+      "queries/refunds_by_settled_day.sql",
+      "the billing store's refunds table, read at 15:04",
+      "finance's sheet for December, rows 214 to 231",
+    ],
+  },
+  activity: [
+    COUNTING,
+    {
+      kind: "asked",
+      at: "2026-12-10T14:05:00Z",
+      by: { kind: "agent" },
+      to: "Tomás Reyes",
+      says: QUESTION,
+    },
+    {
+      kind: "answered",
+      at: "2026-12-10T15:03:00Z",
+      by: { kind: "person", name: "Tomás Reyes" },
+      says: "By the day they settled",
+      reached: "2026-12-10T15:03:00Z",
+    },
+    {
+      kind: "note",
+      at: "2026-12-10T15:03:00Z",
+      says: "Counting Tuesday by the day its refunds settled",
+    },
+    {
+      kind: "note",
+      at: "2026-12-10T15:05:00Z",
+      says: "Matching the two late refunds against finance's sheet",
+    },
+    {
+      kind: "note",
+      at: "2026-12-10T15:11:00Z",
+      says: "Writing the cause into the report's notes",
+    },
+  ],
+  earlier: true,
+});
