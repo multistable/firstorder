@@ -2,7 +2,11 @@
 // A refusal, as the server wrote it: the page adds no words of its own (DS-KIT-003).
 import type { ReactElement } from "react";
 
-/** What a refusal says. It has no code where nothing answered, and the words are then those of whoever asked. */
+/**
+ * What a refusal says. It has no code where nothing answered, and the words are then those of whoever
+ * asked. A refusal's `details`, its `reason` and its next actions are not drawn yet, which DS-KIT-003
+ * asks for, since no signed board draws them.
+ */
 export interface Refused {
   readonly message: string;
   readonly code?: string;

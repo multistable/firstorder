@@ -52,7 +52,7 @@ Owns:
 - **tone**: the colour that the kit draws a state in, one of the five that its classes `k-tone-` give.
 - **mark (of a state)**: a state's shape in its tone, in a box of 16 by 16. Assistive technology does not read it, since the state's word stands beside it. Another sense than landing's mark, a status that the program sets on a commit.
 
-Reads from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check; from [`board.md`](../docs/spec/board.md): state (of a piece).
+Reads from [`tools/AGENTS.md`](../tools/AGENTS.md): finding; from [`members.toml`](../members.toml): check, a command that a change owes; from [`board.md`](../docs/spec/board.md): state (of a piece), check, a condition on a card, which a piece's table lists, and ask, whose part in the kit is wider: it draws whatever waits for a person's word, a quarantined piece too; from [`crates/wire/`](../crates/wire/AGENTS.md)'s hub: refusal.
 
 Translates at: a screen, where the pages' card is a piece, their board, the place, a project, and their project, an aim inside that place, a plan (DS-WORDS-001). Board's page owns the three words in other senses: a part of a card's work, a card whose work other cards do, and that card's brief.
 
