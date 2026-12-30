@@ -276,6 +276,7 @@ async fn unready_starts(test: &TestDatabase, own: &Serving) -> [Start; 4] {
     let role = match own.part {
         Part::Front {
             listen: _,
+            metrics: _,
             signing_key: _,
             checking_key: _,
         } => TestDatabase::ROLES.callers,

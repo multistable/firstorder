@@ -51,8 +51,14 @@ pub(crate) const SERVE_SAYINGS: &str = include_str!("../../../../contracts/serve
 /// The schema of `up`, as the repository holds it.
 pub(crate) const UP: &str = include_str!("../../../../contracts/up.json");
 
+/// The schema of what `/readyz` answers of the program, as the repository holds it.
+pub(crate) const READY: &str = include_str!("../../../../contracts/ready.json");
+
 /// The schema of what `GET /v1/orgs/{org}/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../contracts/card-view.json");
+
+/// The schema of what `GET /v1/orgs/{org}/cards` answers, as the repository holds it.
+pub(crate) const CARDS_PAGE: &str = include_str!("../../../../contracts/cards-page.json");
 
 /// The schema of what an endpoint that sends a command answers, as the repository holds it.
 pub(crate) const COMMITTED: &str = include_str!("../../../../contracts/committed.json");

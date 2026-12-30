@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's rules against the statements of `docs/spec/board.md`: the three tables of moves, citations, the round robin, what each command writes or why it is refused, the fold of the log, the chain of its lines, and the etag of an object.
+//! The board's rules against the statements of `docs/spec/board.md`: the three tables of moves, citations, the round robin, what each command writes or why it is refused, the fold of the log and what a list of cards tells of a card, the chain of its lines, and the etag of an object.
 
 #[cfg(test)]
 mod acts;

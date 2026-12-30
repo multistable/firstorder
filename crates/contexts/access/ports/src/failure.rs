@@ -8,8 +8,8 @@ pub enum Failure {
     Busy,
     /// The connection was lost, and with it the unit.
     Lost,
-    /// The caller broke the port's order, as the sentence says: a token or a member's binding kept, or the members read, in a unit that has not locked the tokens by [`Store::lock_tokens`](crate::Store::lock_tokens), a grant kept or revoked in one that has not locked the grants by [`Store::lock_grants`](crate::Store::lock_grants), or a unit that is not bound to the store's organisation, by the sentence [`NOT_ITS_ORGANISATIONS`](crate::NOT_ITS_ORGANISATIONS). The caller refuses with `bug`.
+    /// The caller broke the port's order, as the sentence says: a token, a member's binding or a browser's sign-in kept, the members read, or every sign-in of a member ended, in a unit that has not locked the tokens by [`Store::lock_tokens`](crate::Store::lock_tokens), a grant kept or revoked in one that has not locked the grants by [`Store::lock_grants`](crate::Store::lock_grants), a request to sign in to another organisation than the store's, or a unit that is not bound to the store's organisation, by the sentence [`NOT_ITS_ORGANISATIONS`](crate::NOT_ITS_ORGANISATIONS). The caller refuses with `bug`.
     Misused(&'static str),
-    /// What the store holds, or would write, breaks a bound of its shape, as the sentence says: a row that does not read, an id that another address holds, a token or a grant kept twice, an identity that another member is bound to, or a grant or a binding of an actor who is no member; or the database failed in a way that no other case names, and the sentence says its code. The caller refuses with `bug`.
+    /// What the store holds, or would write, breaks a bound of its shape, as the sentence says: a row that does not read, an id that another address holds, a token, a grant, a request to sign in or a browser's sign-in kept twice, an identity that another member is bound to, or a grant, a binding or a browser's sign-in of an actor who is no member; or the database failed in a way that no other case names, and the sentence says its code. The caller refuses with `bug`.
     Corrupt(String),
 }

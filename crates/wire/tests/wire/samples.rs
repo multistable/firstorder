@@ -8,10 +8,10 @@ use firstorder_wire::access::{
     PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
-use firstorder_wire::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
+use firstorder_wire::board::{CardView, CardsPage, Command, Committed, Drifted, Receipt, Replayed};
 use firstorder_wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, GoneArrival, RegisterCall, RetireCall,
-    ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
+    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, RegisterCall,
+    RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
@@ -19,7 +19,7 @@ use firstorder_wire::object::{BoardSpec, Object, PoolMade, PoolMake, SettingsSpe
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
-    Param, Problems, Raised, Refusal, Sample, Saying, Scalar, Served, Up, generated,
+    Param, Problems, Raised, Readiness, Refusal, Sample, Saying, Scalar, Served, Up, generated,
 };
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -227,11 +227,8 @@ fn pool_calls() -> Vec<Value> {
 
 /// Returns what each read of the tags answers: a page of the samples, beside a refusal, and each of them.
 fn tags() -> Vec<Value> {
-    let page = Page::of(Object::<Tag>::samples(), 2, |total| {
-        format!("Of {total}, more stand after it.")
-    });
     [
-        envelopes(vec![page], vec![usage()]),
+        envelopes(Page::<Object<Tag>>::samples(), vec![usage()]),
         envelopes(Object::<Tag>::samples(), Vec::new()),
     ]
     .concat()
@@ -250,6 +247,8 @@ fn pools() -> Vec<Value> {
 fn arrivals() -> Vec<Value> {
     [
         json_of(ClaimedArrival::samples()),
+        json_of(StartedArrival::samples()),
+        json_of(EndedArrival::samples()),
         json_of(GoneArrival::samples()),
         json_of(ReturnArrival::samples()),
     ]
@@ -294,7 +293,9 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/serve.json", envelopes(served(), vec![usage()])),
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         plain::<Up>("contracts/up.json"),
+        ("contracts/ready.json", json_of(Readiness::samples())),
         plain::<CardView>("contracts/card-view.json"),
+        plain::<CardsPage>("contracts/cards-page.json"),
         plain::<Committed>("contracts/committed.json"),
         ("contracts/feed.json", feed()),
         plain::<FeedPage>("contracts/feed-page.json"),

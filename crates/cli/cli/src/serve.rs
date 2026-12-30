@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: one of the program's two parts, the front, which serves the API, or the engine, run on a database until a signal stops it. A line names one address, which logs in as one database role, and each part runs as its own, so a line names one part; `up` runs both.
 //!
-//! This crate reads which part to run, the address to listen on, the files of the front's keys, the database's address and the login there, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file, so it says none of their names back: the host that opens one says it where the file is refused. And it knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of the front's keys, the database's address and the login there, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file, so it says none of their names back: the host that opens one says it where the file is refused. And it knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -18,10 +18,20 @@ use crate::words::{Choice, Flag, Given, Written};
 /// Where `serve` listens where `--listen` does not say: the loopback address, so that no other machine reaches it.
 pub(crate) const LISTEN: &str = "127.0.0.1:7171";
 
-/// An address to listen on, as a word of a line. A value that does not read as one is never said back, since it may be a database's address with its password, given to the wrong flag.
+/// An address to listen on, `--listen`'s, as a word of a line. A value that does not read as one is never said back, since it may be a database's address with its password, given to the wrong flag.
 pub(crate) const ADDRESS: Written = Written {
     how: "<IP address>:<port>",
     reads: |word| word.parse::<SocketAddr>().is_ok(),
+    found: None,
+};
+
+/// The address of the front's metrics, `--metrics`'s, as a word of a line: an [`ADDRESS`] whose port is not 0, since the system would choose one in its place, and nothing that the program says would tell which.
+pub(crate) const METRICS: Written = Written {
+    how: "<IP address>:<port from 1>",
+    reads: |word| {
+        word.parse::<SocketAddr>()
+            .is_ok_and(|address| address.port() != 0)
+    },
     found: None,
 };
 
@@ -53,13 +63,15 @@ pub(crate) const CHECKING_KEY: Flag = Flag::valued("--checking-key")
 /// The command that makes a key for the front to sign with, whole, as each fix that asks for a key gives it: it writes the key to a new file that its maker alone may read, and prints nothing of it. The shell opens that file, and where one of its name stands already it refuses and runs nothing, so that no key is lost; what it sets for that is set in a shell of its own, and not in its reader's. It asks for the curve by its name, since the `openssl` of macOS writes the curve's numbers where it is not asked, and a key written so is not read.
 pub const MAKES_SIGNING_KEY: &str = "(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > signing-key.pem)";
 
-/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, and only the front signs. It is never printed, since what names the file of a key may be the key's own text.
+/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, or two, and only the front signs. It is never printed, since what names the file of a key may be the key's own text.
 #[derive(Clone)]
 pub enum Part {
     /// The front, which answers requests.
     Front {
         /// The address to listen on.
         listen: SocketAddr,
+        /// The address at which its metrics are answered, apart from the API, or none where the line gives none: it has no default, so a front that is not told serves no metrics.
+        metrics: Option<SocketAddr>,
         /// The file of the private key that it signs its tokens with, which is not opened here.
         signing_key: PathBuf,
         /// The file of the public half of one more key, whose signatures it takes, where the line names one.
@@ -91,7 +103,7 @@ pub trait Serve {
     ) -> Result<Served, Box<Refused>>;
 }
 
-/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address or login is wrong, or that names no key for the front to sign with, is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens, and none of the engine.
+/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line is refused before anything connects, by the first of these that is so: an address to listen on, the front's own or that of its metrics, does not read; the two are one address, as [`apart`] says; it names no key for the front to sign with; or the database's address, or the login there, is wrong. It prints the address to listen on where the line gives none too, since that is where it listens, and that of the metrics only where the line gives one; and none of the engine.
 pub(crate) fn answer(
     named: &dyn Addresses,
     serve: &dyn Serve,
@@ -102,17 +114,24 @@ pub(crate) fn answer(
     let Ok(listen) = listening.parse() else {
         return misread(&SERVE, &ADDRESS.unread("--listen"));
     };
+    let Ok(metrics) = given.value("--metrics").map(str::parse).transpose() else {
+        return misread(&SERVE, &METRICS.unread("--metrics"));
+    };
     let mut args = SERVE.args(given);
     let part = match given.value(PART.name) {
         None => return misread(&SERVE, &PART.left_out()),
         Some(FRONT) => {
             args.insert("listen".to_owned(), Value::from(listening));
-            let Some(signing) = given.value(SIGNING_KEY.name) else {
-                return keyless().envelope(&SERVE, args, None);
+            let signing = apart(listen, metrics)
+                .and_then(|()| given.value(SIGNING_KEY.name).ok_or_else(keyless));
+            let signing_key = match signing {
+                Ok(signing) => signing.into(),
+                Err(refused) => return refused.envelope(&SERVE, args, None),
             };
             Part::Front {
                 listen,
-                signing_key: signing.into(),
+                metrics,
+                signing_key,
                 checking_key: given.value(CHECKING_KEY.name).map(PathBuf::from),
             }
         }
@@ -127,6 +146,26 @@ pub(crate) fn answer(
         Ok(served) => Envelope::answered(&SERVE.line(), served, Vec::new()).with_args(args),
         Err(refused) => refused.envelope(&SERVE, args, Some(SERVE.again(given))),
     }
+}
+
+/// Holds the front's two addresses, `listen`, where it answers requests, and `metrics`, where it answers its metrics if the line gives one, to a port of its own each. Two spellings that the system may take for one, as `0.0.0.0` and `127.0.0.1` at one port, are not judged: where the system refuses the second of them, the front answers that it is held.
+///
+/// # Errors
+///
+/// `usage` where the two are one address and port.
+fn apart(listen: SocketAddr, metrics: Option<SocketAddr>) -> Result<(), Box<Refused>> {
+    if metrics != Some(listen) {
+        return Ok(());
+    }
+    let refused = Refused::usage(
+        &format!(
+            "The front would answer requests and its metrics at one address, `{listen}`, and each needs a port of its own."
+        ),
+        &format!(
+            "Give `--metrics` another port than that of `--listen`, which is `{LISTEN}` where the line leaves it out."
+        ),
+    );
+    Err(refused.told([("argument", Value::from("--metrics"))]))
 }
 
 /// Refuses a line that runs the front and names no key for it to sign with. The front draws none of its own: what one front signed, no other would take, nor would the same one once it started again.

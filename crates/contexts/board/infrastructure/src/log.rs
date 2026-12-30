@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a unit writes its lines: under its organisation's head, each with the organisation's next `seq`, its card's next revision where it names one, the unit's time, a salt of its own, the digest of the line before it and its own digest, and with each card's row, each board's next number and each card's links moved on, all in the unit's organisation.
+//! How a unit writes its lines: under its organisation's head, each with the organisation's next `seq`, its card's next revision where it names one, the unit's time, a salt of its own, the digest of the line before it and its own digest, and with each card's row, what a list tells of the card among it, each board's next number and each card's links moved on, all in the unit's organisation.
 
 mod salts;
 
@@ -9,12 +9,14 @@ use std::num::NonZeroU32;
 use board_domain::chain::{KeptLine, LineDigest, digest};
 use board_ports::{Failure, Line};
 use pg::Transaction;
+use uuid::Uuid;
 use wire::board::{BoardId, CardId, GREATEST_EXACT, Seq, Spot};
 use wire::log::Entry;
 
 use crate::failures::{CARD_ID, of, raced_on, read};
-use crate::lines::{body, creation, number, organisation, read_digest, time, via};
+use crate::lines::{Row, body, creation, number, of_cards, organisation, read_digest, time, via};
 use crate::links;
+use crate::reads::{Folded, folded};
 use crate::steps::{self, BOARD, CARD, HEAD, TIME};
 
 pub(crate) use salts::Salts;
@@ -84,7 +86,7 @@ pub(crate) async fn append(
             cause: line.cause,
         });
     }
-    for (card, revision) in revisions {
+    for (card, revision) in &revisions {
         sqlx::query!(
             "UPDATE cards SET revision = $3 WHERE org = $1 AND id = $2",
             org,
@@ -95,6 +97,8 @@ pub(crate) async fn append(
         .await
         .map_err(|error| of(&error))?;
     }
+    let touched: Vec<Uuid> = revisions.into_keys().map(CardId::as_uuid).collect();
+    list(&mut unit, org, &touched).await?;
     for (board, count) in created {
         move_number(&mut unit, org, &board, count).await?;
     }
@@ -266,6 +270,48 @@ pub(crate) async fn write(
     .await
     .map_err(|error| of(&error))?;
     Ok(digest)
+}
+
+/// Writes in the row of each of `cards`, of the organisation `org`, what a list tells of the card, as its lines fold that `unit` reads, the unit's own among them. A card that holds a line that this program cannot read, a newer program's or one that does not read, keeps what its row holds.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where what a list tells of a card would be written as no JSON; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn list(unit: &mut Transaction, org: &str, cards: &[Uuid]) -> Result<(), Failure> {
+    let mut lines: BTreeMap<Option<Uuid>, Vec<Row>> = BTreeMap::new();
+    for row in of_cards(unit, org, cards).await? {
+        lines.entry(row.card).or_default().push(row);
+    }
+    for rows in lines.into_values() {
+        let columns = match folded(rows) {
+            Ok(Some(Folded::Card(_, columns))) => columns,
+            Ok(Some(Folded::Newer) | None) | Err(Failure::Unread(_)) => continue,
+            Err(failure) => return Err(failure),
+        };
+        sqlx::query!(
+            "UPDATE cards SET created = $3, title = $4, type = $5, role = $6,
+                since = timestamptz 'epoch' + $7::bigint * interval '1 microsecond',
+                holder = $8, owner = $9, reporter = $10, engineer = $11, tags = $12, open = $13
+            WHERE org = $1 AND id = $2",
+            org,
+            columns.id,
+            columns.created,
+            columns.title,
+            columns.r#type,
+            columns.role,
+            columns.since,
+            columns.holder,
+            columns.owner,
+            columns.reporter,
+            columns.engineer,
+            columns.tags.as_deref(),
+            columns.open
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+    }
+    Ok(())
 }
 
 /// Moves `board`'s next number on by `count`, the cards that the unit created on it, in the organisation `org`.

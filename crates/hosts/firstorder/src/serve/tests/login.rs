@@ -153,6 +153,7 @@ async fn seen() -> Seen {
         database: given.clone(),
         part: Part::Front {
             listen: LOOPBACK.parse().unwrap(),
+            metrics: None,
             signing_key,
             checking_key: None,
         },

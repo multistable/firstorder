@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT true AS \"stands!\" FROM routes\n            JOIN organisations ON organisations.id = routes.organisation\n            WHERE app = $1 AND installation = $2 AND organisation = $3::text AND removed IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "stands!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a646783aad4b8be0130b386c249dc985741b0e8291a7a6a16e224b7a91723b21"
+}

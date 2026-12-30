@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sign_ins (org, secret, member, made, used) VALUES (\n            $1::text, $2, $3,\n            timestamptz 'epoch' + $4::bigint * interval '1 microsecond',\n            timestamptz 'epoch' + $4::bigint * interval '1 microsecond'\n        )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d110e7ad7855310f512f0ac8c5a3f71a9ec84881ab4dce87be9c2078ab06570f"
+}
