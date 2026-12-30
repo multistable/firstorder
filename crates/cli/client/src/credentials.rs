@@ -59,7 +59,7 @@ impl Server {
             Held {
                 value: url,
                 whence: place,
-                fix: &addressed(place),
+                fix: &asked_for(place),
             },
             Held {
                 value: Ok(token),
@@ -309,10 +309,17 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
     }
 }
 
-/// Returns what to do in `whence`, the place of an address that is not the server's: name the server's, in either of the forms that one is written in.
+/// Returns what to do in `whence`, the variable or the credentials file, about an address that is not the server's: name the server's, in either of the forms that one is written in. It names `up`, since the command line alone finds an address there.
 pub(crate) fn addressed(whence: &str) -> String {
     format!(
         "Give {whence} the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves."
+    )
+}
+
+/// Returns what to do about an address that is not the server's in `place`, the place of a caller that gave it, as a pool's runner: ask whoever runs the server for its own. It names no command, since such a caller may run none.
+pub(crate) fn asked_for(place: &str) -> String {
+    format!(
+        "Give {place} the server's address, as `https://<host>`, or, where it runs on this machine, as `http://127.0.0.1:7171`: ask whoever runs the server for it."
     )
 }
 

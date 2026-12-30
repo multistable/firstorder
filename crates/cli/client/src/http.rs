@@ -17,7 +17,7 @@ use wire::object::Id;
 use wire::{Code, Refusal};
 
 use crate::call::{Call, Response, Stop, Transport};
-use crate::credentials::{Server, Source, URL_VARIABLE, addressed};
+use crate::credentials::{Server, Source, URL_VARIABLE, addressed, asked_for};
 use crate::tls::{self, Believing, Roots, Unbelieved};
 
 /// The statuses under 500 of an answer that is no envelope by which a gateway asks for the same call later: 408, that it had waited too long, and 429, that it was called too often.
@@ -256,6 +256,14 @@ fn whence(server: &Server) -> String {
     }
 }
 
+/// Returns what to do about an answer at `server`'s address that is not the server's: name the server's address, in the words of the place that it came from.
+fn serving(server: &Server) -> String {
+    match server.source() {
+        Source::Variables | Source::File(_) => addressed(&whence(server)),
+        Source::Given(place) => asked_for(place),
+    }
+}
+
 /// Returns what the client says of `call` to `server` where no answer began, as `error` says: `usage` where what answered over TLS was not believed to be the server, as [`Unbelieved`] says, or took no call without a certificate of the caller's own; and else what [`unanswered`] says, `away` for a connection that broke once the handshake was done, since a server that was believed may have heard the call. An answer that began came from one that was believed.
 fn unheard(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
     if let Some(why) = Unbelieved::told(error) {
@@ -285,7 +293,7 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
                 whence(server),
                 server.url()
             ),
-            &addressed(&whence(server)),
+            &serving(server),
         ),
         ureq::Error::Protocol(_) | ureq::Error::LargeResponseHeader(_, _) => Stop::new(
             Code::Usage,
@@ -294,7 +302,7 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
                 server.url(),
                 whence(server)
             ),
-            &addressed(&whence(server)),
+            &serving(server),
         ),
         ureq::Error::Http(_) => Stop::new(
             Code::Usage,
@@ -349,7 +357,7 @@ fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
             ),
         )
         .with_details(details),
-        &addressed(&whence(server)),
+        &serving(server),
     )
 }
 
