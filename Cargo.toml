@@ -29,6 +29,7 @@ members = [
     "crates/contexts/landing/infrastructure",
     "crates/contexts/landing/ports",
     "crates/hosts/firstorder",
+    "crates/http",
     "crates/mechanisms/diffs",
     "crates/mechanisms/hidden-text",
     "crates/mechanisms/sessions",

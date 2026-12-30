@@ -20,6 +20,7 @@ The crates of the program: the program itself, its commands and the published la
 - [`contexts/landing/`](contexts/landing/AGENTS.md): whether a change may merge, and merging it.
 - [`hosts/`](hosts/): the program: it puts the parts together, and decides nothing.
 - [`hosts/firstorder/`](hosts/firstorder/): the program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `dev replay` replays with and what `migrate`, `org create` and `org list` work on a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
+- [`http/`](http/): how a request over HTTP is read and its answer written, the same for every endpoint. It holds the form alone: it names no context, asks no store and judges no permission.
 - [`mechanisms/`](mechanisms/AGENTS.md): closed languages and their readers, which know no word of the program.
 - [`utils/`](utils/AGENTS.md): helpers that decide nothing and know no part of the program. Each crate does one thing.
 - [`wire/`](wire/AGENTS.md): the published language: every shape that leaves the program.

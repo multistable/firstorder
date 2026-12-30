@@ -1468,6 +1468,17 @@ name = "firstorder-hidden-text"
 version = "0.1.0-alpha.1"
 
 [[package]]
+name = "firstorder-http"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "axum",
+ "firstorder-wire",
+ "serde",
+ "serde_json",
+ "tokio",
+]
+
+[[package]]
 name = "firstorder-landing-application"
 version = "0.1.0-alpha.1"
 dependencies = [

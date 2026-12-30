@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-http"
+description = "How a request over HTTP is read and its answer written, the same for every endpoint: the token that it shows, its body up to the limit, and the envelope with the status of its refusal's class."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# A request's parts, an answer, and what a router matches a method by: `http1` and `tokio`, as whoever serves the endpoints runs them.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+# The answers, written as JSON.
+serde = { version = "1.0.228", default-features = false, features = ["std"] }
+serde_json.workspace = true
+# Why a request's work, in a task of its own, did not end.
+tokio = { workspace = true, features = ["rt"] }
+wire.workspace = true
