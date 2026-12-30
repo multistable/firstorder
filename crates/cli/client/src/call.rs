@@ -4,6 +4,8 @@
 use std::num::NonZeroU32;
 
 use wire::board::{CardId, Command, CommandKey, Create, Seq};
+use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
+use wire::object::Id;
 use wire::{Code, Refusal};
 
 /// One call of the server: an endpoint, with what it carries. The caller's token is the transport's, never the call's.
@@ -39,10 +41,38 @@ pub enum Call<'a> {
         /// The card whose lines alone are read, by its id, which is all that the endpoint takes; every card's where it is absent.
         card: Option<CardId>,
     },
+    /// Makes the call `register` of `pool`, as one of its runners does.
+    Register {
+        /// The pool.
+        pool: &'a Id,
+        /// What the call says.
+        call: &'a RegisterCall,
+    },
+    /// Makes the call `claim` of `pool`, as one of its runners does.
+    Claim {
+        /// The pool.
+        pool: &'a Id,
+        /// What the call says.
+        call: &'a ClaimCall,
+    },
+    /// Makes the call `return` of `pool`, as one of its runners does.
+    Return {
+        /// The pool.
+        pool: &'a Id,
+        /// What the call says.
+        call: &'a ReturnCall,
+    },
+    /// Makes the call `retire` of `pool`, as one of its runners does.
+    Retire {
+        /// The pool.
+        pool: &'a Id,
+        /// What the call says.
+        call: &'a RetireCall,
+    },
 }
 
 impl Call<'_> {
-    /// Returns what to do about this call where nothing answered it, or where what answered stood for a server that did not: a read is read again, and asks for no key; a create or a send is sent again under the same key, which it names, so that the server answers it from its receipt and writes it once.
+    /// Returns what to do about this call where nothing answered it, or where what answered stood for a server that did not: a read is read again, and asks for no key; a create or a send is sent again under the same key, which it names, so that the server answers it from its receipt and writes it once; a call of a pool is made again as it was, and has no key, since the server tells it by what it says.
     pub(crate) fn again(&self) -> String {
         match *self {
             Self::Read { card: _ } => "Read the card again once the server answers.".to_owned(),
@@ -59,6 +89,13 @@ impl Call<'_> {
                 "Send the command again under the same key, `{}`, once the server answers: it is then answered from its receipt, and written once.",
                 key.as_str()
             ),
+            Self::Register { pool: _, call: _ }
+            | Self::Claim { pool: _, call: _ }
+            | Self::Return { pool: _, call: _ }
+            | Self::Retire { pool: _, call: _ } => {
+                "Make the same call again once the server answers: nothing is kept of it twice."
+                    .to_owned()
+            }
         }
     }
 }
@@ -66,7 +103,7 @@ impl Call<'_> {
 /// What to do about a refusal `bug`, a fault that the program met in itself, wherever the program words it: the client and the host alike.
 pub const REPORT: &str = "Report the refusal, with the line that ran it.";
 
-/// Why the command line did not get what it asked: a refusal and what to do about it, as the server wrote them, or as the client says them where the server wrote none.
+/// Why a caller, the command line or a pool's runner, did not get what it asked: a refusal and what to do about it, as the server wrote them, or as the client says them where the server wrote none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stop {
     /// The refusal.
