@@ -27,13 +27,15 @@ use wire::object::Id;
 
 /// Where an engine stops, among the calls that it makes of its stores in one beat, counted across them all.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Stop {
+pub(in crate::engine) enum Stop {
     /// Nowhere: the beat runs to its end.
     Nowhere,
     /// After the call of this number, from 1: the store has acted, and the engine has not heard.
     After(usize),
     /// Before the last of these calls, where the engine makes them one after another: the store has not acted.
     Before(&'static [&'static str]),
+    /// After the call that is this many after the first call of this name, which is 0 after itself: the store has acted. So a call of an effect's try is named by its place in the try, whatever the beat did before it.
+    Since(&'static str, usize),
 }
 
 /// The calls that one engine makes of its stores, and the one at which it stops: every store of the engine shares one.
@@ -94,6 +96,13 @@ impl Stall {
             Stop::Nowhere => (false, false),
             Stop::After(number) => (false, calls.len() == number),
             Stop::Before(last) => (calls.ends_with(last), false),
+            Stop::Since(first, number) => {
+                let since = calls.iter().position(|call| *call == first);
+                (
+                    false,
+                    since.is_some_and(|since| calls.len() == since + number + 1),
+                )
+            }
         };
         if before {
             self.wait().await;
