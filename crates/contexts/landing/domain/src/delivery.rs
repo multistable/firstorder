@@ -5,7 +5,7 @@
 
 mod said;
 
-use wire::landing::RepositoryName;
+use wire::landing::{EventName, RepositoryName};
 
 pub use said::{InstallationAct, PullAct, PushAct, PushedTo, ReviewAct, Said, ThreadAct};
 
@@ -21,24 +21,6 @@ impl DeliveryId {
     }
 
     /// Returns the id as it is written.
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-/// The name of a delivery's event, as the forge writes it: any text but the empty one, since the forge may name an event that the program does not know.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct EventName(String);
-
-impl EventName {
-    /// Returns the name `text`, or none where it is empty.
-    #[must_use]
-    pub fn read(text: &str) -> Option<Self> {
-        written(text).map(Self)
-    }
-
-    /// Returns the name as it is written.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0

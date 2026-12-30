@@ -2,6 +2,7 @@
 //! The engine advances a card that is due: it takes the one step that the flow decides of the card, where nothing holds it back, and keeps when the card is next due, and whether it owes the reading of its pulls.
 
 mod aside;
+mod delivery;
 mod ordering;
 mod stepping;
 mod taking;
@@ -25,6 +26,7 @@ use crate::perform::owe;
 use crate::{EngineParts, Failure};
 
 pub use aside::keep_untaken;
+pub use delivery::Dropped;
 pub use taking::{Taking, take_once};
 
 use stepping::Stepping;
