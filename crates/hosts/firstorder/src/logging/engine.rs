@@ -8,7 +8,7 @@ use wire::Saying;
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
-/// Writes the log line of what the engine's loop told, where it told a failure or a card passed over, and returns what the program says to its caller instead where it told that the engine stands by, which is no log line. Each failure is a log line at `warn`, since the engine tries again, at its next beat or, a card that keeps failing, at a later one; an arrival set aside is one at `error`, since nothing takes it again until a person looks; and a lease that it could not give back runs out by itself. A card passed over is one at `info`, since it is no failure.
+/// Writes the log line of what the engine's loop told, where it told a failure or a card passed over, and returns what the program says to its caller instead where it told that the engine stands by, which is no log line. Each failure is a log line at `warn`, since the engine tries again, at its next beat or, a card that keeps failing, at a later one; an arrival set aside is one at `error`, since nothing takes it again until a person has it taken; and a lease that it could not give back runs out by itself. A card passed over is one at `info`, since it is no failure.
 pub(crate) fn told(told: &Told) -> Option<Saying> {
     match told {
         Told::StandsBy => Some(Saying::StandingBy),

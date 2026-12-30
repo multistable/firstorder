@@ -89,7 +89,7 @@ pub struct NotWorked {
 pub struct FailedTaking {
     /// The failure of the taking, or that it panicked.
     pub failure: Failure,
-    /// The failure of the unit that was to keep it: the taking's failure is then not counted, but where the connection was lost while that unit finished, which leaves it unknown whether the unit was kept. None where the unit did not fail, and where there was none, since the taking's failure may pass by itself.
+    /// The failure of the unit that was to keep it: the taking's failure is then not counted, but where the connection was lost while that unit finished, which leaves it unknown whether the unit was kept. None where the unit did not fail, and where there was none, as where the taking's failure may pass by itself, or the policy in force does not read.
     pub unkept: Option<Failure>,
 }
 

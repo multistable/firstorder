@@ -161,7 +161,7 @@ where
     Ok(Taking::Taken(last))
 }
 
-/// Returns the organisation's next arrival in `unit`, the first past the last that the engine took, or none where the inbox holds none, and the unit. It locks nothing.
+/// Returns the organisation's next arrival in `unit`, the first past the last that the engine took, or set aside, or none where the inbox holds none, and the unit. An arrival that was set aside is next again only once a person moved what the engine has taken back to before it. It locks nothing.
 ///
 /// # Errors
 ///
@@ -221,53 +221,23 @@ fn read(arrival: &KeptArrival) -> Result<Option<(AttemptRef, Told)>, Failure> {
 fn told(kind: ArrivalKind, body: &str) -> serde_json::Result<(AttemptRef, Told)> {
     Ok(match kind {
         ArrivalKind::Claimed => {
-            let ClaimedArrival {
-                card,
-                turn,
-                attempt,
-                pool,
-                runner,
-            } = serde_json::from_str(body)?;
+            let claimed: ClaimedArrival = serde_json::from_str(body)?;
+            let attempt = claimed.attempt_ref();
             let line = AttemptClaimed {
-                turn,
-                attempt,
-                pool,
-                runner,
-            };
-            let attempt = AttemptRef {
-                card,
-                turn,
-                attempt,
+                turn: claimed.turn,
+                attempt: claimed.attempt,
+                pool: claimed.pool,
+                runner: claimed.runner,
             };
             (attempt, Told::Claimed(line))
         }
         ArrivalKind::Gone => {
-            let GoneArrival {
-                card,
-                turn,
-                attempt,
-                how,
-            } = serde_json::from_str(body)?;
-            let attempt = AttemptRef {
-                card,
-                turn,
-                attempt,
-            };
-            (attempt, Told::Gone(how))
+            let gone: GoneArrival = serde_json::from_str(body)?;
+            (gone.attempt_ref(), Told::Gone(gone.how))
         }
         ArrivalKind::Return => {
-            let ReturnArrival {
-                card,
-                turn,
-                attempt,
-                how,
-            } = serde_json::from_str(body)?;
-            let attempt = AttemptRef {
-                card,
-                turn,
-                attempt,
-            };
-            (attempt, Told::Gone(Some(how)))
+            let returned: ReturnArrival = serde_json::from_str(body)?;
+            (returned.attempt_ref(), Told::Gone(Some(returned.how)))
         }
     })
 }

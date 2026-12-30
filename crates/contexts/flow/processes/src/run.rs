@@ -36,7 +36,7 @@ pub enum Told {
         /// Why it was not taken.
         why: NotTaken,
     },
-    /// The engine set the organisation's arrival aside, since it failed to take it once too often, and goes on with the later ones: told once. Nothing takes it again, and a person is to look at it.
+    /// The engine set the organisation's arrival aside, since it failed to take it once too often, and goes on with the later ones: told once at most, after the failure, since a connection lost as the arrival is set aside may leave it so and untold. What the arrival told is not written on its card, so a person is to look at it, and the engine takes it again only where they have it do so, once what it failed for is mended. Where it told a claim, nothing has its card looked at when the claim would lapse, but where the engine kept a wait of the card since.
     SetAside {
         /// The organisation.
         organisation: OrganisationId,
