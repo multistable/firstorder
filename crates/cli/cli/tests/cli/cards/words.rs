@@ -98,7 +98,7 @@ fn a_private_comment_that_nothing_answered_is_offered_again_as_private() {
 ///
 /// Expected behavior:
 /// - the program takes each addressee of the contract;
-/// - `Secret` is refused `usage`, exit 2, naming the flag, with the contract's addressees and no other under `valid`, and is not said back;
+/// - `Secret` is refused `usage`, exit 2, by a sentence and a fix that name the flag, with the contract's addressees and no other under `valid`, and is not said back;
 /// - no call is made.
 #[test]
 fn whom_a_comment_may_be_for_are_the_addressees_of_the_contract() {
@@ -121,7 +121,10 @@ fn whom_a_comment_may_be_for_are_the_addressees_of_the_contract() {
     let (exit, said) = answered(&format!("{line} Secret"), &server);
 
     let error = &said["error"];
+    let refused = RefusedLine::outside("card comment", "--to", &json!(addressees));
     assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{said}");
+    assert_eq!(error["message"], refused.message, "{said}");
+    assert_eq!(said["fix"], refused.fix, "{said}");
     assert_eq!(error["details"]["argument"], "--to", "{said}");
     assert_eq!(named(&error["details"]["valid"]), addressees, "{said}");
     assert!(!said.to_string().contains("Secret"), "{said}");
@@ -133,7 +136,8 @@ fn whom_a_comment_may_be_for_are_the_addressees_of_the_contract() {
 /// Scenario: `card comment ABC-1 --body Secret --private` with no `--to`, and with `--to everyone`, each run against a server that answers nothing; and then with `--to` each other addressee, against one that answers what a command committed.
 ///
 /// Expected behavior:
-/// - the first two are refused `usage`, exit 2, with a fix that names the three whom private words may be for, their arguments but the words, `describe` alone to run next, and no `Secret`; no call is made of them;
+/// - the first two are refused `usage`, exit 2, with their arguments but the words, `describe` alone to run next, and no `Secret`; no call is made of them;
+/// - their fix names the reporter and the engineer, and not the reporters of the card's duplicates, who are shown no private words for being so;
 /// - each other is sent as private, by one call, and prints its arguments, but the words.
 #[test]
 fn private_words_for_everyone_are_refused_before_any_call() {
@@ -141,7 +145,7 @@ fn private_words_for_everyone_are_refused_before_any_call() {
     let refused = RefusedLine::new(
         (2, "usage"),
         "The line gives `--private` to words that are for everyone on the card.",
-        "Give `card comment` `--to` with whom the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
+        "Give `card comment` `--to` with whom the words are for, `reporter` or `engineer`, beside `--private`; or leave `--private` out.",
     );
     let everyone = json!({"card": "ABC-1", "to": "everyone", "private": true});
 

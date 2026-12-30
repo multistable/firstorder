@@ -29,7 +29,7 @@ Held by the census, below, for a next action that names no command of the list, 
 
 ## A command declares what it does
 
-**A command says what it does to what it reaches: it reads, it writes, or it destroys,** so that a caller knows before running it whether the command can be run to look. **It says apart whether what it does can be undone,** `reversible`: true of a command that reads, and of one whose change a later command of the list puts back whole, so that a caller knows whether it can be put back.
+**A command says what it does to what it reaches: it reads, it writes, or it destroys,** so that a caller knows before running it whether the command can be run to look. **It says apart whether what it does can be undone,** `reversible`, so that a caller knows whether it can be put back: true of a command that reads. No command of the list puts back whole what another wrote, so each one that writes or destroys says false; and the first command that does put another's change back changes the census with it.
 
 | Effect | Means |
 |---|---|
@@ -43,13 +43,13 @@ A command that destroys shows first what it would do, and acts only when its cal
 
 **It also says whether it reaches outside the program's own, who meets it first, and one to three examples,** so that a caller knows what a run may touch beyond the program, the tree can be told lowest level first, and an agent copies a line that runs. A level is that of the program's levels where its first reader stands, and `wire::Level`, in [`level.rs`](../../../../crates/wire/src/tree/level.rs), names the reader of each. A command needs nothing of a higher level than its own: no answer of it names one, to run next or in its fix. An example is the words after the program's name, as a caller types them; each is a line of its own command that the program takes.
 
-Held by CLI-003: by the type `Command`, for each declaration that is there; by the census, for examples that are one to three and that each run their command and are taken, and, in `each_command_needs_nothing_above_its_level_and_reaches_outside_only_as_it_says` with its plant `a_planted_declaration_is_refused`, for a command that its examples or its words show reaching outside and that declares that it does not, and for an answer of them that names a command of a higher level; for whether it can be undone, by the census, in `each_command_that_reads_declares_that_it_can_be_undone` with its plant `a_planted_undoing_is_refused`, for a command that reads, and by its own tests for one that writes or destroys; and by review, for an effect, and for a reach and a level past what those lines show.
+Held by CLI-003: by the type `Command`, for each declaration that is there; by the census, for examples that are one to three and that each run their command and are taken, and, in `each_command_needs_nothing_above_its_level_and_reaches_outside_only_as_it_says` with its plant `a_planted_declaration_is_refused`, for a command that its examples or its words show reaching outside and that declares that it does not, and for an answer of them that names a command of a higher level; for whether it can be undone, by the census, in `each_command_that_reads_declares_that_it_can_be_undone`, for a command that reads, and in `what_a_command_writes_cannot_be_undone`, for one that writes or destroys, with their plant `a_planted_undoing_is_refused`; and by review, for an effect, and for a reach and a level past what those lines show.
 
 ## The program lists its groups
 
 **The program run with no word lists its groups (of commands) and the commands that stand beside them, and a group run alone, as `firstorder card`, lists its commands, each one entry, read from the list,** so that an agent that has never seen the program finds a command in a few calls, and meets nothing of a higher level before a lower one.
 
-- **A group is read from the commands' words,** and is no entry of the list: the commands whose words open with one word and go on with one that is no flag. A command of one word, or of one word and then a flag, stands beside the groups.
+- **A group is read from the commands' words,** and is no entry of the list: the commands whose words open with one word and go on with another. A command of one word stands beside the groups. No command's words hold a flag: the census refuses one, in `no_command_has_a_flag_among_its_words`.
 - **A listing shows whole levels, the lowest first:** the lowest level always, and each level above it, whole, while the listing holds `wire::Listing::MOST` entries at most. `more` counts what it leaves out, and `--detail full` lists every one.
 - **A new command owes its group nothing but its words:** they open with its group's word, or they are one word. Its level keeps the lowest level of its group, and of the program's listing, within `Listing::MOST` entries: a level that passes them is listed whole and refused by the census.
 
