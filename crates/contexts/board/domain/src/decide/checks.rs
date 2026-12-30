@@ -165,6 +165,7 @@ fn signs_off(card: &Card, caller: &Caller) -> bool {
         Caller::Laptop { actor: _, role: _ }
         | Caller::Turn(_)
         | Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ }
         | Caller::Platform { actor: _ } => false,
     }
 }

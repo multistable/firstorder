@@ -12,7 +12,7 @@ use wire::access::{Caller, Connector, Permission, Role};
 use crate::checks::{actor, asking, card, closed, in_acme, laptop, organisation, person};
 use firstorder_access_domain::check::Board;
 
-/// Returns any caller but a turn, of a person, a laptop, a connector or an extension, numbered 2.
+/// Returns any caller but a turn, of a person, a laptop, a connector, an extension or an automation, numbered 2.
 fn any_caller() -> impl Strategy<Value = Caller> {
     prop_oneof![
         Just(person(2)),
@@ -23,6 +23,7 @@ fn any_caller() -> impl Strategy<Value = Caller> {
             role: Role::Guest
         }),
         Just(Caller::Extension { actor: actor(2) }),
+        Just(Caller::Automation { actor: actor(2) }),
     ]
 }
 

@@ -56,4 +56,7 @@ pub trait Stores {
 
     /// Keeps the organisation `id`, where the store keeps none of it, and each of `actors`, which a unit kept in it, as its member, by hand, as the database role that makes an organisation: a clause of the grants, or of signing in, runs as another, which may write no member. It fails the clause where they are not kept.
     fn members_in(&self, id: &OrganisationId, actors: &[ActorId]) -> impl Future<Output = ()>;
+
+    /// Keeps `actor` as an automation's in the organisation `id`, by hand, as no call of the store does yet. It fails the clause where it is not kept.
+    fn automation_in(&self, id: &OrganisationId, actor: ActorId) -> impl Future<Output = ()>;
 }

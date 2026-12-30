@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, of one organisation: the unit in which it is made, and its members; the tokens' lock, the actors, each a person or the platform, the tokens and the grants, each kept and read in its organisation.
+//! The store on Postgres, of one organisation: the unit in which it is made, and its members; the tokens' lock, the actors, each a person, an automation or the platform, the tokens and the grants, each kept and read in its organisation.
 
 use std::collections::BTreeMap;
 
@@ -370,7 +370,7 @@ async fn was_removed(unit: &mut Transaction, id: &str) -> Result<Option<bool>, F
     .map_err(|error| of(&error))
 }
 
-/// An actor's row, as the store reads it: a person, who has an address, or the platform, which has none.
+/// An actor's row, as the store reads it by an address or as the platform's: a person, who has an address, or the platform, which has none. An actor may be an automation too, which has none either, and neither read finds one.
 enum Row {
     /// A person, by this id, of this address.
     Person {
@@ -397,7 +397,7 @@ fn row(id: Uuid, person_or_platform: &str, address: Option<&str>) -> Result<Row,
         }),
         ("platform", None) => Ok(Row::Platform(id)),
         (said, address) => Err(Failure::Corrupt(format!(
-            "The actor {id} reads as `{said}` with the address {address:?}: a person has an address and the platform none."
+            "The actor {id} reads as `{said}` with the address {address:?}: a person has an address, and neither the platform nor an automation has one."
         ))),
     }
 }
