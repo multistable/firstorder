@@ -11,7 +11,7 @@ Owns:
 - **`dev cases`**: the command that answers each case of standard input by its rule.
 - **`dev read`**: the command that asks the forge for each pull named, as `read.rs` says.
 - **`dev replay`**: the command that replays the board's log, writing nothing.
-- **commands of organisations**: `migrate`, `org create` and `org list`.
+- **commands of organisations**: `migrate`, `org create`, `org invite` and `org list`.
 - **`permission list`**: the command that lists the published permissions, not what its caller holds.
 - **`policy check`**: the command that reads a folder's policy, as `policy::held` says whole.
 - **`policy show`**: the command that gives the policy in force, whole, as the server answers it.

@@ -8,7 +8,8 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::access::{
-    Migrated, OrgCreated, OrganisationId, Organisations, Permission, PublishedPermission,
+    Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
+    PublishedPermission,
 };
 use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
@@ -104,12 +105,10 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/committed.json", answered::<Committed>()),
         Generated::of("contracts/feed.json", feed()),
         Generated::of("contracts/feed-page.json", feed_page()),
-        Generated {
-            path: "contracts/dev-replay.json",
-            text: written(replayed()),
-        },
+        Generated::of("contracts/dev-replay.json", replayed()),
         Generated::of("contracts/migrate.json", answered::<Migrated>()),
         Generated::of("contracts/org-create.json", answered::<OrgCreated>()),
+        Generated::of("contracts/org-invite.json", answered::<OrgInvited>()),
         Generated::of("contracts/org-list.json", answered::<Organisations>()),
         Generated::of("contracts/organisation-id.json", schema::<OrganisationId>()),
         Generated::of("contracts/permissions.json", permissions()),

@@ -49,13 +49,14 @@ Owns:
 - **listing (of commands)**: `Listing`: `listed`, each a `Listed` of `words`, `level`, and a command's `says` or a group's `commands`; and `more`, past its `MOST`. Flow's page owns **listed (of a claim)**.
 - **served**: `serve`'s answer, `Served`: any `listened`. **up (its answer)**: `Up`: `listened`, `organisation`, `person`, its admin. **saying**: a line before either, by `said`: `Saying`, `Whom`; first `listening` or `beating`.
 - **migrated**: `migrate`'s answer, `Migrated`: ids `made` and `kept`.
+- **invited**: `org invite`'s answer, `OrgInvited`: the `organisation`, the `member`, their `address`, the `file` that holds their code, which the answer never does, and when the code `ends`.
 - **organisations (listed)**: `org list`'s answer, `Organisations`: `organisations`, each a `KeptOrganisation` of `id`, `made` and any `removed`; and `after`, the last id, past its `MOST`.
 - **page (of a list)**: `Page`: its `items`, their `count`, the `total` there are, whether `truncated`, and, cut or empty, `guidance`, a sentence.
 - **permission (published)**: `PublishedPermission`: a `permission`, and whether it is `personal`, of the `configuration` and given `by_relation`.
 - **policy (told whole)**: the policy in force as it was written, `PolicyWhole`: its `number`, and `files`, each policy file's text by its name.
 - **credentials (file)**: as TOML, `url` and `token`, `Credentials`, and any `others`: `CredentialsFile`.
 
-Reads from others, each in its owner's sense: [`cli/cli/`](../cli/cli/AGENTS.md)'s hub, command, case, rule, flag, choice, written (of a word), either (of a form), group (of commands), and effect, level, reversible and external (of a command); [`board.md`](../../docs/spec/board.md), log, feed, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy); a context's page, its shapes' words and those of each policy file that it judges; [`access.md`](../../docs/spec/access.md), caller, kind (of session), organisation, token and permission; [`flow.md`](../../docs/spec/flow.md), engine, beat, lease and stand by; [`crates/`](../AGENTS.md)'s hub, row and layer; and [`contexts.md`](../../docs/spec/contexts.md), context.
+Reads from others, each in its owner's sense: [`cli/cli/`](../cli/cli/AGENTS.md)'s hub, command, case, rule, flag, choice, written (of a word), either (of a form), group (of commands), and effect, level, reversible and external (of a command); [`board.md`](../../docs/spec/board.md), log, feed, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy); a context's page, its shapes' words and those of each policy file that it judges; [`access.md`](../../docs/spec/access.md), caller, kind (of session), organisation, member (of an organisation), code (of an invitation), token and permission; [`flow.md`](../../docs/spec/flow.md), engine, beat, lease and stand by; [`crates/`](../AGENTS.md)'s hub, row and layer; and [`contexts.md`](../../docs/spec/contexts.md), context.
 
 Never says: lane; ledger.
 
