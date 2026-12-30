@@ -201,18 +201,23 @@ async fn a_beat_renews_its_lease_between_two_arrivals_or_takes_no_more() {
     }
 }
 
-/// What was not taken, and what was set aside, is told though the follow, or the read of the cards due, then fails and ends the organisation's portion: that failure is told too, after them.
+/// What was taken and dropped, what was not taken, and what was set aside, is told though the follow, or the read of the cards due, then fails and ends the organisation's portion: that failure is told too, after them.
 ///
-/// Scenario: an engine loops for two beats. In the first it meets the arrival 1, of a kind not known, and its follow fails; in the second its taking fails, `no_such_card`, which sets the arrival 1 aside, and its read of the cards due fails.
+/// Scenario: an engine loops for two beats. In the first it takes a delivery that names no pull and meets the arrival 2, of a kind not known, and its follow fails; in the second its taking fails, `no_such_card`, which sets the arrival 2 aside, and its read of the cards due fails.
 ///
 /// Expected behavior:
-/// - the loop tells the arrival 1 of a kind not known and then the failed portion, and in the second beat the failed taking, the arrival 1 set aside and then the failed portion, each with its organisation, and nothing more.
+/// - the loop tells one delivery that names no pull, the arrival 2 of a kind not known and then the failed portion, and in the second beat the failed taking, the arrival 2 set aside and then the failed portion, each with its organisation, and nothing more.
 #[tokio::test(start_paused = true)]
 async fn an_arrival_not_taken_is_told_though_its_organisations_portion_then_fails() {
     let missing = Failure::NoSuchCard(card(9));
+    let takings = [
+        Ok(Taking::Dropped(Dropped::NoPull)),
+        Ok(Taking::Unknown(number(2))),
+        Err(missing.clone()),
+    ];
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None)
-        .arrived(&[Ok(Taking::Unknown(number(1))), Err(missing.clone())], 0)
-        .untaken(Ok(Some(number(1))))
+        .arrived(&takings, 0)
+        .untaken(Ok(Some(number(2))))
         .failing_in(&[Some(Step::Follow), Some(Step::Due)]);
     let mut ticks = Ticking::only(2);
     let stop = ticks.stop();
@@ -230,12 +235,17 @@ async fn an_arrival_not_taken_is_told_though_its_organisations_portion_then_fail
     };
     let aside = Told::SetAside {
         organisation: acme(),
-        arrival: number(1),
+        arrival: number(2),
+    };
+    let dropped = Told::NoPull {
+        organisation: acme(),
+        count: 1,
     };
     assert_eq!(
         told,
         [
-            not_taken(NotTaken::UnknownKind(number(1))),
+            dropped,
+            not_taken(NotTaken::UnknownKind(number(2))),
             not_worked.clone(),
             not_taken(NotTaken::Failed(failed(missing))),
             aside,
