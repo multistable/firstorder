@@ -103,15 +103,36 @@ fn the_line_to_run_again_holds_what_was_typed_and_no_words_of_a_card() {
     assert!(!said.to_string().contains("Secret"), "{said}");
 }
 
-/// Returns the lines that give `command` each argument that its form takes, one line for each flag of its either where it takes one: each value a UUID of its own, counted down from the last, which no sample of the published language holds and every id and name of it reads, but a choice's, its first value; `--expect`'s and `--after-seconds`'s, a whole number; `--options`'s, a list of one option whose text is such a UUID; and `--pieces`'s, a list of one piece whose title is one.
+/// Returns the value that an example of `command` gives `flag`, the first that gives it one; none where no example does.
+fn exampled(command: &Command, flag: &str) -> Option<String> {
+    command.examples.iter().find_map(|line| {
+        let line = shell_words(line)?;
+        let mut words = line.iter().skip_while(|word| word.to_str() != Some(flag));
+        words.nth(1)?.to_str().map(ToOwned::to_owned)
+    })
+}
+
+/// Returns a value of `values`, as a word of a shell's line, for a word that an example of its command writes as `example`, where one does: a choice's first; of one held to how it is written, `fresh`, a UUID of its own, where it reads, else the example's, else `3`, the first of them that reads; and of any text, the example's where it is a list of JSON, which a UUID is not, else `fresh`, and never the example's, which may be what the program would say with no such word, as its key.
+fn worded(values: Values, example: Option<String>, fresh: String) -> String {
+    match values {
+        Values::OneOf(choice) => (choice.valid)().remove(0),
+        Values::Written(written) => [Some(fresh.clone()), example, Some("3".to_owned())]
+            .into_iter()
+            .flatten()
+            .find(|word| (written.reads)(word))
+            .unwrap_or(fresh),
+        Values::Any | Values::Withheld => example
+            .filter(|word| serde_json::from_str::<Vec<Value>>(word).is_ok())
+            .map_or(fresh, |list| format!("'{list}'")),
+    }
+}
+
+/// Returns the lines that give `command` each argument that its form takes, one line for each flag of its either where it takes one: each value as [`worded`] gives it, of what the command's own examples write, and of UUIDs counted down from the last, which no sample of the published language holds and every id and name of it reads.
 fn whole(command: &Command) -> Vec<String> {
     let mut made = u128::MAX;
-    let mut value = |values: Values| match values {
-        Values::OneOf(choice) => (choice.valid)().remove(0),
-        Values::Any | Values::Withheld | Values::Written(_) => {
-            made -= 1;
-            CommentId::numbered(made).to_string()
-        }
+    let mut value = |values: Values, example: Option<String>| {
+        made -= 1;
+        worded(values, example, CommentId::numbered(made).to_string())
     };
     let left_out = command.form.either.map_or_else(
         || vec![None],
@@ -126,7 +147,7 @@ fn whole(command: &Command) -> Vec<String> {
                 Places::OneOrMore(place) | Places::Command(place, _) => vec![place; 2],
             };
             for place in places {
-                line = format!("{line} {}", value(place.values));
+                line = format!("{line} {}", value(place.values, None));
             }
             for flag in command.form.flags {
                 if Some(flag.name) == left_out {
@@ -134,18 +155,10 @@ fn whole(command: &Command) -> Vec<String> {
                 }
                 line = match flag.takes {
                     Takes::Nothing => format!("{line} {}", flag.name),
-                    Takes::Value(_) if ["--expect", "--after-seconds"].contains(&flag.name) => {
-                        format!("{line} {} 3", flag.name)
+                    Takes::Value(values) => {
+                        let value = value(values, exampled(command, flag.name));
+                        format!("{line} {} {value}", flag.name)
                     }
-                    Takes::Value(values) if flag.name == "--options" => {
-                        let options = json!([{"key": "one", "text": value(values)}]);
-                        format!("{line} --options '{options}'")
-                    }
-                    Takes::Value(values) if flag.name == "--pieces" => {
-                        let pieces = json!([{"title": value(values)}]);
-                        format!("{line} --pieces '{pieces}'")
-                    }
-                    Takes::Value(values) => format!("{line} {} {}", flag.name, value(values)),
                 };
             }
             line

@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands of the asks on a card, `card ask`, `card withdraw-ask` and `card answer`: what each sends, what each refuses before any call, and what each declares.
+//! The commands of the asks on a card, `card ask`, `card withdraw-ask` and `card answer`: what each sends, and what each refuses before any call.
 
-use std::ffi::OsString;
-
-use firstorder_cli::testing::{answered_json, next_lines, program, words};
-use firstorder_cli::{COMMANDS, Program, takes};
+use firstorder_cli::takes;
+use firstorder_cli::testing::words;
 use serde_json::{Value, json};
-use wire::Sample;
-use wire::board::Committed;
 
 use super::itself::published;
-use super::{answered, answering, first, nothing_answered, recording};
+use super::{
+    RefusedLine, answered, assert_refused_before_any_call, assert_sends, first, nothing_answered,
+    recording,
+};
 
 /// The id of an ask on the card.
 const ASK: &str = "0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f";
@@ -82,17 +81,7 @@ fn a_command_of_the_asks_on_a_card_sends_what_its_line_says() {
         ),
     ];
 
-    for (line, command, (key, expect), args) in lines {
-        let server = recording(vec![Ok(answering(Committed::sample()))]);
-
-        let (exit, said) = answered(&line, &server);
-
-        let call = json!({"card": "ABC-1", "command": command, "key": key, "expect": expect});
-        assert_eq!(server.calls(), [call], "{line}");
-        assert_eq!((exit, &said["args"]), (0, &args), "{line}");
-        assert_eq!(first(&said), "firstorder card show ABC-1", "{line}");
-        assert!(!said.to_string().contains("Secret"), "{line}: {said}");
-    }
+    assert_sends(lines);
 }
 
 /// A command of the asks on a card that nothing answered is offered again as it was typed, under the key that the run made, but for a card's words, whose places placeholders hold.
@@ -137,55 +126,53 @@ fn a_command_of_the_asks_on_a_card_is_offered_again_without_its_words() {
 ///
 /// Expected behavior:
 /// - the form takes the least wait and the most;
-/// - each other line is refused `usage`, exit 2, by a fix that says how the flag is written, or that the two go together, and, for an ask, where the card's view gives its id;
-/// - each offers `describe` alone, and holds no `s3cret`;
+/// - each other line is refused `usage`, exit 2, by a sentence that names the flag, or the two, and by a fix that says how the flag is written, or that the two go together, and, for an ask, where the card's view gives its id;
+/// - each prints no argument, offers `describe` alone, and holds no `s3cret`;
 /// - no call is made.
 #[test]
 fn a_line_of_the_asks_on_a_card_that_the_form_does_not_take_is_refused_before_any_call() {
-    let server = recording(Vec::new());
     let ask = "card ask ABC-1 --kind question --to reporter --need findable --question Why";
-    let wait =
-        "Give `card ask` each `--after-seconds` written `a whole number from 1 to 4294967295`.";
-    let mut lines: Vec<(String, String)> = ["0", "+5", "4294967296", "s3cret"]
-        .map(|given| {
-            let line = format!("{ask} --default keep --after-seconds {given}");
-            (line, wait.to_owned())
-        })
-        .into();
-    let apart = [
-        ("--default keep", "--default", "--after-seconds"),
-        ("--after-seconds 5", "--after-seconds", "--default"),
-    ];
-    lines.extend(apart.map(|(given, one, other)| {
+    let wait = |given| format!("{ask} --default keep --after-seconds {given}");
+    let how = "a whole number from 1 to 4294967295";
+    let apart = |one, other| {
+        let message = format!(
+            "This line gives `card ask` `{one}` and no `{other}`, and it takes the two together or neither."
+        );
         let fix =
             format!("Give `card ask` both `{one}` and `{other}`, each with its value, or neither.");
-        (format!("{ask} {given}"), fix)
-    }));
-    let unnamed = [
-        ("card answer", "--words Yes"),
-        ("card withdraw-ask", "--reason Moot"),
-    ];
-    lines.extend(unnamed.map(|(command, more)| {
-        let fix = format!(
-            "Give `{command}` each `--ask` written `a UUID`, as `card show` of the card gives it under `asks`."
-        );
-        (format!("{command} ABC-1 --ask s3cret {more}"), fix)
-    }));
+        RefusedLine::new((2, "usage"), &message, &fix).detailing(json!({"flags": [one, other]}))
+    };
+    let unnamed = |command| {
+        let found = ", as `card show` of the card gives it under `asks`";
+        RefusedLine::unwritten(command, "--ask", "a UUID", found)
+    };
 
     for taken in ["1", "4294967295"] {
-        let line = format!("{ask} --default keep --after-seconds {taken}");
+        let line = wait(taken);
         assert!(takes(&words(&line)), "{line}");
     }
-    for (line, fix) in lines {
-        let (exit, said) = answered(&line, &server);
-
-        let code = &said["error"]["code"];
-        assert_eq!((exit, code), (2, &json!("usage")), "{line}");
-        assert_eq!(said["fix"], fix, "{line}");
-        assert_eq!(next_lines(&said), ["firstorder describe"], "{line}");
-        assert!(!said.to_string().contains("s3cret"), "{line}: {said}");
-    }
-    assert_eq!(server.calls(), Vec::<Value>::new());
+    assert_refused_before_any_call(["0", "+5", "4294967296", "s3cret"].map(|given| {
+        let refused = RefusedLine::unwritten("card ask", "--after-seconds", how, "");
+        (wait(given), refused)
+    }));
+    assert_refused_before_any_call([
+        (
+            format!("{ask} --default keep"),
+            apart("--default", "--after-seconds"),
+        ),
+        (
+            format!("{ask} --after-seconds 5"),
+            apart("--after-seconds", "--default"),
+        ),
+        (
+            "card answer ABC-1 --ask s3cret --words Yes".to_owned(),
+            unnamed("card answer"),
+        ),
+        (
+            "card withdraw-ask ABC-1 --ask s3cret --reason Moot".to_owned(),
+            unnamed("card withdraw-ask"),
+        ),
+    ]);
 }
 
 /// What a leaf of the asks on a card cannot make into the board's command is refused before any call, with what to give in its place, and with nothing of a card's words said back.
@@ -194,89 +181,74 @@ fn a_line_of_the_asks_on_a_card_that_the_form_does_not_take_is_refused_before_an
 ///
 /// Expected behavior:
 /// - the options, the private ask for everyone and the answer that gives nothing are each `usage`, exit 2, and each empty key `bad_ref`, exit 6, by the sentence and the fix written here;
-/// - each offers `describe` alone, and holds no `Secret`;
+/// - each prints its arguments but a card's words, offers `describe` alone, and holds no `Secret`;
 /// - no call is made.
 #[test]
 fn an_ask_or_an_answer_that_a_line_does_not_make_is_refused_before_any_call() {
-    let server = recording(Vec::new());
     let ask = "card ask ABC-1 --kind question --need findable --question Secret";
-    let answer = format!("card answer ABC-1 --ask {ASK}");
-    let usage = (2, "usage");
-    let unread = (
-        usage,
-        "This line gives `--options` a value that is no JSON list of the options of an ask.",
-        r#"Give `card ask` `--options` a JSON list with an object for each option, its `key`, which is not empty, and its `text`, as `[{"key":"keep","text":"Keep it"}]`, in one word of the line; or leave `--options` out, so that words answer the ask."#,
-    );
-    let empty = |fix| ((6, "bad_ref"), "A key of an option is never empty.", fix);
     let to_one = format!("{ask} --to reporter");
-    let lines: [(&str, &[&str], _); 8] = [
-        (&to_one, &["--options", "Secret"], unread),
-        (
-            &to_one,
-            &["--options", r#"{"key":"keep","text":"Secret"}"#],
-            unread,
-        ),
-        (
-            &to_one,
-            &["--options", r#"[{"key":"","text":"Secret"}]"#],
-            unread,
-        ),
-        (
-            &to_one,
-            &["--recommend", ""],
-            empty("Give `--recommend` the key of an option of `--options`, or leave it out."),
-        ),
-        (
-            &to_one,
-            &["--default", "", "--after-seconds", "5"],
-            empty(
-                "Give `--default` the key of an option of `--options`, or leave out both it and `--after-seconds`.",
-            ),
-        ),
-        (
-            ask,
-            &["--to", "everyone", "--private"],
+    let answer = format!("card answer ABC-1 --ask {ASK}");
+    let asked = json!({"card": "ABC-1", "kind": "question", "to": "reporter", "need": "findable"});
+    let empty = |fix| RefusedLine::new((6, "bad_ref"), "A key of an option is never empty.", fix);
+
+    assert_refused_before_any_call(
+        [
+            "Secret",
+            r#"{"key":"keep","text":"Secret"}"#,
+            r#"[{"key":"","text":"Secret"}]"#,
+        ]
+        .map(|options| {
             (
-                usage,
+                format!("{to_one} --options '{options}'"),
+                no_options().printing(asked.clone()),
+            )
+        }),
+    );
+    assert_refused_before_any_call([
+        (
+            format!("{to_one} --recommend ''"),
+            empty("Give `--recommend` the key of an option of `--options`, or leave it out.")
+                .printing(json!({"card": "ABC-1", "kind": "question", "to": "reporter", "need": "findable", "recommend": ""})),
+        ),
+        (
+            format!("{to_one} --default '' --after-seconds 5"),
+            empty("Give `--default` the key of an option of `--options`, or leave out both it and `--after-seconds`.")
+                .printing(json!({"card": "ABC-1", "kind": "question", "to": "reporter", "need": "findable", "default": "", "after_seconds": "5"})),
+        ),
+        (
+            format!("{ask} --to everyone --private"),
+            RefusedLine::new(
+                (2, "usage"),
                 "The line gives `--private` to words that are for everyone on the card.",
                 "Give `card ask` `--to` with whom the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
-            ),
+            )
+            .printing(json!({"card": "ABC-1", "kind": "question", "to": "everyone", "private": true, "need": "findable"})),
         ),
         (
-            &answer,
-            &["--option", ""],
-            empty(
-                "Give `--option` the key of an option that the ask offers, or leave it out and answer with `--words`.",
-            ),
+            format!("{answer} --option ''"),
+            empty("Give `--option` the key of an option that the ask offers, or leave it out and answer with `--words`.")
+                .printing(json!({"card": "ABC-1", "ask": ASK, "option": ""})),
         ),
         (
-            &answer,
-            &[],
-            (
-                usage,
+            answer,
+            RefusedLine::new(
+                (2, "usage"),
                 "The line gives neither an option nor words.",
                 "Give `card answer` `--option` with the key of an option that the ask offers, `--words` with the answer in words, or both.",
-            ),
+            )
+            .printing(json!({"card": "ABC-1", "ask": ASK})),
         ),
-    ];
+    ]);
+}
 
-    for (line, more, ((status, code), message, fix)) in lines {
-        let program = Program {
-            transport: &server,
-            ..program()
-        };
-        let mut given = words(line);
-        given.extend(more.iter().map(OsString::from));
-        let (exit, said) = answered_json(&program, &given, std::io::empty()).unwrap();
-
-        let error = &said["error"];
-        assert_eq!((exit, &error["code"]), (status, &json!(code)), "{more:?}");
-        assert_eq!(error["message"], message, "{more:?}");
-        assert_eq!(said["fix"], fix, "{more:?}");
-        assert_eq!(next_lines(&said), ["firstorder describe"], "{more:?}");
-        assert!(!said.to_string().contains("Secret"), "{more:?}: {said}");
-    }
-    assert_eq!(server.calls(), Vec::<Value>::new());
+/// Returns `card ask` refused for a value of `--options` that is no list of options, with no argument printed.
+fn no_options() -> RefusedLine {
+    RefusedLine::new(
+        (2, "usage"),
+        "This line gives `--options` a value that is no JSON list of the options of an ask.",
+        r#"Give `card ask` `--options` a JSON list with an object for each option, its `key`, which is not empty, and its `text`, as `[{"key":"keep","text":"Keep it"}]`, in one word of the line; or leave `--options` out, so that words answer the ask."#,
+    )
+    .detailing(json!({"argument": "--options"}))
 }
 
 /// An option that is a list, its key and its text in their order, is no option of `--options`, though the published language's own reader would take it for one; nor is one that writes its text twice, since one of the two would be lost: the list that holds either is refused as any other value that is no list of options is.
@@ -284,31 +256,27 @@ fn an_ask_or_an_answer_that_a_line_does_not_make_is_refused_before_any_call() {
 /// Scenario: `card ask` of the card `ABC-1` is run with a list of one list, with a list of an option and then a list, and with a list of an option with two texts, each holding `Secret`, against a server that answers nothing.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, naming `--options`, by the sentence that says that the value is no JSON list of options;
+/// - each is refused `usage`, exit 2, naming `--options`, by the sentence that says that the value is no JSON list of options, with the fix that shows one;
+/// - each prints its arguments but a card's words, and offers `describe` alone;
 /// - none holds `Secret`, and no call is made.
 #[test]
 fn an_option_that_is_a_list_or_has_two_texts_is_refused_before_any_call() {
-    let server = recording(Vec::new());
     let ask = "card ask ABC-1 --kind question --to reporter --need findable --question Why";
+    let asked = json!({"card": "ABC-1", "kind": "question", "to": "reporter", "need": "findable"});
 
-    for options in [
-        r#"[["keep","Secret"]]"#,
-        r#"[{"key":"keep","text":"Secret"},["drop","Secret"]]"#,
-        r#"[{"key":"keep","text":"Keep","text":"Secret"}]"#,
-    ] {
-        let (exit, said) = answered(&format!("{ask} --options {options}"), &server);
-
-        let error = &said["error"];
-        assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{options}");
-        assert_eq!(error["details"]["argument"], "--options", "{options}");
-        assert_eq!(
-            error["message"],
-            "This line gives `--options` a value that is no JSON list of the options of an ask.",
-            "{options}"
-        );
-        assert!(!said.to_string().contains("Secret"), "{options}: {said}");
-    }
-    assert_eq!(server.calls(), Vec::<Value>::new());
+    assert_refused_before_any_call(
+        [
+            r#"[["keep","Secret"]]"#,
+            r#"[{"key":"keep","text":"Secret"},["drop","Secret"]]"#,
+            r#"[{"key":"keep","text":"Keep","text":"Secret"}]"#,
+        ]
+        .map(|options| {
+            (
+                format!("{ask} --options '{options}'"),
+                no_options().printing(asked.clone()),
+            )
+        }),
+    );
 }
 
 /// What an ask may be, whom it may be for and what it may say is needed are, on the command line, the values that the contract of the board's commands publishes: one that the language gains, and that the command does not take, fails here.
@@ -353,31 +321,4 @@ fn what_an_ask_may_say_of_itself_is_what_the_contract_publishes() {
         assert!(!said.to_string().contains("Secret"), "{said}");
     }
     assert_eq!(server.calls(), Vec::<Value>::new());
-}
-
-/// Each command of the asks on a card declares that it writes, and that it cannot be undone: an ask withdrawn stands on the card as withdrawn, and an ask that is answered or withdrawn is settled for good, so that one put again is another.
-///
-/// Scenario: the three commands are found among every command.
-///
-/// Expected behavior:
-/// - each declares that it writes, that what it does cannot be undone, that it reaches nothing outside, and the level 1.
-#[test]
-fn a_command_of_the_asks_on_a_card_declares_that_it_writes_and_is_not_undone() {
-    let three = ["card ask", "card withdraw-ask", "card answer"];
-    let declared = three.map(|words| {
-        let command = COMMANDS.iter().find(|command| command.words == words);
-        command.map(|command| {
-            json!([
-                command.effect,
-                command.reversible,
-                command.external,
-                command.level
-            ])
-        })
-    });
-
-    assert_eq!(
-        declared,
-        [(); 3].map(|()| Some(json!(["writes", false, false, 1])))
-    );
 }

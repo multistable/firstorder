@@ -4,7 +4,8 @@
 use firstorder_wire::object::{
     BoardSpec, Etag, Expect, Generation, Id, ManagedBy, Object, Write, judged,
 };
-use firstorder_wire::{Code, Refusal, Sample};
+use firstorder_wire::policy::Boards;
+use firstorder_wire::{Code, Location, Problem, Refusal, Sample};
 use serde_json::{Value, json};
 
 /// Returns the id `text`.
@@ -32,6 +33,14 @@ fn held(managed_by: Option<ManagedBy>) -> Object<BoardSpec> {
         BoardSpec::default(),
         std::collections::BTreeMap::new(),
     )
+}
+
+/// Returns a write of an empty spec, which hands the object to `managed_by`, or to no manager.
+fn handing(managed_by: Option<ManagedBy>) -> Write<BoardSpec> {
+    Write {
+        spec: BoardSpec::default(),
+        managed_by,
+    }
 }
 
 /// A write with no spec makes an object from its id alone, and one with no manager names none.
@@ -72,6 +81,76 @@ fn a_read_edited_is_a_write_whose_servers_fields_are_dropped() {
         json!({"prefix": "CORE", "reopen_within_days": 7})
     );
     assert_eq!(write.managed_by, Some(manager("terraform", "infra-main")));
+}
+
+/// A field that is the server's own is dropped whatever it holds, since a client may send back one that it could not read.
+///
+/// Scenario: a write to `ops` gives a reopen window of 7 days, and beside its spec an etag that is a number, a generation that is a text, defaults that are a list and a status that is a text.
+///
+/// Expected behavior:
+/// - it is read, with the reopen window alone in its spec, and hands the object to no manager.
+#[test]
+fn a_servers_field_of_the_wrong_type_is_dropped() {
+    let body = json!({
+        "etag": 7,
+        "generation": "first",
+        "defaults": [],
+        "status": "ready",
+        "spec": {"reopen_within_days": 7},
+    });
+
+    let write = Write::<BoardSpec>::read(&id("ops"), &body).unwrap();
+
+    let spec = BoardSpec {
+        reopen_within_days: Some(7),
+        ..BoardSpec::default()
+    };
+    assert_eq!(
+        write,
+        Write {
+            spec,
+            managed_by: None,
+        }
+    );
+}
+
+/// What a judge of the spec finds is said with what does not read, in one refusal, and the judge is given what does read.
+///
+/// Scenario: a write to `ops` gives a reopen window of −1, `hidden` and a field `colour`, and its judge finds a problem at `/spec/hidden`; then a write with `hidden` alone, to the same judge.
+///
+/// Expected behavior:
+/// - the first is refused `invalid` with three problems: the two that do not read, in the order of the spec's fields, and then the judge's, which was given `hidden` alone;
+/// - the second is refused with the judge's alone.
+#[test]
+fn what_a_judge_finds_is_said_with_what_does_not_read() {
+    let judge = |spec: &BoardSpec| {
+        assert_eq!(serde_json::to_value(spec).unwrap(), json!({"hidden": true}));
+        vec![Problem::at(
+            Location::value(&["spec", "hidden"]),
+            "Not here.",
+        )]
+    };
+    let pointers = |spec: Value| -> Value {
+        let body = json!({"spec": spec});
+        let refused = Write::read_and_judge(&id("ops"), &body, judge).unwrap_err();
+        assert_eq!(refused.code(), Code::Invalid);
+        let problems = written(&refused)["details"]["problems"].take();
+        problems
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|one| one["pointer"].clone())
+            .collect()
+    };
+
+    let both = pointers(json!({"reopen_within_days": -1, "hidden": true, "colour": "red"}));
+    let alone = pointers(json!({"hidden": true}));
+
+    assert_eq!(
+        both,
+        json!(["/spec/reopen_within_days", "/spec/colour", "/spec/hidden"])
+    );
+    assert_eq!(alone, json!(["/spec/hidden"]));
 }
 
 /// A write refuses, each at its path, an id that is not its address's, a field that it does not know at its top or in its spec, and a value of its spec that does not read.
@@ -159,9 +238,10 @@ fn a_write_is_refused_where_what_it_expects_does_not_hold() {
     let ops = held(None);
     let read = Expect::At(Etag::new("read"));
 
-    let made = judged(Some(&ops), &Expect::Absent, None, None).unwrap_err();
-    let gone = judged::<BoardSpec>(None, &read, None, None).unwrap_err();
-    let moved = judged(Some(&ops), &read, None, None).unwrap_err();
+    let write = handing(None);
+    let made = judged(Some(&ops), &Expect::Absent, None, &write).unwrap_err();
+    let gone = judged(None, &read, None, &write).unwrap_err();
+    let moved = judged(Some(&ops), &read, None, &write).unwrap_err();
 
     assert_eq!(
         (made.code() == Code::AlreadyExists, made.status()),
@@ -189,8 +269,9 @@ fn only_the_manager_writes_an_object_that_one_manages() {
     let by_hand = held(None);
     let at = Expect::At(Etag::new("held"));
 
-    let person = judged(Some(&managed), &at, None, None).unwrap_err();
-    let elsewhere = judged(Some(&managed), &at, Some(&other), None).unwrap_err();
+    let write = handing(None);
+    let person = judged(Some(&managed), &at, None, &write).unwrap_err();
+    let elsewhere = judged(Some(&managed), &at, Some(&other), &write).unwrap_err();
 
     for refused in [&person, &elsewhere] {
         assert_eq!(
@@ -203,16 +284,82 @@ fn only_the_manager_writes_an_object_that_one_manages() {
         );
     }
     assert_eq!(
-        judged(Some(&managed), &at, Some(&workspace), Some(folder.clone())).unwrap(),
+        judged(
+            Some(&managed),
+            &at,
+            Some(&workspace),
+            &handing(Some(folder.clone()))
+        )
+        .unwrap(),
         Some(folder)
     );
-    assert_eq!(judged(Some(&by_hand), &at, None, None).unwrap(), None);
+    assert_eq!(judged(Some(&by_hand), &at, None, &write).unwrap(), None);
     assert_eq!(
-        judged(Some(&by_hand), &at, Some(&workspace), None).unwrap(),
+        judged(Some(&by_hand), &at, Some(&workspace), &write).unwrap(),
         Some(workspace.clone())
     );
     assert_eq!(
-        judged::<BoardSpec>(None, &Expect::Absent, Some(&workspace), None).unwrap(),
+        judged(None, &Expect::Absent, Some(&workspace), &write).unwrap(),
         Some(workspace)
     );
+}
+
+/// A field that is fixed when the object is made is carried by a write only as it stands, and one that a write changes is refused at the field.
+///
+/// Scenario: the board `ops` is held, once with the prefix `OPS` written in its spec, and once with it left out, so that `OPS`, its id's letters, is in force. Each is written with the prefix `OPS`, with the prefix `WEB`, and with none.
+///
+/// Expected behavior:
+/// - the prefix `OPS` is taken of both, and none of the board that leaves it out;
+/// - the prefix `WEB` is refused of both, and none of the board that gives one: each `invalid`, with one problem at `/spec/prefix`;
+/// - a write at another etag that changes the prefix is refused `stale`.
+#[test]
+fn a_write_that_changes_a_fixed_field_is_refused_at_the_field() {
+    let spec = |prefix: Option<&str>| -> BoardSpec {
+        let given = prefix.map_or_else(|| json!({}), |prefix| json!({"prefix": prefix}));
+        serde_json::from_value(given).unwrap()
+    };
+    let default = Boards::samples().remove(0).board.remove(0);
+    let board = |prefix: Option<&str>| {
+        let spec = spec(prefix);
+        let (_, defaults) = spec.in_force(&id("ops"), &default);
+        Object::new(
+            id("ops"),
+            Etag::new("held"),
+            Generation::FIRST,
+            None,
+            spec,
+            defaults,
+        )
+    };
+    let write = |held: &Object<BoardSpec>, etag: &str, prefix: Option<&str>| {
+        let write = Write {
+            spec: spec(prefix),
+            managed_by: None,
+        };
+        judged(Some(held), &Expect::At(Etag::new(etag)), None, &write)
+    };
+    let (gives, leaves_out) = (board(Some("OPS")), board(None));
+
+    assert_eq!(write(&gives, "held", Some("OPS")), Ok(None));
+    assert_eq!(write(&leaves_out, "held", Some("OPS")), Ok(None));
+    assert_eq!(write(&leaves_out, "held", None), Ok(None));
+    for (held, prefix) in [
+        (&gives, Some("WEB")),
+        (&gives, None),
+        (&leaves_out, Some("WEB")),
+    ] {
+        let refused = write(held, "held", prefix).unwrap_err();
+        assert_eq!(refused.code(), Code::Invalid, "{prefix:?}");
+        assert_eq!(
+            written(&refused)["details"],
+            json!({"problems": [{
+                "location": "value",
+                "pointer": "/spec/prefix",
+                "message": "The field is set when the object is made, and never changed: a write gives it as it stands.",
+            }]}),
+            "{prefix:?}"
+        );
+    }
+    let stale = write(&gives, "older", Some("WEB")).unwrap_err();
+    assert_eq!(stale.code(), Code::Stale);
 }
