@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints, as `serve` answers them, the board's but where it is said: asked over HTTP of the built program, on a test database of its own, by the first admin of the organisation `local`, whose token `org create` wrote. What they answer by the organisation that the address names is in `organisations`, and what each endpoint of the table answers a live token of another, and a request that it refuses for its form, in `every`; what the read of an organisation's settings answers in `settings`, what the reads of its tags answer in `tags`, what the read of its whole policy answers in `policy`, what the list of its open cards answers in `listed`, what a page of the feed answers in `feed`, what a board that the policy closes tells by any of them in `closed`, what they answer an automation in `automations`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, what is told of one that the store failed in `failed`, what is logged of one that fails once its caller is gone in `gone`, which policy judges a command whose body comes later than its head in `judged`, what the one that makes a pool answers in `pools`, what those of a pool's runner answer in `runners`, and what the router mounts, against the table that declares it, in `mounted`.
+//! The endpoints, as `serve` answers them, the board's but where it is said: asked over HTTP of the built program, on a test database of its own, by the first admin of the organisation `local`, whose token `org create` wrote. What they answer by the organisation that the address names is in `organisations`, and what each endpoint of the table answers a live token of another, and a request that it refuses for its form, in `every`; what the read of an organisation's settings answers in `settings`, what the reads of its tags answer in `tags`, what the read of its whole policy answers in `policy`, what the list of its open cards answers in `listed`, what a page of the feed answers in `feed`, what a board that the policy closes tells by any of them in `closed`, what they answer an automation in `automations`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, what is told of one that the store failed in `failed`, what the one that makes a pool answers in `pools`, what those of a pool's runner answer in `runners`, and what the router mounts, against the table that declares it, in `mounted`.
 
 mod automations;
 mod closed;
 mod every;
 mod failed;
 mod feed;
-mod gone;
-mod judged;
 mod listed;
 mod mounted;
 mod organisations;

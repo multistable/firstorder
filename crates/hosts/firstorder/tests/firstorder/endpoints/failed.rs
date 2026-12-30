@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the built program tells of a request that its store failed: to whoever called, the failure's code and nothing of the store's own words; and to whoever runs it one log line, whichever context's endpoint was asked.
+//! What the built program tells of a request that its store failed: to whoever called, the failure's code and nothing of the store's own words; and to whoever runs it one log line, whichever context's endpoint was asked. What is logged of a request that fails once its caller is gone is in `gone`.
+
+mod gone;
 
 use serde_json::{Value, json};
 

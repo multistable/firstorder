@@ -17,9 +17,9 @@ use tokio::net::TcpListener;
 use tokio::task::yield_now;
 use tokio::time::timeout;
 
-use super::failed::line;
-use super::panicked::endpoints_over;
+use super::line;
 use crate::calls::{CARD, by, cards_of, made_up, pairs, request};
+use crate::endpoints::panicked::endpoints_over;
 use crate::logged::{captured, logged};
 use crate::running::WAIT;
 use crate::serve::{LOCAL, LOOPBACK, fresh, local};
