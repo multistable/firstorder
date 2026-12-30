@@ -16,7 +16,7 @@ use crate::judging::Judging;
 ///
 /// `not_signed_in` where `shown` is none, no token of ours, or one of another type, as a pool's, whatever `org` is; `no_organisation` where it is a laptop's token and `org` is not its organisation's id.
 pub fn token_at(org: &str, shown: Option<&str>) -> Result<Token, Box<Refusal>> {
-    access_application::token_at(org, shown, TokenType::Laptop).map_err(refused)
+    access_application::token_at(org, shown, &[TokenType::Laptop]).map_err(refused)
 }
 
 /// Returns the actor whose laptop's token `token` is, where the token is live, as access's `actor_of` reads it: the token alone, by its hash, outside any unit. It touches nothing of the board.
