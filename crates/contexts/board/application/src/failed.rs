@@ -17,12 +17,12 @@ pub enum Doing {
 pub(crate) fn met(failure: Failure, doing: Doing) -> Box<Refusal> {
     Box::new(match doing {
         Doing::Sending => before_finish(failure),
-        Doing::Reading => unread(failure),
+        Doing::Reading => while_reading(failure),
     })
 }
 
 /// Returns the refusal that a failure of the store answers a read: `busy` for a connection not given in time and for one gone; `bug` as [`before_finish`] says.
-fn unread(failure: Failure) -> Refusal {
+fn while_reading(failure: Failure) -> Refusal {
     match failure {
         Failure::Busy(Busy::NotGiven | Busy::NumberTaken) | Failure::Lost => Refusal::new(
             Code::Busy,
