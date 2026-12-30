@@ -68,7 +68,7 @@ pub struct FailedTry {
 /// What the engine did in one organisation within its portion of a beat: it took what arrived, as `taken` says, followed the log, as `followed` says, advanced each card that was due, in order, as `advanced` says, and performed each effect that was due then, in order, as `performed` says. A taking or a follow that found the lease superseded advances nothing, and a beat that could not renew its lease takes up none of the cards and of the effects that it had not come to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Worked {
-    /// Each arrival that the engine took, in order, or why it did not take the next, which is then the last.
+    /// Each arrival that the engine took, in order, a delivery that brought nothing forward among them, or why it did not take the next, which is then the last.
     pub taken: Vec<Result<Taking, FailedTaking>>,
     /// The arrival that the engine set aside, since it failed to take it once too often: at most one, the one that it failed to take last.
     pub set_aside: Option<ArrivalNumber>,
@@ -345,7 +345,7 @@ async fn take<E: Engine>(
         };
         let last = match &took {
             Ok(Taking::Nothing) => break,
-            Ok(Taking::Taken(_)) => false,
+            Ok(Taking::Taken(_) | Taking::Dropped(_)) => false,
             Ok(
                 Taking::Unknown(_)
                 | Taking::PassedOver(_)

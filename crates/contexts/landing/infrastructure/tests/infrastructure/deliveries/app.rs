@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The manifest of the program's app at the forge, held whole: its events to the tests' list of those that the program reads, its rights to those that the app may ask for, its two addresses to the program's paths on the one host that stands for its reader's, and each other field to its value.
+//! The manifest of the program's app at the forge, held whole: its events to those that the program reads, its rights to those that the app may ask for, its two addresses to the program's paths on the one host that stands for its reader's, and each other field to its value.
 
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
 
-use super::bodies::EVENTS;
+use super::bodies::read_events;
 
 /// The manifest, from which whoever runs the program registers an app.
 const MANIFEST: &str = include_str!("../../../../../../../packaging/app/manifest.json");
@@ -36,13 +36,13 @@ fn assert_each_is_in(named: &BTreeSet<String>, among: &BTreeSet<String>, mend: &
     assert!(lacking.is_empty(), "{lacking:?}: {mend}");
 }
 
-/// The app asks for each event on the list of those that the program reads, and for no other.
+/// The app asks for each event that the program reads, and for no other.
 ///
-/// Scenario: the events that the manifest asks for are held to [`EVENTS`], the list by hand of those that the program reads, less the two that the forge sends to every app and that none can ask for; and then those to these.
+/// Scenario: the events that the manifest asks for are held to every event of the closed set that the program reads, less the two that the forge sends to every app and that none can ask for; and then those to these.
 ///
 /// Expected behavior:
-/// - each event that is asked for is on the list, and is one that an app must ask for;
-/// - each event of the list that an app must ask for is asked for.
+/// - each event that is asked for is one that the program reads, and that an app must ask for;
+/// - each event that the program reads and that an app must ask for is asked for.
 #[test]
 fn the_app_asks_for_the_events_that_the_program_reads_and_for_no_other() {
     let manifest = manifest();
@@ -51,13 +51,15 @@ fn the_app_asks_for_the_events_that_the_program_reads_and_for_no_other() {
     );
     let asked = asked.iter().map(|event| event.as_str().unwrap().to_owned());
     let asked: BTreeSet<String> = asked.collect();
-    let read = EVENTS.into_iter().filter(|event| !UNASKED.contains(event));
+    let read = read_events()
+        .into_iter()
+        .filter(|event| !UNASKED.contains(event));
     let read: BTreeSet<String> = read.map(str::to_owned).collect();
 
     assert_each_is_in(
         &asked,
         &read,
-        "asked for, and the program does not read it, or the forge sends it unasked. Take it out of `default_events`, or read it in `src/deliveries/events.rs`.",
+        "asked for, and the program does not read it, or the forge sends it unasked. Take it out of `default_events`, or read it: add it to `ReadEvent`, in `src/deliveries/events.rs`.",
     );
     assert_each_is_in(
         &read,

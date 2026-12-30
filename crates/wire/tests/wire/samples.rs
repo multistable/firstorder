@@ -13,7 +13,7 @@ use firstorder_wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, RegisterCall,
     RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
-use firstorder_wire::landing::ForgeAnswers;
+use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
 use firstorder_wire::object::{BoardSpec, Object, PoolMade, PoolMake, SettingsSpec};
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
@@ -328,6 +328,10 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
         ("contracts/pool-runner.json", pool_calls()),
         ("contracts/attempt-arrivals.json", arrivals()),
+        (
+            "contracts/delivery-arrival.json",
+            json_of(DeliveryArrival::samples()),
+        ),
         (
             "contracts/refusal.json",
             json_of([usage(), usage().with_details(details)]),
