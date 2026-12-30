@@ -2,6 +2,7 @@
 //! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool and those of a pool's runner (of a pool), which answer for each organisation of the database, its pages, as [`pages`] says, its one answer to any other path, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod engine;
+mod looped;
 mod nowhere;
 mod pages;
 mod part;
@@ -11,7 +12,6 @@ mod signing;
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
-use std::pin::pin;
 use std::time::Duration;
 
 use axum::Router;
@@ -20,14 +20,12 @@ use axum::http::StatusCode;
 use axum::routing::get;
 use board_infrastructure::PostgresStore;
 use cli::{Part, Refused, Serve, Serving};
-use flow_application::RENEW_SECONDS;
-use flow_processes::Every;
 use landing_application::Landing;
 use pg::{Address, Database, Reading};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
-use tokio::sync::{mpsc, oneshot, watch};
+use tokio::sync::{oneshot, watch};
 use wire::access::OrganisationId;
 use wire::{Code, Saying, Served};
 
@@ -37,6 +35,7 @@ use crate::read::OnGitHub;
 use crate::refusals::{OpenedBy, unasked, unserved};
 use crate::tables;
 
+use looped::{beside, looped};
 use signing::Keys;
 
 /// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
@@ -346,80 +345,6 @@ fn stores(
             access: access_infrastructure::PostgresStore::new(bound),
         }
     }
-}
-
-/// Runs the engine's loop, which `engine` makes, beside `other`, what the program does but for its engine, until that ends or the loop does, and says to `saying` each line that the loop sends. For a program that runs both parts, `other` is the server, as [`answering`] runs it; for one that runs the engine alone, its stop, and nothing more. It hands `engine` what ends once the loop is told to stop, which is once `other` ended, and where the loop sends what the program says. The loop then ends after its beat in flight and the give-back of its lease, which it waits for `bound` at most, together; what still runs then is cut, and nothing tells it. It returns once it has said every line that the loop sent: a stand-by that the last beat told is said too.
-///
-/// A loop that ends before it is told to stop, by a panic or otherwise, ends this at once, whatever requests the server is answering, so that no program goes on answering with no engine behind it; and where `other` ended at that same moment, the loop's end is the answer.
-///
-/// # Errors
-///
-/// `bug` where the loop ended before it was told to stop; what `other` refused; and, where it refused nothing, `bug` where the loop panicked once it was told to stop.
-async fn beside<L>(
-    other: impl Future<Output = Result<(), Box<Refused>>>,
-    engine: impl FnOnce(oneshot::Receiver<()>, mpsc::UnboundedSender<Saying>) -> L,
-    saying: &mut dyn FnMut(&Saying) -> bool,
-    bound: Duration,
-) -> Result<(), Box<Refused>>
-where
-    L: Future<Output = ()> + Send + 'static,
-{
-    let (halt, halted) = oneshot::channel::<()>();
-    let (standing, mut stands) = mpsc::unbounded_channel::<Saying>();
-    let mut beating = tokio::spawn(engine(halted, standing));
-    let mut other = pin!(other);
-    // How the rest of the program ended, or none where the loop ended first.
-    let stopped = loop {
-        tokio::select! {
-            // The loop's end is read first, so that one that is ready with the other's is the same answer at every run.
-            biased;
-            _ = &mut beating => break None,
-            ended = &mut other => break Some(ended),
-            Some(said) = stands.recv() => {
-                // A line that did not go out is not said again: the next stand-by says it.
-                let _ = saying(&said);
-            }
-        }
-    };
-    drop(halt);
-    let ended = match stopped {
-        // The loop has answered, and to ask a task that has answered again is a panic.
-        None => Err(unlooped()),
-        Some(stopped) => match tokio::time::timeout(bound, beating).await {
-            Ok(Err(_)) => stopped.and_then(|()| Err(unlooped())),
-            Ok(Ok(())) | Err(_) => stopped,
-        },
-    };
-    while let Ok(said) = stands.try_recv() {
-        let _ = saying(&said);
-    }
-    ended
-}
-
-/// Refuses as a `bug` a loop of the engine's that ended otherwise than by its stop. It takes nothing of how the loop ended, since the error of a task that panicked prints the panic's own words, which may hold a value from outside; a panic's place is in its log line.
-fn unlooped() -> Box<Refused> {
-    Refused::bug(
-        "The engine's loop ended, and not by the program's stop, so the program ended with it.",
-    )
-}
-
-/// Runs `engine`'s loop until `halted` ends, sending to `standing` what the program says each time the engine begins to stand by, and writing each failure that it tells, and each card that it passed over, as a log line. Taking the lease is not said.
-async fn looped(
-    engine: engine::Engine,
-    halted: oneshot::Receiver<()>,
-    standing: mpsc::UnboundedSender<Saying>,
-) {
-    // The one place that the loop's ticks are made: as its first beat begins, so that each is counted from when the beat before began.
-    let mut ticks = Every::new(Duration::from_secs(RENEW_SECONDS.into()));
-    let halted = async move {
-        let _ = halted.await;
-    };
-    flow_processes::run(&engine, &mut ticks, halted, |told| {
-        if let Some(said) = crate::logging::told(&told) {
-            let _ = standing.send(said);
-        }
-    })
-    .await;
 }
 
 /// Ends once `bound` has passed after `begun` says that a stop began, so that the stop waits no longer for the requests that are still being answered then, which go on until the program ends; never where no stop began.
