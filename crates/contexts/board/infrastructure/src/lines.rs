@@ -145,7 +145,7 @@ pub(crate) enum Folded {
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, where the lines make no card, or where `board` is no board's id.
+/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Corrupt`] where the lines make no card, or where `board` is no board's id.
 pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Failure> {
     match folded(rows)? {
         Some(Folded::Card(card)) => Ok(Read::Card(card)),
@@ -168,7 +168,7 @@ pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Fail
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read.
+/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read.
 pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Failure> {
     let mut entries = Vec::with_capacity(rows.len());
     for row in rows {
@@ -192,10 +192,10 @@ pub(crate) struct Unread {
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where it is of a kind and a shape that this program knows, and does not read.
+/// [`Failure::Unread`] where it is of a kind and a shape that this program knows, and does not read.
 pub(crate) fn readable(row: Row) -> Result<Readable, Failure> {
     parsed(row).map_err(|unread| {
-        Failure::Corrupt(format!(
+        Failure::Unread(format!(
             "The line {} of the log does not read as a line of `{}`.",
             unread.seq, unread.kind
         ))

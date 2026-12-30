@@ -9,7 +9,7 @@ use super::{BOARDS, Judging, REPORTER, WRITER, gone, listing, log, note, on_page
 use crate::given::{Granted, board, card, kept};
 
 /// A person whom no policy here lists, who is given the role `member` at the organisation and nothing else.
-const MEMBER: ActorId = ActorId::numbered(0xe018);
+pub(super) const MEMBER: ActorId = ActorId::numbered(0xe018);
 
 /// A person whom no policy here lists, who is given the role `viewer` on the board `main` alone.
 const VIEWER: ActorId = ActorId::numbered(0xe017);

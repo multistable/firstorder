@@ -30,10 +30,10 @@ fn seq(number: u64) -> Seq {
 }
 
 /// Returns why a card whose line `line`, a note, does not read was not advanced, which has failed since the second `since`.
-fn corrupt(line: u64, since: u32) -> NotAdvanced {
+fn unread(line: u64, since: u32) -> NotAdvanced {
     let sentence = format!("The line {line} of the log does not read as a line of `note.added`.");
     NotAdvanced {
-        failure: Failure::Board(board_application::Failure::Corrupt(sentence)),
+        failure: Failure::Board(board_application::Failure::Unread(sentence)),
         kept: Ok(Failing::Since(at(since))),
     }
 }
@@ -103,7 +103,7 @@ async fn a_line_that_does_not_read_stops_its_card_alone() {
         more: false,
         unread: vec![],
     };
-    let failed = (card(1), Err(corrupt(3, 10)));
+    let failed = (card(1), Err(unread(3, 10)));
     let advanced = (card(2), Ok(left_investigation()));
     assert_eq!(
         beats[1..],
@@ -148,7 +148,7 @@ async fn a_line_that_does_not_read_is_told_once() {
             Told::NotAdvanced {
                 organisation,
                 card: card(1),
-                why: corrupt(2, 10),
+                why: unread(2, 10),
             },
         ]
     );

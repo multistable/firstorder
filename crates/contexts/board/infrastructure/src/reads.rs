@@ -35,7 +35,7 @@ struct Kept {
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Corrupt`] where no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn card(database: &Bound, card: CardId) -> Result<Option<Read>, Failure> {
     let (org, id) = (database.key().as_str(), card.as_uuid());
     let mut reading = database.begin().await.map_err(read)?;
@@ -148,7 +148,7 @@ fn fed(row: Row) -> Result<Fed, Failure> {
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     let org = database.key().as_str();
     let mut reading = snapshot(database).await?;
@@ -188,7 +188,7 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     };
     let mut lines: BTreeMap<Uuid, Vec<Row>> = BTreeMap::new();
     // A line that names no card is read and counted, and folds into no card: one that does
-    // not read is `Corrupt`, as one of a card's is, though the feed goes past both.
+    // not read ends the replay, as one of a card's does, though the feed goes past both.
     for row in rows {
         match row.card {
             Some(card) => lines.entry(card).or_default().push(row),

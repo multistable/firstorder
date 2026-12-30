@@ -70,7 +70,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] after a card of a greater id, after the time was read or after the head, [`Failure::Busy`] where the lock was not given in time, and [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or no line creates a card that the store keeps.
+    /// [`Failure::Misused`] after a card of a greater id, after the time was read or after the head, [`Failure::Busy`] where the lock was not given in time, [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Corrupt`] where no line creates a card that the store keeps.
     fn lock(
         &self,
         unit: Self::Unit,
@@ -92,7 +92,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where the unit has not locked `card`, or where the card holds a line that a newer program wrote, which its lock answered as [`Read::Newer`]; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where the unit has not locked `card`, or where the card holds a line that a newer program wrote, which its lock answered as [`Read::Newer`]; [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn lines(
         &self,
         unit: Self::Unit,
@@ -113,7 +113,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] for a count of a board that the unit has not locked, for a comment on a card that it has not locked, or before the time was read; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows, which the reporter or the cause is read from, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] for a count of a board that the unit has not locked, for a comment on a card that it has not locked, or before the time was read; [`Failure::Unread`] where a line of a kind and a shape that this program knows, which the reporter or the cause is read from, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn facts(
         &self,
         unit: Self::Unit,
@@ -206,7 +206,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, or no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Corrupt`] where no line creates a card that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn read_card(&self, card: CardId)
     -> impl Future<Output = Result<Option<Read>, Failure>> + Send;
 
@@ -266,7 +266,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read, and [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn replay(&self) -> impl Future<Output = Result<Replay, Failure>> + Send;
 }
 

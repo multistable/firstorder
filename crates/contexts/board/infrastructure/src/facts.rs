@@ -20,7 +20,7 @@ const DAY: i64 = 86_400_000_000;
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the time was read, for a count of a board that the unit has not locked, or for a comment on a card that it has not locked; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows, which the reporter or the cause is read from, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the time was read, for a count of a board that the unit has not locked, or for a comment on a card that it has not locked; [`Failure::Unread`] where a line of a kind and a shape that this program knows, which the reporter or the cause is read from, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn facts(
     mut unit: Transaction,
     org: &str,

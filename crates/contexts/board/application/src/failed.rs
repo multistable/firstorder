@@ -4,7 +4,7 @@
 use board_ports::{Busy, Failure};
 use wire::{Code, Refusal};
 
-/// Returns the refusal that a failure of the store answers before [`finish`](board_ports::Store::finish), where nothing of the unit was kept: `busy` for a lock or a connection not given in time, for a policy's number that another writer kept first and for a connection gone, `bug` for a call out of the port's order, for what the store holds that breaks its shape, and for a race that the command met again after running once more.
+/// Returns the refusal that a failure of the store answers before [`finish`](board_ports::Store::finish), where nothing of the unit was kept: `busy` for a lock or a connection not given in time, for a policy's number that another writer kept first and for a connection gone, `bug` for a call out of the port's order, for a line of the log that does not read, for what the store holds that breaks its shape, and for a race that the command met again after running once more.
 pub(crate) fn before_finish(failure: Failure) -> Refusal {
     match failure {
         Failure::Busy(Busy::NotGiven) => Refusal::new(
@@ -24,7 +24,9 @@ pub(crate) fn before_finish(failure: Failure) -> Refusal {
             "Another unit kept a card of the same id first, on another board, and again when the command ran once more, though a card of one id is kept once.",
         ),
         Failure::Misused(sentence) => Refusal::new(Code::Bug, sentence),
-        Failure::Corrupt(sentence) => Refusal::new(Code::Bug, &sentence),
+        Failure::Unread(sentence) | Failure::Corrupt(sentence) => {
+            Refusal::new(Code::Bug, &sentence)
+        }
     }
 }
 
@@ -35,7 +37,9 @@ pub(crate) fn at_finish(failure: Failure) -> Refusal {
             Code::Busy,
             "The connection to the store went while the command was being kept, so it is not known whether it was. Send the same command again under its key: it is answered as it was kept, or kept now, once.",
         ),
-        Failure::Raced | Failure::Misused(_) | Failure::Corrupt(_) => before_finish(failure),
+        Failure::Raced | Failure::Misused(_) | Failure::Unread(_) | Failure::Corrupt(_) => {
+            before_finish(failure)
+        }
     }
 }
 
@@ -46,7 +50,9 @@ pub(crate) fn unwritten(failure: Failure) -> Refusal {
             Code::Busy,
             "The store was busy, or its connection went, before the write was kept, and nothing of it was. Send the same write again.",
         ),
-        Failure::Raced | Failure::Misused(_) | Failure::Corrupt(_) => before_finish(failure),
+        Failure::Raced | Failure::Misused(_) | Failure::Unread(_) | Failure::Corrupt(_) => {
+            before_finish(failure)
+        }
     }
 }
 
@@ -57,6 +63,8 @@ pub(crate) fn unwritten_at_finish(failure: Failure) -> Refusal {
             Code::Busy,
             "The connection to the store went while the write was being kept, so it is not known whether it was. Read the object again: it holds the write, or stands at the etag that the write was sent at, and then the same write may be sent again.",
         ),
-        Failure::Raced | Failure::Misused(_) | Failure::Corrupt(_) => unwritten(failure),
+        Failure::Raced | Failure::Misused(_) | Failure::Unread(_) | Failure::Corrupt(_) => {
+            unwritten(failure)
+        }
     }
 }

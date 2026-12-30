@@ -162,18 +162,18 @@ fn unread(seq: u64, card: Option<CardId>) -> Fed {
 
 /// Returns the failure of a read that ends at the line `seq`, a note that does not read, which says nothing of its row but that.
 fn ended_at(seq: u64) -> Failure {
-    Failure::Corrupt(format!(
+    Failure::Unread(format!(
         "The line {seq} of the log does not read as a line of `note.added`."
     ))
 }
 
-/// A line that names no card, of a kind and a shape that this program knows, that does not read is passed by a follow, by its number and its kind alone, and is `Corrupt` in a replay.
+/// A line that names no card, of a kind and a shape that this program knows, that does not read is passed by a follow, by its number and its kind alone, and is `Unread` in a replay.
 ///
 /// Scenario: a line about the organisation of the kind `note.added`, in its shape 1, is written by hand with an empty body, which is not that kind's shape; the log is followed, and replayed.
 ///
 /// Expected behavior:
 /// - the follow passes the line 1 as unread, with no card and its kind `note.added`, and the head 1;
-/// - the replay is `Corrupt`, naming the line 1 and its kind.
+/// - the replay is `Unread`, naming the line 1 and its kind.
 #[tokio::test]
 async fn a_line_that_names_no_card_and_does_not_read_is_passed_by_a_follow_and_corrupt_in_a_replay()
 {
@@ -218,7 +218,7 @@ const SPOILT: &str = r#"
 /// Expected behavior:
 /// - the follow and the page of the log hold the two creations as they were kept, and the eight lines between them as unread, on the card 1, and each line of the page is of `main`;
 /// - the card 1's page is the first nine of them, in their order, and its pages of one line are the same nine, one by one, though the line 7 says the lowest revision;
-/// - the card 2 reads, and the card 1 is `Corrupt`, as the replay is, at the line 7: each reads a card's lines by their revisions, and that line's is now the lowest.
+/// - the card 2 reads, and the card 1 is `Unread`, as the replay is, at the line 7: each reads a card's lines by their revisions, and that line's is now the lowest.
 #[tokio::test]
 async fn whatever_of_a_line_does_not_read_the_feed_passes_it_and_its_card_does_not_fold() {
     let empty = Empty::create().await.unwrap();
@@ -269,7 +269,7 @@ async fn whatever_of_a_line_does_not_read_the_feed_passes_it_and_its_card_does_n
 /// Expected behavior:
 /// - the page is `Corrupt` at the line whose board does not read; the follow, which gives no board, passes both lines;
 /// - the follow and the page are each `Corrupt` at the line whose number is past the greatest;
-/// - neither meets the line whose number is below the first: each holds the creation alone, and the card is `Corrupt`, naming the line 0.
+/// - neither meets the line whose number is below the first: each holds the creation alone, and the card is `Unread`, naming the line 0.
 #[tokio::test]
 async fn a_line_whose_number_or_board_does_not_read_fails_the_read_that_needs_it() {
     let empty = Empty::create().await.unwrap();

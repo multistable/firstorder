@@ -195,7 +195,7 @@ async fn ask<S: Store, A: Grants<S::Unit>>(
     Ok(())
 }
 
-/// Reads anew each card whose private words one of `lines` may hold, where the reader reads the line at all. A card that does not fold is left out, and stops no page: nobody can say who reads its private words, so none are shown.
+/// Reads anew each card whose private words one of `lines` may hold, where the reader reads the line at all. A card that does not fold, since a newer program wrote a line of it or one of its lines does not read, is left out, and stops no page: nobody can say who reads its private words, so none are shown. Any other failure of the read fails the page, which may be read again.
 async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Paged]) -> Result<(), Failure> {
     let cards: BTreeSet<CardId> = lines
         .iter()
@@ -232,7 +232,7 @@ async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Paged]) -> Result
                 })
                 | None,
             )
-            | Err(Failure::Corrupt(_)) => {}
+            | Err(Failure::Unread(_)) => {}
             Err(failure) => return Err(failure),
         }
     }
