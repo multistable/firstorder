@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a run owes: the jobs, and whether `verify` runs whole, or the checks that run no test with the tests that the change owes.
+//! What a run owes: the jobs, and whether it owes every check, or the checks that run no test with the tests that the change owes.
 //!
-//! A pull request owes what [`owed::of`] says of its change: everything, or the checks that run no test, which every change owes, with the tests of some members and of some crates. `members=` names a member only where it owes a check of the test kind: one whose checks are lints alone owes no more than the checks that run no test, which every run gives. A plan of the base that names a member or a crate that the change no longer has owes everything; one that names no crates, as a planner older than the list of crates prints it, owes every crate's tests. A change that owes every member that owes a check of the test kind, with every crate's tests, runs `verify` whole, so that an entry of the list of known findings that covers less than it says is found. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it, and `bundle` before that, which builds the app's pages, since a release build with none is refused. A run owes `render` where its change touches a file under `ui/`, whose boards and pages that job draws in a browser, or the code of the TypeScript client, which the pages are built with. Every pull request owes `verify`: where it owes no member's tests, `members=` is empty and `whole=no`, and `verify` runs the checks that run no test alone, which is no whole run: it takes out the findings that the list of known findings names, and refuses an entry that the change adds with no trailer, but does not say which entry covers less than it says. A push to `main` owes everything; the schedule and a run by hand owe the rules of `main` too.
+//! A pull request owes what [`owed::of`] says of its change: everything, or the checks that run no test, which every change owes, with the tests of some members and of some crates. `members=` names a member only where it owes a check of the test kind: one whose checks are lints alone owes no more than the checks that run no test, which every run gives. A plan of the base that names a member or a crate that the change no longer has owes everything; one that names no crates, as a planner older than the list of crates prints it, owes every crate's tests. A change that owes every member that owes a check of the test kind, with every crate's tests, owes every check (`whole=yes`), so that one command runs the tests of all the members at once. Every run that owes `verify` owes `program` beside it, which builds the program as a release builds it and runs it, and `bundle` before that, which builds the app's pages, since a release build with none is refused. A run owes `render` where its change touches a file under `ui/`, whose boards and pages that job draws in a browser, or the code of the TypeScript client, which the pages are built with.
+//!
+//! Every pull request owes `verify`, which runs the checks that run no test, and wherever it owes a test it owes `tests` too, which runs the tests beside it ([`Plan::beside`]): neither job waits for the other. Where it owes no member's tests, `members=` is empty, `whole=no`, and no `tests` is due. No job of a pull request runs every check: each takes out the findings that the list of known findings names, and refuses an entry that the change adds with no trailer, but none says which entry covers less than it says. A push to `main` owes everything, and no `tests`: its one job `verify` runs every check, and so says which entry does. The schedule and a run by hand owe the rules of `main` too.
 
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -15,8 +17,10 @@ use crate::{members, tool};
 /// The jobs that a run may owe beside the plan and `ci-ok`, which every run owes.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Job {
-    /// `verify`: whole, or the checks that run no test, the repository's among them, with the tests of each member and each crate that the run owes.
+    /// `verify`: the checks that run no test, the repository's among them, on a pull request; on every other run, every check, whole.
     Verify,
+    /// `tests`: the tests of each member and each crate that a pull request owes, or every member's, beside `verify`. No other run owes it, since `verify` runs the tests there.
+    Tests,
     /// `bundle`: the app built into the files that the program embeds, for `program`, which waits on it. Every run that owes `program` owes it.
     Bundle,
     /// `program`: the program built as a release builds it, with the bundle, and run, its pages opened in the pinned browser among what it runs, beside `verify`, which reads nothing of it. Every run that owes `verify` owes it.
@@ -31,8 +35,9 @@ pub(crate) enum Job {
 
 impl Job {
     /// Every job, in the workflow's order.
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 7] = [
         Self::Verify,
+        Self::Tests,
         Self::Bundle,
         Self::Program,
         Self::Render,
@@ -44,6 +49,7 @@ impl Job {
     fn name(self) -> &'static str {
         match self {
             Self::Verify => "verify",
+            Self::Tests => "tests",
             Self::Bundle => "bundle",
             Self::Program => "program",
             Self::Render => "render",
@@ -65,10 +71,10 @@ const DEPENDENCIES: [&str; 5] = [
     "uv.lock",
 ];
 
-/// What `verify` runs.
+/// Which checks the run owes, in `verify` alone or in `verify` and `tests`.
 #[derive(PartialEq, Eq)]
 enum Scope {
-    /// Every check, once, as a person runs it.
+    /// Every check.
     Whole,
     /// The checks that run no test, and the tests of these members, one member at a time, with the tests of `crates` among those of the member that holds them.
     Some {
@@ -106,7 +112,7 @@ impl Crates {
 pub(crate) struct Plan {
     /// The jobs.
     jobs: BTreeSet<Job>,
-    /// What `verify` runs.
+    /// Which checks it owes.
     scope: Scope,
 }
 
@@ -132,11 +138,31 @@ impl Plan {
         Some(Self { jobs: jobs?, scope })
     }
 
-    /// Returns the plan that owes what this one and `base`'s owe, or everything where `base` is none, or names a member or a crate that the change does not have. A base that names no crates owes every crate's tests.
-    pub(crate) fn with(mut self, base: Option<Self>, root: &Path) -> Result<Self, Failure> {
-        let Some(base) = base else {
-            return everything(root);
+    /// Returns the plan of a pull request that owes what this one and `base`'s owe, or everything where `base` is none. It owes `tests` by what both owe, since a planner older than that job names it nowhere.
+    pub(crate) fn with(self, base: Option<Self>, root: &Path) -> Result<Self, Failure> {
+        let both = match base {
+            Some(base) => self.and(base, root)?,
+            None => everything(root)?,
         };
+        Ok(both.beside())
+    }
+
+    /// Returns the plan of a pull request with `tests` among its jobs where it owes a test, and nowhere else: its tests run beside `verify`, and not in it.
+    fn beside(mut self) -> Self {
+        let owes = match &self.scope {
+            Scope::Whole => true,
+            Scope::Some { members, crates: _ } => !members.is_empty(),
+        };
+        if owes {
+            self.jobs.insert(Job::Tests);
+        } else {
+            self.jobs.remove(&Job::Tests);
+        }
+        self
+    }
+
+    /// Returns the plan that owes what this one and `base` owe, or everything where `base` names a member or a crate that the change does not have. A base that names no crates owes every crate's tests.
+    fn and(mut self, base: Self, root: &Path) -> Result<Self, Failure> {
         let (checked, tested) = checked(root)?;
         let names: BTreeSet<String> = workspace::crates(root)?
             .into_iter()
@@ -218,7 +244,7 @@ pub(crate) fn owed(
         )
     };
     match (event, between) {
-        ("pull_request", Some((base, head))) => changed(root, base, head),
+        ("pull_request", Some((base, head))) => changed(root, base, head).map(Plan::beside),
         ("pull_request", None) => Err(refused(
             "a pull request's run names no base and no head, so its change cannot be read",
         )),
@@ -291,7 +317,7 @@ fn changed(root: &Path, base: &str, head: &str) -> Result<Plan, Failure> {
     })
 }
 
-/// Returns what `verify` runs for the tests of the members `owed` and of `crates`: whole where they are every member that owes a check of the test kind (`tested`), with every crate's tests, so that an entry of the list of known findings that covers less than it says is found.
+/// Returns which checks a run owes that owes the tests of the members `owed` and of `crates`: every one where they are every member that owes a check of the test kind (`tested`), with every crate's tests, so that one command runs the tests of all the members at once.
 fn owing(owed: BTreeSet<String>, crates: Crates, tested: &BTreeSet<String>) -> Scope {
     if owed.is_superset(tested) && crates == Crates::Every {
         Scope::Whole
@@ -322,7 +348,7 @@ fn checked(root: &Path) -> Result<(BTreeSet<String>, BTreeSet<String>), Failure>
     Ok((checked, tested))
 }
 
-/// Returns the plan that owes every job, and `verify` whole.
+/// Returns the plan that owes every check, by every job but `rules`, which the schedule and a run by hand owe, and `tests`, which a pull request owes ([`Plan::beside`]).
 fn everything(root: &Path) -> Result<Plan, Failure> {
     // The file must still be read, so that a run of a tree that cannot be read fails here.
     checked(root)?;
