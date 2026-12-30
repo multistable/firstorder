@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::Open;
 use crate::board::CardId;
-use crate::flow::{AttemptNumber, Loss, RunnerId, TurnNumber};
+use crate::flow::{AttemptNumber, AttemptRef, Loss, RunnerId, TurnNumber};
 use crate::object::Id;
 use crate::sample::Sample;
 
@@ -52,6 +52,42 @@ pub struct ReturnArrival {
     pub attempt: AttemptNumber,
     /// What took it, as its runner (of a pool) said.
     pub how: Open<Loss>,
+}
+
+impl ClaimedArrival {
+    /// Returns the attempt that was claimed.
+    #[must_use]
+    pub const fn attempt_ref(&self) -> AttemptRef {
+        AttemptRef {
+            card: self.card,
+            turn: self.turn,
+            attempt: self.attempt,
+        }
+    }
+}
+
+impl GoneArrival {
+    /// Returns the attempt that is gone.
+    #[must_use]
+    pub const fn attempt_ref(&self) -> AttemptRef {
+        AttemptRef {
+            card: self.card,
+            turn: self.turn,
+            attempt: self.attempt,
+        }
+    }
+}
+
+impl ReturnArrival {
+    /// Returns the attempt that was handed back.
+    #[must_use]
+    pub const fn attempt_ref(&self) -> AttemptRef {
+        AttemptRef {
+            card: self.card,
+            turn: self.turn,
+            attempt: self.attempt,
+        }
+    }
 }
 
 impl Sample for ClaimedArrival {
