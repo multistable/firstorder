@@ -61,8 +61,8 @@ pub enum Beat {
 /// What the engine did in one organisation within its portion of a beat: it took what arrived, as `taken` says, followed the log, as `followed` says, and advanced each card that was due, in order, as `advanced` says. A taking or a follow that found the lease superseded advances nothing, and a beat that could not renew its lease advances none of the cards that it had not come to.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Worked {
-    /// Each arrival that the engine took, in order, or why it did not take the next, which is then the last; and after a taking that failed, why that was not kept, where it was to be and was not.
-    pub taken: Vec<Result<Taking, Failure>>,
+    /// Each arrival that the engine took, in order, or why it did not take the next, which is then the last.
+    pub taken: Vec<Result<Taking, FailedTaking>>,
     /// The arrival that the engine set aside, since it failed to take it once too often: at most one, the one that it failed to take last.
     pub set_aside: Option<ArrivalNumber>,
     /// What the follow did: superseded too where a taking was, and no line followed where the beat could not renew its lease as it took the arrivals.
@@ -77,11 +77,20 @@ pub struct Worked {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotWorked {
     /// What each taking answered, as [`Worked::taken`] says: none where the engine's parts in the organisation were not given.
-    pub taken: Vec<Result<Taking, Failure>>,
+    pub taken: Vec<Result<Taking, FailedTaking>>,
     /// The arrival that the engine set aside, as [`Worked::set_aside`] says, which is told all the same.
     pub set_aside: Option<ArrivalNumber>,
     /// The failure to give the engine's parts in the organisation, to follow its log or to read its cards due.
     pub failure: Failure,
+}
+
+/// Why the taking of an organisation's next arrival failed, and why that was not kept, where it was to be: a unit of its own keeps each failure that no later try mends by itself, so that an arrival which keeps failing is set aside.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FailedTaking {
+    /// The failure of the taking, or that it panicked.
+    pub failure: Failure,
+    /// The failure of the unit that was to keep it: the taking's failure is then not counted, but where the connection was lost while that unit finished, which leaves it unknown whether the unit was kept. None where the unit did not fail, and where there was none, as where the taking's failure may pass by itself, or the policy in force does not read.
+    pub unkept: Option<Failure>,
 }
 
 /// Why a card was not advanced, and what the engine kept of it: its look or its advance failed, or its step panicked, which keeps nothing itself, but that a connection lost, or a panic, while the advance's unit finishes leaves it unknown whether that unit was kept; and a unit of its own then kept the failure.
@@ -237,19 +246,35 @@ async fn work<E: Engine>(
     Ok(worked)
 }
 
-/// Takes the organisation's arrivals in their order for the lease that `holding` holds, by `within`, at most `most` of them, and stops at the first that is not taken; returns what each taking answered, but that nothing was left, with the arrival that was set aside, where one was. A taking that failed is kept, unless its failure may pass by itself, as a busy store's. A lease that `holding` could not renew takes no more.
+/// Takes the organisation's arrivals in their order for the lease that `holding` holds, by `within`, at most `most` of them, and stops at the first that is not taken; returns what each taking answered, but that nothing was left, with the arrival that was set aside, where one was. A taking that failed is kept, unless its failure may pass by itself, as a busy store's, and is answered with why it was not kept, where that failed. A lease that `holding` could not renew takes no more.
 async fn take<E: Engine>(
     engine: &E,
     within: &E::Within,
     holding: &mut Holding,
     most: NonZeroU16,
-) -> (Vec<Result<Taking, Failure>>, Option<ArrivalNumber>) {
+) -> (Vec<Result<Taking, FailedTaking>>, Option<ArrivalNumber>) {
     let (mut taken, mut set_aside) = (Vec::new(), None);
     for _ in 0..most.get() {
         if !holding.stands(engine).await {
             break;
         }
-        let took = caught(within.take(holding.lease.number)).await;
+        let took = match caught(within.take(holding.lease.number)).await {
+            Ok(taking) => Ok(taking),
+            Err(failure) => {
+                let unkept = if failure.may_pass() {
+                    None
+                } else {
+                    match within.keep_untaken(holding.lease.number).await {
+                        Ok(aside) => {
+                            set_aside = aside;
+                            None
+                        }
+                        Err(unkept) => Some(unkept),
+                    }
+                };
+                Err(FailedTaking { failure, unkept })
+            }
+        };
         let last = match &took {
             Ok(Taking::Nothing) => break,
             Ok(Taking::Taken(_)) => false,
@@ -262,14 +287,7 @@ async fn take<E: Engine>(
             )
             | Err(_) => true,
         };
-        let stays = took.as_ref().is_err_and(|failure| !failure.may_pass());
         taken.push(took);
-        if stays {
-            match within.keep_untaken(holding.lease.number).await {
-                Ok(aside) => set_aside = aside,
-                Err(failure) => taken.push(Err(failure)),
-            }
-        }
         if last {
             break;
         }

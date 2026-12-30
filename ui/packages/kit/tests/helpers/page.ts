@@ -120,7 +120,26 @@ export function wired(part: ReactNode, name: string): unknown[] {
 /** A part did what it does on a press, or on a change, while it was drawn. */
 class Pressed extends Error {}
 
-/** Stands for what a page does on a press, which no test makes. */
+/**
+ * Calls what each element that a part draws is given under a name, in their order, with what stands for
+ * the browser's event, and returns for each whether it did what a page does on a press.
+ */
+export function pressed(part: ReactNode, name: string, event: unknown): boolean[] {
+  return wired(part, name).map((given) => {
+    try {
+      // oxlint-disable-next-line typescript/no-unsafe-type-assertion -- what an element is given under the name of an event is a function of it
+      (given as (event: unknown) => void)(event);
+      return false;
+    } catch (error) {
+      if (error instanceof Pressed) {
+        return true;
+      }
+      throw error;
+    }
+  });
+}
+
+/** Stands for what a page does on a press, which no test makes by itself. */
 export function press(): void {
   throw new Pressed("a press");
 }
