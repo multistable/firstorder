@@ -340,6 +340,7 @@ fn each_whole_number_in_a_contract_is_bounded() {
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
         ]
     );
     assert_eq!(
