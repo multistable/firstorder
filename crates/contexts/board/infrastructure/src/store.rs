@@ -107,8 +107,11 @@ impl Store for PostgresStore {
                 "`lock_board` came after a card's lock, after the time was read, or after a board of a greater id.",
             )
         })?;
+        // Not `FOR UPDATE`, which bars a check that a card's board is there. Postgres makes that
+        // check again of a kept card whose row one unit writes twice, and by then the unit holds
+        // the log's head, for which a unit that holds this lock may be waiting.
         let next = sqlx::query_scalar!(
-            "SELECT next_number FROM boards WHERE org = $1 AND id = $2 FOR UPDATE",
+            "SELECT next_number FROM boards WHERE org = $1 AND id = $2 FOR NO KEY UPDATE",
             org,
             board.as_str()
         )

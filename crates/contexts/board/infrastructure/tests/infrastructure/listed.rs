@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The list of cards on Postgres, held to each clause of its port's suite that lists them, as the callers' database role; and what only Postgres shows of what a card's row keeps for a list: that a replay holds each of its columns to the card's lines, that a run of the migrations gives them to the cards that a release before kept, and what becomes of them where a card holds a line that this program does not read; and, in `plans`, by which index a long list is read.
+//! The list of cards on Postgres, held to each clause of its port's suite that lists them, as the callers' database role; and what only Postgres shows of what a card's row keeps for a list: that a replay holds each of its columns to the card's lines, that a run of the migrations gives them to the cards that a release before kept, what becomes of them where a card holds a line that this program does not read, and that the unit that writes them waits for no unit that holds the card's board; and, in `plans`, by which index a long list is read.
 
 mod plans;
 
 use std::num::NonZeroU16;
+use std::slice;
 
 use board_ports::suite::{self, ByHand, Stores, board, card, created, created_on, organisation};
 use board_ports::{Failure, Line, ListReader, Replay, Store};
@@ -259,7 +260,7 @@ async fn a_line_beside_a_newer_programs_moves_the_revision_alone() {
         .await;
     let before = rows(&empty).await;
 
-    let kept = retitled(&store).await;
+    let kept = retitled(&store, 1).await;
     let after = rows(&empty).await;
     empty.remove().await.unwrap();
 
@@ -272,8 +273,30 @@ async fn a_line_beside_a_newer_programs_moves_the_revision_alone() {
     );
 }
 
-/// Writes a line on the card 1 that gives it another title, in a unit of its own.
-async fn retitled(store: &PostgresStore) -> Result<(), Failure> {
+/// A line on a kept card waits for no unit that holds the card's board, so that the two never wait for each other: a unit that creates a card locks the board first and the log's head last, and a unit that writes a line holds the head as it writes the card's row.
+///
+/// Scenario: the card 1 is created on `main`. A unit locks `main`, as one that is to create a card there does, and stays open. While it does, a unit gives the card 1 another title by one line, and another unit does by two, each appended by a call of its own, as where the engine hands a card on and then moves it.
+///
+/// Expected behavior:
+/// - both units are kept, and neither is refused as one whose lock was not given in time.
+#[tokio::test]
+async fn a_line_on_a_kept_card_waits_for_no_unit_that_holds_its_board() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    created_to(&store, 1).await;
+    let unit = store.begin().await.unwrap();
+    let (holding, _) = store.lock_board(unit, &board("main")).await.unwrap();
+
+    let once = retitled(&store, 1).await;
+    let twice = retitled(&store, 2).await;
+    drop(holding);
+    empty.remove().await.unwrap();
+
+    assert_eq!((once, twice), (Ok(()), Ok(())));
+}
+
+/// Gives the card 1 another title in a unit of its own, by `lines` lines, each appended by a call of its own.
+async fn retitled(store: &PostgresStore, lines: u8) -> Result<(), Failure> {
     let edited = Line {
         event: Event::CardEdited(CardEdited {
             title: Some("Another title".to_owned()),
@@ -285,7 +308,9 @@ async fn retitled(store: &PostgresStore) -> Result<(), Failure> {
     };
     let unit = store.begin().await?;
     let (unit, _) = store.lock(unit, card(1)).await?;
-    let (unit, _) = store.now(unit).await?;
-    let (unit, _) = store.append(unit, &[edited]).await?;
+    let (mut unit, _) = store.now(unit).await?;
+    for _ in 0..lines {
+        unit = store.append(unit, slice::from_ref(&edited)).await?.0;
+    }
     store.finish(unit).await
 }
