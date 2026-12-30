@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What arrived, taken within a beat: in its order, before the log is followed and any card is advanced, at most so many, and only while the lease is the engine's; and what the loop keeps and tells of an arrival that is not taken.
+//! What arrived, taken within a beat: in its order, before the log is followed and any card is advanced, at most so many, and only while the lease is the engine's; and what the loop keeps and tells of an arrival that is not taken, and of a delivery that is taken and brings nothing forward.
 
 use std::num::NonZeroU64;
 
 use firstorder_flow_processes::{
     CARDS_A_BEAT, FailedTaking, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run,
 };
-use flow_application::{ArrivalNumber, Failure, Following, Taken, Taking};
+use flow_application::{ArrivalNumber, Dropped, Failure, Following, Taken, Taking};
 
 use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, worked};
 use crate::ticking::Ticking;
@@ -201,18 +201,23 @@ async fn a_beat_renews_its_lease_between_two_arrivals_or_takes_no_more() {
     }
 }
 
-/// What was not taken, and what was set aside, is told though the follow, or the read of the cards due, then fails and ends the organisation's portion: that failure is told too, after them.
+/// What was taken and dropped, what was not taken, and what was set aside, is told though the follow, or the read of the cards due, then fails and ends the organisation's portion: that failure is told too, after them.
 ///
-/// Scenario: an engine loops for two beats. In the first it meets the arrival 1, of a kind not known, and its follow fails; in the second its taking fails, `no_such_card`, which sets the arrival 1 aside, and its read of the cards due fails.
+/// Scenario: an engine loops for two beats. In the first it takes a delivery that names no pull and meets the arrival 2, of a kind not known, and its follow fails; in the second its taking fails, `no_such_card`, which sets the arrival 2 aside, and its read of the cards due fails.
 ///
 /// Expected behavior:
-/// - the loop tells the arrival 1 of a kind not known and then the failed portion, and in the second beat the failed taking, the arrival 1 set aside and then the failed portion, each with its organisation, and nothing more.
+/// - the loop tells one delivery that names no pull, the arrival 2 of a kind not known and then the failed portion, and in the second beat the failed taking, the arrival 2 set aside and then the failed portion, each with its organisation, and nothing more.
 #[tokio::test(start_paused = true)]
 async fn an_arrival_not_taken_is_told_though_its_organisations_portion_then_fails() {
     let missing = Failure::NoSuchCard(card(9));
+    let takings = [
+        Ok(Taking::Dropped(Dropped::NoPull)),
+        Ok(Taking::Unknown(number(2))),
+        Err(missing.clone()),
+    ];
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None)
-        .arrived(&[Ok(Taking::Unknown(number(1))), Err(missing.clone())], 0)
-        .untaken(Ok(Some(number(1))))
+        .arrived(&takings, 0)
+        .untaken(Ok(Some(number(2))))
         .failing_in(&[Some(Step::Follow), Some(Step::Due)]);
     let mut ticks = Ticking::only(2);
     let stop = ticks.stop();
@@ -230,12 +235,17 @@ async fn an_arrival_not_taken_is_told_though_its_organisations_portion_then_fail
     };
     let aside = Told::SetAside {
         organisation: acme(),
-        arrival: number(1),
+        arrival: number(2),
+    };
+    let dropped = Told::NoPull {
+        organisation: acme(),
+        count: 1,
     };
     assert_eq!(
         told,
         [
-            not_taken(NotTaken::UnknownKind(number(1))),
+            dropped,
+            not_taken(NotTaken::UnknownKind(number(2))),
             not_worked.clone(),
             not_taken(NotTaken::Failed(failed(missing))),
             aside,
@@ -355,4 +365,57 @@ async fn the_loop_tells_an_arrival_set_aside_or_that_its_failure_was_not_kept() 
 
         assert_eq!(told, tells);
     }
+}
+
+/// A delivery that is dropped holds back no later arrival, and the loop tells how many were in each beat that took one, by why each was, after which it goes on to what was not taken: one count of those that name no pull, and one of those whose bodies could not be read, with each event's name once.
+///
+/// Scenario: an engine loops for three beats. The first takes a delivery that names no pull, an arrival, another delivery that names no pull, two of the event `push` and one of the event `issues` that could not be read, and then meets the store busy. The second takes an arrival alone, and the third one delivery that names no pull. No card is due.
+///
+/// Expected behavior:
+/// - of the first beat, the loop tells two deliveries that name no pull, then three that could not be read, of the events `issues` and `push`, and then the failed taking;
+/// - of the second it tells nothing, and of the third one delivery that names no pull, and nothing of one that could not be read; each with the organisation, and nothing more.
+#[tokio::test(start_paused = true)]
+async fn the_loop_counts_the_deliveries_dropped_once_a_beat_and_by_why() {
+    let no_pull = || Ok(Taking::Dropped(Dropped::NoPull));
+    let unreadable = |event: &str| {
+        let event = event.parse().unwrap();
+        Ok(Taking::Dropped(Dropped::Unreadable(event)))
+    };
+    let nothing = || Ok(Taking::Nothing);
+    let takings = [
+        no_pull(),
+        Ok(taken(2)),
+        no_pull(),
+        unreadable("push"),
+        unreadable("issues"),
+        unreadable("push"),
+        Err(BUSY),
+        Ok(taken(7)),
+        nothing(),
+        no_pull(),
+        nothing(),
+    ];
+    let engine = StandIn::new(&[Some(lease(1))], &[], None).arrived(&takings, 0);
+    let mut ticks = Ticking::only(3);
+    let stop = ticks.stop();
+    let mut told = Vec::new();
+
+    run(&engine, &mut ticks, stop, |said| told.push(said)).await;
+
+    let counted = |count| Told::NoPull {
+        organisation: acme(),
+        count,
+    };
+    let unread = Told::UnreadableDeliveries {
+        organisation: acme(),
+        count: 3,
+        events: ["issues", "push"]
+            .map(|event| event.parse().unwrap())
+            .into(),
+    };
+    let busy = Told::NotTaken {
+        organisation: acme(),
+        why: NotTaken::Failed(failed(BUSY)),
+    };
+    assert_eq!(told, [counted(2), unread, busy, counted(1)]);
 }

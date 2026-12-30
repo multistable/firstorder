@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The engine's loop: a beat each tick that it is handed, until it is stopped, then its lease given back, and what a person reads of it.
 
+use std::collections::BTreeSet;
 use std::future::Future;
 use std::pin::pin;
 
-use flow_application::{Advanced, ArrivalNumber, Engine, Failed, Failure, Performed, Taking};
+use flow_application::{
+    Advanced, ArrivalNumber, Dropped, Engine, Failed, Failure, Performed, Taking,
+};
 use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
+use wire::landing::EventName;
 
 use crate::beat::{Beat, FailedTaking, FailedTry, NotAdvanced, NotWorked, Tried, Worked, beat};
 use crate::holding::Unrenewed;
@@ -53,6 +57,22 @@ pub enum Told {
         organisation: OrganisationId,
         /// The arrival, by its number.
         arrival: ArrivalNumber,
+    },
+    /// The engine took so many deliveries (of the forge) of the organisation that name no pull, or are of an event that the program does not read, and that so bring no reading forward: told once each beat that took one. It is no failure, since the forge sends more than the engine acts by.
+    NoPull {
+        /// The organisation.
+        organisation: OrganisationId,
+        /// How many it took in the beat, never none.
+        count: usize,
+    },
+    /// The engine took so many deliveries (of the forge) of the organisation whose bodies could not be read, and that so bring no reading forward: told once each beat that took one. Nothing takes one again, and a change that it told waits for the card's next reading, so that a person is to look at what the forge writes now.
+    UnreadableDeliveries {
+        /// The organisation.
+        organisation: OrganisationId,
+        /// How many it took in the beat, never none.
+        count: usize,
+        /// The names of their events.
+        events: BTreeSet<EventName>,
     },
     /// The engine followed the organisation's log past an unread line: told once at most, after the beat in which the engine goes past it, since a connection lost as the follow's unit finishes, or a beat that is cut after that unit at the program's stop or ended by a panic elsewhere in it, may leave it passed and untold. Its card, where it names one, is due from then on, and each advance of it fails and is told so, and so is each effect that it owes; one that names no card stops nothing. No later line mends it, so a person is to look at it.
     Unread {
@@ -152,7 +172,7 @@ pub async fn run<E: Engine>(
     }
 }
 
-/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the one that was set aside, each unread line that the follow went past, each failed advance and each card passed over, in the order of the cards, and then of its effects what [`tell_performed`] says; or, after those arrivals and those lines, the failure that ended the organisation's portion.
+/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: how many deliveries it took that bring nothing forward, the arrival that was not taken, the one that was set aside, each unread line that the follow went past, each failed advance and each card passed over, in the order of the cards, and then of its effects what [`tell_performed`] says; or, after those arrivals and those lines, the failure that ended the organisation's portion.
 fn tell_work(
     organisation: &OrganisationId,
     did: Result<Worked, NotWorked>,
@@ -233,13 +253,14 @@ fn tell_performed(
     }
 }
 
-/// Tells `tell` what a person reads of what the takings in `organisation` answered, `taken`: the arrival that was not taken, or its card that was passed over; and then the arrival that was set aside, `set_aside`, where one was.
+/// Tells `tell` what a person reads of what the takings in `organisation` answered, `taken`: how many deliveries were taken that bring nothing forward, where there were any, since they came before; then the arrival that was not taken, or its card that was passed over; and then the arrival that was set aside, `set_aside`, where one was.
 fn tell_taken(
     organisation: &OrganisationId,
     taken: Vec<Result<Taking, FailedTaking>>,
     set_aside: Option<ArrivalNumber>,
     tell: &mut impl FnMut(Told),
 ) {
+    tell_dropped(organisation, &taken, tell);
     for took in taken {
         let organisation = organisation.clone();
         let why = match took {
@@ -250,7 +271,13 @@ fn tell_taken(
                 tell(Told::PassedOver { organisation, card });
                 continue;
             }
-            Ok(Taking::Nothing | Taking::Taken(_) | Taking::Superseded | Taking::Overtaken) => {
+            Ok(
+                Taking::Nothing
+                | Taking::Taken(_)
+                | Taking::Dropped(_)
+                | Taking::Superseded
+                | Taking::Overtaken,
+            ) => {
                 continue;
             }
         };
@@ -260,6 +287,36 @@ fn tell_taken(
         tell(Told::SetAside {
             organisation: organisation.clone(),
             arrival,
+        });
+    }
+}
+
+/// Tells `tell` how many deliveries among `taken`, what the takings in `organisation` answered, bring no reading forward: those that name no pull first, and then those whose bodies could not be read, each where there were any.
+fn tell_dropped(
+    organisation: &OrganisationId,
+    taken: &[Result<Taking, FailedTaking>],
+    tell: &mut impl FnMut(Told),
+) {
+    let (mut no_pull, mut unreadable) = (0, Vec::new());
+    for took in taken {
+        if let Ok(Taking::Dropped(dropped)) = took {
+            match dropped {
+                Dropped::NoPull => no_pull += 1,
+                Dropped::Unreadable(event) => unreadable.push(event),
+            }
+        }
+    }
+    if no_pull > 0 {
+        tell(Told::NoPull {
+            organisation: organisation.clone(),
+            count: no_pull,
+        });
+    }
+    if !unreadable.is_empty() {
+        tell(Told::UnreadableDeliveries {
+            organisation: organisation.clone(),
+            count: unreadable.len(),
+            events: unreadable.into_iter().cloned().collect(),
         });
     }
 }

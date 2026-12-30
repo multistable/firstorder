@@ -10,12 +10,18 @@ use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::bound_to;
 use board_ports::suite::{Twist, Twisted};
 use board_ports::{Arrival, ArrivalKind, Inbox as _, Store as _};
-use flow_application::{Advanced, Taking, Turned, hold_lease, take_once};
+use flow_application::{Advanced, EngineParts, Taking, Turned, hold_lease, take_once};
 use flow_domain::Attempt;
-use flow_infrastructure::{PostgresAttempts, PostgresCell as FlowCell, PostgresStore as FlowStore};
+use flow_infrastructure::{
+    PostgresAttempts, PostgresCell as FlowCell, PostgresEffects, PostgresStore as FlowStore,
+};
+use landing_application::Landing;
+use landing_application::testing::{Scripted, pull};
+use landing_domain::Said;
 use pg::TestDatabase;
 use wire::board::{CardMoved, Grounds, Role, Why};
 use wire::flow::{Ending, Loss};
+use wire::landing::{Account, DeliveryArrival};
 use wire::log::Event;
 
 use super::ended::{heard, over};
@@ -202,7 +208,7 @@ async fn a_policy_kept_between_the_takings_read_and_its_unit_judges_the_line() {
     let kept = Mutex::new(VecDeque::from([Some(unheld())]));
     let late = Twisted::new(both.board(11), Twist::KeptAfterThePolicy(kept));
 
-    let took = both.takes_on(&late, lease).await;
+    let took = both.takes_on(late, lease).await;
     let lines = both.entries(card(1)).await;
     both.remove().await;
 
@@ -225,7 +231,7 @@ async fn a_taking_that_finds_nothing_reads_no_policy() {
     let kept = Mutex::new(VecDeque::from([Some(unheld())]));
     let late = Twisted::new(both.board(11), Twist::KeptAfterThePolicy(kept));
 
-    let took = both.takes_on(&late, lease).await;
+    let took = both.takes_on(late, lease).await;
     let next = both.keep(&policy()).await;
     both.remove().await;
 
@@ -263,12 +269,24 @@ async fn told_of_a_claim(board: &BoardStore) {
     board.finish(unit).await.unwrap();
 }
 
+/// Keeps in the inbox of `board`'s organisation a delivery whose body is `comment`.
+async fn delivered(board: &BoardStore) {
+    let delivery = DeliveryArrival {
+        event: "issue_comment".parse().unwrap(),
+        body: "comment".to_owned(),
+    };
+    let arrival = Arrival::of_delivery("delivery-1", delivery, None).unwrap();
+    let unit = board.begin().await.unwrap();
+    let unit = board.keep_arrivals(unit, &[arrival]).await.unwrap();
+    board.finish(unit).await.unwrap();
+}
+
 /// A taking needs one connection of the store and no second: its unit never asks for another while it holds its first, which would leave as many takings at once as the store has connections each waiting for one.
 ///
-/// Scenario: a database whose stores all share one connection. The attempt of a card is told to be claimed, and the engine takes.
+/// Scenario: a database whose stores all share one connection. The attempt of a card is told to be claimed, and a delivery that names a pull is kept after it; the engine takes twice.
 ///
 /// Expected behavior:
-/// - the taking takes the arrival 1, within the test's time, since it waits for no connection.
+/// - the takings take the arrivals 1 and 2, within the test's time, since neither waits for a connection.
 #[tokio::test]
 async fn a_taking_needs_one_connection_of_the_store_and_no_second() {
     let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
@@ -280,17 +298,26 @@ async fn a_taking_needs_one_connection_of_the_store_and_no_second() {
     let bound = bound_to(alone, &"local".parse().unwrap());
     let board = BoardStore::new(bound.fixed(micros(10)));
     told_of_a_claim(&board).await;
+    delivered(&board).await;
+    let by = Account::Person("ada".parse().unwrap());
+    let mut forge = Scripted::default();
+    forge.script_delivery("comment", Said::Comment { pull: pull(1), by });
+    let parts = EngineParts {
+        board,
+        flow: FlowStore::new(bound.clone()),
+        attempts: PostgresAttempts::new(bound.clone()),
+        effects: PostgresEffects::new(bound.clone()),
+        access: AccessStore::new(bound),
+        landing: Landing::new(forge).into(),
+        organisation: "local".parse().unwrap(),
+        actor: platform(),
+    };
 
-    let took = take_once(
-        &board,
-        &FlowStore::new(bound.clone()),
-        &PostgresAttempts::new(bound.clone()),
-        &AccessStore::new(bound),
-        platform(),
-        lease,
-    )
-    .await;
+    let took = [
+        take_once(&parts, lease).await,
+        take_once(&parts, lease).await,
+    ];
     test.remove().await.unwrap();
 
-    assert_eq!(took, Ok(taken(1)));
+    assert_eq!(took, [Ok(taken(1)), Ok(taken(2))]);
 }

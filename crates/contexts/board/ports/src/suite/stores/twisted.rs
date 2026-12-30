@@ -27,7 +27,7 @@ pub struct Twisted<S: Store> {
 
 /// Which call a [`Twisted`] store twists, and how, over a store whose unit is `U`.
 pub enum Twist<U> {
-    /// After a read of a card outside any unit, the unit held here finishes, once: what it made is kept between that read and a lock of the card.
+    /// After a read of a card, or of the cards that hold a link to an address, outside any unit, the unit held here finishes, once: what it made is kept between that read and the caller's unit.
     FinishedAfterTheRead(Mutex<Option<U>>),
     /// After each read of the last policy kept, the next of these files is kept as a policy, in a unit of its own, where it is some, until none is left: so a policy is kept between that read and the next.
     KeptAfterThePolicy(Mutex<VecDeque<Option<BTreeMap<String, String>>>>),
@@ -68,6 +68,29 @@ impl<S: Store> Twisted<S> {
     /// Returns `store` with `twist`.
     pub const fn new(store: S, twist: Twist<S::Unit>) -> Self {
         Self { store, twist }
+    }
+
+    /// Finishes the unit that [`Twist::FinishedAfterTheRead`] holds, where it holds one still.
+    ///
+    /// # Errors
+    ///
+    /// As the store's `finish` fails.
+    async fn finish_held(&self) -> Result<(), Failure> {
+        let holding = match &self.twist {
+            Twist::FinishedAfterTheRead(held) => {
+                held.lock().unwrap_or_else(PoisonError::into_inner).take()
+            }
+            Twist::KeptAfterThePolicy(_)
+            | Twist::Kept(_)
+            | Twist::KeptThenLost
+            | Twist::DroppedThenLost
+            | Twist::FailedAtNow(_)
+            | Twist::Newer => None,
+        };
+        if let Some(unit) = holding {
+            self.store.finish(unit).await?;
+        }
+        Ok(())
     }
 }
 
@@ -261,20 +284,7 @@ impl<S: Store> Store for Twisted<S> {
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Failure> {
         let read = self.store.read_card(card).await?;
-        let holding = match &self.twist {
-            Twist::FinishedAfterTheRead(held) => {
-                held.lock().unwrap_or_else(PoisonError::into_inner).take()
-            }
-            Twist::KeptAfterThePolicy(_)
-            | Twist::Kept(_)
-            | Twist::KeptThenLost
-            | Twist::DroppedThenLost
-            | Twist::FailedAtNow(_)
-            | Twist::Newer => None,
-        };
-        if let Some(unit) = holding {
-            self.store.finish(unit).await?;
-        }
+        self.finish_held().await?;
         Ok(read)
     }
 
@@ -296,7 +306,9 @@ impl<S: Store> Store for Twisted<S> {
     }
 
     async fn linked(&self, address: &str) -> Result<Vec<CardId>, Failure> {
-        self.store.linked(address).await
+        let cards = self.store.linked(address).await?;
+        self.finish_held().await?;
+        Ok(cards)
     }
 
     async fn listed(
