@@ -37,7 +37,7 @@ impl<T> Page<T> {
         })
     }
 
-    /// Returns the page of `all`, every thing of a list in the list's order, that begins at the thing numbered `start`, from 0: `limit` of them, and never more than [`Page::MOST`], and fewer where more would take it past `bytes` as JSON writes them, the answer about them counted in as [`AROUND`]. It lists one at the least where any stands there, so that a reader who goes on from the last that it lists always goes on; a thing that is past `bytes` alone is so listed alone, whatever it holds. Where more follow, or it lists nothing, `guidance` is given how many there are in all and the last that it lists, none where it lists nothing, and returns the sentence that the page says of it.
+    /// Returns the page of `all`, every thing of a list in the list's order, that begins at the thing numbered `start`, from 0: `limit` of them, and never more than [`Page::MOST`], and fewer where more would take it past `bytes` as JSON writes them, the answer about them counted in, as 4096. It lists one at the least where any stands there, so that a reader who goes on from the last that it lists always goes on; a thing that is past `bytes` alone is so listed alone, whatever it holds. Where more follow, or it lists nothing, `guidance` is given how many there are in all and the last that it lists, none where it lists nothing, and returns the sentence that the page says of it.
     #[must_use]
     pub fn within(
         all: Vec<T>,
