@@ -12,12 +12,13 @@ use board_infrastructure::PostgresStore;
 use board_ports::{KeptPolicy, Store as _};
 use cli::testing::{Named, answered_json, next_lines, program};
 use cli::{
-    AddressRead, Asked, Granted, KeptWith, ORG_CREATE, Operate, Program, Refused, Uncreated,
+    AddressRead, Asked, Granted, Inviting, KeptWith, ORG_CREATE, Operate, Program, Refused,
+    Uncreated,
 };
 use pg::{Address, DatabaseRoles, TestDatabase};
 use serde_json::{Value, json};
 use wire::Credentials;
-use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
+use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 
 use super::{Operator, created};
 use crate::handed::address;
@@ -58,6 +59,10 @@ impl Operate for Ending {
             })
             .await
         })
+    }
+
+    fn invite(&self, _: &str, _: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+        Err(Refused::bug("No test here invites by the command."))
     }
 
     fn list(&self, _: &str, _: Option<&OrganisationId>) -> Result<Organisations, Box<Refused>> {

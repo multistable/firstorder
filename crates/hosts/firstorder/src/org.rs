@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `migrate`, `org create` and `org list` work on a database with: the migrations of each context, the one act that makes an organisation whole, with the policy files and the first token that `org create` may be given, and access's list of the organisations. Each opens the database as the database role that its address names, the migrations', which owns the tables and which no row rule binds.
+//! What `migrate`, `org create`, `org invite` and `org list` work on a database with: the migrations of each context, the one act that makes an organisation whole, with the policy files and the first token that `org create` may be given, a member invited, by [`invite`], and access's list of the organisations. Each opens the database as the database role that its address names, the migrations', which owns the tables and which no row rule binds.
 
 use std::path::Path;
 
@@ -7,20 +7,21 @@ use access_application::{Founders, NewOrganisation};
 use board_application::{MadeWhole, Making, Store, access_failed};
 use board_infrastructure::PostgresStore;
 use cli::{
-    Asked, FirstToken, Granted, KeptWith, MIGRATE, ORG_CREATE, ORG_LIST, Operate, Refused,
-    Uncreated,
+    Asked, FirstToken, Granted, Inviting, KeptWith, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST,
+    Operate, Refused, Uncreated,
 };
 use flow_application::{Failure, Unmade};
 use pg::{Address, Bound, Database, DatabaseRoles, Transaction};
 use serde_json::Value;
 use wire::Code;
-use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
+use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 
-use crate::credentials::{self, removed};
+use crate::credentials::{self, Held, removed};
 use crate::machine::{drawn, runtime};
 use crate::refusals::{unflowed, unkept, unopened, unstored};
 use crate::tables;
 
+mod invite;
 #[cfg(test)]
 mod tests;
 
@@ -91,6 +92,15 @@ impl Operate for Operator {
         })
     }
 
+    fn invite(&self, database: &str, inviting: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+        let command = ORG_INVITE.words;
+        Self::on(database, command, async |database, address| {
+            tables::fitting(&database, address, command).await?;
+            let bound = access_infrastructure::bound(database, &inviting.organisation);
+            invite::invited(bound, address, inviting, PostgresStore::new).await
+        })
+    }
+
     fn list(
         &self,
         database: &str,
@@ -130,7 +140,8 @@ async fn created<B: Store<Unit = Transaction>>(
     let file = match &with.first_token {
         Some(FirstToken { file, server }) => {
             let (token, credentials) = credentials::made(&asked.id, server.clone())?;
-            credentials::given(file, &credentials, || there(file, &asked.id))?;
+            let held = Held::FirstToken(&credentials);
+            credentials::given(file, held, || there(file, &asked.id))?;
             making.token = Some(token);
             Some(file)
         }

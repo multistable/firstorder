@@ -32,7 +32,7 @@ ignores:
   - "crates/hosts/firstorder/src/replay.rs"
   # The database's tables, brought to the program's by each context's migrations, and read for whether they fit.
   - "crates/hosts/firstorder/src/tables.rs"
-  # An operator's commands on the whole cell: `migrate`; `org create`, whose organisation is there to be bound to only afterwards; and `org list`.
+  # An operator's commands on the whole cell: `migrate`; `org create`, whose organisation is there to be bound to only afterwards; `org invite`, which binds it to the organisation that its line names; and `org list`.
   - "crates/hosts/firstorder/src/org.rs"
   # `up`: it opens the database to have its roles, its tables and its organisation made, and once more for each of the server's two parts, as that part's own role, and hands those two to the server. It binds none itself: `database.rs` does.
   - "crates/hosts/firstorder/src/up.rs"

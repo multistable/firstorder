@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A first token's credentials, and the new file that they go to, in the one home of both acts: [`made`] draws the token, and [`written`] writes a file that is its user's alone. Each command that keeps a first token asks both, before the unit that keeps the token begins: one that takes `--first-token` asks the second by [`given`], for a file that must not exist, and `up` for a file beside the user's credentials file, whose name it then takes. A token's text goes to the file alone, and no refusal here holds anything of it.
+//! A first token's credentials, and the new file that they go to, in the one home of both acts: [`made`] draws the token, and [`written`] writes a file that is its user's alone. Each command that keeps a first token asks both, before the unit that keeps the token begins: one that takes `--first-token` asks the second by [`given`], for a file that must not exist, and `up` for a file beside the user's credentials file, whose name it then takes. The code (of an invitation) that `org invite` makes goes to the new file of `--code` by [`given`] too. A token's text, and a code's, goes to the file alone, and no refusal here holds anything of it.
 
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, ErrorKind, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
-use access_application::{Token, TokenType};
+use access_application::{InvitationCode, Token, TokenType};
 use cli::Refused;
 use serde::Serialize;
 use wire::Credentials;
@@ -39,7 +39,7 @@ pub(crate) enum Unwritten {
     Unfilled(io::Error),
 }
 
-/// Writes `held` as TOML to `file`, which it makes, readable and writable by the user that it belongs to alone, and syncs the file, its text and its mode; the entry in its folder is its caller's to sync.
+/// Writes `held` as TOML to `file`, as [`filled`] makes it.
 ///
 /// # Errors
 ///
@@ -50,6 +50,15 @@ pub(crate) fn written(file: &Path, held: &impl Serialize) -> Result<(), Unwritte
             "The credentials did not write as TOML: {error}."
         )))
     })?;
+    filled(file, &text)
+}
+
+/// Writes `text` to `file`, which it makes, readable and writable by the user that it belongs to alone, and syncs the file, its text and its mode; the entry in its folder is its caller's to sync.
+///
+/// # Errors
+///
+/// As [`Unwritten`] says, no file of its making then being left.
+fn filled(file: &Path, text: &str) -> Result<(), Unwritten> {
     let mut made = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -64,26 +73,52 @@ pub(crate) fn written(file: &Path, held: &impl Serialize) -> Result<(), Unwritte
         })
 }
 
-/// Writes `credentials` to `file`, the new file of `--first-token`, by [`written`], and then syncs the folder that holds it, so that the file's entry is on the disk before the token's unit begins: a machine that stops after the unit was kept still holds the file. Where the file exists already, `there` is the refusal, since each command alone knows what a run of its own may have left in it.
+/// What a new file is to hold that a flag of a command's line names.
+#[derive(Clone, Copy)]
+pub(crate) enum Held<'a> {
+    /// A first token, with the address of its server, as TOML: `--first-token`'s.
+    FirstToken(&'a Credentials),
+    /// A code (of an invitation), alone on a line: `--code`'s.
+    Code(&'a InvitationCode),
+}
+
+impl Held<'_> {
+    /// Returns the flag that names the file, and what a refusal calls that which it holds: in full, and then in one word.
+    const fn said(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::FirstToken(_) => ("--first-token", "first token", "token"),
+            Self::Code(_) => ("--code", "code", "code"),
+        }
+    }
+}
+
+/// Writes `held` to `file`, the new file that its flag names, by [`written`] or [`filled`], and then syncs the folder that holds it, so that the file's entry is on the disk before the unit that keeps what it holds is finished: a machine that stops after the unit was kept still holds the file. Where the file exists already, `there` is the refusal, since each command alone knows what a run of its own may have left in it.
 ///
 /// # Errors
 ///
 /// `there` where `file` exists; `usage` where it cannot be made, or where its folder cannot be opened or synced, as a folder that this user may write in and not read, the file then being removed; `bug` where it was made and not written, and it is then removed.
 pub(crate) fn given(
     file: &Path,
-    credentials: &Credentials,
+    held: Held<'_>,
     there: impl FnOnce() -> Box<Refused>,
 ) -> Result<(), Box<Refused>> {
     let shown = file.display();
-    written(file, credentials).map_err(|unwritten| match unwritten {
+    let (flag, name, word) = held.said();
+    let done = match held {
+        Held::FirstToken(credentials) => written(file, credentials),
+        Held::Code(code) => filled(file, &format!("{}\n", code.written())),
+    };
+    done.map_err(|unwritten| match unwritten {
         Unwritten::Text(refused) => refused,
         Unwritten::Unmade(error) if error.kind() == ErrorKind::AlreadyExists => there(),
         Unwritten::Unmade(error) => Refused::usage(
             &format!("The file `{shown}` cannot be made: {error}."),
-            "Give `--first-token` a new file in a folder that exists and that this user may write in.",
+            &format!(
+                "Give `{flag}` a new file in a folder that exists and that this user may write in."
+            ),
         ),
         Unwritten::Unfilled(error) => Refused::bug(&format!(
-            "The first token was not written to `{shown}`: {error}."
+            "The {name} was not written to `{shown}`: {error}."
         )),
     })?;
     let folder = folder(file);
@@ -93,15 +128,17 @@ pub(crate) fn given(
             let _ = fs::remove_file(file);
             Refused::usage(
                 &format!(
-                    "The first token was written to `{shown}`, and its folder, `{}`, could not be synced: {error}. The file is removed, and no token is kept.",
+                    "The {name} was written to `{shown}`, and its folder, `{}`, could not be synced: {error}. The file is removed, and no {word} is kept.",
                     folder.display()
                 ),
-                "Give `--first-token` a new file in a folder that this user may read and write in.",
+                &format!(
+                    "Give `{flag}` a new file in a folder that this user may read and write in."
+                ),
             )
         })
 }
 
-/// Removes `file`, whose token was not kept.
+/// Removes `file`, which holds a token or a code that was not kept.
 ///
 /// # Errors
 ///
@@ -109,7 +146,7 @@ pub(crate) fn given(
 pub(crate) fn removed(file: &Path) -> Result<(), Box<Refused>> {
     fs::remove_file(file).map_err(|error| {
         Refused::bug(&format!(
-            "The file `{}` holds a token that was not kept, and was not removed: {error}.",
+            "The file `{}`, which holds what was not kept, was not removed: {error}.",
             file.display()
         ))
     })

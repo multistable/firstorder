@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::access::{
-    Migrated, OrgCreated, OrganisationId, Organisations, Permission, PublishedPermission,
+    Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
+    PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
@@ -294,6 +295,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ),
         plain::<Migrated>("contracts/migrate.json"),
         plain::<OrgCreated>("contracts/org-create.json"),
+        plain::<OrgInvited>("contracts/org-invite.json"),
         plain::<Organisations>("contracts/org-list.json"),
         (
             "contracts/organisation-id.json",
