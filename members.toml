@@ -99,22 +99,25 @@ run = "zizmor --offline --strict-collection --config zizmor.yml --format json .g
 report = "zizmor"
 fix = "Change the workflow as `cargo xtask explain {code}` says."
 
-# Each crate's descriptions of its queries, written again against the tests' server.
+# Each crate's descriptions of its queries, written again against the tests' server. On a pull
+# request this check and `programs` are the first of their job to build, so where no build is
+# kept they build what the crates depend on inside their own limit; and this one may wait for
+# the build of `terraform/cases` in the same folder.
 [member.crates.check.queries]
 run = "xtask queries --format json"
 kind = "test"
-limit = 300
+limit = 1200
 report = "own"
 fix = "Write the crate's descriptions again, as `cargo xtask explain queries` says."
 
 # Each program of the workspace that the tests start, run once before any test of `crates` is
 # timed: a system that checks a newly built program on its first run makes that run slow, and
 # each test that starts the program would wait on it. It builds the tests, so the next check
-# finds them built.
+# finds them built. Its limit is that of `queries`, for the same reason.
 [member.crates.check.programs]
 run = "xtask programs --format json"
 kind = "test"
-limit = 600
+limit = 1200
 report = "own"
 fix = "Run `cargo xtask programs`, and correct what it says."
 
