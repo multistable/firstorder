@@ -8,7 +8,7 @@ use super::local;
 
 /// The program binds the database that it builds the stores of the organisation that `up` makes from to one organisation, `local`, whose id is a key, and each transaction of it sets that key.
 ///
-/// Scenario: an empty test database is bound as `up` and `doctor --replay` bind theirs, and a transaction of it is begun.
+/// Scenario: an empty test database is bound as `up` and `dev replay` bind theirs, and a transaction of it is begun.
 ///
 /// Expected behavior:
 /// - the bound database's key is `local`, which reads as an organisation's id;

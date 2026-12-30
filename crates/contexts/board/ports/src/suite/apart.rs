@@ -70,7 +70,12 @@ pub async fn one_card_id_lives_in_two_organisations_each_with_its_own_head_and_n
             let found = sure(store.read_numbered(&main, number).await, "read_numbered");
             numbered.push(match found {
                 Some(Read::Card(card)) => Some(card.id),
-                Some(Read::Newer { kind: _, v: _ }) | None => None,
+                Some(Read::Newer {
+                    board: _,
+                    kind: _,
+                    v: _,
+                })
+                | None => None,
             });
         }
     }
@@ -413,6 +418,11 @@ async fn logged<S: Store>(store: &S) -> (Vec<u64>, Option<u64>) {
 fn revision_and_links(read: Option<Read>) -> Option<(u32, usize)> {
     match read {
         Some(Read::Card(card)) => Some((card.revision.get(), card.links.len())),
-        Some(Read::Newer { kind: _, v: _ }) | None => None,
+        Some(Read::Newer {
+            board: _,
+            kind: _,
+            v: _,
+        })
+        | None => None,
     }
 }

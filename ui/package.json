@@ -1,7 +1,7 @@
 {
   "name": "firstorder-ui",
   "private": true,
-  "description": "The workspace of firstorder's design system: its kit and its tools. It follows kinegraph's at bf926c90.",
+  "description": "The workspace of firstorder's web pages: the app, the design system, its kit and its tools. It follows kinegraph's at bf926c90.",
   "license": "Apache-2.0",
   "type": "module",
   "packageManager": "pnpm@12.26.0",
@@ -16,7 +16,8 @@
     "gen": "pnpm --dir tools run gen",
     "boards": "pnpm --dir tools run boards",
     "draw": "pnpm --dir tools run draw",
-    "render": "pnpm --dir tools run render"
+    "render": "pnpm --dir tools run render",
+    "screens": "pnpm --dir app run build && pnpm --dir app run states && pnpm --dir app run test:browser && pnpm --dir tools run screens"
   },
   "devDependencies": {
     "oxlint": "1.96.0",

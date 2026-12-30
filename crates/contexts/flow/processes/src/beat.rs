@@ -8,8 +8,8 @@ use std::pin::pin;
 use std::task::Poll;
 
 use flow_application::{
-    Advanced, Engine, Failed, Failing, Failure, Following, InOrganisation, Lease, LeaseNumber,
-    Look, Reading, Taken, Taking,
+    Advanced, ArrivalNumber, Engine, Failed, Failing, Failure, Following, InOrganisation, Lease,
+    LeaseNumber, Look, Reading, Taking,
 };
 use wire::Time;
 use wire::access::OrganisationId;
@@ -64,7 +64,7 @@ pub struct Worked {
     /// Each arrival that the engine took, in order, or why it did not take the next, which is then the last; and after a taking that failed, why that was not kept, where it was to be and was not.
     pub taken: Vec<Result<Taking, Failure>>,
     /// The arrival that the engine set aside, since it failed to take it once too often: at most one, the one that it failed to take last.
-    pub set_aside: Option<Taken>,
+    pub set_aside: Option<ArrivalNumber>,
     /// What the follow did: superseded too where a taking was, and no line followed where the beat could not renew its lease as it took the arrivals.
     pub followed: Following,
     /// Each card that the engine advanced, with what its advance answered, or its look where that failed; and each that it passed over with no look and no advance, since an advance before it found the head of the organisation's log busy.
@@ -79,7 +79,7 @@ pub struct NotWorked {
     /// What each taking answered, as [`Worked::taken`] says: none where the engine's parts in the organisation were not given.
     pub taken: Vec<Result<Taking, Failure>>,
     /// The arrival that the engine set aside, as [`Worked::set_aside`] says, which is told all the same.
-    pub set_aside: Option<Taken>,
+    pub set_aside: Option<ArrivalNumber>,
     /// The failure to give the engine's parts in the organisation, to follow its log or to read its cards due.
     pub failure: Failure,
 }
@@ -243,7 +243,7 @@ async fn take<E: Engine>(
     within: &E::Within,
     holding: &mut Holding,
     most: NonZeroU16,
-) -> (Vec<Result<Taking, Failure>>, Option<Taken>) {
+) -> (Vec<Result<Taking, Failure>>, Option<ArrivalNumber>) {
     let (mut taken, mut set_aside) = (Vec::new(), None);
     for _ in 0..most.get() {
         if !holding.stands(engine).await {

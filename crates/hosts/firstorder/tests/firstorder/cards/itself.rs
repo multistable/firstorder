@@ -10,7 +10,7 @@ use crate::serve::fresh;
 
 /// Each command that changes the card itself acts on a served card as its sentence says, and an edit back and a reopen do not put the card back whole.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that lists an owner and no engineer and with that owner's first token; `card create` makes a card; `card edit` gives it a title, a type and a priority, and then its first title and priority again; `card take` takes it and `card hand-back` gives it back; `card assign` names the caller as its engineer, and then as its owner, which they are; `card close` closes it as answered, and `card reopen` opens it again. `card show` reads the card after each step that writes.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that lists an owner and no engineer, and with its first admin's first token; `card create` makes a card; `card edit` gives it a title, a type and a priority, and then its first title and priority again; `card take` takes it and `card hand-back` gives it back; `card assign` names the caller as its engineer, and then as its owner, which they are; `card close` closes it as answered, and `card reopen` opens it again. `card show` reads the card after each step that writes.
 ///
 /// Expected behavior:
 /// - the edit writes the three fields, and the second edit leaves the type;

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The pools' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the callers' database role, under which a pool is to be made and its runner's calls are to run; and to what only Postgres shows: the organisation's row that a pool makes, the runners' rows, the rows that the tables refuse, and those that do not read.
+//! The pools' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the callers' database role, under which a pool is made and its runner's calls run; and to what only Postgres shows: the organisation's row that a pool makes, the runners' rows, the rows that the tables refuse, and those that do not read.
 
 use flow_domain::Slots;
 use flow_ports::suite::{self, Stores, at, by_token, runner};

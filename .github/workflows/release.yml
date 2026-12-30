@@ -221,6 +221,16 @@ jobs:
           rustup toolchain install
           rustc --version
           cargo xtask doctor --install
+      # The notices carry those of the packages that the app bundles, so its pages are
+      # built again too. A commit made before the program carried pages has no crate of
+      # them, and its notices name none.
+      - name: Build the app's pages, where the commit's program carries them
+        run: |
+          if [ -d crates/utils/pages ]; then
+            export PATH="$PWD/target/tools/bin:$PATH"
+            pnpm --dir ui install --frozen-lockfile
+            pnpm --dir ui --recursive run build
+          fi
       - name: Check each wheel against the commit's list of what it may hold, its name and its version
         run: |
           python3 -I packaging/package.py version

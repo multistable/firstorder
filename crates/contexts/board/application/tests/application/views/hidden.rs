@@ -2,19 +2,21 @@
 //! Law 53: which of the texts that a card's view shows hold hidden text, each said beside its text, and nothing said of words that are left out.
 
 use board_infrastructure::PostgresStore;
-use firstorder_board_application::{card_named, view};
 use serde_json::Value;
 use wire::Sample;
 use wire::access::{Caller, Role};
 use wire::board::{ActorId, Addressee, Ask, AskId, AskOption, CardView, Command, Comment, Create};
 
-use crate::given::{self, comment_id, judging, kept, sent};
+use crate::given::{self, Granted, comment_id, judging, kept, sent};
 
 /// A tag character, which no screen shows.
 const TAG: char = '\u{e0041}';
 
 /// The right-to-left override, which reorders what a screen shows after it.
 const OVERRIDE: char = '\u{202e}';
+
+/// A reporter of the policy's, who is nobody to any card here.
+const THIRD: ActorId = ActorId::numbered(0xe003);
 
 /// Creates the card numbered `n`, of the title `title` and the body `body`, sends it each of `commands`, all by the person of the tests, and returns it as `reader` views it.
 async fn viewed(
@@ -41,11 +43,12 @@ async fn viewed(
             .await
             .unwrap();
     }
-    let judging = judging(&["main"]);
-    let card = card_named(store, &judging, &given::card(n).to_string())
+    let mut judging = judging(&["main"]);
+    judging.listed.insert(THIRD, Role::Reporter);
+    let named = given::card(n).to_string();
+    given::viewed(store, (&Granted::default(), &judging), &named, reader)
         .await
-        .unwrap();
-    view(card, &judging, reader).unwrap()
+        .unwrap()
 }
 
 /// Returns a comment numbered `n`, of the words `body`, private to the card's reporter.
@@ -240,18 +243,18 @@ async fn ordinary_text_is_said_to_hide_nothing() {
 
 /// What private words hide is said to none but whom they are shown to: to every other reader, a private comment or ask that hides something reads as one that hides nothing.
 ///
-/// Scenario: the reporter of a card, who sends it all, sends it two comments private to its reporter, the first of which ends in a tag character, and two asks private to its reporter, the first of whose questions does; then the card's view is written as JSON, as the reporter reads it and as a guest's laptop does, each comment and ask without its id and its time.
+/// Scenario: the reporter of a card, who sends it all, sends it two comments private to its reporter, the first of which ends in a tag character, and two asks private to its reporter, the first of whose questions does; then the card's view is written as JSON, as the reporter reads it and as the laptop of a third, who holds no `private.read`, does, each comment and ask without its id and its time.
 ///
 /// Expected behavior:
 /// - the reporter is told that the first comment and the first ask hide something, and not that the second of either does;
-/// - the guest reads the two comments alike, and the two asks alike, with no words, and no field that says that they hide something.
+/// - the third reads the two comments alike, and the two asks alike, with no words, and no field that says that they hide something.
 #[tokio::test]
 async fn what_private_words_hide_is_said_to_none_but_their_readers() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
-    let guest = Caller::Laptop {
-        actor: ActorId::numbered(0xe003),
-        role: Role::Guest,
+    let third = Caller::Laptop {
+        actor: THIRD,
+        role: Role::Reporter,
     };
     let hiding = |n: u8| {
         [
@@ -263,7 +266,7 @@ async fn what_private_words_hide_is_said_to_none_but_their_readers() {
     };
     let texts = ("Export the log", "");
     let to_reporter = viewed(&store, 1, texts, &hiding(1), &given::caller()).await;
-    let to_guest = viewed(&store, 2, texts, &hiding(3), &guest).await;
+    let to_third = viewed(&store, 2, texts, &hiding(3), &third).await;
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -281,7 +284,7 @@ async fn what_private_words_hide_is_said_to_none_but_their_readers() {
         ),
         (vec![true, false], vec![true, false])
     );
-    let written = serde_json::to_value(&to_guest).unwrap();
+    let written = serde_json::to_value(&to_third).unwrap();
     for (list, words, hides) in [
         ("comments", "body", "body_hides"),
         ("asks", "put", "put_hides"),

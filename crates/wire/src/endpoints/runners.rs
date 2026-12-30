@@ -3,7 +3,7 @@
 //!
 //! In each path `{org}` is the id of an organisation, and `{pool}` the id of a pool of its own. Each takes `POST`, with the call's body.
 
-use super::table::{Address, Asks, Endpoint, Method, Shape, Takes};
+use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
 use crate::object::PoolSpec;
 
 /// The contract that publishes what each call takes, and what it answers.
@@ -81,10 +81,10 @@ const fn called(
             contract: CONTRACT,
             definition: body,
         }),
-        answers: Shape {
+        answers: Answers::Envelope(Shape {
             contract: CONTRACT,
             definition: answered,
-        },
+        }),
         says,
     }
 }

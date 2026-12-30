@@ -28,7 +28,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 
 import { COMMAND, generate } from "./src/files.ts";
-import { finding } from "./src/findings.ts";
+import { finding, say } from "./src/findings.ts";
 
 /** The repository's root, from which every path here is named. */
 const ROOT = new URL("../../", import.meta.url);
@@ -74,6 +74,5 @@ if (outcome.kind === "refused") {
   process.exitCode = 1;
 }
 for (const line of said) {
-  // oxlint-disable-next-line eslint/no-console -- this is a program, and the line is what it says
-  console.log(line);
+  say(line);
 }

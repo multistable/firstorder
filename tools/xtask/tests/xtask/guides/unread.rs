@@ -11,17 +11,17 @@ use crate::tree::unread;
 /// Expected behavior:
 /// - each run exits 2, with no finding, and names the file;
 /// - the first says that the file cannot be read, with the machine's words, and to see that it can be;
-/// - the second says that the file is not of its form, and to correct it;
+/// - the second says that the file is not of its form, and to correct it, the map as its comments say;
 /// - the last says in one line that the file is no UTF-8 text, and to correct it.
 #[test]
 fn a_file_that_cannot_be_read_is_told_apart_from_one_of_a_wrong_form() {
     let tree = guides("guides-unread", &[]);
-    for file in [
-        "tools/xtask/guides.toml",
-        "members.toml",
-        "crates/map.toml",
-        "Cargo.toml",
-        "tools/xtask/rules.toml",
+    for (file, form) in [
+        ("tools/xtask/guides.toml", ""),
+        ("members.toml", ""),
+        ("crates/map.toml", ", whose comments say its form"),
+        ("Cargo.toml", ""),
+        ("tools/xtask/rules.toml", ""),
     ] {
         let held = tree.read(file);
 
@@ -36,11 +36,51 @@ fn a_file_that_cannot_be_read_is_told_apart_from_one_of_a_wrong_form() {
         assert_eq!((exit, out.as_str()), (Some(2), ""), "{file}");
         let opening = format!("tool `xtask` failed: `{file}` is not of its form: ");
         assert!(err.starts_with(&opening), "{err}");
-        assert!(err.ends_with(" — fix: Correct the file.\n"), "{err}");
+        let fix = format!(" — fix: Correct the file{form}.\n");
+        assert!(err.ends_with(&fix), "{err}");
         let line =
             format!("tool `xtask` failed: `{file}` is no UTF-8 text. — fix: Correct the file.\n");
         assert_eq!(garbled, (Some(2), String::new(), line));
     }
+}
+
+/// A map that does not parse stops two checks, that of the map and that of the guides, and is one failed tool with one fix to `verify`.
+///
+/// Scenario: the repository's two checks are `map` and `guides`, its guides keep every rule, and its map is a table that never closes.
+///
+/// Expected behavior:
+/// - the run exits 2, with no finding, and counts one failed tool in its two commands;
+/// - one line alone says that the map is not of its form, and its fix is to correct it as its comments say.
+#[test]
+fn a_map_that_stops_two_checks_is_one_failed_tool() {
+    let check = |name: &str| {
+        format!(
+            "[repository.check.{name}]\nrun = \"xtask {name} --format json\"\nreport = \"own\"\nfix = \"Mend it.\"\n"
+        )
+    };
+    let members = format!(
+        "[member.docs]\nholds = \"The prose.\"\n{}{}",
+        check("map"),
+        check("guides")
+    );
+    let tree = guides(
+        "guides-unread-map",
+        &[("members.toml", &members), ("crates/map.toml", "[open\n")],
+    );
+
+    let (exit, out, err) = tree.xtask("verify").whole();
+
+    assert_eq!((exit, out.as_str()), (Some(2), ""), "{err}");
+    assert!(
+        err.contains("verify: no finding and 1 failed tool in 2 commands"),
+        "{err}"
+    );
+    let wrong: Vec<&str> = err
+        .lines()
+        .filter(|line| line.contains("`crates/map.toml` is not of its form"))
+        .collect();
+    let fix = " — fix: Correct the file, whose comments say its form.";
+    assert!(matches!(wrong[..], [line] if line.ends_with(fix)), "{err}");
 }
 
 /// A file that a guide's check reads and cannot is a failure, and is never taken for one that is empty or not there.

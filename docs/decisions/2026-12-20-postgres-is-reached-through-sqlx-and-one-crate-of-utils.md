@@ -1,6 +1,6 @@
 # Postgres is reached through sqlx, and one crate of `utils` holds its connections, their settings, the transaction and a test's database
 
-Status: narrowed by 2026-12-23-organisations-are-native-in-shared-tables.md
+Status: narrowed by 2026-12-23-organisations-are-native-in-shared-tables.md and by 2026-12-29-each-part-logs-in-as-its-own-database-role.md
 
 ## Context
 

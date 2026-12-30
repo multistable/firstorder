@@ -15,14 +15,6 @@ use super::migrated;
 use crate::handed::address;
 use crate::refused::parts;
 
-/// Returns the roles that a test tells the migrations: `role`, which it connects as, for the callers' and the platform's alike.
-pub(crate) const fn both(role: &str) -> DatabaseRoles<'_> {
-    DatabaseRoles {
-        callers: role,
-        platform: role,
-    }
-}
-
 /// Makes a database whose log an earlier release kept without digests: the board's migrations before the one that keeps each line with its digest are run on it, and a line about the organisation `local` is kept by hand, as such a release keeps one.
 pub(crate) async fn undigested() -> Empty {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
@@ -47,7 +39,9 @@ pub(crate) async fn undigested() -> Empty {
 #[tokio::test]
 async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
     let idle = Duration::from_secs(10);
-    let test = TestDatabase::create(Timeouts { lock: idle, idle })
+    let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
+    let waits = Timeouts { lock: idle, idle };
+    let test = TestDatabase::create_with(waits, &[callers, platform])
         .await
         .unwrap();
     // The board's history names the lock that a run of its migrations takes first.
@@ -60,7 +54,7 @@ async fn a_lock_of_the_migrations_held_past_its_wait_is_busy() {
         .await
         .unwrap();
 
-    let ended = migrated(&apart, both(&apart.role()), &at, MIGRATE.words).await;
+    let ended = migrated(&apart, TestDatabase::ROLES, &at, MIGRATE.words).await;
     holding.finish().await.unwrap();
     drop(apart);
     test.remove().await.unwrap();
@@ -93,7 +87,7 @@ async fn a_log_kept_without_digests_is_refused_with_what_to_do_and_nothing_is_ma
     let at = Address::read(&address(&empty)).unwrap();
 
     let database = empty.database();
-    let ended = migrated(database, both(&database.role()), &at, MIGRATE.words).await;
+    let ended = migrated(database, TestDatabase::ROLES, &at, MIGRATE.words).await;
     let after = (
         empty.tables().await.unwrap(),
         empty.versions().await.unwrap(),

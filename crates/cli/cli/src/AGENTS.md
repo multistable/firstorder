@@ -1,0 +1,22 @@
+The leaves of the command line: each command, by its name.
+
+The folder `src/` of the crate `cli/`, whose [hub](../AGENTS.md) holds its rules.
+
+## Language
+
+Owns:
+
+- **`describe`**: the command that says what the program is, and its parts, or one command whole, as `--help` after its words does.
+- **`search`**: the command that lists those that fit an **intent**, a caller's aim, best first.
+- **`dev cases`**: the command that answers each case of standard input by its rule.
+- **`dev read`**: the command that asks the forge for each pull named, as `read.rs` says.
+- **`dev replay`**: the command that replays the board's log, writing nothing.
+- **commands of organisations**: `migrate`, `org create` and `org list`.
+- **`permission list`**: the command that lists the published permissions, not what its caller holds.
+- **`policy check`**: the command that reads a folder's policy, as `policy::held` says whole.
+- **`serve`**: the command that runs one `Part`, as its sentence says whole.
+- **`up`**: the command that brings the program up on one machine, as its sentence says whole.
+- **`feed`**: the command that reads one page (of the feed), at most as many items as `--limit` says, and says where the next begins.
+- **card commands**: the group `card`, each one call of the client, naming a card by its id or key. One that writes sends the board's command of its name, or `set-owner` by `card assign --owner`, under `--key`'s key, else a new one from `Keys`, printed; the same line under the same key is the same command, and a `create` whose id another key's card holds is refused `duplicate`.
+
+Reads from others, each in its owner's sense: [the crate's hub](../AGENTS.md), command (of the command line), leaf, flag and group (of commands), and what that hub reads; [`board.md`](../../../../docs/spec/board.md), feed; and [board's hub](../../../contexts/board/AGENTS.md#language), page (of the feed).

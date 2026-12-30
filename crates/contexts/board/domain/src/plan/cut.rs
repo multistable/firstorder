@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use wire::board::plan::{Id, Piece, PieceHolder, Plan};
-use wire::board::{ActorId, BoardId, CardId, CardType, Holder, Role, TagName};
+use wire::board::{ActorId, BoardId, CardId, CardType, Holder, Role, TagId};
 use wire::landing::RepositoryName;
 use wire::{Code, Refusal};
 
@@ -55,7 +55,7 @@ pub struct CutCard {
     /// The repositories that its change reaches, the piece's.
     pub repositories: Vec<RepositoryName>,
     /// Its tags, the piece's, and none of the project's.
-    pub tags: Vec<TagName>,
+    pub tags: Vec<TagId>,
 }
 
 /// What a cut writes in one commit: the piece's card, its acceptance, and on the project the piece that was cut, from which revision, and as which card.

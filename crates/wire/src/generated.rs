@@ -7,15 +7,17 @@ use schemars::JsonSchema;
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
-use crate::access::{Migrated, OrgCreated, OrganisationId, Organisations, Permission};
+use crate::access::{
+    Migrated, OrgCreated, OrganisationId, Organisations, Permission, PublishedPermission,
+};
 use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
-use crate::log::{Entry, FeedAnswer};
+use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::object::{BoardSpec, Object, SettingsSpec};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::Checked;
-use crate::{CaseAnswers, Description, Envelope, Listing, Problems, Saying, Served, Up};
+use crate::{CaseAnswers, Description, Envelope, Listing, Page, Problems, Saying, Served, Up};
 
 mod api;
 mod bounds;
@@ -25,7 +27,7 @@ mod shared;
 
 use bounds::{bounded, own_bounded};
 use nulls::absent;
-use shared::{REFUSAL, refusal, shared};
+use shared::{REFUSAL, referred, refusal, shared};
 
 /// A file that is written from a type, or from the table of the endpoints.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,17 +100,12 @@ pub fn generated() -> Vec<Generated> {
             text: written(sayings()),
         },
         Generated::of("contracts/up.json", answered::<Up>()),
-        Generated {
-            path: "contracts/card-view.json",
-            text: written(answered::<CardView>()),
-        },
-        Generated {
-            path: "contracts/committed.json",
-            text: written(answered::<Committed>()),
-        },
+        Generated::of("contracts/card-view.json", answered::<CardView>()),
+        Generated::of("contracts/committed.json", answered::<Committed>()),
         Generated::of("contracts/feed.json", feed()),
+        Generated::of("contracts/feed-page.json", feed_page()),
         Generated {
-            path: "contracts/doctor-replay.json",
+            path: "contracts/dev-replay.json",
             text: written(replayed()),
         },
         Generated::of("contracts/migrate.json", answered::<Migrated>()),
@@ -116,6 +113,10 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/org-list.json", answered::<Organisations>()),
         Generated::of("contracts/organisation-id.json", schema::<OrganisationId>()),
         Generated::of("contracts/permissions.json", permissions()),
+        Generated::of(
+            "contracts/permission-list.json",
+            answered::<Page<PublishedPermission>>(),
+        ),
     ];
     files.extend(objects());
     files.extend([
@@ -138,17 +139,14 @@ pub fn generated() -> Vec<Generated> {
     files
 }
 
-/// Returns the files of the configured objects, one for each collection.
+/// Returns the files of the configured objects, one for each collection: each in the one form that a read of the object is answered in, the object under `Object`, in the envelope, but the pools', which holds what the making of one takes and what it answers.
 fn objects() -> [Generated; 3] {
     [
-        Generated {
-            path: "contracts/boards.json",
-            text: written(object::<BoardSpec>("Board")),
-        },
-        Generated {
-            path: "contracts/settings.json",
-            text: written(answered::<Object<SettingsSpec>>()),
-        },
+        Generated::of("contracts/boards.json", answered::<Object<BoardSpec>>()),
+        Generated::of(
+            "contracts/settings.json",
+            answered::<Object<SettingsSpec>>(),
+        ),
         Generated::of("contracts/pools.json", pool::pools()),
     ]
 }
@@ -207,6 +205,13 @@ fn feed() -> Map<String, Value> {
     let mut root = schema::<FeedAnswer>();
     own_bounded(&mut root);
     said(root, KEPT)
+}
+
+/// Returns the schema of what `feed` answers, a page of the feed as one object, its item and its end written as references to `feed.json`, which states them.
+fn feed_page() -> Map<String, Value> {
+    let mut root = answered::<FeedPage>();
+    referred(&mut root, &feed(), "feed.json", &["FeedItem", "FeedEnd"]);
+    root
 }
 
 /// Returns the schema of a permission, a set that may grow, and under `x-permissions`, for each known permission, whether it is `personal`, of the `configuration`, and given `by_relation`.
@@ -278,19 +283,11 @@ fn checked() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what `doctor --replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
+/// Returns the schema of what `dev replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn replayed() -> Map<String, Value> {
     let mut root = schema::<Envelope<Replayed>>();
     detailed(&mut root, "drifted", "Drifted", schema::<Drifted>());
     own_bounded(&mut root);
-    said(root, KEPT)
-}
-
-/// Returns the schema of an object whose spec is `S`, titled `kind`, the name of its collection's kind: every whole number bounded, as the board's contracts are.
-fn object<S: JsonSchema>(kind: &str) -> Map<String, Value> {
-    let mut root = schema::<Object<S>>();
-    root.insert("title".to_owned(), kind.into());
-    root.values_mut().for_each(bounded);
     said(root, KEPT)
 }
 

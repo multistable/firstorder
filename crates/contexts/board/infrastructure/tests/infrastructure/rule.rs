@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head and the newest number of its inbox, where its transaction is bound to none; each database role is refused what it is not granted, a change of the history of migrations among it; the callers' keep the kinds of the board's own commands, and a grant's two, alone; a run of the migrations not told both of their names is refused and keeps nothing; and the store's manifest and its migrations say the keys that a run is told; and, in `grants`, each database role is granted what its calls need and nothing else.
+//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head and the newest number of its inbox, where its transaction is bound to none; each database role is refused what it is not granted, a change of the history of migrations among it; the callers' keep the kinds of the board's own commands, a grant's two and a policy's change, alone; a run of the migrations not told both of their names is refused and keeps nothing; and the store's manifest and its migrations say the keys that a run is told; and, in `grants`, each database role is granted what its calls need and nothing else.
 
 mod grants;
 
@@ -191,7 +191,7 @@ async fn a_row_is_reached_in_its_organisations_transactions_alone() {
     assert_eq!(refused, ["42501", "42501"]);
 }
 
-/// The callers' database role keeps a line of a kind of the board's own commands, or a grant's two, alone: a line of a kind that only the engine writes, or of a kind that the program does not know, is refused it by the row rule; the platform's keeps a line of every kind.
+/// The callers' database role keeps a line of a kind of the board's own commands, a grant's two or a policy's change, alone: a line of a kind that only the engine writes, or of a kind that the program does not know, is refused it by the row rule; the platform's keeps a line of every kind.
 ///
 /// Scenario: for each kind that the program writes, and the kind `org.unknown`, each database role keeps a line of it that names no card, in a transaction of its own bound to `acme`.
 ///

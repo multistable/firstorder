@@ -16,7 +16,7 @@ use crate::words::{Flag, Form, Given, Place, Places, Unread};
 /// Words put on a card, on the server. Nothing takes them off it whole: a comment withdrawn stands on the card as withdrawn.
 pub(crate) const CARD_COMMENT: Command = Command {
     words: "card comment",
-    says: "Comment on the card named after these words, by its id or the card's key, with the words of `--body`, for everyone on it or for whom `--to` names, and for them alone with `--private`, in reply to the comment of `--reply-to` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the comment wrote.",
+    says: "Comment on the card named after these words, by its id or the card's key, with the words of `--body`, for everyone on it or for whom `--to` names, and shown with `--private` to nobody but them, whoever wrote it and whoever holds `private.read` on the card's board, in reply to the comment of `--reply-to` where it is given, expecting the card at the revision of `--expect` where it is given, under the command's key of `--key` or a new one that it prints, and give what the comment wrote.",
     effect: Effect::Writes,
     reversible: false,
     external: false,

@@ -59,7 +59,7 @@ impl Both {
         Self::create_with(TestDatabase::TIMEOUTS).await
     }
 
-    /// Makes the database, whose units wait for a lock and sit idle as `timeouts` say, brings it to the program's tables, as `serve` does, and keeps a policy of one board in the organisation `local`.
+    /// Makes the database, whose units wait for a lock and sit idle as `timeouts` say, brings it to the program's tables, as `migrate` does, and keeps a policy of one board in the organisation `local`.
     async fn create_with(timeouts: Timeouts) -> Self {
         let empty = Empty::unshaped(timeouts).await.unwrap();
         crate::shaped::shaped(empty.database()).await;

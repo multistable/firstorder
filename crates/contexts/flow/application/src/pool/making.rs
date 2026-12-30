@@ -5,7 +5,7 @@ use std::future::Future;
 
 use access_application::{
     Asker, Bearer, Missing, NoBearer, Refused, Resource, Store as Access, Target, Token, TokenType,
-    bearer, permitted, token_at,
+    actor_of, permitted, token_at,
 };
 use board_application::{Busy, Judging, Store, caller, etag, finish};
 use flow_domain::{Pool, Proof, Slots};
@@ -72,13 +72,7 @@ where
     M: Means,
 {
     async fn maker_of(&self, token: &Token) -> Result<Result<ActorId, NoBearer>, Failure> {
-        let bearer = bearer(&self.access, token).await;
-        Ok(match bearer.map_err(Failure::Access)? {
-            Ok(Bearer::Laptop(actor)) => Ok(actor),
-            // The text says a laptop's and the row a pool's, which no token that was kept whole does: nobody is signed in by it.
-            Ok(Bearer::Pool(_)) => Err(NoBearer::Unknown),
-            Err(none) => Err(none),
-        })
+        actor_of(&self.access, token).await.map_err(Failure::Access)
     }
 
     async fn make(&self, maker: ActorId, id: &Id, spec: PoolSpec) -> Result<MakingAsked, Failure> {
@@ -116,7 +110,7 @@ where
             Busy::NotGiven,
         )))?;
         let caller = asking(&judging);
-        let (unit, _) = access.live(unit, &[]).await.map_err(Failure::Access)?;
+        let unit = access.lock_tokens(unit).await.map_err(Failure::Access)?;
         let (unit, has) = pools.has_pool(unit).await.map_err(Failure::Flow)?;
         let asker = Asker {
             organisation: &self.organisation,

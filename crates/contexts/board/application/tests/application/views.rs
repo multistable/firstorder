@@ -1,31 +1,52 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's view, as each caller reads it: private words for their writer and whom they are for alone, the card's engineer among them; and the card's channel and its owner, for everyone. Which of its texts hide something is in `hidden`, and the feed's pages, as each caller reads them, in `feed`.
+//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel and its owner, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Which of its texts hide something is in `hidden`, and the feed's pages, as each caller reads them, in `feed`.
 
+mod closed;
 mod feed;
 mod hidden;
 
-use firstorder_board_application::{Engineer, Presence, card_named, view};
+use firstorder_board_application::{Engineer, Judging, Presence, Store};
 use wire::Sample;
 use wire::access::{Caller, Role, Surface};
 use wire::board::{ActorId, Addressee, Ask, Assign, CardView, Command, Comment};
 
-use crate::given::{self, comment_id, commit, create, judging, kept, sent};
+use crate::given::{self, Granted, comment_id, commit, create, judging, kept, sent};
 
-/// Private words are for their writer and whom they are for alone: a third reader sees that they stand, who wrote them, for whom and when, and not the words; words for everyone are every reader's.
+/// Returns the tests' policy, under which each of `reporters` is a reporter, who reads every card and no private words of others, and the engineer whom it lists is the one of [`HOLDER`].
+fn reading(reporters: &[ActorId]) -> Judging {
+    let mut reading = judging(&["main"]);
+    let listed = reporters.iter().map(|actor| (*actor, Role::Reporter));
+    reading.listed.extend(listed);
+    reading.listed.insert(HOLDER, Role::Engineer);
+    reading
+}
+
+/// An engineer who is nobody to any card here, and so holds `private.read` on each board and nothing else that shows them private words.
+const HOLDER: ActorId = ActorId::numbered(0xe00f);
+
+/// Returns the laptop's session of `actor`.
+const fn laptop(actor: ActorId) -> Caller {
+    Caller::Laptop {
+        actor,
+        role: Role::Reporter,
+    }
+}
+
+/// Private words are for their writer, for whom they are for, and for whoever holds `private.read` on the card's board: a third reader sees that they stand, who wrote them, for whom and when, and not the words; words for everyone are every reader's.
 ///
-/// Scenario: the person of the tests creates the card 1, so that they are its reporter; an engineer, the writer, sends it a comment for everyone, a private comment for its reporter, and the sample's private question for its reporter; then the card is read, and viewed by the writer, by the reporter, and by a guest's laptop.
+/// Scenario: the person of the tests creates the card 1, so that they are its reporter; an engineer, the writer, sends it a comment for everyone, a private comment for its reporter, and the sample's private question for its reporter; then, under a policy that lists them and a third as reporters, who hold no `private.read`, the card is viewed by the writer, by the reporter, by an engineer who is nobody to the card, and by the third, each through their laptop.
 ///
 /// Expected behavior:
-/// - the writer and the reporter each see the words of both comments and the question as it was put;
-/// - the guest sees the words for everyone; of the private comment, its author, that it is for the reporter and private, and no words; of the question, whom it is for and that it is private, and neither the question as it was put nor an option.
+/// - the writer, the reporter and the engineer each see the words of both comments and the question as it was put;
+/// - the third sees the words for everyone; of the private comment, its author, that it is for the reporter and private, and no words; of the question, whom it is for and that it is private, and neither the question as it was put nor an option.
 #[tokio::test]
-async fn private_words_are_for_their_writer_and_whom_they_are_for_alone() {
+async fn private_words_are_for_their_writer_whom_they_are_for_and_whoever_reads_private_words() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
     let mut judging = judging(&["main"]);
     let writer = ActorId::numbered(0xe002);
     judging.listed.insert(writer, Role::Engineer);
-    let guest = ActorId::numbered(0xe003);
+    let third = ActorId::numbered(0xe003);
     let by_writer = Caller::Person {
         actor: writer,
         role: Role::Engineer,
@@ -69,27 +90,20 @@ async fn private_words_are_for_their_writer_and_whom_they_are_for_alone() {
         .unwrap();
     }
 
-    let read = card_named(&store, &judging, &given::card(1).to_string())
-        .await
-        .unwrap();
-    let viewed = |caller: &Caller| view(read.clone(), &judging, caller).unwrap();
-    let views = [
-        viewed(&by_writer),
-        viewed(&given::caller()),
-        viewed(&Caller::Laptop {
-            actor: guest,
-            role: Role::Guest,
-        }),
-    ];
+    let reading = reading(&[writer, given::person(), third]);
+    let mut views = Vec::new();
+    for reader in [writer, given::person(), HOLDER, third] {
+        views.push(viewed(&store, &reading, reader).await);
+    }
     empty.remove().await.unwrap();
 
-    for whole in &views[..2] {
+    for whole in &views[..3] {
         assert_eq!(
             said(whole),
             (Some("For everyone."), Some("For the reporter."), true)
         );
     }
-    let third = &views[2];
+    let third = &views[3];
     assert_eq!(said(third), (Some("For everyone."), None, false));
     let private = &third.comments[1];
     assert_eq!(
@@ -103,13 +117,13 @@ async fn private_words_are_for_their_writer_and_whom_they_are_for_alone() {
     );
 }
 
-/// Private words for the card's engineer are that engineer's: the card's engineer reads them, and its reporter and a guest do not.
+/// Private words for the card's engineer are that engineer's: whoever is the card's engineer reads them, though they hold no `private.read`, and its reporter and a third do not.
 ///
-/// Scenario: the person of the tests creates the card 1, so that they are its reporter; an engineer, the writer, assigns the card to another engineer of the policy, and sends it a private comment for its engineer; then the card is read, and viewed by the card's engineer, by the reporter, and by a guest's laptop.
+/// Scenario: the person of the tests creates the card 1, so that they are its reporter; an engineer, the writer, assigns the card to another engineer of the policy, and sends it a private comment for its engineer; then, under a policy that lists the three as reporters, the card is viewed by the card's engineer, by the reporter, and by a third, each through their laptop.
 ///
 /// Expected behavior:
 /// - the card's engineer sees the comment's words;
-/// - the reporter and the guest see that it stands, for the engineer and private, and no words.
+/// - the reporter and the third see that it stands, for the engineer and private, and no words.
 #[tokio::test]
 async fn private_words_for_the_engineer_are_the_cards_engineers() {
     let empty = kept(&["main"]).await;
@@ -158,21 +172,12 @@ async fn private_words_for_the_engineer_are_the_cards_engineers() {
         .unwrap();
     }
 
-    let read = card_named(&store, &judging, &given::card(1).to_string())
-        .await
-        .unwrap();
-    let viewed = |caller: &Caller| view(read.clone(), &judging, caller).unwrap();
-    let views = [
-        viewed(&Caller::Laptop {
-            actor: engineer,
-            role: Role::Engineer,
-        }),
-        viewed(&given::caller()),
-        viewed(&Caller::Laptop {
-            actor: ActorId::numbered(0xe003),
-            role: Role::Guest,
-        }),
-    ];
+    let readers = [engineer, given::person(), ActorId::numbered(0xe003)];
+    let reading = reading(&readers);
+    let mut views = Vec::new();
+    for reader in readers {
+        views.push(viewed(&store, &reading, reader).await);
+    }
     empty.remove().await.unwrap();
 
     assert_eq!(
@@ -193,7 +198,7 @@ async fn private_words_for_the_engineer_are_the_cards_engineers() {
 
 /// A card's view shows the channel that the card came through and its owner, to whoever reads the card.
 ///
-/// Scenario: a guest creates the card 1 through `direct`, whose owner is the policy's first; then the card is read, and viewed by an engineer and by the guest.
+/// Scenario: a guest creates the card 1 through `direct`, whose owner is the policy's first; then the card is viewed by an engineer and by the guest.
 ///
 /// Expected behavior:
 /// - each sees `direct`, and the first owner as the card's owner, where its reporter is the guest.
@@ -219,17 +224,27 @@ async fn a_card_shows_its_channel_and_its_owner() {
     .await
     .unwrap();
 
-    let read = card_named(&store, &judging, &given::card(1).to_string())
-        .await
-        .unwrap();
+    let (named, by) = (given::card(1).to_string(), (&Granted::default(), &judging));
+    let views = [
+        given::viewed(&store, by, &named, &given::caller()).await,
+        given::viewed(&store, by, &named, &guest).await,
+    ];
     empty.remove().await.unwrap();
 
-    for reader in [given::caller(), guest.clone()] {
-        let view = view(read.clone(), &judging, &reader).unwrap();
+    for view in views {
+        let view = view.unwrap();
         assert_eq!(view.channel.unwrap().as_str(), "direct");
         assert_eq!(view.owner, Some(given::first_owner()));
         assert_eq!(view.reporter, *guest.actor());
     }
+}
+
+/// Returns the card 1 as the laptop of `reader` views it under `reading`, where nobody holds a grant but the one that the policy implies.
+async fn viewed<S: Store>(store: &S, reading: &Judging, reader: ActorId) -> CardView {
+    let (named, by) = (given::card(1).to_string(), (&Granted::default(), reading));
+    given::viewed(store, by, &named, &laptop(reader))
+        .await
+        .unwrap()
 }
 
 /// Returns what `view` shows of the card's words: the words of its first and second comments, and whether it shows its first ask as it was put.

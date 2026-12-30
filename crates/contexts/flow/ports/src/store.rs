@@ -75,7 +75,7 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Seq>), Failure>> + Send;
 
-    /// Returns the last arrival that the engine took in the organisation's inbox. None where it has taken none. It takes no fence and locks nothing, since which card an arrival is of, whose lock comes before the fence, is known only once the arrival is read: a unit that acts on what it reads here is fenced after, and [`Store::take_to`] then moves it only forward.
+    /// Returns the last arrival that the engine took, or set aside, in the organisation's inbox. None where there is none. It takes no fence and locks nothing, since which card an arrival is of, whose lock comes before the fence, is known only once the arrival is read: a unit that acts on what it reads here is fenced after, and [`Store::take_to`] then moves it only forward.
     ///
     /// # Errors
     ///
@@ -85,7 +85,7 @@ pub trait Store: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Taken>), Failure>> + Send;
 
-    /// Keeps `last` as the last arrival that the engine took, in the unit that takes it, and leaves how far the engine followed the log as it is.
+    /// Keeps `last` as the last arrival that the engine took, or set aside, in the unit that does so, and leaves how far the engine followed the log as it is.
     ///
     /// # Errors
     ///

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint of an organisation's pools: where a router mounts it, and its row of the table.
 
-use super::table::{Address, Asks, Endpoint, Method, Shape, Takes};
+use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
 use crate::access::Permission;
 use crate::object::PoolSpec;
 
@@ -25,9 +25,9 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
         contract: CONTRACT,
         definition: "PoolMake",
     }),
-    answers: Shape {
+    answers: Answers::Envelope(Shape {
         contract: CONTRACT,
         definition: "MakeAnswered",
-    },
+    }),
     says: "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are.",
 }];

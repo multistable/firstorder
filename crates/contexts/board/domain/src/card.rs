@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 use wire::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet, Closing,
     CommentId, FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role,
-    TagAdded, TagName, Via,
+    TagAdded, TagId, Via,
 };
 use wire::{Open, Time};
 
@@ -56,8 +56,8 @@ pub struct Card {
     pub closed: Option<Closed>,
     /// The pieces that it was split into, in their order.
     pub pieces: Vec<CardId>,
-    /// Its tags, by name.
-    pub tags: BTreeMap<TagName, TagAdded>,
+    /// Its tags, by id.
+    pub tags: BTreeMap<TagId, TagAdded>,
     /// Its links, by id.
     pub links: BTreeMap<LinkId, LinkAdded>,
     /// Its comments, by id.
@@ -108,7 +108,7 @@ pub struct Comment {
     pub reply_to: Option<CommentId>,
     /// Whom it is for.
     pub to: Open<Addressee>,
-    /// Whether it is for that person alone.
+    /// Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else.
     pub private: bool,
     /// Its words, as last written.
     pub body: String,

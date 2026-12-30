@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of every store ask of Postgres, and write into it by hand, that no store does: every grant of a database, a history of migrations as another release would have left it, and the code of a failure.
+//! What the tests of every store ask of Postgres, and write into it by hand, that no store does: every grant of a database, a role as an administrator would have changed it, a history of migrations as another release would have left it, and the code of a failure.
 
 use sqlx::AssertSqlSafe;
 
@@ -31,6 +31,20 @@ impl TestDatabase {
             .fetch_all(reading.connection())
             .await
             .map_err(|error| Failure::of(&error))
+    }
+
+    /// Runs `statements`, the test's own, in one transaction of the tests' superuser, and keeps it: what a test changes of a role, as a server's administrator would, which the migrations' database role may not. A role is the server's and outlives the database, so a test changes none that another test names, and drops the ones that it had made.
+    ///
+    /// # Errors
+    ///
+    /// The [`Failure`] of the server, where a statement failed or the transaction was not kept.
+    pub async fn administered(&self, statements: String) -> Result<(), Failure> {
+        let mut writing = self.superuser().begin().await?;
+        sqlx::raw_sql(AssertSqlSafe(statements))
+            .execute(writing.connection())
+            .await
+            .map_err(|error| Failure::of(&error))?;
+        writing.finish().await
     }
 
     /// Keeps in the history `history` a migration one past the last that it holds, as a newer release that ran one would; what that migration would have made is the test's to make.

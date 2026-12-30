@@ -3,11 +3,7 @@
 //!
 //! One case has no test here: a server whose certificate names the address's own host and is signed by a root of the system's, another than the address names. It is not refused, since this version of the driver believes the system's roots too, as `src/tls.rs` says; so no test can hold that it is.
 
-use std::time::Duration;
-
-use firstorder_pg::{
-    Address, Asker, Database, Failure, Met, TestAuthority, TestServer, Timeouts, Unread,
-};
+use firstorder_pg::{Address, Asker, Database, Failure, Met, TestAuthority, TestServer, Unread};
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, DnType, IsCa, KeyPair};
 
 /// The host that each address of these tests names, which no name service is asked for: the address gives the loopback address beside it.
@@ -52,11 +48,7 @@ pub(crate) fn checked(file: &TestAuthority) -> String {
 
 /// Opens the database at `address`.
 pub(crate) async fn opened(address: &Address) -> Result<Database, Failure> {
-    let timeouts = Timeouts {
-        lock: Duration::from_secs(1),
-        idle: Duration::from_secs(1),
-    };
-    Database::open(address, timeouts).await
+    Database::open(address).await
 }
 
 /// Opens the database at `address`, and returns why it was not opened.

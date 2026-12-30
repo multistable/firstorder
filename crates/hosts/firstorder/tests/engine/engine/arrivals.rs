@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`, and one that keeps failing in `aside`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
+//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`, one that keeps failing in `aside`, and the policy that judges a taking, with one that states no board of an arrival's card, in `judged`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
 
 mod aside;
+mod judged;
 pub(super) mod kinds;
 
-use std::collections::VecDeque;
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::Mutex;
 
 use board_ports::suite::{Twist, Twisted};
-use board_ports::{Arrival, ArrivalKind, Inbox, Store as _};
+use board_ports::{Arrival, ArrivalKind, ArrivalNumber, Inbox, Store as _};
 use flow_application::{Engine as _, Failure, LeaseNumber, Taken, Taking, take_once};
 use landing_application::testing::Scripted;
 use pg::Transaction;
@@ -24,9 +24,13 @@ use super::advance::{accepted, platform, unheld};
 use super::{Both, MANY, POOL, card, line, offered, order};
 use crate::policy::policy;
 
-/// Claims every attempt that is offered, as the runner (of a pool) `one`, at the time of its offer.
-const CLAIM: &str =
-    "UPDATE attempts SET runner = 'one', heard_at = offered_at WHERE runner IS NULL";
+/// Writes `{}` as the body of the last arrival of each organisation, and keeps what came beside it.
+const UNREAD: &str = "ALTER TABLE inbox ADD COLUMN IF NOT EXISTS came text;
+    UPDATE inbox SET came = body, body = '{}'
+        WHERE number = (SELECT max(number) FROM inbox AS each WHERE each.org = inbox.org)";
+
+/// Writes the body of each arrival that [`UNREAD`] wrote over as it came.
+const AS_IT_CAME: &str = "UPDATE inbox SET body = came WHERE came IS NOT NULL";
 
 /// Refuses each line (of the log) as its unit is finished, once every statement of the unit has run.
 const REFUSE: &str = "CREATE FUNCTION refused() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
@@ -44,13 +48,7 @@ impl Both {
         for (n, made) in (1..).zip(self.created(5, count).await) {
             self.written(6, &[accepted(made)]).await;
             self.advance_unread(7, lease, made).await;
-            let started = Event::TurnStarted(TurnStarted {
-                turn: TurnNumber::FIRST,
-                session: SessionNumber::FIRST,
-                kind: Kind::Build.into(),
-                occasion: Occasion::First.into(),
-            });
-            self.written(8, &[line(made, started)]).await;
+            self.written(8, &[line(made, started())]).await;
             self.claimed(9, lease, n, 1).await;
         }
     }
@@ -59,25 +57,13 @@ impl Both {
     async fn claimed(&self, seconds: u32, lease: LeaseNumber, n: u32, a: u32) {
         let order = order(self, n, a);
         assert!(offered(self, &self.attempts(), seconds, lease, &order).await);
-        self.empty.kept(CLAIM).await.unwrap();
+        self.claimed_by_hand().await;
     }
 
     /// Keeps in the organisation's inbox that the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`, as that pool's `claim` does.
     async fn arrived(&self, n: u32, a: u32) {
-        let AttemptRef {
-            card,
-            turn,
-            attempt,
-        } = reference(n, a);
-        let body = ClaimedArrival {
-            card,
-            turn,
-            attempt,
-            pool: POOL.parse().unwrap(),
-            runner: "one".parse().unwrap(),
-        };
-        let body = serde_json::to_string(&body).unwrap();
-        self.arrives(ArrivalKind::Claimed, n, a, body).await;
+        self.arrives(ArrivalKind::Claimed, n, a, claimed_body(n, a))
+            .await;
     }
 
     /// Keeps in the organisation's inbox an arrival of `kind` and `body` of the attempt `a` of the card `n`.
@@ -87,6 +73,11 @@ impl Both {
         let unit = board.begin().await.unwrap();
         let unit = board.keep_arrivals(unit, &[arrival]).await.unwrap();
         board.finish(unit).await.unwrap();
+    }
+
+    /// Writes the body of the organisation's last arrival by hand as `{}`, which does not read, until [`AS_IT_CAME`] writes it back.
+    async fn unread(&self) {
+        self.empty.kept(UNREAD).await.unwrap();
     }
 
     /// Takes the organisation's next arrival at `seconds` for the lease `lease`.
@@ -161,6 +152,33 @@ pub(super) fn reference(n: u32, a: u32) -> AttemptRef {
 /// Returns that the arrival `n` was taken.
 pub(super) fn taken(n: u64) -> Taking {
     Taking::Taken(Taken::new(NonZeroU64::new(n).unwrap()))
+}
+
+/// Returns the event that starts the turn 1 of a card, a build.
+fn started() -> Event {
+    Event::TurnStarted(TurnStarted {
+        turn: TurnNumber::FIRST,
+        session: SessionNumber::FIRST,
+        kind: Kind::Build.into(),
+        occasion: Occasion::First.into(),
+    })
+}
+
+/// Returns the body of the arrival that says that the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`.
+fn claimed_body(n: u32, a: u32) -> String {
+    let AttemptRef {
+        card,
+        turn,
+        attempt,
+    } = reference(n, a);
+    let body = ClaimedArrival {
+        card,
+        turn,
+        attempt,
+        pool: POOL.parse().unwrap(),
+        runner: "one".parse().unwrap(),
+    };
+    serde_json::to_string(&body).unwrap()
 }
 
 /// Returns the line of the claim of the attempt `a`, as [`Both::arrived`] tells it.
@@ -280,20 +298,21 @@ async fn a_claim_whose_turn_has_ended_is_taken_with_no_line_written() {
     assert_eq!(second, (Ok(taken(2)), 1));
 }
 
-/// A policy kept between the taking's read of the one in force and its unit's leaves the arrival for the next look, which writes its line by the policy kept last.
+/// A policy kept after each of the taking's two reads of the one in force, before its unit's, leaves the arrival for the next look, which writes its line by the policy kept last.
 ///
-/// Scenario: the attempt of a card is told to be claimed. The engine takes through the board's store twisted so that a second policy is kept right after its first read of the policy; then it takes again, through the store as it is.
+/// Scenario: the attempt of a card is told to be claimed. The engine takes through the board's store twisted so that a second policy is kept right after its first read of the policy, and a third right after its second; then it takes again, through the store as it is.
 ///
 /// Expected behavior:
 /// - the first taking answers that it was overtaken: no claim is written, the arrival is still the inbox's next, and the place is at none;
-/// - the second takes the arrival 1, and the claim's line carries the number of the second policy, 2.
+/// - the second takes the arrival 1, and the claim's line carries the number of the third policy, 3.
 #[tokio::test]
 async fn a_taking_overtaken_by_a_kept_policy_keeps_nothing_and_the_next_look_takes() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 1).await;
     both.arrived(1, 1).await;
-    let kept = Mutex::new(VecDeque::from([Some(unheld())]));
+    // The unit after each read asks for the policy too, where none is kept.
+    let kept = Mutex::new([Some(policy()), None, Some(unheld())].into());
     let late = Twisted::new(both.board(11), Twist::KeptAfterThePolicy(kept));
 
     let overtaken = both.takes_on(&late, lease).await;
@@ -307,7 +326,7 @@ async fn a_taking_overtaken_by_a_kept_policy_keeps_nothing_and_the_next_look_tak
     assert_eq!((claims, left), (0, (Some(1), 0)));
     assert_eq!(took, Ok(taken(1)));
     let claimed = lines.iter().find(|line| line.event == claim(1)).unwrap();
-    assert_eq!(claimed.policy.get().get(), 2);
+    assert_eq!(claimed.policy.get().get(), 3);
 }
 
 /// An arrival whose card holds a newer program's line is not taken, and is answered by its number, as one of a kind that the program does not know is.
@@ -330,7 +349,7 @@ async fn an_arrival_whose_card_holds_a_newer_programs_line_waits_and_is_answered
     let left = (both.next().await, both.last_taken().await);
     both.remove().await;
 
-    let first = Taken::new(NonZeroU64::MIN);
+    let first = ArrivalNumber::new(1).unwrap();
     assert_eq!(waits, Ok(Taking::Newer(first)));
     assert_eq!((claims, left), (0, (Some(1), 0)));
 }
@@ -407,7 +426,7 @@ async fn an_arrival_of_a_kind_not_known_holds_back_its_organisations_later_ones_
     let other = both.takes(13, lease).await;
     both.remove().await;
 
-    let unknown = Ok(Taking::Unknown(Taken::new(NonZeroU64::MIN)));
+    let unknown = Ok(Taking::Unknown(ArrivalNumber::new(1).unwrap()));
     assert_eq!(takings, [unknown.clone(), unknown]);
     assert_eq!((first, second, left), (4, 4, (Some(1), 0)));
     assert_eq!(other, Ok(taken(1)));
@@ -433,18 +452,12 @@ async fn an_arrival_that_cannot_be_taken_is_left_for_a_later_look() {
     both.board(11).finish(holding).await.unwrap();
     let later = both.hold(60, None).await.unwrap().number;
     seen.push((both.takes(61, lease).await, both.next().await));
-    for body in [
-        "ALTER TABLE inbox ADD COLUMN came text;
-        UPDATE inbox SET came = body, body = '{}'",
-        "UPDATE inbox SET body = replace(came, '-000000000001\"', '-000000000009\"')",
-    ] {
-        both.empty.kept(body).await.unwrap();
-        seen.push((both.takes(62, later).await, both.next().await));
-    }
-    both.empty
-        .kept("UPDATE inbox SET body = came")
-        .await
-        .unwrap();
+    both.unread().await;
+    seen.push((both.takes(62, later).await, both.next().await));
+    let elsewhere = "UPDATE inbox SET body = replace(came, '-000000000001\"', '-000000000009\"')";
+    both.empty.kept(elsewhere).await.unwrap();
+    seen.push((both.takes(62, later).await, both.next().await));
+    both.empty.kept(AS_IT_CAME).await.unwrap();
     let place = both.last_taken().await;
     let last = both.takes(63, later).await;
     both.remove().await;

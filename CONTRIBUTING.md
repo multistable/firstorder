@@ -14,11 +14,21 @@ firstorder is not ready for use, and its contracts are still being designed. An 
 ## Build and check
 
 ```sh
-cargo build --release --locked   # the program is target/release/firstorder
 cargo xtask doctor --install     # once: pinned tools in target/tools, and git's hook
 cargo xtask verify               # every check that members.toml lists, but one that asks first; --fast leaves out the tests
 cargo xtask explain <rule>       # why a rule holds, and what to do
 ```
+
+A release build embeds the app's web pages, and is refused where they are not built. In a clone, build them first, once `cargo xtask doctor --install` has put the pinned Node and pnpm in `target/tools`:
+
+```sh
+export PATH="$PWD/target/tools/bin:$PATH"
+pnpm --dir ui install --frozen-lockfile
+pnpm --dir ui --recursive run build   # writes ui/bundle/files, which git does not hold
+cargo build --release --locked   # the program is target/release/firstorder
+```
+
+A debug build needs neither. Without the pages it embeds one page in their place, which gives the two `pnpm` commands.
 
 The first `cargo xtask verify` in a clone builds the tool and every crate, for the lints, the documentation and the tests, and takes minutes; a later run builds only what changed, and most of its time is the tests. The tests' database is a throwaway Postgres, of the release that `tools/xtask/tools.toml` pins, which `cargo xtask verify` starts in Docker and removes after; a server of your own, whose address `FIRSTORDER_TEST_POSTGRES_URL` gives, must be of that major release, let its user in as a superuser, with its `psql` on the `PATH`, and keep its data in memory, as the one that `verify` starts does (`--tmpfs`): the tests' allowance is for their work, not for a disk's writes. On the tests' server, `verify` also writes again each crate's descriptions of its queries, from the crate's migrations, and refuses those that differ from the crate's `.sqlx/`.
 

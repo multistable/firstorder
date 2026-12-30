@@ -2,7 +2,7 @@
 //! Each refusal's own fix, at each endpoint, for the codes that no request meets over HTTP today and for what every code's fix may not say.
 
 use firstorder_board_api::fix;
-use wire::endpoints::{Address, CARD_AT, COMMAND_AT, CREATE_AT, SETTINGS_AT};
+use wire::endpoints::{Address, CARD_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT};
 use wire::{Code, Open};
 
 /// The codes that no request to the board's endpoints meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; those of a plan, which no endpoint takes yet; those that the endpoints of a pool's runner alone refuse with, `no_pool` and `holds_nul`, whose fixes are flow's; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
@@ -56,7 +56,7 @@ const UNMET: &[Code] = &[
     Code::Usage,
 ];
 
-/// The codes that a read can meet: a token's, an organisation's, a card named, and a store's.
+/// The codes that a read can meet, of a card, of a page of the feed or of an organisation's settings: a token's, an organisation's, a card named, a query, and a store's.
 const READ: &[Code] = &[
     Code::NotSignedIn,
     Code::TokenEnded,
@@ -70,7 +70,7 @@ const READ: &[Code] = &[
 ];
 
 /// The addresses at which the board's endpoints are mounted.
-const ENDPOINTS: [Address; 4] = [CREATE_AT, COMMAND_AT, CARD_AT, SETTINGS_AT];
+const ENDPOINTS: [Address; 5] = [CREATE_AT, COMMAND_AT, CARD_AT, FEED_AT, SETTINGS_AT];
 
 /// A code that none of the board's endpoints refuses with today says so, at each endpoint, and no other code's fix does: each has its own.
 ///

@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+// The area `text` of the kit, held to the signed boards by its markup.
+import { expect, test } from "vitest";
+
+import { Caption, Fact, Facts, Instant, Paragraph, Title } from "../src/text/index.ts";
+import { boards, parts } from "./helpers/page.ts";
+
+/** The brief that a board draws whole. */
+const BRIEF =
+  "Give the account pages a dark theme that follows the phone's or the browser's own setting, with a switch on the account page. The checkout keeps its light theme. Done when every account page passes the contrast check in both themes.";
+
+/** The titles that the boards draw at both widths. */
+const TITLES = [
+  "Why did Tuesday's refunds total drop?",
+  "Fail the accounts store over and back",
+  "A dark theme for the account pages",
+  "Move the billing store",
+  "Import the old orders",
+];
+
+/**
+ * Every title of the signed boards is the kit's, at a desk's size and at a phone's.
+ *
+ * Scenario: each title is drawn at both sizes, and the one that was signed at a desk alone at that size.
+ *
+ * Expected behavior:
+ * - the kit's titles at a desk are the boards', and so are those on a phone.
+ */
+test("every title is drawn as the signed boards draw it", () => {
+  const desk = parts(
+    [...TITLES, "Alert when the lag passes a minute"].map((title) => (
+      <Title key={title} size="desk">
+        {title}
+      </Title>
+    )),
+  );
+  const phone = parts(
+    TITLES.map((title) => (
+      <Title key={title} size="phone">
+        {title}
+      </Title>
+    )),
+  );
+
+  expect(desk).toEqual(boards("k-display-l"));
+  expect(phone).toEqual(boards("k-display-m"));
+});
+
+/**
+ * Every caption of the signed boards is the kit's.
+ *
+ * Scenario: the two captions that the boards draw, Checks and Evidence, are drawn with the kit.
+ *
+ * Expected behavior:
+ * - the kit's captions and the boards' are the same.
+ */
+test("every caption is drawn as the signed boards draw it", () => {
+  const drawn = parts(["Checks", "Evidence"].map((word) => <Caption key={word}>{word}</Caption>));
+
+  expect(drawn).toEqual(boards("k-caption"));
+});
+
+/**
+ * A paragraph is drawn as the signed boards draw it, in each form that they have.
+ *
+ * Scenario: five paragraphs of the boards are drawn: a state in the style that is read first, a reason
+ * in the smaller one, a brief with the press that unfolds it, a whole brief, which that press names by
+ * its id, and what an act will do, in bold.
+ *
+ * Expected behavior:
+ * - each is among the paragraphs that the boards draw.
+ */
+test("a paragraph is drawn as the signed boards draw it", () => {
+  const signed = boards("now");
+  const drawn = parts([
+    <Paragraph key="state">Taken over by you</Paragraph>,
+    <Paragraph key="reason" textStyle="s">
+      It opened a connection to the production orders database, which its brief does not name.
+    </Paragraph>,
+    <Paragraph key="brief">
+      Alert the on-call engineer when the replication lag passes a minute for five minutes running.{" "}
+      <button className="k-link" type="button" aria-expanded={false}>
+        more
+      </button>
+    </Paragraph>,
+    <Paragraph key="whole" id="brief">
+      {BRIEF}
+    </Paragraph>,
+    <Paragraph key="act">
+      <b>{"Closing ends its agent's work; Reopen brings it back."}</b>
+    </Paragraph>,
+  ]);
+
+  expect(drawn).toHaveLength(5);
+  expect(drawn.filter((markup) => !signed.includes(markup))).toEqual([]);
+});
+
+/**
+ * Every run of facts of the signed boards is the kit's, each fact with its separator before it.
+ *
+ * Scenario: the run under the paused piece's title is drawn, and that at the head of each of the three
+ * asks, whose first fact is bold and whose second is muted.
+ *
+ * Expected behavior:
+ * - the kit's runs, in the element that holds each, are among what the boards draw;
+ * - the boards draw no run beside those four.
+ */
+test("every run of facts is drawn as the signed boards draw it", () => {
+  const signed = boards("k-text-m").filter((markup) => markup.includes("data-facts"));
+  const drawn = parts([
+    <Paragraph key="paused">
+      <Facts>
+        <Fact>Paused by you</Fact>
+        <Fact>11:34</Fact>
+      </Facts>
+    </Paragraph>,
+    ...[
+      ["Your acceptance", "5\u00A0h\u00A015\u00A0min"],
+      ["Your word", "4\u00A0h\u00A035\u00A0min"],
+      ["Your answer", "15\u00A0min"],
+    ].map(([asks, since]) => (
+      <div key={asks} className="k-text-m">
+        <Facts>
+          <Fact>
+            <b>{asks}</b>
+          </Fact>
+          <Fact>
+            <span className="note">{since}</span>
+          </Fact>
+        </Facts>
+      </div>
+    )),
+  ]);
+
+  expect(drawn).toEqual(signed);
+});
+
+/**
+ * An instant is drawn as the signed boards draw it, with or without a day, and empty where none is known.
+ *
+ * Scenario: an instant of today, one of another day and an empty one are drawn.
+ *
+ * Expected behavior:
+ * - each of the three is among the instants that the boards draw.
+ */
+test("an instant is drawn as the signed boards draw it", () => {
+  const signed = boards("k-mono-s");
+  const drawn = parts(
+    ["11:34", "2\u00A0Dec\u00A016:00", ""].map((at) => <Instant key={at}>{at}</Instant>),
+  );
+
+  expect(drawn).toHaveLength(3);
+  expect(drawn.filter((markup) => !signed.includes(markup))).toEqual([]);
+});

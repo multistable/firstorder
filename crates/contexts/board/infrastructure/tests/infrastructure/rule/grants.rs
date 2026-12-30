@@ -26,7 +26,7 @@ const GRANTED: [(&str, &str, &str); 47] = [
     (CALLERS, "cards", "SELECT"),
     // `lock`, which locks the row, and `append`, which moves its revision on.
     (CALLERS, "cards", "UPDATE"),
-    // `append`, of the kinds of the board's own commands, and a grant's two, alone.
+    // `append`, of the kinds of the board's own commands, a grant's two and a policy's change, alone.
     (CALLERS, "events", "INSERT"),
     // `lock`, `lines`, `facts`, `read_card`, `follow`, `page`, and `append`, which reads the digest of the line before its own.
     (CALLERS, "events", "SELECT"),

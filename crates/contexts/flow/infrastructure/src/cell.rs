@@ -10,7 +10,7 @@ use wire::access::OrganisationId;
 use crate::failures::read;
 use crate::{fleet, places, runs};
 
-/// The cell's side of the flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made: each call a transaction of its own on the database, which is bound to no organisation. It is designed to run as the platform's database role, whose reads bound to none reach every organisation's places and due times by the row rule's read across organisations; the migrations' database role reaches them as the tables' owner, which no row rule binds. Its claim, its renewal and its give-back reach the fleet's row, which no organisation owns. Its reads are transactions that write nothing.
+/// The cell's side of the flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made: each call a transaction of its own on the database, which is bound to no organisation. The program runs it as the platform's database role, whose reads bound to none reach every organisation's places and due times by the row rule's read across organisations; the migrations' database role reaches them as the tables' owner, which no row rule binds. Its claim, its renewal and its give-back reach the fleet's row, which no organisation owns. Its reads are transactions that write nothing.
 pub struct PostgresCell {
     /// The database, bound to no organisation, whose connections and clock its transactions take.
     database: Database,

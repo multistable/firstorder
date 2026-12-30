@@ -34,3 +34,11 @@ pub(crate) fn address(test: &impl Handed) -> String {
         .find_map(|(name, value)| (name == VARIABLE).then_some(value));
     given.flatten().unwrap().to_str().unwrap().to_owned()
 }
+
+/// Returns the whole address of `test`, as [`address`] does, with the role `role` as its user in the place of the migrations' database role, whose password every role of the tests' server shares.
+pub(crate) fn address_as(test: &impl Handed, role: &str) -> String {
+    let address = address(test);
+    let (scheme, rest) = address.split_once("://").unwrap();
+    let user = rest.split([':', '@']).next().unwrap();
+    format!("{scheme}://{role}{}", rest.strip_prefix(user).unwrap())
+}

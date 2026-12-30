@@ -46,14 +46,11 @@ impl Operate for Ending {
         asked: &Asked,
         with: &KeptWith,
     ) -> Result<OrgCreated, Uncreated> {
-        let operator = Operator {
-            timeouts: TestDatabase::TIMEOUTS,
-        };
         let with = KeptWith {
             policy: self.files.clone(),
             first_token: with.first_token.clone(),
         };
-        operator.on(database, ORG_CREATE.words, async |database, address| {
+        Operator::on(database, ORG_CREATE.words, async |database, address| {
             let ends = self.ends;
             created(&database, address, asked, &with, |bound| Lossy {
                 store: PostgresStore::new(bound),
@@ -106,14 +103,12 @@ enum Asks {
 
 /// Runs `org create acme`, with Ada's address and what `asks` says, through the command line, on a database that is brought to the program's tables, named by the environment, where the board's store ends the unit as `ends` says and the making is given `files`; and returns what it found.
 async fn ran(ends: Ends, asks: Asks, files: Option<BTreeMap<String, String>>) -> Ran {
-    let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
-    let role = test.database().role();
-    let roles = DatabaseRoles {
-        callers: &role,
-        platform: &role,
-    };
+    let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
+        .await
+        .unwrap();
     let shown = Address::read("postgresql://firstorder@localhost/firstorder").unwrap();
-    tables::migrated(test.database(), roles, &shown, "migrate")
+    tables::migrated(test.database(), TestDatabase::ROLES, &shown, "migrate")
         .await
         .ok()
         .unwrap();

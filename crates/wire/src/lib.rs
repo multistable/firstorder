@@ -26,7 +26,14 @@ pub mod log {
 
     pub use entry::Entry;
     pub use event::Event;
-    pub use feed::{FeedAnswer, FeedEnd, FeedItem, FeedLine, FeedWhy};
+    pub use feed::{FeedAnswer, FeedEnd, FeedItem, FeedLine, FeedPage, FeedWhy};
+}
+
+/// The page that a list is answered in, whatever it lists. Its file stands in `src/list/`, and it has no file of its own, as the log has none.
+mod list {
+    mod page;
+
+    pub use page::Page;
 }
 
 /// Landing's shapes: a pull as the forge was read; a pull as found, or the failure (of the forge) that says why it was not found, which `dev read` answers; and the names that they are written in.
@@ -48,9 +55,10 @@ pub mod landing {
     };
 }
 
-/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the read of an organisation's settings, and the making of a pool; and where one mounts each of the four calls of a pool's runner (of a pool), with the longest id that a runner may give itself. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
+/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the read of the feed, the names that its query may hold and the media type of its lines; where a router mounts the read of an organisation's settings, and the making of a pool; and where one mounts each of the four calls of a pool's runner (of a pool), with the longest id that a runner may give itself. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
 pub mod endpoints {
     mod cards;
+    mod feed;
     mod pools;
     mod runners;
     mod settings;
@@ -60,10 +68,13 @@ pub mod endpoints {
         CARD, CARD_AT, COMMAND, COMMAND_AT, CREATE, CREATE_AT, EXPECT, KEY, LIMIT, TOKEN, commands,
         create, read, revision,
     };
+    pub use feed::{AFTER, FEED, FEED_AT, OF_CARD, after};
     pub use pools::POOL_AT;
     pub use runners::{CLAIM_AT, LONGEST_RUNNER, REGISTER_AT, RETIRE_AT, RETURN_AT};
     pub use settings::{SETTINGS, SETTINGS_AT};
-    pub use table::{Address, Asks, Endpoint, Method, Query, REFUSED, Shape, Takes, declared};
+    pub use table::{
+        Address, Answers, Asks, Endpoint, LINES, Method, Query, REFUSED, Shape, Takes, declared,
+    };
 }
 
 /// The shape that every object has, whatever its collection: its id, its etag, its generation, who manages it, its spec, the defaults in force beside the spec, and its status; a client's write of one, and how it is judged; the collections, a board as an object, an organisation's settings as one and a pool as one; and what each field of an object states before its contract is written. Their files stand in `src/object/`, and it has no file of its own, as the log has none.
@@ -129,6 +140,7 @@ pub use cases::{CaseAnswer, CaseAnswers, Outcome, Raised};
 pub use description::Description;
 pub use envelope::{Answered, Envelope, Refused};
 pub use generated::{Generated, generated};
+pub use list::Page;
 pub use map::{Context, Layer, Row};
 pub use next::{NextAction, Param, Scalar};
 pub use open::{Grows, Open};

@@ -5,9 +5,8 @@ use std::env;
 use std::ffi::OsStr;
 use std::fs::{self, File, TryLockError};
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
-use pg::{Address, Database, Fit, Timeouts};
+use pg::{Address, Database, Fit};
 use postgres_server::{Archive, Folders, Platform, cache_folder};
 
 /// The variable by which a person, or CI, asks for the tests that start a server: the one that the check `server` of `members.toml` asks for.
@@ -18,9 +17,6 @@ const YES: &str = "yes";
 
 /// What puts the build in the cache folder.
 const FETCH: &str = "cargo run --locked --package firstorder-postgres-server --example build";
-
-/// How long a connection waits for a lock, and how long its transaction may sit idle: no test here waits out either.
-const WAIT: Duration = Duration::from_secs(10);
 
 /// Returns whether `set`, which is what [`ASKS`] holds, asks for the tests that start a server.
 pub(crate) fn asked(set: Option<&OsStr>) -> bool {
@@ -145,12 +141,8 @@ impl Drop for Place {
 
 /// Opens the database at `address`.
 pub(crate) async fn opened(address: &str) -> Database {
-    let timeouts = Timeouts {
-        lock: WAIT,
-        idle: WAIT,
-    };
     let address = Address::read(address).unwrap();
-    Database::open(&address, timeouts).await.unwrap()
+    Database::open(&address).await.unwrap()
 }
 
 /// What [`fits`] returns of a database that keeps the program's tables.

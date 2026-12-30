@@ -16,7 +16,10 @@ Run with `uv run --no-project packaging/package.py <command>`:
   lists. The notices of musl and of libunwind, which a Linux program links
   besides, are the files kept in `notices/`, each whole where the template
   names it; a line of the template that names a file which is not kept is
-  refused, and not left in the notices.
+  refused, and not left in the notices. So are those of the app's pages, which
+  every program carries: the list of their packages, which the build of the
+  pages writes into `ui/bundle/files/`, and the licence of each font. Where the
+  pages are not built, the command is refused, with the commands that build them.
 - `platform --target T --binary B --notices N --out D` writes, from the binary
   B built for T and the notices of N, the platform's wheel into D. A binary
   whose own header does not say a program that T and the wheel's tags promise

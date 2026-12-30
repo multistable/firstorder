@@ -18,8 +18,9 @@ least, since a selector of none selects every namespace, or every pod. */ -}}
       {{- end }}
 {{- end -}}
 
-{{- /* What each part reaches, and the job before a roll-out alike: the database's ranges, at the
-port of its address, 5432 where the address names none, and the cluster's resolver of names. */ -}}
+{{- /* What each part reaches of the database and of the resolver, and the job before a roll-out
+alike: the database's ranges, at the port of its address, 5432 where the address names none, and
+the cluster's resolver of names. */ -}}
 {{- define "firstorder.network.database" -}}
 {{- $port := regexFind ":[0-9]+/" .Values.database.address | trimAll ":/" | default "5432" -}}
 - to:
@@ -36,6 +37,19 @@ port of its address, 5432 where the address names none, and the cluster's resolv
     - port: 53
       protocol: UDP
     - port: 53
+      protocol: TCP
+{{- end -}}
+
+{{- /* The one address at which EKS Pod Identity hands a pod the cloud role of its own service
+account, which each part reaches, and the job before a roll-out alike, since a login by `token` is
+signed with that role. It is no value, since it has one answer. It is not the node's metadata
+address, which hands out the node's role. */ -}}
+{{- define "firstorder.network.cloud-role" -}}
+- to:
+    - ipBlock:
+        cidr: 169.254.170.23/32
+  ports:
+    - port: 80
       protocol: TCP
 {{- end -}}
 

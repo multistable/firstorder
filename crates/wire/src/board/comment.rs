@@ -37,7 +37,7 @@ pub struct CommentAdded {
     pub reply_to: Option<CommentId>,
     /// Whom it is for.
     pub to: Open<Addressee>,
-    /// Whether it is for that person alone.
+    /// Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else.
     pub private: bool,
     /// Its words.
     pub body: String,
@@ -78,7 +78,7 @@ pub struct Comment {
     /// Whom it is for. Absent where it is for everyone on the card.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub to: Option<Addressee>,
-    /// Whether it is for that person alone. Absent where it is not.
+    /// Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else. Absent where it is not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub private: Option<bool>,
     /// The comment that it answers. Absent where it answers none.

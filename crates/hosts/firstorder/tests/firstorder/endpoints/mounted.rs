@@ -17,7 +17,7 @@ fn router() -> Router {
 /// Scenario: the board's router is made, and what axum prints of it is read.
 ///
 /// Expected behavior:
-/// - it holds the four addresses that the board's page names, each by its method and its path, and no other.
+/// - it holds the five addresses that the board's page names, each by its method and its path, and no other.
 #[test]
 fn a_routers_print_names_each_endpoint_that_it_mounts() {
     assert_eq!(
@@ -25,6 +25,7 @@ fn a_routers_print_names_each_endpoint_that_it_mounts() {
         BTreeSet::from(
             [
                 "get /v1/orgs/{org}/cards/{card}",
+                "get /v1/orgs/{org}/feed",
                 "get /v1/orgs/{org}/settings",
                 "post /v1/orgs/{org}/cards",
                 "post /v1/orgs/{org}/cards/{card}/{command}",

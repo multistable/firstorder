@@ -8,7 +8,7 @@ use board_domain::policy::address;
 use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
 use board_ports::{Busy, Failure, Store};
 use wire::access::Role as PersonRole;
-use wire::board::{ActorId, PolicyNumber, TagName};
+use wire::board::{ActorId, PolicyNumber, TagId};
 use wire::policy::{self, People, Policy, Requirement, Tag};
 
 use crate::failed::before_finish;
@@ -63,6 +63,7 @@ fn judging_of(
 ) -> Judging {
     Judging {
         policy: number,
+        people: policy.people.clone(),
         boards: policy.boards.board.clone(),
         tags: declared(policy, actors),
         engineers: engineers(&policy.people, actors),
@@ -140,12 +141,12 @@ fn of_role(people: &People, actors: &BTreeMap<Email, ActorId>, role: PersonRole)
 }
 
 /// Returns the declared tags of `policy`, each with the effects that the board judges and its hold as written, its people by their actors.
-fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagName, Declared> {
+fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagId, Declared> {
     policy
         .tags
         .tag
         .iter()
-        .map(|(name, tag)| (name.clone(), one(tag, actors)))
+        .map(|(id, tag)| (id.clone(), one(tag, actors)))
         .collect()
 }
 

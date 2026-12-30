@@ -3,10 +3,11 @@ THIRD-PARTY NOTICES
 
 The program `firstorder` is under the Apache License 2.0 (LICENSE, NOTICE). It
 is built from the crates below, each under the licence named with it, and from
-the Rust standard library. On Linux it is linked statically with musl and with
-LLVM's libunwind, which the standard library brings. The notices of each
-follow, but for those of the crates that the standard library is itself built
-from: its section says where they are.
+the Rust standard library, and it carries the built pages of its app, with the
+packages and the fonts that those hold. On Linux it is linked statically with
+musl and with LLVM's libunwind, which the standard library brings. The notices
+of each follow, but for those of the crates that the standard library is itself
+built from: its section says where they are.
 {{#each licenses}}
 
 ------------------------------------------------------------------------------
@@ -19,6 +20,35 @@ Used by:
 
 {{{text}}}
 {{/each}}
+
+------------------------------------------------------------------------------
+The packages that the app's pages are built from
+
+Used by: the program, which carries the built pages. The list that the build of
+the pages wrote follows, whole, with each package's licence.
+
+<<< licenses.md >>>
+
+------------------------------------------------------------------------------
+Azeret Mono, a font of the app's pages (OFL-1.1)
+
+Used by: the program, which carries the font. Its own licence follows, whole.
+
+<<< OFL-AzeretMono.txt >>>
+
+------------------------------------------------------------------------------
+B612, a font of the app's pages (OFL-1.1)
+
+Used by: the program, which carries the font. Its own licence follows, whole.
+
+<<< OFL-B612.txt >>>
+
+------------------------------------------------------------------------------
+Saira Condensed, a font of the app's pages (OFL-1.1)
+
+Used by: the program, which carries the font. Its own licence follows, whole.
+
+<<< OFL-SairaCondensed.txt >>>
 
 ------------------------------------------------------------------------------
 The Rust standard library (MIT OR Apache-2.0)

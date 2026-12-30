@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::slice;
 
-use wire::board::{ActorId, TagName};
+use wire::board::{ActorId, TagId};
 
 use crate::suite::Stores;
 use crate::suite::given::{
@@ -101,7 +101,7 @@ struct Answers {
     /// The kinds of the card 1's lines, in their order.
     lines: Vec<&'static str>,
     /// How many cards `ops` brought on `main` on the day of the unit's time.
-    today: BTreeMap<TagName, u32>,
+    today: BTreeMap<TagId, u32>,
     /// The card 1's reporter.
     reporter: Option<ActorId>,
     /// The note's `seq`, and the card 1's revision after it.

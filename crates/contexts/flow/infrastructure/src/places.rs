@@ -97,7 +97,7 @@ pub(crate) async fn follow_to(
     ))
 }
 
-/// Returns the last arrival that the engine took in the organisation `org`, as the port's `taken` says, and locks nothing. An organisation that has no row has taken none.
+/// Returns the last arrival that the engine took, or set aside, in the organisation `org`, as the port's `taken` says, and locks nothing. An organisation that has no row has taken none.
 ///
 /// # Errors
 ///
@@ -115,7 +115,7 @@ pub(crate) async fn taken(
     Ok((unit, taken))
 }
 
-/// Keeps `last` as the last arrival that the engine took in the organisation `org`, as the port's `take_to` says, and makes the row where there is none, at no line followed.
+/// Keeps `last` as the last arrival that the engine took, or set aside, in the organisation `org`, as the port's `take_to` says, and makes the row where there is none, at no line followed.
 ///
 /// # Errors
 ///

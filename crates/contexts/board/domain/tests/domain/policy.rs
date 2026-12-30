@@ -12,7 +12,7 @@ use std::num::NonZeroU32;
 use firstorder_board_domain::policy::{disagreeing, problems};
 use firstorder_board_domain::{Acceptance, Card, Closed, Declared, Route};
 use serde_json::json;
-use wire::board::{TagAdded, TagName};
+use wire::board::{TagAdded, TagId};
 use wire::policy::{self, Board, Disagreeing, Over, Policy, Setter};
 use wire::{Location, Problem, Sample};
 
@@ -99,30 +99,30 @@ fn the_problems_come_in_the_order_of_their_entries() {
     );
 }
 
-/// A tag's lead whose email no person of the policy has is a problem at its lead, after the boards' problems, in the order of the tags' names.
+/// A tag's lead whose email no person of the policy has is a problem at its lead, after the boards' problems, in the order of the tags' ids.
 ///
-/// Scenario: the sample policy, whose people are grace, ada and alan, lists `main` with `FO` twice; its tag `channel:night` leads to ada@example.com. Two copies of `channel:night` are added: `zeta`, which leads to No.One@example.com, and `alpha`, which leads to nobody@example.com.
+/// Scenario: the sample policy, whose people are grace, ada and alan, lists `main` with `FO` twice; its tag `channel-night` leads to ada@example.com. Two copies of `channel-night` are added: `zeta`, which leads to No.One@example.com, and `alpha`, which leads to nobody@example.com.
 ///
 /// Expected behavior:
 /// - the second board is a problem of its id and of its prefix, first;
 /// - then `alpha` and then `zeta`, each a problem at the pointer of its lead, which names the email as it is written;
-/// - `channel:night`, which leads to a person, is none.
+/// - `channel-night`, which leads to a person, is none.
 #[test]
 fn a_lead_whom_no_person_has_is_a_problem_at_its_tag() {
     let mut policy = named(&[("main", "FO"), ("main", "FO")]);
-    let night = policy.tags.tag[&tag("channel:night")].clone();
-    for (name, lead) in [
+    let night = policy.tags.tag[&tag("channel-night")].clone();
+    for (id, lead) in [
         ("zeta", "No.One@example.com"),
         ("alpha", "nobody@example.com"),
     ] {
         let mut copy = night.clone();
         copy.route.as_mut().unwrap().lead = lead.parse().unwrap();
-        policy.tags.tag.insert(tag(name), copy);
+        policy.tags.tag.insert(tag(id), copy);
     }
-    let led = |name: &str, lead: &str| {
+    let led = |id: &str, lead: &str| {
         Problem::new(
             "tags.toml",
-            Location::value(&["tag", name, "route", "lead"]),
+            Location::value(&["tag", id, "route", "lead"]),
             &format!(
                 "No person of `people.toml` has the email `{lead}`, and a tag's lead is the person whom the cards that it brings go to."
             ),
@@ -144,7 +144,7 @@ fn a_lead_whom_no_person_has_is_a_problem_at_its_tag() {
 
 /// A tag's lead whom the policy writes in another case than the person's own line is that person, whichever of the two holds the capitals.
 ///
-/// Scenario: the sample policy lists ada@example.com, and the lead of its tag `channel:night` is written `ADA@Example.com`; then its lead is ada@example.com, and the person's own line is written `ADA@Example.com`.
+/// Scenario: the sample policy lists ada@example.com, and the lead of its tag `channel-night` is written `ADA@Example.com`; then its lead is ada@example.com, and the person's own line is written `ADA@Example.com`.
 ///
 /// Expected behavior:
 /// - neither policy has a problem.
@@ -152,7 +152,7 @@ fn a_lead_whom_no_person_has_is_a_problem_at_its_tag() {
 fn a_lead_written_in_another_case_is_found() {
     let capitals = || "ADA@Example.com".parse().unwrap();
     let mut of_the_lead = Policy::samples().remove(0);
-    let night = of_the_lead.tags.tag.get_mut(&tag("channel:night")).unwrap();
+    let night = of_the_lead.tags.tag.get_mut(&tag("channel-night")).unwrap();
     night.route.as_mut().unwrap().lead = capitals();
     let mut of_the_person = Policy::samples().remove(0);
     let mut people = of_the_person.people.person.iter_mut();
@@ -164,7 +164,7 @@ fn a_lead_written_in_another_case_is_found() {
     assert_eq!(found, [Vec::new(), Vec::new()]);
 }
 
-/// Returns the sample policy, whose people are grace, ada and alan, with a copy of its tag `good-first`, which has no effect, under the name `release`, set by the actors `set_by` and accepted by the creating of a card by one of `accept`.
+/// Returns the sample policy, whose people are grace, ada and alan, with a copy of its tag `good-first`, which has no effect, under the id `release`, set by the actors `set_by` and accepted by the creating of a card by one of `accept`.
 fn naming(set_by: &[&str], accept: &[&str]) -> Policy {
     let mut policy = Policy::samples().remove(0);
     let mut release = policy.tags.tag[&tag("good-first")].clone();
@@ -241,7 +241,7 @@ fn a_tags_people_are_judged_in_the_order_of_its_keys() {
         &["one@example.com", "two@example.com"],
         &["four@example.com"],
     );
-    let mut route = policy.tags.tag[&tag("channel:night")].route.clone();
+    let mut route = policy.tags.tag[&tag("channel-night")].route.clone();
     route.as_mut().unwrap().lead = "three@example.com".parse().unwrap();
     policy.tags.tag.get_mut(&tag("release")).unwrap().route = route;
 
@@ -278,7 +278,7 @@ fn an_actors_name_that_is_no_address_is_no_problem() {
 
 /// A policy that names each board once, and whose leads are people, has no problem of the board's.
 ///
-/// Scenario: a policy lists `main` with `FO` and `ops` with `OPS`, and the sample policy lists one board; the tag `channel:night` of each leads to ada, a person of the policy.
+/// Scenario: a policy lists `main` with `FO` and `ops` with `OPS`, and the sample policy lists one board; the tag `channel-night` of each leads to ada, a person of the policy.
 ///
 /// Expected behavior:
 /// - neither has a problem.
@@ -291,13 +291,62 @@ fn a_policy_whose_boards_are_named_once_has_no_problem() {
     assert_eq!(found, [Vec::new(), Vec::new()]);
 }
 
-/// Returns the name `name` of a tag.
-fn tag(name: &str) -> TagName {
-    name.parse().unwrap()
+/// A zone whose name no zone of the time zone database has is a problem at the setting, after every other; and one that a zone has, in any case of its letters, is none, nor is a zone left out.
+///
+/// Scenario: the sample policy is given each of the zones `Europe/London`, `europe/london` and `UTC`, and then none; then `Europe/Londn`, then the empty name, and then `Mars/Olympus` where the policy declares no tag `quarantined` either.
+///
+/// Expected behavior:
+/// - the first four policies have no problem;
+/// - each of the last three has one at `/zone` of `settings.toml`, which says the name and what to write;
+/// - the last has the tag's problem before it.
+#[test]
+fn a_zone_that_the_time_zone_database_does_not_name_is_a_problem_at_the_setting() {
+    let given = |zone: Option<&str>| {
+        let mut policy = Policy::samples().remove(0);
+        policy.settings.zone = zone.map(str::to_owned);
+        policy
+    };
+    let no_zone = |name: &str| {
+        Problem::new(
+            "settings.toml",
+            Location::value(&["zone"]),
+            &format!(
+                "No zone of the time zone database has the name `{name}`: write a name that one has, as `Europe/London`, or leave `zone` out, and it is `UTC`."
+            ),
+        )
+    };
+    let mut two = given(Some("Mars/Olympus"));
+    two.tags.tag.remove(&tag("quarantined"));
+
+    let good = [
+        Some("Europe/London"),
+        Some("europe/london"),
+        Some("UTC"),
+        None,
+    ]
+    .map(|zone| problems(&given(zone)));
+    let bad = [Some("Europe/Londn"), Some("")].map(|zone| problems(&given(zone)));
+    let both = problems(&two);
+
+    assert_eq!(good, [const { Vec::new() }; 4]);
+    assert_eq!(bad, [vec![no_zone("Europe/Londn")], vec![no_zone("")]]);
+    let places: Vec<&Location> = both.iter().map(|problem| &problem.location).collect();
+    assert_eq!(
+        places,
+        [
+            &Location::value(&["tag", "quarantined"]),
+            &Location::value(&["zone"]),
+        ]
+    );
 }
 
-/// Returns the declared tags of the listing's tests: `manual` and `night`, of one group, the first accepted by no one and the second by an engineer; `to-ada` and `to-grace`, each routing to its lead; and `memo`, with no effect, whose name falls between `manual` and `night`.
-fn tags() -> BTreeMap<TagName, Declared> {
+/// Returns the id `id` of a tag.
+fn tag(id: &str) -> TagId {
+    id.parse().unwrap()
+}
+
+/// Returns the declared tags of the listing's tests: `manual` and `night`, of one group, the first accepted by no one and the second by an engineer; `to-ada` and `to-grace`, each routing to its lead; and `memo`, with no effect, whose id falls between `manual` and `night`.
+fn tags() -> BTreeMap<TagId, Declared> {
     let channel = || Some("channel".parse().unwrap());
     let route = |lead| Declared {
         route: Some(Route {
@@ -336,12 +385,12 @@ fn card(n: u128, number: u32, carried: &[(&str, bool)]) -> Card {
     card.number = NonZeroU32::new(number).unwrap();
     card.tags = carried
         .iter()
-        .map(|(name, plain)| {
+        .map(|(id, plain)| {
             let added = TagAdded {
-                name: tag(name),
+                tag: tag(id),
                 plain: *plain,
             };
-            (tag(name), added)
+            (tag(id), added)
         })
         .collect();
     card
@@ -358,7 +407,7 @@ fn entry(n: u128, pair: [&str; 2], over: &[Over]) -> Disagreeing {
 
 /// The open cards whose tags in effect disagree are listed pair by pair, each with every key that its two tags disagree over.
 ///
-/// Scenario: one open card carries, in effect, `manual` and `night`, of one group and two acceptances; `to-ada` and `to-grace`, two routes; and `memo`, which says nothing and stands between `manual` and `night` by name.
+/// Scenario: one open card carries, in effect, `manual` and `night`, of one group and two acceptances; `to-ada` and `to-grace`, two routes; and `memo`, which says nothing and stands between `manual` and `night` by id.
 ///
 /// Expected behavior:
 /// - the card is listed twice: `manual` and `night` over their group and their acceptance, in that order, and `to-ada` and `to-grace` over their route;
@@ -411,15 +460,15 @@ fn a_closed_card_and_a_plain_tag_are_not_listed() {
     assert_eq!(listed, []);
 }
 
-/// The listing follows the cards' ids, whatever their keys and whatever order they are given in, and then the tags' names; a card given twice is listed once.
+/// The listing follows the cards' ids, whatever their keys and whatever order they are given in, and then the tags' ids; a card given twice is listed once.
 ///
 /// Scenario: the card of id 200, the first on its board, and the card of id 100, the second, each carry `manual`, `night`, `to-ada` and `to-grace` in effect; they are given the higher id first, and the lower id twice.
 ///
 /// Expected behavior:
-/// - the card of the lower id comes first, though its key comes second, and each card's pairs come in the order of the tags' names;
+/// - the card of the lower id comes first, though its key comes second, and each card's pairs come in the order of the tags' ids;
 /// - the card given twice is listed once.
 #[test]
-fn the_listing_follows_the_cards_ids_and_then_the_tags_names() {
+fn the_listing_follows_the_cards_ids_and_then_the_tags_ids() {
     let carried = [
         ("to-grace", false),
         ("night", false),

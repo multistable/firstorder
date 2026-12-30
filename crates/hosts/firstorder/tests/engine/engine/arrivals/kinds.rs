@@ -37,7 +37,7 @@ impl Both {
     }
 
     /// Keeps in the organisation's inbox that its runner (of a pool) gave the attempt `a` of the card `n` back, taken as `how` says.
-    async fn returned(&self, n: u32, a: u32, how: Open<Loss>) {
+    pub(super) async fn returned(&self, n: u32, a: u32, how: Open<Loss>) {
         let AttemptRef {
             card,
             turn,
@@ -74,7 +74,7 @@ impl Both {
     }
 
     /// Returns each attempt that the store keeps of the card `n`, by its number, and where it stands.
-    async fn kept_of(&self, n: u32) -> Vec<(AttemptNumber, Attempt)> {
+    pub(super) async fn kept_of(&self, n: u32) -> Vec<(AttemptNumber, Attempt)> {
         let unit = self.locked(0, &[card(n)]).await;
         let (_, kept) = self.attempts().lock_attempts(unit, card(n)).await.unwrap();
         kept.iter()
@@ -90,6 +90,14 @@ pub(in crate::engine) fn loss(a: u32, how: impl Into<Open<Loss>>) -> Event {
         attempt: attempt(a),
         how: how.into(),
         spend: None,
+    })
+}
+
+/// Returns the line that says that the turn 1 of a card is stopping, whose attempt 1 is asked to go.
+fn stopping() -> Event {
+    Event::TurnStopping(TurnStopping {
+        turn: TurnNumber::FIRST,
+        attempt: attempt(1),
     })
 }
 
@@ -152,13 +160,9 @@ async fn an_attempt_that_is_gone_writes_its_loss_or_its_turns_end_and_its_row_is
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 4).await;
-    let stopping = Event::TurnStopping(TurnStopping {
-        turn: TurnNumber::FIRST,
-        attempt: attempt(1),
-    });
     both.written(10, &[line(card(1), loss(1, Loss::Crashed))])
         .await;
-    both.written(10, &[line(card(2), stopping)]).await;
+    both.written(10, &[line(card(2), stopping())]).await;
     stopped(&both, 10, lease, 2).await;
     for (n, how) in [
         (1, Some(Loss::Vanished)),
@@ -267,11 +271,7 @@ async fn a_return_of_an_attempt_that_was_stopping_ends_its_turn_stopped() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 1).await;
-    let stopping = Event::TurnStopping(TurnStopping {
-        turn: TurnNumber::FIRST,
-        attempt: attempt(1),
-    });
-    both.written(10, &[line(card(1), stopping)]).await;
+    both.written(10, &[line(card(1), stopping())]).await;
     stopped(&both, 10, lease, 1).await;
     both.returned(1, 1, Loss::Crashed.into()).await;
 
@@ -346,7 +346,7 @@ async fn a_turns_fourth_counted_loss_ends_it_and_a_late_word_drops_no_later_atte
 }
 
 /// Returns how many losses count against the turn that runs on the card `n`.
-async fn counted(both: &Both, n: u32) -> u32 {
+pub(super) async fn counted(both: &Both, n: u32) -> u32 {
     let entries = both.entries(card(n)).await;
     match entries.iter().fold(Run::default(), fold).turn {
         Turn::Running(running) => running.counted,

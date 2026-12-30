@@ -40,7 +40,7 @@ export interface Answered {
 }
 
 /**
- * A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id, or of its name for a tag.
+ * A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id.
  */
 export interface CardView {
   /**
@@ -124,7 +124,7 @@ export interface CardView {
    */
   pieces: CardId[];
   /**
-   * Its tags, in the order of their names.
+   * Its tags, in the order of their ids.
    */
   tags: TagAdded[];
   /**
@@ -242,17 +242,17 @@ export interface TagAdded {
   /**
    * The tag.
    */
-  name: TagName;
+  tag: TagId;
   /**
-   * Whether the policy declared no tag of that name when it was added, so that it had no effect then, and keeps none.
+   * Whether the policy declared no tag of that id when it was added, so that it had no effect then, and keeps none.
    */
   plain: boolean;
 }
 
 /**
- * A tag's name.
+ * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
  */
-export type TagName = string;
+export type TagId = string;
 
 /**
  * The payload of `link.added`.
@@ -297,7 +297,7 @@ export interface Target {
 }
 
 /**
- * A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them nor is whom they are for.
+ * A comment on a card, as last written: with its words, unless they are private and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
  */
 export interface CommentView {
   /**
@@ -325,11 +325,11 @@ export interface CommentView {
    */
   to: Addressee;
   /**
-   * Whether it is for that person alone.
+   * Whether it is private: its words are shown to whom it is for, to whoever wrote them and to whoever holds `private.read` on the card's board, and to nobody else.
    */
   private: boolean;
   /**
-   * Its words, as last written. Absent where they are private, and the reader neither wrote them nor is whom they are for.
+   * Its words, as last written. Absent where they are private, and the reader neither wrote them, nor is whom they are for, nor holds `private.read` on the card's board.
    */
   body?: string;
   /**
@@ -403,7 +403,7 @@ export type FileId = string;
 export type Bytes = number;
 
 /**
- * An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it nor is whom it is for.
+ * An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board.
  */
 export interface AskView {
   /**
@@ -415,11 +415,11 @@ export interface AskView {
    */
   to: Addressee;
   /**
-   * Whether it is for that person alone.
+   * Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else.
    */
   private: boolean;
   /**
-   * The ask, as it was put. Absent where it is private, and the reader neither asked it nor is whom it is for.
+   * The ask, as it was put. Absent where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board.
    */
   put?: AskPut;
   /**
@@ -466,7 +466,7 @@ export interface AskPut {
    */
   to: Addressee;
   /**
-   * Whether it is for that person alone.
+   * Whether it is private: it is shown as it was put to whom it is for, to whoever asked it and to whoever holds `private.read` on the card's board, and to nobody else.
    */
   private: boolean;
   /**

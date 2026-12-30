@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A board that the policy closes: to whoever holds nothing on it, it and its cards are as ones that are not there; to whoever holds a role on it, as an open one's; and what stays as it was once it is closed, a turn's guard, a connector's word that an ask was shown, and the reading of a card.
+//! A board that the policy closes: to whoever holds nothing on it, it and its cards are as ones that are not there; to whoever holds a role on it, as an open one's; a turn learns nothing of one but its own card's; and what stays as it was once it is closed, a connector's word that an ask was shown. Who reads its cards is in `views/closed.rs`.
 
-use firstorder_board_application::{card_named, view};
 use serde_json::{Value, json};
-use wire::access::{At, Caller, Connector, Kind, Role};
-use wire::board::{AskId, CardView};
-use wire::{Code, Refusal};
+use wire::Code;
+use wire::access::{At, Caller, Connector, Kind, Role, Turn};
+use wire::board::AskId;
 
 use super::hidden::untaken_on;
 use super::{
@@ -25,7 +24,7 @@ fn closing(boards: &[&str], closed: &str) -> Judging {
 }
 
 /// Returns a person whom no policy lists, and gives them the role `member` at the organisation.
-fn member(access: &Granted) -> Caller {
+pub(super) fn member(access: &Granted) -> Caller {
     let member = on_page(0xe018, Role::Guest);
     access.give(*member.actor(), "member", At::Organisation);
     member
@@ -225,15 +224,15 @@ async fn a_card_on_a_board_that_the_policy_does_not_state_is_as_on_a_closed_one(
     assert_eq!(met, [hidden, hidden, bug, bug]);
 }
 
-/// A card that holds a line that a newer program wrote does not say its board, so it is told of to whoever reads the cards of every board, and to nobody from whom one of the boards is closed.
+/// A card that holds a line that a newer program wrote is told of by its own board: to whoever reads the cards of that board, whatever other board is closed to them, and to nobody else.
 ///
-/// Scenario: an engineer creates the card 1 on `main`; through a store whose lock of a card reads a newer program's line, a person who holds the role `member` alone comments on it while both boards are open; then the policy closes `side`, and the member and the engineer each comment on it.
+/// Scenario: an engineer creates the card 1 on `main`; through a store whose lock of a card reads a newer program's line, a person who holds the role `member` alone, and the engineer, each comment on it, by its id and by its key: while both boards are open, once the policy closes `side`, and once it closes `main` in its place.
 ///
 /// Expected behavior:
-/// - while both are open, the member is refused `newer_card`;
-/// - once `side` is closed, the member is refused `no_card`, and the engineer `newer_card`.
+/// - while both are open, and once `side` is closed, each is refused `newer_card`;
+/// - once `main` is closed, the member is refused `no_card`, and the engineer `newer_card`.
 #[tokio::test]
-async fn a_closed_board_that_its_caller_does_not_read_hides_a_newer_programs_card() {
+async fn a_newer_programs_card_is_hidden_with_its_own_board_alone() {
     let empty = kept(&["main", "side"]).await;
     let plain = Door::on(empty.store(), &["main", "side"]);
     plain
@@ -242,46 +241,78 @@ async fn a_closed_board_that_its_caller_does_not_read_hides_a_newer_programs_car
         .unwrap();
     let mut newer = Door::on(Twisted::new(empty.store(), Twist::Newer), &["main", "side"]);
     let member = member(&newer.access);
-    let words = [comment(1, "Seen.")];
+    let words = comment(1, "Seen.");
 
-    let mut met = newer.each(&member, "open", &words).await;
-    newer.judging = closing(&["main", "side"], "side");
-    for caller in [member, caller()] {
-        met.extend(newer.each(&caller, "closed", &words).await);
+    let mut met = Vec::new();
+    for closed in ["none", "side", "main"] {
+        newer.judging = closing(&["main", "side"], closed);
+        for caller in [&member, &caller()] {
+            let by_id = newer.commits(caller, card(1), &words, closed, None).await;
+            let by_key = newer.named(caller, "PA-1", &words, "by-key").await;
+            met.push((code(&by_id), code(&by_key)));
+        }
     }
     empty.remove().await.unwrap();
 
-    let (hidden, told) = (Some(Code::NoCard), Some(Code::NewerCard));
-    assert_eq!(met, [told, hidden, told]);
+    let hidden = (Some(Code::NoCard), Some(Code::NoCard));
+    let told = (Some(Code::NewerCard), Some(Code::NewerCard));
+    assert_eq!(met, [told, told, told, told, hidden, told]);
 }
 
-/// A turn is held to its own card before the check, on a closed board as on an open one, so that it is told of another card there that the card is not its own, whichever way it names it.
+/// A turn learns nothing of a closed board that its own card is not on: a card there is as one that is not there, whichever way the turn names it, and a create there as one on a board that the policy does not state, whether its attempt is live or has ended and whatever its kind may do. Of its own card's board, closed too, it is told as of an open one.
 ///
-/// Scenario: an engineer creates the card 1 on `side` and the card 2 on `main`, whose key is `PA-1`; then the policy closes `main`, and a live build's turn on the card 1 comments on `PA-1`, on the card 2 by its id, and on `PA-9`, a key that no card has.
+/// Scenario: an engineer creates the card 1 on `side`, the card 2 on `main`, whose key is `PA-1`, and the card 3 on `main`; then the policy closes `main`. A live build's turn on the card 1, one whose attempt has ended, and a live investigation's, each comment on `PA-1`, on the card 2 by its id, and on `PA-9`, a key that no card has, and create a card on `main` and on `none`, which the policy does not state. A live build's turn on the card 3 comments on the card 2, on the closed board that they share, and on the card 1, on the open one.
 ///
 /// Expected behavior:
-/// - the first two are refused `not_yours`, and the third `no_card`.
+/// - each of the three is refused `no_card` of each comment, and `bad_ref` of each create, in one sentence but for the board's id;
+/// - the turn on the card 3 is refused `not_yours` of both.
 #[tokio::test]
-async fn a_turn_is_told_that_a_closed_boards_card_is_not_its_own() {
+async fn a_turn_learns_nothing_of_a_closed_board_but_its_own_cards() {
     let empty = kept(&["main", "side"]).await;
     let mut door = Door::on(empty.store(), &["main", "side"]);
-    for (n, on) in [(1, "side"), (2, "main")] {
-        door.commits(&caller(), card(n), &untaken_on(n, on), on, None)
+    for (n, on) in [(1, "side"), (2, "main"), (3, "main")] {
+        door.commits(&caller(), card(n), &untaken_on(n, on), &n.to_string(), None)
             .await
             .unwrap();
     }
     door.judging = closing(&["main", "side"], "main");
-    let build = Caller::Turn(turn(Kind::Build, 1));
+    let ended = Turn {
+        live: false,
+        ..turn(Kind::Build, 1)
+    };
+    let words = comment(1, "Seen.");
 
     let mut met = Vec::new();
-    for named in ["PA-1", card(2).to_string().as_str(), "PA-9"] {
-        let words = comment(1, "Seen.");
-        met.push(code(&door.named(&build, named, &words, named).await));
+    for (at, on_side) in [turn(Kind::Build, 1), ended, turn(Kind::Investigate, 1)]
+        .into_iter()
+        .enumerate()
+    {
+        let caller = Caller::Turn(on_side);
+        for named in ["PA-1", card(2).to_string().as_str(), "PA-9"] {
+            let key = format!("{at}-{named}");
+            met.push(written(door.named(&caller, named, &words, &key).await)["code"].clone());
+        }
+        for on in ["main", "none"] {
+            let key = format!("{at}-{on}");
+            let made = door
+                .commits(&caller, card(9), &untaken_on(9, on), &key, None)
+                .await;
+            let said = format!("The policy states no board `{on}`.");
+            assert_eq!(written(made)["message"], said, "the turn {at}");
+        }
+    }
+    let on_main = Caller::Turn(turn(Kind::Build, 3));
+    let mut others = Vec::new();
+    for n in [2, 1] {
+        let key = format!("on-main-{n}");
+        others.push(code(
+            &door.commits(&on_main, card(n), &words, &key, None).await,
+        ));
     }
     empty.remove().await.unwrap();
 
-    let (not_its_own, none) = (Some(Code::NotYours), Some(Code::NoCard));
-    assert_eq!(met, [not_its_own, not_its_own, none]);
+    assert_eq!(met, vec![json!("no_card"); 9]);
+    assert_eq!(others, [Some(Code::NotYours), Some(Code::NotYours)]);
 }
 
 /// A turn that cites a person's words is given what that person is given, on its own card too, so that the words of whoever holds nothing on a closed board withdraw no card there.
@@ -364,40 +395,4 @@ async fn a_connector_says_on_a_closed_board_that_an_ask_was_shown() {
     empty.remove().await.unwrap();
 
     assert_eq!(met, [None, Some(Code::NoCard)]);
-}
-
-/// Returns the card 1 as the guest views it, found by its id and then by its key.
-async fn viewed<S: Store>(door: &Door<S>) -> Vec<Result<CardView, Box<Refusal>>> {
-    let mut views = Vec::new();
-    for named in [card(1).to_string().as_str(), "PA-1"] {
-        let read = card_named(&door.store, &door.judging, named).await;
-        views.push(read.and_then(|card| view(card, &door.judging, &guest())));
-    }
-    views
-}
-
-/// A card is viewed on a closed board as on an open one, by whoever holds nothing there too, since no view of a card is judged by the board's being closed.
-///
-/// Scenario: a guest whom the policy does not list creates the card 1 on `main`, and an engineer puts an ask to its reporter; the guest views the card, found by its id and by its key, `PA-1`, while `main` is open and once the policy closes it.
-///
-/// Expected behavior:
-/// - while `main` is open, each view is the card's, with its key and its ask;
-/// - once it is closed, each view is as it was.
-#[tokio::test]
-async fn a_closed_boards_card_is_read_as_an_open_ones() {
-    let empty = kept(&["main", "side"]).await;
-    let mut door = Door::on(empty.store(), &["main", "side"]);
-    asked_of_a_guest(&door).await;
-
-    let open = viewed(&door).await;
-    door.judging = closing(&["main", "side"], "main");
-    let closed = viewed(&door).await;
-    empty.remove().await.unwrap();
-
-    for read in &open {
-        let read = read.as_ref().unwrap();
-        assert_eq!((read.key.to_string().as_str(), read.id), ("PA-1", card(1)));
-        assert_eq!(read.asks.len(), 1);
-    }
-    assert_eq!(closed, open);
 }

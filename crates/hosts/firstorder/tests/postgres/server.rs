@@ -6,6 +6,7 @@ use std::io::Write as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::process::{Command, Output, Stdio};
 
+use pg::{Address, Database, DatabaseRoles, TestDatabase};
 use postgres_server::Server;
 
 use crate::place::{KEPT, Place, build, fits, opened};
@@ -115,6 +116,38 @@ fn text_sorts_by_c_utf_8_and_a_stop_leaves_nothing_to_recover() {
     assert!(output.status.success(), "{out}{err}");
     assert!(out.contains("said = \"B Z a é É\""), "{out}{err}");
     assert!(!err.contains("not properly shut down"), "{err}");
+}
+
+/// Each of the two database roles that the program makes logs in to its own Postgres over the socket with no password, as itself, and may serve there; so does each that an earlier release left there and that might not log in.
+///
+/// Scenario: a server is started and dropped; the build's server, in its mode for one user, makes the two roles as such a release made them, which may not log in; a server is started again, and the two are made there for the program; the database at its address is opened as each.
+///
+/// Expected behavior:
+/// - each opens, as the role that it names, and nothing keeps it from serving.
+#[tokio::test]
+async fn each_of_the_two_roles_logs_in_over_the_socket() {
+    let place = Place::new();
+    drop(Server::start(place.folders()).unwrap());
+    let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
+    for role in [callers, platform] {
+        let made = answered(&place, &format!("CREATE ROLE {role} NOLOGIN"));
+        let said = String::from_utf8_lossy(&made.stderr);
+        assert!(made.status.success() && !said.contains("ERROR"), "{said}");
+    }
+
+    let server = Server::start(place.folders()).unwrap();
+    let database = opened(server.address()).await;
+    pg::made_roles(&database, TestDatabase::ROLES, TestDatabase::TIMEOUTS)
+        .await
+        .unwrap();
+
+    let address = Address::read(server.address()).unwrap();
+    for role in [callers, platform] {
+        let own = address.with_user(role).unwrap();
+        let own = Database::open(&own).await.unwrap();
+        assert_eq!(own.role(), role);
+        assert_eq!(pg::unready(&own).await, Ok(vec![]), "{role}");
+    }
 }
 
 /// A server keeps the standard input that it was given open for its whole life, and the lock on that file with it.

@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# Who reads a card: what the check says of `card.read`, asked by a person who holds one default role and nothing else. Each line is the role, or `-` for none; where it is given, `organisation`, `its_board`, the card's, or `another_board`; and then, for a person of no relation to the card, its reporter, its owner, its engineer, its holder and the addressee of an ask on it, in that order, two answers joined by `/`: that on a board open to the organisation, and that on a closed one.
+- - no/no no/no no/no no/no no/no no/no
+admin organisation yes/yes yes/yes yes/yes yes/yes yes/yes yes/yes
+admin its_board no/no no/no no/no no/no no/no no/no
+admin another_board no/no no/no no/no no/no no/no no/no
+member organisation yes/no yes/no yes/no yes/no yes/no yes/no
+member its_board no/no no/no no/no no/no no/no no/no
+member another_board no/no no/no no/no no/no no/no no/no
+maintainer organisation yes/yes yes/yes yes/yes yes/yes yes/yes yes/yes
+maintainer its_board yes/yes yes/yes yes/yes yes/yes yes/yes yes/yes
+maintainer another_board no/no no/no no/no no/no no/no no/no
+engineer organisation yes/yes yes/yes yes/yes yes/yes yes/yes yes/yes
+engineer its_board yes/yes yes/yes yes/yes yes/yes yes/yes yes/yes
+engineer another_board no/no no/no no/no no/no no/no no/no
+reporter organisation yes/yes yes/yes yes/yes yes/yes yes/yes yes/yes
+reporter its_board yes/yes yes/yes yes/yes yes/yes yes/yes yes/yes
+reporter another_board no/no no/no no/no no/no no/no no/no
+viewer organisation yes/yes yes/yes yes/yes yes/yes yes/yes yes/yes
+viewer its_board yes/yes yes/yes yes/yes yes/yes yes/yes yes/yes
+viewer another_board no/no no/no no/no no/no no/no no/no
+guest organisation no/no yes/no yes/no no/no no/no no/no
+guest its_board no/no yes/yes yes/yes no/no no/no no/no
+guest another_board no/no no/no no/no no/no no/no no/no

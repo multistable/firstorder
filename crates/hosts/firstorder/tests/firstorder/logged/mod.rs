@@ -13,7 +13,7 @@ use crate::organisations::made;
 use crate::policy::folder;
 use crate::running::{Running, program};
 use crate::schema::admitted;
-use crate::serve::{LOCAL, LOOPBACK, SCHEMA, VARIABLE, asked, fresh, halted, serve, started};
+use crate::serve::{LOCAL, SCHEMA, beating, engine_of, fresh, halted};
 use crate::served_engine::due_long_ago;
 
 /// A log line read, and the engine's expected: one file, which the program's own unit tests reach too.
@@ -22,12 +22,13 @@ mod shared;
 
 pub(crate) use shared::{engine, logged, ours};
 
-/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, of the portion of one in the organisation `local`, or of a lease that it could not give back: the board's store's, or the flow's.
+/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, of the portion of one in the organisation `local`, of the taking of what arrived there, or of a lease that it could not give back: the board's store's, or the flow's.
 pub(crate) fn lost(line: &str) -> bool {
     let line = logged(line);
     ["board_lost", "flow_lost"].iter().any(|code| {
         line == engine("engine.beat", None, None, code)
             || line == engine("engine.portion", Some(LOCAL), None, code)
+            || line == engine("engine.take", Some(LOCAL), None, code)
             || line == engine("engine.give_back", None, None, code)
     })
 }
@@ -44,10 +45,10 @@ pub(crate) fn untimed(mut line: Value) -> Value {
 
 /// A served program at its loudest logging prints its sayings and its answer on standard output, and nothing else, and each of its log lines is a JSON object on standard error, of its own targets alone.
 ///
-/// Scenario: `local` is made on an empty test database with a made-up policy, and a card that the board does not hold is due there since long ago; a program serves on it with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, is asked `/readyz` where it says that it listens, and is sent a request to end.
+/// Scenario: `local` is made on an empty test database with a made-up policy, and a card that the board does not hold is due there since long ago; a program runs its engine on it with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, and is sent a request to end once it says that it beats.
 ///
 /// Expected behavior:
-/// - it says where it listens first, is ready, and exits 0;
+/// - it says first that it beats, and exits 0;
 /// - each line between that and its answer is a saying that the committed schema admits, and its last line is its answer, which the committed schema of `serve` admits;
 /// - each line of its standard error is a JSON object with its time and its level, among them the engine's log line that it did not advance the card, `no_such_card`, with since when the card has failed;
 /// - the target of each opens with `firstorder`: a bare level writes no line of a dependency, the database's driver's either.
@@ -63,16 +64,14 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
     let policy = folder("served at its loudest", "OPS", "grace@example.com");
     made(&test, &policy);
     runtime.block_on(due_long_ago(&test, &[(LOCAL, card)]));
-    let mut command = serve(&["--listen", LOOPBACK]);
+    let mut command = engine_of(&test);
     command.env(LOG_VARIABLE, "trace");
-    test.hand_to(&mut command, VARIABLE);
-    let (running, listen) = started(&mut command);
+    let running = beating(&mut command);
 
-    let ready = asked(listen, "/readyz");
     let (exit, answer, _, errors) = halted(running, "TERM");
     runtime.block_on(test.remove()).unwrap();
 
-    assert_eq!((ready, exit), (200, Some(0)), "{answer}");
+    assert_eq!(exit, Some(0), "{answer}");
     assert!(admitted(SCHEMA, &answer), "{answer}");
     let lines: Vec<Value> = errors.iter().map(|line| logged(line)).collect();
     assert!(
@@ -89,7 +88,7 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
 
 /// At a bare level, the program writes no log line of a dependency, so nothing that its database's address gave the database's driver reaches standard error.
 ///
-/// Scenario: `doctor --replay` is run on the address of a socket's folder that does not exist, which gives the driver a parameter that it does not know, once with `FIRSTORDER_LOG` at `warn` and once at `trace`.
+/// Scenario: `dev replay` is run on the address of a socket's folder that does not exist, which gives the driver a parameter that it does not know, once with `FIRSTORDER_LOG` at `warn` and once at `trace`.
 ///
 /// Expected behavior:
 /// - each is refused `away`, its one line of standard output;
@@ -97,7 +96,7 @@ fn a_served_program_at_its_loudest_prints_its_sayings_and_its_answer_alone() {
 #[test]
 fn a_bare_level_writes_nothing_that_a_dependency_was_given() {
     let run = |level: &str| {
-        let mut command = program(&["doctor", "--replay"]);
+        let mut command = program(&["dev", "replay"]);
         command.env(
             cli::DATABASE_VARIABLE,
             "postgres:///replayed?host=/firstorder-no-such-folder&colour=unasked",

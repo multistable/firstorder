@@ -19,7 +19,7 @@ mod receipt;
 mod role;
 mod tag;
 
-/// What `doctor --replay` answers, and its refusal. Its file stands in `src/board/replay/`, for the reason that the views' do.
+/// What `dev replay` answers, and its refusal. Its file stands in `src/board/replay/`, for the reason that the views' do.
 mod replay {
     mod replayed;
 
@@ -74,7 +74,7 @@ pub use holder::{
 };
 pub use ids::{
     ActorId, AskId, BoardId, CardId, CardType, ChannelId, CheckName, CommandKey, CommentId, FileId,
-    LinkId, LinkKind, OptionKey, TagName, UuidId,
+    LinkId, LinkKind, OptionKey, TagId, UuidId,
 };
 pub(crate) use ids::{id, name, slug_id};
 pub use key::{CardKey, Prefix};

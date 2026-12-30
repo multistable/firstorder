@@ -91,3 +91,32 @@ fn a_setting_that_does_not_hold_is_a_problem_where_it_stands() {
     assert_eq!(at(&another), json!(["settings.toml", "text", 2, 17]));
     assert_eq!(at(&hours), json!(["settings.toml", "text", 2, 26]));
 }
+
+/// The text that the settings are written as is a `settings.toml` that says the same settings.
+///
+/// Scenario: each sample of the settings, and settings whose name holds a quote, a backslash, a line's end and letters past ASCII, are written as text, and the policy is read with that text as its `settings.toml`.
+///
+/// Expected behavior:
+/// - each reads back as the settings that were written;
+/// - settings that give nothing are the empty text, and the second sample is its two lines.
+#[test]
+fn settings_read_back_from_their_own_text() {
+    let named = SettingsSpec {
+        name: Some("\"Ação\" \\ 日本\n#".to_owned()),
+        ..SettingsSpec::default()
+    };
+    let mut specs = SettingsSpec::samples();
+    specs.push(named);
+
+    let texts: Vec<String> = specs.iter().map(|spec| spec.text().unwrap()).collect();
+
+    for (spec, text) in specs.iter().zip(&texts) {
+        let policy = Policy::read(&files(&[("settings.toml", text)], &[])).unwrap();
+        assert_eq!(&policy.settings, spec, "{text}");
+    }
+    assert_eq!(texts[0], "");
+    assert_eq!(
+        texts[1],
+        "working_days = [\"monday\", \"tuesday\"]\nunseen_ask_after_hours = 4\n"
+    );
+}

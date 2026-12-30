@@ -7,16 +7,14 @@ use std::os::unix::ffi::OsStringExt;
 
 use flow_application::{LeaseNumber, hold_lease};
 use flow_infrastructure::PostgresCell;
-use pg::TestDatabase;
 use serde_json::{Value, json};
 
 use super::{
-    LOCAL, LOOPBACK, SAYINGS, SCHEMA, VARIABLE, asked, fresh, halted, serve, stands_by, started,
+    LOCAL, LOOPBACK, SCHEMA, asked, beating, engine_of, fresh, front_of, halted, stands_by, started,
 };
 use crate::calls::{CARD, OTHER, by, cards_of, create, http, pairs, place, read};
 use crate::organisations::{made_with_token, migrated};
 use crate::policy::folder;
-use crate::running::Running;
 use crate::schema::admitted;
 use crate::served_engine::held;
 
@@ -32,9 +30,8 @@ use crate::served_engine::held;
 async fn the_front_alone_takes_no_lease_and_asks_for_no_forges_token() {
     let test = fresh().await;
     migrated(&test);
-    let mut command = serve(&["--part", "front", "--listen", LOOPBACK]);
+    let mut command = front_of(&test);
     command.env(cli::FORGE_TOKEN_VARIABLE, OsString::from_vec(vec![0xff]));
-    test.hand_to(&mut command, VARIABLE);
 
     let (running, listen) = started(&mut command);
     let paths = (asked(listen, "/healthz"), asked(listen, "/readyz"));
@@ -74,9 +71,9 @@ async fn the_engine_alone_says_that_it_beats_and_listens_nowhere() {
     // Where it is held already, by another program of this machine, it is held all the same.
     let default = TcpListener::bind("127.0.0.1:7171");
 
-    let first = beats(&test);
+    let first = beating(&mut engine_of(&test));
     held(&test).await;
-    let mut second = beats(&test);
+    let mut second = beating(&mut engine_of(&test));
     stands_by(&mut second);
     let ended = [halted(second, "TERM"), halted(first, "TERM")];
     drop(default);
@@ -105,9 +102,7 @@ async fn a_card_created_through_the_front_is_advanced_by_the_engine_of_another_p
     let policy = folder("served as two programs", "OPS", "grace@example.com");
     let file = place("two programs").join("credentials.toml");
     let token = made_with_token(&test, &policy, &file);
-    let mut command = serve(&["--part", "front", "--listen", LOOPBACK]);
-    test.hand_to(&mut command, VARIABLE);
-    let (front, listen) = started(&mut command);
+    let (front, listen) = started(&mut front_of(&test));
 
     let (created, card) = create(listen, &token, "create-1", CARD, "fo", "Export the log");
     let (other, second) = create(
@@ -131,7 +126,7 @@ async fn a_card_created_through_the_front_is_advanced_by_the_engine_of_another_p
         .to_string(),
     );
     let (_, before) = read(listen, &token, CARD);
-    let (exit, answer, said, errors) = halted(beats(&test), "TERM");
+    let (exit, answer, said, errors) = halted(beating(&mut engine_of(&test)), "TERM");
     let (_, after) = read(listen, &token, CARD);
     let (front_exit, front_answer, front_said, front_errors) = halted(front, "TERM");
     test.remove().await.unwrap();
@@ -152,20 +147,6 @@ async fn a_card_created_through_the_front_is_advanced_by_the_engine_of_another_p
     assert_eq!(stands(&after), moved, "{after}");
     assert_eq!(front_exit, Some(0), "{front_answer}");
     assert_eq!((front_said, front_errors), (vec![], vec![]));
-}
-
-/// Starts `serve --part engine` on `test`, and returns it once it says that it beats, on its first line, which the committed schema of what `serve` says admits. It fails the test where the program says another line first, or none in time.
-fn beats(test: &TestDatabase) -> Running {
-    let mut command = serve(&["--part", "engine"]);
-    test.hand_to(&mut command, VARIABLE);
-    let mut running = Running::reading(&mut command);
-    let line = running
-        .line()
-        .expect("the program says that its engine beats in time");
-    let said: Value = serde_json::from_str(&line).unwrap_or_default();
-    assert_eq!(said, json!({"said": "beating"}), "{line}");
-    assert!(admitted(SAYINGS, &said), "{line}");
-    running
 }
 
 /// Returns the answer, whole, of an engine that ran alone until its stop.

@@ -76,14 +76,14 @@ async fn made<C: PoolMaker>(
     }
 }
 
-/// The refusal of a request that signs nobody in, for the reason `none`, in access's words, with a fix for whoever makes a pool.
+/// The refusal of a request that signs nobody in, for the reason `none`, in access's words, with a fix for whoever makes a pool. The fix for a token of another organisation is, word for word, the one that every context's endpoints give.
 fn unsigned(none: NoBearer) -> Stop {
     let fix = match none {
         NoBearer::Unknown => {
             "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool."
         }
         NoBearer::Elsewhere => {
-            "Send the request to the address of the organisation that the token names, the part of its text after `fo_laptop_`."
+            "Name the organisation that the token is of, which the token's own text names after its type."
         }
         NoBearer::Ended => "Send the request with a laptop's token that has not ended.",
     };
