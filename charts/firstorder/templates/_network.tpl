@@ -18,8 +18,9 @@ least, since a selector of none selects every namespace, or every pod. */ -}}
       {{- end }}
 {{- end -}}
 
-{{- /* What each part reaches, and the job before a roll-out alike: the database's ranges, at the
-port of its address, 5432 where the address names none, and the cluster's resolver of names. */ -}}
+{{- /* What each part reaches of the database and of the resolver, and the job before a roll-out
+alike: the database's ranges, at the port of its address, 5432 where the address names none, and
+the cluster's resolver of names. */ -}}
 {{- define "firstorder.network.database" -}}
 {{- $port := regexFind ":[0-9]+/" .Values.database.address | trimAll ":/" | default "5432" -}}
 - to:
