@@ -4,7 +4,6 @@
 use flow_domain::{Attempt, KeptAttempt};
 use wire::Time;
 use wire::access::OrganisationId;
-use wire::flow::AttemptRef;
 
 use crate::suite::Stores;
 use crate::suite::given::{
@@ -17,11 +16,7 @@ use crate::{Attempts, OfferTo, Store};
 fn kept(names: (u8, u32, u32), is: Attempt, stopped: Option<Time>) -> KeptAttempt {
     let order = order(ORGANISATION, names.0, names.1, names.2);
     KeptAttempt {
-        attempt: AttemptRef {
-            card: order.card,
-            turn: order.turn,
-            attempt: order.attempt,
-        },
+        attempt: order.attempt_ref(),
         is,
         heard: match is {
             Attempt::Offered => None,

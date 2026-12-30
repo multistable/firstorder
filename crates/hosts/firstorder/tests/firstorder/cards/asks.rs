@@ -37,7 +37,7 @@ fn whole(default: &str) -> [&str; 19] {
 
 /// An ask put by its command stands on a served card with each thing that its line says, and its withdrawal leaves it there as withdrawn and settled; and the board refuses a default that the ask does not offer, a withdrawal that says no reason, one of an ask that is settled, and one of an ask that the card does not hold.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with its owner's first token, a laptop's; `card create` makes a card; `card ask` puts a question to its reporter, privately, with two options, one recommended and the other its default after 600 seconds, which can be undone and holds the card up; `card ask` puts one whose default it does not offer; `card withdraw-ask` takes the first back with an empty reason, and then for a reason, twice, and takes back an ask that the card does not hold. `card show` reads the card after each step that writes.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with its first admin's first token, a laptop's; `card create` makes a card; `card ask` puts a question to its reporter, privately, with two options, one recommended and the other its default after 600 seconds, which can be undone and holds the card up; `card ask` puts one whose default it does not offer; `card withdraw-ask` takes the first back with an empty reason, and then for a reason, twice, and takes back an ask that the card does not hold. `card show` reads the card after each step that writes.
 ///
 /// Expected behavior:
 /// - the card holds the one ask, open, by the id that the ask's run printed, with its question, its options and each thing that the line said of it;
@@ -117,7 +117,7 @@ async fn an_ask_is_put_on_a_served_card_and_withdrawn() {
 
 /// A laptop's token answers a question put to its person, which settles it, by a line that says that it came by a laptop; and an answer that accepts, signs off or judges a trial, each a person's own act, is refused to it by access's check, for the permission of that act.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with its owner's first token, a laptop's; `card create` makes a card, which the owner reports; `card ask` puts an ask of each kind to the reporter, and `card answer` answers each with words; `card show` reads the card after them, and the log is read.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with its first admin's first token, a laptop's; `card create` makes a card, which the first admin reports; `card ask` puts an ask of each kind to the reporter, and `card answer` answers each with words; `card show` reads the card after them, and the log is read.
 ///
 /// Expected behavior:
 /// - the question's answer exits 0, and the log's one line of an answer came by a laptop, and is of the actor who created the card;

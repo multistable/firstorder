@@ -234,12 +234,12 @@ impl Attempts for PostgresAttempts {
         since: Time,
     ) -> Result<Transaction, Failure> {
         let org = self.ours(&unit)?;
-        locked(
+        guarded(
             &unit,
             card,
             "`keep_stopped` came in a unit that has not locked the card's attempts.",
+            "`keep_stopped` came in a unit that was not fenced.",
         )?;
-        fenced(&unit, "`keep_stopped` came in a unit that was not fenced.")?;
         let since = written(since)?;
         let stopped = sqlx::query!(
             "UPDATE attempts
@@ -254,11 +254,10 @@ impl Attempts for PostgresAttempts {
         .execute(unit.connection())
         .await
         .map_err(|error| of(&error))?;
-        if stopped.rows_affected() == 0 {
-            return Err(Failure::Misused(
-                "`keep_stopped` came for a turn of which the store keeps no attempt that a pool claimed.",
-            ));
-        }
+        found(
+            stopped.rows_affected(),
+            "`keep_stopped` came for a turn of which the store keeps no attempt that a pool claimed.",
+        )?;
         Ok(unit)
     }
 
@@ -270,12 +269,12 @@ impl Attempts for PostgresAttempts {
         since: Time,
     ) -> Result<Transaction, Failure> {
         let org = self.ours(&unit)?;
-        locked(
+        guarded(
             &unit,
             card,
             "`keep_lapsed` came in a unit that has not locked the card's attempts.",
+            "`keep_lapsed` came in a unit that was not fenced.",
         )?;
-        fenced(&unit, "`keep_lapsed` came in a unit that was not fenced.")?;
         let since = written(since)?;
         let lapsed = sqlx::query!(
             "UPDATE attempts
@@ -290,11 +289,10 @@ impl Attempts for PostgresAttempts {
         .execute(unit.connection())
         .await
         .map_err(|error| of(&error))?;
-        if lapsed.rows_affected() == 0 {
-            return Err(Failure::Misused(
-                "`keep_lapsed` came for a turn of which the store keeps no attempt that a pool claimed.",
-            ));
-        }
+        found(
+            lapsed.rows_affected(),
+            "`keep_lapsed` came for a turn of which the store keeps no attempt that a pool claimed.",
+        )?;
         Ok(unit)
     }
 }
@@ -342,21 +340,50 @@ async fn of_card(
     .map_err(|error| of(&error))?;
     let mut kept = Vec::new();
     for row in rows {
-        let is = if !row.claimed {
-            Attempt::Offered
-        } else if row.lapsed || row.stopped.is_some() {
-            Attempt::Leaving
-        } else {
-            Attempt::Claimed
+        let attempt = named(card.as_uuid(), row.turn, row.attempt)?;
+        let says = Row {
+            claimed: row.claimed,
+            lapsed: row.lapsed,
+            heard: row.heard,
+            stopped: row.stopped,
         };
-        kept.push(KeptAttempt {
-            attempt: named(card.as_uuid(), row.turn, row.attempt)?,
-            is,
-            heard: row.heard.map(time).transpose()?,
-            stopped: row.stopped.map(time).transpose()?,
-        });
+        kept.push(as_kept(attempt, says)?);
     }
     Ok(kept)
+}
+
+/// What an attempt's row says of where the attempt is, as each statement that reads one takes it. Its fields are named where a row is read, so that neither of two that are alike is taken for the other.
+#[derive(Clone, Copy)]
+pub(crate) struct Row {
+    /// Whether a pool claimed it.
+    pub(crate) claimed: bool,
+    /// Whether its claim lapsed.
+    pub(crate) lapsed: bool,
+    /// When its claim was last heard of, in microseconds since 1970, where a pool claimed it.
+    pub(crate) heard: Option<i64>,
+    /// Since when it is stopped, in microseconds since 1970, where it is.
+    pub(crate) stopped: Option<i64>,
+}
+
+/// Returns `attempt` where `row`, its own, says that it is: offered until a pool claims it, and from then on claimed, or leaving once its claim lapsed or its turn was stopped. The engine's read and a pool's call both read a row here, so that neither can take for claimed what the other takes for leaving.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where one of the row's times does not read.
+pub(crate) fn as_kept(attempt: AttemptRef, row: Row) -> Result<KeptAttempt, Failure> {
+    let is = if !row.claimed {
+        Attempt::Offered
+    } else if row.lapsed || row.stopped.is_some() {
+        Attempt::Leaving
+    } else {
+        Attempt::Claimed
+    };
+    Ok(KeptAttempt {
+        attempt,
+        is,
+        heard: row.heard.map(time).transpose()?,
+        stopped: row.stopped.map(time).transpose()?,
+    })
 }
 
 /// Answers whether `unit` has locked the attempts of `card`, and [`Failure::Misused`] with `misused` where it has not.
@@ -365,6 +392,25 @@ fn locked(unit: &Transaction, card: CardId, misused: &'static str) -> Result<(),
         return Ok(());
     }
     Err(Failure::Misused(misused))
+}
+
+/// Answers whether `unit` may keep that an attempt of `card` is to go: [`Failure::Misused`] with `unlocked` where it has not locked the card's attempts, and with `unfenced` where it was not fenced.
+fn guarded(
+    unit: &Transaction,
+    card: CardId,
+    unlocked: &'static str,
+    unfenced: &'static str,
+) -> Result<(), Failure> {
+    locked(unit, card, unlocked)?;
+    fenced(unit, unfenced)
+}
+
+/// Answers whether a statement that keeps that an attempt is to go found it, by the `rows` that it changed, and [`Failure::Misused`] with `misused` where it changed none.
+const fn found(rows: u64, misused: &'static str) -> Result<(), Failure> {
+    if rows == 0 {
+        return Err(Failure::Misused(misused));
+    }
+    Ok(())
 }
 
 /// Returns the attempt that a row names by its card, its turn and its number.
