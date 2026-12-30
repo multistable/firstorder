@@ -19,6 +19,9 @@ use crate::credentials::{Server, Source, URL_VARIABLE};
 /// The most bytes of an answer's body that a call reads: the library's own bound for a body read whole, 10 MiB, stated here. A body past it is no envelope.
 const BODY: u64 = 10 * 1024 * 1024;
 
+/// The statuses under 500 of an answer that is no envelope by which a gateway asks for the same call later: 408, that it had waited too long, and 429, that it was called too often.
+const LATER: [u16; 2] = [408, 429];
+
 /// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`] for the card commands and `feed`. Past it, nothing answered. A pool's runner has a longer one of its own, since a `claim` may wait at the server for as long as this.
 pub const CALL: Duration = Duration::from_secs(30);
 
@@ -270,10 +273,10 @@ fn serving(server: &Server) -> String {
     )
 }
 
-/// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope and no page of the feed: `away` for a status of the 5xx kind, as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
+/// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope and no page of the feed: `away` for a status of the 5xx kind or one of [`LATER`], as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
 fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
     let details = Map::from_iter([("status".to_owned(), Value::from(status))]);
-    if (500..600).contains(&status) {
+    if (500..600).contains(&status) || LATER.contains(&status) {
         return Stop::of(
             Refusal::new(
                 Code::Away,

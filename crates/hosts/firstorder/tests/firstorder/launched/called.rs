@@ -338,10 +338,10 @@ async fn a_program_that_is_busy_or_fails_is_called_again() {
 
 /// What no program that serves answers a runner is met by its kind: a gateway's page and no answer at all are met by the same call after a rest; a refusal by the organisation, which a runner's own token always names, and a page that does not read each end it.
 ///
-/// Scenario: a runner runs against a listener that answers its first call with a gateway's page at 502 and then listens no more; against an address where nothing listens; against a listener that answers `no_organisation`, with a fix; and against one that answers a page at 200. It is had to retire once it has asked twice what to do next.
+/// Scenario: a runner runs against three listeners that each answer its first call with a gateway's page, at 502, at 408 and at 429, and then listen no more; against an address where nothing listens; against a listener that answers `no_organisation`, with a fix; and against one that answers a page at 200. It is had to retire once it has asked twice what to do next.
 ///
 /// Expected behavior:
-/// - the first two went amiss twice, and ended as retired and unheard;
+/// - the first four went amiss twice, and ended as retired and unheard;
 /// - the third ended with the refusal and its fix as they were written, and the last as `usage`, with the fix to give the place of the address the server's, each at the first call.
 #[test]
 fn what_no_program_answers_is_met_by_its_kind() {
@@ -355,15 +355,22 @@ fn what_no_program_answers_is_met_by_its_kind() {
     let written = Envelope::<()>::refused("register", refusal.clone(), "Mend it.", Vec::new());
     let written = serde_json::to_string(&written).unwrap();
 
-    let gateway = Canned::answering(answer("502 Bad Gateway", "<html>Bad gateway</html>"));
+    let gateways = [
+        "502 Bad Gateway",
+        "408 Request Timeout",
+        "429 Too Many Requests",
+    ]
+    .map(|status| Canned::answering(answer(status, "<html>A gateway</html>")));
     let elsewhere = Canned::answering(answer("404 Not Found", &written));
     let page = Canned::answering(answer("200 OK", "<html>Welcome</html>"));
-    let unheard = [runs(&gateway.address), runs(&nowhere())];
+    let mut unheard: Vec<_> = gateways.iter().map(|one| runs(&one.address)).collect();
+    unheard.push(runs(&nowhere()));
     let ended = [runs(&elsewhere.address), runs(&page.address)];
 
-    for met in unheard {
-        assert_eq!(met, (Finished::RetiredUnheard, vec![Went::Amiss; 2]));
-    }
+    assert_eq!(
+        unheard,
+        vec![(Finished::RetiredUnheard, vec![Went::Amiss; 2]); 4]
+    );
     let [by_the_program, by_the_client] = ended.map(|(ended, went)| {
         assert_eq!(went, []);
         ending(ended)
@@ -374,7 +381,7 @@ fn what_no_program_answers_is_met_by_its_kind() {
         by_the_client.fix.as_deref(),
         Some("Give the pool's file the server's address, which `up` says once it serves.")
     );
-    for listener in [gateway, elsewhere, page] {
+    for listener in gateways.into_iter().chain([elsewhere, page]) {
         let asked = listener.asked();
         assert!(
             asked.starts_with("post /v1/orgs/local/pools/main/runner/register http/1.1\r\n"),

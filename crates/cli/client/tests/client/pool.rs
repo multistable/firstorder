@@ -63,6 +63,31 @@ fn each_call_of_a_pool_is_carried_once_and_its_answer_read() {
     assert_eq!(server.calls(), [json!({"pool": "main", "retire": retire})]);
 }
 
+/// A `Debug` of an answer writes its result as the result's own type does, and never as the server wrote it, so that what the type keeps out, as an attempt's token, is written nowhere.
+///
+/// Scenario: the client claims for the pool `main`, of a server that answers the published language's sample of a claim that hands two attempts, each with the token `an-attempt-token`; the answer is written by `Debug`, plain and pretty.
+///
+/// Expected behavior:
+/// - each is the result's own `Debug`, in the answer's, and says that something is left out;
+/// - neither holds the token, which the answer holds as the server wrote it.
+#[test]
+fn no_debug_of_an_answer_writes_what_the_server_wrote() {
+    let pool: Id = "main".to_owned().try_into().unwrap();
+    let answer = ClaimAnswer::samples().remove(0);
+    let server = answering(&answer);
+
+    let handed = Client::new(&server)
+        .claim(&pool, &ClaimCall::samples().remove(0))
+        .unwrap();
+
+    let (plain, pretty) = (format!("{handed:?}"), format!("{handed:#?}"));
+    assert_eq!(plain, format!("Read {{ value: {answer:?}, .. }}"));
+    for text in [&plain, &pretty] {
+        assert!(!text.contains("an-attempt-token"), "{text}");
+    }
+    assert!(handed.written.to_string().contains("an-attempt-token"));
+}
+
 /// A server whose address and token are given as values is judged as one that is found, and a refusal names the place that its caller had them from, and no variable.
 ///
 /// Scenario: a caller that names its place `the pool's file` gives an address and a pool's token of `acme`; then an address with no port, with that token; then the address with a text that names no organisation, `d3bug`.

@@ -45,7 +45,7 @@ Owns:
 - **finished**: said of the loop once it calls no more, and why (`Finished`): it retired, it was not its pool's active one any more, or a refusal ended it. An attempt **ends**.
 - **end (of an attempt)**: how a clause of the suite has what runs of an attempt end by itself: well, or by a crash (`End`).
 - **program's calls**: a pool's four calls as its runner makes them of the program, `ProgramCalls`. Flow's trait that answers them has another name.
-- **away**: said of the program where nothing answered a call, or a gateway did for it, so that it is not known whether the call took effect: `Unanswered::Away`.
+- **away**: said of the program where nothing answered a call, or a gateway did for it, with a page of its own at a status of the 5xx kind, at 408 or at 429, so that it is not known whether the call took effect: `Unanswered::Away`.
 - **fault (of a launcher)**: what a clause of the suite makes a launcher fail at, to see what it does then: reading what the pool holds, starting an attempt or removing one (`Fault`). Another sense than the tools' **fault**, stated in [`tools/AGENTS.md`](../../../tools/AGENTS.md).
 
 Reads from the specification: runner (of a pool), pool, call (of a pool), active, retire, remove, attempt, claim, work order, attempt token, return, loss (of an attempt) and turn, which [`flow.md`](../../../docs/spec/flow.md) states; from `wire`, refusal; and from the crate `client`, stop (of a call). Each keeps its owner's sense.

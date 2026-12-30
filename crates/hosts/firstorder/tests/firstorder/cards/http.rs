@@ -234,13 +234,13 @@ fn a_tokens_organisation_goes_with_that_token() {
     }
 }
 
-/// An answer that is no envelope is `usage`, naming the address's variable, with its status in `details`; but one of the 5xx kind is `away`. A redirect is no envelope, and is not followed.
+/// An answer that is no envelope is `usage`, naming the address's variable, with its status in `details`; but one of the 5xx kind is `away`, and so is a gateway's 408 or 429, by which it asks for the same call later. A redirect is no envelope, and is not followed.
 ///
-/// Scenario: the client reads a card from listeners that answer HTTP's own 400, 414 and 431 with no body, a page at 200, a 302 to a second listener, a page at 499, 500, 502 and 599, the edges of the 5xx kind and a gateway's, and one at 600.
+/// Scenario: the client reads a card from listeners that answer HTTP's own 400, 414 and 431 with no body, a page at 200, a 302 to a second listener, a gateway's page at 408 and at 429, a page at 499, 500, 502 and 599, the edges of the 5xx kind and a gateway's, and one at 600.
 ///
 /// Expected behavior:
-/// - each but those of the 5xx kind is `usage`, naming `FIRSTORDER_URL`, with its status in `details`, and the fix to name the server's address, 499 and 600 among them;
-/// - 500, 502 and 599 are `away`, with the status, and the fix to read the card again;
+/// - each but 408, 429 and those of the 5xx kind is `usage`, naming `FIRSTORDER_URL`, with its status in `details`, and the fix to name the server's address, 499 and 600 among them;
+/// - 408, 429, 500, 502 and 599 are `away`, with the status, and the fix to read the card again;
 /// - the second listener is never called.
 #[test]
 fn what_is_no_envelope_is_refused_by_its_status() {
@@ -256,6 +256,11 @@ fn what_is_no_envelope_is_refused_by_its_status() {
         (answer("431 Request Header Fields Too Large", ""), 431),
         (answer("200 OK", "<html>Welcome</html>"), 200),
         (&*Box::leak(moved.into_bytes().into_boxed_slice()), 302),
+        (answer("408 Request Timeout", "<html>Too slow</html>"), 408),
+        (
+            answer("429 Too Many Requests", "<html>Too many</html>"),
+            429,
+        ),
         (answer("499 Client Closed", "<html>Closed</html>"), 499),
         (
             answer("500 Internal Server Error", "<html>Error</html>"),
@@ -292,7 +297,7 @@ fn what_is_no_envelope_is_refused_by_its_status() {
             },
             "fix": "Read the card again once the server answers.",
         });
-        let expected = if (500..=599).contains(&status) {
+        let expected = if [408, 429, 500, 502, 599].contains(&status) {
             away
         } else {
             usage
