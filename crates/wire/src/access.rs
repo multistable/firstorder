@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every address and token names its own; the permissions, each one thing that may be done, and one as the published list gives it; a grant of a role, with its two lines; an organisation's making, with its line, and the list of those kept; a member invited by whoever runs the program; and the port by which the program signs what it says of a caller, and knows it again.
+//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every address and token names its own; the permissions, each one thing that may be done, and one as the published list gives it; a grant of a role, with its two lines; the two lines of a member's binding to an identity; an organisation's making, with its line, and the list of those kept; a member invited by whoever runs the program; and the port by which the program signs what it says of a caller, and knows it again.
 //!
 //! No caller is written as such: an entry writes the caller's actor and the door, its `via`, which [`Caller::via`] gives, so that the two never disagree.
 
@@ -14,6 +14,7 @@ use crate::object::{Ending, slug};
 use crate::{Code, Grows, Refusal};
 
 mod grant;
+mod identity;
 mod invited;
 mod organisation;
 mod permission;
@@ -21,6 +22,7 @@ mod published;
 mod signatures;
 
 pub use grant::{At, GrantGiven, GrantId, GrantRevoked, RoleId, To};
+pub use identity::{IdentityLinked, IdentityUnlinked};
 pub use invited::OrgInvited;
 pub use organisation::{KeptOrganisation, Migrated, OrgCreated, Organisations};
 pub use permission::Permission;
