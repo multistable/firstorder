@@ -70,7 +70,7 @@ pub mod endpoints {
         create, read, revision,
     };
     pub use feed::{AFTER, FEED, FEED_AT, OF_CARD, after};
-    pub use pages::{LONGEST_ANSWER, PAGE_LIMIT, page_limit};
+    pub use pages::{LONGEST_ANSWER, PAGE_LIMIT, number, page_limit};
     pub use runners::{CLAIM_AT, LONGEST_RUNNER, REGISTER_AT, RETIRE_AT, RETURN_AT};
     pub use settings::{SETTINGS, SETTINGS_AT};
     pub use table::{

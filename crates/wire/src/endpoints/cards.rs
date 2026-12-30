@@ -5,6 +5,7 @@
 
 use std::num::NonZeroU32;
 
+use super::pages::number;
 use super::table::{Address, Answers, Asks, Endpoint, Method, Query, Shape, Takes};
 use crate::access::Permission;
 use crate::board::{Command, Create};
@@ -201,9 +202,7 @@ pub const EXPECT: &str = "expect";
 /// Returns the revision that `text`, a value of [`EXPECT`] or of the command line's `--expect`, names: a whole number from 1, in decimal digits alone, so that neither a sign nor a space is read. None where it names none.
 #[must_use]
 pub fn revision(text: &str) -> Option<NonZeroU32> {
-    Some(text)
-        .filter(|text| text.bytes().all(|byte| byte.is_ascii_digit()))
-        .and_then(|text| text.parse().ok())
+    number(text)
 }
 
 /// The most bytes of body that [`CREATE`] and [`COMMAND`] read: 256 KiB, more than the longest title and body that a command takes, written as JSON. A body past it is refused unread.
