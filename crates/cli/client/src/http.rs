@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::{Map, Value};
 use ureq::Agent;
 use ureq::tls::TlsConfig;
+use ureq::unversioned::resolver::DefaultResolver;
 use wire::board::{CardId, CommandKey, Seq};
 use wire::endpoints::{
     AFTER, Address, CARD_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT, KEY, Method,
@@ -17,7 +18,7 @@ use wire::{Code, Refusal};
 
 use crate::call::{Call, Response, Stop, Transport};
 use crate::credentials::{Server, Source, URL_VARIABLE};
-use crate::tls::{self, Roots, Unbelieved};
+use crate::tls::{self, Believing, Roots, Unbelieved};
 
 /// The most bytes of an answer's body that a call reads: the library's own bound for a body read whole, 10 MiB, stated here. A body past it is no envelope.
 const BODY: u64 = 10 * 1024 * 1024;
@@ -92,7 +93,11 @@ fn agent(bound: Option<Duration>, settings: Option<TlsConfig>) -> Agent {
     if let Some(settings) = settings {
         config = config.tls_config(settings);
     }
-    config.build().into()
+    Agent::with_parts(
+        config.build(),
+        Believing::default(),
+        DefaultResolver::default(),
+    )
 }
 
 impl Transport for Http {
@@ -247,12 +252,15 @@ fn whence(server: &Server) -> String {
     }
 }
 
-/// Returns what the client says of `call` to `server` where no answer began, as `error` says: `usage` where what answered over TLS was not believed to be the server, as [`Unbelieved`] says, and else what [`unanswered`] says. An answer that began came from a server that was believed.
+/// Returns what the client says of `call` to `server` where no answer began, as `error` says: `usage` where what answered over TLS was not believed to be the server, as [`Unbelieved`] says, or took no call without a certificate of the caller's own; and else what [`unanswered`] says, `away` for a connection that broke once the handshake was done, since a server that was believed may have heard the call. An answer that began came from one that was believed.
 fn unheard(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
-    match Unbelieved::read(error) {
-        Some(why) => why.stop(server.url(), &whence(server)),
-        None => unanswered(error, call, server),
+    if let Some(why) = Unbelieved::told(error) {
+        return why.stop(server.url(), &whence(server));
     }
+    if tls::asks_for_ours(error) {
+        return tls::uncertified(server.url(), &whence(server));
+    }
+    unanswered(error, call, server)
 }
 
 /// Returns what the client says of `call` to `server` where the library of HTTP gave no answer, as `error` says: `away` alone where another try may mend it, as no connection, a connection that ended or no answer in time, with what [`Call::again`] says; `usage` where something answered that does not speak HTTP as the server does, an address that does not read, or a request that HTTP cannot carry, as a card's name too long for any address; and `bug` for what this transport's own settings rule out, and for what the library may add later, in the library's words.

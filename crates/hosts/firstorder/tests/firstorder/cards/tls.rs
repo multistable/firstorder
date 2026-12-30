@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The client's transport over TLS, against a server of the test's own, whose certificate and whose authority the test makes: which server is believed, that one that is not is sent nothing, and to which addresses a token goes at all. Beside it, the built program, which believes the authorities that `SSL_CERT_FILE` names.
+//! The client's transport over TLS, against a server of the test's own, whose certificate and whose authority the test makes: which server is believed, that one that is not is sent nothing, and to which addresses a token goes at all. In `after`, what ends a call once its server was believed. Beside it, the built program, which believes the authorities that `SSL_CERT_FILE` names.
+
+#[cfg(test)]
+mod after;
 
 use std::fs;
 use std::io::{Read as _, Write as _};
@@ -10,7 +13,10 @@ use std::time::Duration;
 
 use client::{CALL, Client, Http, Read, Stop};
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, DnType, IsCa, KeyPair};
+use rustls::crypto::CryptoProvider;
 use rustls::pki_types::PrivatePkcs8KeyDer;
+use rustls::server::WebPkiClientVerifier;
+use rustls::server::danger::ClientCertVerifier;
 use rustls::{ServerConfig, ServerConnection, Stream};
 use serde_json::{Value, json};
 use wire::board::CardView;
@@ -37,22 +43,42 @@ fn authority(name: &str) -> Authority {
     CertifiedIssuer::self_signed(params, KeyPair::generate().unwrap()).unwrap()
 }
 
-/// Returns how a server speaks TLS that shows a new certificate for `host`, good from the first day of the first of `years` to that of the second, and signed by `authority`.
-fn showing(host: &str, (first, last): (i32, i32), authority: &Authority) -> ServerConfig {
-    let key = KeyPair::generate().unwrap();
-    let mut params = CertificateParams::new(vec![host.to_owned()]).unwrap();
-    params.not_before = rcgen::date_time_ymd(first, 1, 1);
-    params.not_after = rcgen::date_time_ymd(last, 1, 1);
-    let certificate = params.signed_by(&key, authority).unwrap();
+/// Returns what the servers of these tests make their keys and their TLS with, the one crypto library of the build.
+fn crypto() -> Arc<CryptoProvider> {
     #[expect(
         deprecated,
         reason = "the library calls its `ring` provider deprecated for having no post-quantum key exchange; `ring` is the build's one crypto library"
     )]
     let provider = rustls::crypto::ring::default_provider();
-    ServerConfig::builder_with_provider(Arc::new(provider))
+    Arc::new(provider)
+}
+
+/// Returns how a server speaks TLS that shows a new certificate for `host`, good from the first day of the first of `years` to that of the second, and signed by `authority`, and asks its callers for none.
+fn showing(host: &str, years: (i32, i32), authority: &Authority) -> ServerConfig {
+    judging(
+        host,
+        years,
+        authority,
+        WebPkiClientVerifier::no_client_auth(),
+    )
+}
+
+/// Returns how a server speaks TLS that shows what [`showing`] says, and judges its callers by `callers`.
+fn judging(
+    host: &str,
+    (first, last): (i32, i32),
+    authority: &Authority,
+    callers: Arc<dyn ClientCertVerifier>,
+) -> ServerConfig {
+    let key = KeyPair::generate().unwrap();
+    let mut params = CertificateParams::new(vec![host.to_owned()]).unwrap();
+    params.not_before = rcgen::date_time_ymd(first, 1, 1);
+    params.not_after = rcgen::date_time_ymd(last, 1, 1);
+    let certificate = params.signed_by(&key, authority).unwrap();
+    ServerConfig::builder_with_provider(crypto())
         .with_safe_default_protocol_versions()
         .unwrap()
-        .with_no_client_auth()
+        .with_client_cert_verifier(callers)
         .with_single_cert(
             vec![certificate.der().clone()],
             PrivatePkcs8KeyDer::from(key.serialize_der()).into(),
@@ -125,7 +151,7 @@ fn check_refused(settings: ServerConfig, authority: &Authority, what: &str, fix:
 }
 
 /// The fix of a certificate that no authority of the machine's vouches for.
-const TRUST: &str = "Give `FIRSTORDER_URL` the address of a server whose certificate this machine trusts. Where an authority of your own signed it, add that authority to the machine's store, or name a file that holds it, as PEM, in `SSL_CERT_FILE`, which stands in the place of the store and is not added to it.";
+const TRUST: &str = "Give `FIRSTORDER_URL` the address of a server whose certificate this machine trusts, and have the server show its whole chain, with each certificate between its own and its authority's. Where an authority of your own signed it, add that authority to the machine's store, or name a file that holds it, as PEM, in `SSL_CERT_FILE`, which stands in the place of the store and is not added to it.";
 
 /// What a server did that showed a certificate that no authority of the machine's vouches for.
 const UNTRUSTED: &str = "showed a certificate that no authority trusted by this machine vouches for, so nothing was sent to it";
@@ -178,16 +204,21 @@ fn a_server_of_an_authority_that_is_not_trusted_is_sent_nothing() {
 ///
 /// Expected behavior:
 /// - neither server hears anything;
-/// - each read is `usage`, saying that the certificate is for another name, with the fix to call the server by a name that its certificate holds.
+/// - each read is `usage`, saying that no certificate for the address's name was shown, with the names that the one shown holds, in the library's words, and the fix to call the server by one of them.
 #[test]
 fn a_server_whose_certificate_names_another_host_is_sent_nothing() {
     let authority = authority("the authority");
-    for named in ["board.example.com", "127.0.0.2"] {
+    for (named, held) in [
+        ("board.example.com", "DnsName(\"board.example.com\")"),
+        ("127.0.0.2", "IpAddress(127.0.0.2)"),
+    ] {
         check_refused(
             showing(named, GOOD, &authority),
             &authority,
-            "showed a certificate for another name than the address's, so nothing was sent to it",
-            "Give `FIRSTORDER_URL` the server's address by a name that its certificate holds, or have the server show a certificate for the name of this one.",
+            &format!(
+                "showed no certificate for the name of the address, so nothing was sent to it: invalid peer certificate: certificate not valid for name \"127.0.0.1\"; certificate is only valid for {held}"
+            ),
+            "Give `FIRSTORDER_URL` the server's address by one of the alternative names that its certificate holds, or have the server show a certificate that holds the name of this address among them.",
         );
     }
 }
@@ -399,13 +430,13 @@ fn the_program_believes_the_authorities_that_the_environment_names() {
     fs::remove_dir_all(&home).unwrap();
 }
 
-/// Where the machine names no authority, the built program calls no server over TLS, and says so, with why where a file could not be read.
+/// Where no authority is found that the machine trusts, the built program calls no server over TLS, and says so, with why where a file could not be read.
 ///
 /// Scenario: `card show` runs with `FIRSTORDER_URL` naming a server over TLS, and `SSL_CERT_FILE` naming a file that is not there; and then one that holds no certificate.
 ///
 /// Expected behavior:
 /// - neither server hears anything;
-/// - each is `usage`, saying that the machine names no authority, the first with the file and why it was not read, and the fix to install the system's authorities or to name a file of them.
+/// - each is `usage`, saying that no authority was found, the first with the file and why it was not read, and the fix to mend or unset the variable that names the file, and, where none is set, to install the system's authorities or to name a file of them.
 #[test]
 fn a_machine_that_names_no_authority_calls_no_server_over_tls() {
     let home = home("no-authority");
@@ -423,13 +454,13 @@ fn a_machine_that_names_no_authority_calls_no_server_over_tls() {
             (
                 &json!("usage"),
                 &json!(format!(
-                    "This machine names no authority that it trusts, so it can believe no server over TLS, and nothing was sent{why}."
+                    "No authority that this machine trusts was found, so it can believe no server over TLS, and nothing was sent{why}."
                 ))
             )
         );
         assert_eq!(
             printed["fix"],
-            "Install the system's certificates of authorities, as its package `ca-certificates` does, or name a file of them, as PEM, in `SSL_CERT_FILE`, which stands in the place of the machine's own store; and make the call again."
+            "Where `SSL_CERT_FILE` is set, it stands in the place of the machine's own store: have it name a file that is there and holds certificates of authorities, as PEM, or unset it. Where it is not, install the system's certificates of authorities, as its package `ca-certificates` does, or name a file of them in it. Then make the call again."
         );
     }
     fs::remove_dir_all(&home).unwrap();
