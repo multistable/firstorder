@@ -28,10 +28,10 @@ An owner of the organisation at GitHub does this. Someone who may manage all of 
        [ asks("url"; .url), asks("public"; .public),
          asks("webhook_active"; .hook_attributes.active),
          asks("webhook_url"; .hook_attributes.url | yours),
-         asks("callback_urls[]"; .callback_urls[] | yours),
+         asks("callback_urls%5B%5D"; .callback_urls[] | yours),
          asks("request_oauth_on_install"; .request_oauth_on_install),
          (.default_permissions | to_entries[] | asks(.key; .value)),
-         asks("events[]"; .default_events[]) ]
+         asks("events%5B%5D"; .default_events[]) ]
        | "https://github.com/organizations/\($organisation)/settings/apps/new?\(join("&"))"
      end' packaging/app/manifest.json
    ```
