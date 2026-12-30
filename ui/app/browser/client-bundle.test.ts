@@ -152,19 +152,24 @@ test("the page reads an answer and a refusal through the client", async () => {
  * The page's menu is walked by the keyboard.
  *
  * Scenario: More is opened and walked down past its last act, then up again; Close is taken there, then
- * More is opened again and left by Esc.
+ * More is opened again and left by Esc. It is opened twice more, and each time Shift and Tab goes back
+ * from its first act: then Esc is pressed on More, and the second time Shift and Tab again.
  *
  * Expected behavior:
  * - the focus stands on the first act as the menu opens, on the one that each arrow goes to, and on the
  *   first after the last, as on the last before the first;
  * - Close opens its second step and shuts the menu, and Esc shuts it alone; after either the focus is
- *   back on More.
+ *   back on More;
+ * - Shift and Tab from the first act goes to More, where the menu stands open still: Esc shuts it there,
+ *   and so does the focus as it goes on to the press before.
  */
 test("the menu is walked by the keyboard", async () => {
   const { page, wrong } = await drawn();
   await page.getByRole("button", { name: "More", exact: true }).focus();
   const stood: string[] = [];
-  for (const key of ["Enter", "ArrowDown", "ArrowDown", "ArrowUp", "Enter", "Enter", "Escape"]) {
+  const walked = ["Enter", "ArrowDown", "ArrowDown", "ArrowUp", "Enter", "Enter", "Escape"];
+  const back = ["Enter", "Shift+Tab", "Escape", "Enter", "Shift+Tab", "Shift+Tab"];
+  for (const key of [...walked, ...back]) {
     // oxlint-disable-next-line eslint/no-await-in-loop -- a key at a time, as a hand presses them
     await page.keyboard.press(key);
     // oxlint-disable-next-line eslint/no-await-in-loop -- as above
@@ -181,6 +186,12 @@ test("the menu is walked by the keyboard", async () => {
     "More, 0",
     "Restart, 1",
     "More, 0",
+    "Restart, 1",
+    "More, 1",
+    "More, 0",
+    "Restart, 1",
+    "More, 1",
+    "Take over, 0",
   ]);
   expect(step).toContain("Closing ends its agent's work; Reopen brings it back.");
   expect(wrong).toEqual([]);
