@@ -11,7 +11,7 @@ use crate::access::{
     Migrated, OrgCreated, OrganisationId, Organisations, Permission, PublishedPermission,
 };
 use crate::board::plan::Plan;
-use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
+use crate::board::{CardView, CardsPage, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
@@ -101,6 +101,7 @@ pub fn generated() -> Vec<Generated> {
         },
         Generated::of("contracts/up.json", answered::<Up>()),
         Generated::of("contracts/card-view.json", answered::<CardView>()),
+        Generated::of("contracts/cards-page.json", answered::<CardsPage>()),
         Generated::of("contracts/committed.json", answered::<Committed>()),
         Generated::of("contracts/feed.json", feed()),
         Generated::of("contracts/feed-page.json", feed_page()),

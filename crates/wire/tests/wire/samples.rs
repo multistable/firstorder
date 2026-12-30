@@ -7,7 +7,7 @@ use firstorder_wire::access::{
     Migrated, OrgCreated, OrganisationId, Organisations, Permission, PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
-use firstorder_wire::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
+use firstorder_wire::board::{CardView, CardsPage, Command, Committed, Drifted, Receipt, Replayed};
 use firstorder_wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, GoneArrival, RegisterCall, RetireCall,
     ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
@@ -291,6 +291,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/serve-sayings.json", json_of(Saying::samples())),
         plain::<Up>("contracts/up.json"),
         plain::<CardView>("contracts/card-view.json"),
+        plain::<CardsPage>("contracts/cards-page.json"),
         plain::<Committed>("contracts/committed.json"),
         ("contracts/feed.json", feed()),
         plain::<FeedPage>("contracts/feed-page.json"),

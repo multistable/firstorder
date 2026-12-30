@@ -91,6 +91,31 @@ impl Doors {
         assert_eq!(of_card.1.as_array().map(Vec::len), Some(1), "{}", of_card.1);
     }
 
+    /// Holds that Rosa is listed the two cards of `fo`, hers and [`OTHER`], and counted them, and that she is listed `ops` as `attic`, which the policy does not state.
+    fn lists_the_open_boards_cards_alone(&self) {
+        let [whole, closed, unstated] = ["", "?board=ops", "?board=attic"].map(|query| {
+            let path = format!("{}{query}", cards_of(LOCAL));
+            let headers = by(&self.rosa, None);
+            http(self.listen, "GET", &path, &pairs(&headers), "")
+        });
+
+        assert_eq!(whole.0, 200, "{}", whole.1);
+        let page = &whole.1["result"];
+        let ids: Vec<&Value> = page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|card| &card["id"])
+            .collect();
+        assert_eq!(ids, [&json!(id(3)), &json!(OTHER)]);
+        assert_eq!(
+            (&page["total"], &page["columns"][0]["cards"]),
+            (&json!(2), &json!(2))
+        );
+        assert_eq!(closed.1["result"]["columns"], json!([]), "{}", closed.1);
+        assert_eq!(closed, unstated);
+    }
+
     /// Holds that a create of Rosa's on `ops` is answered as one on `attic`, which the policy does not state.
     fn refuses_a_create_on_the_closed_board(&self) {
         let [closed, unstated] = ["ops", "attic"].map(|board| {
@@ -146,13 +171,14 @@ async fn made_member(test: &TestDatabase, member: ActorId) {
     unit.finish().await.unwrap();
 }
 
-/// A board that the policy closes tells a member who holds nothing on it nothing, by any endpoint: its card is as one that is not there, by its id and by its key, for a read and for a command; the feed leaves its lines out; a create that names no board does not count it; a create that grows out of its card takes nothing from it; and the member is named neither the card's owner nor its engineer. An id of its card on an open card says that a card exists, and nothing more.
+/// A board that the policy closes tells a member who holds nothing on it nothing, by any endpoint: its card is as one that is not there, by its id and by its key, for a read and for a command; the feed leaves its lines out; the list of the cards leaves it out, and its count too; a create that names no board does not count it; a create that grows out of its card takes nothing from it; and the member is named neither the card's owner nor its engineer. An id of its card on an open card says that a card exists, and nothing more.
 ///
-/// Scenario: the program serves the organisation `local`, whose policy closes the board `ops` and leaves `fo` open. Its first admin creates a card on `ops`, whose key is `OPS-1`, and another on `fo`, which grows out of it. Rosa, whom the policy does not list, creates a card that names no board, and is then given the role `member`. She reads the first card, and comments on it, by its id and by its key; reads the second; reads the feed, whole and of the first card; creates a card that names no board, one on `ops`, and one that grows out of the first card; and the admin gives her the first card as its owner and as its engineer.
+/// Scenario: the program serves the organisation `local`, whose policy closes the board `ops` and leaves `fo` open. Its first admin creates a card on `ops`, whose key is `OPS-1`, and another on `fo`, which grows out of it. Rosa, whom the policy does not list, creates a card that names no board, and is then given the role `member`. She reads the first card, and comments on it, by its id and by its key; reads the second; reads the feed, whole and of the first card; is listed the cards, whole, on `ops`, and on `attic`, a board that the policy does not state; creates a card that names no board, one on `ops`, and one that grows out of the first card; and the admin gives her the first card as its owner and as its engineer.
 ///
 /// Expected behavior:
 /// - each read of the first card, and each comment, is 404 `no_card`, in the words of a card that is not there;
 /// - the second is read, and holds the first's id as what it grew out of; the feed holds lines of the second card and none of the first, and of the first alone no line; and none of the three holds the first's key or its title;
+/// - the whole list holds the second card and her own, and counts two; and the list of `ops` is that of `attic`, word for word, which holds no card and no count;
 /// - each create that names no board makes its card on `fo`, before she is a member and after; and the one on `ops` is refused `bad_ref`, in the words of a board that the policy does not state;
 /// - the card that grows out of the first holds its id, and is reported by Rosa, not by the first's reporter;
 /// - she is refused as the first's owner, `not_an_owner`, and as its engineer, `not_an_engineer`.
@@ -177,6 +203,7 @@ async fn a_closed_board_tells_a_member_without_a_grant_nothing_by_any_endpoint()
     doors.hides(CARD, &id(80));
     doors.hides("OPS-1", "OPS-9");
     doors.tells_an_id_alone();
+    doors.lists_the_open_boards_cards_alone();
     doors.refuses_a_create_on_the_closed_board();
     let as_member = doors.rosas(&id(4), &json!({}));
     let grown = doors.rosas(&id(6), &json!({ "board": "fo", "from": CARD }));

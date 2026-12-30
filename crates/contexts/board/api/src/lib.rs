@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, a page of the feed read, an organisation's settings read, and its tags read, a page of them or one.
+//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, a page of the open cards listed, a page of the feed read, an organisation's settings read, and its tags read, a page of them or one.
 //!
 //! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
 //!
@@ -9,6 +9,7 @@
 
 mod answer;
 mod feed;
+mod listed;
 mod objects;
 mod read;
 
@@ -28,7 +29,7 @@ use board_application::{
 use wire::access::OrganisationId;
 use wire::board::Command;
 use wire::endpoints::{
-    CARD_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT, TAG_AT, TAGS_AT, commands,
+    CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT, TAG_AT, TAGS_AT, commands,
 };
 use wire::{Code, Refusal};
 
@@ -120,6 +121,7 @@ where
                 },
             ),
         )
+        .merge(listed::endpoints(stores.clone()))
         .merge(feed::endpoints(stores.clone()))
         .merge(objects::endpoints(stores))
 }
@@ -279,7 +281,7 @@ fn unread(method: &Method, uri: &Uri) -> Response {
                 "No endpoint reads `{asked}`: an `{{org}}`, a `{{card}}`, a `{{tag}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
             ),
             &format!(
-                "Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{TAGS_AT}` and `{TAG_AT}` take them."
+                "Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `{CARDS_AT}`, `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{TAGS_AT}` and `{TAG_AT}` take them."
             ),
         ),
     )

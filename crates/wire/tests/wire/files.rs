@@ -7,10 +7,10 @@ use firstorder_wire::{Generated, Listing, Sample, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    API, ATTEMPT_ARRIVALS, BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ,
-    DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_LIST, ORGANISATION_ID,
-    PERMISSION_LIST, PERMISSIONS, PLAN, POLICY_CHECK, POOL_RUNNER, POOLS, RECEIPT, REFUSAL, SERVE,
-    SERVE_SAYINGS, SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
+    API, ATTEMPT_ARRIVALS, BOARDS, CARD_VIEW, CARDS_PAGE, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES,
+    DEV_READ, DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_LIST,
+    ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY_CHECK, POOL_RUNNER, POOLS, RECEIPT,
+    REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -58,7 +58,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the thirty-two contracts, at their paths;
+/// - the crate generates the thirty-three contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -75,6 +75,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/serve-sayings.json", SERVE_SAYINGS),
         ("contracts/up.json", UP),
         ("contracts/card-view.json", CARD_VIEW),
+        ("contracts/cards-page.json", CARDS_PAGE),
         ("contracts/committed.json", COMMITTED),
         ("contracts/feed.json", FEED),
         ("contracts/feed-page.json", FEED_PAGE),
@@ -275,7 +276,7 @@ fn line_at(field: &str, n: u64) -> Value {
 ///
 /// Expected behavior:
 /// - in the events', the commands', the receipt's, `serve`'s sayings', the plan's, a work order's, an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a board's as an object, the settings', the tags', a pool's calls', a pool's as an object, `dev replay`, the listing, `permission list` and `feed`, only the scalar's number has neither;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards, a board's as an object, the settings', the tags', a pool's calls', a pool's as an object, `dev replay`, the listing, `permission list` and `feed`, only the scalar's number has neither;
 /// - each planted number is found.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded() {
@@ -290,6 +291,7 @@ fn each_whole_number_in_a_contract_is_bounded() {
         SERVE,
         SERVE_SAYINGS,
         CARD_VIEW,
+        CARDS_PAGE,
         COMMITTED,
         DEV_REPLAY,
         BOARDS,
@@ -324,6 +326,7 @@ fn each_whole_number_in_a_contract_is_bounded() {
             Vec::new(),
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             Vec::new(),
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],

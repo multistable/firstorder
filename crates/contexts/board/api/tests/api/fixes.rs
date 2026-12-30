@@ -3,7 +3,7 @@
 
 use firstorder_board_api::fix;
 use wire::endpoints::{
-    Address, CARD_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
+    Address, CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
 };
 use wire::{Code, Open};
 
@@ -58,7 +58,7 @@ const UNMET: &[Code] = &[
     Code::Usage,
 ];
 
-/// The codes that a read can meet, of a card, of a page of the feed, of an organisation's settings or of its tags: a token's, an organisation's, what the caller may not read, a card or an object named, a query, and a store's.
+/// The codes that a read can meet, of a card, of a page of the open cards or of the feed, of an organisation's settings or of its tags: a token's, an organisation's, what the caller may not read, a card or an object named, a query, and a store's.
 const READ: &[Code] = &[
     Code::NotSignedIn,
     Code::TokenEnded,
@@ -74,7 +74,8 @@ const READ: &[Code] = &[
 ];
 
 /// The addresses at which the board's endpoints are mounted.
-const ENDPOINTS: [Address; 7] = [
+const ENDPOINTS: [Address; 8] = [
+    CARDS_AT,
     CREATE_AT,
     COMMAND_AT,
     CARD_AT,

@@ -97,7 +97,7 @@ pub(super) fn refused((status, answer): &(u16, Value)) -> (u16, &str) {
 /// Expected behavior:
 /// - the calls of the first two are 401 `not_signed_in`, of the third 401 `token_ended`, of the fourth 404 `no_pool`, and of the fifth 404 `no_organisation`, each a refusal that the calls' contract admits;
 /// - `main`'s own are answered 200, each as the contract defines its call's answer;
-/// - `main`'s token is 401 `not_signed_in` at each of the seven other addresses, and at its own once `local` is removed.
+/// - `main`'s token is 401 `not_signed_in` at each of the eight other addresses, and at its own once `local` is removed.
 #[tokio::test]
 async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
     let test = fresh().await;
@@ -128,6 +128,7 @@ async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
     let comment = json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Words." });
     let elsewhere = [
         create(listen, &own, "create-2", CARD, "fo", "By a pool"),
+        http(listen, "GET", &cards_of(LOCAL), &pairs(&by(&own, None)), ""),
         http(
             listen,
             "POST",
@@ -172,7 +173,7 @@ async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
         assert!(defined(POOL_RUNNER, name, answer), "{name}: {answer}");
     }
     let signed_out = (401, "not_signed_in");
-    assert_eq!(elsewhere.each_ref().map(refused), [signed_out; 7]);
+    assert_eq!(elsewhere.each_ref().map(refused), [signed_out; 8]);
     assert_eq!(removed.each_ref().map(refused), [signed_out; 4]);
 }
 
