@@ -29,7 +29,7 @@ pub enum First {
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] where `token`'s text names another organisation than the store's, which keeps nothing: a token is kept in the organisation that its text names, where alone it is looked up; the same where `token` is a pool's, which is no person's; and the store's failure, as each of its calls says; the unit is then dropped, and keeps nothing.
+/// [`Failure::Misused`] where `token`'s text names another organisation than the store's, which keeps nothing: a token is kept in the organisation that its text names, where alone it is looked up; the same where `token` is a pool's or an automation's, neither of which is a person's; and the store's failure, as each of its calls says; the unit is then dropped, and keeps nothing.
 pub async fn first_token<S: Store>(
     store: &S,
     unit: S::Unit,
@@ -45,9 +45,9 @@ pub async fn first_token<S: Store>(
     }
     match token.r#type() {
         TokenType::Laptop => {}
-        TokenType::Pool => {
+        TokenType::Pool | TokenType::Automation => {
             return Err(Failure::Misused(
-                "The first token is a pool's: a person's first token is their laptop's.",
+                "The first token is a pool's or an automation's: a person's first token is their laptop's.",
             ));
         }
     }

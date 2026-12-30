@@ -101,11 +101,11 @@ async fn one<C: Collected, S: Store, A: access::Store<Unit = S::Unit>>(
     (org, id): (String, String),
     headers: HeaderMap,
 ) -> Result<Object<C>, Stop> {
-    let (actor, organisation, stores) = entered(stores, &org, &headers, Doing::Reading).await?;
+    let (signed_in, organisation, stores) = entered(stores, &org, &headers, Doing::Reading).await?;
     let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
     let sender = Sender {
         organisation: &organisation,
-        caller: &caller(actor, &judging),
+        caller: &caller(signed_in, &judging),
     };
     Ok(read_object(&stores.board, &stores.access, &judging, &sender, &id).await?)
 }
@@ -118,12 +118,12 @@ async fn page<C: Collected, S: Store, A: access::Store<Unit = S::Unit>>(
     uri: Uri,
     headers: HeaderMap,
 ) -> Result<Page<Object<C>>, Stop> {
-    let (actor, organisation, stores) = entered(stores, &org, &headers, Doing::Reading).await?;
+    let (signed_in, organisation, stores) = entered(stores, &org, &headers, Doing::Reading).await?;
     let (after, limit) = listed(uri.query())?;
     let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
     let sender = Sender {
         organisation: &organisation,
-        caller: &caller(actor, &judging),
+        caller: &caller(signed_in, &judging),
     };
     let asked = PageAsked { at, after, limit };
     Ok(list_objects(&stores.board, &stores.access, &judging, &sender, &asked).await?)

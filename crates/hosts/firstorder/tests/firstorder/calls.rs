@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
+//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, an automation's, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
 
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
@@ -12,7 +12,7 @@ use access_application::{
 };
 use access_domain::Email;
 use access_ports::Found;
-use access_ports::suite::{LONG_AGO, keep_persons_token, keep_pools_token};
+use access_ports::suite::{LONG_AGO, keep_automations_token, keep_persons_token, keep_pools_token};
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
@@ -153,6 +153,25 @@ pub(crate) async fn pools_token(test: &TestDatabase) -> String {
     let store = access_infrastructure::PostgresStore::new(bound);
     let found = store.token(&token.hash()).await.unwrap();
     assert_eq!(found, Found::Live(Bearer::Pool("main".parse().unwrap())));
+    token.written().to_owned()
+}
+
+/// Keeps in each organisation that `test` holds, where it has none yet, an automation of the actor 167, by hand as no command makes one yet; and then, for the one of the organisation `org`, a live token whose random bytes are each `byte`, whose text it returns, as a request shows it.
+pub(crate) async fn automations_token(test: &TestDatabase, org: &str, byte: u8) -> String {
+    test.kept(
+        "INSERT INTO actors (org, id, kind)
+        SELECT id, '00000000-0000-0000-0000-0000000000a7'::uuid, 'automation' FROM organisations
+        ON CONFLICT DO NOTHING",
+    )
+    .await
+    .unwrap();
+    let organisation: OrganisationId = org.parse().unwrap();
+    let bound = access_infrastructure::bound(test.database().clone(), &organisation);
+    let store = access_infrastructure::PostgresStore::new(bound.clone());
+    let token = Token::made(TokenType::Automation, &organisation, &[byte; 32]);
+    let unit = bound.begin().await.unwrap();
+    let kept = keep_automations_token(&store, unit, ActorId::numbered(0xa7), &token).await;
+    kept.unwrap().finish().await.unwrap();
     token.written().to_owned()
 }
 

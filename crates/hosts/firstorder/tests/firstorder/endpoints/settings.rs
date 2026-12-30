@@ -133,6 +133,6 @@ async fn a_reporters_laptop_is_refused_the_settings_in_a_reads_words() {
     );
     assert_eq!(
         answer["fix"],
-        "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, ask again. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it."
+        "Leave it to a person. Where the refusal has `details`, leave it to one whom the policy in force lists, in its people file, in a role that holds the `permission` that they name, as an `owner` holds each and an `engineer` most, or who holds `admin` at the organisation; once the policy lists this caller so, ask again, but where `ask` in them is empty: no role would allow it to this caller. Where the refusal has none, a person reads it themselves or by their laptop's token, and this caller never does, whatever it is granted."
     );
 }

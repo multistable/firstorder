@@ -56,12 +56,13 @@ async fn page_of<S: Store, A: access::Store<Unit = S::Unit>>(
     headers: HeaderMap,
 ) -> Response {
     let work = async {
-        let (actor, organisation, stores) = entered(stores, &org, &headers, Doing::Reading).await?;
+        let (signed_in, organisation, stores) =
+            entered(stores, &org, &headers, Doing::Reading).await?;
         let (after, card) = page(uri.query())?;
         let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
         let sender = Sender {
             organisation: &organisation,
-            caller: &caller(actor, &judging),
+            caller: &caller(signed_in, &judging),
         };
         Ok::<_, Stop>(
             feed(

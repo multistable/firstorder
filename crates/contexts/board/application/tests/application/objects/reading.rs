@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who reads an organisation's configuration, by the role that they hold at the organisation or at one board, and what a read that a store failed is answered.
+//! Who reads an organisation's configuration, by the role that they hold at the organisation or at one board, or by being an automation, and what a read that a store failed is answered.
+
+use std::collections::BTreeMap;
 
 use firstorder_board_application::{
     Collected, Judging, PageAsked, Sender, Store, card_addressed, feed, list_objects, read_object,
     view,
 };
+use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
-use wire::access::{At, Caller, Role};
+use wire::access::{At, Caller, OrganisationId, Permission, Role};
 use wire::board::ActorId;
 use wire::endpoints::{Asks, Method, TAGS_AT, declared};
-use wire::object::{Object, SettingsSpec};
-use wire::policy::Tag;
+use wire::object::{Id, InForce, Object, SettingsSpec};
+use wire::policy::{Policy, Tag};
 use wire::{Code, Open, Page, Refusal};
 
 use crate::given::{Granted, board, judging, kept};
@@ -147,14 +150,24 @@ async fn a_guest_reads_no_configuration() {
     );
 }
 
-/// Returns how each read of the configuration of the organisation of `store` answers the laptop of a person whom the policy does not list, and who is given `role` alone, at `at`: the settings, the list of the tags, and the tag `paused`, under `judging`.
+/// Returns how each read of the configuration of the organisation of `store` answers `caller` under `judging`, where `access` holds the grants: the settings, the list of the tags, and the tag `paused`.
+async fn reads_of<S: Store>(
+    store: &S,
+    access: &Granted,
+    judging: &Judging,
+    caller: &Caller,
+) -> [Answered; 3] {
+    let settings = settings_by(store, access, judging, caller).await;
+    let list = page_by::<Tag, _>(store, access, judging, caller, None, None).await;
+    let paused = read_by::<Tag, _>(store, access, judging, caller, "paused").await;
+    [answered(&settings), answered(&list), answered(&paused)]
+}
+
+/// Returns what [`reads_of`] does of the laptop of a person whom the policy does not list, and who is given `role` alone, at `at`.
 async fn read_as<S: Store>(store: &S, judging: &Judging, role: &str, at: At) -> [Answered; 3] {
     let (access, person) = (Granted::default(), stranger());
     access.give(*person.actor(), role, at);
-    let settings = settings_by(store, &access, judging, &person).await;
-    let list = page_by::<Tag, _>(store, &access, judging, &person, None, None).await;
-    let paused = read_by::<Tag, _>(store, &access, judging, &person, "paused").await;
-    [answered(&settings), answered(&list), answered(&paused)]
+    reads_of(store, &access, judging, &person).await
 }
 
 /// Each default role, given at the organisation, reads the collections of the configuration that this test's own table says, and no other.
@@ -210,6 +223,67 @@ async fn a_role_held_at_one_board_alone_reads_no_configuration() {
     empty.remove().await.unwrap();
 
     assert_eq!(met, roles.map(|role| (role, [Answered::Refused; 3])));
+}
+
+/// The spec of a collection that these tests alone have, which holds no object, and whose reads ask `audit.read`, a permission that an automation's credential does not hold.
+#[derive(Debug)]
+enum Audited {}
+
+impl Serialize for Audited {
+    fn serialize<S: Serializer>(&self, _: S) -> Result<S::Ok, S::Error> {
+        match *self {}
+    }
+}
+
+impl Collected for Audited {
+    const COLLECTION: &'static str = "audited";
+    const READ: Permission = Permission::AuditRead;
+
+    fn taken(_: Policy) -> BTreeMap<Id, Self> {
+        BTreeMap::new()
+    }
+
+    fn left_out(&self, _: &OrganisationId) -> BTreeMap<String, InForce> {
+        match *self {}
+    }
+}
+
+/// An automation reads the settings and the tags, whose permissions its credential holds, and is asked for each as anyone is; and the laptop of a member whose role holds neither permission reads neither.
+///
+/// Scenario: an automation, which the policy does not list and to which no grant is kept, the laptop of a person whom the policy lists as a reporter, and the policy's first owner each read the settings, list the tags, read the tag `paused`, and list a collection of these tests alone, whose reads ask `audit.read`, which an automation's credential does not hold.
+///
+/// Expected behavior:
+/// - the automation reads the settings, the list and the tag, and is refused the last collection, `not_permitted`;
+/// - the reporter's laptop is refused each of the four, `not_permitted`;
+/// - the owner reads all four.
+#[tokio::test]
+async fn an_automation_reads_what_its_credential_holds_and_a_reporters_laptop_nothing() {
+    use Answered::{Read, Refused};
+    let empty = tagged(PAUSED).await;
+    let (store, access, mut judging) = (empty.store(), Granted::default(), judging(&["main"]));
+    let reporter = ActorId::numbered(0xe002);
+    judging.listed.insert(reporter, Role::Reporter);
+    judging.roles.insert(reporter, Role::Reporter);
+    let callers = [
+        Caller::Automation {
+            actor: ActorId::numbered(0xa001),
+        },
+        Caller::Laptop {
+            actor: reporter,
+            role: Role::Reporter,
+        },
+        owner(),
+    ];
+
+    let mut met = Vec::new();
+    for caller in &callers {
+        let [settings, list, paused] = reads_of(&store, &access, &judging, caller).await;
+        let audited = page_by::<Audited, _>(&store, &access, &judging, caller, None, None).await;
+        met.push([settings, list, paused, answered(&audited)]);
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(met, [[Read, Read, Read, Refused], [Refused; 4], [Read; 4]]);
 }
 
 /// The table of the endpoints publishes, of each collection of the configuration, the permission that its reads ask, so that the two, each written by hand, say one thing.

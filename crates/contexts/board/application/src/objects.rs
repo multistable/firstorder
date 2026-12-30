@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The configured objects, as a door reads them: each is taken from the policy kept last, which holds what was written of it, and from what the store keeps of it beside the policy, with each value in force that it left out.
 //!
-//! A collection is what its spec says of it, as [`Collected`], and [`read_object`] reads one object of any collection and [`list_objects`] a page of them. An organisation's settings and its tags are the organisation's own and no board's, so a read of them is asked of an organisation and is handed no board; a collection whose objects are a board's, or are boards, hands its reader the board too. [`permitted`] asks access's check, of each reader and once a request, for the permission that the collection's row of the table declares, before anything of an object is told; and [`write_settings`] writes the settings, and asks the check of its caller first too.
+//! A collection is what its spec says of it, as [`Collected`], and [`read_object`] reads one object of any collection and [`list_objects`] a page of them. An organisation's settings and its tags are the organisation's own and no board's, so a read of them is asked of an organisation and is handed no board; a collection whose objects are a board's, or are boards, hands its reader the board too. [`permitted`] asks access's check, of each reader, whatever sort of caller they are, and once a request, for the permission that the collection's row of the table declares, before anything of an object is told; and [`write_settings`] writes the settings, and asks the check of its caller first too.
 
 mod collected;
 mod written;
