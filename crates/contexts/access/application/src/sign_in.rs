@@ -98,7 +98,7 @@ pub async fn admit<S: SignIns>(
     Ok(Ok((unit, admitted)))
 }
 
-/// Unbinds `member`, by `asker`, in `unit`, as [`invite`] invites one: keeps an invitation in place of their binding, so that the identity that they were bound to signs them in no more; and returns the code of the invitation, answered this once, and what the line of the log says that is owed for it. Whoever asks must be permitted `member.manage` at the organisation.
+/// Unbinds `member`, by `asker`, in `unit`, as [`invite`] invites one: keeps an invitation in place of their binding, so that the identity that they were bound to signs them in no more, and ends every browser's sign-in of theirs, so that whoever was signed in by it is signed in no more; and returns the code of the invitation, answered this once, and what the line of the log says that is owed for it. Whoever asks must be permitted `member.manage` at the organisation.
 ///
 /// # Errors
 ///
@@ -123,6 +123,7 @@ pub async fn unbind<S: SignIns>(
         Err(NotBound) => return Ok(Err(NotUnbound::NotBound)),
     };
     let unit = store.keep_binding(unit, member, unbound.binding()).await?;
+    let unit = store.end_sign_ins(unit, member).await?;
     Ok(Ok((unit, code, unbound.owed().clone())))
 }
 
