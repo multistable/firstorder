@@ -40,6 +40,10 @@ const CRATES: [(&str, &[(&str, &str)]); 25] = [
                 "crates/contexts/board/infrastructure",
                 "the row `http` may import `wire` alone",
             ),
+            (
+                "crates/mechanisms/webhooks",
+                "the row `http` may import `wire` alone",
+            ),
             ("crates/utils/pg", "the row `http` may import `wire` alone"),
         ],
     ),

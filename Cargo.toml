@@ -54,8 +54,9 @@ repository = "https://github.com/multistable/firstorder"
 # Nothing is released yet.
 publish = false
 
-# The workspace's own crates come first, each by the word of its folder: its
-# package is `firstorder-<word>`, and the program's is `firstorder`.
+# The workspace's own crates come first, each by the word of its folder, but for
+# the one whose comment says why it goes by its package's name: a package is
+# `firstorder-<word>`, and the program's is `firstorder`.
 #
 # `preserve_order` keeps an object's keys in the order they are written, so that
 # a schema lists the fields in the order of the answer. It is stated here, for
