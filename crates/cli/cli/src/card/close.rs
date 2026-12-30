@@ -37,7 +37,9 @@ pub(crate) const CARD_CLOSE: Command = Command {
 };
 
 /// How a card may be closed.
-const HOW: Choice = Choice { valid: hows };
+const HOW: Choice = Choice {
+    valid: || names(&CLOSINGS),
+};
 
 /// Each way to close a card of the published language, in its order. The language gives no list of them, so a test holds this one to the ways that its contract publishes.
 const CLOSINGS: [Closing; 5] = [
@@ -48,22 +50,13 @@ const CLOSINGS: [Closing; 5] = [
     Closing::NotPlanned,
 ];
 
-/// Returns the name of each of [`CLOSINGS`], in their order.
-fn hows() -> Vec<String> {
-    names(&CLOSINGS)
-}
-
 /// Answers `card close` with what its form read of the words after its own, the card and `--how`, then `--words`, `--expect` and `--key` where they are given: what the close wrote, or the refusal whole.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
     let Some(how) = given.value("--how") else {
         return misread(&CARD_CLOSE, &Unread::Missing("--how"));
     };
     let Some(how) = named(&CLOSINGS, how) else {
-        let unread = Unread::NotOneOf {
-            what: "--how",
-            valid: hows(),
-        };
-        return misread(&CARD_CLOSE, &unread);
+        return misread(&CARD_CLOSE, &HOW.unread("--how"));
     };
     let sending = Sending {
         entry: &CARD_CLOSE,
