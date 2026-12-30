@@ -17,10 +17,10 @@ use crate::{Failure, Found, FoundGrant, NOT_ITS_ORGANISATIONS, Store};
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call that writes or reads in a unit, and by its finishing, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call that [`asked_of_each`] lists, then units bound to none, one for each of the same ten; none of them has taken a lock, so that each call that comes only after one would refuse the unit for its order too, were its organisation not asked first; last, it is asked to finish a unit bound to `beta` in which `beta`'s store kept Grace's actor 2, and a unit bound to none; the actors of Grace's address are then read in `acme` and in `beta`.
+/// Scenario: `acme`'s store is handed units bound to `beta`, one for each call that [`asked_of_each`] lists, then units bound to none, one for each of the same eleven; none of them has taken a lock, so that each call that comes only after one would refuse the unit for its order too, were its organisation not asked first; last, it is asked to finish a unit bound to `beta` in which `beta`'s store kept Grace's actor 2, and a unit bound to none; the actors of Grace's address are then read in `acme` and in `beta`.
 ///
 /// Expected behavior:
-/// - each of the twenty-two calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the twenty-four calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - no actor of Grace's address is kept in either: the unit of `beta` that `acme`'s store was asked to finish keeps nothing.
 ///
 /// # Panics
@@ -52,12 +52,12 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     );
 
     let refused = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 22]);
+    assert_eq!(met, vec![refused; 24]);
     assert!(in_acme.is_empty(), "{in_acme:?}");
     assert!(in_beta.is_empty(), "{in_beta:?}");
 }
 
-/// Returns what each call of a unit but its finishing and an organisation's making fails with, each in a unit of its own that `begun` begins: it asks for the platform's actor and for Grace's, to keep the actor 1 as a member, to lock the tokens, to keep the token 1 for the actor 1, to lock the grants, for the actor 1's grants and for the grant 1, to keep the grant 1 to the actor 1, and to revoke it.
+/// Returns what each call of a unit but its finishing and an organisation's making fails with, each in a unit of its own that `begun` begins: it asks for the platform's actor and for Grace's, to keep the actor 1 as a member, to lock the tokens, whether Grace holds a live token, to keep the token 1 for the actor 1, to lock the grants, for the actor 1's grants and for the grant 1, to keep the grant 1 to the actor 1, and to revoke it.
 async fn asked_of_each<S: Store, B: Future<Output = S::Unit>>(
     store: &S,
     begun: impl Fn() -> B,
@@ -69,6 +69,7 @@ async fn asked_of_each<S: Store, B: Future<Output = S::Unit>>(
         store.platform(begun().await, actor(1)).await.err(),
         store.actor(begun().await, &grace, actor(1)).await.err(),
         store.member(begun().await, actor(1)).await.err(),
+        store.lock_tokens(begun().await).await.err(),
         store
             .live(begun().await, slice::from_ref(&grace))
             .await
@@ -253,7 +254,6 @@ pub async fn each_organisation_keeps_a_platform_of_its_own<S: Stores>(stores: &S
 /// Where the store does not do what the clause states, as an assertion does.
 pub async fn a_token_is_refused_for_the_platform_of_its_own_organisation<S: Stores>(stores: &S) {
     let beta = stores.store_of(&organisation(OTHER));
-    let grace = email("grace@example.com");
     let made = kept(stores, at(0, 0), "grace@example.com", 1, 1).await;
     let platform = platform(
         stores,
@@ -264,7 +264,7 @@ pub async fn a_token_is_refused_for_the_platform_of_its_own_organisation<S: Stor
     .await;
 
     let unit = stores.begin_in(organisation(OTHER), at(1, 0)).await;
-    let (unit, _) = sure(beta.live(unit, slice::from_ref(&grace)).await, "live");
+    let unit = sure(beta.lock_tokens(unit).await, "lock_tokens");
     let refused = beta
         .keep_token(unit, &token(2).hash(), &Bearer::Laptop(platform))
         .await
