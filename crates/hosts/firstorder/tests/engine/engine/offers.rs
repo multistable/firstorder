@@ -67,7 +67,7 @@ pub(super) fn order(both: &Both, n: u32, a: u32) -> WorkOrder {
     order
 }
 
-/// Offers `order`'s attempt by the store `attempts`, in a unit at `seconds`, as the engine does, keeps the unit where it is offered, and returns whether it was.
+/// Offers `order`'s attempt by the store `attempts`, in a unit at `seconds`, as the engine does, keeps the unit where it is offered, and returns whether it was. A refusal is returned once the refused unit has let go of the card and of its attempts.
 pub(super) async fn offered(
     both: &Both,
     attempts: &impl Attempts<Unit = Transaction>,
@@ -84,7 +84,11 @@ pub(super) async fn offered(
             board.finish(unit).await.unwrap();
             true
         }
-        Offering::Stands => false,
+        Offering::Stands => {
+            // The refused unit was dropped, and may hold the attempt that the next claim is for.
+            both.until_free().await;
+            false
+        }
     }
 }
 
