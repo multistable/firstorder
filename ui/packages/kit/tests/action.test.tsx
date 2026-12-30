@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 // The area `action` of the kit, held to the signed boards by its markup.
-import { expect, test } from "vitest";
+import type { ReactElement } from "react";
+import { expect, test, vi } from "vitest";
 
-import { Button, LinkPress, LinkTo, Preview, PreviewActs, Side, Two } from "../src/action/index.ts";
+import {
+  Button,
+  Floats,
+  LinkPress,
+  LinkTo,
+  Menu,
+  MenuAct,
+  Preview,
+  PreviewActs,
+  Side,
+  Two,
+} from "../src/action/index.ts";
 import { LabelledLines } from "../src/field/index.ts";
-import { boards, parts, changed, press, wired } from "./helpers/page.ts";
+import { boards, parts, changed, press, pressed, wired } from "./helpers/page.ts";
 
 /** The words of the quiet buttons that the boards draw at a desk. */
 const QUIET_AT_A_DESK = [
@@ -146,6 +158,142 @@ test("the control of two is drawn as the signed boards draw it", () => {
   expect(drawn).toEqual(boards("k-two"));
 });
 
+/** Returns the menu More, open, with these acts. */
+function opened(acts: readonly string[]): ReactElement {
+  return (
+    <Menu label="More">
+      {acts.map((act, at) => (
+        <MenuAct key={act} at={at} onPress={press}>
+          {act}
+        </MenuAct>
+      ))}
+    </Menu>
+  );
+}
+
+/**
+ * An open menu is drawn as the signed boards draw it, under its press, at both widths.
+ *
+ * Scenario: More is drawn open at a desk, with the two acts that the board has there, and on a phone,
+ * where the press is drawn as a link and the menu holds four.
+ *
+ * Expected behavior:
+ * - the boards draw two open menus, and the kit's are the same two.
+ */
+test("an open menu is drawn as the signed boards draw it", () => {
+  const drawn = parts([
+    <Floats key="desk" onShut={press}>
+      <Button look="quiet" size="small" menu="open" onPress={press}>
+        More
+      </Button>
+      {opened(["Restart", "Close"])}
+    </Floats>,
+    <Floats key="phone" onShut={press}>
+      <LinkPress textStyle="m" menu="open" onPress={press}>
+        More
+      </LinkPress>
+      {opened(["Pause", "Take over", "Restart", "Close"])}
+    </Floats>,
+  ]);
+
+  expect(drawn).toHaveLength(2);
+  expect(drawn).toEqual(boards("floats"));
+});
+
+/** What stands for an element of the browser's, as far as the menu reads one. */
+interface Stand {
+  readonly ownerDocument: { activeElement: Stand | undefined };
+  readonly closest: () => Stand;
+  readonly contains: (other: Stand | undefined) => boolean;
+  readonly querySelector: () => Stand;
+  readonly focus: () => void;
+}
+
+/**
+ * Returns what stands for a page in the browser: a menu's press, an act of it, what holds the two, and a
+ * button beyond them, with the document that says which of them has the focus.
+ */
+function page(): Readonly<Record<"floats" | "more" | "act" | "beyond", Stand>> {
+  const ownerDocument: Stand["ownerDocument"] = { activeElement: undefined };
+  const stand = (): Stand => {
+    const made: Stand = {
+      ownerDocument,
+      closest: () => floats,
+      contains: (other) => other === more || other === act,
+      querySelector: () => more,
+      focus: () => {
+        ownerDocument.activeElement = made;
+      },
+    };
+    return made;
+  };
+  const [floats, more, act, beyond] = [stand(), stand(), stand(), stand()];
+  return { floats, more, act, beyond };
+}
+
+/**
+ * An open menu is left by Esc, from an act of it and from its press.
+ *
+ * Scenario: Esc goes down with the focus on an act, and with the focus on More, where Shift and Tab from
+ * the first act takes it; then another key does, and then Esc where the menu is shut.
+ *
+ * Expected behavior:
+ * - Esc shuts the open menu from either, and the focus is on More;
+ * - another key does not shut it, and Esc does nothing where no menu is open.
+ */
+test("Esc shuts an open menu from an act and from its press", () => {
+  const { floats, more, act } = page();
+  const open = <Floats onShut={press}>More</Floats>;
+  const shut = <Floats onShut={undefined}>More</Floats>;
+  const said = [
+    { part: open, from: act, key: "Escape" },
+    { part: open, from: more, key: "Escape" },
+    { part: open, from: act, key: "a" },
+    { part: shut, from: act, key: "Escape" },
+  ].map(({ part, from, key }) => {
+    from.focus();
+    const event = { key, target: from, currentTarget: floats, preventDefault: vi.fn<() => void>() };
+    const shuts = pressed(part, "onKeyDown", event);
+    return { shuts, onMore: more.ownerDocument.activeElement === more };
+  });
+
+  expect(said).toEqual([
+    { shuts: [true], onMore: true },
+    { shuts: [true], onMore: true },
+    { shuts: [false], onMore: false },
+    { shuts: [false], onMore: false },
+  ]);
+});
+
+/**
+ * An open menu shuts as the focus leaves it and its press, and stays open as the window loses the focus.
+ *
+ * Scenario: the focus goes from an act to More, as Shift and Tab takes it, and from there to a button
+ * before it; from an act to a button beyond; and from More to nothing, as a pointer that goes down
+ * beside them takes it. Then the window loses the focus, which its document's active element keeps.
+ *
+ * Expected behavior:
+ * - the menu stays open while the focus is on More, and shuts as it goes anywhere else;
+ * - it stays open where the window lost the focus, from an act and from More.
+ */
+test("an open menu shuts as the focus leaves it and its press, and not as the window loses it", () => {
+  const { floats, more, act, beyond } = page();
+  const said = [
+    { from: act, to: more, active: undefined },
+    { from: more, to: beyond, active: undefined },
+    { from: act, to: beyond, active: undefined },
+    { from: more, to: undefined, active: undefined },
+    { from: act, to: undefined, active: act },
+    { from: more, to: undefined, active: more },
+  ].flatMap(({ from, to, active }) => {
+    floats.ownerDocument.activeElement = active;
+    const event = { target: from, relatedTarget: to, currentTarget: floats };
+    return pressed(<Floats onShut={press}>More</Floats>, "onBlur", event);
+  });
+
+  expect(said).toEqual([false, true, true, true, false, false]);
+});
+
 /**
  * An act's second step is drawn as the signed boards draw it, at both widths.
  *
@@ -179,10 +327,12 @@ test("the second step of an act is drawn as the signed boards draw it", () => {
 /**
  * A press of each kind tells the page that drew it.
  *
- * Scenario: a button, a press drawn as a link and a side of a control of two are each given a function.
+ * Scenario: a button, a press drawn as a link and a side of a control of two are each given a function;
+ * and so is an act of a menu, which is then pressed.
  *
  * Expected behavior:
- * - each hands that function, and no other, to the one element that is pressed.
+ * - each hands that function, and no other, to the one element that is pressed;
+ * - but the act, which calls it itself, once the focus is back on the press that opened its menu.
  */
 test("a button, a press drawn as a link and a side each tell of their press", () => {
   const all = [
@@ -196,6 +346,17 @@ test("a button, a press drawn as a link and a side each tell of their press", ()
       Trace
     </Side>,
   ].map((part) => wired(part, "onClick"));
+  const { more, act } = page();
+  const event = { currentTarget: act, preventDefault: vi.fn<() => void>() };
+  const taken = pressed(
+    <MenuAct at={0} onPress={press}>
+      Restart
+    </MenuAct>,
+    "onClick",
+    event,
+  );
 
   expect(all).toEqual([[press], [press], [press]]);
+  expect(taken).toEqual([true]);
+  expect(more.ownerDocument.activeElement).toBe(more);
 });
