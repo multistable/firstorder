@@ -461,9 +461,9 @@ jobs:
           target/release/firstorder describe
       - name: The pinned tools, the browser among them
         run: cargo xtask doctor --install
-      # The archive of the Postgres that `up` runs, as `verify` restores it and `main` keeps
-      # it: under the same key, and checked against its pin before it is unpacked. This job
-      # keeps none.
+      # The archive of the Postgres that `up` runs, as the job that runs the tests restores it,
+      # `tests` on a pull request and else `verify`, and as `main` keeps it: under the same
+      # key, and checked against its pin before it is unpacked. This job keeps none.
       - name: Restore the archive of Postgres that main kept
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:

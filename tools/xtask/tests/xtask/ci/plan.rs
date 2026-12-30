@@ -149,7 +149,7 @@ fn a_change_to_what_the_boards_are_drawn_from_owes_the_render() {
 /// Scenario: a pull request gives the manifest of the crate `k` a description.
 ///
 /// Expected behavior:
-/// - it owes the advisories, `lib`, which holds the crates, and every crate's tests, and `verify` is not whole.
+/// - it owes the advisories, and `lib`, which holds the crates, with every crate's tests, and not every check (`whole=no`).
 #[test]
 fn a_crate_s_manifest_owes_every_crate_s_tests() {
     let said = planned_by(

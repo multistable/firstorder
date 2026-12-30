@@ -99,11 +99,13 @@ run = "zizmor --offline --strict-collection --config zizmor.yml --format json .g
 report = "zizmor"
 fix = "Change the workflow as `cargo xtask explain {code}` says."
 
-# Each crate's descriptions of its queries, written again against the tests' server.
+# Each crate's descriptions of its queries, written again against the tests' server. Its limit
+# holds the build of what those crates depend on too, since in a run of the tests alone no check
+# of this member builds before it.
 [member.crates.check.queries]
 run = "xtask queries --format json"
 kind = "test"
-limit = 300
+limit = 600
 report = "own"
 fix = "Write the crate's descriptions again, as `cargo xtask explain queries` says."
 
