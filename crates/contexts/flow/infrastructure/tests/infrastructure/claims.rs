@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempts that a pool claims on Postgres, held to each clause of the port's suite, on a fresh database of the flow's shape, as the callers' database role, under which a pool's calls are to run; and to what only Postgres shows: what a claim writes of a row and of a runner's, a row that does not read, two locks that wait for each other, and an offer that another unit has locked.
+//! The attempts that a pool claims on Postgres, held to each clause of the port's suite, on a fresh database of the flow's shape, as the callers' database role, under which a pool's calls run; and to what only Postgres shows: what a claim writes of a row and of a runner's, a row that does not read, two locks that wait for each other, and an offer that another unit has locked.
 
 use firstorder_flow_infrastructure::PostgresPools;
 use flow_domain::{Attempt, Listing, Slots};

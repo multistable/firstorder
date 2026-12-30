@@ -410,6 +410,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/permission-list.json",
             "contracts/boards.json",
             "contracts/settings.json",
+            "contracts/pool-runner.json",
         ]
     );
 }

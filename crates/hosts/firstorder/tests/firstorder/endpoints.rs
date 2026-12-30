@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints, as `serve` answers them: asked over HTTP of the built program, on a test database of its own, by the first admin of the organisation `local`, whose token `org create` wrote. What they answer by the organisation that the address names is in `organisations`, and what each endpoint of the table answers a live token of another in `every`; what the read of an organisation's settings answers in `settings`, what a page of the feed answers in `feed`, what a board that the policy closes tells by any of them in `closed`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, and what the router mounts, against the table that declares it, in `mounted`.
+//! The endpoints, as `serve` answers them, the board's but where it is said: asked over HTTP of the built program, on a test database of its own, by the first admin of the organisation `local`, whose token `org create` wrote. What they answer by the organisation that the address names is in `organisations`, and what each endpoint of the table answers a live token of another in `every`; what the read of an organisation's settings answers in `settings`, what a page of the feed answers in `feed`, what a board that the policy closes tells by any of them in `closed`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, what those of a pool's runner answer in `runners`, and what the router mounts, against the table that declares it, in `mounted`.
 
 mod closed;
 mod every;
@@ -7,6 +7,7 @@ mod feed;
 mod mounted;
 mod organisations;
 mod panicked;
+mod runners;
 mod settings;
 mod typescript;
 

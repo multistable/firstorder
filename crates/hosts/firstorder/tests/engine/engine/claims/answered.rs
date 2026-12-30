@@ -8,9 +8,12 @@ mod waiting;
 use std::num::NonZeroU32;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
+use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{ArrivalKind, Inbox as _, Store as _};
-use flow_application::{Failure, LeaseNumber, Means, PoolCalls as _, PoolParts, Pools as _};
+use flow_application::{
+    Failure, LeaseNumber, Means, PoolCalls as _, PoolParts, Pools as _, Waited,
+};
 use flow_infrastructure::PostgresPools;
 use serde_json::{Value, json};
 use wire::Open;
@@ -34,6 +37,8 @@ enum Meanwhile {
     Lapsed,
     /// The runner `two` registers with the pool `main`.
     Registered,
+    /// The program means to stop.
+    Stopping,
 }
 
 /// What a `claim` takes of its program, as a test gives it: seconds that pass at once, as one of which something may come, and bytes that are the count of the draws.
@@ -69,7 +74,7 @@ impl<'a> Given<'a> {
 }
 
 impl Means for &Given<'_> {
-    async fn second(&self) {
+    async fn second(&self) -> Waited {
         let now = self.passed.fetch_add(1, Ordering::Relaxed) + 1;
         let (both, lease) = self.of;
         match &self.meanwhile {
@@ -84,9 +89,11 @@ impl Means for &Given<'_> {
                 Meanwhile::Registered => {
                     assert!(registered(both, &both.pools(), 5, POOL, "two").await);
                 }
+                Meanwhile::Stopping => return Waited::Stopping,
             },
             Some(_) | None => {}
         }
+        Waited::Second
     }
 
     fn drawn(&self) -> Option<[u8; 32]> {
@@ -112,9 +119,10 @@ pub(in crate::engine) fn calls<'a>(
     both: &Both,
     seconds: u32,
     given: &'a Given<'a>,
-) -> PoolParts<BoardStore, PostgresPools, &'a Given<'a>> {
+) -> PoolParts<AccessStore, BoardStore, PostgresPools, &'a Given<'a>> {
     PoolParts {
         organisation: both.organisation.clone(),
+        access: both.access(),
         board: both.board(seconds),
         pools: both.pools(),
         means: given,
