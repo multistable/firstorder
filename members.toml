@@ -15,7 +15,7 @@
 # no check here builds, a workflow does: `.github/workflows/release.yml` builds and
 # checks the placeholders of `packaging`, and `build.yml` beside it, which
 # `dev-build.yml` and `image.yml` call, the wheels and the container image of the Linux
-# wheels' programs.
+# wheels' programs; and `image.yml` packs the charts.
 #
 # `[repository]` holds the checks that read the whole repository, which are no
 # member's: every change owes them, and `cargo xtask verify` runs them once, beside
@@ -150,7 +150,7 @@ report = "cargo"
 fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
-holds = "What packs the built program into its wheels and its image, and the placeholders that hold the packages' names until the first release."
+holds = "What packs the wheels, the image and the Helm charts, and the placeholders that hold the packages' names until the first release."
 # The notices of a wheel carry those of the app's pages: the list of their packages, from the
 # bundle, and their fonts' licences.
 reads = ["crates", "python", "ui"]
@@ -365,6 +365,16 @@ fix = "Do as `cargo xtask explain {code}` says."
 run = "ast-grep scan --json=stream charts"
 report = "ast-grep"
 fix = "Change the chart as `cargo xtask explain {code}` says."
+
+# Each chart, packed as a merge packs it, by the packaging's own code and a stand-in for
+# helm, outside the tree: a chart that a merge could not pack is refused in its own change,
+# and not at the merge, which would then publish an image and no chart. It runs no test, so
+# every change owes it, and it needs no `reads` here and no `publishes` of `packaging`. It
+# runs on the Python of `python/`, as the lints of Python do, and fetches none of its own.
+[member.charts.check.placeholders]
+run = "uv run --directory python --locked python -I ../packaging/package.py check --charts --format json"
+report = "own"
+fix = "Mend the chart as the message says, so that its placeholders stand where the packaging writes over them. `uv run --no-project packaging/package.py check --charts` holds every chart."
 
 [member.terraform]
 holds = "The Terraform modules."
