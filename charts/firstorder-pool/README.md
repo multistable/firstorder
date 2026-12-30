@@ -4,11 +4,13 @@ This Helm chart is for the cluster in which an organisation's sessions run. A [p
 
 firstorder is not ready for use, and no release of this chart is published: what is published is [the chart of each merge](#the-published-chart). The chart is written ahead of the program, and holds the pool's runner and the namespace of its sessions: [what it cannot do yet](#what-it-cannot-do-yet) comes first.
 
-From a checkout of the repository, this prints what the chart renders with the values of `pool.yaml`; for [the published chart](#the-published-chart), its address and `--version <version>` stand in place of the folder:
+With your own values in `pool.yaml`, this prints, from a checkout of the repository, what the chart renders:
 
 ```sh
 helm template pool charts/firstorder-pool --values pool.yaml
 ```
+
+For [the published chart](#the-published-chart), the file that `helm pull` wrote stands in place of the folder, so that what is rendered, or installed, is what was checked.
 
 ## What it cannot do yet
 
@@ -24,7 +26,7 @@ Each merge to `main` publishes this chart at `oci://ghcr.io/multistable/charts/f
 A tag can be pushed over, and a digest cannot. `helm pull` prints the digest of the chart that it fetched, and the attestation of that digest names the workflow that published it, `refs/heads/main` and the commit:
 
 ```sh
-helm pull oci://ghcr.io/multistable/charts/firstorder-pool --version <version>   # prints the digest
+helm pull oci://ghcr.io/multistable/charts/firstorder-pool --version <version>   # writes firstorder-pool-<its version>.tgz, and prints the digest
 gh attestation verify oci://ghcr.io/multistable/charts/firstorder-pool@<digest> --repo multistable/firstorder \
   --signer-workflow multistable/firstorder/.github/workflows/image.yml \
   --source-ref refs/heads/main --source-digest <commit>
@@ -32,7 +34,7 @@ gh attestation verify oci://ghcr.io/multistable/charts/firstorder-pool@<digest> 
 
 The certificate of the attestation names the commit, and the same command prints it with `--format json` in place of `--source-digest <commit>`, a flag for whoever knows the commit already.
 
-`helm show values` with the same address and version prints the image's digest, and [an image is checked](../../packaging/README.md#the-image-of-each-merge) the same way.
+`helm show values firstorder-pool-<its version>.tgz`, of the file that `helm pull` wrote, prints the image's digest, and [an image is checked](../../packaging/README.md#the-image-of-each-merge) the same way.
 
 ## What it runs
 
