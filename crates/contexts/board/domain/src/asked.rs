@@ -137,6 +137,7 @@ fn by_tag(declared: Option<&Declared>, caller: &Caller) -> Permission {
         | Who::Build
         | Who::Investigation
         | Who::Extension
+        | Who::Automation
         | Who::Platform => false,
     };
     let guarded = declared.is_some_and(|declared| {

@@ -83,12 +83,12 @@ pub fn news(entry: &Entry) -> Option<News> {
     }
 }
 
-/// Returns whether an act through `via` is a person's: through the page, the command line, Linear or Slack, a door that the program does not know, or a laptop, whose session acts for its person. A turn's, an extension's and the program's own are not.
+/// Returns whether an act through `via` is a person's: through the page, the command line, Linear or Slack, a door that the program does not know, or a laptop, whose session acts for its person. A turn's, an extension's, an automation's and the program's own are not.
 const fn by_a_person(via: &Open<Via>) -> bool {
     match via {
         Open::Known(Via::Page | Via::Cli | Via::Linear | Via::Slack | Via::Laptop)
         | Open::Unknown(_) => true,
-        Open::Known(Via::Turn | Via::Extension | Via::Engine) => false,
+        Open::Known(Via::Turn | Via::Extension | Via::Automation | Via::Engine) => false,
     }
 }
 
