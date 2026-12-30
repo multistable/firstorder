@@ -9,7 +9,7 @@ use crate::Refused;
 use crate::answers::{Answer, Program, misread};
 use crate::card::{EXPECTED, Made, Sending, Unsent, refusing};
 use crate::commands::Command;
-use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread};
+use crate::words::{Choice, Flag, Form, Given, Place, Places};
 
 /// A card's own fields changed, on the server. What it changes is not put back whole by a later edit: a card that had no type is given one, and no command takes it away.
 pub(crate) const CARD_EDIT: Command = Command {
@@ -60,11 +60,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
         .value("--priority")
         .map(|word| priorities().find(|priority| written(*priority) == word));
     if priority == Some(None) {
-        let unread = Unread::NotOneOf {
-            what: "--priority",
-            valid: (PRIORITY.valid)(),
-        };
-        return misread(&CARD_EDIT, &unread);
+        return misread(&CARD_EDIT, &PRIORITY.unread("--priority"));
     }
     let priority = priority.flatten();
     let sending = Sending {

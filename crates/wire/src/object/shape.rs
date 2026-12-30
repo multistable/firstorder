@@ -81,6 +81,12 @@ impl Generation {
     pub const fn get(self) -> NonZeroU64 {
         self.0
     }
+
+    /// Returns the generation after this one. None after the greatest, 2^53 − 1.
+    #[must_use]
+    pub fn next(self) -> Option<Self> {
+        Self::try_from(self.0.get().saturating_add(1)).ok()
+    }
 }
 
 impl TryFrom<u64> for Generation {

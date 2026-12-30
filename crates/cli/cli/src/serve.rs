@@ -12,7 +12,7 @@ use crate::answers::misread;
 use crate::commands::SERVE;
 use crate::database::{Addresses, database};
 use crate::refused::Refused;
-use crate::words::{Choice, Flag, Given, Unread, Written};
+use crate::words::{Choice, Flag, Given, Written};
 
 /// Where `serve` listens where `--listen` does not say: the loopback address, so that no other machine reaches it.
 pub(crate) const LISTEN: &str = "127.0.0.1:7171";
@@ -88,13 +88,7 @@ pub(crate) fn answer(
         None => return misread(&SERVE, &PART.left_out()),
         Some(FRONT) => Part::Front { listen },
         Some(ENGINE) => Part::Engine,
-        Some(_) => {
-            let unread = Unread::NotOneOf {
-                what: PART.name,
-                valid: (PARTS.valid)(),
-            };
-            return misread(&SERVE, &unread);
-        }
+        Some(_) => return misread(&SERVE, &PARTS.unread(PART.name)),
     };
     let mut args = SERVE.args(given);
     match part {
