@@ -1,0 +1,131 @@
+// SPDX-License-Identifier: Apache-2.0
+// The port of a piece's page: the facts that the page draws, and the acts that it takes. The data of
+// the signed boards stand behind it for the check, and the TypeScript client's calls for the app. A
+// fact is a value: the page's words for it are in `words.ts`, but for what a person or an agent wrote.
+import type { Within } from "firstorder-kit/frame";
+
+import type { Done, FramePort } from "../../shell/port.ts";
+
+/** The page's port. New facts are a new port. */
+export interface PiecePort extends FramePort {
+  readonly piece: Piece;
+  readonly acts: Acts;
+}
+
+/** What the page says of a piece. */
+export interface Piece {
+  readonly key: string;
+  readonly title: string;
+  /** What holds it: its project, then its plan where it has one. */
+  readonly within: readonly Within[];
+  readonly brief: Brief;
+  /** The names of the two people that answer for it, where it has them. */
+  readonly owner: string | undefined;
+  readonly engineer: string | undefined;
+  /** What it has spent and what it may spend, in whole dollars. */
+  readonly spend: number;
+  readonly limit: number;
+  readonly standing: Standing;
+  /** What happened, the oldest first. */
+  readonly activity: readonly Entry[];
+  /** Whether more happened before the first of `activity`. */
+  readonly earlier: boolean;
+  /** Whether its work can be read as a trace. The control of Activity and Trace stands only then. */
+  readonly traced: boolean;
+  readonly checks: readonly Check[];
+}
+
+/** A brief: how it opens, and what follows, where that is not all of it. */
+export interface Brief {
+  readonly opens: string;
+  readonly rest?: string;
+}
+
+/** Where a piece stands, with what the page says of that. Each has a signed board. */
+export type Standing =
+  /** The agent asked the reader something. */
+  | {
+      readonly kind: "question";
+      readonly asked: string;
+      readonly question: string;
+      readonly options: readonly Option[];
+    }
+  /** No agent has started it. */
+  | { readonly kind: "waiting" }
+  /** Its brief waits for the reader to accept it, for the reason given. */
+  | { readonly kind: "brief"; readonly asked: string; readonly why: string }
+  | { readonly kind: "paused"; readonly by: string; readonly at: string }
+  /** The reader took it over. */
+  | { readonly kind: "taken-over" }
+  /** The platform stopped it, for the reason given, and it waits for the reader's word. */
+  | { readonly kind: "quarantined"; readonly at: string; readonly why: string }
+  /** It closed with an answer, which rests on the evidence. */
+  | {
+      readonly kind: "answered";
+      readonly at: string;
+      readonly answer: string;
+      readonly evidence: readonly string[];
+    };
+
+/** An answer that a question offers. */
+export interface Option {
+  readonly option: string;
+  readonly says: string;
+  /** Whether the agent recommends it. */
+  readonly recommended: boolean;
+}
+
+/** One thing that happened to a piece. An instant is as the server writes one. */
+export type Entry =
+  /** An agent's note on its own work. */
+  | { readonly kind: "note"; readonly at: string; readonly says: string }
+  | { readonly kind: "created"; readonly at: string; readonly by: string }
+  /** No agent has started it yet. */
+  | { readonly kind: "unstarted" }
+  | { readonly kind: "paused"; readonly at: string; readonly by: string }
+  | { readonly kind: "taken-over"; readonly at: string; readonly by: string }
+  /** Where the agent's last work is saved. */
+  | { readonly kind: "saved"; readonly branch: string }
+  | { readonly kind: "quarantined"; readonly at: string }
+  /** The agent asked a person something. */
+  | { readonly kind: "asked"; readonly at: string; readonly to: string; readonly says: string }
+  | ({ readonly kind: "answered" } & Written)
+  | ({ readonly kind: "comment" } & Written);
+
+/** What a person wrote to the agent, and when it reached it, where it has. */
+interface Written {
+  readonly at: string;
+  readonly by: string;
+  readonly says: string;
+  readonly reached?: string;
+}
+
+/** A check that the piece must pass, and the word for where it stands, as `passed`: the server's, from a set that may grow. */
+export interface Check {
+  readonly check: string;
+  readonly stands: string;
+}
+
+/** What the page may do: each is one call, and gives the server's refusal where there is one. */
+export interface Acts {
+  /** Answers the question by one of its options. */
+  readonly answer: (option: string) => Done;
+  /** Accepts the brief as it stands. */
+  readonly accept: () => Done;
+  /** Asks for the brief to be changed, in the reader's words. */
+  readonly askForChanges: (words: string) => Done;
+  readonly pause: () => Done;
+  readonly resume: () => Done;
+  readonly takeOver: () => Done;
+  readonly handBack: () => Done;
+  /** Lets a piece that the platform stopped go on. */
+  readonly clear: () => Done;
+  /** Starts its work again. The page offers it only where it is given. */
+  readonly restart?: () => Done;
+  /** Closes it, saying why where the words are not empty. */
+  readonly close: (why: string) => Done;
+  /** Opens it again, for the reason given. */
+  readonly reopen: (why: string) => Done;
+  /** Writes a comment on it. */
+  readonly comment: (words: string) => Done;
+}
