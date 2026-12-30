@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, and in its query the revision that a command expects, or where a page of the feed begins and of which card it is, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, and in its query the revision that a command expects, where a page of the feed begins and of which card it is, or what narrows a list of cards and which page of it is read, as `wire::endpoints` publishes them.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -8,10 +8,11 @@ use serde_json::{Map, Value};
 use ureq::Agent;
 use ureq::tls::TlsConfig;
 use ureq::unversioned::resolver::DefaultResolver;
-use wire::board::{CardId, CommandKey, Seq};
+use wire::board::{CardFilter, CardId, CommandKey, Seq};
 use wire::endpoints::{
-    AFTER, Address, CARD_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT, KEY, LONGEST_ANSWER,
-    Method, OF_CARD, REGISTER_AT, RETIRE_AT, RETURN_AT, TOKEN,
+    AFTER, Address, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT, KEY,
+    LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE,
+    PAGE_LIMIT, REGISTER_AT, RETIRE_AT, RETURN_AT, TOKEN, written_holder,
 };
 use wire::object::Id;
 use wire::{Code, Refusal};
@@ -124,6 +125,14 @@ impl Transport for Http {
                 let path = of(server, CARD_AT).replace("{card}", &segment(card));
                 (CARD_AT.method, path, None, Vec::new())
             }
+            Call::List {
+                filter,
+                after,
+                limit,
+            } => {
+                let path = format!("{}{}", of(server, CARDS_AT), narrowed(filter, after, limit));
+                (CARDS_AT.method, path, None, Vec::new())
+            }
             Call::Feed { after, card } => {
                 let path = format!("{}{}", of(server, FEED_AT), asked(after, card));
                 (FEED_AT.method, path, None, Vec::new())
@@ -208,6 +217,33 @@ fn asked(after: Option<Seq>, card: Option<CardId>) -> String {
     format!("?{}", asked.join("&"))
 }
 
+/// Returns the query of a read of the list of cards that `filter` narrows, whose page begins after the card that the line `after` created and holds `limit` cards at the most, with its `?`: each name that is given, with its value written as [`segment`] writes one, so that a space, a plus or a percent sign in a type's name is read back as itself.
+fn narrowed(filter: &CardFilter, after: Option<Seq>, limit: usize) -> String {
+    let CardFilter {
+        board,
+        role,
+        owner,
+        holder,
+        tag,
+        r#type,
+    } = filter;
+    let named = [
+        (OF_BOARD, board.as_ref().map(ToString::to_string)),
+        (OF_ROLE, role.map(|role| role.name().to_owned())),
+        (OF_OWNER, owner.as_ref().map(ToString::to_string)),
+        (OF_HOLDER, holder.map(written_holder)),
+        (OF_TAG, tag.as_ref().map(ToString::to_string)),
+        (OF_TYPE, r#type.as_ref().map(ToString::to_string)),
+        (AFTER, after.map(|after| after.get().to_string())),
+        (PAGE_LIMIT, Some(limit.to_string())),
+    ];
+    let given: Vec<String> = named
+        .into_iter()
+        .filter_map(|(name, value)| Some(format!("{name}={}", segment(&value?))))
+        .collect();
+    format!("?{}", given.join("&"))
+}
+
 /// Returns `value` written as JSON.
 fn json(value: &impl serde::Serialize) -> Result<Vec<u8>, Box<Stop>> {
     serde_json::to_vec(value).map_err(|error| Box::new(Stop::bug(&error.to_string())))
@@ -234,7 +270,7 @@ fn named(command: &wire::board::Command) -> Result<(String, Vec<u8>), Box<Stop>>
     Ok((name, json(&args)?))
 }
 
-/// Returns `text` as one segment of a path: each byte but a letter, a digit, `-`, `.`, `_` and `~` written as `%` and its two hex digits.
+/// Returns `text` as one segment of a path, or as one value of a query: each byte but a letter, a digit, `-`, `.`, `_` and `~` written as `%` and its two hex digits.
 fn segment(text: &str) -> String {
     text.bytes()
         .map(|byte| {

@@ -3,7 +3,7 @@
 
 use std::num::NonZeroU32;
 
-use wire::board::{CardId, Command, CommandKey, Create, Seq};
+use wire::board::{CardFilter, CardId, Command, CommandKey, Create, Seq};
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 use wire::object::Id;
 use wire::{Code, Refusal};
@@ -33,6 +33,15 @@ pub enum Call<'a> {
     Read {
         /// The card, by its id or its key.
         card: &'a str,
+    },
+    /// Reads a page of the list of the open cards, with the counts beside it.
+    List {
+        /// What narrows the list.
+        filter: &'a CardFilter,
+        /// The card after which the page begins, by the number of the line that created it; the newest where it is absent.
+        after: Option<Seq>,
+        /// The most cards that the page holds.
+        limit: usize,
     },
     /// Reads a page of the feed.
     Feed {
@@ -76,6 +85,11 @@ impl Call<'_> {
     pub(crate) fn again(&self) -> String {
         match *self {
             Self::Read { card: _ } => "Read the card again once the server answers.".to_owned(),
+            Self::List {
+                filter: _,
+                after: _,
+                limit: _,
+            } => "List the cards again once the server answers.".to_owned(),
             Self::Feed { after: _, card: _ } => {
                 "Read the feed again once the server answers.".to_owned()
             }

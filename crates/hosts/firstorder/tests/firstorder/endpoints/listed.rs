@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The list of an organisation's open cards, as `serve` answers it: its pages, the count of each column beside them, the forms in which a query writes a text, and a query that it does not read. Which cards a caller is listed is held over the use case, in the board's `views/listed.rs`.
+//! The list of an organisation's open cards, as `serve` answers it and as the built program's `card list` asks for it: its pages, the count of each column beside them, the forms in which a query writes a text, and a query that it does not read. Which cards a caller is listed is held over the use case, in the board's `views/listed.rs`.
 
 use std::fs;
 use std::net::SocketAddr;
@@ -8,6 +8,7 @@ use pg::TestDatabase;
 use serde_json::{Value, json};
 
 use crate::calls::{Served, by, cards_of, http, pairs, served};
+use crate::cards::served::commanded;
 use crate::policy::folder;
 use crate::schema::admitted;
 use crate::serve::{LOCAL, fresh};
@@ -188,6 +189,61 @@ async fn a_type_is_read_as_a_query_writes_it() {
         (unread.0, &unread.1["error"]["code"]),
         (422, &json!("bad_request"))
     );
+}
+
+/// The program asks for a type as its line gives it, whatever a query would read of it, so that what the client writes and what the endpoint reads are one thing.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token and a policy whose board `fo` has the types `bug fix`, `bug+fix` and `bug%2Bfix`; a card of each is created, titled `Space`, `Plus` and `Percent`; and the built program's `card list` runs with `--type` and each of the three names, as the policy writes it.
+///
+/// Expected behavior:
+/// - each exits 0, and lists the card of its own type alone.
+#[tokio::test]
+async fn the_program_lists_the_cards_of_a_type_by_its_name_as_the_policy_writes_it() {
+    let test = fresh().await;
+    let server = typed(&test, "cards typed by a line");
+
+    let answers = TYPES.map(|(_, named)| commanded(&server, &["card", "list", "--type", named]));
+    drop(server);
+    test.remove().await.unwrap();
+
+    for ((exit, said), (title, _)) in answers.iter().zip(TYPES) {
+        assert_eq!(*exit, Some(0), "{said}");
+        assert_eq!(titles(said), [title], "{said}");
+    }
+}
+
+/// The program lists the page after one that it printed by the line that it offers to run next, and offers none once the list has ended.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the cards `First`, `Second` and `Third` are created on `fo`; the built program's `card list` runs with `--limit 2`, and then the one line that it offers does.
+///
+/// Expected behavior:
+/// - the first lists `Third` and `Second`, exit 0, and offers one line;
+/// - that line lists `First`, exit 0, and offers nothing.
+#[tokio::test]
+async fn the_line_that_a_page_offers_lists_the_next() {
+    let test = fresh().await;
+    let policy = folder("cards offered", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "cards offered", &[]);
+    for (n, title) in ["First", "Second", "Third"].into_iter().enumerate() {
+        let n = u8::try_from(n).unwrap();
+        created(server.listen, &server.token, n, (title, "fo"), None);
+    }
+
+    let first = commanded(&server, &["card", "list", "--limit", "2"]);
+    let offered = first.1["next_actions"][0]["command"]
+        .as_str()
+        .unwrap_or_default()
+        .to_owned();
+    let words: Vec<&str> = offered.split(' ').skip(1).collect();
+    let second = commanded(&server, &words);
+    drop(server);
+    test.remove().await.unwrap();
+
+    assert_eq!((first.0, second.0), (Some(0), Some(0)), "{}", second.1);
+    assert_eq!(titles(&first.1), ["Third", "Second"]);
+    assert_eq!(first.1["next_actions"].as_array().map(Vec::len), Some(1));
+    assert_eq!(titles(&second.1), ["First"]);
+    assert_eq!(second.1["next_actions"], json!([]));
 }
 
 /// A query that the list does not read is refused with what it holds, and never passed over, so that no caller takes a page for the one that they asked for.
