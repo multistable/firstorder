@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What signing in needs of the store, on Postgres, in a unit that is its organisation's: the unit's time; whom an identity and an address are, and one member by their actor, each with where their binding stands; and an invitation or a binding, kept in the one row that a member has of either.
+//! What signing in needs of the store, on Postgres, in a unit that is its organisation's: the unit's time; whom an identity and an address are, and one member by their actor, each with where their binding stands; and an invitation or a binding, kept in the one row that a member has of either. The statements of a request to sign in, and those of a browser's sign-in, are in files of their own.
 
 use access_domain::Email;
-use access_domain::sign_in::{Binding, Digest, Identity, Invitation, Issuer, Member, Subject};
-use access_ports::{Failure, SignIns};
+use access_domain::sign_in::{
+    Binding, Digest, Identity, Invitation, Issuer, Member, Request, SignIn, Subject,
+};
+use access_ports::{Failure, SignIns, Store, Taken};
 use jiff::Timestamp;
 use pg::Transaction;
 use wire::Time;
@@ -11,7 +13,7 @@ use wire::board::ActorId;
 use wire::policy;
 
 use crate::failures::{of, read};
-use crate::{PostgresStore, tokens};
+use crate::{PostgresStore, browsers, requests, tokens};
 
 impl SignIns for PostgresStore {
     async fn now(&self, mut unit: Transaction) -> Result<(Transaction, Time), Failure> {
@@ -118,6 +120,82 @@ impl SignIns for PostgresStore {
         .execute(unit.connection())
         .await
         .map_err(|error| of(&error))?;
+        Ok(unit)
+    }
+
+    async fn keep_request(
+        &self,
+        mut unit: Transaction,
+        request: &Request,
+    ) -> Result<(Transaction, bool), Failure> {
+        let key = self.ours(&unit)?;
+        if !self.is_of(&request.organisation) {
+            return Err(Failure::Misused(
+                "`keep_request` came with a request to sign in to another organisation than the store's.",
+            ));
+        }
+        let kept = requests::keep(&mut unit, &key, request).await?;
+        Ok((unit, kept))
+    }
+
+    async fn take_request(
+        &self,
+        mut unit: Transaction,
+        state: Digest,
+        secret: Option<Digest>,
+    ) -> Result<(Transaction, Option<Taken>), Failure> {
+        let key = self.ours(&unit)?;
+        let taken = requests::take(&mut unit, &key, state, secret).await?;
+        Ok((unit, taken))
+    }
+
+    async fn keep_sign_in(
+        &self,
+        mut unit: Transaction,
+        sign_in: &SignIn,
+    ) -> Result<Transaction, Failure> {
+        let key = self.ours(&unit)?;
+        if !tokens::held(&unit) {
+            return Err(Failure::Misused(
+                "`keep_sign_in` came in a unit that has not locked the tokens by `lock_tokens`.",
+            ));
+        }
+        browsers::keep(&mut unit, &key, sign_in).await?;
+        Ok(unit)
+    }
+
+    async fn sign_in(&self, secret: Digest) -> Result<Option<ActorId>, Failure> {
+        let (mut reading, key) = self.reading().await?;
+        // The use first: a sign-in that is live then is found, and one that has ended by then
+        // is neither renewed nor found.
+        browsers::renew(&mut reading, &key, secret).await?;
+        let found = browsers::found(&mut reading, &key, secret).await?;
+        reading.finish().await.map_err(read)?;
+        Ok(found)
+    }
+
+    async fn end_sign_in(
+        &self,
+        mut unit: Transaction,
+        secret: Digest,
+    ) -> Result<Transaction, Failure> {
+        let key = self.ours(&unit)?;
+        browsers::end(&mut unit, &key, secret).await?;
+        Ok(unit)
+    }
+
+    async fn end_sign_ins(
+        &self,
+        mut unit: Transaction,
+        member: ActorId,
+    ) -> Result<Transaction, Failure> {
+        let key = self.ours(&unit)?;
+        if !tokens::held(&unit) {
+            return Err(Failure::Misused(
+                "`end_sign_ins` came in a unit that has not locked the tokens by `lock_tokens`.",
+            ));
+        }
+        browsers::end_each(&mut unit, &key, member).await?;
         Ok(unit)
     }
 }

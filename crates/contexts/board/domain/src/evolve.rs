@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How each line of the log folds into the card. A fold reads nothing but the card and the line, so that replaying a card's lines in order gives the card again.
+//! How each line of the log folds into the card. A fold reads nothing but the card and the line, so that replaying a card's lines in order gives the card again; and, in `listed`, what a list of cards tells of it.
+
+mod listed;
 
 use std::num::NonZeroU32;
 
@@ -12,6 +14,8 @@ use wire::log::{Entry, Event};
 
 use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Standing};
 use crate::moves::awaits_yes;
+
+pub use listed::{Listed, listed};
 
 /// Folds `entry` into `card`: the card that the log's lines before it made, absent before its `card.created`. A line about no card that exists folds into nothing.
 #[must_use]

@@ -21,6 +21,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/serve.json", &["Envelope"]),
     ("contracts/up.json", &["Envelope"]),
     ("contracts/card-view.json", &["Envelope"]),
+    ("contracts/cards-page.json", &["Envelope"]),
     ("contracts/committed.json", &["Envelope"]),
     ("contracts/feed.json", &["FeedAnswer"]),
     ("contracts/feed-page.json", &["Envelope"]),
@@ -67,6 +68,12 @@ fn closed(root: &Value) -> Vec<&str> {
         .collect()
 }
 
+/// Returns the names that [`CLOSED`] gives the contract at `path`, none where it does not name it.
+fn named_closed(path: &str) -> &'static [&'static str] {
+    let named = CLOSED.iter().find(|(named, _)| *named == path);
+    named.map_or(&[], |(_, names)| names)
+}
+
 /// Returns each schema at or below `node` that tells its known values.
 fn told(node: &Value) -> Vec<&Value> {
     let below: Vec<&Value> = match node {
@@ -88,8 +95,9 @@ fn told(node: &Value) -> Vec<&Value> {
 /// Expected behavior:
 /// - each contract publishes closed only the sets named closed for it, and each contract named closed is one that the crate writes;
 /// - each schema that tells known values is any text, lists no values, admits `newer`, and says what is done with a value that it does not know, before its known values;
+/// - of such schemas the page of the cards holds 2, a column's role and who holds a card;
 /// - it gives its known values as `examples`, in their order, and its description gives each with its sentence;
-/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 4 such sets of its own, a command's effect among them, the listing none, `dev cases` none, `dev read` 1, a failure (of the forge), the events 21, a grant's place written as a word and the kind of manager that a policy's change names among them, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, `up`, what `/readyz` answers, a committed command's answer, `dev replay`, `migrate`, `org create`, `org invite`, `org list` and `automation create` none, the card view's answer 15, the feed 3: a line's door, whom private words are for, and why a page ended, and `feed` none, which refers to the feed's; `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, and `permission list` the same 1, the whole policy none, a board as an object 3: its manager, the source of a default, and a column's role; an organisation's settings 2: their manager, and the source of a default; the tags 5: a tag's manager, who may accept its card, what it stops, the stage that a requirement holds up, and the source of a default; a pool as an object 2: its manager, and the source of a default; the plan 2: a criterion's oracle and a piece's holder; a work order 2: a session's kind and why its turn began; a pool's calls none, since an answer holds each order as it came; an attempt's arrivals 1, what took it; and the API none, which refers to each shape in the contract that publishes it.
+/// - a refusal's code and class are told once, by the contract of a refusal, 2, which each other contract that holds a refusal refers to; `describe` tells 4 such sets of its own, a command's effect among them, the listing none, `dev cases` none, `dev read` 1, a failure (of the forge), the events 21, a grant's place written as a word and the kind of manager that a policy's change names among them, the commands 10, the link's kind among them, `policy check` 3: a policy file, what two tags disagree over, and where a problem of a policy is, the receipt, `serve`, `up`, what `/readyz` answers, a committed command's answer, `dev replay`, `migrate`, `org create`, `org invite`, `org list` and `automation create` none, the card view's answer 15, the feed 3: a line's door, whom private words are for, and why a page ended, and `feed` none, which refers to the feed's; `serve`'s sayings 1, what a line says, the organisation's id none, since an id is a pattern and defines nothing beside its root, the permissions 1, a permission, a set published alone as its root, and `permission list` the same 1, the whole policy none, a board as an object 3: its manager, the source of a default, and a column's role; an organisation's settings 2: their manager, and the source of a default; the tags 5: a tag's manager, who may accept its card, what it stops, the stage that a requirement holds up, and the source of a default; a pool as an object 2: its manager, and the source of a default; the plan 2: a criterion's oracle and a piece's holder; a work order 2: a session's kind and why its turn began; a pool's calls none, since an answer holds each order as it came; an attempt's arrivals 2: what took it, and how it ended; and the API none, which refers to each shape in the contract that publishes it.
 #[test]
 fn each_set_that_may_grow_is_open_in_every_contract() {
     let mut counts = Vec::new();
@@ -99,13 +107,8 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
         let name = file.path;
         let root = schema(&file.text);
         let open = told(&root);
-        let named = CLOSED.iter().find(|(path, _)| *path == name);
 
-        assert_eq!(
-            closed(&root),
-            named.map_or(&[][..], |(_, names)| *names),
-            "{name}"
-        );
+        assert_eq!(closed(&root), named_closed(name), "{name}");
         for set in &open {
             assert_eq!(set["type"], "string", "{name}: {set}");
             for listing in ["enum", "oneOf", "anyOf", "const"] {
@@ -149,6 +152,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/up.json", 0),
             ("contracts/ready.json", 0),
             ("contracts/card-view.json", 15),
+            ("contracts/cards-page.json", 2),
             ("contracts/committed.json", 0),
             ("contracts/feed.json", 3),
             ("contracts/feed-page.json", 0),
@@ -169,7 +173,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/plan.json", 2),
             ("contracts/work-order.json", 2),
             ("contracts/pool-runner.json", 0),
-            ("contracts/attempt-arrivals.json", 1),
+            ("contracts/attempt-arrivals.json", 2),
             ("contracts/api.json", 0),
             ("contracts/refusal.json", 2)
         ]

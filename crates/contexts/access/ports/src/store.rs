@@ -16,7 +16,7 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 
 /// Access's store, of one organisation: what keeps the organisation, by its id, and its members; its actors, each person by their address, and the platform and each automation, which [`Automations`](crate::Automations) keeps, by none; and its tokens of ours, each by its hash alone, with its bearer, an actor or a pool, when it was made and when it ends; and its grants, each by its id, with who gave it and when, and, once it is revoked, who revoked it and when. It keeps and reads no other organisation's actor, token or grant.
 ///
-/// What a caller writes, it writes in a unit of the board's store, bound to the store's organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it; but the organisation itself, which is made in a unit that its caller begins bound to no organisation, and finishes by [`Store::finish`]. The tokens' lock, which [`Store::lock_tokens`] takes, and [`Store::live`] before it asks, is the organisation's, comes after the board's cards and before the unit's time, and a token is kept only under it. The grants' lock, which [`Store::lock_grants`] takes, is the organisation's too, comes before the tokens' lock, and a grant is kept, and revoked, only under it. A grant is kept once and revoked once, and neither is ever changed or taken back.
+/// What a caller writes, it writes in a unit of the board's store, bound to the store's organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it; but the organisation itself, which is made in a unit that its caller begins bound to no organisation, and finishes by [`Store::finish`], and what must stand whatever comes after it, whose unit is finished by it too. The tokens' lock, which [`Store::lock_tokens`] takes, and [`Store::live`] before it asks, is the organisation's, comes after the board's cards and before the unit's time, and a token is kept only under it. The grants' lock, which [`Store::lock_grants`] takes, is the organisation's too, comes before the tokens' lock, and a grant is kept, and revoked, only under it. A grant is kept once and revoked once, and neither is ever changed or taken back.
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, but [`Store::organisation`]'s, is [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], before anything else is asked of the unit, and writes nothing.
 ///
@@ -28,7 +28,7 @@ pub trait Store: Send + Sync {
     /// Returns whether the store is `organisation`'s, the one organisation whose actors and tokens it keeps and reads. It asks nothing of the database.
     fn is_of(&self, organisation: &OrganisationId) -> bool;
 
-    /// Keeps all that `unit` wrote, in which the organisation was made, and which [`Store::organisation`] bound to it.
+    /// Keeps all that `unit` wrote: one in which the organisation was made, and which [`Store::organisation`] bound to it; or one whose writing must stand before its caller goes on, as the return of a request to sign in stands before it is judged.
     ///
     /// # Errors
     ///

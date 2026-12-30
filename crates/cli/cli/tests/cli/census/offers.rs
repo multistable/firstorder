@@ -5,7 +5,7 @@ use client::testing::response;
 use client::{Call, Response, Stop, Transport};
 use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
-use wire::board::{CardView, Committed};
+use wire::board::{CardView, CardsPage, Committed};
 use wire::log::FeedLine;
 use wire::policy::PolicyWhole;
 use wire::{Code, Envelope, Refusal, Sample};
@@ -15,7 +15,7 @@ use firstorder_cli::testing::{answered_json, program, shell_words};
 /// What fills a placeholder that says no closed set of what it takes: a text that each such placeholder of the commands takes.
 const FILLED: &str = "example/widgets#12";
 
-/// The server that answers every call: a read with a card, a read of the feed with lines of it, the read of the policy with one, and any other with what a command committed, where it holds no code; else each with a refusal of its code.
+/// The server that answers every call: a read with a card, a list of the cards with a page that more follow, a read of the feed with lines of it, the read of the policy with one, and any other with what a command committed, where it holds no code; else each with a refusal of its code.
 struct Server(Option<Code>);
 
 impl Server {
@@ -30,6 +30,15 @@ impl Server {
             Call::Read { card: _ } => {
                 let card = CardView::samples().remove(0);
                 serde_json::to_vec(&Envelope::answered("card", card, Vec::new()))
+            }
+            Call::List {
+                filter: _,
+                after: _,
+                limit: _,
+            } => {
+                let mut page = serde_json::to_value(CardsPage::samples().remove(0)).unwrap();
+                page["after"] = json!("118");
+                serde_json::to_vec(&Envelope::answered("cards", page, Vec::new()))
             }
             Call::Feed { after: _, card: _ } => {
                 let lines = FeedLine::samples();

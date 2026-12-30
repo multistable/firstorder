@@ -25,8 +25,8 @@ fn ids(answer: &Value) -> Vec<&str> {
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token and a policy that declares three tags; the organisation `beta` is made there with a live token of its own; `local`'s token lists the tags with no query, and then one at a time, by the address that the page's guidance gives, as it stands; it reads `paused`, and `missing`, which no tag is; and `beta`'s token lists the tags of `local`.
 ///
 /// Expected behavior:
-/// - the whole list is 200, and holds `channel-night`, `paused` and `quarantined`, and has no guidance;
-/// - the first page of one holds the first, and its guidance is what this test writes out; the address in it, asked as it stands, answers a page that holds the second;
+/// - the whole list is 200, and holds `channel-night`, `paused` and `quarantined`, and has neither guidance nor `after`;
+/// - the first page of one holds the first, whose id is its `after`, and its guidance is what this test writes out; the address in it, asked as it stands, answers a page that holds the second;
 /// - `paused` is 200, and is the object that the list gives; `missing` is 404 `no_object`, with its fix; `beta`'s is 404 `no_organisation`;
 /// - each answer is one that the contract defines for it.
 #[tokio::test]
@@ -63,7 +63,9 @@ async fn an_organisations_tags_are_listed_and_read_by_its_own_token_alone() {
     }
     assert_eq!(ids(&whole.1), ["channel-night", "paused", "quarantined"]);
     assert_eq!(whole.1["result"].get("guidance"), None);
+    assert_eq!(whole.1["result"].get("after"), None);
     assert_eq!(ids(&first.1), ["channel-night"]);
+    assert_eq!(first.1["result"]["after"], "channel-night");
     assert_eq!(
         first.1["result"]["guidance"],
         "More of the 3 stand after `channel-night`: ask `GET /v1/orgs/local/tags?after=channel-night&limit=1` for the next page."
@@ -131,7 +133,7 @@ async fn a_query_that_the_list_does_not_read_is_refused() {
         );
         assert_eq!(
             answer["fix"],
-            "Ask for the first page with no query; for the next, as the `guidance` of the last says, with `?after=<id>`, the id of the last object that it lists; and for a page of fewer than 100, with `limit=<number>`."
+            "Ask for the first page with no query; for the next, with `?after=<id>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`."
         );
     }
 }

@@ -16,6 +16,8 @@ workspace = true
 # The endpoints, as `serve` mounts them.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
 board-application.workspace = true
+# A value of a query that is a text, read from the form that an address writes it in.
+percent-encoding = { version = "2.3.2", default-features = false, features = ["std"] }
 # The answers, written as JSON.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 serde_json.workspace = true

@@ -33,7 +33,7 @@
       "description": "The front, which answers requests.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["replicas", "port", "metricsPort", "resources"],
+      "required": ["replicas", "port", "metricsPort", "resources", "signingKey"],
       "properties": {
         "replicas": {
           "description": "How many fronts run: one at least, since a cell with none answers nothing.",
@@ -51,6 +51,14 @@
         "resources": {
           "description": "What each front's pod asks for.",
           "$ref": "#/definitions/resources"
+        },
+        "signingKey": {
+          "description": "The private half of the key that the front signs each attempt's token with, which the front alone is given. It is always given, since the front does not start without one.",
+          "$ref": "#/definitions/secretKey"
+        },
+        "checkingKey": {
+          "description": "The public half alone of one more key, the next or a former one, by which the front signs nothing and whose tokens it takes. It is no secret, and comes from a Secret all the same, since whoever may write it decides whose tokens the front takes. Where it is not given, the front takes the tokens of its own key alone.",
+          "$ref": "#/definitions/secretKey"
         },
         "deliverySecret": {
           "description": "The secret that the forge's app signs each of its deliveries with, which the front alone is given, to check each delivery by. Where it is not given, the front is passed none.",

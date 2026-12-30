@@ -6,7 +6,7 @@ use wire::board::{ActorId, Assign, Committed, SetOwner};
 use wire::{Effect, Envelope, Level};
 
 use crate::answers::{Answer, Program, misread};
-use crate::card::{EXPECTED, Made, Sending, an_id, id_of};
+use crate::card::{EXPECTED, Made, OWNER, Sending, an_id, id_of};
 use crate::commands::Command;
 use crate::words::{Chosen, Either, Flag, Form, Given, Place, Places, Unread, Written};
 
@@ -39,10 +39,6 @@ pub(crate) const CARD_ASSIGN: Command = Command {
 /// The id of an engineer.
 const ENGINEER: Written =
     an_id::<ActorId>("as `card show` of a card that they answer for gives it under `engineer`");
-
-/// The id of an owner.
-const OWNER: Written =
-    an_id::<ActorId>("as `card show` of a card that they own gives it under `owner`");
 
 /// Whom a card is assigned to: its engineer, by `--engineer`, or its owner, by `--owner`, of which a line gives one, since each is a command of its own to the board.
 const ASSIGNED: Either = Either {

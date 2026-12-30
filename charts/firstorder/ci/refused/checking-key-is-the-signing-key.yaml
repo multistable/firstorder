@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# The key that the front checks by, and signs nothing with, read from the key that its signing key
+# is read from, so that a private half would be given where the public half alone is.
+# Helm says: `front.signingKey` and `front.checkingKey` name one key, `signing-key.pem`, of one Secret, `firstorder-front`: each key is given for one thing, to the one workload that holds it
+front:
+  checkingKey:
+    secret: firstorder-front
+    key: signing-key.pem

@@ -131,7 +131,7 @@ fn news_gathers_ten_seconds_after_its_last_line_of_the_log_and_never_past_thirty
 
 /// A line (of the log) written before the start of a session's last turn wakes it no more, and one that its turn read wakes it no more; one written after both wakes it.
 ///
-/// Scenario: a person comments on a card, and then a build's turn starts in session 1 and completes, naming nothing read; on another card, a turn starts, the person comments while it runs, and it completes; on a third, the person comments while it runs, and it ends with a result that read through the comment. Each is asked its step a minute after noon.
+/// Scenario: a person comments on a card, and then a build's turn starts in session 1 and completes, naming nothing read; on another card, a turn starts, the person comments while it runs, and it completes; on a third, the person comments while it runs, it ends with a result that read through the comment, and the card is handed on. Each is asked its step a minute after noon.
 ///
 /// Expected behavior:
 /// - the first card waits for no time: the comment came before its turn began;
@@ -151,7 +151,8 @@ fn a_line_of_the_log_before_the_start_of_its_sessions_last_turn_wakes_it_no_more
     let read = Log::default()
         .program(started(1, 1, Kind::Build))
         .person(0, sample("comment.added"))
-        .program(newer_end(1, 1, 2));
+        .program(newer_end(1, 1, 2))
+        .program(sample("card.handed_on"));
 
     assert_eq!(
         next_step(&before.run(), &card, at(60)),

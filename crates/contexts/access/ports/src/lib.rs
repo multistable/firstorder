@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Access's store, as a port, of one organisation: its actors, each person by their address and the platform by none, its automations, each by its id, its tokens of ours, each by its hash alone, its grants, each by its id, live or revoked, and where the binding of each member stands, written in a unit of the board's store; the organisation and its members, made in a unit bound to none; what an organisation is made from; and, as a port of the cell's, the routes (of an installation), read before any organisation is known.
+//! Access's store, as a port, of one organisation: its actors, each person by their address and the platform by none, its automations, each by its id, its tokens of ours, each by its hash alone, its grants, each by its id, live or revoked, where the binding of each member stands, each request to sign in and each browser's sign-in, written in a unit of the board's store; the organisation and its members, made in a unit bound to none; what an organisation is made from; and, as a port of the cell's, the routes (of an installation), read before any organisation is known.
 //!
 //! A database meets [`Store`], and its parts [`SignIns`] and [`Automations`], in an `infrastructure`; the application above calls them: a check, which needs a member's grants alone, names [`Grants`], what signs a member in names [`SignIns`], and what makes an automation names [`Automations`]. The same database, bound to no organisation, meets [`Routes`]. Nothing here knows a database, and the suite that every store is held to is the feature `suite`.
 
@@ -14,7 +14,7 @@ pub mod suite;
 pub use automations::{Automation, Automations};
 pub use failure::Failure;
 pub use routes::{App, Installation, Routes};
-pub use sign_in::SignIns;
+pub use sign_in::{SignIns, Taken};
 pub use store::{
     Found, FoundGrant, Grants, NOT_ITS_ORGANISATIONS, NewOrganisation, Organisation, Store,
 };
