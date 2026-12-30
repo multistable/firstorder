@@ -20,7 +20,7 @@ use pg::{Bound, DatabaseRoles, TestDatabase, Timeouts};
 use serde_json::{Value, json};
 
 use crate::handed::address_as;
-use crate::logged::lost;
+use crate::logged::{logged, lost, no_database};
 use crate::organisations::{log, made, migrated};
 use crate::policy::folder;
 use crate::running::{Running, WAIT, ended, program};
@@ -315,14 +315,15 @@ async fn a_test_databases_address_reaches_the_environment_alone() {
     assert_eq!(command.get_args().collect::<Vec<_>>(), ["serve"]);
 }
 
-/// `serve` answers that it is not ready once its database is gone, though it runs, and its engine, another program on that database, runs on too, and tells what it lost.
+/// `serve` answers that it is not ready once its database is gone, though it runs, and says why in one line; and its engine, another program on that database, runs on too, and tells what it lost.
 ///
 /// Scenario: the program's front serves on a test database of its tables that holds no organisation, and answers `/readyz`, and its engine beats beside it; the test database is then removed, and `/readyz` and `/healthz` are asked again.
 ///
 /// Expected behavior:
 /// - `/readyz` answers 200, then 503; `/healthz` answers 200;
-/// - each still stops on a request to end, with exit 0, the front with nothing on standard error;
-/// - each line of the engine's standard error is its log line, at `warn`, of a beat that failed, or of a lease not given back, with the code that a store lost gives, the board's or the flow's.
+/// - each still stops on a request to end, with exit 0;
+/// - the front's standard error holds one line, for the one time that it asked the database that was gone: a log line at `warn`, of a connection that was not made, with Postgres's code for a database that is not there, and no name;
+/// - each line of the engine's standard error is such a line, or its log line, at `warn`, of a beat that failed, or of a lease not given back, with the code that a store lost gives, the board's or the flow's.
 #[tokio::test]
 async fn serve_is_not_ready_once_its_database_is_gone() {
     let test = fresh().await;
@@ -334,11 +335,13 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
     test.remove().await.unwrap();
     let after = asked(listen, "/readyz");
     let health = asked(listen, "/healthz");
-    let (exit, answer) = stopped(running, "TERM");
+    let (exit, answer, told) = stopped_with_errors(running, "TERM");
     let (engine_exit, engine_answer, errors) = stopped_with_errors(engine, "TERM");
 
     assert_eq!((before, after, health), (200, 503, 200));
     assert_eq!(exit, Some(0), "{answer}");
+    let told: Vec<Value> = told.iter().map(|line| logged(line)).collect();
+    assert_eq!(told, [no_database()]);
     assert_eq!(engine_exit, Some(0), "{engine_answer}");
     assert!(errors.iter().all(|error| lost(error)), "{errors:?}");
 }

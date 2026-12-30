@@ -5,8 +5,11 @@ use std::io;
 use std::time::Duration;
 
 use firstorder_pg::{Database, Failure, Misfit, Reading, Unfit, Unmigrated};
+use rustls::AlertDescription;
 
 use crate::{fresh, fresh_with, marks};
+
+mod refused;
 
 /// Runs `statement` in a new transaction of `database`, and returns its failure.
 async fn failure_of(database: &Database, statement: &'static str) -> Option<Failure> {
@@ -248,6 +251,55 @@ fn no_connection_in_time_is_busy_and_a_failed_connection_is_lost() {
     assert_eq!(read, [Failure::Busy, Failure::Lost]);
 }
 
+/// Each alert of TLS by which a server says that it speaks no TLS with this program is a server that declined, and an alert of a connection that broke is a connection that was lost.
+///
+/// Scenario: the driver's failure of a connection that its server ended with an alert is read, for each alert that says that the two have no terms in common, that the server does not take the client's certificate, or lack of one, or that the client's hello lacks what the server must have; and for three that a connection may meet once and not again: a record that did not check, a cryptographic step of the handshake that failed, as a signature that did not verify, and a failure of the server's own.
+///
+/// Expected behavior:
+/// - each of the first is `Failure::Declined`, whose words name the alert;
+/// - each of the others is `Failure::Lost`.
+#[test]
+fn an_alert_that_a_new_try_meets_again_is_a_server_that_declined() {
+    let ended = |alert| {
+        let ended = io::Error::other(rustls::Error::AlertReceived(alert));
+        Failure::of(&sqlx::Error::Io(ended))
+    };
+    let declined = [
+        (AlertDescription::HandshakeFailure, "HandshakeFailure"),
+        (AlertDescription::ProtocolVersion, "ProtocolVersion"),
+        (
+            AlertDescription::InsufficientSecurity,
+            "InsufficientSecurity",
+        ),
+        (AlertDescription::UnrecognisedName, "UnrecognisedName"),
+        (AlertDescription::CertificateRequired, "CertificateRequired"),
+        (AlertDescription::UnknownCA, "UnknownCA"),
+        (AlertDescription::BadCertificate, "BadCertificate"),
+        (
+            AlertDescription::UnsupportedCertificate,
+            "UnsupportedCertificate",
+        ),
+        (AlertDescription::CertificateRevoked, "CertificateRevoked"),
+        (AlertDescription::CertificateExpired, "CertificateExpired"),
+        (AlertDescription::CertificateUnknown, "CertificateUnknown"),
+        (AlertDescription::AccessDenied, "AccessDenied"),
+        (AlertDescription::MissingExtension, "MissingExtension"),
+    ];
+    let broken = [
+        AlertDescription::BadRecordMac,
+        AlertDescription::DecryptError,
+        AlertDescription::InternalError,
+    ];
+
+    for (alert, name) in declined {
+        let words = format!("error communicating with database: received fatal alert: {name}");
+        assert_eq!(ended(alert), Failure::Declined { words });
+    }
+    for alert in broken {
+        assert_eq!(ended(alert), Failure::Lost, "{alert:?}");
+    }
+}
+
 /// A reported failure's text gives its code, and never its words, which may quote a value.
 ///
 /// Scenario: a failure that Postgres reported with its code for an input that does not parse, `22P02`, and words that quote the value that a statement was given, and one that the driver reported with no code, are written as text.
@@ -282,9 +334,9 @@ fn a_reported_failures_text_gives_its_code_and_never_its_words() {
 /// Scenario: each case of a failure, a database that is not there, and a history whose migration 2 failed partway, are read as a store reads them.
 ///
 /// Expected behavior:
-/// - busy and lost are themselves, and a database that is not there is lost;
+/// - busy and lost are themselves; and a database that is not there, a server whose certificate was refused and a server that declined to speak TLS are lost, since none says anything of the store's rows;
 /// - a step out of order, and a transaction bound again, are misused, each with its own sentence;
-/// - a unique key, a server whose certificate was refused and a reported code are corrupt, with the case and the code, and no word that Postgres or the driver said;
+/// - a unique key and a reported code are corrupt, with the case and the code, and no word that Postgres said;
 /// - the history is corrupt, naming the migration 2 of `tests_migrations`, which failed partway.
 #[test]
 fn a_store_reads_each_failure_as_one_of_its_four_cases() {
@@ -296,13 +348,16 @@ fn a_store_reads_each_failure_as_one_of_its_four_cases() {
         Failure::Busy,
         Failure::Lost,
         reported("3D000"),
+        Failure::Unbelieved {
+            words: "certificate not valid for name \"db.example\"".to_owned(),
+        },
+        Failure::Declined {
+            words: "received fatal alert: HandshakeFailure".to_owned(),
+        },
         Failure::OutOfOrder,
         Failure::BoundAgain,
         Failure::Unique {
             constraint: Some("tokens_pkey".to_owned()),
-        },
-        Failure::Unbelieved {
-            words: "certificate not valid for name \"db.example\"".to_owned(),
         },
         reported("42P01"),
     ]
@@ -319,14 +374,13 @@ fn a_store_reads_each_failure_as_one_of_its_four_cases() {
             Reading::Busy,
             Reading::Lost,
             Reading::Lost,
+            Reading::Lost,
+            Reading::Lost,
             Reading::Misused("A step of the unit came before the last one that it took."),
             Reading::Misused("A unit bound to a key was bound again."),
             Reading::Corrupt(
                 "A row of the unique key `tokens_pkey` is already kept. The store's rows break a bound of its own shape."
                     .to_owned()
-            ),
-            Reading::Corrupt(
-                "The server's certificate was refused, so no connection was made.".to_owned()
             ),
             Reading::Corrupt("Postgres failed with `42P01`.".to_owned()),
         ]

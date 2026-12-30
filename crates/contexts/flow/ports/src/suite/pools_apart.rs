@@ -57,12 +57,51 @@ pub async fn one_pools_id_is_kept_in_each_of_two_organisations_apart<S: Stores>(
     assert_eq!(in_beta, (main(2, theirs.id), Some(a_pause())));
 }
 
-/// A unit bound to another organisation than the store's, or to none, is misused by each call of the pools' side, by the port's one sentence for it, and keeps nothing.
+/// An organisation has a pool once one is kept in it, as the unit that keeps it reads too, and another organisation's is none of its.
 ///
-/// Scenario: `acme` and `beta` each keep the pool `main`. `acme`'s store is handed a unit of `beta` for each of its twelve calls, then a unit bound to none for each: to keep the pool `other`, to lock `main`, to keep its active runner (of a pool), to keep it with none, to lock the organisation's row, to share it and to keep a pause; and to keep that a runner (of a pool) of `main` was heard, to lock what it claimed, to lock its offers, to claim one and to list one. None of the units took a lock, so that eight of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's pools `main` and `other` and its pause are read.
+/// Scenario: `beta` keeps the pool `main`. A unit of `acme` reads whether it has a pool, keeps the pool `main`, reads again, and is dropped; another reads, keeps `main`, and is kept; and a last one reads.
 ///
 /// Expected behavior:
-/// - each of the 24 calls is `Misused` of [`NOT_THE_POOLS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - `acme` has none before each keeps it, the first's dropped, and has one in the unit that keeps it and once that unit is kept.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn an_organisation_has_a_pool_once_one_is_kept_in_it<S: Stores>(stores: &S) {
+    let main = by_token("main", 1);
+    keep(stores, &organisation(OTHER), &main).await;
+    let pools = stores.pools();
+
+    let mut read = Vec::new();
+    for dropped in [true, false] {
+        let (unit, before) = sure(
+            pools.has_pool(stores.begin(at(1, 0)).await).await,
+            "has_pool",
+        );
+        let kept = sure(pools.keep_pool(unit, &main).await, "keep_pool");
+        let unit = sure(kept.ok_or("kept already"), "keep_pool");
+        let (unit, within) = sure(pools.has_pool(unit).await, "has_pool");
+        if dropped {
+            drop(unit);
+        } else {
+            stores.finish(unit).await;
+        }
+        read.push((before, within));
+    }
+    let (_, last) = sure(
+        pools.has_pool(stores.begin(at(2, 0)).await).await,
+        "has_pool",
+    );
+
+    assert_eq!((read, last), (vec![(false, true); 2], true));
+}
+
+/// A unit bound to another organisation than the store's, or to none, is misused by each call of the pools' side, by the port's one sentence for it, and keeps nothing.
+///
+/// Scenario: `acme` and `beta` each keep the pool `main`. `acme`'s store is handed a unit of `beta` for each of its thirteen calls, then a unit bound to none for each: to keep the pool `other`, to lock `main`, to keep its active runner (of a pool), to keep it with none, to lock the organisation's row, to share it, to keep a pause and to read whether it has a pool; and to keep that a runner (of a pool) of `main` was heard, to lock what it claimed, to lock its offers, to claim one and to list one. None of the units took a lock, so that eight of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's pools `main` and `other` and its pause are read.
+///
+/// Expected behavior:
+/// - each of the 26 calls is `Misused` of [`NOT_THE_POOLS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - neither organisation has a pool `other`, an active runner (of a pool) or a pause.
 ///
 /// # Panics
@@ -98,6 +137,7 @@ pub async fn a_unit_that_is_not_the_pools_organisations_is_misused<S: Stores>(st
         met.push(pools.lock_organisation(begun().await).await.err());
         met.push(pools.share_organisation(begun().await).await.err());
         met.push(pools.keep_pause(begun().await, Some(&pause)).await.err());
+        met.push(pools.has_pool(begun().await).await.err());
         let heard = pools.keep_heard(begun().await, &id, &ours, time).await;
         met.push(heard.err());
         met.push(pools.lock_claims(begun().await, &id).await.err());
@@ -117,7 +157,7 @@ pub async fn a_unit_that_is_not_the_pools_organisations_is_misused<S: Stores>(st
     }
 
     let refused = Some(Failure::Misused(NOT_THE_POOLS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 24]);
+    assert_eq!(met, vec![refused; 26]);
     let main = KeptPool {
         pool: by_token("main", 1),
         active: None,
