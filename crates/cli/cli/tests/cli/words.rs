@@ -43,7 +43,7 @@ fn a_wrong_commands_words_give_the_closest_built_commands() {
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
     assert_eq!(
         said["error"]["details"],
-        json!({"closest": ["card show", "card create", "card move"]})
+        json!({"closest": ["card show", "card create", "card list"]})
     );
     assert_eq!(said["next_actions"], listed_then_describe());
     assert_eq!(server.calls(), Vec::<Value>::new());
