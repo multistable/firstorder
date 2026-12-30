@@ -12,6 +12,7 @@ use wire::Code;
 use wire::access::{At, Caller, Kind, Role};
 use wire::board::{ActorId, Command, Create, PolicyNumber};
 
+use super::closed::member;
 use super::{Door, command, guest, on_page, reporter, turn};
 use crate::act::folded;
 use crate::commit::code;
@@ -33,17 +34,9 @@ fn close(door: &mut Door<PostgresStore>, closed: &[&str]) {
     }
 }
 
-/// Returns a person whom no policy lists, and gives them in `door` the role `member` at the organisation.
-fn member(door: &Door<PostgresStore>) -> Caller {
-    let member = on_page(0xe018, Role::Guest);
-    door.access
-        .give(*member.actor(), "member", At::Organisation);
-    member
-}
-
 /// A create that names no board goes to the one board that its caller sees, and where they see none or several is refused by how many they see, so that a closed board is neither named nor counted to whoever holds nothing on it.
 ///
-/// Scenario: the policy states `main` and `side`. A member, a guest, who reads no board and may create on an open one, and an engineer whom the policy lists, each create a card and name no board: while both boards are open, once `main` is closed, and once both are. Last, under a policy that states `main` alone and closes it, the member creates one.
+/// Scenario: the policy states `main` and `side`. A member, a guest, who reads no board and may create on an open one, and an engineer whom the policy lists, each create a card and name no board: while both boards are open, once `main` is closed, and once both are. Last, under a policy that states `main` alone and closes it, the member creates another card, under a key of its own.
 ///
 /// Expected behavior:
 /// - while both are open, each is refused `bad_ref`, and told that they see 2;
@@ -54,7 +47,7 @@ fn member(door: &Door<PostgresStore>) -> Caller {
 async fn a_create_that_names_no_board_goes_to_the_one_board_that_its_caller_sees() {
     let empty = kept(&["main", "side"]).await;
     let mut door = Door::on(empty.store(), &["main", "side"]);
-    let member = member(&door);
+    let member = member(&door.access);
 
     let mut met = Vec::new();
     let closings: [&[&str]; 3] = [&[], &["main"], &["main", "side"]];
@@ -69,7 +62,7 @@ async fn a_create_that_names_no_board_goes_to_the_one_board_that_its_caller_sees
         on.push(folded(door.store.read_card(card(n)).await.unwrap()).board);
     }
     door.judging.boards.truncate(1);
-    let alone = unnamed(&door, 3, &member).await;
+    let alone = unnamed(&door, 4, &member).await;
     empty.remove().await.unwrap();
 
     let refused = |sentence: &str| Some((Code::BadRef, sentence.to_owned()));
@@ -106,7 +99,7 @@ async fn unnamed(door: &Door<PostgresStore>, n: u8, by: &Caller) -> Option<(Code
 async fn a_create_that_names_no_board_keeps_its_answer_and_a_turns_goes_to_its_own_board() {
     let empty = kept(&["main", "side"]).await;
     let mut door = Door::on(empty.store(), &["main", "side"]);
-    let member = member(&door);
+    let member = member(&door.access);
     let own = growing(9, Some("main"), None);
     door.commits(&caller(), card(9), &own, "own", None)
         .await
@@ -161,7 +154,7 @@ async fn a_create_whose_board_is_closed_before_its_unit_is_busy_and_goes_where_i
  {
     let empty = kept(&["main", "side"]).await;
     let mut door = Door::on(empty.store(), &["main", "side"]);
-    let member = member(&door);
+    let member = member(&door.access);
     close(&mut door, &["main"]);
 
     let first = Box::pin(found_before((&empty, &door), &member, async {
@@ -215,30 +208,66 @@ async fn a_create_whose_caller_no_longer_sees_the_board_found_is_told_nothing_of
     assert!(made.is_none(), "{made:?}");
 }
 
+/// A create whose caller is given a role at another board after its board was found, and before the create's own unit, goes to the board that was found, though they see two by then.
+///
+/// Scenario: the policy states `main` and `side`, and closes `main`; a member creates the card 1, naming no board; once its board is found, they are given the role `engineer` at `main`; then they create the card 2, naming no board.
+///
+/// Expected behavior:
+/// - the first commits, and the card 1 is on `side`;
+/// - the second is refused `bad_ref`, and told that they see 2.
+#[tokio::test]
+async fn a_create_whose_caller_is_given_another_board_meanwhile_goes_to_the_one_found() {
+    let empty = kept(&["main", "side"]).await;
+    let mut door = Door::on(empty.store(), &["main", "side"]);
+    close(&mut door, &["main"]);
+    let member = member(&door.access);
+
+    let first = found_before((&empty, &door), &member, async {
+        let at = At::Board(board("main"));
+        door.access.give(*member.actor(), "engineer", at);
+    })
+    .await;
+    let made = door.store.read_card(card(1)).await.unwrap();
+    let second = unnamed(&door, 2, &member).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(first, None);
+    assert_eq!(folded(made).board, board("side"));
+    let several = "The create names no board, and this caller sees 2: name one.";
+    assert_eq!(second, Some((Code::BadRef, several.to_owned())));
+}
+
 /// A create that grows out of a card that its caller may not read is as one that grows out of a card that is not there: it commits, keeps the id that it was given, and takes nobody's name from that card.
 ///
-/// Scenario: the reporter whom the policy lists creates the card 1 on `main`, and the policy closes it. A member creates the card 2 on `side`, out of the card 1, and the card 3, out of the card 9, which nobody created; an engineer creates the card 4 there, out of the card 1. While `main` is open, the member creates the card 5 out of the card 1.
+/// Scenario: the reporter whom the policy lists creates the card 1 on `main`, and the cards 6 and 7 on `side`, and the policy closes `main`. A member creates the card 2 on `side`, out of the card 1, and the card 3, out of the card 9, which nobody created; an engineer creates the card 4 there, out of the card 1; and an investigation's turn on the card 6 creates the card 8 there, out of its own, and the card 10, out of the card 7. While `main` is open, the member creates the card 5 out of the card 1, and a guest creates the card 11 out of it too.
 ///
 /// Expected behavior:
 /// - each commits, and holds the id that it was given as what it grew out of;
 /// - the member reported the cards 2 and 3 alike, and the check was asked as often for the one as for the other;
-/// - the card 1's reporter reported the cards 4 and 5, as whoever reads that card is told.
+/// - the reporter reported the cards 4 and 5, whose creators read the card 1, and the card 8, whose turn reads its own;
+/// - the turn reported the card 10, and the guest the card 11, since neither reads the card that it grew out of.
 #[tokio::test]
 async fn a_create_takes_nothing_of_a_card_that_its_caller_may_not_read() {
     let empty = kept(&["main", "side"]).await;
     let mut door = Door::on(empty.store(), &["main", "side"]);
-    let member = member(&door);
-    let first = growing(1, Some("main"), None);
-    door.commits(&reporter(), card(1), &first, "first", None)
-        .await
-        .unwrap();
+    let member = member(&door.access);
+    for (n, on) in [(1, "main"), (6, "side"), (7, "side")] {
+        let theirs = growing(n, Some(on), None);
+        door.commits(&reporter(), card(n), &theirs, &format!("theirs-{n}"), None)
+            .await
+            .unwrap();
+    }
+    let investigation = Caller::Turn(turn(Kind::Investigate, 6));
 
     let (mut met, mut asked) = (Vec::new(), Vec::new());
     for (n, from, by, closed) in [
         (2, 1, &member, "main"),
         (3, 9, &member, "main"),
         (4, 1, &caller(), "main"),
+        (8, 6, &investigation, "main"),
+        (10, 7, &investigation, "main"),
         (5, 1, &member, "none"),
+        (11, 1, &guest(), "none"),
     ] {
         close(&mut door, &[closed]);
         let create = growing(n, Some("side"), Some(from));
@@ -252,14 +281,17 @@ async fn a_create_takes_nothing_of_a_card_that_its_caller_may_not_read() {
     }
     empty.remove().await.unwrap();
 
-    let (theirs, first) = (*member.actor(), *reporter().actor());
+    let (members, first) = (*member.actor(), *reporter().actor());
     assert_eq!(
         met,
         [
-            (Some(card(1)), theirs),
-            (Some(card(9)), theirs),
+            (Some(card(1)), members),
+            (Some(card(9)), members),
             (Some(card(1)), first),
+            (Some(card(6)), first),
+            (Some(card(7)), *investigation.actor()),
             (Some(card(1)), first),
+            (Some(card(1)), *guest().actor()),
         ]
     );
     assert_eq!(asked[0], asked[1]);
@@ -306,7 +338,7 @@ async fn whoever_may_be_named_on_a_closed_boards_card_reads_it() {
         assert_eq!(view.unwrap().owner, Some(who));
     }
     let mut refused = Vec::new();
-    for nobody in [member(&door), guest()] {
+    for nobody in [member(&door.access), guest()] {
         let who = *nobody.actor();
         for sent in [
             naming("set-owner", "owner", who),

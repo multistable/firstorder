@@ -24,7 +24,7 @@ fn closing(boards: &[&str], closed: &str) -> Judging {
 }
 
 /// Returns a person whom no policy lists, and gives them the role `member` at the organisation.
-fn member(access: &Granted) -> Caller {
+pub(super) fn member(access: &Granted) -> Caller {
     let member = on_page(0xe018, Role::Guest);
     access.give(*member.actor(), "member", At::Organisation);
     member
