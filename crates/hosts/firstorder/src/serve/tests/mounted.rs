@@ -4,12 +4,19 @@
 use std::collections::BTreeSet;
 
 use ::pages::FILES;
+use axum::Router;
+use pg::Database;
 
 use super::mounts::{addresses, mounted, unasked};
 use crate::serve::{HEALTH, READY, router};
 
 /// The app's own table of its addresses, whose rows each open with a pattern.
 const TABLE: &str = include_str!("../../../../../../ui/app/src/shell/addresses.ts");
+
+/// Returns the router that `serve` serves, whose stores and calls panic where they are asked for, since nothing here sends a request.
+fn whole() -> Router<Database> {
+    router(unasked, |_| panic!("a router is made without its calls"))
+}
 
 /// Returns the address of each row of `table`, a table of the app's addresses, as the router reads a pattern: `/plans/{plan}` for the app's `/plans/:plan`.
 fn app(table: &str) -> BTreeSet<String> {
@@ -53,7 +60,7 @@ fn owed(table: &str) -> BTreeSet<String> {
 /// - what is mounted under `/v1` is the table's alone.
 #[test]
 fn the_program_mounts_the_table_its_health_and_its_pages_and_no_other() {
-    let mounted = mounted(&router(unasked));
+    let mounted = mounted(&whole());
 
     assert_eq!(mounted, owed(TABLE));
     let under: BTreeSet<String> = mounted
@@ -75,7 +82,7 @@ fn an_address_that_the_apps_table_gains_is_found() {
     let planted = TABLE.replace(row, &format!("{row}  [\"/planted/:word\", settings],\n"));
 
     let owed = owed(&planted);
-    let mounted = mounted(&router(unasked));
+    let mounted = mounted(&whole());
     let gained: Vec<&String> = owed.difference(&mounted).collect();
 
     assert_eq!(gained, ["get /planted/{word}"]);
@@ -89,9 +96,9 @@ fn an_address_that_the_apps_table_gains_is_found() {
 /// - it mounts one path more, read as `any` and the path.
 #[test]
 fn a_path_mounted_under_every_method_is_seen() {
-    let planted = router(unasked).route("/planted", axum::routing::any(|| async {}));
+    let planted = whole().route("/planted", axum::routing::any(|| async {}));
 
-    let mut owed = mounted(&router(unasked));
+    let mut owed = mounted(&whole());
     owed.insert("any /planted".to_owned());
 
     assert_eq!(mounted(&planted), owed);

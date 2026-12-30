@@ -88,9 +88,8 @@ fn response(status: StatusCode, media: &'static str, text: Vec<u8>) -> Response 
 /// The fix of a refusal that this program did not expect, or of a bug.
 const REPORT: &str = "Report the refusal, with the request that met it.";
 
-/// The fix of a code that no endpoint that a program serves refuses with today.
-const NO_ENDPOINT: &str =
-    "No endpoint refuses with this code today: report the refusal, with the request that met it.";
+/// The fix of a code that none of the board's endpoints refuses with today.
+const NO_ENDPOINT: &str = "No endpoint of the board's refuses with this code today: report the refusal, with the request that met it.";
 
 /// The fix of a request whose command's key is missing or is not a key.
 pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";
@@ -128,7 +127,7 @@ const BEFORE_ACCEPTANCE: &str = "Send what the card's role allows now, as its ca
 const NO_SUCH_MOVE: &str = "Send a move or a command that the card's role allows, as its card view shows under `role`, under a new key.";
 
 /// The fix of `not_signed_in`.
-const NOT_SIGNED_IN: &str = "Call with a live token of ours: on this machine's own server, for the organisation `local`, the one that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.";
+const NOT_SIGNED_IN: &str = "Call with a laptop's live token, the one type that this endpoint takes: on this machine's own server, for the organisation `local`, the one that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.";
 
 /// The fix of `token_ended`.
 const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; any other is a person's to give: ask whoever runs the server for a token.";
@@ -188,7 +187,7 @@ const BUSY: (&str, &str) = (
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
-/// Returns what to do about a refusal of `code` that an endpoint of `method` answers: each code's own fix, true for every caller that can meet it over this door, where each caller is a laptop's session. What it says differs by the method alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
+/// Returns what to do about a refusal of `code` that an endpoint of `method` answers: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session, and whoever is not may hold a pool's token. What it says differs by the method alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
 pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
     match code {
