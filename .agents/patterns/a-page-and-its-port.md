@@ -44,7 +44,7 @@ What every page shares stands in `ui/app/src/shell/`: the frame and the part of 
 
 1. Write `invented.ts` from the boards, word for word, with the boards' own made-up names.
 2. Give each state in `states.tsx` its name, `<the page's folder>/<state>`, and its board: the board's file under [`canvases/screens/`](../../ui/design-system/canvases/screens/sign-off.md), less its width and what follows. The check finds the widths that the board was signed at.
-3. Hold the page to each board by its markup, in a test that needs no browser, with `boardAt` and `pageAs` of [`markup.ts`](../../ui/app/tests/helpers/markup.ts), or with `partsAt` and `partsAs` where a board was signed for one part alone, as an open menu. It says which element or word differs, and `verify` runs it.
+3. Hold the page to each board by its markup, in a test that needs no browser, with `boardAt` and `pageAs` of [`markup.ts`](../../ui/app/tests/helpers/markup.ts), or with `partsAt` and `partsAs` where a board was signed for one part alone, as an open menu. The test reads the board as the list of departures ([`departures.ts`](../../ui/tools/src/screens/departures.ts)) has a page draw it, and the page as it is drawn, so that a link fails where the list owes a button. It says which element or word differs, and `verify` runs it.
 4. Then run `pnpm --dir ui run screens`, which adds what markup cannot say: where each part stands, its colours, the picture, dark, and the accessibility checker. Where the picture alone differs, look first at what the board styles for itself in its own `<style>`: [`layout.css`](../../ui/app/src/shell/layout.css) is where the app says it.
 
 A folder with a `states.tsx` is held, whether its page is built for a reader or not.
