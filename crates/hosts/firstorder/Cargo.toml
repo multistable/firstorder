@@ -96,8 +96,10 @@ access-ports = { workspace = true, features = ["suite"] }
 # program's line, as the suite twists one.
 board-ports = { workspace = true, features = ["suite"] }
 # The engine's tests read cards' pulls through landing, over its stand-in for the forge,
-# which landing's use cases give under `testing`.
+# which landing's use cases give under `testing`, and over one that a test holds open, which
+# keeps landing's port.
 landing-application = { workspace = true, features = ["testing"] }
+landing-ports.workspace = true
 # The engine's tests run its use cases on an empty database, which the board's store gives
 # under `testing`, and bring it to access's shape, the board's and the flow's, as `migrate` does.
 board-infrastructure = { workspace = true, features = ["testing"] }

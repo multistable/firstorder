@@ -192,7 +192,7 @@ pub(crate) async fn keep(
     Ok(unit)
 }
 
-/// Returns each organisation that holds a card due by the time of `reading`, once, by ascending id, as the cell's `organisations_due` says: `reading` is bound to no organisation, so that it gives every organisation's due times to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
+/// Returns each organisation that holds a card due by the time of `reading`, once, by ascending id, which the cell's `organisations_due` answers beside those that owe an effect: `reading` is bound to no organisation, so that it gives every organisation's due times to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
 ///
 /// # Errors
 ///

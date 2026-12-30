@@ -1204,6 +1204,7 @@ dependencies = [
  "firstorder-landing-application",
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
+ "firstorder-landing-ports",
  "firstorder-pages",
  "firstorder-pg",
  "firstorder-postgres-server",

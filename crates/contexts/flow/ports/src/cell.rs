@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cell's side of the store: the engine's lease, claimed, renewed and given back bound to no organisation, and what it reads of every organisation at once, the engine's places and which organisations hold cards that are due.
+//! The cell's side of the store: the engine's lease, claimed, renewed and given back bound to no organisation, and what it reads of every organisation at once, the engine's places and which organisations hold cards or effects (acts owed outside) that are due.
 
 use std::future::Future;
 
@@ -9,7 +9,7 @@ use wire::access::OrganisationId;
 
 use crate::{Failure, Place};
 
-/// The flow's store of the whole cell, bound to no organisation: what claims, renews and gives back the engine's lease, which no organisation owns, and what reads, of every organisation of the cell at once, the engine's place and whether it holds a card that is due. It writes no organisation's place or due time, and reads none of an organisation's but those two.
+/// The flow's store of the whole cell, bound to no organisation: what claims, renews and gives back the engine's lease, which no organisation owns, and what reads, of every organisation of the cell at once, the engine's place and whether it holds a card or an effect that is due. It writes no organisation's place, due time or effect, and reads nothing of an organisation's but those.
 ///
 /// Each call runs in a transaction of its own, bound to no organisation: no caller hands it a unit, so that no organisation's unit claims the lease through it, and none of its reads runs inside an organisation's unit. A call that succeeds has kept its transaction, and one that fails has dropped it, but that a connection lost while the transaction finishes leaves it unknown whether it was kept. Its reads read only what a unit kept.
 ///
@@ -46,12 +46,13 @@ pub trait Cell: Send + Sync {
     /// [`Failure::Corrupt`] where a place is no line's number or no arrival's, or an organisation's id is none; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn places(&self) -> impl Future<Output = Result<Vec<(OrganisationId, Place)>, Failure>> + Send;
 
-    /// Returns each organisation that holds a card due by the call's time, once, by ascending id.
+    /// Returns each organisation that holds, by the call's time, a card that is due or an effect whose next try may begin, as [`Effects::due_effects`](crate::Effects::due_effects) reads one, once, by ascending id. Where the forge rests until `rest`, and that is after the call's time, an effect counts for none, since every effect asks it.
     ///
     /// # Errors
     ///
     /// [`Failure::Misused`] where the call's time is before the least that the store keeps; [`Failure::Corrupt`] where an organisation's id is none; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn organisations_due(
         &self,
+        rest: Option<Time>,
     ) -> impl Future<Output = Result<Vec<OrganisationId>, Failure>> + Send;
 }
