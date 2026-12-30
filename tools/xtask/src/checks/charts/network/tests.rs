@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each network policy of a rendered copy, held to the workload whose pods it selects, or to the namespace that the chart makes for pods of another's making, every one of which it selects; that no manifest is a `List`; and, in `egress`, to what it lets them out to; in `namespace`, the policy of a namespace that the chart makes and renders no workload in; and, in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies.
+//! Each network policy of a rendered copy, held to the workload whose pods it selects, or to the namespace that the chart makes for pods of another's making, every one of which it selects; that no manifest is a `List`; and, in `egress`, to what it lets them out to; in `namespace`, the policy of a namespace that the chart makes and renders no workload in; in `health`, the paths of health that the host serves, held to the probes of the chart's rendered copies; and, in `keys`, the files of the front's keys in those copies, held to the rights with which the host reads one.
 
 use super::{check, manifests};
 use crate::checks::charts::NAMESPACE;
 
 mod egress;
 mod health;
+mod keys;
 mod namespace;
 
 /// A rendered copy that holds the rule: a front that names two ports and is given its database by `--database`; an engine and a job that name none, the job given its database by `--database=`; and a policy for each, the front's let in from two peers, each at one of its ports, and each let out at the database's port and at the resolver's.

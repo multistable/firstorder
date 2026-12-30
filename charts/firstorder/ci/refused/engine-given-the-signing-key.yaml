@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# The engine's client secret read from the key that the front's signing key is read from, so that
+# the engine would be given what signs every attempt's token.
+# Helm says: `front.signingKey` and `engine.clientSecret` name one key, `signing-key.pem`, of one Secret, `firstorder-front`: each key is given for one thing, to the one workload that holds it
+engine:
+  clientSecret:
+    secret: firstorder-front
+    key: signing-key.pem
