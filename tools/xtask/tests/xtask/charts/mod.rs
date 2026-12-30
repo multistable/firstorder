@@ -28,9 +28,15 @@ const CHART: &str = "charts/greeter";
 /// The versions of Kubernetes whose schemas are kept, as a finding of CHART-003 names them.
 const VERSIONS: &str = "v1.33.0, v1.36.0, v1.37.0";
 
-/// Returns a repository of the test `name`, a checkout of git, with the repository's own members, and the files that their checks read, and with no chart.
+/// Returns a repository of the test `name`, a checkout of git, with the repository's own members, and the files that their checks read, and with no chart. The member `charts` has each of its checks but `placeholders`, which runs the packaging, whose own cases hold it.
 pub(crate) fn bare(name: &str) -> Tree {
     let tree = Tree::opened(name);
+    let members = tree.read("members.toml");
+    let (above, placeholders) = members
+        .split_once("[member.charts.check.placeholders]\n")
+        .unwrap();
+    let (_, below) = placeholders.split_once("\n\n").unwrap();
+    tree.write("members.toml", &format!("{above}{below}"));
     for path in READ {
         tree.takes(path, path);
     }
