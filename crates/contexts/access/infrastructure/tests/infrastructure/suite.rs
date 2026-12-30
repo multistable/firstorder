@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of its port's suite, each on an empty database of access's shape, as the database role that is designed to run the clause's calls: the platform's for its actor, the migrations' database role, which owns the tables, for an organisation's making, and the callers' for the rest. What the platform's is refused is the shape's test.
+//! The store on Postgres, held to each clause of its port's suite, each on an empty database of access's shape, as the database role that runs the clause's calls: the platform's for its actor, the migrations' database role, which owns the tables, for an organisation's making, and the callers' for the rest. What the platform's is refused is the shape's test.
 
 use access_ports::suite;
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};

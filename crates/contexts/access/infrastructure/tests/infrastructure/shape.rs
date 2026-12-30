@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, a change of the history of migrations among it; a run of the migrations not told both of their names is refused, and the store's manifest and its migrations say the keys that a run is told; a token's row takes a type's word alone, and is an actor's or a pool's as its type says; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
+//! What only Postgres shows: access's tables keep each organisation's rows apart; its two database roles pass no row rule by, are granted what their calls need and nothing else, and are refused the rest, a change of the history of migrations among it; a run of the migrations not told both of their names is refused, and the store's manifest and its migrations say the keys that a run is told; a token's row takes a type's word alone, is an actor's or a pool's as its type says, and lasts as long as its type does; the store keeps a token by its hash alone, an actor kept as the release before keeps one is a person, an id or a token given again reads that another row holds it, and the store reads a database dropped since it opened as a connection gone.
 
 use std::collections::BTreeSet;
 use std::slice;
 
-use access_ports::suite::{Stores, actor, at, email, keep_persons_token, token};
+use access_domain::{Token, TokenType};
+use access_ports::suite::{Stores, actor, at, email, keep_persons_token, keep_pools_token, token};
 use access_ports::{Failure, Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, PostgresStore, bound, migrate};
@@ -326,13 +327,31 @@ async fn a_tokens_row_takes_a_types_word_alone() {
     );
 }
 
-/// A token's row is an actor's or a pool's, as its type says, and never both or neither; one kept as the release before keeps it, naming no pool, is a laptop's; and one whose pool is no pool's id is corrupt.
+/// Keeps, through the store, a laptop's token for Grace and a pool's for the pool `main`, in `acme`, and returns each token's type and the seconds from when it was made to when it ends, as its row says.
+async fn lasting(empty: &Empty) -> Vec<(String, i64)> {
+    kept(empty, "acme", "grace@example.com", 2).await;
+    let pools = Token::made(TokenType::Pool, &id("acme"), &[2; 32]);
+    let unit = empty.begin(at(0, 0)).await;
+    let main = "main".parse().unwrap();
+    let unit = keep_pools_token(&empty.store(), unit, &main, &pools)
+        .await
+        .unwrap();
+    empty.finish(unit).await;
+    let mut reading = empty.database().begin().await.unwrap();
+    sqlx::query_as("SELECT kind, extract(epoch FROM ends - made)::bigint FROM tokens ORDER BY kind")
+        .fetch_all(reading.connection())
+        .await
+        .unwrap()
+}
+
+/// A token's row is an actor's or a pool's, as its type says, and never both or neither, and lasts as long as its type does; one kept as the release before keeps it, naming no pool, is a laptop's; and one whose pool is no pool's id is corrupt.
 ///
-/// Scenario: on a database of this release's tables, Grace's actor 1 is kept, then token rows are inserted by hand, each in a transaction of its own that is dropped: a laptop's with no actor and a pool, one with both, one with neither, a pool's with an actor and no pool, one with both and one with neither; then a laptop's that names no pool; and last a pool's in the organisation `acme`, whose pool is `Main`, is kept and read by the store.
+/// Scenario: on a database of this release's tables, Grace's actor 1 is kept, then token rows are inserted by hand, each in a transaction of its own that is dropped: a laptop's with no actor and a pool, one with both, one with neither, a pool's with an actor and no pool, one with both and one with neither; then a laptop's that names no pool; then the store keeps a laptop's token and a pool's in the organisation `acme`; and last a pool's there, whose pool is `Main`, is kept by hand and read by the store.
 ///
 /// Expected behavior:
 /// - the first six are refused by the check `tokens_kind_check`, with the code of a check that a row breaks, `23514`;
 /// - the seventh is taken;
+/// - the laptop's token that the store keeps ends 2,592,000 seconds after it was made, 30 days, and the pool's 7,776,000, 90 days;
 /// - the store's reading of the last is `Corrupt`.
 #[tokio::test]
 async fn a_tokens_row_is_an_actors_or_a_pools_as_its_type_says() {
@@ -374,6 +393,7 @@ async fn a_tokens_row_is_an_actors_or_a_pools_as_its_type_says() {
             (code, error.constraint().map(ToOwned::to_owned))
         }));
     }
+    let lasting = lasting(&empty).await;
     let mut writing = empty.database().begin().await.unwrap();
     sqlx::query(
         "INSERT INTO tokens (org, hash, pool, kind, made, ends)
@@ -394,6 +414,13 @@ async fn a_tokens_row_is_an_actors_or_a_pools_as_its_type_says() {
     let mut expected = vec![refused; 6];
     expected.push(None);
     assert_eq!(met, expected);
+    assert_eq!(
+        lasting,
+        [
+            ("laptop".to_owned(), 2_592_000),
+            ("pool".to_owned(), 7_776_000)
+        ]
+    );
     assert_eq!(
         read,
         Some(Failure::Corrupt(
