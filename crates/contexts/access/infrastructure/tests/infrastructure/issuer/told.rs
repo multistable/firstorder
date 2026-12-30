@@ -7,13 +7,13 @@ use std::sync::{Arc, Mutex};
 use access_ports::suite::{asked, code};
 use access_ports::{Away, Issuer as _, NotExchanged, Refused, Untrusted};
 use serde_json::{Value, json};
-use tracing::Level;
 use tracing::subscriber::{DefaultGuard, set_default};
+use tracing::{Instrument as _, Level, debug_span};
 use tracing_subscriber::fmt::format::FmtSpan;
 use wiremock::ResponseTemplate;
 
 use super::stand_in::{
-    DESCRIPTION, EXCHANGE, KEYS, Signer, StandIn, answer, exchange, issuer, part,
+    DESCRIPTION, EXCHANGE, Gate, KEYS, Signer, StandIn, answer, exchange, issuer, part,
 };
 
 /// The adapter's own target: its spans, and no dependency's.
@@ -118,6 +118,34 @@ async fn each_question_to_an_issuer_is_one_span_named_by_the_conventions() {
             called("GET", 1, DESCRIPTION, &json!({"error.type": "unreachable"})),
         ]
     );
+}
+
+/// A reading of what an issuer says of itself keeps no span of whoever began it open, since it may outlast them.
+///
+/// Scenario: a code is exchanged in a span of its asker's, who goes away while the stand-in is asked for its keys, before they come.
+///
+/// Expected behavior:
+/// - the asker's span is closed, though the keys are still asked for.
+#[tokio::test]
+async fn a_reading_keeps_no_askers_span_open() {
+    let (lines, _guard) = loudest();
+    let signer = Signer::new("one");
+    let stand_in = StandIn::publishing(&[signer.published()]).await;
+    let gate = Gate::before(&stand_in).await;
+    stand_in.describes(&gate, &["jwks_uri"]);
+    stand_in.gives(&signer.token(&stand_in.claims()));
+    let issuer = stand_in.issuer();
+
+    let _held = tokio::select! {
+        told = exchange(&issuer).instrument(debug_span!("asker")) => panic!("{told:?}"),
+        question = gate.asked() => question,
+    };
+
+    let closed = lines.text().lines().any(|line| {
+        let line: Value = serde_json::from_str(line).unwrap();
+        line["span"]["name"] == "asker" && line["fields"]["message"] == "close"
+    });
+    assert!(closed, "{}", lines.text());
 }
 
 /// No line, no span, no failure and no `Debug` of the adapter's holds a code, a verifier, a token or a claim's value, whatever comes of an exchange.

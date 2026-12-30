@@ -15,7 +15,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
 use wire::{Time, policy};
 
-use super::keys::{Key, Method};
+use super::keys::{Keys, Method};
 
 /// An identity token whose header is read, and whose signature is not checked yet: nothing of its claims is read before that.
 pub(super) struct Token<'text> {
@@ -26,9 +26,9 @@ pub(super) struct Token<'text> {
     /// Its claims, as bytes that nobody vouches for yet.
     claims: Vec<u8>,
     /// The method that its header says that it is signed by.
-    pub(super) method: Method,
+    method: Method,
     /// The id of the key that its header names, where it names one.
-    pub(super) key: Option<String>,
+    key: Option<String>,
 }
 
 impl<'text> Token<'text> {
@@ -36,7 +36,7 @@ impl<'text> Token<'text> {
     ///
     /// # Errors
     ///
-    /// [`Untrusted::Unread`] where it is not three parts of base64url with no padding, or its header is no JSON object, writes a member twice, holds `crit`, which asks that an extension be understood, or names its method or its key by no text; [`Untrusted::Unsigned`] where its method is `none`; and [`Untrusted::Method`] where it is any other than the two that the program takes, each symmetric one among them.
+    /// [`Untrusted::Unread`] where it is not three parts of base64url with no padding, or its header is no JSON object, writes a member twice, holds `crit`, which asks that an extension be understood, names no method, or names its method or its key by no text; [`Untrusted::Unsigned`] where its method is `none`; and [`Untrusted::Method`] where it is any other than the two that the program takes, each symmetric one among them.
     pub(super) fn read(text: &'text str) -> Result<Self, Untrusted> {
         let (signed, signature) = text.rsplit_once('.').ok_or(Untrusted::Unread)?;
         let (header, claims) = signed.split_once('.').ok_or(Untrusted::Unread)?;
@@ -60,12 +60,13 @@ impl<'text> Token<'text> {
         })
     }
 
-    /// Returns what the token says, where `key` signed it and it is an identity token.
+    /// Returns what the token says, where its key is one of `keys` and signed it, and it is an identity token.
     ///
     /// # Errors
     ///
-    /// [`Untrusted::Signature`] where the key did not sign it, before anything of its claims is read; [`Untrusted::NotIdentity`] where it names a use that is not to say who a person is; and [`Untrusted::Unread`] where its claims are no JSON object or write a member twice, one that each identity token has is missing or is of another type, or the nonce or the authorised party that they name is no text.
-    pub(super) fn claims(&self, key: &Key) -> Result<Claims, Untrusted> {
+    /// Where [`Keys::of`] finds it no key, what that says; [`Untrusted::Signature`] where the key did not sign it, before anything of its claims is read; [`Untrusted::NotIdentity`] where it names a use that is not to say who a person is; and [`Untrusted::Unread`] where its claims are no JSON object or write a member twice, one that each identity token has is missing or is of another type, or the nonce or the authorised party that they name is no text.
+    pub(super) fn claims(&self, keys: &Keys) -> Result<Claims, Untrusted> {
+        let key = keys.of(self.key.as_deref(), self.method)?;
         if !key.signed(self.signed.as_bytes(), &self.signature) {
             return Err(Untrusted::Signature);
         }
@@ -78,6 +79,11 @@ impl<'text> Token<'text> {
             return Err(Untrusted::NotIdentity);
         }
         claims(members)
+    }
+
+    /// Whether the token may be signed by a key that the issuer publishes later than those by which it was refused for `why`: none of them is its own. It names one that is not among them, or it names none, and none serves or the one that serves did not sign it. A key that it names and that did not sign it is its own, so no later one would serve it.
+    pub(super) fn may_be_of_a_later_key(&self, why: Untrusted) -> bool {
+        why == Untrusted::UnknownKey || (why == Untrusted::Signature && self.key.is_none())
     }
 }
 

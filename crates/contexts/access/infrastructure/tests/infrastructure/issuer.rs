@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod read;
 #[cfg(test)]
+mod reading;
+#[cfg(test)]
 mod stand_in;
 #[cfg(test)]
 mod told;
@@ -24,7 +26,8 @@ use tokio::time::Instant;
 use wiremock::{Request, Respond, ResponseTemplate};
 
 use stand_in::{
-    BACK, CLIENT, DESCRIPTION, EXCHANGE, KEYS, Signer, StandIn, answer, exchange, part, seconds,
+    BACK, CLIENT, DESCRIPTION, EXCHANGE, Gate, KEYS, Signer, StandIn, answer, exchange, later,
+    part, seconds,
 };
 
 /// The issuer under test, with the stand-in that it asks, which lives as long as it.
@@ -245,8 +248,23 @@ fn refused(stand_in: &StandIn, signer: &Signer) -> Vec<(&'static str, String, Re
             untrusted(Untrusted::Signature),
         ),
         (
+            "signed by such a key under that id, with claims that are no object",
+            Signer::new("one").signs(&header("ES256"), "[]"),
+            untrusted(Untrusted::Signature),
+        ),
+        (
             "of another audience",
             changed("aud", json!("another-program")),
+            Refusal::NotProven(NotProven::Audience),
+        ),
+        (
+            "of this program's audience and of another beside it",
+            changed("aud", json!([CLIENT, "zeta"])),
+            Refusal::NotProven(NotProven::Audience),
+        ),
+        (
+            "of this program's audience, and issued to another program",
+            changed("azp", json!("zeta")),
             Refusal::NotProven(NotProven::Audience),
         ),
         (
@@ -307,91 +325,6 @@ async fn a_token_with_one_thing_wrong_is_refused_by_its_own_code() {
     }
 }
 
-/// A key that the issuer has published since its keys were read is found by one more read, and the description is never read again.
-///
-/// Scenario: a stand-in gives a token of its one key, then publishes a second key in its place and gives two tokens of that one.
-///
-/// Expected behavior:
-/// - each of the three tokens gives its claims;
-/// - the keys were read twice, and the description once.
-#[tokio::test]
-async fn a_key_published_since_is_found_by_one_more_read() {
-    let (first, second) = (Signer::new("one"), Signer::new("two"));
-    let stand_in = StandIn::publishing(&[first.published()]).await;
-    let issuer = stand_in.issuer();
-    stand_in.gives(&first.token(&stand_in.claims()));
-
-    let before = exchange(&issuer).await;
-    stand_in.publishes(&[second.published()]);
-    stand_in.gives(&second.token(&stand_in.claims()));
-    let after = [exchange(&issuer).await, exchange(&issuer).await];
-
-    assert!(before.is_ok(), "{before:?}");
-    assert!(after.iter().all(Result::is_ok), "{after:?}");
-    assert_eq!(stand_in.times(KEYS).await, 2);
-    assert_eq!(stand_in.times(DESCRIPTION).await, 1);
-}
-
-/// Moves this test's clock on by `seconds`, and lets it run again: an answer of the stand-in takes real time.
-async fn later(seconds: u64) {
-    tokio::time::pause();
-    tokio::time::advance(Duration::from_secs(seconds)).await;
-    tokio::time::resume();
-}
-
-/// A key that the issuer does not publish is asked for once a minute at most, however many tokens name one.
-///
-/// Scenario: a stand-in gives tokens of three keys that it does not publish, the first two at once, the third 50 seconds later, and the first again 10 seconds after that.
-///
-/// Expected behavior:
-/// - each is refused as of an unknown key;
-/// - the keys were read twice for the first token, as they were not held yet, not again for the second and the third, and once more for the last.
-#[tokio::test]
-async fn an_unknown_key_is_asked_for_once_a_minute_at_most() {
-    let stand_in = StandIn::publishing(&[Signer::new("one").published()]).await;
-    let issuer = stand_in.issuer();
-    let mut read = Vec::new();
-
-    for (id, wait) in [("two", 0), ("three", 0), ("four", 50), ("two", 10)] {
-        later(wait).await;
-        stand_in.gives(&Signer::new(id).token(&stand_in.claims()));
-        let told = exchange(&issuer).await;
-        assert_eq!(told, Err(Untrusted::UnknownKey.into()), "{id}");
-        read.push(stand_in.times(KEYS).await);
-    }
-
-    assert_eq!(read, [2, 2, 2, 3]);
-}
-
-/// Where the keys cannot be read again, nobody knows whether the issuer publishes the key that a token names, so the issuer is away and the token is not refused.
-///
-/// Scenario: a stand-in that gave its keys once answers 503 for them, and gives two tokens of a key that it did not publish then; a minute later it publishes that key.
-///
-/// Expected behavior:
-/// - the first two find the issuer unreachable, by one read of the keys between them;
-/// - the token gives its claims a minute later.
-#[tokio::test]
-async fn an_unknown_key_that_cannot_be_asked_for_is_an_issuer_away() {
-    let (first, second) = (Signer::new("one"), Signer::new("two"));
-    let stand_in = StandIn::publishing(&[first.published()]).await;
-    let issuer = stand_in.issuer();
-    stand_in.gives(&first.token(&stand_in.claims()));
-    exchange(&issuer).await.unwrap();
-    stand_in.answers(KEYS, ResponseTemplate::new(503));
-    stand_in.gives(&second.token(&stand_in.claims()));
-
-    let away = [exchange(&issuer).await, exchange(&issuer).await];
-    let read = stand_in.times(KEYS).await;
-    stand_in.publishes(&[second.published()]);
-    later(60).await;
-    let back = exchange(&issuer).await;
-
-    let unreachable = Err(Away::Unreachable.into());
-    assert_eq!(away, [unreachable.clone(), unreachable]);
-    assert_eq!(read, 2);
-    assert!(back.is_ok(), "{back:?}");
-}
-
 /// An answer that says that it was asked for, and then does not come.
 struct Never(Arc<Notify>);
 
@@ -433,6 +366,60 @@ async fn an_issuer_silent_for_ten_seconds_is_away() {
     }
 }
 
+/// All that one exchange comes to has ten seconds, and not each question of it ten.
+///
+/// Scenario: a stand-in describes itself six seconds after it was asked, and is then asked to exchange a code, which it would do six seconds later.
+///
+/// Expected behavior:
+/// - it is told as unreachable, ten seconds after the exchange began.
+#[tokio::test]
+async fn an_exchange_has_ten_seconds_for_all_that_it_asks() {
+    let stand_in = StandIn::publishing(&[]).await;
+    let gate = Gate::before(&stand_in).await;
+    stand_in.describes(&gate, &["issuer", "token_endpoint"]);
+    let issuer = stand_in::issuer(&gate.address());
+    let began = Instant::now();
+
+    let (told, _held) = tokio::join!(exchange(&issuer), async {
+        let question = gate.asked().await;
+        later(6).await;
+        question.passes().await;
+        let question = gate.asked().await;
+        tokio::time::pause();
+        question
+    });
+
+    assert_eq!(told, Err(Away::Unreachable.into()));
+    assert_eq!(began.elapsed().as_secs(), 10);
+}
+
+/// A code whose answer is broken off is not sent again: nobody knows whether the issuer took it.
+///
+/// Scenario: a stand-in is asked twice to exchange a code, and each time is sent it whole; the connection is closed the first time before anything of the answer has come, and the second in the middle of its body.
+///
+/// Expected behavior:
+/// - each time it is told as unreachable;
+/// - each time the stand-in was asked for one exchange.
+#[tokio::test]
+async fn a_code_whose_answer_is_broken_off_is_sent_once() {
+    for last in ["", "access_token"] {
+        let signer = Signer::new("one");
+        let stand_in = StandIn::publishing(&[signer.published()]).await;
+        stand_in.gives(&signer.token(&stand_in.claims()));
+        let gate = Gate::before(&stand_in).await;
+        stand_in.describes(&gate, &["token_endpoint"]);
+        let issuer = stand_in.issuer();
+
+        let told = tokio::select! {
+            told = exchange(&issuer) => told,
+            never = async { loop { gate.asked().await.breaks_off(last).await } } => never,
+        };
+
+        assert_eq!(told, Err(Away::Unreachable.into()), "{last:?}");
+        assert_eq!(stand_in.times(EXCHANGE).await, 1, "{last:?}");
+    }
+}
+
 /// An issuer whose name is no address that only it can read is not asked at all.
 ///
 /// Scenario: an issuer is built for a name of `http` on another machine, for one that is no address, and for one of `https`.
@@ -453,4 +440,50 @@ fn an_issuer_that_anyone_could_answer_for_is_not_built() {
     assert_eq!(built("http://issuer.example.com"), Some(Unbuilt::Address));
     assert_eq!(built("issuer"), Some(Unbuilt::Address));
     assert_eq!(built("https://issuer.example.com/one"), None);
+}
+
+/// What the issuer refuses is told by the code that the standard gives it, and an answer that is no refusal of the standard's is an issuer away.
+///
+/// Scenario: a stand-in answers an exchange by each code of RFC 6749, section 5.2, by one that is none of them, by no code, by a redirect, by a success with no identity token, and by 500; then the exchange is asked at a port where nothing listens.
+///
+/// Expected behavior:
+/// - `invalid_grant` is the code's, and the others of the standard are the program's;
+/// - each other answer is unreadable, but for 500 and the silent port, which are unreachable.
+#[tokio::test]
+async fn an_exchange_refused_is_told_by_the_standards_codes() {
+    let stand_in = StandIn::publishing(&[]).await;
+    let code = |code: &str| {
+        answer(
+            400,
+            &json!({ "error": code, "error_description": "planted" }),
+        )
+    };
+    let unreadable = NotExchanged::Away(Away::Unreadable);
+    let unreachable = NotExchanged::Away(Away::Unreachable);
+    let program = NotExchanged::Refused(Refused::Program);
+    let moved = ResponseTemplate::new(307)
+        .insert_header("location", format!("{}/moved", stand_in.address()));
+    let cases = [
+        (code("invalid_grant"), NotExchanged::Refused(Refused::Code)),
+        (code("invalid_client"), program),
+        (code("invalid_request"), program),
+        (code("invalid_scope"), program),
+        (code("unauthorized_client"), program),
+        (code("unsupported_grant_type"), program),
+        (code("another"), unreadable),
+        (answer(400, &json!({})), unreadable),
+        (moved, unreadable),
+        (answer(200, &json!({"access_token": "one"})), unreadable),
+        (ResponseTemplate::new(500), unreachable),
+    ];
+    let asked = stand_in.issuer();
+
+    for (n, (given, told)) in cases.into_iter().enumerate() {
+        stand_in.answers(EXCHANGE, given);
+        assert_eq!(exchange(&asked).await, Err(told), "the answer {n}");
+    }
+
+    let silent = exchange(&stand_in::issuer("http://127.0.0.1:1")).await;
+    assert_eq!(silent, Err(unreachable));
+    assert_eq!(stand_in.times("/moved").await, 0);
 }

@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the adapter reads of an issuer, and what it takes for none: a token, a set of keys, a description and the answer to an exchange, each with one thing changed.
+//! What the adapter reads of an issuer, and what it takes for none: a token, a set of keys and a description, each with one thing changed.
 
 use std::collections::BTreeSet;
 
 use access_domain::sign_in::{ClaimedAddress, Client};
 use access_ports::suite::{asked, email};
-use access_ports::{Away, Issuer as _, NotExchanged, Refused, Untrusted};
+use access_ports::{Away, Issuer as _, NotExchanged, Untrusted};
 use ring::hmac;
 use serde_json::{Value, json};
 use wiremock::ResponseTemplate;
 
-use super::stand_in::{
-    CLIENT, DESCRIPTION, EXCHANGE, KEYS, Signer, StandIn, answer, exchange, issuer, part,
-};
+use super::stand_in::{CLIENT, DESCRIPTION, KEYS, Signer, StandIn, answer, exchange, part};
 
 /// How many bytes of an answer the adapter reads.
 const MOST: usize = 256 * 1024;
@@ -45,9 +43,9 @@ fn rsa(id: &str, modulus: &str) -> Value {
     json!({"alg": "RS256", "e": "AQAB", "kid": id, "kty": "RSA", "n": modulus, "use": "sig"})
 }
 
-/// Returns a made-up modulus of 256 bytes whose first is `first` and whose others are each 7.
-fn modulus(first: u8) -> String {
-    let mut bytes = [7; 256];
+/// Returns a made-up modulus of `BYTES` bytes whose first is `first` and whose others are each 7.
+fn modulus<const BYTES: usize>(first: u8) -> String {
+    let mut bytes = [7; BYTES];
     bytes[0] = first;
     part(bytes)
 }
@@ -90,6 +88,31 @@ async fn the_standards_own_token_is_signed_by_its_own_key() {
         "picture",
     ];
     assert_eq!(stated, expected);
+}
+
+/// Each audience that a token names is read, and the party that it was issued to, for the domain to judge.
+///
+/// Scenario: a stand-in gives a token for this program and for two more, issued to this one, which says that it is an identity token.
+///
+/// Expected behavior:
+/// - the claims hold the three audiences, and this program as the authorised party.
+#[tokio::test]
+async fn each_audience_and_the_authorised_party_are_read() {
+    let signer = Signer::new("one");
+    let stand_in = StandIn::publishing(&[signer.published()]).await;
+    let changes = [
+        ("aud", json!(["another", CLIENT, "zeta"])),
+        ("azp", json!(CLIENT)),
+        ("token_use", json!("id")),
+    ];
+    stand_in.gives(&changed(&signer, stand_in.claims(), &changes));
+
+    let claims = exchange(&stand_in.issuer()).await.unwrap();
+
+    let client = |id| Client::read(id).unwrap();
+    let audiences = ["another", CLIENT, "zeta"].map(client);
+    assert_eq!(claims.audiences, BTreeSet::from(audiences));
+    assert_eq!(claims.authorised_party, Some(client(CLIENT)));
 }
 
 /// Returns the token of `claims` with `changes` made to them, a claim changed to null taken out, which `signer` signs.
@@ -219,7 +242,7 @@ async fn a_token_of_another_form_is_not_read() {
 
 /// A claim of another type than the standard gives it is taken for no value, and a nonce of another type is not read as one that the token lacks: the token is refused.
 ///
-/// Scenario: a stand-in gives tokens that differ from a whole one in the type of one claim: the two times and the audience, each as other types, the right value inside where the type can hold it, and the nonce and the authorised party, which a token may lack, as no text.
+/// Scenario: a stand-in gives tokens that differ from a whole one in the type of one claim: the two times and the audience, each as other types, the right value inside where the type can hold it, and the end as a number that is not whole; and the nonce and the authorised party, which a token may lack, as no text.
 ///
 /// Expected behavior:
 /// - each is refused as a token that the program cannot read.
@@ -232,6 +255,7 @@ async fn a_claim_of_another_type_is_refused() {
         ("exp", json!(whole["exp"].to_string())),
         ("exp", json!([whole["exp"]])),
         ("exp", json!(true)),
+        ("exp", json!(1_797_764_400.5)),
         ("iat", json!(whole["iat"].to_string())),
         ("iat", json!({"seconds": whole["iat"]})),
         ("aud", json!(1)),
@@ -268,7 +292,7 @@ async fn a_symmetric_method_with_an_empty_key_is_refused() {
 
     let mut told = Vec::new();
 
-    for key in [secret, rsa("one", &modulus(0x80))] {
+    for key in [secret, rsa("one", &modulus::<256>(0x80))] {
         for signature in [signature.as_str(), ""] {
             let token = format!("{signed}.{signature}");
             told.push(refused(&stand_in, std::slice::from_ref(&key), &token).await);
@@ -286,21 +310,23 @@ async fn refused(stand_in: &StandIn, keys: &[Value], token: &str) -> Option<NotE
     exchange(&stand_in.issuer()).await.err()
 }
 
-/// A published key that is not for the check of signatures, that is of no method of ours, or that is weaker than its method allows, is no key.
+/// A published key that is not for the check of signatures, or that is of no method of ours, is no key.
 ///
-/// Scenario: a stand-in publishes its key whole, and then with one member changed at a time, and gives a token of that key; then it publishes made-up RSA keys of 2,048 and of 2,047 bits, and gives a token that names them.
+/// Scenario: a stand-in publishes its key whole, and then with one member changed or left out at a time, and gives a token of that key.
 ///
 /// Expected behavior:
-/// - the key whole, and one that is said to be for verifying, give the claims;
-/// - one for encryption, for signing alone, of another method, on another curve or with a short coordinate is unknown;
-/// - the RSA key of 2,048 bits is found, and did not sign; the one of 2,047 bits is unknown.
+/// - the key whole, one that is said to be for verifying, one that does not say its use and one that does not say its method give the claims;
+/// - one for encryption, for signing alone, of a method that the program does not take or of the other that it does, on another curve or with a short coordinate is unknown.
 #[tokio::test]
-async fn a_key_that_is_not_for_signatures_or_is_too_weak_is_none() {
+async fn a_key_that_is_not_for_signatures_is_none() {
     let signer = Signer::new("one");
     let stand_in = StandIn::publishing(&[]).await;
     let with = |name: &str, value: Value| {
         let mut key = signer.published();
         key[name] = value;
+        key.as_object_mut()
+            .unwrap()
+            .retain(|_, value| !value.is_null());
         key
     };
     let token = signer.token(&stand_in.claims());
@@ -308,9 +334,12 @@ async fn a_key_that_is_not_for_signatures_or_is_too_weak_is_none() {
     let cases = [
         (signer.published(), None),
         (with("key_ops", json!(["verify"])), None),
+        (with("use", Value::Null), None),
+        (with("alg", Value::Null), None),
         (with("use", json!("enc")), unknown),
         (with("key_ops", json!(["sign"])), unknown),
         (with("alg", json!("ES384")), unknown),
+        (with("alg", json!("RS256")), unknown),
         (with("crv", json!("P-384")), unknown),
         (with("x", json!("AAAA")), unknown),
     ];
@@ -319,13 +348,28 @@ async fn a_key_that_is_not_for_signatures_or_is_too_weak_is_none() {
         let told = refused(&stand_in, std::slice::from_ref(&key), &token).await;
         assert_eq!(told, why, "{key}");
     }
+}
 
+/// An RSA key that is shorter than its method allows is no key.
+///
+/// Scenario: a stand-in publishes made-up RSA keys of 2,048, of 2,047 and of 1,024 bits, one at a time, and gives a token that names them and that none of them signed.
+///
+/// Expected behavior:
+/// - the key of 2,048 bits is found, and did not sign;
+/// - the two shorter ones are unknown.
+#[tokio::test]
+async fn an_rsa_key_of_less_than_2048_bits_is_none() {
+    let stand_in = StandIn::publishing(&[]).await;
     let claims = stand_in.claims().to_string();
-    let token = signer.signs(r#"{"alg":"RS256","kid":"rsa"}"#, &claims);
-    let whole = refused(&stand_in, &[rsa("rsa", &modulus(0x80))], &token).await;
-    let small = refused(&stand_in, &[rsa("rsa", &modulus(0x7f))], &token).await;
+    let token = Signer::new("one").signs(r#"{"alg":"RS256","kid":"rsa"}"#, &claims);
+
+    let whole = refused(&stand_in, &[rsa("rsa", &modulus::<256>(0x80))], &token).await;
+    let small = refused(&stand_in, &[rsa("rsa", &modulus::<256>(0x7f))], &token).await;
+    let half = refused(&stand_in, &[rsa("rsa", &modulus::<128>(0x80))], &token).await;
+
+    let unknown = Some(Untrusted::UnknownKey.into());
     assert_eq!(whole, Some(Untrusted::Signature.into()));
-    assert_eq!(small, unknown);
+    assert_eq!([small, half], [unknown, unknown]);
 }
 
 /// Where more than one key could be the one that signed, none is taken, and where one alone could, a token need not name it.
@@ -343,7 +387,7 @@ async fn a_token_that_several_keys_could_have_signed_is_refused() {
     let named = one.token(&stand_in.claims());
     let unnamed = one.signs(r#"{"alg":"ES256"}"#, &stand_in.claims().to_string());
     let twin = Signer::new("one").published();
-    let other = rsa("rsa", &modulus(0x80));
+    let other = rsa("rsa", &modulus::<256>(0x80));
     let several = Some(Untrusted::SeveralKeys.into());
     let cases = [
         ("one id", &named, vec![one.published(), twin], several),
@@ -378,7 +422,10 @@ async fn a_token_that_several_keys_could_have_signed_is_refused() {
 #[tokio::test]
 async fn a_pools_set_of_keys_is_read() {
     let ids = ["made+up/one=", "made+up/two="];
-    let keys = [rsa(ids[0], &modulus(0x9c)), rsa(ids[1], &modulus(0xb1))];
+    let keys = [
+        rsa(ids[0], &modulus::<256>(0x9c)),
+        rsa(ids[1], &modulus::<256>(0xb1)),
+    ];
     let stand_in = StandIn::publishing(&keys).await;
     let header = json!({"kid": ids[1], "alg": "RS256"}).to_string();
     let claims = stand_in.claims().to_string();
@@ -441,51 +488,5 @@ async fn a_description_that_is_not_the_issuers_is_not_taken() {
     let sent = issuer.begin(&asked).await;
 
     assert!(sent.is_ok(), "{sent:?}");
-    assert_eq!(stand_in.times("/moved").await, 0);
-}
-
-/// What the issuer refuses is told by the code that the standard gives it, and an answer that is no refusal of the standard's is an issuer away.
-///
-/// Scenario: a stand-in answers an exchange by each code of RFC 6749, section 5.2, by one that is none of them, by no code, by a redirect, by a success with no identity token, and by 500; then the exchange is asked at a port where nothing listens.
-///
-/// Expected behavior:
-/// - `invalid_grant` is the code's, and the others of the standard are the program's;
-/// - each other answer is unreadable, but for 500 and the silent port, which are unreachable.
-#[tokio::test]
-async fn an_exchange_refused_is_told_by_the_standards_codes() {
-    let stand_in = StandIn::publishing(&[]).await;
-    let code = |code: &str| {
-        answer(
-            400,
-            &json!({ "error": code, "error_description": "planted" }),
-        )
-    };
-    let unreadable = NotExchanged::Away(Away::Unreadable);
-    let unreachable = NotExchanged::Away(Away::Unreachable);
-    let program = NotExchanged::Refused(Refused::Program);
-    let moved = ResponseTemplate::new(307)
-        .insert_header("location", format!("{}/moved", stand_in.address()));
-    let cases = [
-        (code("invalid_grant"), NotExchanged::Refused(Refused::Code)),
-        (code("invalid_client"), program),
-        (code("invalid_request"), program),
-        (code("invalid_scope"), program),
-        (code("unauthorized_client"), program),
-        (code("unsupported_grant_type"), program),
-        (code("another"), unreadable),
-        (answer(400, &json!({})), unreadable),
-        (moved, unreadable),
-        (answer(200, &json!({"access_token": "one"})), unreadable),
-        (ResponseTemplate::new(500), unreachable),
-    ];
-    let asked = stand_in.issuer();
-
-    for (n, (given, told)) in cases.into_iter().enumerate() {
-        stand_in.answers(EXCHANGE, given);
-        assert_eq!(exchange(&asked).await, Err(told), "the answer {n}");
-    }
-
-    let silent = exchange(&issuer("http://127.0.0.1:1")).await;
-    assert_eq!(silent, Err(unreachable));
     assert_eq!(stand_in.times("/moved").await, 0);
 }

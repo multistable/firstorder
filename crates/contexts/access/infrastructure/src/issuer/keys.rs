@@ -168,11 +168,6 @@ impl Keys {
         Some(Self(set.keys.iter().filter_map(Key::read).collect()))
     }
 
-    /// Whether one of them has the id `id`.
-    pub(super) fn holds(&self, id: &str) -> bool {
-        self.0.iter().any(|key| key.id.as_deref() == Some(id))
-    }
-
     /// Returns the key that signed a token whose header names the key `id`, where it names one, and says that it is signed by `method`.
     ///
     /// The key's own method is the one that counts: the header's is compared with it, and never chooses how a signature is checked.
