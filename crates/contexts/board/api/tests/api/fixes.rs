@@ -5,7 +5,7 @@ use firstorder_board_api::fix;
 use wire::endpoints::{Address, CARD_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT};
 use wire::{Code, Open};
 
-/// The codes that no request to the board's endpoints meets today: those of the command line alone; those of the board's that no laptop's session meets, or meets only past a refusal that it meets first, `person_only`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; those of a plan, which no endpoint takes yet; those that the endpoints of a pool's runner alone refuse with, `no_pool` and `holds_nul`, whose fixes are flow's; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
+/// The codes that no request to the board's endpoints meets today: those of the command line alone; those of the board's that neither a laptop's session nor an automation meets, or that each meets only past a refusal that it meets first, `person_only` or `not_permitted`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since no endpoint writes an object yet; those of a plan, which no endpoint takes yet; those that the endpoints of a pool's runner alone refuse with, `no_pool` and `holds_nul`, whose fixes are flow's; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
 const UNMET: &[Code] = &[
     Code::Taken,
     Code::NoBrief,
