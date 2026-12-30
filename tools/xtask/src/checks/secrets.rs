@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Looks for a secret in the files that git lists, and proves each time that it would find one.
 //!
-//! The scanner passes over a file that opens as a program or a database does, and over one that is named as an archive and is none. So it reads a copy of each file too, in which a line of text stands first and whose name says nothing, and what it finds there is said of the file. An archive it opens by itself, where it reads the file.
+//! The scanner passes over a file whose name its own settings list, as an image's or a lock file's, and over most that open or are named as an archive and are none. So it reads a copy of each file too, in which a line of text stands first and whose name says nothing, and what it finds there is said of the file. An archive it opens by itself, where it reads the file.
 //!
 //! The copies stand in a folder that nobody else can open, for as long as the scan runs. Where it was killed, the next scan takes the folder away.
 //!
@@ -13,6 +13,7 @@ use std::io::{self, Read as _};
 use std::path::Path;
 use std::process::{Command, ExitStatus};
 
+use serde::Deserialize;
 use serde_json::Value;
 
 use crate::checks::tree::{self, Listed};
@@ -27,13 +28,16 @@ const SCANNER: &str = "betterleaks";
 /// The scanner's settings, from the root.
 const SETTINGS: &str = "tools/xtask/betterleaks.toml";
 
-/// The letters of a token: each digit and each letter but `L` and `l`, so that no token is passed over by chance. The pinned scanner's own settings run one filter over the findings of every rule, and its first pattern, `(?i)^true|false|null$`, passes over a token that holds `false` or ends in `null`, in any case. No token of this form meets the filter's other patterns, nor its two fixed texts: the first is the alphabet, and a token holds no `l`; the second holds hyphens, and a token holds none. The filter is the scanner's own: read it again, whole, where its pin moves.
+/// The flags by which no secret that is found leaves this machine, whatever a variable says: the scanner can send each to the service that it opens, to say whether it is good and what it may do there. That shows only where a service answers, so no test holds that the scanner heeds them, and review does.
+const UNSENT: [&str; 2] = ["--validate=false", "--analyze=false"];
+
+/// The letters of a token: each digit and each letter but `L` and `l`, so that the filter that the pinned scanner runs over the findings of every rule passes over no token. The filter is thirteen patterns, each held to the whole of a secret, and two fixed texts that a secret may hold anywhere. No pattern matches what opens with `ghp_`. The first text is the alphabet in order, in any case: a token of every letter could hold it, and one with no `l` cannot. The second holds hyphens, and a token holds none. The filter stands in the scanner's own settings: read it again, whole, where the pin moves.
 const LETTERS: &[u8; 60] = b"0123456789ABCDEFGHIJKMNOPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 /// What stands first in each copy.
 const FIRST: &[u8] = b"What follows is the file.\n";
 
-/// What the scanner passes over where it is not copied, each by a name, and how such a file opens: those that it knows by their first bytes, an image, a text, and a text that is named as an archive.
+/// The forms of file that a token is planted in, each by a name, and how such a file opens: those that are known by their first bytes, an image, a text, and a text that is named as an archive.
 const FORMS: [(&str, &[u8]); 10] = [
     ("a.class", b"\xca\xfe\xba\xbe\0\0\0\x41"),
     ("a.elf", b"\x7fELF\x02\x01\x01\0"),
@@ -46,6 +50,13 @@ const FORMS: [(&str, &[u8]); 10] = [
     ("a.wasm", b"\0asm\x01\0\0\0"),
     ("a.zip", b""),
 ];
+
+/// What the scanner prints, as far as it is read.
+#[derive(Deserialize)]
+struct Report {
+    /// Each secret that it found, as it says it.
+    findings: Vec<Value>,
+}
 
 /// Returns a finding for each secret in the files of the repository, and for each file that cannot be read for its name.
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
@@ -151,7 +162,6 @@ fn judged(
     read: impl Fn(usize, &str) -> Result<Option<Vec<u8>>, Failure>,
 ) -> Result<Vec<Finding>, Failure> {
     tool::end_with_this()?;
-    // It holds no list of what to pass over.
     let scratch = Scratch::new(root, "secrets").map_err(|error| uncopied(&error))?;
     let own = scratch.own.clone();
     let said = copy(root, &own, files, read).and_then(|()| scan(root, &own, originals));
@@ -162,7 +172,8 @@ fn judged(
     let mut secrets = BTreeMap::new();
     let (report, ended) = said?;
     for one in report {
-        let named = one.get("File").and_then(Value::as_str).unwrap_or_default();
+        let named = one.pointer("/location/path").and_then(Value::as_str);
+        let named = named.unwrap_or_default();
         let copied = named.strip_prefix(&own).and_then(|name| {
             name.strip_prefix('/')?
                 .strip_suffix(".txt")?
@@ -232,24 +243,33 @@ fn token() -> io::Result<String> {
 /// Runs the scanner over `files` and the folder `own`, and returns what it names, and how it ended.
 fn scan(root: &Path, own: &str, files: &[String]) -> Result<(Vec<Value>, ExitStatus), Failure> {
     let fails = |what: &str| {
-        // Run without these settings, it would read its own, and not meet a fault of ours.
+        // Run without these settings, it would read its own, and not meet a fault of ours. Whoever runs it may have a variable that has it send what it finds, so the flags that keep it here are said too.
+        let unsent = UNSENT.join(" ");
         let fix = format!(
-            "run `target/tools/bin/{SCANNER} dir --config {SETTINGS} --redact` by hand, and correct what stops it"
+            "run `target/tools/bin/{SCANNER} filesystem --config {SETTINGS} --redact {unsent}` by hand, and correct what stops it"
         );
         Failure::new(SCANNER, what, &fix)
     };
-    let ended = Command::new(SCANNER)
-        .args(["dir", "--no-banner", "--no-color", "--redact"])
-        .args(["--log-level", "error", "--ignore-gitleaks-allow"])
-        .args(["--config", SETTINGS, "--gitleaks-ignore-path", own])
-        .args(["--report-format", "json", "--report-path", "-", "--"])
+    let mut scanner = Command::new(SCANNER);
+    for (name, _) in std::env::vars_os() {
+        // One of the scanner's own variables names a list of what to pass over, and no planted token shows what that hides. So it is given none of them, whatever each does.
+        if name.to_string_lossy().starts_with("BETTERLEAKS") {
+            scanner.env_remove(name);
+        }
+    }
+    let ended = scanner
+        .args(["filesystem", "--no-banner", "--no-color", "--redact"])
+        .args(["--log-level", "error", "--no-allow-signatures"])
+        .args(UNSENT)
+        .args(["--config", SETTINGS, "--output", "-", "--"])
         .arg(own)
         .args(files)
         .env("PATH", pins::path(root, &[])?)
         .current_dir(root)
         .output()
         .map_err(|error| fails(&format!("it did not start: {error}")))?;
-    let report = serde_json::from_slice(&ended.stdout).map(|report| (report, ended.status));
+    let report =
+        serde_json::from_slice(&ended.stdout).map(|Report { findings }| (findings, ended.status));
     // What it wrote to standard error is left out: nothing shows that it never quotes a file.
     report.map_err(|_| {
         fails(&format!(
@@ -262,15 +282,16 @@ fn scan(root: &Path, own: &str, files: &[String]) -> Result<(Vec<Value>, ExitSta
 /// Returns the finding of a secret in the file at `path`, whose text is not said, with the rule's `fix`. So many lines stand `above` the file in what was scanned.
 fn finding(one: &Value, path: &str, above: u32, fix: &str) -> Finding {
     let text = |key: &str| one[key].as_str().unwrap_or_default();
-    let line = one["StartLine"]
-        .as_u64()
+    let line = one
+        .pointer("/location/start_line")
+        .and_then(Value::as_u64)
         .and_then(|line| line.try_into().ok());
     let line: u32 = line.unwrap_or(1);
     Finding {
         path: path.to_owned(),
         line: line.saturating_sub(above).max(1),
-        rule: format!("{SCANNER}/{}", text("RuleID")),
-        message: sentence(text("Description")),
+        rule: format!("{SCANNER}/{}", text("rule_id")),
+        message: sentence(text("description")),
         fix: fix.to_owned(),
     }
 }

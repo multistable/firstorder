@@ -7,6 +7,7 @@ mod nowhere;
 mod pages;
 mod part;
 mod pools;
+mod ready;
 mod signing;
 
 use std::future::{Future, IntoFuture};
@@ -18,6 +19,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
+use axum::response::Response;
 use axum::routing::get;
 use board_infrastructure::PostgresStore;
 use cli::{Part, Refused, Serve, Serving};
@@ -43,7 +45,7 @@ use signing::Keys;
 /// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
 const HEALTH: &str = "/healthz";
 
-/// The path at which the server answers whether it can serve, which the chart's probe of readiness asks, as a test of the charts' checks holds.
+/// The path at which the server answers whether it can serve, and which build the program is, as [`ready`] says, which the chart's probe of readiness asks, as a test of the charts' checks holds.
 const READY: &str = "/readyz";
 
 /// The front, as a refusal names the part.
@@ -460,8 +462,13 @@ async fn healthz() -> StatusCode {
     StatusCode::OK
 }
 
-/// Answers whether the server can serve: 200 where a transaction of its database begins and ends, else 503. A failure is read as a store reads one, so that a connection that was refused is the same log line here: a front that is asked nothing else, since it is not ready, still says why.
-async fn readyz(State(database): State<Database>) -> StatusCode {
+/// Answers whether the server can serve, by [`status`], and beside it, ready or not, which build the program is, by [`ready::said`].
+async fn readyz(State(database): State<Database>) -> Response {
+    ready::said(status(&database).await, ready::BUILD)
+}
+
+/// Returns 200 where a transaction of `database` begins and ends, else 503. A failure is read as a store reads one, so that a connection that was refused is the same log line here: a front that is asked nothing else, since it is not ready, still says why.
+async fn status(database: &Database) -> StatusCode {
     let ended = match database.begin().await {
         Ok(transaction) => transaction.finish().await,
         Err(failure) => Err(failure),

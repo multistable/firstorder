@@ -6,7 +6,9 @@ use std::path::Path;
 
 use crate::tree::{Tree, unread};
 
-/// How a file of each form opens that the scanner passes over, as `printf` writes it.
+mod listed;
+
+/// How a file of each form opens that is no text, as `printf` writes it.
 const FORMS: [(&str, &str); 7] = [
     ("f.class", "\\312\\376\\272\\276\\0\\0\\0\\101"),
     ("g.elf", "\\177ELF\\2\\1\\1\\0"),
@@ -17,7 +19,7 @@ const FORMS: [(&str, &str); 7] = [
     ("l.wasm", "\\0asm\\1\\0\\0\\0"),
 ];
 
-/// The names of archives, which the scanner passes over where they hold a text.
+/// The names of archives, most of which the scanner passes over where they hold a text.
 const ARCHIVES: [&str; 11] = [
     "m.7z", "m.br", "m.bz2", "m.gz", "m.lz4", "m.rar", "m.tar", "m.tgz", "m.xz", "m.zip", "m.zst",
 ];
@@ -119,7 +121,7 @@ fn a_scan_that_reads_no_file_of_one_form_is_not_trusted() {
 
 /// No token that is planted is one that the scanner passes over by chance.
 ///
-/// Scenario: a scanner stands in for the real one, and names each file that holds a planted token, but one whose token holds an `l`, in either case: the letter that both `false` and `null` hold, and the scanner's own filter passes over a token that holds the one or ends in the other. So it holds a token to the letters that it is drawn from, and not to the filter: one of another word is seen by whoever reads it again where the scanner's pin moves.
+/// Scenario: a scanner stands in for the real one, and names each file that holds a planted token, but one whose token holds an `l`, in either case: without that letter no token holds the alphabet in order, for which the scanner's own filter would pass it over. So it holds a token to the letters that it is drawn from, and not to the filter: another part of it that a token could meet is seen by whoever reads it again where the scanner's pin moves.
 ///
 /// Expected behavior:
 /// - the scan finds every token that it planted, and exits 0.
@@ -131,15 +133,15 @@ fn a_planted_token_is_never_one_that_the_scanner_passes_over() {
     tree.run("git init --quiet");
     let scanner = "#!/bin/sh
 export LC_ALL=C
-printf '['
+printf '{\"findings\": ['
 comma=
 for file in target/xtask/secrets-*/*.txt; do
   if grep -aq 'ghp_' \"$file\" && ! grep -aiq 'ghp_[0-9a-z]*l' \"$file\"; then
-    printf '%s{\"File\": \"%s\"}' \"$comma\" \"$file\"
+    printf '%s{\"location\": {\"path\": \"%s\"}}' \"$comma\" \"$file\"
     comma=,
   fi
 done
-echo ']'
+echo ']}'
 ";
     tree.write("betterleaks", scanner);
     tree.run("chmod +x betterleaks");
@@ -147,6 +149,33 @@ echo ']'
     let said = tree.xtask("secrets");
 
     assert_eq!(said.exit, Some(0), "{}", said.err);
+}
+
+/// A token that spells `false` or `null` is found: the scanner's own filter passes over a secret that is such a word, and none that holds one.
+///
+/// Scenario: a repository holds two files, each with one token whose letters are written out here: the first token holds `false`, and the second ends in `null`.
+///
+/// Expected behavior:
+/// - the scan names each of the two files at its line, and nothing else, and exits 1.
+#[test]
+fn a_token_that_holds_false_or_ends_in_null_is_found() {
+    let tree = Tree::new("spelled", "");
+    for file in ["tools/xtask/tools.toml", "tools/xtask/betterleaks.toml"] {
+        tree.takes(file, file);
+    }
+    tree.tools();
+    tree.write(".gitignore", "/target/\n");
+    tree.run("git init --quiet");
+    // What a token opens with stands apart from its letters, so that this file holds none.
+    let write = |file, letters| tree.write(file, &format!("a = \"ghp_{letters}\"\n"));
+    write("a.txt", "3tKq7Vb9Xwfalse4mZ2cN8yHj5Rd1Gs6Pu0E");
+    write("b.txt", "8Wd2Rk5YfTz9Qh4Xc7Mb1Vn6Gj3Ps0Aenull");
+
+    let said = tree.xtask("secrets");
+
+    let both = ["a.txt:1", "b.txt:1"].map(|place| format!("[betterleaks/github-pat] {place}"));
+    assert_eq!(said.placed(), both, "{}", said.err);
+    assert_eq!(said.exit, Some(1));
 }
 
 /// A file that cannot be read is told apart from a copy that cannot be written: only the second blames the folder that holds the copies.
@@ -264,7 +293,7 @@ fn one_file_too_large_to_be_copied_is_the_folders_failure() {
 /// Scenario: a scanner stands in for the real one: it writes a line of a file to standard error, prints nothing on standard output, and exits 3.
 ///
 /// Expected behavior:
-/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand with the repository's own settings, and not the line of the file.
+/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand with the repository's own settings and the two flags that keep what it finds on the machine, and not the line of the file.
 #[test]
 fn what_a_scanner_with_no_report_wrote_is_not_said() {
     let tree = Tree::new("unreported", "");
@@ -278,7 +307,7 @@ fn what_a_scanner_with_no_report_wrote_is_not_said() {
 
     let said = tree.xtask("secrets");
 
-    let failed = "tool `betterleaks` failed: It ended with exit status: 3, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks dir --config tools/xtask/betterleaks.toml --redact` by hand, and correct what stops it.\n";
+    let failed = "tool `betterleaks` failed: It ended with exit status: 3, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks filesystem --config tools/xtask/betterleaks.toml --redact --validate=false --analyze=false` by hand, and correct what stops it.\n";
     assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
     assert_eq!(said.err, failed);
 }
@@ -288,19 +317,19 @@ fn what_a_scanner_with_no_report_wrote_is_not_said() {
 /// Scenario: a scanner stands in for the real one: it prints a report that breaks off inside a line of a file, and exits 1.
 ///
 /// Expected behavior:
-/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand, and nothing of the report.
+/// - the scan exits 2, with no finding, and says in one line how the scanner ended and the command that runs it by hand, with the same settings and flags, and nothing of the report.
 #[test]
 fn a_report_that_is_cut_short_is_not_said() {
     let tree = Tree::new("cut-short", "");
     tree.write(".gitignore", "/target/\n/betterleaks\n");
-    let scanner = "#!/bin/sh\nprintf '[{\"Match\": \"a line of a file'\nexit 1\n";
+    let scanner = "#!/bin/sh\nprintf '{\"findings\": [{\"match\": \"a line of a file'\nexit 1\n";
     tree.write("betterleaks", scanner);
     tree.run("chmod +x betterleaks");
     tree.run("git init --quiet");
 
     let said = tree.xtask("secrets");
 
-    let failed = "tool `betterleaks` failed: It ended with exit status: 1, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks dir --config tools/xtask/betterleaks.toml --redact` by hand, and correct what stops it.\n";
+    let failed = "tool `betterleaks` failed: It ended with exit status: 1, and printed no report that can be read. — fix: Run `target/tools/bin/betterleaks filesystem --config tools/xtask/betterleaks.toml --redact --validate=false --analyze=false` by hand, and correct what stops it.\n";
     assert_eq!((said.exit, said.out.as_str()), (Some(2), ""));
     assert_eq!(said.err, failed);
 }
@@ -401,7 +430,7 @@ fn a_name_that_is_no_text_is_a_finding() {
     tree.says_explained(&said.out, opening, "STRUCT-007");
 }
 
-/// Returns a new token of GitHub's form, with no `l`, so that it can spell neither `false` nor `null`, for which the scanner's own filter would pass it over.
+/// Returns a new token of GitHub's form, with no `l`, so that it cannot hold the alphabet, for which the scanner's own filter would pass it over.
 pub(crate) fn token() -> String {
     use std::io::Read as _;
     let mut bytes = [0_u8; 36];

@@ -461,26 +461,26 @@ fn passed(rendered: &str) -> Vec<Vec<OsString>> {
     rendered.split(" args:\n").skip(1).map(words).collect()
 }
 
-/// The program takes each line that its chart passes it, as the chart renders it from its own `values.yaml`; and a chart that passed a flag that the program does not take would be told. A front whose line it takes may be refused all the same: the chart gives it no `--signing-key` yet, which the command asks and the reading of a line does not.
+/// The program takes each line that its chart passes it, as the chart renders it from its own `values.yaml`; and a chart that passed a flag that the program does not take would be told.
 ///
 /// Scenario: the `args` of each container are read from what the chart renders, and the program's own reader is asked whether it takes them; then the same, where what the chart renders writes `--measures` for `--metrics`.
 ///
 /// Expected behavior:
-/// - there are three lines: the engine's, the front's, which gives `--metrics`, and that of the job that migrates; and the program takes each;
+/// - there are three lines: the engine's, the front's, which gives `--metrics` and the `--signing-key` that no front starts without, and that of the job that migrates; and the program takes each;
 /// - with the flag renamed, it takes the other two, and not the front's.
 #[test]
 fn the_program_takes_each_line_that_its_chart_passes_it() {
     let lines = passed(RENDERED);
     let renamed = passed(&RENDERED.replace("--metrics", "--measures"));
     let taken = |lines: &[Vec<OsString>]| lines.iter().map(|line| takes(line)).collect::<Vec<_>>();
-    let words = ["engine", "front", "--metrics", "migrate"];
+    let words = ["engine", "front", "--metrics", "--signing-key", "migrate"];
     let holding = |word: &str| {
         let holds = |line: &usize| lines[*line].contains(&word.into());
         (0..lines.len()).filter(holds).collect::<Vec<_>>()
     };
 
     assert_eq!(taken(&lines), [true; 3], "{lines:?}");
-    assert_eq!(words.map(holding), [[0], [1], [1], [2]]);
+    assert_eq!(words.map(holding), [[0], [1], [1], [1], [2]]);
     assert_eq!(taken(&renamed), [true, false, true], "{renamed:?}");
 }
 

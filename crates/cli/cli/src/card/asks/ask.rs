@@ -6,6 +6,7 @@ use serde_json::Value;
 use wire::board::{
     Ask, AskDefault, AskId, AskKind, AskOption, Committed, Need, OptionKey, Seconds,
 };
+use wire::endpoints::number;
 use wire::{Effect, Envelope, Level};
 
 use crate::Refused;
@@ -95,12 +96,9 @@ const WAIT: Written = Written {
     found: None,
 };
 
-/// Returns the wait that `word` names in decimal digits alone, as a revision is read, so that neither a sign nor a space is; none where it names none.
+/// Returns the wait that `word` names in decimal digits alone, as [`number`] reads one; none where it names none.
 fn seconds(word: &str) -> Option<Seconds> {
-    Some(word)
-        .filter(|word| word.bytes().all(|byte| byte.is_ascii_digit()))
-        .and_then(|word| word.parse().ok())
-        .map(Seconds::new)
+    number(word).map(Seconds::new)
 }
 
 /// Answers `card ask` with what its form read of the words after its own, the card, `--kind`, `--to`, `--need` and `--question`, then each other flag where it is given: what the ask wrote, or the refusal whole. The ask's id is made from the run's key, so the same line sent again under the key that it printed is the same command.

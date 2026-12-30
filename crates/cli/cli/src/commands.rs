@@ -186,6 +186,7 @@ pub const COMMANDS: &[Command] = &[
     FEED,
     card::create::CARD_CREATE,
     card::show::CARD_SHOW,
+    card::listing::list::CARD_LIST,
     card::moves::CARD_MOVE,
     card::marks::link::CARD_LINK,
     card::edit::CARD_EDIT,

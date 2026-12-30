@@ -47,10 +47,12 @@ pub mod plan {
 /// The views: what an endpoint answers of a thing, folded from its lines. Their files stand in `src/board/view/`, and it has no file of its own, since this folder holds as many files as a folder may.
 mod view {
     mod card;
+    mod listed;
 
     pub use card::{
         AskView, BriefView, CardView, CheckView, ClosedView, CommentView, Gate, Settling, Standing,
     };
+    pub use listed::{CardFilter, CardsPage, ColumnCount, ListedCard};
 }
 
 pub use ask::{
@@ -86,5 +88,6 @@ pub use replay::{Drifted, Replayed, drifted};
 pub use role::Role;
 pub use tag::{Tag, TagAdded, TagRemoved, Untag};
 pub use view::{
-    AskView, BriefView, CardView, CheckView, ClosedView, CommentView, Gate, Settling, Standing,
+    AskView, BriefView, CardFilter, CardView, CardsPage, CheckView, ClosedView, ColumnCount,
+    CommentView, Gate, ListedCard, Settling, Standing,
 };

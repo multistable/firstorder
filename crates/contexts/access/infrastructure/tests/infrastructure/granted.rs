@@ -4,7 +4,7 @@
 use pg::TestDatabase;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 23] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 31] = [
     // The program's start, which reads whether the tables fit its migrations.
     (TestDatabase::ROLES.callers, "access_migrations", "SELECT"),
     // `actor`, as the first token keeps its person's actor.
@@ -48,13 +48,35 @@ pub(crate) const GRANTED: [(&str, &str, &str); 23] = [
     ),
     // `signing_in` and `of_member`, which find members alone.
     (TestDatabase::ROLES.callers, "members", "SELECT"),
-    // `token`, which reads whether the request's organisation was removed, and `signing_in`
-    // and `of_member`, which find no member of one that was.
+    // `token` and `route`, which read whether the organisation was removed; `signing_in` and
+    // `of_member`, which find no member of one that was, `keep_request`, which keeps no
+    // request for one, and `sign_in`, which finds no sign-in of one.
     (TestDatabase::ROLES.callers, "organisations", "SELECT"),
     // `revoke_grant`, as a grant is revoked.
     (TestDatabase::ROLES.callers, "revocations", "INSERT"),
     // `grants` and `grant`, which read whether a grant is revoked.
     (TestDatabase::ROLES.callers, "revocations", "SELECT"),
+    // `route`, as what an outside service sends is read for whose it is.
+    (TestDatabase::ROLES.callers, "routes", "SELECT"),
+    // `keep_request`, as a person asks to sign in.
+    (TestDatabase::ROLES.callers, "sign_in_requests", "INSERT"),
+    // `take_request`, which reads the request that a return is of.
+    (TestDatabase::ROLES.callers, "sign_in_requests", "SELECT"),
+    // `take_request`, which counts the return, and changes nothing else of the request.
+    (
+        TestDatabase::ROLES.callers,
+        "sign_in_requests.returns",
+        "UPDATE",
+    ),
+    // `end_sign_in`, as a browser is signed out, and `end_sign_ins`, as a member is unbound.
+    (TestDatabase::ROLES.callers, "sign_ins", "DELETE"),
+    // `keep_sign_in`, as a person signs in from a browser.
+    (TestDatabase::ROLES.callers, "sign_ins", "INSERT"),
+    // `sign_in`, which reads whose the sign-in of a page's request is; and the two that end
+    // one, which find it.
+    (TestDatabase::ROLES.callers, "sign_ins", "SELECT"),
+    // `sign_in`, which renews the last use, and never whose a sign-in is or when it was made.
+    (TestDatabase::ROLES.callers, "sign_ins.used", "UPDATE"),
     // `keep_token`, as the first token is kept, and a pool's as the pool is made.
     (TestDatabase::ROLES.callers, "tokens", "INSERT"),
     // `token`, as a request's token is read; and `live`, as the first token asks whether

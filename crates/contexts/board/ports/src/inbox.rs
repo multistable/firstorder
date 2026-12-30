@@ -81,11 +81,15 @@ impl From<ArrivalNumber> for i64 {
     }
 }
 
-/// What an arrival tells, from a set that may grow: a reader keeps a kind that a newer program wrote as [`Open::Unknown`]. Its words are flow's, in the sense of flow's page, `docs/spec/flow.md`: a pool, its claim of an attempt, an attempt that is gone, and a return.
+/// What an arrival tells, from a set that may grow: a reader keeps a kind that a newer program wrote as [`Open::Unknown`]. Its words are flow's, in the sense of flow's page, `docs/spec/flow.md`: a pool, its claim of an attempt, an attempt that was heard to run, one that has ended, one that is gone, and a return.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ArrivalKind {
     /// A pool claimed an attempt.
     Claimed,
+    /// An attempt was heard to run.
+    Started,
+    /// An attempt has ended, as what ran it says.
+    Ended,
     /// An attempt is gone from the pool that claimed it.
     Gone,
     /// A pool gave an attempt back.
@@ -94,13 +98,21 @@ pub enum ArrivalKind {
 
 impl ArrivalKind {
     /// Every kind that this program knows.
-    pub const ALL: [Self; 3] = [Self::Claimed, Self::Gone, Self::Return];
+    pub const ALL: [Self; 5] = [
+        Self::Claimed,
+        Self::Started,
+        Self::Ended,
+        Self::Gone,
+        Self::Return,
+    ];
 
     /// Returns the kind's text.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Claimed => "claimed",
+            Self::Started => "started",
+            Self::Ended => "ended",
             Self::Gone => "gone",
             Self::Return => "return",
         }
@@ -164,7 +176,7 @@ pub struct Arrival {
 }
 
 impl Arrival {
-    /// Returns what a pool's runner tells of `attempt`, whose key is `kind` and the attempt: so one thing of one attempt is told once, whatever body comes with it the second time.
+    /// Returns what is told of `attempt`, by a pool's runner or by what runs it, whose key is `kind` and the attempt: so one thing of one attempt is told once, whatever body comes with it the second time.
     #[must_use]
     pub fn of_attempt(
         kind: ArrivalKind,
