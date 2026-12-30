@@ -22,7 +22,7 @@ const OF_K2: &str = "e21a001d-cf6a-8944-9dae-377b18fef1e3";
 
 /// Each command of the asks on a card sends, by one call, the board's command that its line says, with each argument that the line gives, and prints the line but for a card's words; and an ask's id is the one that its key makes.
 ///
-/// Scenario: an ask with every flag, two options among them, under the key `k2` and at the revision 3; an ask with what it must give alone; an answer with an option, one with words, and one with both, at the revision 4; and a withdrawal, each of the card `ABC-1`, run against a server that answers each with what a command committed. Each of a card's words holds `Secret`. A line that gives no key makes `k1`.
+/// Scenario: an ask with every flag, two options among them, under the key `k2` and at the revision 3; an ask with what it must give alone, and one with an empty list of options beside it; an answer with an option, one with words, and one with both, at the revision 4; and a withdrawal, each of the card `ABC-1`, run against a server that answers each with what a command committed. Each of a card's words holds `Secret`. A line that gives no key makes `k1`.
 ///
 /// Expected behavior:
 /// - each makes one call: its card, the board's command with the arguments of its line and no other, its key, and the revision expected, or none; an ask has the id that its key makes, and says that it is private, can be undone or holds its card up only where its line does;
@@ -54,6 +54,12 @@ fn a_command_of_the_asks_on_a_card_sends_what_its_line_says() {
             json!({"command": "ask", "args": {"ask": OF_K1, "kind": "question", "to": "everyone", "question": "Secret4", "options": [], "need": "friction"}}),
             ("k1", Value::Null),
             json!({"card": "ABC-1", "kind": "question", "to": "everyone", "need": "friction", "ask": OF_K1, "key": "k1"}),
+        ),
+        (
+            "card ask ABC-1 --kind question --to reporter --need friction --question Secret8 --options []".to_owned(),
+            json!({"command": "ask", "args": {"ask": OF_K1, "kind": "question", "to": "reporter", "question": "Secret8", "options": [], "need": "friction"}}),
+            ("k1", Value::Null),
+            json!({"card": "ABC-1", "kind": "question", "to": "reporter", "need": "friction", "ask": OF_K1, "key": "k1"}),
         ),
         (
             format!("card answer ABC-1 --ask {ASK} --option keep"),

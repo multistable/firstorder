@@ -3,13 +3,11 @@
 
 use client::Read;
 use serde::Deserialize;
-use serde_json::Value;
 use wire::board::{Committed, Piece, Split};
 use wire::{Effect, Envelope, Level};
 
-use crate::Refused;
 use crate::answers::{Answer, Program, misread};
-use crate::card::{EXPECTED, Made, Sending, objects};
+use crate::card::{EXPECTED, ListOf, Made, Sending, objects};
 use crate::commands::Command;
 use crate::words::{Flag, Form, Given, Place, Places, Unread};
 
@@ -29,7 +27,7 @@ pub(crate) const CARD_SPLIT: Command = Command {
     form: Form {
         places: Places::These(&[Place::any("card")]),
         flags: &[
-            Flag::valued(PIECES).withheld().required(),
+            Flag::valued(PIECES.flag).withheld().required(),
             EXPECTED,
             Flag::valued("--key"),
         ],
@@ -38,13 +36,18 @@ pub(crate) const CARD_SPLIT: Command = Command {
     run: |program, given, _, _| Answer::of(&answer(program, given)),
 };
 
-/// The flag that holds the pieces, whose titles are cards' words, and so withheld.
-const PIECES: &str = "--pieces";
+/// The pieces of a split, whose titles are cards' words, and so withheld.
+const PIECES: ListOf = ListOf {
+    flag: "--pieces",
+    what: "the pieces of a split",
+    least: 1,
+    fix: "Give `card split` `--pieces` a JSON list with an object for each piece, one at least, which holds its `title` and nothing else, as `[{\"title\":\"Read the export\"}]`, in one word of the line: the run makes each piece's id.",
+};
 
 /// Answers `card split` with what its form read of the words after its own, the card and `--pieces`, then `--expect` and `--key` where they are given: what the split wrote, or the refusal whole. Each piece's id is made from the run's key and its place in the list, so the same line sent again under the key that it printed is the same command; the ids are printed under `cards`, in the order of the pieces.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>> {
-    let Some(list) = given.value(PIECES) else {
-        return misread(&CARD_SPLIT, &Unread::Missing(PIECES));
+    let Some(list) = given.value(PIECES.flag) else {
+        return misread(&CARD_SPLIT, &Unread::Missing(PIECES.flag));
     };
     let sending = Sending {
         entry: &CARD_SPLIT,
@@ -52,8 +55,8 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
     };
     sending.sent(program, |key| {
         let pieces: Vec<Piece> = client::pieces(key)
-            .zip(titles(list)?)
-            .map(|(card, title)| Piece { card, title })
+            .zip(objects::<Titled>(&PIECES, list)?)
+            .map(|(card, Titled { title })| Piece { card, title })
             .collect();
         let cards = pieces.iter().map(|piece| piece.card.to_string()).collect();
         Ok(Made {
@@ -63,27 +66,10 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
     })
 }
 
-/// A piece as a line writes it: its title, once, and nothing else.
+/// A piece as a line writes it: its title, once, and nothing else, as a second title, which would make no card, or an id, which the run makes.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Titled {
     /// The title of the card that the piece makes.
     title: String,
-}
-
-/// Returns the title of each piece that `list`, the value of `--pieces`, holds, in their order.
-///
-/// # Errors
-///
-/// `usage`, with what to do about it, where the value is no list of pieces, or an empty one, or gives a piece more than its one title, as a second title, or an id, which the run makes. It says nothing of the value, which holds cards' words.
-fn titles(list: &str) -> Result<Vec<String>, Box<Refused>> {
-    let pieces = objects::<Titled>(list).filter(|pieces| !pieces.is_empty());
-    let pieces = pieces.ok_or_else(|| {
-        Refused::usage(
-            "This line gives `--pieces` a value that is no JSON list of the pieces of a split.",
-            "Give `card split` `--pieces` a JSON list with an object for each piece, one at least, which holds its `title` and nothing else, as `[{\"title\":\"Read the export\"}]`, in one word of the line: the run makes each piece's id.",
-        )
-        .told([("argument", Value::from(PIECES))])
-    })?;
-    Ok(pieces.into_iter().map(|piece| piece.title).collect())
 }

@@ -11,7 +11,8 @@ use wire::{Effect, Envelope, Level};
 use crate::Refused;
 use crate::answers::{Answer, Program};
 use crate::card::{
-    ADDRESSED, EXPECTED, Made, Sending, Unsent, addressee, named, names, objects, private, refusing,
+    ADDRESSED, EXPECTED, ListOf, Made, Sending, Unsent, addressee, named, names, objects, private,
+    refusing,
 };
 use crate::commands::Command;
 use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread, Written};
@@ -37,7 +38,7 @@ pub(crate) const CARD_ASK: Command = Command {
             Flag::alone("--private"),
             Flag::one_of("--need", NEED).required(),
             Flag::valued("--question").withheld().required(),
-            Flag::valued("--options").withheld(),
+            Flag::valued(OPTIONS.flag).withheld(),
             Flag::valued("--recommend"),
             Flag::valued("--default").together_with("--after-seconds"),
             Flag::written("--after-seconds", WAIT).together_with("--default"),
@@ -78,6 +79,14 @@ const NEEDS: [Need; 6] = [
     Need::Governance,
     Need::Findable,
 ];
+
+/// The options that an ask offers, whose texts are a card's words, and so withheld. A list of none offers none, as a line that leaves the flag out does.
+const OPTIONS: ListOf = ListOf {
+    flag: "--options",
+    what: "the options of an ask",
+    least: 0,
+    fix: "Give `card ask` `--options` a JSON list with an object for each option, its `key`, which is not empty, and its `text`, as `[{\"key\":\"keep\",\"text\":\"Keep it\"}]`, in one word of the line; or leave `--options` out, so that words answer the ask.",
+};
 
 /// A wait in seconds, as a word of a line, which [`seconds`] reads.
 const WAIT: Written = Written {
@@ -143,18 +152,12 @@ fn put(given: &Given<'_>, ask: AskId) -> Result<Ask, Unsent> {
 ///
 /// # Errors
 ///
-/// `usage`, with what to do about it, where the value is no such list. It says nothing of the value, which may hold a card's words.
+/// As [`objects`] says.
 fn options(given: &Given<'_>) -> Result<Vec<AskOption>, Box<Refused>> {
-    let Some(list) = given.value("--options") else {
-        return Ok(Vec::new());
-    };
-    objects(list).ok_or_else(|| {
-        Refused::usage(
-            "This line gives `--options` a value that is no JSON list of the options of an ask.",
-            "Give `card ask` `--options` a JSON list with an object for each option, its `key`, which is not empty, and its `text`, as `[{\"key\":\"keep\",\"text\":\"Keep it\"}]`, in one word of the line; or leave `--options` out, so that words answer the ask.",
-        )
-        .told([("argument", Value::from("--options"))])
-    })
+    match given.value(OPTIONS.flag) {
+        Some(list) => objects(&OPTIONS, list),
+        None => Ok(Vec::new()),
+    }
 }
 
 /// Returns the default that `given` gives the ask, the option and its wait, which the form takes together or not at all.
