@@ -19,11 +19,13 @@ pub enum TokenType {
     Laptop,
     /// A pool, whose runner (of a pool) shows it: it acts as nobody.
     Pool,
+    /// An automation, a program of the organisation's own, such as its CI, which acts as itself, and for no person.
+    Automation,
 }
 
 impl TokenType {
     /// Every type, in the order in which a token's text is read.
-    pub const ALL: [Self; 2] = [Self::Laptop, Self::Pool];
+    pub const ALL: [Self; 3] = [Self::Laptop, Self::Pool, Self::Automation];
 
     /// Returns the type's word, which a token's text and a store's row write.
     #[must_use]
@@ -31,6 +33,7 @@ impl TokenType {
         match self {
             Self::Laptop => "laptop",
             Self::Pool => "pool",
+            Self::Automation => "auto",
         }
     }
 
@@ -40,12 +43,12 @@ impl TokenType {
         Self::ALL.into_iter().find(|each| each.word() == word)
     }
 
-    /// Returns how many seconds a token of the type lasts from when it is made: a laptop's, 30 days, and a pool's, 90.
+    /// Returns how many seconds a token of the type lasts from when it is made: a laptop's, 30 days, and a pool's and an automation's, 90.
     #[must_use]
     pub const fn lasts(self) -> u32 {
         match self {
             Self::Laptop => 30 * 24 * 60 * 60,
-            Self::Pool => 90 * 24 * 60 * 60,
+            Self::Pool | Self::Automation => 90 * 24 * 60 * 60,
         }
     }
 }
@@ -57,6 +60,8 @@ pub enum Bearer {
     Laptop(ActorId),
     /// The pool whose runner (of a pool) shows it, by the pool's id.
     Pool(Id),
+    /// The automation that shows it, by its own actor.
+    Automation(ActorId),
 }
 
 impl Bearer {
@@ -66,6 +71,7 @@ impl Bearer {
         match self {
             Self::Laptop(_) => TokenType::Laptop,
             Self::Pool(_) => TokenType::Pool,
+            Self::Automation(_) => TokenType::Automation,
         }
     }
 }

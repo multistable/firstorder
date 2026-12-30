@@ -134,6 +134,7 @@ fn person_move(
         | Who::Build
         | Who::Investigation
         | Who::Extension
+        | Who::Automation
         | Who::Platform => wire::access::Role::Reporter,
     };
     judge_person_move(from, to, role, &actor(caller), &card.withdrawers())
@@ -261,6 +262,7 @@ fn mover(caller: &Caller) -> Option<wire::board::ActorId> {
         | Who::Build
         | Who::Investigation
         | Who::Extension
+        | Who::Automation
         | Who::Platform => None,
     }
 }
