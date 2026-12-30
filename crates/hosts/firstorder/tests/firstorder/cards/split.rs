@@ -10,7 +10,7 @@ use crate::serve::fresh;
 
 /// A split by its command makes a new card of each piece of its line, under the ids that its run printed, once for one key; and the board refuses one of a card that waits for a yes, and one of a piece with an empty title.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with its owner's first token, a laptop's; `card create` makes a card, which stands in intake; `card split` splits it into two; `card close` closes it as answered and `card reopen` opens it into working; `card split` splits it into a piece whose title is empty, then into two, twice under the key `split-1`. `card show` reads the card after them, and each card that they printed.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with its first admin's first token, a laptop's; `card create` makes a card, which stands in intake; `card split` splits it into two; `card close` closes it as answered and `card reopen` opens it into working; `card split` splits it into a piece whose title is empty, then into two, twice under the key `split-1`. `card show` reads the card after them, and each card that they printed.
 ///
 /// Expected behavior:
 /// - the split in intake is refused `before_acceptance`, exit 4, and offers `card show` of the card first; the one with the empty title is refused `empty_words`, exit 6;
