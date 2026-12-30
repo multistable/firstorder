@@ -135,6 +135,22 @@ fn a_types_name_is_asked_for_as_its_line_gives_it() {
     }
 }
 
+/// The published sentence of `card list` says which open cards that its caller may read it leaves out, and how to list them, since its page says nothing of them.
+///
+/// Scenario: `describe card list` runs.
+///
+/// Expected behavior:
+/// - its sentence says that the cards of a board that the policy hides are listed and counted only where `--board` names that board.
+#[test]
+fn the_commands_sentence_says_how_a_hidden_boards_cards_are_listed() {
+    let (exit, described) = answered("describe card list", &recording(Vec::new()));
+
+    assert_eq!(exit, 0, "{described}");
+    let says = described["result"]["command"]["says"].as_str().unwrap();
+    let left_out = "The cards of a board that the policy hides are listed and counted only where `--board` names that board.";
+    assert!(says.contains(left_out), "{says}");
+}
+
 /// A value that no list is narrowed by is refused before any call, with how it is written and where to find one.
 ///
 /// Scenario: `card list` runs with a role of no column, an owner and a holder that are no ids, a tag that is no slug, a line and a limit of 0, and an empty board and an empty type, each against a server that answers nothing.

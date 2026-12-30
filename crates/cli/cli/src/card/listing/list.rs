@@ -15,7 +15,7 @@ use crate::words::{Choice, Flag, Form, Given, LIMIT, Places, Written, limit_of};
 /// The open cards that the caller reads, a page at a time.
 pub(crate) const CARD_LIST: Command = Command {
     words: "card list",
-    says: "List the open cards that you may read, the newest first, those after the card that `--after` names where it is given, as many as `--limit` says, and at most 100 where it is left out; and beside them how many stand in the columns of each role, over every page, and since when the oldest does. Each of `--board`, `--role`, `--owner`, `--holder`, `--tag` and `--type` that is given narrows the list further, and the counts too, but for `--role`.",
+    says: "List the open cards that you may read, the newest first, those after the card that `--after` names where it is given, as many as `--limit` says, and at most 100 where it is left out; and beside them how many stand in the columns of each role, over every page, and since when the oldest does. Each of `--board`, `--role`, `--owner`, `--holder`, `--tag` and `--type` that is given narrows the list further, and the counts too, but for `--role`. The cards of a board that the policy hides are listed and counted only where `--board` names that board.",
     effect: Effect::Reads,
     reversible: true,
     external: false,
