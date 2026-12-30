@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the routes (of an installation): one installation is one organisation's, by the table's key; and a read with no organisation known reaches the routes, and no row of an organisation's own.
+//! What only Postgres shows of the routes (of an installation): one installation is one organisation's, by the table's key, and another app's of the same id is another; a read with no organisation known reaches the routes, and no row of an organisation's own; and a read that fails is a failure, and not an installation with no route.
 
 use access_ports::suite::actor;
-use access_ports::{App, Installation, Routes};
+use access_ports::{App, Failure, Installation, Routes};
 use firstorder_access_infrastructure::PostgresRoutes;
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use pg::{Database, Failure as Postgres};
 
 use crate::apart::{id, kept};
 
-/// Returns the installation 42 of the app at GitHub.
-fn installation() -> Installation {
-    Installation {
-        app: App::GitHub,
-        id: "42".to_owned(),
-    }
+/// Returns the installation of the app at GitHub that GitHub numbers `number`.
+fn installation(number: u64) -> Installation {
+    Installation::numbered(App::GitHub, number)
 }
 
 /// Two organisations never have one installation: a second route of it is refused, whichever organisation's it would be, and the first stands.
@@ -28,7 +25,7 @@ fn installation() -> Installation {
 async fn two_organisations_never_have_one_installation() {
     let empty = Empty::create().await.unwrap();
     let (acme, beta) = (id("acme"), id("beta"));
-    let installation = installation();
+    let installation = installation(42);
     for organisation in [&acme, &beta] {
         empty.keep_members(organisation, &[]).await.unwrap();
     }
@@ -46,6 +43,73 @@ async fn two_organisations_never_have_one_installation() {
     });
     assert_eq!([others, again], [refused.clone(), refused]);
     assert_eq!(route, Ok(Some(acme)));
+}
+
+/// Keeps by hand, as the tables' owner, the route of the installation `id` of an app whose word is `other`, as `beta`'s.
+async fn keep_another_apps(empty: &Empty, id: &str) -> Result<(), Postgres> {
+    let mut writing = empty.database().begin().await?;
+    sqlx::query(
+        "INSERT INTO routes (app, installation, organisation) VALUES ('other', $1, 'beta')",
+    )
+    .bind(id)
+    .execute(writing.connection())
+    .await
+    .map_err(|error| Postgres::of(&error))?;
+    writing.finish().await
+}
+
+/// An app's installation is told apart from another app's of the same id: each has a route of its own, and what is asked of one app is never answered by another's route.
+///
+/// Scenario: a database keeps `acme` and `beta`, and the installation 42 of the app at GitHub as `acme`'s; the installations 42 and 44 of another app are kept by hand as `beta`'s; then the routes of GitHub's 42 and 44 are read.
+///
+/// Expected behavior:
+/// - both of the other app's are kept;
+/// - GitHub's 42 is `acme`'s, and GitHub's 44 is nobody's.
+#[tokio::test]
+async fn an_apps_installation_is_told_apart_from_another_apps_of_the_same_id() {
+    let empty = Empty::create().await.unwrap();
+    for organisation in ["acme", "beta"] {
+        empty.keep_members(&id(organisation), &[]).await.unwrap();
+    }
+    empty
+        .keep_route(&installation(42), &id("acme"))
+        .await
+        .unwrap();
+
+    let others = [
+        keep_another_apps(&empty, "42").await,
+        keep_another_apps(&empty, "44").await,
+    ];
+    let routes = PostgresRoutes::new(empty.served().clone());
+    let found = [
+        routes.route(&installation(42)).await,
+        routes.route(&installation(44)).await,
+    ];
+    empty.remove().await.unwrap();
+
+    assert_eq!(others, [Ok(()), Ok(())]);
+    assert_eq!(found, [Ok(Some(id("acme"))), Ok(None)]);
+}
+
+/// A read that fails is a failure, and never an installation with no route.
+///
+/// Scenario: a database keeps no route; the route of the installation 42 of the app at GitHub is read as the platform's database role, which is granted nothing of the table; the database is dropped, and the route is read as the callers'.
+///
+/// Expected behavior:
+/// - the first is `Corrupt`, with the code of a right not held, `42501`;
+/// - the second is `Lost`.
+#[tokio::test]
+async fn a_read_that_fails_is_a_failure_and_not_an_installation_with_no_route() {
+    let empty = Empty::create().await.unwrap();
+    let platform = PostgresRoutes::new(empty.as_role(DatabaseRole::Platform));
+    let callers = PostgresRoutes::new(empty.served().clone());
+
+    let refused = platform.route(&installation(42)).await;
+    empty.remove().await.unwrap();
+    let dropped = callers.route(&installation(42)).await;
+
+    let corrupt = Failure::Corrupt("Postgres failed with `42501`.".to_owned());
+    assert_eq!([refused, dropped], [Err(corrupt), Err(Failure::Lost)]);
 }
 
 /// Reads, in one transaction of `database` bound to none, every route, whole, as the text of its JSON, and how many organisations, members, actors and tokens there are.
@@ -78,7 +142,7 @@ async fn a_read_with_no_organisation_known_reaches_the_routes_and_no_organisatio
     kept(&empty, "acme", "grace@example.com", 1).await;
     empty.keep_members(&id("acme"), &[actor(1)]).await.unwrap();
     empty
-        .keep_route(&installation(), &id("acme"))
+        .keep_route(&installation(42), &id("acme"))
         .await
         .unwrap();
 

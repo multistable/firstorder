@@ -24,13 +24,36 @@ impl App {
     }
 }
 
-/// An installation (of an app), as what the service sends names it.
+/// An installation (of an app), as what the service sends names it: the app, and the service's own id for it, as text. One function makes it, so that no text that the service never wrote is taken for an id.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Installation {
     /// The app that it is an installation of.
-    pub app: App,
-    /// The service's own id for it, as the service writes it. A service that numbers its installations gives the number's digits.
-    pub id: String,
+    app: App,
+    /// The service's own id for it, as the service writes it.
+    id: String,
+}
+
+impl Installation {
+    /// Returns the installation of `app` that its service numbers `number`: its id is the number's digits. A maker from a text comes with the first service whose ids are texts.
+    #[must_use]
+    pub fn numbered(app: App, number: u64) -> Self {
+        Self {
+            app,
+            id: number.to_string(),
+        }
+    }
+
+    /// Returns the app that it is an installation of.
+    #[must_use]
+    pub const fn app(&self) -> App {
+        self.app
+    }
+
+    /// Returns the service's own id for it.
+    #[must_use]
+    pub fn id(&self) -> &str {
+        &self.id
+    }
 }
 
 /// The routes that the cell keeps, bound to no organisation: one for an app and a service's id at the most, so that no installation is two organisations'. It reads them, and keeps none.

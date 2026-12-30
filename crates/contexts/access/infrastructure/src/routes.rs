@@ -32,8 +32,8 @@ impl PostgresRoutes {
         let organisation = sqlx::query_scalar!(
             r#"SELECT organisation::text AS "organisation!" FROM routes
             WHERE app = $1 AND installation = $2"#,
-            installation.app.word(),
-            installation.id
+            installation.app().word(),
+            installation.id()
         )
         .fetch_optional(reading.connection())
         .await
@@ -64,8 +64,8 @@ impl Routes for PostgresRoutes {
             r#"SELECT true AS "stands!" FROM routes
             JOIN organisations ON organisations.id = routes.organisation
             WHERE app = $1 AND installation = $2 AND organisation = $3::text AND removed IS NULL"#,
-            installation.app.word(),
-            installation.id,
+            installation.app().word(),
+            installation.id(),
             organisation.as_str()
         )
         .fetch_optional(reading.connection())

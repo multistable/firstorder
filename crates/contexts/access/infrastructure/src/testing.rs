@@ -195,8 +195,8 @@ impl Empty {
         sqlx::query(
             "INSERT INTO routes (app, installation, organisation) VALUES ($1, $2, $3::text)",
         )
-        .bind(installation.app.word())
-        .bind(&installation.id)
+        .bind(installation.app().word())
+        .bind(installation.id())
         .bind(organisation.as_str())
         .execute(writing.connection())
         .await

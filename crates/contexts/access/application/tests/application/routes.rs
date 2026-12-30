@@ -8,25 +8,22 @@ use wire::access::OrganisationId;
 
 use crate::given::organisation;
 
-/// Returns the installation of the app at GitHub that GitHub gives the id `id`.
-fn installation(id: &str) -> Installation {
-    Installation {
-        app: App::GitHub,
-        id: id.to_owned(),
-    }
+/// Returns the installation of the app at GitHub that GitHub numbers `number`.
+fn installation(number: u64) -> Installation {
+    Installation::numbered(App::GitHub, number)
 }
 
 /// Makes a database that keeps `acme` and `beta`, the installations 42 and 43 as `acme`'s, and 7 as `beta`'s.
 async fn kept() -> Empty {
     let empty = Empty::create().await.unwrap();
-    for (organisation, ids) in [
-        (organisation("acme"), vec!["42", "43"]),
-        (organisation("beta"), vec!["7"]),
+    for (organisation, numbers) in [
+        (organisation("acme"), vec![42, 43]),
+        (organisation("beta"), vec![7]),
     ] {
         empty.keep_members(&organisation, &[]).await.unwrap();
-        for id in ids {
+        for number in numbers {
             empty
-                .keep_route(&installation(id), &organisation)
+                .keep_route(&installation(number), &organisation)
                 .await
                 .unwrap();
         }
@@ -34,35 +31,32 @@ async fn kept() -> Empty {
     empty
 }
 
-/// Asks whose the installation of each of `ids` is, as the callers' database role, on `empty`, with no organisation known.
-async fn asked(empty: &Empty, ids: &[&str]) -> Vec<Option<OrganisationId>> {
+/// Asks whose the installation of each of `numbers` is, as the callers' database role, on `empty`, with no organisation known.
+async fn asked(empty: &Empty, numbers: &[u64]) -> Vec<Option<OrganisationId>> {
     let routes = PostgresRoutes::new(empty.served().clone());
     let mut found = Vec::new();
-    for id in ids {
-        found.push(route_of(&routes, &installation(id)).await.unwrap());
+    for &number in numbers {
+        found.push(route_of(&routes, &installation(number)).await.unwrap());
     }
     found
 }
 
-/// An installation is the organisation's that its route names, found by the id that the service writes and by no other text; one with no route is nobody's.
+/// An installation is the organisation's that its route names, found by the id that the service writes, whole; one with no route is nobody's.
 ///
-/// Scenario: a database keeps the installations 42 and 43 as `acme`'s, and 7 as `beta`'s; it is asked whose 42, 43 and 7 are, and then whose 4, 042 and the empty text are.
+/// Scenario: a database keeps the installations 42 and 43 as `acme`'s, and 7 as `beta`'s; it is asked whose 42, 43 and 7 are, and then whose 4 is.
 ///
 /// Expected behavior:
 /// - 42 and 43 are `acme`'s, and 7 is `beta`'s;
-/// - each of the last three is nobody's.
+/// - 4 is nobody's.
 #[tokio::test]
 async fn an_installation_is_its_organisations_by_the_id_that_the_service_writes() {
     let empty = kept().await;
 
-    let found = asked(&empty, &["42", "43", "7", "4", "042", ""]).await;
+    let found = asked(&empty, &[42, 43, 7, 4]).await;
     empty.remove().await.unwrap();
 
     let (acme, beta) = (organisation("acme"), organisation("beta"));
-    assert_eq!(
-        found,
-        [Some(acme.clone()), Some(acme), Some(beta), None, None, None]
-    );
+    assert_eq!(found, [Some(acme.clone()), Some(acme), Some(beta), None]);
 }
 
 /// An installation of an organisation that was removed has no route, and is answered as one that was never kept, while another organisation's is found as before.
@@ -76,9 +70,9 @@ async fn an_installation_is_its_organisations_by_the_id_that_the_service_writes(
 async fn an_installation_of_a_removed_organisation_has_no_route() {
     let empty = kept().await;
 
-    let before = asked(&empty, &["42"]).await;
+    let before = asked(&empty, &[42]).await;
     let marked = empty.mark_removed(&organisation("acme")).await.unwrap();
-    let after = asked(&empty, &["42", "44", "7"]).await;
+    let after = asked(&empty, &[42, 44, 7]).await;
     empty.remove().await.unwrap();
 
     assert!(marked, "`acme` was marked removed");

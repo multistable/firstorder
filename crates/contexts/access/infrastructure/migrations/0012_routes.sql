@@ -1,14 +1,15 @@
 -- SPDX-License-Identifier: Apache-2.0
 -- Which organisation each installation of an app of the program's belongs to: its route.
 
--- What an outside service sends to an app names an installation, by the service's own id,
--- and no organisation. So a route is read before any organisation is known, in a
--- transaction bound to none, and the table is the cell's: it carries no row rule, and its
--- column is `organisation`, not the key `org`, which a row rule compares. Whoever may read
--- it reads all of it, so it holds ids alone: the app's word, the service's id for the
--- installation, as text, since not every service's is a number, and the organisation. The
--- app and the service's id are its key, so that two organisations never have one
--- installation.
+-- What an outside service sends to an app names, where it says whose it is, an
+-- installation, by the service's own id, and never an organisation. So a route is read
+-- before any organisation is known, in a transaction bound to none, and the table is the
+-- cell's: it carries no row rule, and its column is `organisation`, not the key `org`,
+-- which a row rule compares. Whoever may read it reads all of it, so it holds ids alone:
+-- the app's word, the service's id for the installation, as text, since not every
+-- service's is a number, and the organisation. The app and the service's id are its key,
+-- so that two organisations never have one installation, and two apps may each have an
+-- installation of one id.
 CREATE TABLE routes (
     app text NOT NULL,
     installation text NOT NULL,
