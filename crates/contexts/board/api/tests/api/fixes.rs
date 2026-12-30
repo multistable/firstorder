@@ -56,11 +56,12 @@ const UNMET: &[Code] = &[
     Code::Usage,
 ];
 
-/// The codes that a read can meet, of a card, of a page of the feed or of an organisation's settings: a token's, an organisation's, a card named, a query, and a store's.
+/// The codes that a read can meet, of a card, of a page of the feed or of an organisation's settings: a token's, an organisation's, access's check's, a card named, a query, and a store's.
 const READ: &[Code] = &[
     Code::NotSignedIn,
     Code::TokenEnded,
     Code::NoOrganisation,
+    Code::NotPermitted,
     Code::BadRef,
     Code::NoCard,
     Code::NewerCard,
@@ -98,7 +99,7 @@ fn a_code_that_no_endpoint_meets_says_so_and_no_other_does() {
 ///
 /// Expected behavior:
 /// - no fix of the read says `under a new key`, `under the same key` or `Idempotency-Key`;
-/// - the fixes of `no_card`, `bad_ref`, `bad_request` and `busy` at the command each say one of them.
+/// - the fixes of `no_card`, `not_permitted`, `bad_ref`, `bad_request` and `busy` at the command each say one of them.
 #[test]
 fn a_reads_fix_asks_for_no_key() {
     let keyed = |said: &str| {
@@ -114,7 +115,14 @@ fn a_reads_fix_asks_for_no_key() {
         assert!(!keyed(read), "{code:?}: {read}");
         assert_eq!(
             keyed(sent),
-            [Code::NoCard, Code::BadRef, Code::BadRequest, Code::Busy].contains(&code),
+            [
+                Code::NoCard,
+                Code::NotPermitted,
+                Code::BadRef,
+                Code::BadRequest,
+                Code::Busy
+            ]
+            .contains(&code),
             "{code:?}: {sent}"
         );
     }

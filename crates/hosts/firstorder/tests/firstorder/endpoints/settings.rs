@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The read of an organisation's settings, as `serve` answers it: one that wrote none, one that wrote some, and each to its own caller alone.
+//! The read of an organisation's settings, as `serve` answers it: one that wrote none, one that wrote some, and each to its own caller alone, where they may read them.
 
 use std::fs;
 
 use serde_json::{Value, json};
 
-use crate::calls::{BETA, beta, served, settings_of};
+use crate::calls::{BETA, beta, kept_token, served, settings_of};
 use crate::policy::folder;
 use crate::schema::admitted;
-use crate::serve::{LOCAL, fresh};
+use crate::serve::{LOCAL, fresh, local};
 
 /// The schema of what `GET /v1/orgs/{org}/settings` answers, as the repository holds it.
 const SETTINGS: &str = include_str!("../../../../../../contracts/settings.json");
@@ -30,7 +30,7 @@ fn answered(etag: &str, spec: &Value, defaults: &Value) -> Value {
     })
 }
 
-/// Whoever shows a laptop's live token of an organisation reads its settings, what it wrote and each value in force that it left out, and reads no other's.
+/// Whoever holds `admin` at an organisation reads its settings by a laptop's live token of it, what it wrote and each value in force that it left out, and reads no other's.
 ///
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a policy with no `settings.toml` and with a first token; the organisation `beta` is made there, whose `settings.toml` gives a name and two working days, with a laptop's live token of its own; each token reads its own organisation's settings, and then the other's.
 ///
@@ -96,4 +96,43 @@ async fn an_organisations_settings_are_read_by_its_own_token_alone() {
             "{answer}"
         );
     }
+}
+
+/// A person whose role does not hold `settings.read` is refused the settings, in words that are true of a read: it has no key, and nothing of it was to be kept.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that lists `alan@example.com` as a reporter; a laptop's live token of his reads the settings of `local`.
+///
+/// Expected behavior:
+/// - it is answered 403 `not_permitted`, admitted by the contract, whose details name `settings.read`, and which holds no settings;
+/// - its fix is what this test writes out, and asks for no key.
+#[tokio::test]
+async fn a_reporters_laptop_is_refused_the_settings_in_a_reads_words() {
+    let test = fresh().await;
+    let policy = folder("settings refused", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "settings refused", &[]);
+    let token = kept_token(&local(&test), LOCAL, "alan@example.com").await;
+
+    let (status, answer) = settings_of(LOCAL, server.listen, &token);
+    drop(server);
+    test.remove().await.unwrap();
+
+    assert!(admitted(SETTINGS, &answer), "{answer}");
+    assert_eq!(
+        (
+            status,
+            &answer["error"]["code"],
+            &answer["error"]["details"]["permission"],
+            &answer["result"],
+        ),
+        (
+            403,
+            &json!("not_permitted"),
+            &json!("settings.read"),
+            &Value::Null
+        )
+    );
+    assert_eq!(
+        answer["fix"],
+        "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, ask again. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it."
+    );
 }

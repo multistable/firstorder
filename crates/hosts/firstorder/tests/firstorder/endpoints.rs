@@ -379,7 +379,7 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
 ///
 /// Expected behavior:
 /// - the four are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
-/// - each read's fix says to send it again, and the create's to send it again under the same key;
+/// - each read's sentence says to ask again and its fix to send it again, and the create's sentence and its fix say to send it again under the same key;
 /// - the program stops on a request to end, with exit 0, its one line and nothing on standard error.
 #[tokio::test]
 async fn a_store_that_went_away_answers_busy() {
@@ -411,6 +411,17 @@ async fn a_store_that_went_away_answers_busy() {
         );
         assert!(admitted(COMMITTED, answer), "{answer}");
     }
+    let asked_again = answers.each_ref().map(|(_, answer)| {
+        let sentence = answer["error"]["message"].as_str().unwrap_or_default();
+        (
+            sentence.ends_with("Ask for it again."),
+            sentence.ends_with("Send the same command again under its key."),
+        )
+    });
+    assert_eq!(
+        asked_again,
+        [(true, false), (false, true), (true, false), (true, false)]
+    );
     assert_eq!(
         answers.map(|(_, answer)| answer["fix"].as_str().unwrap_or_default().to_owned()),
         [

@@ -4,6 +4,7 @@
 use axum::body::Body;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
+use board_application::Doing;
 use serde::Serialize;
 use wire::endpoints::{LINES, Method};
 use wire::log::FeedLine;
@@ -135,8 +136,11 @@ const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this
 /// The fix of `not_yours`.
 const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this token is refused again.";
 
-/// The fix of `not_permitted`.
-const NOT_PERMITTED: &str = "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key, but for an act that is a person's own, which no such listing lets a laptop take. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.";
+/// The fixes of `not_permitted`: where a command is sent, and where anything is read.
+const NOT_PERMITTED: (&str, &str) = (
+    "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key, but for an act that is a person's own, which no such listing lets a laptop take. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.",
+    "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, ask again. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.",
+);
 
 /// The fix of `never_waivable`.
 const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that it is not needed, and it settles as its own runs say.";
@@ -172,13 +176,13 @@ const BAD_REF: (&str, &str) = (
     "Read the card by its id or by its key, as its card view gives both.",
 );
 
-/// The fixes of `bad_request`: where a command is sent, and where a card is read.
+/// The fixes of `bad_request`: where a command is sent, and where anything is read.
 const BAD_REQUEST: (&str, &str) = (
     "Send the command again as the refusal's sentence says, under a new key.",
-    "Name the card by its id or by its key.",
+    "Ask again as the refusal's sentence says.",
 );
 
-/// The fixes of `busy`: where a command is sent, and where a card, a page of the feed or an organisation's settings are read.
+/// The fixes of `busy`: where a command is sent, and where anything is read.
 const BUSY: (&str, &str) = (
     "Send the same request again, under the same key, once the store answers: the policy kept last judges it.",
     "Send the same request again once the store answers.",
@@ -187,19 +191,27 @@ const BUSY: (&str, &str) = (
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
-/// Returns what to do about a refusal of `code` that an endpoint of `method` answers: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session, and whoever is not may hold a pool's token. What it says differs by the method alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
+/// Returns what to do about a refusal of `code` that an endpoint of `method` answers: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session, and whoever is not may hold a pool's token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
 pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
     match code {
-        Open::Known(code) => known(*code, method),
+        Open::Known(code) => known(*code, doing(method)),
         Open::Unknown(_) => REPORT,
     }
 }
 
-/// Returns what to do about a refusal of `code`, one that this program knows, as [`fix`] says.
-const fn known(code: Code, method: Method) -> &'static str {
+/// Returns what a request to an endpoint of `method` does.
+const fn doing(method: Method) -> Doing {
+    match method {
+        Method::Post => Doing::Sending,
+        Method::Get => Doing::Reading,
+    }
+}
+
+/// Returns what to do about a refusal of `code`, one that this program knows, to a request that does `doing`, as [`fix`] says.
+const fn known(code: Code, doing: Doing) -> &'static str {
     match code {
-        Code::NoCard => by_method(method, NO_CARD.0, NO_CARD.1),
+        Code::NoCard => of(doing, NO_CARD),
         Code::NoComment => NO_COMMENT,
         Code::NoAsk => NO_ASK,
         Code::NoLink => NO_LINK,
@@ -216,16 +228,16 @@ const fn known(code: Code, method: Method) -> &'static str {
         Code::NotSignedIn => NOT_SIGNED_IN,
         Code::TokenEnded => TOKEN_ENDED,
         Code::NotYours => NOT_YOURS,
-        Code::NotPermitted => NOT_PERMITTED,
+        Code::NotPermitted => of(doing, NOT_PERMITTED),
         Code::NeverWaivable => NEVER_WAIVABLE,
         Code::NotAnEngineer => NOT_AN_ENGINEER,
         Code::NotAnOwner => NOT_AN_OWNER,
         Code::NotOnCard => NOT_ON_CARD,
         Code::EmptyWords => EMPTY_WORDS,
-        Code::BadRef => by_method(method, BAD_REF.0, BAD_REF.1),
-        Code::BadRequest => by_method(method, BAD_REQUEST.0, BAD_REQUEST.1),
+        Code::BadRef => of(doing, BAD_REF),
+        Code::BadRequest => of(doing, BAD_REQUEST),
         Code::BadKey => BAD_KEY,
-        Code::Busy => by_method(method, BUSY.0, BUSY.1),
+        Code::Busy => of(doing, BUSY),
         Code::Bug => REPORT,
         Code::Taken
         | Code::NoBrief
@@ -277,10 +289,10 @@ const fn known(code: Code, method: Method) -> &'static str {
     }
 }
 
-/// Returns `sent`, the fix where an endpoint of `method` takes a command and its key, or `read`, where it reads: a card, a page of the feed, or an organisation's settings.
-const fn by_method(method: Method, sent: &'static str, read: &'static str) -> &'static str {
-    match method {
-        Method::Post => sent,
-        Method::Get => read,
+/// Returns the one of `fixes` that is true of a request that does `doing`: the first of one that sends a command, with its key, and the second of one that reads.
+const fn of(doing: Doing, fixes: (&'static str, &'static str)) -> &'static str {
+    match doing {
+        Doing::Sending => fixes.0,
+        Doing::Reading => fixes.1,
     }
 }

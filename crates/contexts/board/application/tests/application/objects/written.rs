@@ -6,7 +6,7 @@ use std::num::NonZeroU16;
 use board_infrastructure::testing::{Empty, keep_main};
 use board_ports::{KeptObject, Store};
 use firstorder_board_application::{
-    Fed, Judging, Sender, SentWrite, Then, follow, replay, settings, write_settings,
+    Fed, Judging, Sender, SentWrite, Then, follow, replay, write_settings,
 };
 use serde_json::{Value, json};
 use wire::access::{Caller, OrganisationId, Role, Surface};
@@ -16,6 +16,7 @@ use wire::policy::PolicyChanged;
 use wire::{Code, Open, Refusal};
 
 use crate::given::{Granted, ORGANISATION, first_owner, judging};
+use crate::objects::reading::settings_of;
 
 /// Returns an empty database whose store keeps the default policy, which holds and lists nobody, as its first.
 pub(crate) async fn holding() -> Empty {
@@ -63,7 +64,7 @@ pub(crate) async fn held(empty: &Empty) -> Held {
     let most = NonZeroU16::new(100).unwrap();
     let fed = follow(&store, None, most).await.unwrap().lines;
     Held {
-        settings: settings(&store, &organisation()).await.unwrap(),
+        settings: settings_of(&store).await.unwrap(),
         number: policy.unwrap().number.get().get(),
         lines: fed
             .into_iter()

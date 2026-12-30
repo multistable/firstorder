@@ -22,7 +22,7 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::{MethodFilter, on};
 use board_application::{
-    Addressed, Sender, Sent, Store, access, bearer, caller, card_addressed, commit, judging,
+    Addressed, Doing, Sender, Sent, Store, access, bearer, caller, card_addressed, commit, judging,
     token_at, view,
 };
 use wire::access::OrganisationId;
@@ -130,7 +130,7 @@ fn filter(method: wire::endpoints::Method) -> MethodFilter {
     }
 }
 
-/// Returns the actor whose token `headers` show, and the stores of the token's organisation, which `stores` makes. The token is held to `org`, the text of the path's `{org}`, before any store is made, and is the one thing that the stores are asked here.
+/// Returns the actor whose token `headers` show, the token's organisation, and that organisation's stores, which `stores` makes, for a request that does `doing`. The token is held to `org`, the text of the path's `{org}`, before any store is made, and is the one thing that the stores are asked here.
 ///
 /// # Errors
 ///
@@ -139,20 +139,13 @@ async fn entered<S: Store, A: access::Store>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
     org: &str,
     headers: &HeaderMap,
-) -> Result<(ActorId, Stores<S, A>), Stop> {
+    doing: Doing,
+) -> Result<(ActorId, OrganisationId, Stores<S, A>), Stop> {
     let token = token_at(org, token(headers))?;
-    let stores = stores(token.organisation());
-    let actor = bearer(&stores.access, &token).await?;
-    Ok((actor, stores))
-}
-
-/// Returns the organisation that `org`, a path's `{org}`, names, which the caller's token was held to by [`entered`].
-///
-/// # Errors
-///
-/// The refusal of a text that is no organisation's id, which no token is held to.
-fn its(org: &str) -> Result<OrganisationId, Box<Refusal>> {
-    org.parse().map_err(Box::new)
+    let organisation = token.organisation().clone();
+    let stores = stores(&organisation);
+    let actor = bearer(&stores.access, &token, doing).await?;
+    Ok((actor, organisation, stores))
 }
 
 /// Runs `work` to its end in a task of its own, so that it ends though its caller goes, and returns its answer, as the command `command` answers it at an endpoint of `method`. Work that did not end is a `bug`, whose sentence says whether it panicked or was cancelled and never writes `error`, whose own text holds the panic's message, which may hold a value from outside.
@@ -185,14 +178,14 @@ async fn created<S: Store, A: access::Store<Unit = S::Unit>>(
     args: Body,
 ) -> Response {
     let work = async {
-        let (actor, stores) = entered(stores, &org, &headers).await?;
+        let (actor, organisation, stores) = entered(stores, &org, &headers, Doing::Sending).await?;
         let key = key(&headers)?;
         let args = body(&headers, args).await?;
         let create =
             wire::endpoints::create(&args).map_err(|why| not_the_arguments("create", &why))?;
-        let judging = judging(&stores.board, &stores.access).await?;
+        let judging = judging(&stores.board, &stores.access, Doing::Sending).await?;
         let sender = Sender {
-            organisation: &its(&org)?,
+            organisation: &organisation,
             caller: &caller(actor, &judging),
         };
         let sent = Sent {
@@ -219,7 +212,7 @@ async fn sent<S: Store, A: access::Store<Unit = S::Unit>>(
     args: Body,
 ) -> Response {
     let work = async {
-        let (actor, stores) = entered(stores, &org, &headers).await?;
+        let (actor, organisation, stores) = entered(stores, &org, &headers, Doing::Sending).await?;
         if !commands().contains(&name.as_str()) {
             return Err(unknown(&name));
         }
@@ -228,9 +221,9 @@ async fn sent<S: Store, A: access::Store<Unit = S::Unit>>(
         let args = body(&headers, args).await?;
         let command =
             wire::endpoints::read(&name, &args).map_err(|why| not_the_arguments(&name, &why))?;
-        let judging = judging(&stores.board, &stores.access).await?;
+        let judging = judging(&stores.board, &stores.access, Doing::Sending).await?;
         let sender = Sender {
-            organisation: &its(&org)?,
+            organisation: &organisation,
             caller: &caller(actor, &judging),
         };
         let sent = Sent {
@@ -255,10 +248,10 @@ async fn shown<S: Store, A: access::Store<Unit = S::Unit>>(
     headers: HeaderMap,
 ) -> Response {
     let work = async {
-        let (actor, stores) = entered(stores, &org, &headers).await?;
-        let judging = judging(&stores.board, &stores.access).await?;
+        let (actor, organisation, stores) = entered(stores, &org, &headers, Doing::Reading).await?;
+        let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
         let sender = Sender {
-            organisation: &its(&org)?,
+            organisation: &organisation,
             caller: &caller(actor, &judging),
         };
         Ok::<_, Stop>(view(&stores.board, &stores.access, &judging, &sender, &card).await?)
