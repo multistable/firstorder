@@ -1,27 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an automation may do, by the one grant that it holds by being one: the check (of a permission) reads nothing that the store keeps for it, and it gives a grant by it.
+//! What an automation may do, by the one grant that it holds by being one: neither the check (of a permission) nor a grant's giving or revoking reads anything that the store keeps for it, and it gives a grant by it.
 
 use std::collections::BTreeMap;
 use std::future::ready;
 
-use access_ports::FoundGrant;
+use access_domain::Hash;
 use access_ports::suite::Stores as _;
+use access_ports::{Found, FoundGrant, Organisation};
 use firstorder_access_application::{
-    Failure, Grants, Missing, Place, Refused, Resource, Step, Target, permitted,
+    Bearer, Email, Failure, Missing, Place, Refused, Resource, Step, Store, Target, give,
+    permitted, revoke,
 };
-use wire::access::{At, Caller, GrantGiven, OrganisationId, Permission, Role, Surface};
+use wire::access::{
+    At, Caller, GrantGiven, GrantId, GrantRevoked, OrganisationId, Permission, Role, Surface,
+};
 use wire::board::ActorId;
 
 use crate::given::{actor, ours};
-use crate::people::{NOBODY, gave, kept, line, new, people};
+use crate::people::{NOBODY, gave, kept, line, new, people, person};
 use crate::permitted::{asker, reported_by};
 
-/// Grants that no read reaches: each read of them fails, so that whoever is answered asked for none.
+/// A store in which nobody's grants can be read: each read of a member's fails, so that whoever is answered asked for none. It locks the grants, keeps one, answers a live one for any id, `engineer` at the organisation, and revokes it; and every other call of it fails as that read does.
 struct Unread;
 
-impl Grants<()> for Unread {
+impl Store for Unread {
+    type Unit = ();
+
     fn is_of(&self, organisation: &OrganisationId) -> bool {
         *organisation == ours()
+    }
+
+    fn lock_grants(&self, (): ()) -> impl Future<Output = Result<(), Failure>> + Send {
+        ready(Ok(()))
     }
 
     fn grants(
@@ -29,6 +39,104 @@ impl Grants<()> for Unread {
         (): (),
         _: ActorId,
     ) -> impl Future<Output = Result<((), Vec<GrantGiven>), Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn grant(
+        &self,
+        (): (),
+        id: GrantId,
+    ) -> impl Future<Output = Result<((), FoundGrant), Failure>> + Send {
+        let live = GrantGiven {
+            grant: id,
+            ..line(10, NOBODY, "engineer", At::Organisation)
+        };
+        ready(Ok(((), FoundGrant::Live(live))))
+    }
+
+    fn keep_grant(
+        &self,
+        (): (),
+        _: &GrantGiven,
+        _: ActorId,
+    ) -> impl Future<Output = Result<(), Failure>> + Send {
+        ready(Ok(()))
+    }
+
+    fn revoke_grant(
+        &self,
+        (): (),
+        _: GrantId,
+        _: ActorId,
+    ) -> impl Future<Output = Result<(), Failure>> + Send {
+        ready(Ok(()))
+    }
+
+    fn finish(&self, (): ()) -> impl Future<Output = Result<(), Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn organisation(
+        &self,
+        (): (),
+    ) -> impl Future<Output = Result<((), Organisation), Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn member(&self, (): (), _: ActorId) -> impl Future<Output = Result<(), Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn lock_tokens(&self, (): ()) -> impl Future<Output = Result<(), Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn live(
+        &self,
+        (): (),
+        _: &[Email],
+    ) -> impl Future<Output = Result<((), bool), Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn actor(
+        &self,
+        (): (),
+        _: &Email,
+        _: ActorId,
+    ) -> impl Future<Output = Result<((), ActorId), Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn platform(
+        &self,
+        (): (),
+        _: ActorId,
+    ) -> impl Future<Output = Result<((), ActorId), Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn keep_token(
+        &self,
+        (): (),
+        _: &Hash,
+        _: &Bearer,
+    ) -> impl Future<Output = Result<(), Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn token(&self, _: &Hash) -> impl Future<Output = Result<Found, Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn actors(
+        &self,
+        _: &[Email],
+    ) -> impl Future<Output = Result<BTreeMap<Email, ActorId>, Failure>> + Send {
+        ready(Err(Failure::Lost))
+    }
+
+    fn live_grants(&self) -> impl Future<Output = Result<Vec<GrantGiven>, Failure>> + Send {
         ready(Err(Failure::Lost))
     }
 }
@@ -80,6 +188,35 @@ async fn an_automations_grant_is_implied_and_no_stored_grant_is_read() {
     };
     assert_eq!(card, Ok(Err(refused)));
     assert_eq!(persons, Err(Failure::Lost));
+}
+
+/// An automation gives a grant and revokes one by the grant that it holds by being one, and the store is asked for none of its own; a person's are read for both.
+///
+/// Scenario: nobody's grants can be read. An automation gives the grant 10 of `engineer`, at the organisation, to the member who holds none, and revokes it; then a person does the same.
+///
+/// Expected behavior:
+/// - the automation gives the grant and revokes it, each by the line that names it;
+/// - each of the two is the store's failure for the person, since their grants are read.
+#[tokio::test]
+async fn an_automation_gives_and_revokes_a_grant_and_no_stored_grant_of_its_own_is_read() {
+    let granted = new(10, "engineer", Place::Organisation);
+    let mut met = Vec::new();
+    for caller in [Caller::Automation { actor: actor(9) }, person(9)] {
+        let given = give(&Unread, (), &caller, &ours(), &granted).await;
+        let place = &granted.place;
+        let revoked = revoke(&Unread, (), &caller, &ours(), granted.id, place).await;
+        met.push((given, revoked));
+    }
+
+    let owed = line(10, NOBODY, "engineer", At::Organisation);
+    let taken = GrantRevoked { grant: owed.grant };
+    assert_eq!(
+        met,
+        [
+            (Ok(Ok(((), owed))), Ok(Ok(((), taken)))),
+            (Err(Failure::Lost), Err(Failure::Lost)),
+        ]
+    );
 }
 
 /// An automation gives a grant by the one that it holds by being one, though the store keeps none of its own.

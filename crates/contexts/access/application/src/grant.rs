@@ -180,7 +180,7 @@ fn admin(given: &GrantGiven) -> Option<ActorId> {
     }
 }
 
-/// Locks the grants in `unit`, and returns `caller`, of `organisation`, as the check is handed them, with the grants that are theirs as the lock leaves them, and beside those the one that an automation holds by being one.
+/// Locks the grants in `unit`, and returns `caller`, of `organisation`, as the check is handed them, with the grants that are theirs as the lock leaves them. The store is asked for none of an automation's, which holds one alone, by being one.
 ///
 /// # Errors
 ///
@@ -198,15 +198,19 @@ async fn asking<S: Store>(
     }
     let actor = *caller.actor();
     let unit = store.lock_grants(unit).await?;
-    let (unit, lines) = store.grants(unit, actor).await?;
+    let (unit, grants) = if let Some(grant) = by_being_one(caller) {
+        (unit, vec![grant])
+    } else {
+        let (unit, lines) = store.grants(unit, actor).await?;
+        let theirs = lines
+            .iter()
+            .filter_map(|line| Grant::of(line, To::Member(actor)));
+        (unit, theirs.collect())
+    };
     let asker = CallerGrants {
         caller: caller.clone(),
         organisation: organisation.clone(),
-        grants: lines
-            .iter()
-            .filter_map(|line| Grant::of(line, To::Member(actor)))
-            .chain(by_being_one(caller))
-            .collect(),
+        grants,
         declared: BTreeSet::new(),
         cited: None,
         board: None,
