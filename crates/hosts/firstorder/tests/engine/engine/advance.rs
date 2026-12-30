@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Advancing a card that is due, on one database that holds the board's store, the flow's and access's, under the policy that the store kept last: the step that the flow decides of the card, taken where nothing holds it back, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`, what it leaves of a card whose lock another unit holds in `passed_over`, and of one that holds an unread line in `unread`.
+//! Advancing a card that is due, on one database that holds the board's store, the flow's and access's, under the policy that the store kept last: the step that the flow decides of the card, taken where nothing holds it back, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`, what it says of a card that it hands on in `handed_on`, what it leaves of a card whose lock another unit holds in `passed_over`, and of one that holds an unread line in `unread`.
 
 mod clauses;
 mod failing;
+mod handed_on;
 mod passed_over;
 mod reads;
 mod unread;

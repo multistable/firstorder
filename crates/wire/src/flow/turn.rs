@@ -65,6 +65,12 @@ pub enum Ending {
     Completed,
     /// It ran past its limit, counted from when a pool first claimed one of its attempts, whatever became of them.
     OverDeadline,
+    /// It could not go on with its work, as where its model refused it.
+    Failed,
+    /// It took every step that it may take.
+    OutOfSteps,
+    /// It spent all that it may spend.
+    OutOfMoney,
 }
 
 impl Grows for Ending {}
