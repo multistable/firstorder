@@ -22,7 +22,7 @@ mod unready;
 pub use address::{Address, Asker, Unread};
 pub use bound::Bound;
 pub use catalogue::{Across, Flaw, Gap, catalogue, keyed, keyed_across};
-pub use database::Database;
+pub use database::{Database, NoPassword, Password, PasswordSource, Unopened};
 pub use failure::{Failure, Reading};
 pub use key::{Key, NoKey};
 pub use migrations::{
