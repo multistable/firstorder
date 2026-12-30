@@ -2,8 +2,8 @@
 //! An arrival that the engine keeps failing to take, set aside at its third failure: what is counted as one, what a claim, a return, a word that an attempt has ended and one that it is gone each cost their turn once set aside, and how a person has an arrival taken again.
 
 use flow_application::{
-    Advanced, ArrivalNumber, Attempt, Begin, Failure, LeaseNumber, Step, Taking, Turned, Unable,
-    keep_untaken,
+    Advanced, ArrivalNumber, Attempt, Begin, Dropped, Failure, LeaseNumber, Step, Taking, Turned,
+    Unable, keep_untaken,
 };
 use wire::Sample;
 use wire::access::Kind;
@@ -370,4 +370,30 @@ async fn an_arrival_set_aside_is_taken_once_a_person_moves_the_place_back() {
     assert_eq!(failed, (Some(1), 1));
     assert_eq!((again, after), (Ok(taken(1)), Ok(Taking::Nothing)));
     assert_eq!((claims, left), ([1, 1], None));
+}
+
+/// A delivery whose arrival's body, which the program wrote, does not read is set aside as any other arrival that keeps failing is, and one after it is taken; one whose own body, which the forge wrote, does not read is taken and dropped.
+///
+/// Scenario: two deliveries are kept, and the body of the first's arrival, which holds the name of the delivery's event and the delivery's own body, is written by hand as `{}`. The engine fails to take it three times, and keeps each failure. It then takes once, over a forge that reads nothing of the second's body.
+///
+/// Expected behavior:
+/// - the first two failures set nothing aside, and the third sets the arrival 1 aside;
+/// - the second is taken, and dropped as unreadable, by its event's name;
+/// - the arrival 1 is the first that the inbox holds and none took.
+#[tokio::test]
+async fn a_delivery_whose_arrivals_body_does_not_read_is_set_aside() {
+    let both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    both.delivered(1, "push", "{}").await;
+    both.unread().await;
+    both.delivered(2, "push", "{}").await;
+
+    let failed = both.fails_thrice(11, lease).await;
+    let next = both.takes(14, lease).await;
+    let left = both.next().await;
+    both.remove().await;
+
+    let unreadable = Dropped::Unreadable("push".parse().unwrap());
+    assert_eq!(failed, set_aside(1));
+    assert_eq!((next, left), (Ok(Taking::Dropped(unreadable)), Some(1)));
 }

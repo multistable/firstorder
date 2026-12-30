@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What is refused of a read event's body, against law 19 of `docs/spec/landing.md`.
 
-use firstorder_landing_infrastructure::deliveries::{Unreadable, said};
+use firstorder_landing_infrastructure::deliveries::said;
+use landing_ports::Unreadable;
 use serde_json::{Value, json};
 
 use super::bodies::{body, event, only, read_events, with, without};

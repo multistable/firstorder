@@ -12,12 +12,12 @@ mod states;
 use std::fmt::{self, Debug, Display, Formatter};
 
 use http::{HeaderMap, HeaderName};
-use landing_domain::{DeliveryId, Envelope, EventName, Heading, InstallationId};
+use landing_domain::{DeliveryId, Envelope, Heading, InstallationId};
+use landing_ports::Unreadable;
 use octocrab::models::webhook_events::verify_signature;
 
 pub use events::{ReadEvent, said};
 use fields::Fields;
-pub use fields::Unreadable;
 
 /// The signature of a delivery's body. The older `x-hub-signature`, whose digest is SHA-1, is not read.
 const SIGNATURE: HeaderName = HeaderName::from_static("x-hub-signature-256");
@@ -117,7 +117,7 @@ pub fn verify(headers: &HeaderMap, body: &[u8], secret: &Secret) -> Result<Headi
             .and_then(DeliveryId::read)
             .ok_or(Unverified::NoId)?,
         event: plain(headers, EVENT)
-            .and_then(EventName::read)
+            .and_then(|name| name.parse().ok())
             .ok_or(Unverified::NoEvent)?,
     })
 }

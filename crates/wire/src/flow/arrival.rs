@@ -1,18 +1,57 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The bodies of an attempt's arrivals: what an organisation's inbox holds of an attempt that a pool claimed, of one that was heard to run, of one that has ended, of one that is gone, and of one that its runner (of a pool) returned, until the engine takes it.
+//! What an arrival of an organisation's inbox tells, [`Arrived`], of an attempt or by a delivery (of the forge); and the bodies of an attempt's arrivals: what the inbox holds of an attempt that a pool claimed, of one that was heard to run, of one that has ended, of one that is gone, and of one that its runner (of a pool) returned, until the engine takes it.
 //!
-//! The arrival's kind says which of the five a body is, so no body names its kind: [`AttemptArrival`] reads the two together. Who keeps an arrival and who takes it may be programs of two releases: a reader takes a field that it does not know for no fault, and keeps a loss or an ending that it does not know as it came.
+//! The arrival's kind says which of them a body is, so no body names its kind: [`Arrived`] reads the two together, and writes the body of each. Who keeps an arrival and who takes it may be programs of two releases: a reader takes a field that it does not know for no fault, and keeps a loss or an ending that it does not know as it came.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use crate::Open;
 use crate::board::{CardId, Seq};
 use crate::flow::{
     AttemptNumber, AttemptRef, Ending, Loss, RunnerId, Spend, TurnNumber, UsdMicros,
 };
+use crate::landing::DeliveryArrival;
 use crate::object::Id;
 use crate::sample::Sample;
+
+/// What an arrival tells, its kind and its body as one value: a closed set, so that who takes an arrival judges each kind that there is, and so that who keeps one has its kind from the case whose body it writes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Arrived {
+    /// It tells of an attempt, by any kind of [`AttemptArrival`]'s.
+    Attempt(AttemptArrival),
+    /// It is a delivery (of the forge): `delivery`.
+    Delivery(DeliveryArrival),
+}
+
+impl Arrived {
+    /// Reads `body`, that of an arrival of the kind that `kind` writes. None where this program knows no such kind.
+    ///
+    /// # Errors
+    ///
+    /// The reader's, where the body is not of its kind's shape.
+    pub fn read(kind: &str, body: &str) -> serde_json::Result<Option<Self>> {
+        if kind == "delivery" {
+            return Ok(Some(Self::Delivery(serde_json::from_str(body)?)));
+        }
+        Ok(AttemptArrival::read(kind, body)?.map(Self::Attempt))
+    }
+
+    /// Returns its body, as the inbox holds it, which [`Arrived::read`] reads by its kind.
+    #[must_use]
+    pub fn body(&self) -> String {
+        let body = match self {
+            Self::Attempt(AttemptArrival::Claimed(claimed)) => json!(claimed),
+            Self::Attempt(AttemptArrival::Started(started)) => json!(started),
+            Self::Attempt(AttemptArrival::Ended(ended)) => json!(ended),
+            Self::Attempt(AttemptArrival::Gone(gone)) => json!(gone),
+            Self::Attempt(AttemptArrival::Return(returned)) => json!(returned),
+            Self::Delivery(delivery) => json!(delivery),
+        };
+        body.to_string()
+    }
+}
 
 /// What an arrival tells of an attempt, by the arrival's kind: a closed set, so that who takes an arrival judges each kind that there is.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -188,6 +227,31 @@ impl ReturnArrival {
             attempt: self.attempt,
         }
     }
+}
+
+impl Sample for Arrived {
+    /// Returns each sample of the body of each kind.
+    fn samples() -> Vec<Self> {
+        let attempts = [
+            each(AttemptArrival::Claimed),
+            each(AttemptArrival::Started),
+            each(AttemptArrival::Ended),
+            each(AttemptArrival::Gone),
+            each(AttemptArrival::Return),
+        ];
+        let deliveries = DeliveryArrival::samples().into_iter().map(Self::Delivery);
+        attempts
+            .into_iter()
+            .flatten()
+            .map(Self::Attempt)
+            .chain(deliveries)
+            .collect()
+    }
+}
+
+/// Returns each sample of the body `T` as what an arrival tells of an attempt, by the case `told`.
+fn each<T: Sample>(told: fn(T) -> AttemptArrival) -> Vec<AttemptArrival> {
+    T::samples().into_iter().map(told).collect()
 }
 
 impl Sample for ClaimedArrival {

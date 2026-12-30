@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What arrived, taken within a beat: in its order, before the log is followed and any card is advanced, at most so many, and only while the lease is the engine's; and what the loop keeps and tells of an arrival that is not taken.
+//! What arrived, taken within a beat: in its order, before the log is followed and any card is advanced, at most so many, and only while the lease is the engine's; and what the loop keeps and tells of an arrival that is not taken, and of a delivery that is taken and brings nothing forward.
 
 use std::num::NonZeroU64;
 
 use firstorder_flow_processes::{
     CARDS_A_BEAT, FailedTaking, LINES_A_BEAT, NotTaken, Rotation, Told, beat, run,
 };
-use flow_application::{ArrivalNumber, Failure, Following, Taken, Taking};
+use flow_application::{ArrivalNumber, Dropped, Failure, Following, Taken, Taking};
 
 use crate::stand_in::{BUSY, Call, StandIn, Step, acme, card, lease, worked};
 use crate::ticking::Ticking;
@@ -355,4 +355,57 @@ async fn the_loop_tells_an_arrival_set_aside_or_that_its_failure_was_not_kept() 
 
         assert_eq!(told, tells);
     }
+}
+
+/// A delivery that is dropped holds back no later arrival, and the loop tells how many were in each beat that took one, by why each was, after which it goes on to what was not taken: one count of those that name no pull, and one of those whose bodies could not be read, with each event's name once.
+///
+/// Scenario: an engine loops for three beats. The first takes a delivery that names no pull, an arrival, another delivery that names no pull, two of the event `push` and one of the event `issues` that could not be read, and then meets the store busy. The second takes an arrival alone, and the third one delivery that names no pull. No card is due.
+///
+/// Expected behavior:
+/// - of the first beat, the loop tells two deliveries that name no pull, then three that could not be read, of the events `issues` and `push`, and then the failed taking;
+/// - of the second it tells nothing, and of the third one delivery that names no pull, and nothing of one that could not be read; each with the organisation, and nothing more.
+#[tokio::test(start_paused = true)]
+async fn the_loop_counts_the_deliveries_dropped_once_a_beat_and_by_why() {
+    let no_pull = || Ok(Taking::Dropped(Dropped::NoPull));
+    let unreadable = |event: &str| {
+        let event = event.parse().unwrap();
+        Ok(Taking::Dropped(Dropped::Unreadable(event)))
+    };
+    let nothing = || Ok(Taking::Nothing);
+    let takings = [
+        no_pull(),
+        Ok(taken(2)),
+        no_pull(),
+        unreadable("push"),
+        unreadable("issues"),
+        unreadable("push"),
+        Err(BUSY),
+        Ok(taken(7)),
+        nothing(),
+        no_pull(),
+        nothing(),
+    ];
+    let engine = StandIn::new(&[Some(lease(1))], &[], None).arrived(&takings, 0);
+    let mut ticks = Ticking::only(3);
+    let stop = ticks.stop();
+    let mut told = Vec::new();
+
+    run(&engine, &mut ticks, stop, |said| told.push(said)).await;
+
+    let counted = |count| Told::NoPull {
+        organisation: acme(),
+        count,
+    };
+    let unread = Told::UnreadableDeliveries {
+        organisation: acme(),
+        count: 3,
+        events: ["issues", "push"]
+            .map(|event| event.parse().unwrap())
+            .into(),
+    };
+    let busy = Told::NotTaken {
+        organisation: acme(),
+        why: NotTaken::Failed(failed(BUSY)),
+    };
+    assert_eq!(told, [counted(2), unread, busy, counted(1)]);
 }

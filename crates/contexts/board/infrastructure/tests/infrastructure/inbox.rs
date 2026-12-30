@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The inbox on Postgres, held to its port's suite in [`clauses`], and here to what only Postgres shows: what a taken arrival keeps, which columns each database role reaches, that who tells a thing again and who takes it never wait for each other, and what a row that this program did not write reads as.
+//! The inbox on Postgres, held to its port's suite in [`clauses`], and here to what only Postgres shows: what a taken arrival keeps, which columns each database role reaches, that who tells a thing again and who takes it never wait for each other, and what a row that this program did not write reads as; with what the port's own values say of an arrival's kind and key.
 
 use board_ports::suite::{Stores, card, organisation};
 use board_ports::{
@@ -9,7 +9,9 @@ use firstorder_board_infrastructure::testing::{DatabaseRole, Empty, bound_to};
 use jiff::Timestamp;
 use pg::{Failure as Postgres, TestDatabase};
 use sqlx::AssertSqlSafe;
-use wire::flow::{AttemptNumber, AttemptRef, TurnNumber};
+use wire::Sample as _;
+use wire::flow::{Arrived, AttemptNumber, AttemptRef, TurnNumber};
+use wire::landing::DeliveryArrival;
 
 use crate::rule::refusal;
 
@@ -265,6 +267,54 @@ fn a_trace_is_read_from_the_line_traceparent_alone() {
 
     assert_eq!(read.as_ref().map(TraceContext::as_str), Some(line));
     assert_eq!(others, [const { None }; 5]);
+}
+
+/// Every kind of arrival is the kind of something that an arrival tells, whose body, read under that kind's name, is it again: so a kind and a body are never paired otherwise.
+///
+/// Scenario: each sample of what an arrival tells is asked for its kind, and the body that it writes is read under the kind's name.
+///
+/// Expected behavior:
+/// - each is read back as it was;
+/// - the kinds met are the six that the program knows, in their order.
+#[test]
+fn every_kind_of_arrival_is_the_kind_of_what_one_tells() {
+    let mut met = Vec::new();
+    for arrived in Arrived::samples() {
+        let kind = ArrivalKind::of(&arrived);
+
+        let read = Arrived::read(kind.as_str(), &arrived.body());
+
+        assert_eq!(read.unwrap(), Some(arrived));
+        if !met.contains(&kind) {
+            met.push(kind);
+        }
+    }
+    assert_eq!(met, ArrivalKind::ALL);
+}
+
+/// A delivery's arrival is of the kind `delivery`, under the key of the id that the forge gave it, and holds its event and its body; one whose id is empty, or longer than a key holds, is none.
+///
+/// Scenario: an arrival is made of a delivery with the id `7a1c`; of one with the empty id; and of two whose ids are 246 and 247 letters long.
+///
+/// Expected behavior:
+/// - the first has the key `delivery 7a1c` and the kind `delivery`, and its body is the JSON of the event and the body;
+/// - the second is none; the third has a key of 255 characters, and the fourth, which would have one of 256, is none.
+#[test]
+fn a_deliverys_arrival_is_known_by_the_forges_id_alone() {
+    let of = |id: &str| Arrival::of_delivery(id, DeliveryArrival::samples().remove(0), None);
+
+    let arrival = of("7a1c").unwrap();
+    let longest = of(&"i".repeat(246));
+    let others = [of(""), of(&"i".repeat(247))];
+
+    assert_eq!(arrival.key(), "delivery 7a1c");
+    assert_eq!(arrival.kind(), ArrivalKind::Delivery);
+    assert_eq!(
+        arrival.body(),
+        r#"{"event":"pull_request","body":"{\"action\":\"opened\"}"}"#
+    );
+    assert_eq!(longest.map(|arrival| arrival.key().len()), Some(255));
+    assert_eq!(others, [None, None]);
 }
 
 /// Returns the claim of the first attempt of the card numbered `n`, with the body `{}` and `trace`.

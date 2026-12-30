@@ -4,9 +4,8 @@
 //! Each holds the fields that the program reads, and, where a field beside one of them could be taken for it, that field too, with another value.
 
 use firstorder_landing_infrastructure::deliveries::ReadEvent;
-use landing_domain::EventName;
 use serde_json::{Value, json};
-use wire::landing::{Account, Commit, PullRef};
+use wire::landing::{Account, Commit, EventName, PullRef};
 
 /// The repository of every body that is of one.
 pub(super) const REPOSITORY: &str = "invented-owner/invented-repository";
@@ -134,7 +133,7 @@ fn pointer(path: &str) -> String {
 
 /// Returns the name `text` of an event.
 pub(super) fn event(text: &str) -> EventName {
-    EventName::read(text).unwrap()
+    text.parse().unwrap()
 }
 
 /// Returns the pull that each body of a pull is of.

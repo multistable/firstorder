@@ -103,6 +103,10 @@ pub(crate) const POOL_RUNNER: &str = include_str!("../../../../contracts/pool-ru
 pub(crate) const ATTEMPT_ARRIVALS: &str =
     include_str!("../../../../contracts/attempt-arrivals.json");
 
+/// The body of an arrival that keeps a delivery (of the forge), as the repository holds its schema.
+pub(crate) const DELIVERY_ARRIVAL: &str =
+    include_str!("../../../../contracts/delivery-arrival.json");
+
 /// The contract of the API, a document of `OpenAPI` and no schema, as the repository holds it.
 pub(crate) const API: &str = include_str!("../../../../contracts/api.json");
 

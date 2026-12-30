@@ -61,6 +61,7 @@ impl Both {
             Ok(Taking::Taken(_)) => {}
             Ok(
                 Taking::Nothing
+                | Taking::Dropped(_)
                 | Taking::Unknown(_)
                 | Taking::PassedOver(_)
                 | Taking::Newer(_)
