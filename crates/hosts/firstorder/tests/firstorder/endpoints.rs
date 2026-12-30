@@ -25,11 +25,12 @@ use crate::calls::{
     BETA, CARD, CARD_VIEW, COMMITTED, OTHER, answer, answer_unread, by, create, feed_of, http,
     made_up, pairs, read, read_in, request, served, serving, settings_of,
 };
+use crate::logged::{logged, no_database};
 use crate::organisations::policy_kept;
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::schema::admitted;
-use crate::serve::{LOCAL, fresh, stopped};
+use crate::serve::{LOCAL, fresh, stopped_with_errors};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
 ///
@@ -376,14 +377,15 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
     answer_unread(&mut stream)
 }
 
-/// A store that went away answers that it is busy, 503, with no words of the driver's, and the program goes on serving.
+/// A store that went away answers that it is busy, 503, with no words of the driver's, and the program goes on serving, and says why in one log line for each request.
 ///
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the test database is then removed; the card 1 is read, then created, and the settings of `local` and a page of its feed are read.
 ///
 /// Expected behavior:
 /// - the four are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
 /// - each read's sentence says to ask again and its fix to send it again, and the create's sentence and its fix say to send it again under the same key;
-/// - the program stops on a request to end, with exit 0, its one line and nothing on standard error.
+/// - the program stops on a request to end, with exit 0 and its one line;
+/// - its standard error holds four lines, one for each request: a log line at `warn`, of a connection that was not made, with Postgres's code for a database that is not there, and no name.
 #[tokio::test]
 async fn a_store_that_went_away_answers_busy() {
     let test = fresh().await;
@@ -399,7 +401,7 @@ async fn a_store_that_went_away_answers_busy() {
         settings_of(LOCAL, listen, &token),
         feed_of(LOCAL, listen, &token, ""),
     ];
-    let (exit, line) = stopped(server.running, "TERM");
+    let (exit, line, told) = stopped_with_errors(server.running, "TERM");
 
     for (status, answer) in &answers {
         assert_eq!(*status, 503, "{answer}");
@@ -435,4 +437,6 @@ async fn a_store_that_went_away_answers_busy() {
         ]
     );
     assert_eq!(exit, Some(0), "{line}");
+    let told: Vec<Value> = told.iter().map(|line| logged(line)).collect();
+    assert_eq!(told, vec![no_database(); 4]);
 }

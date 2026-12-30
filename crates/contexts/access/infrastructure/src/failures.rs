@@ -13,7 +13,7 @@ pub(crate) fn of(error: &sqlx::Error) -> Failure {
     read(Postgres::of(error))
 }
 
-/// Reads `failure` as the store's, as `pg`'s `Reading` reads it for every store, with access's own sentence for a unique key: a lock or a connection not given in time is [`Failure::Busy`]; a connection gone, or a database dropped since the program opened it, [`Failure::Lost`]; a step out of order [`Failure::Misused`]; and every other failure [`Failure::Corrupt`], a row of a unique key already kept among them, said as [`UNIQUE`] says.
+/// Reads `failure` as the store's, as `pg`'s `Reading` reads it for every store, with access's own sentence for a unique key: a lock or a connection not given in time is [`Failure::Busy`]; a connection gone, or a new one that was not made, since the database that the program opened was dropped, its login is refused, as where the password has ended, or either side refuses the other's TLS, [`Failure::Lost`]; a step out of order [`Failure::Misused`]; and every other failure [`Failure::Corrupt`], a row of a unique key already kept among them, said as [`UNIQUE`] says.
 pub(crate) fn read(failure: Postgres) -> Failure {
     stored(Reading::of(failure, UNIQUE))
 }
