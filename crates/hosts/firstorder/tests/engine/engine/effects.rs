@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Performing an effect (an act owed outside), by its row, on one database that holds the board's store and the flow's, over a forge that a test holds open, answers late or never lets answer: the two units with the call in neither, the try that the row holds, and what a try that comes back too late keeps. What the reading of a card's pulls records, and when it is due again, is in `reading`; the rest that a try began, whatever became of the try, in `resting`; and an effect of which no try can begin, in `failing`.
+//! Performing an effect (an act owed outside), by its row, on one database that holds the board's store and the flow's, over a forge that a test holds open, answers late or never lets answer: the two units with the call in neither, the try that the row holds, and what a try that comes back too late keeps. What the reading of a card's pulls records, and when it is due again, is in `reading`; the rest that a try began, whatever became of the try, in `resting`; how a try meets another unit that holds what it locks, or a newer try, in `meeting`; and an effect of which no try can begin, in `failing`.
 
 mod failing;
+mod meeting;
 mod reading;
 mod resting;
 

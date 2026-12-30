@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the effects (acts owed outside): one is kept as its tries leave it until it is removed, those due by a time are read as their next try may begin, the cell's side finds who owes one, and each organisation's are its own.
+//! The clauses of the effects (acts owed outside): one is kept as its tries leave it until it is removed, of two units on one the second waits for the first, those due by a time are read as their next try may begin, the cell's side finds who owes one, and each organisation's are its own.
 
 use std::num::NonZeroU16;
 
@@ -76,6 +76,40 @@ pub async fn an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed<S: Stor
     assert_eq!(removed, [None, None]);
     assert_ne!(anew.id, first.id);
     assert_eq!((anew.tries, anew.due), (0, at(6, 0)));
+}
+
+/// A unit that locks an effect which another unit has locked waits until that one ends, and then reads the effect as that one kept it, and not as it was when it asked: so that of two units that would begin a try of it, or a unit that begins one and a unit that settles one, each goes by what the other did.
+///
+/// Scenario: the card 1 owes an effect, due at 1 s. A first unit locks it and keeps a try of it, the first, which ends at 182 s; before it ends, a second unit locks the effect of the card 1, and waits; and then the first ends.
+///
+/// Expected behavior:
+/// - the second reads the effect with its one try, as the first kept it.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept<S: Stores>(
+    stores: &S,
+) {
+    let ours = organisation(ORGANISATION);
+    let effect = owed(stores, &ours, card(1), at(1, 0)).await;
+    let tried = KeptEffect {
+        tries: 1,
+        ends: Some(at(182, 0)),
+        ..effect
+    };
+    let first = locked(stores, &ours, card(1)).await;
+    let kept = stores.effects_of(&ours).keep_effect(first, &tried).await;
+    let first = sure(kept, "keep_effect");
+
+    let (second, ()) = stores
+        .both(of_card(stores, &ours, card(1)), async {
+            stores.waiting().await;
+            stores.finish(first).await;
+        })
+        .await;
+
+    assert_eq!(second, Some(tried));
 }
 
 /// The effects due by a time are those whose next try may begin by then, which a try that runs puts off to its end: the earliest first and, among those of one time, by ascending id, as many as the limit allows.

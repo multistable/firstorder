@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The effects' side on Postgres, held to each of its clauses, on a fresh database of the flow's shape; and what only Postgres shows of it: a row that a newer program kept, or that does not read, and a run of the migrations that makes its table untold.
+//! The effects' side on Postgres, held to each of its clauses, on a fresh database of the flow's shape; and what only Postgres shows of it: the order of rows whose ids a test writes, a row that a newer program kept, or that does not read, and a run of the migrations that makes its table untold.
 
 use std::num::NonZeroU16;
 
@@ -23,6 +23,51 @@ async fn an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed() {
     let empty = Empty::create().await.unwrap();
     suite::an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed(&empty).await;
     empty.remove().await.unwrap();
+}
+
+/// Of two units on one effect, the second waits for the first, and reads what it kept.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// Effects whose next try may begin at one time are read by ascending id, whether it is their due time or the end of a try that says so, and whatever the order in which they were owed.
+///
+/// Scenario: in a transaction of the suite's organisation, four effects are owed by hand, of the ids 3, 1, 4 and 2, in that order, by the cards 1 to 4: the next try of each may begin at 0 s, that of the ids 1 and 2 since they are due then, and that of 3 and 4 since a try of each ends then, though they were due a minute before. Those due by 0 s are read, with a limit of ten and with one of two.
+///
+/// Expected behavior:
+/// - the four are read in the order 1, 2, 3, 4, and the first two of them where two are asked for.
+#[tokio::test]
+async fn the_effects_due_at_one_time_are_read_by_ascending_id() {
+    let empty = Empty::create().await.unwrap();
+    empty
+        .kept_in(
+            ORGANISATION,
+            "INSERT INTO effects (org, id, card, kind, due_at, try_ends_at) VALUES
+            ('acme', '00000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000001', 1, timestamptz '2026-12-20 09:59:00+00', timestamptz '2026-12-20 10:00:00+00'),
+            ('acme', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000002', 1, timestamptz '2026-12-20 10:00:00+00', NULL),
+            ('acme', '00000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000003', 1, timestamptz '2026-12-20 09:59:00+00', timestamptz '2026-12-20 10:00:00+00'),
+            ('acme', '00000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000004', 1, timestamptz '2026-12-20 10:00:00+00', NULL)",
+        )
+        .await
+        .unwrap();
+    let effects = empty.effects_of(&ORGANISATION.parse().unwrap());
+    let mut read = Vec::new();
+    for limit in [10, 2] {
+        let limit = NonZeroU16::new(limit).unwrap();
+        let due = effects.due_effects(at(0, 0), limit).await.unwrap();
+        read.push(due.iter().map(|kept| kept.id.number()).collect::<Vec<_>>());
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(read, [vec![1, 2, 3, 4], vec![1, 2]]);
 }
 
 /// The effects due by a time are those whose next try may begin by then, the earliest first, as many as the limit allows.

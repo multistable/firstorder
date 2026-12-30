@@ -14,6 +14,7 @@ use crate::suite::given::{at, card, engine, fenced, instant, kept, nanoseconds_a
 
 pub use effects::{
     a_call_of_the_effects_out_of_order_is_misused,
+    a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept,
     a_unit_that_is_not_the_effects_organisations_is_misused,
     an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed,
     one_card_owes_an_effect_in_each_of_two_organisations_apart,

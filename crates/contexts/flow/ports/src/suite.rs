@@ -46,6 +46,7 @@ pub use due::{
     a_call_of_the_effects_out_of_order_is_misused,
     a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it,
     a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time,
+    a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept,
     a_unit_that_is_not_the_effects_organisations_is_misused,
     an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed,
     one_card_owes_an_effect_in_each_of_two_organisations_apart,
