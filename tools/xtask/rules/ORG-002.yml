@@ -24,11 +24,9 @@ ignores:
   - "crates/contexts/{access,board,flow}/infrastructure/src/cell.rs"
   # The start of the server and its readiness; and, for each request, binding to the organisation that its address names.
   - "crates/hosts/firstorder/src/serve.rs"
-  # The transaction in which `serve` makes an organisation as it starts, which is bound to none until it is made.
-  - "crates/hosts/firstorder/src/serve/organisation.rs"
   # The engine's start in the host: opening the cell's side of the stores, for its lease and its look across organisations; and binding to each organisation that it works.
   - "crates/hosts/firstorder/src/serve/engine.rs"
-  # Binding to the organisation that `serve` or `up` makes as it starts. The host binds here, in `serve.rs`, in `serve/engine.rs` and in `org.rs`, and nowhere else.
+  # Binding to the one organisation that `up` makes, for `up` itself and for `dev replay`. The host binds here, in `serve.rs`, in `serve/engine.rs` and in `org.rs`, and nowhere else.
   - "crates/hosts/firstorder/src/database.rs"
   # An operator's command: it opens the database, reads whether the board's history fits, and binds it, by `database.rs`, to that one organisation.
   - "crates/hosts/firstorder/src/replay.rs"

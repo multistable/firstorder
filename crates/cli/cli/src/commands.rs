@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, as those of `migrate`, `org create`, `org list` and `up` do, and each other's here. Its group (of commands) is read from its words.
+//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, as those of `migrate`, `org create`, `org list`, `up` and `feed` do, and each other's here. Its group (of commands) is read from its words.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead};
@@ -10,6 +10,7 @@ use wire::landing::PullRef;
 use wire::{Effect, Level, NextAction, Param, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program, misread, search};
+use crate::feed::page::FEED;
 use crate::org::{create::ORG_CREATE, list::ORG_LIST, migrate::MIGRATE};
 use crate::serving::up::UP;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
@@ -32,7 +33,7 @@ pub struct Command {
     pub says: &'static str,
     /// What it does to what it reaches.
     pub effect: Effect,
-    /// Whether what it does can be undone: true of a command that changes nothing, and of one whose change a later command of the list puts back whole.
+    /// Whether what it does can be undone: true of a command that reads, which changes nothing. No command of the list puts back whole what another wrote, so each one that writes or destroys says false; and the first command that does put another's change back changes the census with it.
     pub reversible: bool,
     /// Whether it reaches outside the program's own: a system that another runs, as the forge, or a person. The program's own server, database and files are not outside.
     pub external: bool,
@@ -178,6 +179,7 @@ pub const COMMANDS: &[Command] = &[
     POLICY_CHECK,
     SERVE,
     UP,
+    FEED,
     card::create::CARD_CREATE,
     card::show::CARD_SHOW,
     card::moves::CARD_MOVE,

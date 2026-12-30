@@ -34,7 +34,7 @@ The TypeScript client.
 Owns:
 
 - **package**: a folder with a `package.json` of its own, which pnpm installs and npm would publish. `firstorder` is the one here. Another sense than a package of `ui/`'s workspace, which shares the workspace's lock and is never published (`ui/AGENTS.md`), and than Cargo's package, which is a crate.
-- **TypeScript client**: this package, which holds the types of the contracts and makes the program's calls. It is not the client of `crates/cli/client`, which makes each call of the card commands to the server and reads its answer.
+- **TypeScript client**: this package, which holds the types of the contracts and makes the program's calls. It is not the client of `crates/cli/client`, which makes each call of the card commands and of `feed` to the server and reads its answer.
 - **call (of the TypeScript client)**: a function that sends one request to one endpoint and brings back its envelope, or gives its lines one by one, or fails as unanswered where neither came.
 - **lock (of a package)**: a package's `pnpm-lock.yaml`, which names every package that it installs, at one version and by the hash of its bytes. Another sense than the lock of `ui/`'s workspace, which its packages share.
 

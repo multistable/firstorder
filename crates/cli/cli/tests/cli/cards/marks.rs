@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands of the marks on a card, `card tag`, `card untag` and `card unlink`: what each sends, what each refuses before any call, and what each declares.
+//! The commands of the marks on a card, `card tag`, `card untag` and `card unlink`: what each sends, and what each refuses before any call.
 
-use std::ffi::OsString;
-
-use firstorder_cli::testing::{answered_json, next_lines, program};
-use firstorder_cli::{COMMANDS, Program};
 use serde_json::{Value, json};
-use wire::Sample;
-use wire::board::Committed;
 
-use super::{answered, answering, first, nothing_answered, recording};
+use super::{
+    RefusedLine, answered, assert_refused_before_any_call, assert_sends, first, nothing_answered,
+    recording,
+};
 
 /// The id of a link on the card.
 const LINK: &str = "0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f";
@@ -45,17 +42,7 @@ fn a_command_of_the_marks_on_a_card_sends_what_its_line_says() {
         ),
     ];
 
-    for (line, command, (key, expect), args) in lines {
-        let server = recording(vec![Ok(answering(Committed::sample()))]);
-
-        let (exit, said) = answered(&line, &server);
-
-        let call = json!({"card": "ABC-1", "command": command, "key": key, "expect": expect});
-        assert_eq!(server.calls(), [call], "{line}");
-        assert_eq!((exit, &said["args"]), (0, &args), "{line}");
-        assert_eq!(first(&said), "firstorder card show ABC-1", "{line}");
-        assert!(!said.to_string().contains("Secret"), "{line}: {said}");
-    }
+    assert_sends(lines);
 }
 
 /// An unlink that nothing answered is offered again as it was typed, under the key that the run made, but for its reason, whose place a placeholder holds.
@@ -88,81 +75,29 @@ fn an_unlink_that_nothing_answered_is_offered_again_without_its_reason() {
 ///
 /// Expected behavior:
 /// - the link is a wrong line, `usage`, exit 2, with its flag and `a UUID` under `argument` and `written`, by a sentence that names the flag alone and a fix that says where the card's view gives such an id;
-/// - each empty name is `bad_ref`, exit 6, by a fix that shows a tag's name;
+/// - each empty name is `bad_ref`, exit 6, by a fix that shows a tag's name, and its line prints its arguments, which the link's does not;
 /// - each offers `describe` alone, and holds no `s3cret`;
 /// - no call is made.
 #[test]
 fn a_mark_that_a_line_does_not_name_is_refused_before_any_call() {
-    let server = recording(Vec::new());
-    let unnamed = "Give `--name` the name of a tag, as `needs-data`.";
-    let lines: [(&[&str], _, _, _, _); 3] = [
+    let unnamed = RefusedLine::new(
+        (6, "bad_ref"),
+        "A tag's name is never empty.",
+        "Give `--name` the name of a tag, as `needs-data`.",
+    )
+    .printing(json!({"card": "ABC-1", "name": ""}));
+
+    assert_refused_before_any_call([
         (
-            &[
-                "card", "unlink", "ABC-1", "--link", "s3cret", "--reason", "Moved",
-            ],
-            (2, "usage"),
-            json!({"argument": "--link", "written": "a UUID"}),
-            "This line gives `--link` a value that is not written `a UUID`.",
-            "Give `card unlink` each `--link` written `a UUID`, as `card show` of the card gives it under `links`.",
+            "card unlink ABC-1 --link s3cret --reason Moved",
+            RefusedLine::unwritten(
+                "card unlink",
+                "--link",
+                "a UUID",
+                ", as `card show` of the card gives it under `links`",
+            ),
         ),
-        (
-            &["card", "tag", "ABC-1", "--name", ""],
-            (6, "bad_ref"),
-            Value::Null,
-            "A tag's name is never empty.",
-            unnamed,
-        ),
-        (
-            &["card", "untag", "ABC-1", "--name", ""],
-            (6, "bad_ref"),
-            Value::Null,
-            "A tag's name is never empty.",
-            unnamed,
-        ),
-    ];
-
-    for (line, (status, code), details, message, fix) in lines {
-        let program = Program {
-            transport: &server,
-            ..program()
-        };
-        let words: Vec<OsString> = line.iter().map(OsString::from).collect();
-        let (exit, said) = answered_json(&program, &words, std::io::empty()).unwrap();
-
-        let error = &said["error"];
-        assert_eq!((exit, &error["code"]), (status, &json!(code)), "{line:?}");
-        assert_eq!(error["details"], details, "{line:?}");
-        assert_eq!(error["message"], message, "{line:?}");
-        assert_eq!(said["fix"], fix, "{line:?}");
-        assert_eq!(next_lines(&said), ["firstorder describe"], "{line:?}");
-        assert!(!said.to_string().contains("s3cret"), "{line:?}: {said}");
-    }
-    assert_eq!(server.calls(), Vec::<Value>::new());
-}
-
-/// Each command of the marks on a card declares that it writes, since a later command can add again what it takes away, and that it cannot be undone: a tag may give its card a type, which an untag leaves; a tag that a card carried plain may, added again, take effects; and a link added again has another id. Each is met first by one person on a real repository.
-///
-/// Scenario: the three commands are found among every command.
-///
-/// Expected behavior:
-/// - each declares that it writes, that what it does cannot be undone, that it reaches nothing outside, and the level 1.
-#[test]
-fn a_command_of_the_marks_on_a_card_declares_that_it_writes_and_is_not_undone() {
-    let three = ["card tag", "card untag", "card unlink"];
-    let declared = three.map(|words| {
-        let command = COMMANDS.iter().find(|command| command.words == words);
-        command.map(|command| {
-            json!([
-                command.effect,
-                command.reversible,
-                command.external,
-                command.level
-            ])
-        })
-    });
-
-    assert_eq!(
-        declared,
-        [(); 3].map(|()| Some(json!(["writes", false, false, 1])))
-    );
+        ("card tag ABC-1 --name ''", unnamed.clone()),
+        ("card untag ABC-1 --name ''", unnamed),
+    ]);
 }

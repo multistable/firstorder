@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Who sends a request: the token that it shows, a laptop's, held to the organisation that its address names; the token's actor, read before the board is touched; and their role under the policy in force.
 
-use access_application::{Bearer, NoBearer, Token, TokenType, role};
+use access_application::{NoBearer, Token, TokenType, actor_of, role};
 use wire::Refusal;
 use wire::access::Caller;
 use wire::board::ActorId;
@@ -19,19 +19,17 @@ pub fn token_at(org: &str, shown: Option<&str>) -> Result<Token, Box<Refusal>> {
     access_application::token_at(org, shown, TokenType::Laptop).map_err(refused)
 }
 
-/// Returns the actor whose laptop's token `token` is, where the token is live. It reads the token alone, by its hash, outside any unit, and touches nothing of the board.
+/// Returns the actor whose laptop's token `token` is, where the token is live, as access's `actor_of` reads it: the token alone, by its hash, outside any unit. It touches nothing of the board.
 ///
 /// # Errors
 ///
-/// `not_signed_in` where the store does not keep the token for an actor, or its organisation was removed, whether the token is live or has ended; `token_ended` where any other has ended, by the database's clock; `no_organisation` where it is a token of another organisation than the store's; `busy` or `bug` where access's store failed.
+/// `not_signed_in` where `token` is no laptop's, where the store does not keep it or keeps it live for a pool, or where its organisation was removed, whether the token is live or has ended; `token_ended` where any other has ended, by the database's clock; `no_organisation` where it is a laptop's token of another organisation than the store's; `busy` or `bug` where access's store failed.
 pub async fn bearer<A: access_application::Store>(
     access: &A,
     token: &Token,
 ) -> Result<ActorId, Box<Refusal>> {
-    match access_application::bearer(access, token).await {
-        Ok(Ok(Bearer::Laptop(actor))) => Ok(actor),
-        Ok(Ok(Bearer::Pool(_))) => Err(refused(NoBearer::Unknown)),
-        Ok(Err(why)) => Err(refused(why)),
+    match actor_of(access, token).await {
+        Ok(actor) => actor.map_err(refused),
         Err(failure) => Err(Box::new(before_finish(access_failed(failure)))),
     }
 }

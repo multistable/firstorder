@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the lines that the engine follows make due, held here since no test through a store can choose them: a line that names no card, which makes none due, is written at an organisation's making alone, before every card's, and one of a newer program's kind is written by none of this program's.
+//! What the lines that the engine follows make due, held here since no test through a store can choose them: a line that names no card, which makes none due, is written at an organisation's making, before every card's, and at a write of its settings, and one of a newer program's kind is written by none of this program's.
 
 use std::num::{NonZeroU16, NonZeroU32};
 

@@ -8,26 +8,27 @@ use crate::answers::misread;
 use crate::commands::PERMISSION_LIST;
 use crate::words::{Given, Written};
 
-/// How many things a list answers at the most, as a word of a line, which [`limited`] reads.
+/// How many things a list that answers in a [`Page`] answers at the most, as a word of a line, which [`limited`] reads.
 pub(crate) const LIMIT: Written = Written {
     how: "a whole number from 1 to 100",
-    reads: |word| limited(word).is_some(),
+    reads: |word| limited(word, Page::<PublishedPermission>::MOST).is_some(),
     found: None,
 };
 
-/// Returns the number that `word` names, from 1 to the most that a page lists, in decimal digits alone, so that neither a sign nor a space is read; none where it names none.
-fn limited(word: &str) -> Option<usize> {
+/// Returns the number that `word` names, from 1 to `most`, the most that a page holds, in decimal digits alone, so that neither a sign nor a space is read; none where it names none: the one reader of a value of `--limit`.
+pub(crate) fn limited(word: &str, most: usize) -> Option<usize> {
     Some(word)
         .filter(|word| word.bytes().all(|byte| byte.is_ascii_digit()))
         .and_then(|word| word.parse().ok())
-        .filter(|limit| (1..=Page::<PublishedPermission>::MOST).contains(limit))
+        .filter(|limit| (1..=most).contains(limit))
 }
 
 /// Answers `permission list` with what its form read of the words after its own: a page of the published permissions, in the order of the program's list, as many as `--limit` says; and, where it was cut, the line that lists them all, which one page holds.
 pub(crate) fn answer(given: &Given<'_>) -> Envelope<Page<PublishedPermission>> {
+    let most = Page::<PublishedPermission>::MOST;
     let limit = given
         .value("--limit")
-        .map_or(Some(Page::<PublishedPermission>::MOST), limited);
+        .map_or(Some(most), |word| limited(word, most));
     let Some(limit) = limit else {
         return misread(&PERMISSION_LIST, &LIMIT.unread("--limit"));
     };

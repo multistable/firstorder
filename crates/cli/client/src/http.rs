@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, and the revision that a command expects in its query, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, and in its query the revision that a command expects, or where a page of the feed begins and of which card it is, as `wire::endpoints` publishes them.
 
 use std::time::Duration;
 
 use serde_json::{Map, Value};
 use ureq::Agent;
-use wire::endpoints::{Address, CARD_AT, COMMAND_AT, CREATE_AT, EXPECT, KEY, Method, TOKEN};
+use wire::board::{CardId, Seq};
+use wire::endpoints::{
+    AFTER, Address, CARD_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT, KEY, Method, OF_CARD, TOKEN,
+};
 use wire::{Code, Refusal};
 
 use crate::call::{Call, Response, Stop, Transport};
@@ -69,6 +72,10 @@ impl Transport for Http {
                 let path = of(server, CARD_AT).replace("{card}", &segment(card));
                 (CARD_AT.method, path, None, Vec::new())
             }
+            Call::Feed { after, card } => {
+                let path = format!("{}{}", of(server, FEED_AT), asked(after, card));
+                (FEED_AT.method, path, None, Vec::new())
+            }
         };
         let url = format!("{}{path}", server.url());
         let token = format!("Bearer {}", server.token());
@@ -107,6 +114,17 @@ fn of(server: &Server, address: Address) -> String {
     address
         .path
         .replace("{org}", &segment(server.organisation().as_str()))
+}
+
+/// Returns the query of a read of the feed that begins after the line `after`, of the lines of `card`, each where it is given, with its `?`; nothing where neither is. A line's number and a card's id hold no character that a query sets apart.
+fn asked(after: Option<Seq>, card: Option<CardId>) -> String {
+    let after = after.map(|after| format!("{AFTER}={}", after.get()));
+    let card = card.map(|card| format!("{OF_CARD}={card}"));
+    let asked: Vec<String> = after.into_iter().chain(card).collect();
+    if asked.is_empty() {
+        return String::new();
+    }
+    format!("?{}", asked.join("&"))
 }
 
 /// Returns `value` written as JSON.
@@ -223,7 +241,7 @@ fn serving(server: &Server) -> String {
     )
 }
 
-/// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope: `away` for a status of the 5xx kind, as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
+/// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope and no page of the feed: `away` for a status of the 5xx kind, as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
 fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
     let details = Map::from_iter([("status".to_owned(), Value::from(status))]);
     if (500..600).contains(&status) {
@@ -252,3 +270,6 @@ fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
         &serving(server),
     )
 }
+
+#[cfg(test)]
+mod tests;

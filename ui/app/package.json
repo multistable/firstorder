@@ -9,7 +9,8 @@
     "states": "vite build --mode states",
     "typecheck": "tsc",
     "test": "vitest run --dir tests --testTimeout=4000",
-    "test:browser": "vitest run --dir browser --testTimeout=30000"
+    "test:browser": "vitest run --dir browser --testTimeout=30000 bundle.test.ts",
+    "test:program": "vitest run --dir browser --testTimeout=30000 program.test.ts"
   },
   "dependencies": {
     "firstorder": "link:../../typescript/firstorder",

@@ -7,7 +7,7 @@ What packs the built program for each place that it is installed from. Nothing i
 | [`names/`](names/) | The placeholders that hold the packages' names on the registries. Each is published already, and no workflow publishes one again: [`release.yml`](../.github/workflows/release.yml) builds and checks them in its dry run. |
 | [`release.toml`](release.toml) | The one home of the platforms that the program is built for, of each one's wheel tags, and of the image's base and builder. |
 | [`package.py`](package.py), [`producer/`](producer/) | Packs a built program into its wheel, and holds the wheel to one list of what it may hold; builds the container image from the Linux wheels' programs; and gives a merge's version. Its own cases are in [`producer/cases/`](producer/cases/). |
-| [`notices/`](notices/) | The configuration and the template from which cargo-about writes the notices of what the program links, and the notices of musl and of libunwind, each its project's own file. |
+| [`notices/`](notices/) | The configuration and the template from which cargo-about writes the notices of what the program links and carries, and the notices of musl and of libunwind, each its project's own file. |
 | [`wheel/`](wheel/) | hatchling's build hook, the lock of hatchling and what it needs, and the page that a wheel carries. |
 | [`image/`](image/) | The Containerfile of the container image of the Linux programs. |
 
@@ -17,7 +17,7 @@ The wheel `firstorder-cli` carries the program `firstorder` for one platform, an
 
 A wheel is built for each platform that [`release.toml`](release.toml) lists: today macOS on arm64, and Linux on arm64 and on x86-64. Linux is built against musl and linked statically, so one file loads no C library of the machine, and its wheel carries both the `manylinux` and the `musllinux` tags.
 
-A wheel holds the program, byte for byte, the metadata that hatchling writes, the project's `LICENSE` and `NOTICE`, `THIRD-PARTY-NOTICES`: the notices of every crate that the program links and, for Linux, of musl and of LLVM's libunwind; and `COPYRIGHT-library.html`, the standard library's own account of the crates that it is built from. `package.py` refuses a wheel that holds anything else, and one whose two builds differ by a byte.
+A wheel holds the program, byte for byte, the metadata that hatchling writes, the project's `LICENSE` and `NOTICE`, `THIRD-PARTY-NOTICES`: the notices of every crate that the program links, of the packages and the fonts of the app's pages, which it carries, and, for Linux, of musl and of LLVM's libunwind; and `COPYRIGHT-library.html`, the standard library's own account of the crates that it is built from. `package.py` refuses a wheel that holds anything else, and one whose two builds differ by a byte.
 
 `package.py` holds a wheel to four more things, when it packs one and again when it checks one:
 
@@ -39,15 +39,17 @@ A wheel holds the program, byte for byte, the metadata that hatchling writes, th
 
 A second reader of the same lock holds them: `cargo tree` lists the crates that each platform's program is built from, with the features that its build resolves, and the notices are refused unless they name exactly those. The command writes that list beside the notices, one file for each platform, and a wheel is packed with the folder and checked against it.
 
-The folder also says what its notices were written from: `written-from.sha256` holds the sum of `Cargo.lock`, of cargo-about's configuration, of the template, of `linked.toml`, and of each kept file. `platform` and `check-wheel` refuse a folder that was written from another of them than the checkout's, so notices written before the lock moved are written again.
+Every program embeds the built pages of the app, and the pages hold packages and fonts of others, so the notices carry theirs too. The build of the pages lists the packages that it bundled, each with its licence's text, in `ui/bundle/files/licenses.md`; each font's licence stands beside it in `ui/design-system/fonts/`. The template names each file on a line of its own, and it stands there whole. So the pages are built before the notices are written, and `notices` is refused, with the commands that build them, where they are not.
 
-A manifest can change what a program links and leave the lock as it was: a crate that was needed by the tests alone becomes one that the program is built from. No sum of the folder moves then. So `platform`, which packs the wheel of one target, asks cargo again for the crates of that target's program, with nothing fetched, and refuses a folder whose list for the target is another. `check-wheel` does not ask cargo, and holds a folder by its sums alone: a folder written before such a change is refused where a wheel is packed with it, and not where one is only checked against it.
+The folder also says what its notices were written from: `written-from.sha256` holds the sum of `Cargo.lock`, of cargo-about's configuration, of the template, of `linked.toml`, of each kept file, of `ui/pnpm-lock.yaml` and of each font's licence. `platform` and `check-wheel` refuse a folder that was written from another of them than the checkout's, so notices written before the lock moved are written again.
+
+A manifest can change what a program links and leave the lock as it was: a crate that was needed by the tests alone becomes one that the program is built from. No sum of the folder moves then. So `platform`, which packs the wheel of one target, asks cargo again for the crates of that target's program, with nothing fetched, and refuses a folder whose list for the target is another. `check-wheel` does not ask cargo, and holds a folder by its sums alone: a folder written before such a change is refused where a wheel is packed with it, and not where one is only checked against it. Nor does either see that the app's code came to import another package of the same lock: nothing compares the list of the pages' packages with the pages that a program embeds, and `build.yml` writes the one and hands on the other in one job.
 
 ### What a Linux program links besides its crates
 
 A Linux program is linked statically with two things that no crate names. Both come with the standard library that rustup installs for a musl target, in `lib/rustlib/<target>/lib/self-contained/`: musl, as `libc.a`, and LLVM's libunwind, as `libunwind.a`. The notices carry each project's own file whole: musl's `COPYRIGHT` and libunwind's `LICENSE.TXT`. [`notices/linked.toml`](notices/linked.toml) records each file's source and sum, and `package.py notices` refuses a kept file of other bytes.
 
-The template names each kept file on a line of its own, `<<< <file> >>>`, and the file stands in the notices in that line's place. `notices` refuses to write unless the template names every recorded file once, and no file that is not recorded. `platform` and `check-wheel` refuse notices in which such a line is left.
+The template names each kept file on a line of its own, `<<< <file> >>>`, and the file stands in the notices in that line's place. `notices` refuses to write unless the template names every recorded file and every file of the pages' notices once, and no other file. `platform` and `check-wheel` refuse notices in which such a line is left.
 
 The notices name Rust's standard library and its licence. The standard library is itself built from other crates, and the notices do not carry theirs: they say where the Rust project's own account is, `share/doc/rust/COPYRIGHT-library.html` of a toolchain of that version, and that the wheel carries it.
 
@@ -217,6 +219,9 @@ To pack the wheel of a Mac on Apple silicon, as the workflow does:
 
 ```sh
 cargo xtask doctor --install   # the pinned tools, cargo-about among them
+export PATH="$PWD/target/tools/bin:$PATH"   # the pinned Node and pnpm, which build the app's pages
+pnpm --dir ui install --frozen-lockfile
+pnpm --dir ui --recursive run build
 cargo build --locked --release --package firstorder --target aarch64-apple-darwin
 uv run --no-project packaging/package.py notices --out target/notices
 uv venv --python "$(uv run --no-project packaging/package.py runtime python)" target/wheel-env
@@ -225,4 +230,4 @@ target/wheel-env/bin/python -I packaging/package.py platform --target aarch64-ap
   --binary target/aarch64-apple-darwin/release/firstorder --notices target/notices --out target/wheels
 ```
 
-The third command writes the notices, each platform's crates, and the sums of what they were written from, into `target/notices`: it is how the notices reach a wheel that is packed here. Run it again after `Cargo.lock` or a file of `notices/` changes, and after a manifest changes what the program links: the last command refuses notices written from another, and asks cargo for the target's crates again, so it runs where `cargo` does. It prints the wheel that it wrote. `uv run --no-project packaging/package.py check-wheel --notices target/notices <wheel>` checks one again, against the notices of that folder, which it holds to this checkout by their sums.
+`package.py notices` writes the notices, each platform's crates, and the sums of what they were written from, into `target/notices`: it is how the notices reach a wheel that is packed here. Run it again after `Cargo.lock` or a file of `notices/` changes, after the pages are built again, and after a manifest changes what the program links: the last command refuses notices written from another, and asks cargo for the target's crates again, so it runs where `cargo` does. It prints the wheel that it wrote. `uv run --no-project packaging/package.py check-wheel --notices target/notices <wheel>` checks one again, against the notices of that folder, which it holds to this checkout by their sums.

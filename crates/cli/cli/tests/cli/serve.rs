@@ -164,39 +164,32 @@ fn a_line_that_names_no_database_is_refused() {
     assert!(messages[2].contains("no UTF-8 text"), "{}", messages[2]);
 }
 
-/// Each published sentence that names `--database` names the variable that the program reads the database's address from beside it, by its one constant, so that a caller who does as it says is read.
+/// The published sentence of each command that opens a database names the flag that gives its address, `--database`, and beside it the variable that the program reads the address from, by its one constant, so that a caller who does as it says is read; and no other command's sentence names either.
 ///
-/// Scenario: the sentence of each command of the list that names `--database`.
+/// Scenario: each command of the list is described, and is one that opens a database where its description has the flag `--database`.
 ///
 /// Expected behavior:
-/// - they are the sentences of `dev replay`, `migrate`, `org create`, `org list`, `serve` and `up`;
-/// - each names `DATABASE_VARIABLE`'s value, between backticks.
+/// - `serve` is one that opens a database;
+/// - the sentence of each that does names `--database` and `DATABASE_VARIABLE`'s value, each between backticks, and that of each other names neither.
 #[test]
 fn each_sentence_that_names_the_database_names_the_variable_that_the_program_reads() {
-    let naming: Vec<_> = COMMANDS
-        .iter()
-        .filter(|command| command.says.contains("`--database`"))
-        .collect();
+    let mut opening = Vec::new();
 
-    let words: Vec<_> = naming.iter().map(|command| command.words).collect();
-    assert_eq!(
-        words,
-        [
-            "dev replay",
-            "migrate",
-            "org create",
-            "org list",
-            "serve",
-            "up"
-        ]
-    );
-    for command in naming {
-        assert!(
-            command.says.contains(&format!("`{DATABASE_VARIABLE}`")),
-            "{}",
-            command.says
-        );
+    for command in COMMANDS {
+        let line = format!("describe {}", command.words);
+        let (_, text) = answered(&line, None, AddressRead::Address);
+        let said: Value = serde_json::from_str(&text).unwrap();
+        let flags = said["result"]["command"]["flags"].as_array().unwrap();
+        let opens = flags.iter().any(|flag| flag["name"] == "--database");
+
+        let named = ["--database", DATABASE_VARIABLE]
+            .map(|name| command.says.contains(&format!("`{name}`")));
+        assert_eq!(named, [opens; 2], "{}: {}", command.words, command.says);
+        if opens {
+            opening.push(command.words);
+        }
     }
+    assert!(opening.contains(&"serve"), "{opening:?}");
 }
 
 /// A line that gives `serve` words that it does not take is refused as a wrong command line: a policy's folder and a first token's file among them, which are `org create`'s to take.
@@ -418,17 +411,4 @@ fn serve_declares_that_it_writes() {
     let serve = COMMANDS.iter().find(|command| command.words == "serve");
 
     assert_eq!(serve.map(|command| command.effect), Some(Effect::Writes));
-}
-
-/// What `serve` writes cannot be undone: each command that it serves and each move of its engine adds lines to a log, and no command of the list takes a line back.
-///
-/// Scenario: the command whose words are `serve` is found among every command.
-///
-/// Expected behavior:
-/// - it declares that what it does cannot be undone.
-#[test]
-fn what_serve_writes_cannot_be_undone() {
-    let serve = COMMANDS.iter().find(|command| command.words == "serve");
-
-    assert_eq!(serve.map(|command| command.reversible), Some(false));
 }

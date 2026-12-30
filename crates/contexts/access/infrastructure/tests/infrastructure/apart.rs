@@ -4,7 +4,7 @@
 use std::slice;
 
 use access_domain::Bearer;
-use access_ports::suite::{Stores, actor, at, email, token};
+use access_ports::suite::{Stores, actor, at, email, keep_persons_token, token};
 use access_ports::{Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, LOCAL, PostgresStore, bound, migrate};
@@ -18,14 +18,11 @@ pub(crate) fn id(text: &str) -> OrganisationId {
 }
 
 /// Keeps, in `organisation`, the actor `n` of the person at `address` and the laptop's token `n` for them, in a unit of the store's, which is kept.
-async fn kept(empty: &Empty, organisation: &str, address: &str, n: u8) {
+pub(crate) async fn kept(empty: &Empty, organisation: &str, address: &str, n: u8) {
     let store = empty.store_of(&id(organisation));
     let owner = email(address);
     let unit = empty.begin_in(id(organisation), at(0, 0)).await;
-    let (unit, _) = store.live(unit, slice::from_ref(&owner)).await.unwrap();
-    let (unit, holder) = store.actor(unit, &owner, actor(n)).await.unwrap();
-    let unit = store
-        .keep_token(unit, &token(n).hash(), &Bearer::Laptop(holder))
+    let unit = keep_persons_token(&store, unit, &owner, actor(n), &token(n))
         .await
         .unwrap();
     empty.finish(unit).await;

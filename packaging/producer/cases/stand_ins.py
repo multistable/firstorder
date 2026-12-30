@@ -9,7 +9,7 @@ import subprocess
 from pathlib import Path
 
 from producer.files import write_bytes
-from producer.notices import LINKED, WRITTEN_FROM, Notices, Run
+from producer.notices import FONTS, LINKED, PAGES_LOCK, WRITTEN_FROM, Notices, Run, font_licences
 from producer.release import PROGRAM_CRATE, ROOT
 
 # What a command of `package.py` that checks a wheel reads of a checkout,
@@ -75,6 +75,8 @@ def stand_in_checkout(folder: Path, notices: Notices, held: Path) -> Path:
     shutil.copytree(ROOT / "packaging", folder / "packaging", ignore=skipped)
     for name in CHECKED:
         shutil.copyfile(ROOT / name, folder / name)
+    for path in (PAGES_LOCK, *(FONTS / name for name in font_licences())):
+        write_bytes(folder / path.relative_to(ROOT), path.read_bytes())
     crate = PROGRAM_CRATE.relative_to(ROOT) / "Cargo.toml"
     write_bytes(folder / crate, (ROOT / crate).read_bytes())
     linked = folder / LINKED.relative_to(ROOT)

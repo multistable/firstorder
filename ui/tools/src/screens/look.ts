@@ -158,11 +158,12 @@ export function look(): Seen | undefined {
   for (const element of document.querySelectorAll("[style]")) {
     styles.push({ where: "a `style`", css: element.getAttribute("style") ?? "" });
   }
-  // the attributes of SVG that give a colour
-  for (const name of "fill stroke color stop-color flood-color lighting-color".split(" ")) {
-    for (const element of document.querySelectorAll(`svg[${name}], svg [${name}]`)) {
-      const css = `${name}: ${element.getAttribute(name) ?? ""}`;
-      styles.push({ where: "an attribute", css });
+  // the attributes of SVG that are declarations: the browser says which, so that no list stands here
+  for (const element of document.querySelectorAll("svg, svg *")) {
+    for (const { name, value } of element.attributes) {
+      if (CSS.supports(name, value)) {
+        styles.push({ where: "an attribute", css: `${name}: ${value}` });
+      }
     }
   }
   return { theme: root.dataset["theme"] ?? "", words, parts, styles };

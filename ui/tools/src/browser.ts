@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // The pinned browser, as each program that draws takes it: `render.ts` for the boards of the design
 // system, `screens.ts` for the app's pages and their signed boards, and the app's own tests of its
-// bundle. Nothing listens and nothing is fetched. A page is given files alone: by their own
-// addresses, or under a made-up origin whose requests the browser's driver answers from the disk.
+// bundle and of the program that serves it. Nothing here listens or fetches. A page of a context
+// that `confined` starts is given files alone: by their own addresses, or under a made-up origin
+// whose requests the browser's driver answers from the disk. The test of the program starts a
+// context of its own, whose pages ask that program, which listens on this machine.
 import { existsSync, realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 

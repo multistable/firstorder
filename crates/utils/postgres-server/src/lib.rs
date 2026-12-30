@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A Postgres server on a person's own machine, which decides nothing and knows no part of the program.
+//! A Postgres server on a person's own machine.
 //!
 //! It gets the server's programs: the maker's archive of the build for a machine, fetched once, checked against what is pinned here, and unpacked into the cache folder that the caller gives. It starts the server as a child process, on a socket alone, over the data folder that the caller gives, and ends it when the [`Server`] drops.
 

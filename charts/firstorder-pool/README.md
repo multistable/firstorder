@@ -137,7 +137,7 @@ What the chart passes to the program, and whether `main` has it:
 | `--identity-token <file>`, the token that the cluster issues, which the program reads again as the cluster renews it | no |
 | `--pool-token <file>` | no |
 | `--order-key <file>`, in whatever form the program comes to read | no |
-| the variable `FIRSTORDER_URL`, the control plane's address | in part: the program's client reads it, for the card commands, and takes an address of plain HTTP alone, where this chart gives one of TLS |
+| the variable `FIRSTORDER_URL`, the control plane's address | in part: the program's client reads it, for the card commands and `feed`, and takes an address of plain HTTP alone, where this chart gives one of TLS |
 
 The control plane does its part of none of this yet either: it answers no call of a pool, asks no pool for its proof, and signs no work order.
 

@@ -26,7 +26,7 @@ pub mod log {
 
     pub use entry::Entry;
     pub use event::Event;
-    pub use feed::{FeedAnswer, FeedEnd, FeedItem, FeedLine, FeedWhy};
+    pub use feed::{FeedAnswer, FeedEnd, FeedItem, FeedLine, FeedPage, FeedWhy};
 }
 
 /// The page that a list is answered in, whatever it lists. Its file stands in `src/list/`, and it has no file of its own, as the log has none.

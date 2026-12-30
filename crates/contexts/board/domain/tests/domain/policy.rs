@@ -291,6 +291,55 @@ fn a_policy_whose_boards_are_named_once_has_no_problem() {
     assert_eq!(found, [Vec::new(), Vec::new()]);
 }
 
+/// A zone whose name no zone of the time zone database has is a problem at the setting, after every other; and one that a zone has, in any case of its letters, is none, nor is a zone left out.
+///
+/// Scenario: the sample policy is given each of the zones `Europe/London`, `europe/london` and `UTC`, and then none; then `Europe/Londn`, then the empty name, and then `Mars/Olympus` where the policy declares no tag `quarantined` either.
+///
+/// Expected behavior:
+/// - the first four policies have no problem;
+/// - each of the last three has one at `/zone` of `settings.toml`, which says the name and what to write;
+/// - the last has the tag's problem before it.
+#[test]
+fn a_zone_that_the_time_zone_database_does_not_name_is_a_problem_at_the_setting() {
+    let given = |zone: Option<&str>| {
+        let mut policy = Policy::samples().remove(0);
+        policy.settings.zone = zone.map(str::to_owned);
+        policy
+    };
+    let no_zone = |name: &str| {
+        Problem::new(
+            "settings.toml",
+            Location::value(&["zone"]),
+            &format!(
+                "No zone of the time zone database has the name `{name}`: write a name that one has, as `Europe/London`, or leave `zone` out, and it is `UTC`."
+            ),
+        )
+    };
+    let mut two = given(Some("Mars/Olympus"));
+    two.tags.tag.remove(&tag("quarantined"));
+
+    let good = [
+        Some("Europe/London"),
+        Some("europe/london"),
+        Some("UTC"),
+        None,
+    ]
+    .map(|zone| problems(&given(zone)));
+    let bad = [Some("Europe/Londn"), Some("")].map(|zone| problems(&given(zone)));
+    let both = problems(&two);
+
+    assert_eq!(good, [const { Vec::new() }; 4]);
+    assert_eq!(bad, [vec![no_zone("Europe/Londn")], vec![no_zone("")]]);
+    let places: Vec<&Location> = both.iter().map(|problem| &problem.location).collect();
+    assert_eq!(
+        places,
+        [
+            &Location::value(&["tag", "quarantined"]),
+            &Location::value(&["zone"]),
+        ]
+    );
+}
+
 /// Returns the name `name` of a tag.
 fn tag(name: &str) -> TagName {
     name.parse().unwrap()

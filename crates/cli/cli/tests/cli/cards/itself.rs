@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The commands that change the card itself, `card edit`, `card take`, `card hand-back`, `card assign`, `card close` and `card reopen`: what each sends, and what each refuses before any call.
 
-use std::ffi::OsString;
-
-use firstorder_cli::testing::{answered_json, next_lines, program, words};
-use firstorder_cli::{Program, takes};
+use firstorder_cli::takes;
+use firstorder_cli::testing::words;
 use serde_json::{Value, json};
-use wire::Sample;
-use wire::board::Committed;
 
-use super::{answered, answering, first, recording};
+use super::{RefusedLine, answered, assert_refused_before_any_call, assert_sends, recording};
 
 /// The contract of the board's commands, as the repository holds it.
 const CONTRACT: &str = include_str!("../../../../../../contracts/commands.json");
@@ -90,17 +86,7 @@ fn a_command_to_the_card_itself_sends_what_its_line_says() {
         ),
     ];
 
-    for (line, command, (key, expect), args) in lines {
-        let server = recording(vec![Ok(answering(Committed::sample()))]);
-
-        let (exit, said) = answered(&line, &server);
-
-        let call = json!({"card": "ABC-1", "command": command, "key": key, "expect": expect});
-        assert_eq!(server.calls(), [call], "{line}");
-        assert_eq!((exit, &said["args"]), (0, &args), "{line}");
-        assert_eq!(first(&said), "firstorder card show ABC-1", "{line}");
-        assert!(!said.to_string().contains("Secret"), "{line}: {said}");
-    }
+    assert_sends(lines);
 }
 
 /// The ways to close a card and the priorities that the command line takes are those that the contract of the board's commands publishes: a way that the language gains, and that the command does not take, fails here.
@@ -109,7 +95,7 @@ fn a_command_to_the_card_itself_sends_what_its_line_says() {
 ///
 /// Expected behavior:
 /// - the program takes each way and each priority of the contract;
-/// - `Secret` is refused `usage`, exit 2, naming the flag, with the contract's values and no other under `valid`, in the contract's order, and is not said back;
+/// - `Secret` is refused `usage`, exit 2, by a sentence and a fix that name the flag, with the contract's values and no other under `valid`, in the contract's order, and is not said back;
 /// - no call is made.
 #[test]
 fn the_ways_to_close_a_card_and_its_priorities_are_those_of_the_contract() {
@@ -121,15 +107,12 @@ fn the_ways_to_close_a_card_and_its_priorities_are_those_of_the_contract() {
         .collect();
     let server = recording(Vec::new());
     let choices = [
-        ("card close ABC-1 --how", "--how", hows),
-        (
-            "card edit ABC-1 --priority",
-            "--priority",
-            json!(priorities),
-        ),
+        ("card close", "--how", hows),
+        ("card edit", "--priority", json!(priorities)),
     ];
 
-    for (line, flag, valid) in choices {
+    for (command, flag, valid) in choices {
+        let line = format!("{command} ABC-1 {flag}");
         let each = valid.as_array().unwrap();
         assert!(!each.is_empty(), "{flag}");
         for value in each {
@@ -139,12 +122,11 @@ fn the_ways_to_close_a_card_and_its_priorities_are_those_of_the_contract() {
         let (exit, said) = answered(&format!("{line} Secret"), &server);
 
         let error = &said["error"];
+        let refused = RefusedLine::outside(command, flag, &valid);
         assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{said}");
-        assert_eq!(
-            error["details"],
-            json!({"argument": flag, "valid": valid}),
-            "{said}"
-        );
+        assert_eq!(error["message"], refused.message, "{said}");
+        assert_eq!(error["details"], refused.details, "{said}");
+        assert_eq!(said["fix"], refused.fix, "{said}");
         assert!(!said.to_string().contains("Secret"), "{said}");
     }
     assert_eq!(server.calls(), Vec::<Value>::new());
@@ -152,62 +134,60 @@ fn the_ways_to_close_a_card_and_its_priorities_are_those_of_the_contract() {
 
 /// A line whose own values do not read is refused before any call, with what to give in their place, and says none of them back.
 ///
-/// Scenario: `card edit ABC-1` with no field to change, and with an empty type; and `card assign ABC-1` to the engineer and to the owner `s3cret`, which is no id, each run against a server that answers nothing.
+/// Scenario: `card edit ABC-1` with no field to change, with an empty type, and with the priority `s3cret`, which is none; and `card assign ABC-1` to the engineer and to the owner `s3cret`, which is no id, each run against a server that answers nothing.
 ///
 /// Expected behavior:
 /// - the edit of nothing is refused `usage`, exit 2, and its fix names the four flags; the empty type `bad_ref`, exit 6, and its fix names `--type`;
+/// - the priority is refused `usage`, exit 2, by a sentence and a fix that name the flag, with the five priorities under `valid`;
 /// - each actor is refused `usage`, exit 2, by a sentence that names the flag alone, and its fix names the flag and where a card view gives such an id;
-/// - each offers `describe` alone, and holds no `s3cret`; the two edits, which their form takes, print their card;
+/// - each offers `describe` alone, and holds no `s3cret`; the first two edits, which their form takes, print their arguments, and each other line none;
 /// - no call is made.
 #[test]
 fn a_value_that_a_command_to_the_card_itself_does_not_read_is_refused_before_any_call() {
-    let server = recording(Vec::new());
-    let lines: [(&[&str], _, _, _, _); 4] = [
+    assert_refused_before_any_call([
         (
-            &["card", "edit", "ABC-1"],
-            (2, "usage"),
-            "The line gives nothing to change.",
-            "Give `card edit` one at least of `--title`, `--body`, `--type` and `--priority`, each with its new value.",
-            json!("ABC-1"),
+            "card edit ABC-1",
+            RefusedLine::new(
+                (2, "usage"),
+                "The line gives nothing to change.",
+                "Give `card edit` one at least of `--title`, `--body`, `--type` and `--priority`, each with its new value.",
+            )
+            .printing(json!({"card": "ABC-1"})),
         ),
         (
-            &["card", "edit", "ABC-1", "--type", ""],
-            (6, "bad_ref"),
-            "A card's type is never empty.",
-            "Give `--type` the name of a type of card, as `bug`, or leave it out.",
-            json!("ABC-1"),
+            "card edit ABC-1 --type ''",
+            RefusedLine::new(
+                (6, "bad_ref"),
+                "A card's type is never empty.",
+                "Give `--type` the name of a type of card, as `bug`, or leave it out.",
+            )
+            .printing(json!({"card": "ABC-1", "type": ""})),
         ),
         (
-            &["card", "assign", "ABC-1", "--engineer", "s3cret"],
-            (2, "usage"),
-            "This line gives `--engineer` a value that is not written `a UUID`.",
-            "Give `card assign` each `--engineer` written `a UUID`, as `card show` of a card that they answer for gives it under `engineer`.",
-            Value::Null,
+            "card edit ABC-1 --priority s3cret",
+            RefusedLine::outside(
+                "card edit",
+                "--priority",
+                &json!(["0", "1", "2", "3", "4"]),
+            ),
         ),
         (
-            &["card", "assign", "ABC-1", "--owner", "s3cret"],
-            (2, "usage"),
-            "This line gives `--owner` a value that is not written `a UUID`.",
-            "Give `card assign` each `--owner` written `a UUID`, as `card show` of a card that they own gives it under `owner`.",
-            Value::Null,
+            "card assign ABC-1 --engineer s3cret",
+            RefusedLine::unwritten(
+                "card assign",
+                "--engineer",
+                "a UUID",
+                ", as `card show` of a card that they answer for gives it under `engineer`",
+            ),
         ),
-    ];
-
-    for (line, (status, code), message, fix, card) in lines {
-        let program = Program {
-            transport: &server,
-            ..program()
-        };
-        let words: Vec<OsString> = line.iter().map(OsString::from).collect();
-        let (exit, said) = answered_json(&program, &words, std::io::empty()).unwrap();
-
-        let error = &said["error"];
-        assert_eq!((exit, &error["code"]), (status, &json!(code)), "{line:?}");
-        assert_eq!(error["message"], message, "{line:?}");
-        assert_eq!(said["fix"], fix, "{line:?}");
-        assert_eq!(said["args"]["card"], card, "{line:?}");
-        assert_eq!(next_lines(&said), ["firstorder describe"], "{line:?}");
-        assert!(!said.to_string().contains("s3cret"), "{line:?}: {said}");
-    }
-    assert_eq!(server.calls(), Vec::<Value>::new());
+        (
+            "card assign ABC-1 --owner s3cret",
+            RefusedLine::unwritten(
+                "card assign",
+                "--owner",
+                "a UUID",
+                ", as `card show` of a card that they own gives it under `owner`",
+            ),
+        ),
+    ]);
 }

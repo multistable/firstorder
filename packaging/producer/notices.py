@@ -12,6 +12,11 @@ project's own file, kept beside the template unchanged, and written whole into
 the notices where the template names it. The template names every kept file
 once and no other, and no line that names one is left in the notices.
 
+Every program carries the built pages of the app, which hold packages and
+fonts of others. The build of the pages lists its packages with their licences,
+in the bundle's `licenses.md`, and each font's licence stands beside the font;
+each file is written whole into the notices, where the template names it.
+
 Every program links the standard library, which is built from other crates.
 Its own account of their licences comes with the pinned toolchain; a wheel
 carries it whole beside the notices, held to the sum that `linked.toml`
@@ -43,6 +48,13 @@ LINKED = FOLDER / "linked.toml"
 POLICY = ROOT / "deny.toml"
 LOCK = ROOT / "Cargo.lock"
 TOOLCHAIN = ROOT / "rust-toolchain.toml"
+# The app's built pages, which every program embeds, and in them the list of the
+# packages that they hold.
+BUNDLE = ROOT / "ui" / "bundle" / "files"
+PACKAGES = "licenses.md"
+# The lock that the pages' packages are taken by, and the folder of their fonts.
+PAGES_LOCK = ROOT / "ui" / "pnpm-lock.yaml"
+FONTS = ROOT / "ui" / "design-system" / "fonts"
 # The file of a folder of notices that says what they were written from.
 WRITTEN_FROM = "written-from.sha256"
 
@@ -169,6 +181,26 @@ def kept_files(records: list[Kept], folder: Path = FOLDER) -> dict[str, bytes]:
     return files
 
 
+def font_licences() -> dict[str, bytes]:
+    """The licence of each font that the app's pages hold, by its file's name."""
+    return {path.name: path.read_bytes() for path in sorted(FONTS.glob("OFL-*.txt"))}
+
+
+def page_notices(bundle: Path = BUNDLE) -> dict[str, bytes]:
+    """The notices of what the app's pages hold: the list of their packages, from
+    `bundle`, and each font's licence. Refused where the pages are not built, so
+    that no notices leave out what a program carries."""
+    path = bundle / PACKAGES
+    if not path.is_file():
+        refuse(
+            f"`{path}` is not there, and the notices carry it: it lists the packages of the "
+            "app's pages, which every program embeds. Build the pages at the repository's "
+            "root: `pnpm --dir ui install --frozen-lockfile`, then "
+            "`pnpm --dir ui --recursive run build`"
+        )
+    return {PACKAGES: path.read_bytes()} | font_licences()
+
+
 def unplaced(text: bytes) -> list[str]:
     """The name in each line of `text` that is in the form by which the
     template names a kept file: a line that no file stands in the place of."""
@@ -208,13 +240,17 @@ def crates_file(target: str) -> str:
 
 def written_from(kept: Path = FOLDER) -> str:
     """The sum of each file of this checkout that the notices are written
-    from: the lock, cargo-about's configuration, the template, and the kept
-    files with their records. One a line, as `sha256sum` writes them at the
-    repository's root. A kept file is taken as its record sums it
+    from: the lock, cargo-about's configuration, the template, the kept files
+    with their records, the lock of the pages' packages and the licences of
+    their fonts. One a line, as `sha256sum` writes them at the repository's
+    root. The list of the pages' packages is built, and is in no checkout, so
+    the lock stands for it. A kept file is taken as its record sums it
     (`kept_files`), from `kept`: the checkout's own folder, but in the
     producer's own cases."""
     held = {path: path.read_bytes() for path in (LOCK, ABOUT, TEMPLATE, LINKED)}
     held |= {FOLDER / name: data for name, data in kept_files(kept_records(), kept).items()}
+    held |= {PAGES_LOCK: PAGES_LOCK.read_bytes()}
+    held |= {FONTS / name: data for name, data in font_licences().items()}
     return "".join(
         f"{hashlib.sha256(data).hexdigest()}  {path.relative_to(ROOT).as_posix()}\n"
         for path, data in held.items()
@@ -387,15 +423,18 @@ def write_notices(  # noqa: PLR0913 -- a keyword for each thing that a case stan
     run: Run = at_root,
     pins: list[Row] | None = None,
     kept: Path = FOLDER,
+    bundle: Path = BUNDLE,
 ) -> None:
     """Writes into `out` the notices, and for each platform the crates that
     its program links (`made_notices`), with the cargo-about that the door
     pins and installs in `tools`, and no other, and with the kept files as
-    their records sum them. `tools`, `run`, `pins` and `kept` are the door's
-    folder, `at_root`, the rows of `tools/xtask/tools.toml` and the folder of
-    the kept files, but in the producer's own cases."""
+    their records sum them and the notices of the app's pages (`page_notices`).
+    `tools`, `run`, `pins`, `kept` and `bundle` are the door's folder,
+    `at_root`, the rows of `tools/xtask/tools.toml`, the folder of the kept
+    files and that of the built pages, but in the producer's own cases."""
     about = pinned_program(pinned_tools() if pins is None else pins, "cargo-about", tools)
-    notices = made_notices(release, about, kept_files(kept_records(), kept), run)
+    whole = kept_files(kept_records(), kept) | page_notices(bundle)
+    notices = made_notices(release, about, whole, run)
     keep(notices, out)
     print(f"{out / NOTICES}: names the {len(named(notices.text))} crates that the programs link")
 
