@@ -79,15 +79,17 @@ async fn a_line_that_does_not_read_stops_its_card_alone() {
         }
         let engine = both.engine(seconds, &Scripted::default());
         let beaten = beat(&engine, &mut mine, &mut rest, &mut rotation).await;
-        let Ok(Beat::Held {
-            lease: _,
-            worked,
-            unrenewed: None,
-        }) = beaten
-        else {
-            panic!("the engine did not beat with its lease: {beaten:?}");
-        };
-        beats.push(worked.into_iter().map(|(_, did)| did).collect::<Vec<_>>());
+        match beaten.unwrap() {
+            Beat::Held {
+                lease: _,
+                worked,
+                unrenewed,
+            } => {
+                assert_eq!(unrenewed, None);
+                beats.push(worked.into_iter().map(|(_, did)| did).collect::<Vec<_>>());
+            }
+            Beat::StandsBy => panic!("the engine stood by"),
+        }
     }
     both.remove().await;
 
