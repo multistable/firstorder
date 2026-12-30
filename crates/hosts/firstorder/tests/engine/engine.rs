@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance` and working in every organisation in `organisations`, those of an organisation's pools and its pause in `pools`, those of a turn's attempt in `attempts`, those of a pool's claims and returns in `claims`, what arrived for an attempt taken in `arrivals`, and a turn's lines written and read back in `turns`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
+//! The flow's use cases but an organisation's making, the engine's holding the lease and following the log here, advancing a card in `advance`, performing what it owes outside in `effects` and working in every organisation in `organisations`, those of an organisation's pools and its pause in `pools`, those of a turn's attempt in `attempts`, those of a pool's claims and returns in `claims`, what arrived for an attempt taken in `arrivals`, and a turn's lines written and read back in `turns`, run on one database that holds the board's store, the flow's and access's, each brought to its shape by its own history: held here since a test of the flow's `application` may not take the board's store, and the use cases run over them all. Beside them, `locks` holds the one order in which a unit takes the three stores' locks.
 
 mod advance;
 mod arrivals;
 mod attempts;
 mod claims;
+mod effects;
 mod locks;
 mod offers;
 mod organisations;
@@ -14,7 +15,6 @@ mod turns;
 
 use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
-use std::str::FromStr;
 
 use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::PostgresStore as BoardStore;
@@ -33,7 +33,7 @@ use offers::{POOL, offered, order, stopped};
 use pg::{Bound, TestDatabase, Timeouts, Transaction};
 use serde_json::json;
 use wire::access::OrganisationId;
-use wire::board::{ActorId, BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
+use wire::board::{BoardId, CardCreated, CardId, NoteAdded, PolicyNumber, Via};
 use wire::log::{Entry, Event};
 use wire::{Sample, Time};
 
@@ -207,7 +207,7 @@ impl Both {
         unit
     }
 
-    /// Waits until no unit holds a card or an attempt, by a lock of every one, which is let go of at once. A unit that is dropped, as a refused or a failed one is, is rolled back later, by a task of the driver's, and holds its rows until then. Both tables are locked, since they are the two that the program reads by skipping a locked row, an advance and a taking the cards and a claim the attempts, and a test's dropped unit may hold a row of either: an attempt's alone, where the test made no card.
+    /// Waits until no unit holds a card or an attempt, by a lock of every one, which is let go of at once. A unit that is dropped, as a refused or a failed one is, is rolled back later, by a task of the driver's, and holds its rows until then. Both tables are locked, since they are the two that the program reads by skipping a locked row, an advance, a taking and the try of an effect the cards and a claim the attempts, and a test's dropped unit may hold a row of either: an attempt's alone, where the test made no card.
     async fn until_free(&self) {
         let waits = "SELECT FROM cards FOR UPDATE; SELECT FROM attempts FOR UPDATE";
         self.empty.kept(waits).await.unwrap();
@@ -265,7 +265,7 @@ fn following(lines: usize) -> Following {
 
 /// Returns the board `fo`, the policy's one board.
 fn fo() -> BoardId {
-    BoardId::from_str("fo").unwrap()
+    "fo".parse().unwrap()
 }
 
 /// Returns the card whose id is numbered `n`.
@@ -288,7 +288,7 @@ fn line(card: CardId, event: Event) -> Line {
     Line {
         card: Some(card),
         event,
-        actor: ActorId::from_str("00000000-0000-0000-0000-00000000a110").unwrap(),
+        actor: "00000000-0000-0000-0000-00000000a110".parse().unwrap(),
         via: Via::Laptop,
         policy: PolicyNumber::new(NonZeroU32::MIN),
         cause: None,
