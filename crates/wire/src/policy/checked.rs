@@ -8,7 +8,7 @@ use std::collections::BTreeSet;
 use schemars::JsonSchema;
 use serde::Serialize;
 
-use crate::board::{CardId, TagName};
+use crate::board::{CardId, TagId};
 use crate::policy::PolicyFile;
 use crate::sample::Sample;
 
@@ -19,7 +19,7 @@ use crate::sample::Sample;
 pub struct Checked {
     /// The policy's files that were read, in the order in which they are read.
     pub read: Vec<PolicyFile>,
-    /// Each open card that `policy check` is given, two of whose tags disagree under the policy, a pair of tags to an entry, in the order of the cards' ids and then of the tags' names; empty where none do. A caller sees it empty today, since `policy check` is given no card.
+    /// Each open card that `policy check` is given, two of whose tags disagree under the policy, a pair of tags to an entry, in the order of the cards' ids and then of the tags' ids; empty where none do. A caller sees it empty today, since `policy check` is given no card.
     pub disagreeing: Vec<Disagreeing>,
 }
 
@@ -28,8 +28,8 @@ pub struct Checked {
 pub struct Disagreeing {
     /// The card.
     pub card: CardId,
-    /// The two tags, in the order of their names.
-    pub tags: [TagName; 2],
+    /// The two tags, in the order of their ids.
+    pub tags: [TagId; 2],
     /// Every key that they disagree over, each once, in the order of the keys in `tags.toml`: `group`, `route`, `type`, `accept`, `runner`. Never empty.
     #[schemars(length(min = 1))]
     pub over: BTreeSet<Over>,
@@ -78,25 +78,25 @@ impl Over {
 impl Sample for Checked {
     /// Returns an answer that read every file and lists one card, whose tags disagree pair by pair over every key, one pair over two, in the answer's order.
     fn samples() -> Vec<Self> {
-        let pair = |first: &str, second: &str| [TagName::named(first), TagName::named(second)];
+        let pair = |first: &str, second: &str| [TagId::named(first), TagId::named(second)];
         let disagreeing = [
             (
-                pair("channel:manual", "channel:night"),
+                pair("channel-manual", "channel-night"),
                 BTreeSet::from([Over::Accept, Over::Group]),
             ),
             (
-                pair("channel:manual", "product"),
+                pair("channel-manual", "product"),
                 BTreeSet::from([Over::Accept]),
             ),
             (
-                pair("channel:night", "routed"),
+                pair("channel-night", "routed"),
                 BTreeSet::from([Over::Route]),
             ),
             (
-                pair("channel:night", "run-fake"),
+                pair("channel-night", "run-fake"),
                 BTreeSet::from([Over::Runner]),
             ),
-            (pair("channel:night", "typed"), BTreeSet::from([Over::Type])),
+            (pair("channel-night", "typed"), BTreeSet::from([Over::Type])),
         ]
         .into_iter()
         .map(|(tags, over)| Disagreeing {
