@@ -1,27 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The client, and the calls of the cards and those of a pool's runner, each answered with the type that it asks for or with the refusal whole.
+//! The client, and the calls of the cards, the read of the policy and the calls of a pool's runner, each answered with the type that it asks for or with the refusal whole.
 
+use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU32;
 
 use serde::de::DeserializeOwned;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
 use wire::Envelope;
-use wire::board::{CardView, Command, CommandKey, Committed, Create};
+use wire::board::{CardFilter, CardView, CardsPage, Command, CommandKey, Committed, Create, Seq};
 use wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, RegisterCall, RetireCall, ReturnAnswer, ReturnCall,
 };
 use wire::object::Id;
+use wire::policy::PolicyWhole;
 
 use crate::call::{Call, Response, Stop, Transport};
 
 /// A result as the server wrote it, read as the type that the call asks for: what a newer server wrote that this program does not know, a field, a kind or a value of a set that grows, is kept in what it wrote, and is written again as it came.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Read<R> {
     /// The result, read as its type.
     pub value: R,
-    /// The result, as the server wrote it.
+    /// The result, as the server wrote it, with whatever secret it holds: a `claim` is answered with an attempt's token.
     pub written: Value,
+}
+
+impl<R: Debug> Debug for Read<R> {
+    /// Writes the result as its type does, which keeps a secret of its own out, and never what the server wrote, where the same secret stands as it came.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Read")
+            .field("value", &self.value)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<R> Serialize for Read<R> {
@@ -81,6 +93,33 @@ impl<'a> Client<'a> {
     /// As [`create`](Self::create).
     pub fn card(&self, card: &str) -> Result<Read<CardView>, Box<Stop>> {
         self.called(&Call::Read { card })
+    }
+
+    /// Returns a page of the open cards that the caller reads, narrowed by `filter`, `limit` of them at the most: the newest first, from the one after that which the line `after` created, or from the newest where it is absent; and beside it the counts of the whole list.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn cards(
+        &self,
+        filter: &CardFilter,
+        after: Option<Seq>,
+        limit: usize,
+    ) -> Result<Read<CardsPage>, Box<Stop>> {
+        self.called(&Call::List {
+            filter,
+            after,
+            limit,
+        })
+    }
+
+    /// Returns the policy in force of the caller's organisation, whole: its number, and the text of each of its files as it was written.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create); among the server's refusals, `not_permitted` with the first of the permissions of the read that the caller lacks.
+    pub fn policy(&self) -> Result<Read<PolicyWhole>, Box<Stop>> {
+        self.called(&Call::Policy)
     }
 
     /// Makes the call `register` of `pool`, as `call` says, and returns that it was taken.

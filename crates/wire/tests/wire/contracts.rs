@@ -24,6 +24,9 @@ pub(crate) const MIGRATE: &str = include_str!("../../../../contracts/migrate.jso
 /// The schema of `org create`, as the repository holds it.
 pub(crate) const ORG_CREATE: &str = include_str!("../../../../contracts/org-create.json");
 
+/// The schema of `org invite`, as the repository holds it.
+pub(crate) const ORG_INVITE: &str = include_str!("../../../../contracts/org-invite.json");
+
 /// The schema of `org list`, as the repository holds it.
 pub(crate) const ORG_LIST: &str = include_str!("../../../../contracts/org-list.json");
 
@@ -48,8 +51,14 @@ pub(crate) const SERVE_SAYINGS: &str = include_str!("../../../../contracts/serve
 /// The schema of `up`, as the repository holds it.
 pub(crate) const UP: &str = include_str!("../../../../contracts/up.json");
 
+/// The schema of what `/readyz` answers of the program, as the repository holds it.
+pub(crate) const READY: &str = include_str!("../../../../contracts/ready.json");
+
 /// The schema of what `GET /v1/orgs/{org}/cards/{card}` answers, as the repository holds it.
 pub(crate) const CARD_VIEW: &str = include_str!("../../../../contracts/card-view.json");
+
+/// The schema of what `GET /v1/orgs/{org}/cards` answers, as the repository holds it.
+pub(crate) const CARDS_PAGE: &str = include_str!("../../../../contracts/cards-page.json");
 
 /// The schema of what an endpoint that sends a command answers, as the repository holds it.
 pub(crate) const COMMITTED: &str = include_str!("../../../../contracts/committed.json");
@@ -68,6 +77,9 @@ pub(crate) const PERMISSIONS: &str = include_str!("../../../../contracts/permiss
 
 /// The schema of `permission list`, as the repository holds it.
 pub(crate) const PERMISSION_LIST: &str = include_str!("../../../../contracts/permission-list.json");
+
+/// The schema of what `GET /v1/orgs/{org}/policy` answers, the whole policy, as the repository holds it.
+pub(crate) const POLICY: &str = include_str!("../../../../contracts/policy.json");
 
 /// The schema of an answer that holds a board as an object, as the repository holds it.
 pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json");

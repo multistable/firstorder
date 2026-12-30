@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Where a turn's attempt is, from when it is offered until it is known to be gone, and what each thing that the program learns of it makes of it, as the flow's page's table of an attempt says.
 //!
-//! An attempt is gone only where something says that nothing of it still runs: a return by its runner (of a pool), or a call of its pool that no longer lists it. A stop and a lapse only ask it to go. So the next attempt of its turn, which is offered only once the one before is gone, never works beside it, and no clock decides that.
+//! An attempt is gone only where something says that nothing of it still runs: a return by its runner (of a pool), a call of its pool that no longer lists it, or the word of what ran it that it has ended. A stop and a lapse only ask it to go. So the next attempt of its turn, which is offered only once the one before is gone, never works beside it, and no clock decides that.
 
 use wire::Time;
 use wire::flow::{AttemptRef, Loss, ReturnedLoss};

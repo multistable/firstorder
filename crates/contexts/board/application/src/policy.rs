@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The policy in force: a folder's files, kept as the next policy where they differ from the last kept; and the last kept, read.
+//! The policy in force: a folder's files, kept as the next policy where they differ from the last kept; and the last kept, read, or told whole as it was written.
+
+mod shown;
 
 use std::collections::BTreeMap;
 
 use board_ports::{Failure, KeptPolicy, Store};
 use wire::board::PolicyNumber;
 use wire::policy::Policy;
+
+pub use shown::whole_policy;
 
 /// Returns the last policy that `store` kept, read whole, with its number.
 ///

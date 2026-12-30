@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. Here the test does by hand what a unit of the engine's does: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board. In units of its own the engine writes the claim, and the line of an attempt that is gone, its loss or its turn's end, as it takes what arrived; and a turn's start, its stopping, its end where it is stopped or at its limit, and the card's hand-on, as it takes the card's step. Those units are in the files beside: a whole turn in `whole`, the ends that the engine decides in `stopping`, the lapse of a claim, which writes no line, in `lapsing`, and every order of a pool's calls, a lapse and a stop in `orders`.
+//! A turn's lines, each as flow says it, written by the board in a unit of the platform's, and read by the engine as it advances the card. Here the test does by hand what a unit of the engine's does: it locks the card, folds its run, asks flow for the line of what happened, and hands the line to the board. In units of its own the engine writes the claim, that an attempt was heard to run, and the line of one that is gone, its loss or its turn's end, as it takes what arrived; and a turn's start, its stopping, its end where it is stopped or at its limit, and the card's hand-on, as it takes the card's step. Those units are in the files beside: a whole turn in `whole`, the ends that the engine decides in `stopping`, what follows the word of what ran an attempt that it has ended in `ended`, the lapse of a claim, which writes no line, in `lapsing`, and every order of a pool's calls, a lapse and a stop in `orders`.
 
+mod ended;
 mod lapsing;
 mod orders;
 mod stopping;
@@ -139,7 +140,7 @@ impl Both {
         let mut seen = Vec::new();
         for (seconds, happens) in happens {
             let wrote = self.happened(*seconds, card, happens).await;
-            seen.push((wrote, self.advance_unread(*seconds, lease, card).await));
+            seen.push((wrote, self.advanced(*seconds, lease, card).await));
         }
         seen
     }

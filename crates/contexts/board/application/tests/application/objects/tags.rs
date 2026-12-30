@@ -160,7 +160,7 @@ async fn a_list_left_out_and_an_empty_one_have_one_etag() {
 ///
 /// Expected behavior:
 /// - the pages list `a` and `b`, `c` and `d`, `e`, `c` to `e`, and all five, and each says that there are 5 in all;
-/// - the first two were cut, and say the address that lists what follows their last, with the 2 that they were asked for; the others were not, and say nothing;
+/// - the first two were cut, and give their last's id as `after`, and the address that lists what follows it, with the 2 that they were asked for; the others were not, and give neither;
 /// - the objects of the first page are the two as they are read, `b` at generation 3.
 #[tokio::test]
 async fn tags_are_listed_a_page_at_a_time_in_the_order_of_their_ids() {
@@ -181,7 +181,13 @@ async fn tags_are_listed_a_page_at_a_time_in_the_order_of_their_ids() {
     let said = pages.map(|page| {
         let items = page["items"].as_array().unwrap();
         let ids: Vec<Value> = items.iter().map(|tag| tag["id"].clone()).collect();
-        json!([ids, page["total"], page["truncated"], page["guidance"]])
+        json!([
+            ids,
+            page["total"],
+            page["truncated"],
+            page["after"],
+            page["guidance"]
+        ])
     });
     let next = |last: &str| {
         format!(
@@ -191,11 +197,11 @@ async fn tags_are_listed_a_page_at_a_time_in_the_order_of_their_ids() {
     assert_eq!(
         said,
         [
-            json!([["a", "b"], 5, true, next("b")]),
-            json!([["c", "d"], 5, true, next("d")]),
-            json!([["e"], 5, false, null]),
-            json!([["c", "d", "e"], 5, false, null]),
-            json!([["a", "b", "c", "d", "e"], 5, false, null]),
+            json!([["a", "b"], 5, true, "b", next("b")]),
+            json!([["c", "d"], 5, true, "d", next("d")]),
+            json!([["e"], 5, false, null, null]),
+            json!([["c", "d", "e"], 5, false, null, null]),
+            json!([["a", "b", "c", "d", "e"], 5, false, null, null]),
         ]
     );
     assert_eq!(first["items"], json!(each));
@@ -257,7 +263,7 @@ async fn an_address_that_names_no_tag_is_refused_in_one_text() {
 /// Scenario: a page of any number of objects is read, from the first, of a collection of 27 that hold 400000 characters each, by the use case that lists the tags. JSON writes each object in 400165 bytes: its spec in 400002, with its quotes, and its other fields, their names and its braces in 163; and one more is the comma after it. So 26 of them, with the 4096 bytes that a page keeps for the answer about its things, are 10408412, and 27 would be 10808578, past the 10485760 of 10 MiB.
 ///
 /// Expected behavior:
-/// - the page lists 26, `t00` to `t25`, says that it was cut and that there are 27 in all, and gives the address of the page after its last, with no `limit`, since it was asked for none;
+/// - the page lists 26, `t00` to `t25`, says that it was cut, that there are 27 in all and that the next begins after `t25`, and gives the address of the page after its last, with no `limit`, since it was asked for none;
 /// - the first object is of the bytes that the scenario counts;
 /// - the answer that holds the page is 10485760 bytes at the most.
 #[tokio::test]
@@ -275,8 +281,13 @@ async fn a_page_ends_before_its_bytes_do() {
     let fit: Vec<String> = (0..26).map(|n| format!("t{n:02}")).collect();
     assert_eq!(ids, fit);
     assert_eq!(
-        [&page["count"], &page["total"], &page["truncated"]],
-        [&json!(26), &json!(27), &json!(true)]
+        [
+            &page["count"],
+            &page["total"],
+            &page["truncated"],
+            &page["after"]
+        ],
+        [&json!(26), &json!(27), &json!(true), &json!("t25")]
     );
     assert_eq!(
         page["guidance"],

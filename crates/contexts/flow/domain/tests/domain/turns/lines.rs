@@ -20,7 +20,7 @@ use crate::fixtures::{
 };
 
 /// Returns the spend of `n` cents.
-fn cents(n: u64) -> Spend {
+pub(super) fn cents(n: u64) -> Spend {
     Spend {
         usd_micros: UsdMicros::new(n * 10_000).unwrap(),
     }
@@ -37,7 +37,7 @@ fn claim(n: u32, a: u32) -> AttemptClaimed {
 }
 
 /// Returns the end of the tests' first turn by its attempt `a`, as `how` says, at a cost of `n` cents, naming no line (of the log) that its session read through.
-fn end(a: u32, how: Ending, n: u64) -> TurnEnded {
+pub(super) fn end(a: u32, how: Ending, n: u64) -> TurnEnded {
     TurnEnded {
         turn: turn(1),
         attempt: attempt(a),
@@ -53,7 +53,7 @@ fn place(running: &Running) -> (AttemptNumber, LoggedAttempt, u32, Phase) {
 }
 
 /// Returns how the turn of `log` ended, and what it cost, where none runs.
-fn settled(log: &[Event]) -> (Open<Ending>, UsdMicros) {
+pub(super) fn settled(log: &[Event]) -> (Open<Ending>, UsdMicros) {
     let run = folded(log);
     match run.turn {
         Turn::Settled(Some(Ended {
@@ -291,7 +291,7 @@ fn a_loss_whose_spend_is_not_known_is_written_as_not_known() {
 }
 
 /// Returns the event of `line`, what an attempt that is gone writes.
-fn written(line: Option<GoneLine>) -> Event {
+pub(super) fn written(line: Option<GoneLine>) -> Event {
     match line {
         Some(GoneLine::Lost(lost)) => Event::AttemptLost(lost),
         Some(GoneLine::Ended(ended)) => Event::TurnEnded(ended),

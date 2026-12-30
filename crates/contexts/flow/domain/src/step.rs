@@ -32,7 +32,7 @@ pub enum Step {
         /// When to look again, with no line (of the log).
         until: Option<Time>,
     },
-    /// Hand the card on to a person, as the end of `turn`, lost or over its deadline, owes.
+    /// Hand the card on to a person, as the end of `turn` owes, past which the program's work on the card goes no further.
     HandOn {
         /// The turn whose end owes it.
         turn: TurnNumber,
@@ -127,21 +127,29 @@ fn running(run: &Run) -> Option<Step> {
     }
 }
 
-/// The fifth row: the last turn ended lost or over its deadline, and the card was not handed on since.
+/// The fifth row: the last turn ended lost, over its deadline, failed, out of steps, out of money or in a way that the program does not know, and the card was not handed on since. Of the last nothing is guessed: nothing of the turn runs, and nothing else that the program does would make the card due for it, so a person looks at it.
 fn hand_on(run: &Run) -> Option<Step> {
     match &run.turn {
         Turn::Settled(Some(Ended {
             turn,
             session: _,
             occasion: _,
-            how: Open::Known(Ending::Lost | Ending::OverDeadline),
+            how:
+                Open::Known(
+                    Ending::Lost
+                    | Ending::OverDeadline
+                    | Ending::Failed
+                    | Ending::OutOfSteps
+                    | Ending::OutOfMoney,
+                )
+                | Open::Unknown(_),
         })) => (!run.handed_on).then_some(Step::HandOn { turn: *turn }),
         Turn::Settled(
             Some(Ended {
                 turn: _,
                 session: _,
                 occasion: _,
-                how: Open::Known(Ending::Stopped | Ending::Completed) | Open::Unknown(_),
+                how: Open::Known(Ending::Stopped | Ending::Completed),
             })
             | None,
         )

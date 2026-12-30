@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `migrate`, `org create` and `org list`, as the built program runs them on the database that `FIRSTORDER_DATABASE` names: the tables that it brings there, and what it writes of an organisation, which is all kept or none.
+//! `migrate`, `org create`, `org invite` and `org list`, as the built program runs them on the database that `FIRSTORDER_DATABASE` names: the tables that it brings there, what it writes of an organisation, which is all kept or none, and the code by which a member of it first signs in.
 
 mod first_admin;
 mod first_token;
+mod invited;
 mod local;
 mod policies;
 mod tables;
@@ -40,6 +41,9 @@ const MIGRATE: &str = include_str!("../../../../../../contracts/migrate.json");
 
 /// The schema of `org create`, as the repository holds it.
 const ORG_CREATE: &str = include_str!("../../../../../../contracts/org-create.json");
+
+/// The schema of `org invite`, as the repository holds it.
+const ORG_INVITE: &str = include_str!("../../../../../../contracts/org-invite.json");
 
 /// The schema of `org list`, as the repository holds it.
 const ORG_LIST: &str = include_str!("../../../../../../contracts/org-list.json");
@@ -454,7 +458,7 @@ async fn a_removed_organisations_id_is_never_given_again() {
     assert_eq!(lines.len(), 2, "{lines:?}");
 }
 
-/// `org create` and `org list` on a database that is not of the program's tables are a wrong line, which writes nothing there and says what brings it to them.
+/// `org create`, `org invite` and `org list` on a database that is not of the program's tables are a wrong line, which writes nothing there and says what brings it to them.
 ///
 /// Scenario: each is run on an empty database.
 ///
@@ -466,11 +470,13 @@ async fn a_database_without_the_tables_is_refused_and_told_of_migrate() {
     let test = fresh().await;
 
     let created = answered(&test, &ACME, ORG_CREATE);
+    let inviting = ["org", "invite", "acme", "--code", "no-such-folder/code"];
+    let invited = answered(&test, &inviting, ORG_INVITE);
     let listed = answered(&test, &["org", "list"], ORG_LIST);
     let tables = test.tables().await.unwrap();
     test.remove().await.unwrap();
 
-    for (exit, answer) in [created, listed] {
+    for (exit, answer) in [created, invited, listed] {
         assert_eq!((exit, &answer["error"]["code"]), (Some(2), &json!("usage")));
         let fix = answer["fix"].as_str().unwrap();
         assert!(fix.contains("`migrate`"), "{fix}");

@@ -4,8 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use access_domain::sign_in::{
-    Binding, ClaimedAddress, Claims, Client, Draws, Expected, Invitation, Issuer, Return, Subject,
-    Use, ask, judge,
+    Binding, ClaimedAddress, Claims, Client, Draws, Expected, Invitation, Issuer, Proven, Return,
+    Returned, Subject, Use, ask, judge,
 };
 use access_infrastructure::testing::Empty;
 use access_ports::suite::{Stores, address_of, at, bound, identity, invited};
@@ -13,6 +13,7 @@ use firstorder_access_application::{
     Admitted, Failure, InvitationCode, Linked, NotAdmitted, NotInvited, NotUnbound, SignIns as _,
     Step, Store as _, Unlinked, admit, invite, unbind,
 };
+use wire::Time;
 use wire::access::{Caller, OrganisationId, Role};
 use wire::board::ActorId;
 
@@ -21,7 +22,7 @@ use crate::people::{ADMIN, ENGINEER, EVERY_BOARDS, MAINTAINER, NOBODY, people, p
 use crate::permitted::asker;
 
 /// A unit of the store.
-type Unit = <<Empty as Stores>::Store as access_ports::Store>::Unit;
+pub(crate) type Unit = <<Empty as Stores>::Store as access_ports::Store>::Unit;
 
 /// Who is signed in, and, where it is for the first time, the line that is owed.
 type SignedIn = (ActorId, Option<Linked>);
@@ -40,6 +41,28 @@ struct Brings<'a> {
 /// Returns the suite's issuer, whose subjects [`identity`] names.
 fn issuer() -> Issuer {
     identity("any").issuer
+}
+
+/// Returns what an identity token of the suite's issuer proves at `now`, for the request that `returned` holds, of its subject `subject`, whose verified address is that of the member numbered `address`.
+pub(crate) fn proved(returned: &Returned, subject: &str, address: u8, now: Time) -> Proven {
+    let client = Client::read("program").unwrap();
+    let claims = Claims {
+        issuer: issuer(),
+        subject: Subject::read(subject).unwrap(),
+        audiences: BTreeSet::from([client.clone()]),
+        authorised_party: None,
+        issued: now,
+        ends: now.plus_seconds(300),
+        nonce: Some(returned.request().nonce.clone()),
+        address: ClaimedAddress::Verified(address_of(actor(address))),
+        stated: BTreeMap::new(),
+    };
+    let expected = Expected {
+        issuer: issuer(),
+        client,
+        required: Vec::new(),
+    };
+    judge(claims, &expected, returned, now).unwrap()
 }
 
 /// Asks who signs in to `organisation`, in `unit`, by what `brings` says, all of it `seconds` after the suite's first instant.
@@ -63,24 +86,7 @@ async fn admitted_to(
         secret: Some(asked.secret),
     };
     let returned = asked.request.returned(Use::Unused, &back, now).unwrap();
-    let client = Client::read("program").unwrap();
-    let claims = Claims {
-        issuer: issuer(),
-        subject: Subject::read(brings.subject).unwrap(),
-        audiences: BTreeSet::from([client.clone()]),
-        authorised_party: None,
-        issued: now,
-        ends: now.plus_seconds(300),
-        nonce: Some(asked.nonce),
-        address: ClaimedAddress::Verified(address_of(actor(brings.address))),
-        stated: BTreeMap::new(),
-    };
-    let expected = Expected {
-        issuer: issuer(),
-        client,
-        required: Vec::new(),
-    };
-    let proven = judge(claims, &expected, &returned, now).unwrap();
+    let proven = proved(&returned, brings.subject, brings.address, now);
     admit(&empty.store_of(&ours()), unit, &proven, &returned).await
 }
 
@@ -130,7 +136,7 @@ async fn invites(
 }
 
 /// Unbinds the member numbered `n` by `caller`, as [`invites`] invites one; and returns the code of their invitation, and the line that is owed.
-async fn unbinds(
+pub(crate) async fn unbinds(
     empty: &Empty,
     caller: &Caller,
     n: u8,
@@ -147,7 +153,7 @@ async fn unbinds(
 }
 
 /// Returns where the binding of the member numbered `n` stands.
-async fn standing(empty: &Empty, n: u8) -> Binding {
+pub(crate) async fn standing(empty: &Empty, n: u8) -> Binding {
     let store = empty.store_of(&ours());
     let unit = empty.begin_in(ours(), at(0, 0)).await;
     let unit = store.lock_tokens(unit).await.unwrap();

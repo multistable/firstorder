@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The configured objects, as a door reads them: each is taken from the policy kept last, which holds what was written of it, and from what the store keeps of it beside the policy, with each value in force that it left out.
 //!
-//! A collection is what its spec says of it, as [`Collected`], and [`read_object`] reads one object of any collection and [`list_objects`] a page of them. An organisation's settings and its tags are the organisation's own and no board's, so a read of them is asked of an organisation and is handed no board; a collection whose objects are a board's, or are boards, hands its reader the board too. [`permitted`] asks access's check, of each reader, whatever sort of caller they are, and once a request, for the permission that the collection's row of the table declares, before anything of an object is told; and [`write_settings`] writes the settings, and asks the check of its caller first too.
+//! A collection is what its spec says of it, as [`Collected`], and [`read_object`] reads one object of any collection and [`list_objects`] a page of them. An organisation's settings and its tags are the organisation's own and no board's, so a read of them is asked of an organisation and is handed no board; a collection whose objects are a board's, or are boards, hands its reader the board too. [`permitted`] asks access's check, of each reader, whatever sort of caller they are, and once a request, for the permission that the collection's row of the table declares, before anything of an object is told, and it asks of a reader of the whole policy each that such a read asks; and [`write_settings`] writes the settings, and asks the check of its caller first too.
 
 mod collected;
 mod written;
@@ -55,17 +55,17 @@ impl PageAsked {
     }
 }
 
-/// Returns a unit of `store` in which access's check, on the grants that the unit reads by `access`, says that `sender` holds `permission` at their organisation, under `judging`. Whoever reads an object of the organisation's reads it in that unit, and drops it.
+/// Returns a unit of `store` in which access's check, on the grants that the unit reads by `access`, says that `sender` holds each of `permissions` at their organisation, under `judging`. Whoever reads an object of the organisation's, or its whole policy, reads it in that unit, and drops it.
 ///
 /// # Errors
 ///
-/// `not_permitted` where `sender` does not hold it; and `busy` or `bug` where a store failed, as a read is answered.
-async fn permitted<S: Store, A: Grants<S::Unit>>(
+/// `not_permitted` with the first of them, in their order, that `sender` does not hold; and `busy` or `bug` where a store failed, as a read is answered.
+pub(crate) async fn permitted<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
     judging: &Judging,
     sender: &Sender<'_>,
-    permission: Permission,
+    permissions: &[Permission],
 ) -> Result<S::Unit, Box<Refusal>> {
     let asking = Asking {
         judging,
@@ -74,15 +74,15 @@ async fn permitted<S: Store, A: Grants<S::Unit>>(
     };
     let unit = store.begin().await.map_err(failed)?;
     let (unit, judged) = asking
-        .holds(access, unit, permission, Target::Organisation)
+        .holds_each(access, unit, permissions, Target::Organisation)
         .await
         .map_err(|failure| failed(access_failed(failure)))?;
     judged.map_err(|refused| unpermitted(&refused))?;
     Ok(unit)
 }
 
-/// Returns the refusal that a failure of the store answers a read of an object.
-fn failed(failure: Failure) -> Box<Refusal> {
+/// Returns the refusal that a failure of the store answers a read of an object, or of the whole policy.
+pub(crate) fn failed(failure: Failure) -> Box<Refusal> {
     met(failure, Doing::Reading)
 }
 
@@ -106,7 +106,7 @@ pub async fn read_object<C: Collected, S: Store, A: Grants<S::Unit>>(
     sender: &Sender<'_>,
     id: &str,
 ) -> Result<Object<C>, Box<Refusal>> {
-    let unit = permitted(store, access, judging, sender, C::READ).await?;
+    let unit = permitted(store, access, judging, sender, &[C::READ]).await?;
     let id: Id = id.parse().ok().ok_or_else(no_object)?;
     let (unit, kept) = store
         .policy_and_object(unit, C::COLLECTION, &id)
@@ -119,7 +119,7 @@ pub async fn read_object<C: Collected, S: Store, A: Grants<S::Unit>>(
     object(sender.organisation, id, spec, kept.object).map_err(failed)
 }
 
-/// Returns the page that `asked` names of the collection `C` of the organisation of `sender`, each object as [`read_object`] returns it, in the order of their ids, all of one moment. It holds [`Page::MOST`] objects at the most, and ends before its answer passes [`LONGEST_ANSWER`], but that it always lists one where any stands there, so that whoever goes on from its last always goes on.
+/// Returns the page that `asked` names of the collection `C` of the organisation of `sender`, each object as [`read_object`] returns it, in the order of their ids, all of one moment. It holds [`Page::MOST`] objects at the most, and ends before its answer passes [`LONGEST_ANSWER`], but that it always lists one where any stands there, so that whoever goes on from its last, whose id its `after` gives where more follow, always goes on.
 ///
 /// # Errors
 ///
@@ -131,7 +131,7 @@ pub async fn list_objects<C: Collected, S: Store, A: Grants<S::Unit>>(
     sender: &Sender<'_>,
     asked: &PageAsked,
 ) -> Result<Page<Object<C>>, Box<Refusal>> {
-    let unit = permitted(store, access, judging, sender, C::READ).await?;
+    let unit = permitted(store, access, judging, sender, &[C::READ]).await?;
     let (unit, kept) = store
         .policy_and_objects(unit, C::COLLECTION)
         .await
@@ -161,6 +161,7 @@ pub async fn list_objects<C: Collected, S: Store, A: Grants<S::Unit>>(
         start,
         limit,
         LONGEST_ANSWER,
+        |last| last.id.to_string(),
         |total, last| asked.guidance(sender.organisation, total, last.map(|object| &object.id)),
     ))
 }

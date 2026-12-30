@@ -22,10 +22,22 @@ const LOST: &str = "The card's last turn was lost: its attempts failed too many 
 /// The reason that a card is handed on with where its last turn reached its limit.
 const OVER_DEADLINE: &str = "The card's last turn ran to its time limit and was ended.";
 
+/// The reason that a card is handed on with where its last turn failed.
+const FAILED: &str = "The card's last turn failed: it could not go on with its work.";
+
+/// The reason that a card is handed on with where its last turn had no step left.
+const OUT_OF_STEPS: &str = "The card's last turn took every step that it may take, and ended.";
+
+/// The reason that a card is handed on with where its last turn had no money left.
+const OUT_OF_MONEY: &str = "The card's last turn spent all that it may spend, and ended.";
+
+/// The reason that a card is handed on with where its last turn ended in a way that a newer program wrote.
+const NOT_KNOWN: &str = "The card's last turn ended in a way that this program does not know.";
+
 /// A card whose step the engine takes, as its unit locked it and read it: `card` as the unit's last act left it, its `run`, and the attempts of it that the store keeps, `kept`; at the unit's time, `at`, under the policy of `judging`.
-pub(super) struct Stepping<'a, B, F, T, A> {
+pub(super) struct Stepping<'a, B, F, T, E, A> {
     /// The engine's parts in the card's organisation.
-    pub(super) parts: &'a EngineParts<B, F, T, A>,
+    pub(super) parts: &'a EngineParts<B, F, T, E, A>,
     /// The policy in force.
     pub(super) judging: &'a Judging,
     /// The card.
@@ -38,8 +50,8 @@ pub(super) struct Stepping<'a, B, F, T, A> {
     pub(super) at: Time,
 }
 
-impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
-    /// Takes `step` in `unit`, and returns the unit, when the card is next due, given `read`, the time for its read, and what was done.
+impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A> {
+    /// Takes `step` in `unit`, and returns the unit, when the card is next due and what was done.
     ///
     /// # Errors
     ///
@@ -48,7 +60,6 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
         &self,
         unit: B::Unit,
         step: Step,
-        read: Option<Time>,
     ) -> Result<(B::Unit, Option<Time>, Advanced), Failure> {
         let (unit, advanced) = match step {
             Step::Move { to, why } => {
@@ -56,11 +67,8 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
                 let unit = self.moved(unit, self.card, command).await?;
                 (unit, Advanced::Moved { to, why })
             }
-            Step::Wait { until } => {
-                let (unit, until, advanced) = self.wait(unit, until).await?;
-                return Ok((unit, earliest(until, read), advanced));
-            }
-            Step::Retire => return Ok((unit, None, Advanced::Retired)),
+            Step::Wait { until } => return self.wait(unit, until).await,
+            Step::Retire => (unit, Advanced::Retired),
             Step::Begin(begin) => self.begin(unit, begin).await?,
             Step::Stop {
                 turn: _,
@@ -72,7 +80,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
             } => self.end(unit).await?,
             Step::HandOn { turn } => self.hand_on(unit, turn).await?,
         };
-        Ok((unit, read, advanced))
+        Ok((unit, None, advanced))
     }
 
     /// Begins the turn `begin`: offers its first attempt, and writes its start. It is left where an attempt of the card stands, as one of an earlier turn that ended at its limit does until it is known to be gone, so that two never work on one card; and where the offer goes nowhere.
@@ -131,7 +139,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
                 let unit = kept.await.map_err(Failure::Flow)?;
                 return Ok((unit, until, Advanced::Turned(Turned::Lapsed(attempt))));
             }
-            Some((_, end)) => earliest(Some(end), until),
+            Some((_, end)) => Some(until.map_or(end, |until| until.min(end))),
             None => until,
         };
         Ok((unit, until, Advanced::Waits { until }))
@@ -158,6 +166,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
             board,
             flow: _,
             attempts,
+            effects: _,
             access: _,
             landing: _,
             organisation,
@@ -229,9 +238,11 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
             Turn::Settled(Some(ended)) => match &ended.how {
                 Open::Known(Ending::Lost) => LOST,
                 Open::Known(Ending::OverDeadline) => OVER_DEADLINE,
-                Open::Known(Ending::Stopped | Ending::Completed) | Open::Unknown(_) => {
-                    return Err(apart());
-                }
+                Open::Known(Ending::Failed) => FAILED,
+                Open::Known(Ending::OutOfSteps) => OUT_OF_STEPS,
+                Open::Known(Ending::OutOfMoney) => OUT_OF_MONEY,
+                Open::Unknown(_) => NOT_KNOWN,
+                Open::Known(Ending::Stopped | Ending::Completed) => return Err(apart()),
             },
             Turn::Settled(None) | Turn::Running(_) => return Err(apart()),
         };
@@ -359,15 +370,6 @@ pub(super) async fn moved<B: Store>(
     let (unit, acted) = act(board, unit, judging, moving).await.map_err(unwritten)?;
     acted.map_err(Failure::Refused)?;
     Ok(unit)
-}
-
-/// Returns the earlier of `one` and `other`, either where the other is none.
-fn earliest(one: Option<Time>, other: Option<Time>) -> Option<Time> {
-    match (one, other) {
-        (Some(one), Some(other)) => Some(one.min(other)),
-        (one, None) => one,
-        (None, other) => other,
-    }
 }
 
 /// Returns the failure of a card whose log, whose step and whose kept attempts tell of its turn what cannot stand together, so that the engine guesses at none.

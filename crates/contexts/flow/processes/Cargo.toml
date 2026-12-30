@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-processes"
-description = "The engine's loop: each beat it holds its lease, takes what arrived, follows the log, and advances the cards that are due, until it is stopped."
+description = "The engine's loop: each beat it holds its lease, takes what arrived, follows the log, advances the cards that are due and performs the effects owed outside that are due, until it is stopped."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,14 +15,12 @@ workspace = true
 [dependencies]
 flow-application.workspace = true
 # The ticks of the runtime's interval, which the loop waits on between two beats, and its
-# clock, by which a beat that runs long knows when to renew its lease.
+# clock, by which a beat that runs long knows when to renew its lease, and cuts a try of
+# an effect once its time has gone.
 tokio = { workspace = true, features = ["time"] }
 wire.workspace = true
 
 [dev-dependencies]
-# The use cases with landing's stand-in for the forge, which the engine's stand-in reads
-# each card's pulls from.
-flow-application = { workspace = true, features = ["testing"] }
 # The stand-in's scripted failure is the flow's store's.
 flow-ports.workspace = true
 # The tests read the stand-in's lease's end from its JSON form, as the flow's do.

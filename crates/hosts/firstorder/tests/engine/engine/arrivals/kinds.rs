@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What each kind of arrival makes of its card's log and of the attempt's row: a claim, an attempt that is gone, and one that its runner (of a pool) gave back.
 
-use board_ports::ArrivalKind;
+use board_ports::{ArrivalKind, Store as _};
 use flow_application::{Attempts as _, LeaseNumber, Taking};
 use flow_domain::{Attempt, Run, Turn, fold};
 use wire::Open;
@@ -15,8 +15,8 @@ use wire::log::Event;
 use super::{ALLOW, REFUSE, attempt, claim, reference};
 use crate::engine::{Both, card, line, stopped};
 
-/// Lets a pool tell again what it told, as an arrival of another key.
-const AGAIN: &str = "UPDATE inbox SET key = number::text";
+/// Lets a thing be told again that was told, as an arrival of another key.
+pub(super) const AGAIN: &str = "UPDATE inbox SET key = number::text";
 
 impl Both {
     /// Keeps in the organisation's inbox that the attempt `a` of the card `n` is gone, taken as `how` says, or as its stopping turn asked.
@@ -54,7 +54,7 @@ impl Both {
     }
 
     /// Takes the organisation's next arrival as [`Both::takes`] does, and returns what that wrote on the card `n`.
-    async fn wrote(&self, seconds: u32, lease: LeaseNumber, n: u32) -> Vec<Event> {
+    pub(super) async fn wrote(&self, seconds: u32, lease: LeaseNumber, n: u32) -> Vec<Event> {
         let before = self.entries(card(n)).await.len();
         let taking = self.takes(seconds, lease).await;
         match taking {
@@ -76,7 +76,9 @@ impl Both {
     /// Returns each attempt that the store keeps of the card `n`, by its number, and where it stands.
     pub(super) async fn kept_of(&self, n: u32) -> Vec<(AttemptNumber, Attempt)> {
         let unit = self.locked(0, &[card(n)]).await;
-        let (_, kept) = self.attempts().lock_attempts(unit, card(n)).await.unwrap();
+        let (unit, kept) = self.attempts().lock_attempts(unit, card(n)).await.unwrap();
+        // Finished, and not dropped: a dropped unit is rolled back later, by a task of the driver's, and until then an advance passes over the card.
+        self.board(0).finish(unit).await.unwrap();
         kept.iter()
             .map(|kept| (kept.attempt.attempt, kept.is))
             .collect()
@@ -94,7 +96,7 @@ pub(in crate::engine) fn loss(a: u32, how: impl Into<Open<Loss>>) -> Event {
 }
 
 /// Returns the line that says that the turn 1 of a card is stopping, whose attempt 1 is asked to go.
-fn stopping() -> Event {
+pub(super) fn stopping() -> Event {
     Event::TurnStopping(TurnStopping {
         turn: TurnNumber::FIRST,
         attempt: attempt(1),
