@@ -146,6 +146,12 @@ impl Store for PostgresStore {
         Ok(unit)
     }
 
+    async fn lock_tokens(&self, mut unit: Transaction) -> Result<Transaction, Failure> {
+        let key = self.ours(&unit)?;
+        tokens::lock(&mut unit, &key).await?;
+        Ok(unit)
+    }
+
     async fn live(
         &self,
         mut unit: Transaction,
