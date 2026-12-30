@@ -34,7 +34,7 @@ pub(super) fn defined(text: &str, name: &str, answer: &Value) -> bool {
 }
 
 /// Makes the pool `id` of the organisation that `bound` is bound to, with one slot of each kind of session.
-pub(super) async fn pool(bound: &Bound, id: &str) {
+pub(crate) async fn pool(bound: &Bound, id: &str) {
     let pool = Pool {
         id: id.parse().unwrap(),
         slots: Slots {
@@ -52,7 +52,7 @@ pub(super) async fn pool(bound: &Bound, id: &str) {
 }
 
 /// Keeps a pool's token as [`kept_for_a_pool`] does, and returns its text, as a request shows it.
-pub(super) async fn token(bound: &Bound, org: &str, pool: &str, byte: u8) -> String {
+pub(crate) async fn token(bound: &Bound, org: &str, pool: &str, byte: u8) -> String {
     let token = kept_for_a_pool(bound, org, pool, byte).await;
     token.written().to_owned()
 }
