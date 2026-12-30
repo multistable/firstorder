@@ -12,7 +12,7 @@ use wire::object::Id;
 
 use crate::{
     Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Paged,
-    PolicyAndObject, Read, Replay, Wanted,
+    PolicyAndObject, PolicyAndObjects, Read, Replay, Wanted,
 };
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
@@ -188,6 +188,17 @@ pub trait Store: Send + Sync {
         collection: &str,
         id: &Id,
     ) -> impl Future<Output = Result<(Self::Unit, Option<PolicyAndObject>), Failure>> + Send;
+
+    /// Returns the last policy kept and what the store keeps beside it of every object of `collection`, all as they stood at one moment, as [`Store::policy_and_object`] reads them of one object. None where no policy is kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another; [`Failure::Corrupt`] where what is kept does not read, of any object of the collection; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn policy_and_objects(
+        &self,
+        unit: Self::Unit,
+        collection: &str,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<PolicyAndObjects>), Failure>> + Send;
 
     /// Keeps `object` as what the store keeps of the object `id` of `collection`, in place of what it kept, under the policy's lock. It judges nothing of it: that its generation follows the one before, and that its writer may write it, is the caller's to judge, on what it read under the lock.
     ///

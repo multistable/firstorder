@@ -73,7 +73,7 @@ pub use numbers::{
     lines_are_numbered_on_from_the_head_and_each_cards_from_its_revision,
 };
 pub use policies::{
-    a_policy_and_an_object_are_read_at_one_moment,
+    a_policy_and_an_object_are_read_at_one_moment, a_policy_is_read_with_one_collections_objects,
     a_second_unit_that_locks_the_policy_waits_and_keeps_its_own_after_the_firsts,
     an_object_is_read_as_the_last_unit_kept_it_with_the_last_policy,
     policies_are_numbered_from_one_and_a_board_is_kept_once,

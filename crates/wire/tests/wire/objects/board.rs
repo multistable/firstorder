@@ -128,7 +128,7 @@ fn a_value_that_the_spec_gives_is_in_force_and_never_a_default() {
 /// - the second names its manager, `terraform` and `infra-main`, and its one condition, `Removing`.
 #[test]
 fn the_contract_admits_each_sample_and_each_reads_back() {
-    let contract = definition(&schema(BOARDS), "Object");
+    let contract = definition(&schema(BOARDS), "Board");
     let samples = Object::<BoardSpec>::samples();
     let written: Vec<Value> = samples
         .iter()

@@ -16,15 +16,21 @@ use crate::policy::folder;
 use crate::serve::{LOCAL, fresh};
 
 /// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks.
-const HELD: [(&str, &str); 3] = [("{org}", LOCAL), ("{card}", CARD), ("{pool}", "main")];
+const HELD: [(&str, &str); 4] = [
+    ("{org}", LOCAL),
+    ("{card}", CARD),
+    ("{pool}", "main"),
+    ("{tag}", "paused"),
+];
 
 /// The body of the one refusal that a token of another organisation gets, with `WORD` for the word by which its endpoint names itself.
 const REFUSED: &str = r#"{"ok":false,"command":"WORD","error":{"code":"no_organisation","class":"not_found","message":"The address names no organisation of the caller's.","retryable":false},"fix":"Name the organisation that the token is of, which the token's own text names after its type.","next_actions":[]}"#;
 
-/// The codes that refuse a request for its own form, its token or the pool of its address, before what it asks is judged.
-const UNREAD: [&str; 6] = [
+/// The codes that refuse a request for its own form, its token, or the pool or the object of its address, before what it asks is judged.
+const UNREAD: [&str; 7] = [
     "bad_key",
     "bad_request",
+    "no_object",
     "no_organisation",
     "no_pool",
     "not_signed_in",
@@ -380,7 +386,7 @@ fn a_row_that_no_request_is_made_from_is_said() {
 
 /// An endpoint that answers another organisation's token by anything but the one refusal is found, and so is one whose request was never read.
 ///
-/// Scenario: the answers of an endpoint that names itself `edit` are written out: the one refusal, twice, and for its own organisation a result, as an envelope and as lines, and the refusal of a store that is gone; then each is planted with one fault at a time: the refusal with another status, with a header more, with another sentence and with another endpoint's word; the refusal of a store that is gone, once it is; and, for its own organisation, each refusal of a request for its form, its token or its pool.
+/// Scenario: the answers of an endpoint that names itself `edit` are written out: the one refusal, twice, and for its own organisation a result, as an envelope and as lines, and the refusal of a store that is gone; then each is planted with one fault at a time: the refusal with another status, with a header more, with another sentence and with another endpoint's word; the refusal of a store that is gone, once it is; and, for its own organisation, each refusal of a request for its form, its token, its pool or its object.
 ///
 /// Expected behavior:
 /// - the answers as they stand have no fault, whether the result is an envelope or lines;
@@ -443,6 +449,7 @@ fn an_endpoint_that_answers_anothers_token_otherwise_is_found() {
     for code in [
         "bad_key",
         "bad_request",
+        "no_object",
         "no_organisation",
         "no_pool",
         "not_signed_in",

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a unit keeps of an object beside the policy, and reads with the last policy.
 
-use board_ports::{Failure, KeptObject, PolicyAndObject};
+use std::collections::BTreeMap;
+
+use board_ports::{Failure, KeptObject, PolicyAndObject, PolicyAndObjects};
 use pg::Transaction;
 use wire::object::{Generation, Id};
 
@@ -42,12 +44,60 @@ pub(crate) async fn last_with(
         .map_or(Some(KeptObject::UNWRITTEN), |generation| {
             read_object(generation, kept.manager.as_deref())
         })
-        .ok_or_else(|| {
+        .ok_or_else(|| unread(collection, id))?;
+    Ok((unit, Some(PolicyAndObject { policy, object })))
+}
+
+/// Returns the last policy that the organisation `org` kept and what is kept of each object of `collection`, as the port's `policy_and_objects` says. None where it kept no policy.
+///
+/// One statement reads them all, as in [`last_with`], and gives one row: the objects come as one text of JSON, so that the policy's files are sent once, however many objects there are.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where the policy's number or its files, or what is kept of an object, do not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn last_with_all(
+    mut unit: Transaction,
+    org: &str,
+    collection: &str,
+) -> Result<(Transaction, Option<PolicyAndObjects>), Failure> {
+    let Some(kept) = sqlx::query!(
+        "SELECT p.number, p.files, (
+            SELECT json_object_agg(o.id, json_build_array(o.generation, o.manager))::text
+            FROM objects o WHERE o.org = p.org AND o.collection = $2
+        ) AS objects
+        FROM policies p WHERE p.org = $1 ORDER BY p.number DESC LIMIT 1",
+        org,
+        collection
+    )
+    .fetch_optional(unit.connection())
+    .await
+    .map_err(|error| of(&error))?
+    else {
+        return Ok((unit, None));
+    };
+    let policy = read_policy(kept.number, &kept.files)?;
+    let rows: BTreeMap<Id, (i64, Option<String>)> = kept
+        .objects
+        .map_or(Ok(BTreeMap::new()), |rows| serde_json::from_str(&rows))
+        .map_err(|_| {
             Failure::Corrupt(format!(
-                "What is kept of the object `{id}` of `{collection}` does not read."
+                "What is kept of the objects of `{collection}` does not read."
             ))
         })?;
-    Ok((unit, Some(PolicyAndObject { policy, object })))
+    let mut objects = BTreeMap::new();
+    for (id, (generation, manager)) in rows {
+        let object =
+            read_object(generation, manager.as_deref()).ok_or_else(|| unread(collection, &id))?;
+        objects.insert(id, object);
+    }
+    Ok((unit, Some(PolicyAndObjects { policy, objects })))
+}
+
+/// Says that what is kept of the object `id` of `collection` does not read.
+fn unread(collection: &str, id: &Id) -> Failure {
+    Failure::Corrupt(format!(
+        "What is kept of the object `{id}` of `{collection}` does not read."
+    ))
 }
 
 /// Keeps `object` as what is kept of the organisation `org`'s object `id` of `collection`, in place of what was, as the port's `keep_object` says.
