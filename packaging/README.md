@@ -6,7 +6,7 @@ What packs the built program for each place that it is installed from. Nothing i
 |---|---|
 | [`names/`](names/) | The placeholders that hold the packages' names on the registries. Each is published already, and no workflow publishes one again: [`release.yml`](../.github/workflows/release.yml) builds and checks them in its dry run. |
 | [`release.toml`](release.toml) | The one home of the platforms that the program is built for, of each one's wheel tags, and of the image's base and builder. |
-| [`package.py`](package.py), [`producer/`](producer/) | Packs a built program into its wheel, and holds the wheel to one list of what it may hold; builds the container image from the Linux wheels' programs; and gives a merge's version. Its own cases are in [`producer/cases/`](producer/cases/). |
+| [`package.py`](package.py), [`producer/`](producer/) | Packs a built program into its wheel, and holds the wheel to one list of what it may hold; builds the container image from the Linux wheels' programs; packs the Helm charts of a merge; and gives a merge's version. Its own cases are in [`producer/cases/`](producer/cases/). |
 | [`notices/`](notices/) | The configuration and the template from which cargo-about writes the notices of what the program links and carries, and the notices of musl and of libunwind, each its project's own file. |
 | [`wheel/`](wheel/) | hatchling's build hook, the lock of hatchling and what it needs, and the page that a wheel carries. |
 | [`image/`](image/) | The Containerfile of the container image of the Linux programs. |
@@ -89,7 +89,7 @@ An image built here is labelled with the commit that the checkout stands at, wha
 
 ### The image of each merge
 
-[`image.yml`](../.github/workflows/image.yml) runs at each merge to `main`. It builds the image of that commit, pushes it to `ghcr.io/multistable/firstorder` by its digest, under the merge's version, and attests it there. The job that pushes builds nothing and checks out nothing: it holds the image's files to their `SHA256SUMS`, refuses a merge's version that the registry holds already as another image, pushes the files byte for byte, and is refused unless the registry holds the index of those bytes. The run's summary names the digest; a chart or a cluster pins that, and not the tag. Started by hand, from any ref, it is a dry run, which builds the image and pushes nothing:
+[`image.yml`](../.github/workflows/image.yml) runs at each merge to `main`. It builds the image of that commit, pushes it to `ghcr.io/multistable/firstorder` by its digest, under the merge's version, and attests it there. The job that pushes builds nothing and checks out nothing: it holds the image's files to their `SHA256SUMS`, refuses a merge's version that the registry holds already as another image, pushes the files byte for byte, and is refused unless the registry holds the index of those bytes. The run's summary names the digest; a chart or a cluster pins that, and not the tag. Started by hand, from any ref, it is a dry run, which builds the image, packs [the charts](#the-charts-of-each-merge) and pushes nothing:
 
 ```sh
 gh workflow run image.yml --ref <branch>   # a dry run
@@ -104,6 +104,16 @@ gh attestation verify oci://ghcr.io/multistable/firstorder@<digest> --repo multi
   --signer-workflow multistable/firstorder/.github/workflows/image.yml \
   --source-ref refs/heads/main --source-digest <commit>
 ```
+
+### The charts of each merge
+
+After the image, the same run of `image.yml` pushes the Helm charts, each to a package of its own under `ghcr.io/multistable/charts/`: [`firstorder`](../charts/firstorder/README.md#the-published-chart), the chart of a cell, and [`firstorder-pool`](../charts/firstorder-pool/README.md#the-published-chart), the chart of a pool. Each has the merge's version, and names the image that the run pushed by its digest, so that one version names one build whole. Each chart's page says how a deployer finds its digest and checks its attestation.
+
+- **What is written into a chart.** In the tree a chart is version 0.0.0, and names its image by 64 zeros. `package.py charts` writes the merge's version and the image's digest over the two in a copy, and leaves the tree as it was. It refuses a chart that does not hold each placeholder once, where it is expected, or that names another repository of images. The pinned helm packs the copy. helm writes each file's time into the package, so every file of the copy has one fixed time, and the same chart is the same bytes each time that it is packed.
+- **What each job holds.** The job that packs runs the repository's code and holds no right. It takes the image's digest from the index that the build hands on, before the image is pushed, and hands the packages on with their `SHA256SUMS`. The jobs that push, one for each chart, wait for the image's push, check out nothing and run no code of the repository's. Each holds the packages to their sums, and refuses a chart that does not state the merge's version and the image that was pushed.
+- **A version is never pushed over.** One that the registry holds already as the same bytes is passed over, and one that it holds as others is refused. After a push the registry is read back, and refused unless it holds those bytes.
+- **A run that fails half-way takes nothing back.** The image may then stand with no chart, or with one of the two, and what was pushed last may lack its attestation, so that a check of it fails. No chart stands without its image. The run's failed jobs, run again within the day that its artifacts are kept, push and attest what is missing. Where they are not, the next merge pushes the image and both charts under a version of its own.
+- **A dry run** packs both charts, and its summary names what a merge would push.
 
 ## A development build
 

@@ -2,8 +2,8 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Packs the program, built once for a platform, into the wheel that carries it, and the Linux
-wheels' programs into one image.
+"""Packs the program, built once for a platform, into the wheel that carries it, the Linux
+wheels' programs into one image, and the Helm charts that install it.
 
 Run with `uv run --no-project packaging/package.py <command>`:
 
@@ -57,6 +57,13 @@ Run with `uv run --no-project packaging/package.py <command>`:
   a dot, and the count of commits on the first-parent line since the first
   commit that set that version (`producer/merges.py`). It needs the whole
   history.
+- `charts --version V --image I --out O CHART...` packs a copy of each chart,
+  a folder, into O as `<name>-<V>.tgz`, with V as its version and the image I,
+  `<repository>@sha256:<64 hex>`, as the image that it names, each written
+  over its placeholder, and prints the path of each. A chart that does not
+  hold its placeholders is refused (`producer/charts.py`). helm packs them:
+  the one that `tools/xtask/tools.toml` pins, where `cargo xtask doctor
+  --install` puts it.
 - `files` prints the name of each platform's wheel, one a line, sorted: what a
   build makes, and nothing else.
 - `matrix [--others]` prints, as JSON, the platforms as the matrix of a
@@ -81,11 +88,12 @@ Every wheel takes the version of the workspace, `version` of
 `[workspace.package]` in the root `Cargo.toml`, in one of the forms of
 `VERSION`, and its names from `release.toml`; nothing here states either. The
 standard library only, but for the wheels, which hatchling writes from the
-lock's environment through `wheel/hatch_build.py`, and for the notices, which
-cargo and cargo-about write. Each wheel is built twice and
-refused unless both builds are the same bytes, so one machine packs the same
-binary into the same wheel each time. Nothing here says that two machines do:
-a wheel's compressed bytes follow the zlib that each machine's Python holds.
+lock's environment through `wheel/hatch_build.py`, for the notices, which
+cargo and cargo-about write, and for the charts, which helm packs. Each wheel
+is built twice and refused unless both builds are the same bytes, so one
+machine packs the same binary into the same wheel each time. Nothing here says
+that two machines do: a wheel's compressed bytes follow the zlib that each
+machine's Python holds.
 """
 
 import sys
@@ -124,6 +132,7 @@ def own(name: str) -> ModuleType:
 
 own("producer")
 from producer.cases.run import self_check
+from producer.charts import charts
 from producer.files import write_bytes
 from producer.image import image, linux
 from producer.merges import merge_version
@@ -167,6 +176,11 @@ def main() -> None:
     program.add_argument("--wheel", required=True, type=Path)
     program.add_argument("--out", required=True, type=Path)
     commands.add_parser("merge-version")
+    packed = commands.add_parser("charts")
+    packed.add_argument("--version", required=True)
+    packed.add_argument("--image", required=True)
+    packed.add_argument("--out", required=True, type=Path)
+    packed.add_argument("charts", nargs="+", type=Path, metavar="CHART")
     args = parser.parse_args()
 
     release = Release()
@@ -225,6 +239,9 @@ def main() -> None:
         write_bytes(args.out, files[script], 0o755)
     elif args.command == "merge-version":
         print(merge_version(ROOT))
+    elif args.command == "charts":
+        for path in charts(args.version, args.image, args.charts, args.out):
+            print(path)
     elif args.command == "version":
         print(
             json.dumps(

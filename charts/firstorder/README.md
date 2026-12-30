@@ -1,10 +1,25 @@
 # The chart of a cell
 
-This Helm chart runs a cell's control plane: the program serving, as its two parts, the front and the engine, which [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) defines. firstorder is not ready for use, and no release of this chart is published. The chart is written ahead of the program: the program does not take yet all that the chart passes to it, and [what it assumes](#what-it-assumes) says which.
+This Helm chart runs a cell's control plane: the program serving, as its two parts, the front and the engine, which [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) defines. firstorder is not ready for use, and no release of this chart is published: what is published is [the chart of each merge](#the-published-chart). The chart is written ahead of the program: the program does not take yet all that the chart passes to it, and [what it assumes](#what-it-assumes) says which.
 
 ```sh
 helm template firstorder charts/firstorder --values cell.yaml
 ```
+
+## The published chart
+
+Each merge to `main` publishes this chart at `oci://ghcr.io/multistable/charts/firstorder`, under [the merge's version](../../packaging/README.md#the-image-of-each-merge), such as `0.1.0-alpha.1.17`. It is the chart of that commit, and its `values.yaml` names by its digest the image that the same merge built, so that one version of the chart names one build of the program. Every such version is a pre-release: helm takes one that is asked for by name, or by a range that admits pre-releases, as `>=0.1.0-0` does.
+
+A tag can be pushed over, and a digest cannot. `helm pull` prints the digest of the chart that it fetched, and the attestation of that digest names the workflow that published it, `refs/heads/main` and the commit:
+
+```sh
+helm pull oci://ghcr.io/multistable/charts/firstorder --version <version>   # prints the digest
+gh attestation verify oci://ghcr.io/multistable/charts/firstorder@<digest> --repo multistable/firstorder \
+  --signer-workflow multistable/firstorder/.github/workflows/image.yml \
+  --source-ref refs/heads/main --source-digest <commit>
+```
+
+`helm show values` with the same address and version prints the image's digest, and [an image is checked](../../packaging/README.md#the-image-of-each-merge) the same way.
 
 ## What it runs
 
@@ -65,7 +80,7 @@ The chart takes the database's address, the certificate of the authority that si
 | Value | What it is | Who sets it | In `values.yaml` |
 |---|---|---|---|
 | `image.repository` | The registry and path that the cluster pulls the image from, with no tag. | whoever deploys from another registry | where the program's image is published |
-| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. | whoever packages the chart for a release | 64 zeros, which name no image |
+| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. | the packaging, in [the published chart](#the-published-chart) | 64 zeros, which name no image |
 | `host` | The host that the cell is reached at from outside the cluster, which the Ingress names: a name of the DNS, and never an address. | whoever deploys | a host in `.invalid` |
 | `front.replicas` | How many fronts run: one at least. | whoever deploys | 2 |
 | `front.port` | The port that the front listens on and that its Service names: 1024 or more, since the program runs with no capability. | whoever deploys | 7171 |
@@ -84,7 +99,7 @@ The chart takes the database's address, the certificate of the authority that si
 | `database.roles.<role>.login` | `password`, with its Secret's `secret` and `key`, or `token: {}`: one of the two. | whoever deploys | a password from the Secret `firstorder-database-<role>`, key `password` |
 | `organisations` | A list of the cell's organisations, each its `id`, as `example`, and its first admin's email address, `admin`. | whoever deploys | none |
 
-**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. Whoever packages the chart for a release writes over it, in `values.yaml`, the digest of the image that the same release built, and the release's version over `version` in `Chart.yaml`, so that one version of the chart names one build of the program. No step packages the chart yet, and neither is written in the tree. Likewise the cell's host and the database's end in `.invalid`, which never resolves, and no ConfigMap or Secret that `values.yaml` names exists until a deployment makes it, so that no pod that logs in starts and no certificate is served for the host. The database's range is kept for documentation, so that a policy rendered with it reaches no database.
+**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. In [the published chart](#the-published-chart) the packaging has written over it the digest of the image that the same merge built, and the merge's version over `version` in `Chart.yaml`; neither is written in the tree. Likewise the cell's host and the database's end in `.invalid`, which never resolves, and no ConfigMap or Secret that `values.yaml` names exists until a deployment makes it, so that no pod that logs in starts and no certificate is served for the host. The database's range is kept for documentation, so that a policy rendered with it reaches no database.
 
 ## What it assumes
 
