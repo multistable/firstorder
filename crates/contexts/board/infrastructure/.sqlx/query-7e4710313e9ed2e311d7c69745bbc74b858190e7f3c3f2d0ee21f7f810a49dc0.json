@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT seq, card, revision, (extract(epoch FROM at) * 1000000)::bigint AS \"at!\",\n            actor, via, kind, v, body, policy, cause\n        FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3",
+  "query": "SELECT seq, card, revision,\n            CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'\n                THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,\n            actor, via, kind, v, body, policy, cause\n        FROM events WHERE org = $1 AND card = ANY($2) ORDER BY card, revision",
   "describe": {
     "columns": [
       {
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "at!",
+        "name": "at",
         "type_info": "Int8",
         "origin": "Expression"
       },
@@ -123,8 +123,7 @@
     "parameters": {
       "Left": [
         "Text",
-        "Int8",
-        "Int8"
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -141,5 +140,5 @@
       true
     ]
   },
-  "hash": "1038ecaf7d34bff80c3585833d3ac30461d0a99b88ecb9af0b0eb6ed10e8f5ca"
+  "hash": "7e4710313e9ed2e311d7c69745bbc74b858190e7f3c3f2d0ee21f7f810a49dc0"
 }

@@ -50,6 +50,28 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
         body: &Value,
         judge: impl FnOnce(&S) -> Vec<Problem>,
     ) -> Result<Self, Box<Refusal>> {
+        let named =
+            |value: &Value| serde_json::from_value(value.clone()).map_err(|error| unread(&error));
+        Self::taken(address, body, named, judge)
+    }
+
+    /// Reads the body of a write, as [`Write::read`] does, of an object of which nothing keeps who manages it, and returns the spec that it writes.
+    ///
+    /// # Errors
+    ///
+    /// Refuses the body `invalid` as [`Write::read`] does, and where it has a `managed_by`, whatever that holds, with the sentence `why` there, once, among the other problems of the body's top.
+    pub(super) fn read_unmanaged(address: &Id, body: &Value, why: &str) -> Result<S, Box<Refusal>> {
+        let unkept = |_: &Value| Err(why.to_owned());
+        Self::taken(address, body, unkept, |_| Vec::new()).map(|write| write.spec)
+    }
+
+    /// Reads the body of a write as [`Write::read_and_judge`] does, where `manager` returns the manager that a `managed_by` names, or the sentence that says why the write names none.
+    fn taken(
+        address: &Id,
+        body: &Value,
+        manager: impl Fn(&Value) -> Result<ManagedBy, String>,
+        judge: impl FnOnce(&S) -> Vec<Problem>,
+    ) -> Result<Self, Box<Refusal>> {
         let Some(fields) = body.as_object() else {
             return Err(invalid(
                 &Problem::at(Location::Whole, "A write is a JSON object."),
@@ -74,9 +96,9 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
                     }
                 }
                 "spec" => spec = value,
-                "managed_by" => match serde_json::from_value(value.clone()) {
-                    Ok(manager) => managed_by = Some(manager),
-                    Err(error) => problems.push(problem(&["managed_by"], &unread(&error))),
+                "managed_by" => match manager(value) {
+                    Ok(named) => managed_by = Some(named),
+                    Err(why) => problems.push(problem(&["managed_by"], &why)),
                 },
                 _ => problems.push(problem(
                     &[name],

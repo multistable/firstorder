@@ -35,6 +35,16 @@ pub trait Pools: Send + Sync {
         pool: &Pool,
     ) -> impl Future<Output = Result<Option<Self::Unit>, Failure>> + Send;
 
+    /// Answers whether the organisation has a pool, as the kept units and this one left it. It takes no lock, so that another unit may make one after it: whoever acts on the answer holds a lock that every maker of a pool takes.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn has_pool(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, bool), Failure>> + Send;
+
     /// Locks the pool `id` until the unit ends, and returns it as kept, read after the lock. None where the store keeps no pool of that id, and then nothing is locked.
     ///
     /// # Errors

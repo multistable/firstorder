@@ -350,6 +350,8 @@ async fn an_effect_whose_program_died_falls_due_once_its_trys_time_has_gone() {
     }
     let due = (both.owed(199).await.len(), both.owed(200).await.len());
     let early = both.performs(199, effect, &forge).await;
+    // The unit that began no try was dropped, and may hold the card that the next locks.
+    both.until_free().await;
     let asked = forge.asked().len();
     let again_performed = both.performs(200, effect, &forge).await;
     let lines = both.pull_lines(made).await;

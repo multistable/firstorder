@@ -185,6 +185,7 @@ async fn a_follow_that_finds_the_lease_anothers_ends_the_beat_for_every_organisa
     let followed = Following::Followed {
         lines: 0,
         more: false,
+        unread: Vec::new(),
     };
     assert_eq!(
         answers,
@@ -317,6 +318,7 @@ async fn a_portion_that_fails_stops_no_other_organisations() {
     let failed = NotWorked {
         taken: Vec::new(),
         set_aside: None,
+        unread: Vec::new(),
         failure: BUSY,
     };
     assert_eq!(

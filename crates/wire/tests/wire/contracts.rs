@@ -24,6 +24,9 @@ pub(crate) const MIGRATE: &str = include_str!("../../../../contracts/migrate.jso
 /// The schema of `org create`, as the repository holds it.
 pub(crate) const ORG_CREATE: &str = include_str!("../../../../contracts/org-create.json");
 
+/// The schema of `org invite`, as the repository holds it.
+pub(crate) const ORG_INVITE: &str = include_str!("../../../../contracts/org-invite.json");
+
 /// The schema of `org list`, as the repository holds it.
 pub(crate) const ORG_LIST: &str = include_str!("../../../../contracts/org-list.json");
 
@@ -74,6 +77,12 @@ pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json"
 
 /// The schema of what `GET /v1/orgs/{org}/settings` answers, as the repository holds it.
 pub(crate) const SETTINGS: &str = include_str!("../../../../contracts/settings.json");
+
+/// The definitions of what the reads of the tags answer, as the repository holds them.
+pub(crate) const TAGS: &str = include_str!("../../../../contracts/tags.json");
+
+/// The definitions of a pool as an object, as the repository holds them.
+pub(crate) const POOLS: &str = include_str!("../../../../contracts/pools.json");
 
 /// The schema of a plan, as the repository holds it.
 pub(crate) const PLAN: &str = include_str!("../../../../contracts/plan.json");

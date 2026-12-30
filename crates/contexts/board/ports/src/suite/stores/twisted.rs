@@ -7,7 +7,8 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::{
     Arrival, ArrivalNumber, Chained, Facts, Failure, Followed, Inbox, KeptArrival, KeptObject,
-    KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, Read, Replay, Store, Wanted,
+    KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay,
+    Store, Wanted,
 };
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
@@ -236,6 +237,14 @@ impl<S: Store> Store for Twisted<S> {
         id: &Id,
     ) -> Result<(S::Unit, Option<PolicyAndObject>), Failure> {
         self.store.policy_and_object(unit, collection, id).await
+    }
+
+    async fn policy_and_objects(
+        &self,
+        unit: S::Unit,
+        collection: &str,
+    ) -> Result<(S::Unit, Option<PolicyAndObjects>), Failure> {
+        self.store.policy_and_objects(unit, collection).await
     }
 
     async fn keep_object(

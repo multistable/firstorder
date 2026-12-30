@@ -8,13 +8,13 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::access::{
-    Migrated, OrgCreated, OrganisationId, Organisations, Permission, PublishedPermission,
+    Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
+    PublishedPermission,
 };
 use crate::board::plan::Plan;
 use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::{Entry, FeedAnswer, FeedPage};
-use crate::object::{BoardSpec, Object, SettingsSpec};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::Checked;
 use crate::{CaseAnswers, Description, Envelope, Listing, Page, Problems, Saying, Served, Up};
@@ -22,6 +22,7 @@ use crate::{CaseAnswers, Description, Envelope, Listing, Page, Problems, Saying,
 mod api;
 mod bounds;
 mod nulls;
+mod objects;
 mod pool;
 mod shared;
 
@@ -110,6 +111,7 @@ pub fn generated() -> Vec<Generated> {
         },
         Generated::of("contracts/migrate.json", answered::<Migrated>()),
         Generated::of("contracts/org-create.json", answered::<OrgCreated>()),
+        Generated::of("contracts/org-invite.json", answered::<OrgInvited>()),
         Generated::of("contracts/org-list.json", answered::<Organisations>()),
         Generated::of("contracts/organisation-id.json", schema::<OrganisationId>()),
         Generated::of("contracts/permissions.json", permissions()),
@@ -118,7 +120,7 @@ pub fn generated() -> Vec<Generated> {
             answered::<Page<PublishedPermission>>(),
         ),
     ];
-    files.extend(objects());
+    files.extend(objects::objects());
     files.extend([
         Generated {
             path: "contracts/plan.json",
@@ -137,17 +139,6 @@ pub fn generated() -> Vec<Generated> {
         },
     ]);
     files
-}
-
-/// Returns the files of the configured objects, one for each collection, each in the one form that a read of the object is answered in: the object under `Object`, in the envelope.
-fn objects() -> [Generated; 2] {
-    [
-        Generated::of("contracts/boards.json", answered::<Object<BoardSpec>>()),
-        Generated::of(
-            "contracts/settings.json",
-            answered::<Object<SettingsSpec>>(),
-        ),
-    ]
 }
 
 /// What a reader of what the program writes does with a value of a set that may grow that it does not know.

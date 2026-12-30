@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each of the four endpoints of a pool's calls reads, hands on and answers, asked over HTTP, on a stand-in for the calls that they hand on: held here since a test of the endpoints' own crate may not reach the network. The same endpoints over the program's own stores are in `engine`, in `claims/answered/served.rs`.
+//! What each of the four endpoints of a pool's calls reads, hands on and answers, asked over HTTP, on a stand-in for the calls that they hand on: held here since a test of the endpoints' own crate may not reach the network. The same endpoints over the program's own stores are in `engine`, in `claims/answered/served.rs`; what the endpoint that makes a pool answers where it makes none is in `making`.
 
+mod making;
 mod standing;
 
 use std::net::SocketAddr;
@@ -211,7 +212,8 @@ async fn nothing_of_a_body_is_read_before_its_token_is_judged() {
     let answers = stood(Does::Answers, move |listen, _| {
         calls().map(|(name, _)| {
             asks.each_ref().map(|(org, shown)| {
-                before_its_body(listen, &address(org, "main", name), shown.as_deref())
+                let asks = format!("POST {}", address(org, "main", name));
+                before_its_body(listen, &asks, shown.as_deref())
             })
         })
     })
@@ -369,7 +371,7 @@ async fn a_call_that_breaks_two_steps_is_refused_by_the_first() {
 
 /// A call that fails is answered so that its runner (of a pool) makes it again where the failure may pass, and as the program's own failure otherwise, which says its code and nothing more.
 ///
-/// Scenario: each of the four calls is made over a stand-in whose store is busy; then over one that could draw no attempt token; then over one whose store is busy as it looks the call's token up.
+/// Scenario: each of the four calls is made over a stand-in whose store is busy; then over one that could sign no attempt token; then over one whose store is busy as it looks the call's token up.
 ///
 /// Expected behavior:
 /// - over the first and the third, each is 503 `busy`, which may be made again;

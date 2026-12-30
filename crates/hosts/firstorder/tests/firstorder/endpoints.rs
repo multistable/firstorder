@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints, as `serve` answers them, the board's but where it is said: asked over HTTP of the built program, on a test database of its own, by the first admin of the organisation `local`, whose token `org create` wrote. What they answer by the organisation that the address names is in `organisations`, and what each endpoint of the table answers a live token of another in `every`; what the read of an organisation's settings answers in `settings`, what a page of the feed answers in `feed`, what a board that the policy closes tells by any of them in `closed`, what they answer an automation in `automations`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, what those of a pool's runner answer in `runners`, and what the router mounts, against the table that declares it, in `mounted`.
+//! The endpoints, as `serve` answers them, the board's but where it is said: asked over HTTP of the built program, on a test database of its own, by the first admin of the organisation `local`, whose token `org create` wrote. What they answer by the organisation that the address names is in `organisations`, and what each endpoint of the table answers a live token of another in `every`; what the read of an organisation's settings answers in `settings`, what the reads of its tags answer in `tags`, what a page of the feed answers in `feed`, what a board that the policy closes tells by any of them in `closed`, what they answer an automation in `automations`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, what the one that makes a pool answers in `pools`, what those of a pool's runner answer in `runners`, and what the router mounts, against the table that declares it, in `mounted`.
 
 mod automations;
 mod closed;
@@ -8,8 +8,10 @@ mod feed;
 mod mounted;
 mod organisations;
 mod panicked;
+mod pools;
 pub(crate) mod runners;
 mod settings;
+mod tags;
 mod typescript;
 
 use std::io::Write;
@@ -23,11 +25,12 @@ use crate::calls::{
     BETA, CARD, CARD_VIEW, COMMITTED, OTHER, answer, answer_unread, by, create, feed_of, http,
     made_up, pairs, read, read_in, request, served, serving, settings_of,
 };
+use crate::logged::{logged, no_database};
 use crate::organisations::policy_kept;
 use crate::policy::folder;
 use crate::running::WAIT;
 use crate::schema::admitted;
-use crate::serve::{LOCAL, fresh, stopped};
+use crate::serve::{LOCAL, fresh, stopped_with_errors};
 
 /// A call that shows no live token reads nothing and writes nothing, whatever it asks.
 ///
@@ -374,14 +377,15 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
     answer_unread(&mut stream)
 }
 
-/// A store that went away answers that it is busy, 503, with no words of the driver's, and the program goes on serving.
+/// A store that went away answers that it is busy, 503, with no words of the driver's, and the program goes on serving, and says why in one log line for each request.
 ///
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the test database is then removed; the card 1 is read, then created, and the settings of `local` and a page of its feed are read.
 ///
 /// Expected behavior:
 /// - the four are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
-/// - each read's fix says to send it again, and the create's to send it again under the same key;
-/// - the program stops on a request to end, with exit 0, its one line and nothing on standard error.
+/// - each read's sentence says to ask again and its fix to send it again, and the create's sentence and its fix say to send it again under the same key;
+/// - the program stops on a request to end, with exit 0 and its one line;
+/// - its standard error holds four lines, one for each request: a log line at `warn`, of a connection that was not made, with Postgres's code for a database that is not there, and no name.
 #[tokio::test]
 async fn a_store_that_went_away_answers_busy() {
     let test = fresh().await;
@@ -397,7 +401,7 @@ async fn a_store_that_went_away_answers_busy() {
         settings_of(LOCAL, listen, &token),
         feed_of(LOCAL, listen, &token, ""),
     ];
-    let (exit, line) = stopped(server.running, "TERM");
+    let (exit, line, told) = stopped_with_errors(server.running, "TERM");
 
     for (status, answer) in &answers {
         assert_eq!(*status, 503, "{answer}");
@@ -412,6 +416,17 @@ async fn a_store_that_went_away_answers_busy() {
         );
         assert!(admitted(COMMITTED, answer), "{answer}");
     }
+    let asked_again = answers.each_ref().map(|(_, answer)| {
+        let sentence = answer["error"]["message"].as_str().unwrap_or_default();
+        (
+            sentence.ends_with("Ask for it again."),
+            sentence.ends_with("Send the same command again under its key."),
+        )
+    });
+    assert_eq!(
+        asked_again,
+        [(true, false), (false, true), (true, false), (true, false)]
+    );
     assert_eq!(
         answers.map(|(_, answer)| answer["fix"].as_str().unwrap_or_default().to_owned()),
         [
@@ -422,4 +437,6 @@ async fn a_store_that_went_away_answers_busy() {
         ]
     );
     assert_eq!(exit, Some(0), "{line}");
+    let told: Vec<Value> = told.iter().map(|line| logged(line)).collect();
+    assert_eq!(told, vec![no_database(); 4]);
 }

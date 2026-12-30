@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-flow-api"
-description = "The flow's endpoints over HTTP: the four calls that a pool's runner makes, each of which shows its pool's token."
+description = "The flow's endpoints over HTTP: the making of a pool, which shows a person's own token, and the four calls that a pool's runner makes, each of which shows its pool's."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

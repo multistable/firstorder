@@ -37,6 +37,7 @@ pub(super) fn case(failure: Option<&Failure>) -> Option<&'static str> {
         Failure::Lost => "Lost",
         Failure::Raced => "Raced",
         Failure::Misused(_) => "Misused",
+        Failure::Unread(_) => "Unread",
         Failure::Corrupt(_) => "Corrupt",
     })
 }

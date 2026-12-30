@@ -408,8 +408,8 @@ async fn the_rest_that_a_try_began_is_kept_whatever_became_of_the_try() {
 
         assert_eq!(engine.beats(), 3);
         assert_eq!(engine.tried(), [card(1)], "{after:?}");
-        let unread = NotPerformed::NotRead(Failed::Unreachable);
-        let expected: Vec<_> = [unread]
+        let not_read = NotPerformed::NotRead(Failed::Unreachable);
+        let expected: Vec<_> = [not_read]
             .into_iter()
             .chain(after)
             .map(|why| Told::NotPerformed {

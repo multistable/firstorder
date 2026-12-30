@@ -3,12 +3,12 @@
 // no signed screen draws a refusal.
 import { expect, test } from "vitest";
 
-import { Refusal, type Refused } from "../src/refusal/index.ts";
+import { Refusal, type RefusalDrawn } from "../src/refusal/index.ts";
 import { onPage, parts } from "./helpers/page.ts";
 import { drawn, signed } from "./helpers/signed.ts";
 
 /** The refusal that the board draws. */
-const DRAWN: Refused = {
+const DRAWN: RefusalDrawn = {
   message: "The piece moved on before your answer arrived.",
   code: "stale_answer",
   class: "conflict",

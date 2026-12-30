@@ -22,7 +22,7 @@ pub use facts::{Facts, Wanted};
 pub use failure::{Busy, Failure};
 pub use inbox::{Arrival, ArrivalKind, ArrivalNumber, Inbox, KeptArrival, TraceContext};
 pub use lines::{Fed, Followed, Line, Paged, Read, Replay};
-pub use objects::{KeptObject, PolicyAndObject};
+pub use objects::{KeptObject, PolicyAndObject, PolicyAndObjects};
 pub use policies::KeptPolicy;
 pub use receipts::KeptReceipt;
 pub use store::{Locking, NOT_ITS_ORGANISATIONS, Store};

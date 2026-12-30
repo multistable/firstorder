@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or, where a card's failure, an arrival's or an effect's was not kept, the code of why it was not, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; and each card passed over, and each effect (an act owed outside) whose try was late, is one, by its `event`, its organisation and its card, with no code.
+//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or, where a card's failure, an arrival's or an effect's was not kept, the code of why it was not, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; so is an unread line of an organisation's log that the engine went past, by its number and the card that it names, and never by its kind or a word of it; and each card passed over, and each effect (an act owed outside) whose try was late, is one, by its `event`, its organisation and its card, with no code.
 
 use flow_application::{Failing, Failure, read_code};
 use flow_processes::{NotAdvanced, NotPerformed, NotTaken, Told};
@@ -8,80 +8,68 @@ use wire::Saying;
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
-/// Writes the log line of what the engine's loop told, where it told a failure or a card passed over, and returns what the program says to its caller instead where it told that the engine stands by, which is no log line. Each failure is a log line at `warn`, since the engine tries again, at its next beat or, a card that keeps failing, at a later one; an arrival set aside is one at `error`, since nothing takes it again until a person has it taken; and a lease that it could not give back runs out by itself. A card passed over is one at `info`, since it is no failure.
+/// Writes the log line of what the engine's loop told, where it told a failure or a card passed over, and returns what the program says to its caller instead where it told that the engine stands by, which is no log line. Each failure is a log line at `warn`, since the engine tries again, at its next beat or, a card that keeps failing, at a later one; an arrival set aside is one at `error`, since nothing takes it again until a person has it taken, and so is an unread line, since the engine never comes back to it; and a lease that it could not give back runs out by itself. A card passed over is one at `info`, since it is no failure.
 pub(crate) fn told(told: &Told) -> Option<Saying> {
     match told {
-        Told::StandsBy => Some(Saying::StandingBy),
-        Told::NotTaken { organisation, why } => {
-            not_taken(organisation, why);
-            None
-        }
+        Told::StandsBy => return Some(Saying::StandingBy),
+        Told::NotTaken { organisation, why } => not_taken(organisation, why),
         Told::SetAside {
             organisation,
             arrival,
-        } => {
-            tracing::error!(
-                event = "engine.take",
-                outcome = "set_aside",
-                org = %organisation,
-                arrival = arrival.get().get()
-            );
-            None
-        }
+        } => tracing::error!(
+            event = "engine.take",
+            outcome = "set_aside",
+            org = %organisation,
+            arrival = arrival.get().get()
+        ),
+        Told::Unread {
+            organisation,
+            line,
+            card,
+        } => tracing::error!(
+            event = "engine.follow",
+            outcome = "unread",
+            org = %organisation,
+            line = line.get().get(),
+            card = card.map(display)
+        ),
         Told::NotAdvanced {
             organisation,
             card,
             why,
-        } => {
-            not_advanced(organisation, *card, why);
-            None
-        }
-        Told::PassedOver { organisation, card } => {
-            tracing::info!(
-                event = "engine.advance",
-                outcome = "passed_over",
-                org = %organisation,
-                card = %card
-            );
-            None
-        }
+        } => not_advanced(organisation, *card, why),
+        Told::PassedOver { organisation, card } => tracing::info!(
+            event = "engine.advance",
+            outcome = "passed_over",
+            org = %organisation,
+            card = %card
+        ),
         Told::NotWorked {
             organisation,
             failure,
-        } => {
-            tracing::warn!(
-                event = "engine.portion",
-                outcome = "failed",
-                org = %organisation,
-                code = failure.code()
-            );
-            None
-        }
-        Told::Failed(failure) => {
-            tracing::warn!(
-                event = "engine.beat",
-                outcome = "failed",
-                code = failure.code()
-            );
-            None
-        }
+        } => tracing::warn!(
+            event = "engine.portion",
+            outcome = "failed",
+            org = %organisation,
+            code = failure.code()
+        ),
+        Told::Failed(failure) => tracing::warn!(
+            event = "engine.beat",
+            outcome = "failed",
+            code = failure.code()
+        ),
         Told::NotPerformed {
             organisation,
             card,
             why,
-        } => {
-            not_performed(organisation, *card, why);
-            None
-        }
-        Told::NotGivenBack(failure) => {
-            tracing::warn!(
-                event = "engine.give_back",
-                outcome = "failed",
-                code = failure.code()
-            );
-            None
-        }
+        } => not_performed(organisation, *card, why),
+        Told::NotGivenBack(failure) => tracing::warn!(
+            event = "engine.give_back",
+            outcome = "failed",
+            code = failure.code()
+        ),
     }
+    None
 }
 
 /// Writes the log line, at `warn`, of `card` of `organisation`, whose advance failed, for `why`.

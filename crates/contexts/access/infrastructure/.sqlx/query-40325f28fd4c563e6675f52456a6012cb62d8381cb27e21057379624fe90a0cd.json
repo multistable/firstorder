@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT actors.email FROM members\n        JOIN actors ON actors.org = members.org AND actors.id = members.actor\n        JOIN organisations ON organisations.id = members.org\n        WHERE members.org = $1::text AND members.actor = $2 AND organisations.removed IS NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "actors",
+            "name": "email"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "40325f28fd4c563e6675f52456a6012cb62d8381cb27e21057379624fe90a0cd"
+}

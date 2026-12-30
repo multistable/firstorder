@@ -94,6 +94,18 @@ impl Pools for PostgresPools {
         Ok(Some(unit))
     }
 
+    async fn has_pool(&self, mut unit: Transaction) -> Result<(Transaction, bool), Failure> {
+        let org = self.ours(&unit)?;
+        let has = sqlx::query_scalar!(
+            r#"SELECT EXISTS (SELECT FROM pools WHERE org = $1) AS "has!""#,
+            org
+        )
+        .fetch_one(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
+        Ok((unit, has))
+    }
+
     async fn lock_pool(
         &self,
         mut unit: Transaction,

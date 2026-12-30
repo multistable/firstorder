@@ -77,7 +77,7 @@ impl Machine<'_> {
     ///
     /// # Errors
     ///
-    /// What [`Start::up`] says; and `database_down` where the program's own Postgres did not start, or was stopped before the server served.
+    /// What [`Start::up`] says; what [`own::unstarted`] says where the program's own Postgres did not start; and `away` where what `stops` gives ended before the server served on that Postgres.
     fn brought_up<S, F>(
         &self,
         database: Option<&str>,
@@ -113,20 +113,22 @@ impl Machine<'_> {
         let folders = own::folders(std::env::consts::OS, &self.homes, repository)?;
         let postgres = (self.starts)(&folders).map_err(|why| own::unstarted(&why))?;
         let address = crate::database::address(postgres.address())?;
+        let mended = |refused| own::mended(refused, &folders.data);
         let ended = runtime.block_on(async {
             let mut stop = Box::pin(stops()?);
             let (ready, up) = tokio::select! {
                 biased;
+                // It is `away` with a fix of its own, which `mended` would write over.
                 () = &mut stop => return Err(own::stopped()),
-                done = owed.done(&address) => done?,
+                done = owed.done(&address) => done.map_err(mended)?,
             };
-            run(ready, || Ok(stop), saying).await?;
+            run(ready, || Ok(stop), saying).await.map_err(mended)?;
             Ok(up)
         });
         // A task of the runtime may hold a connection still.
         drop(runtime);
         drop(postgres);
-        ended.map_err(|refused| own::mended(refused, &folders.data))
+        ended
     }
 }
 

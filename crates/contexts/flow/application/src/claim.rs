@@ -4,6 +4,7 @@
 use board_application::{Store, now};
 use flow_domain::{Afterwards, GoneAttempt, Runner, free_slots, judge_claim};
 use flow_ports::Pools;
+use wire::Time;
 use wire::flow::{AttemptRef, HandedOrder, ReturnedLoss, RunnerId};
 use wire::object::Id;
 
@@ -35,13 +36,15 @@ pub struct Judged {
     pub gone: Vec<GoneAttempt>,
 }
 
-/// An attempt that a `claim` hands its pool. Its attempt token is its caller's to make: a random text, which nothing keeps and nothing checks yet.
+/// An attempt that a `claim` hands its pool. Its attempt token is its caller's to have signed, once the unit is kept.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Handed {
     /// The attempt.
     pub attempt: AttemptRef,
     /// Its work order, as it was offered.
     pub order: HandedOrder,
+    /// The time of the unit that handed it, by the store's clock, which its attempt token lasts from.
+    pub at: Time,
 }
 
 /// What [`return_attempt`] did, with its unit, `U`, where it wrote in it. The first two are answered alike, that the call was taken.
@@ -115,7 +118,7 @@ pub async fn claim<B: Store, P: Pools<Unit = B::Unit>>(
                 .keep_claim(unit, id, attempt, &runner.id, at)
                 .await
                 .map_err(Failure::Flow)?;
-            handed.push(Handed { attempt, order });
+            handed.push(Handed { attempt, order, at });
         }
     }
     Ok(Claiming::Judged(unit, answer))

@@ -53,7 +53,7 @@ pub struct Program<'a> {
     pub dev_read: &'a dyn DevRead,
     /// What `dev replay` replays the board's log with.
     pub dev_replay: &'a dyn DevReplay,
-    /// What `migrate`, `org create` and `org list` work on a database with.
+    /// What `migrate`, `org create`, `org invite` and `org list` work on a database with.
     pub operate: &'a dyn Operate,
     /// What carries the card commands' calls to the server.
     pub transport: &'a dyn Transport,
@@ -124,14 +124,14 @@ pub fn run(
 /// assert!(!firstorder_cli::takes(&words("card --detail more")));
 /// assert!(firstorder_cli::takes(&words("policy check policy")));
 /// assert!(!firstorder_cli::takes(&words("policy check")));
-/// assert!(firstorder_cli::takes(&words("serve --part front --listen 127.0.0.1:0")));
+/// assert!(firstorder_cli::takes(&words("serve --part front --listen 127.0.0.1:0 --signing-key key.pem")));
 /// assert!(!firstorder_cli::takes(&words("serve --listen 127.0.0.1:0")));
 /// assert!(firstorder_cli::takes(&words("dev read multistable/firstorder#12")));
 /// assert!(!firstorder_cli::takes(&words("dev read")));
 /// assert!(firstorder_cli::takes(&words("dev read --help")));
 /// assert!(firstorder_cli::takes(&words("describe dev read")));
 /// assert!(!firstorder_cli::takes(&words("describe dev")));
-/// assert!(!firstorder_cli::takes(&words("serve --part front --listen nowhere")));
+/// assert!(!firstorder_cli::takes(&words("serve --part front --listen nowhere --signing-key key.pem")));
 /// ```
 #[must_use]
 pub fn takes(words: &[OsString]) -> bool {

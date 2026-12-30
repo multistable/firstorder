@@ -9,8 +9,7 @@ use board_infrastructure::testing::bound_to;
 use board_infrastructure::{PostgresCell as BoardCell, PostgresStore as BoardStore};
 use board_ports::Store as _;
 use flow_application::{
-    Advanced, Cell as _, CellParts, Engine as _, EngineParts, Failing, Failure, Following,
-    Organisations,
+    Advanced, Cell as _, CellParts, Engine as _, EngineParts, Failing, Failure, Organisations,
 };
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresEffects, PostgresStore as FlowStore,
@@ -26,7 +25,7 @@ use wire::log::Event;
 
 use super::advance::{Parts, accepted, left_investigation, platform, unheld};
 use super::effects::{again, scripted};
-use super::{Both, at, card, each, line, micros};
+use super::{Both, at, card, each, following, line, micros};
 use crate::policy::policy;
 
 /// What gives the tests' engine its parts in one organisation, on the tests' database.
@@ -183,10 +182,7 @@ async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_performs
     let performed = Worked {
         taken: vec![],
         set_aside: None,
-        followed: Following::Followed {
-            lines: 0,
-            more: false,
-        },
+        followed: following(0),
         advanced: vec![],
         performed: Ok(vec![Tried {
             card: made,
@@ -389,12 +385,7 @@ async fn a_place_in_one_organisation_is_not_moved_by_anothers_lines() {
         let each = beaten.into_iter();
         each.map(|(name, worked)| (name, worked.followed)).collect()
     };
-    let lines = |name, lines| {
-        (
-            organisation(name),
-            Following::Followed { lines, more: false },
-        )
-    };
+    let lines = |name, lines| (organisation(name), following(lines));
     let place = |name, seq| (organisation(name), Seq::new(seq).unwrap());
     assert_eq!(followed(first), [lines("acme", 3), lines("beta", 1)]);
     assert_eq!(after_first, [place("acme", 3), place("beta", 1)]);

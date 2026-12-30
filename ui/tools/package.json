@@ -6,7 +6,8 @@
   "type": "module",
   "exports": {
     "./boards": "./src/boards.ts",
-    "./browser": "./src/browser.ts"
+    "./browser": "./src/browser.ts",
+    "./departures": "./src/screens/departures.ts"
   },
   "scripts": {
     "gen": "node generate.ts",

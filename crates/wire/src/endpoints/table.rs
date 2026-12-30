@@ -6,11 +6,18 @@
 use std::fmt::{self, Display, Formatter};
 
 use super::cards::CARDS;
-use super::{feed, runners, settings};
+use super::{feed, pools, runners, settings, tags};
 use crate::access::Permission;
 
 /// The rows of the table, by the collection that they are of.
-const TABLE: &[&[Endpoint]] = &[CARDS, feed::ROWS, settings::ROWS, runners::ROWS];
+const TABLE: &[&[Endpoint]] = &[
+    CARDS,
+    feed::ROWS,
+    settings::ROWS,
+    tags::ROWS,
+    pools::ROWS,
+    runners::ROWS,
+];
 
 /// Returns every endpoint of the table, each once, in the table's order.
 pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
@@ -20,9 +27,9 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `cards`, `feed`, `settings` or `pools`.
+    /// The collection that it is of, as its path says it: `cards`, `feed`, `settings`, `tags` or `pools`.
     pub collection: &'static str,
-    /// What it does there: a command's name, `read`, or `runner-` and the name of a call that a pool's runner (of a pool) makes. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, `list`, `make`, or `runner-` and the name of a call that a pool's runner (of a pool) makes. No two rows of a collection have one act.
     pub act: &'static str,
     /// Where a router mounts it, which the endpoints of a card's commands share.
     pub address: Address,
@@ -69,6 +76,7 @@ impl Display for Address {
         let method = match self.method {
             Method::Get => "GET",
             Method::Post => "POST",
+            Method::Put => "PUT",
         };
         write!(formatter, "{method} {}", self.path)
     }
@@ -81,9 +89,11 @@ pub enum Method {
     Get,
     /// `POST`: it sends a command.
     Post,
+    /// `PUT`: it writes the object that its path names.
+    Put,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and of the reads a card's, and the feed's, line by line; the settings' is not yet: access's page says what else judges who may act. Which types of token an endpoint takes is no word of its row: the board's endpoints take one list, a laptop's and an automation's, and those of a pool's runner (of a pool) another, a pool's alone; and each refuses every other.
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. Which types of token an endpoint takes is no field of its row: the board's endpoints take one list, a laptop's and an automation's; the making of a pool another, a laptop's alone, as its description says; and those of a pool's runner (of a pool) a third, a pool's alone; and each refuses every other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
@@ -103,6 +113,10 @@ pub enum Query {
     After,
     /// [`OF_CARD`](super::OF_CARD): the card whose lines alone a page of the feed holds.
     OfCard,
+    /// [`PAGE_LIMIT`](super::PAGE_LIMIT): the most objects that a page of a collection holds.
+    Limit,
+    /// [`AFTER`](super::AFTER): the id after which a page of a collection begins.
+    AfterId,
 }
 
 /// What an endpoint takes beside its path and its query.
@@ -114,6 +128,8 @@ pub enum Takes {
     Command(Shape),
     /// A call of a pool's runner (of a pool): its body, of [`LIMIT`](super::LIMIT) bytes at most, with no key, since a call made again is told apart by what it says.
     Call(Shape),
+    /// A write of the object that its path names: its body, of [`LIMIT`](super::LIMIT) bytes at most, with no key, since the object's id tells whether it was made.
+    Write(Shape),
 }
 
 /// What an endpoint answers. Its refusal is the envelope's, one object of JSON, whichever its result is, and the contract publishes it as [`REFUSED`].
