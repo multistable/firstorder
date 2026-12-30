@@ -71,24 +71,24 @@ fn a_spec_field_that_does_not_state_its_purpose_or_its_default_is_found() {
                 .remove("x-default-from");
         }),
         planted(|root| spec(root)["types"]["x-default-from"] = json!("nowhere")),
-        planted(|root| root["$defs"]["Object"]["properties"]["spec"] = json!({"type": "object"})),
+        planted(|root| root["$defs"]["Board"]["properties"]["spec"] = json!({"type": "object"})),
         planted(|root| {
-            root["$defs"]["Object"]["properties"]["spec"]["$ref"] = json!("#/$defs/Missing");
+            root["$defs"]["Board"]["properties"]["spec"]["$ref"] = json!("#/$defs/Missing");
         }),
     ];
 
-    let silent = "[OUT-004] contracts/boards.json:1: `Object`'s spec field `hidden` does not say what it is for. — fix: Give the field a doc comment of one sentence or more.";
-    let unread = "[OUT-004] contracts/boards.json:1: `Object`'s `spec` names no definition of its contract, so its fields cannot be judged. — fix: Give the spec a type of its own, whose definition the contract holds.";
+    let silent = "[OUT-004] contracts/boards.json:1: `Board`'s spec field `hidden` does not say what it is for. — fix: Give the field a doc comment of one sentence or more.";
+    let unread = "[OUT-004] contracts/boards.json:1: `Board`'s `spec` names no definition of its contract, so its fields cannot be judged. — fix: Give the spec a type of its own, whose definition the contract holds.";
     assert_eq!(
         found,
         [
             [silent],
             [silent],
             [
-                "[OUT-004] contracts/boards.json:1: `Object`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists."
+                "[OUT-004] contracts/boards.json:1: `Board`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists."
             ],
             [
-                "[OUT-004] contracts/boards.json:1: `Object`'s spec field `types` takes its default from \"nowhere\", which is no source that the program knows. — fix: Name in `x-default-from` one of the sources that `Source` lists."
+                "[OUT-004] contracts/boards.json:1: `Board`'s spec field `types` takes its default from \"nowhere\", which is no source that the program knows. — fix: Name in `x-default-from` one of the sources that `Source` lists."
             ],
             [unread],
             [unread],
@@ -118,11 +118,11 @@ fn a_field_that_takes_a_name_that_terraform_reserves_is_found() {
             spec(root).insert(name.to_owned(), hidden);
         });
         let on_object = planted(|root| {
-            root["$defs"]["Object"]["properties"][name] = json!({"type": "integer"});
+            root["$defs"]["Board"]["properties"][name] = json!({"type": "integer"});
         });
 
         let said = [format!(
-            "[OUT-005] contracts/boards.json:1: `Object`'s field `{name}` takes a name that Terraform reserves in a resource. — fix: Give the field another name."
+            "[OUT-005] contracts/boards.json:1: `Board`'s field `{name}` takes a name that Terraform reserves in a resource. — fix: Give the field another name."
         )];
         assert_eq!(in_spec, said, "{name}");
         assert_eq!(on_object, said, "{name}");
@@ -148,14 +148,16 @@ fn marks(shape: &Value) -> Vec<(String, &'static str)> {
 ///
 /// Expected behavior:
 /// - each object marks its `id` as `x-fixed`, its `etag`, `generation`, `defaults` and `status` as `readOnly`, and no other field of its own;
-/// - the objects are a board, whose spec marks its `prefix` as `x-fixed` and nothing else, and the settings, whose spec marks nothing.
+/// - the objects are `Board`, whose spec marks its `prefix` as `x-fixed` and nothing else, and `Settings`, whose spec marks nothing: each is defined under its collection's name.
 #[test]
 fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
     let mut specs = Vec::new();
     for file in generated() {
         let root = schema(&file.text);
+        let title = root["title"].as_str().unwrap_or_default();
         let definitions = root["$defs"].as_object().into_iter().flatten();
-        for object in std::iter::once(&root).chain(definitions.map(|(_, shape)| shape)) {
+        let named = definitions.map(|(name, shape)| (name.as_str(), shape));
+        for (name, object) in std::iter::once((title, &root)).chain(named) {
             let Some(spec) = object.pointer("/properties/spec/$ref") else {
                 continue;
             };
@@ -173,7 +175,7 @@ fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
                 file.path
             );
             let spec = root.pointer(spec.as_str().unwrap().trim_start_matches('#'));
-            specs.push((file.path, marks(spec.unwrap())));
+            specs.push((file.path, name.to_owned(), marks(spec.unwrap())));
         }
     }
 
@@ -182,35 +184,36 @@ fn the_contract_says_which_fields_are_the_servers_and_which_are_fixed() {
         [
             (
                 "contracts/boards.json",
+                "Board".to_owned(),
                 vec![("prefix".to_owned(), "x-fixed")]
             ),
-            ("contracts/settings.json", vec![]),
+            ("contracts/settings.json", "Settings".to_owned(), vec![]),
         ]
     );
 }
 
 /// An object is judged under whatever name a contract defines it, as an answer or a page may name one, and one that is a contract itself is judged by its title.
 ///
-/// Scenario: a contract of an answer whose `result` refers to a definition `Board`, a board's with a spec field `columns` that does not say where its default comes from; and that board as a contract of its own, titled `Board`.
+/// Scenario: a contract of an answer whose `result` refers to a definition `Held`, a board's with a spec field `columns` that does not say where its default comes from; and that board as a contract of its own, titled `Alone`.
 ///
 /// Expected behavior:
-/// - each is found once, by OUT-004, at its own contract, with the kind `Board`.
+/// - each is found once, by OUT-004, at its own contract, the first with the kind `Held` and the second with the kind `Alone`.
 #[test]
 fn an_object_that_an_answer_holds_is_judged() {
     let mut definitions = schema(BOARDS)["$defs"].take();
-    let board = definitions["Object"].take();
-    definitions.as_object_mut().unwrap().remove("Object");
+    let board = definitions["Board"].take();
+    definitions.as_object_mut().unwrap().remove("Board");
     definitions["BoardSpec"]["properties"]["columns"]
         .as_object_mut()
         .unwrap()
         .remove("x-default-from");
     let mut alone = board.clone();
-    alone["title"] = json!("Board");
+    alone["title"] = json!("Alone");
     alone["$defs"] = definitions.clone();
-    definitions["Board"] = board;
+    definitions["Held"] = board;
     let answer = json!({
         "title": "Answered",
-        "properties": {"result": {"$ref": "#/$defs/Board"}},
+        "properties": {"result": {"$ref": "#/$defs/Held"}},
         "$defs": definitions,
     });
 
@@ -228,8 +231,8 @@ fn an_object_that_an_answer_holds_is_judged() {
     assert_eq!(
         found,
         [
-            "[OUT-004] contracts/board-answer.json:1: `Board`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists.",
-            "[OUT-004] contracts/board.json:1: `Board`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists.",
+            "[OUT-004] contracts/board-answer.json:1: `Held`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists.",
+            "[OUT-004] contracts/board.json:1: `Alone`'s spec field `columns` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists.",
         ]
     );
 }
