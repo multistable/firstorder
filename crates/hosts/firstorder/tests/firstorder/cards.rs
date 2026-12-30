@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The built program's card commands, against a listener of the test's own: where it finds the server and the token, and that it prints no byte of the token. No served program is started here. Beneath them, in `http`, the transport that carries their calls; in `served`, `itself`, `words`, `marks`, `asks` and `split`, the commands against a served program; and in `hidden`, a card that its caller may not see.
+//! The built program's card commands, against a listener of the test's own: where it finds the server and the token, and that it prints no byte of the token. No served program is started here. Beneath them, in `http` and `tls`, the transport that carries their calls; in `served`, `itself`, `words`, `marks`, `asks` and `split`, the commands against a served program; and in `hidden`, a card that its caller may not see.
 
 #[cfg(test)]
 mod asks;
@@ -18,6 +18,8 @@ pub(crate) mod served;
 #[cfg(test)]
 mod split;
 #[cfg(test)]
+pub(crate) mod tls;
+#[cfg(test)]
 mod words;
 
 use std::fs::{self, OpenOptions};
@@ -28,6 +30,7 @@ use std::path::PathBuf;
 use std::process::Output;
 
 use self::http::Canned;
+use self::tls::vouched_for;
 use crate::running::{Running, line, program};
 
 /// The token that these tests hand the program, which no byte of what it prints may hold.
@@ -174,38 +177,49 @@ fn an_address_from_the_environment_goes_with_no_token_from_the_file() {
     fs::remove_dir_all(&home).unwrap();
 }
 
-/// The program takes no proxy from the environment: a call goes to the server's address alone, whatever the variables of a proxy name.
+/// The program takes no proxy from the environment: a call goes to the server's address alone, over plain HTTP and over TLS, whatever the variables of a proxy name.
 ///
-/// Scenario: `card show` runs with `FIRSTORDER_URL` naming a listener, and `HTTP_PROXY`, `http_proxy`, `ALL_PROXY` and `all_proxy` naming a second listener, with no `NO_PROXY`.
+/// Scenario: `card show` runs with `FIRSTORDER_URL` naming a listener on plain HTTP, and then one that speaks TLS, whose authority `SSL_CERT_FILE` names; and each time with `HTTPS_PROXY`, `https_proxy`, `HTTP_PROXY`, `http_proxy`, `ALL_PROXY` and `all_proxy` naming a second listener, with no `NO_PROXY`.
 ///
 /// Expected behavior:
-/// - the first listener is asked for the card;
-/// - the second is never called.
+/// - the second listener hears nothing;
+/// - the first is asked for the card.
 #[test]
 fn no_proxy_is_taken_from_the_environment() {
     let home = home("proxy");
-    let proxy = TcpListener::bind("127.0.0.1:0").unwrap();
-    proxy.set_nonblocking(true).unwrap();
-    let through = format!("http://{}", proxy.local_addr().unwrap());
-    let listener =
-        Canned::answering(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}");
-    let variables =
-        ["HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"].map(|name| (name, through.as_str()));
+    let page = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\n{}";
+    let (over_tls, authority) = vouched_for(page);
+    let file = home.join("authority.pem");
+    fs::write(&file, authority).unwrap();
 
-    run_with(
-        &["card", "show", "ABC-1"],
-        &home,
-        Some(&listener.address),
-        Some(TOKEN),
-        &variables,
-    );
-    let asked = listener.asked();
+    for listener in [Canned::answering(page), over_tls] {
+        let proxy = Canned::answering(b"HTTP/1.1 502 Bad Gateway\r\ncontent-length: 0\r\n\r\n");
+        let mut variables = vec![("SSL_CERT_FILE", file.to_str().unwrap())];
+        for name in [
+            "HTTPS_PROXY",
+            "https_proxy",
+            "HTTP_PROXY",
+            "http_proxy",
+            "ALL_PROXY",
+            "all_proxy",
+        ] {
+            variables.push((name, &proxy.address));
+        }
 
-    assert!(
-        asked.starts_with("get /v1/orgs/acme/cards/abc-1 http/1.1\r\n"),
-        "{asked}"
-    );
-    let called = proxy.accept().map(|_| ()).map_err(|error| error.kind());
-    assert_eq!(called, Err(ErrorKind::WouldBlock));
+        run_with(
+            &["card", "show", "ABC-1"],
+            &home,
+            Some(&listener.address),
+            Some(TOKEN),
+            &variables,
+        );
+
+        assert_eq!(proxy.heard(), "");
+        let asked = listener.asked();
+        assert!(
+            asked.starts_with("get /v1/orgs/acme/cards/abc-1 http/1.1\r\n"),
+            "{asked}"
+        );
+    }
     fs::remove_dir_all(&home).unwrap();
 }

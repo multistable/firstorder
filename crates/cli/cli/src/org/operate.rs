@@ -33,7 +33,7 @@ pub struct KeptWith {
 pub struct FirstToken {
     /// The new file that it is written to, from `--first-token`, readable by the user that it belongs to alone.
     pub file: PathBuf,
-    /// The address of the server that it calls, from `--server`, written to the file beside it: `http://<host>:<port>`, with no `/` after it.
+    /// The address of the server that it calls, from `--server`, written to the file beside it, as the client reads an address: one of TLS, `https://`, or one of plain HTTP at a loopback address, `http://`, with no `/` after it.
     pub server: String,
 }
 
@@ -116,7 +116,7 @@ pub(super) const ADDRESS: Written = Written {
 
 /// A server's address, as a word of a line, which the client reads as it reads the address that it calls.
 pub(super) const SERVER: Written = Written {
-    how: "http://<host>:<port>",
+    how: "https://<host>[:<port>] or http://<loopback address>:<port>",
     reads: |word| client::address(word).is_some(),
     found: None,
 };
