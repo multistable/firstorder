@@ -20,9 +20,9 @@ use super::written;
 #[test]
 fn a_check_that_says_no_problem_refuses_nothing() {
     let problem = Problem::new(
-        "tags.toml",
-        Location::value(&["tag", "a~b/c", "route", "lead"]),
-        "No person has this email address.",
+        "board.toml",
+        Location::value(&["board", "0", "types", "a~b/c"]),
+        "The type does not hold.",
     );
 
     let one = written(&refusal(std::slice::from_ref(&problem)).unwrap());
@@ -33,10 +33,10 @@ fn a_check_that_says_no_problem_refuses_nothing() {
         json!({
             "code": "bad_policy",
             "class": "invalid",
-            "message": "The policy has a problem at `tags.toml`, `/tag/a~0b~1c/route/lead`: No person has this email address.",
+            "message": "The policy has a problem at `board.toml`, `/board/0/types/a~0b~1c`: The type does not hold.",
             "retryable": false,
             "details": {"problems": [
-                {"file": "tags.toml", "location": "value", "pointer": "/tag/a~0b~1c/route/lead", "message": "No person has this email address."}
+                {"file": "board.toml", "location": "value", "pointer": "/board/0/types/a~0b~1c", "message": "The type does not hold."}
             ]},
         })
     );
@@ -57,7 +57,7 @@ fn known_keys(contract: &Value) -> Vec<&str> {
 /// Scenario: the sample answer is written in an envelope; then one entry is planted with three tags, without the keys that its tags disagree over, with none, with one key twice, and with its card null; then the files read and a key of one entry are each given a value that no program knows.
 ///
 /// Expected behavior:
-/// - the answer is admitted, its files read are the six in their order, and its first entry is a card, two tags in the order of their names, and the two keys that they disagree over, `group` and `accept`, in the file's order;
+/// - the answer is admitted, its files read are the six in their order, and its first entry is a card, two tags in the order of their ids, and the two keys that they disagree over, `group` and `accept`, in the file's order;
 /// - each key that two tags may disagree over is written, and named, as `tags.toml` writes it, and the sample lists each;
 /// - the keys that the contract knows are every key of `Over::ALL`, in its order, which is the file's.
 /// - each planted entry is refused;
@@ -108,7 +108,7 @@ fn the_answer_of_a_policy_that_holds_is_written_as_its_contract_says() {
     );
     assert_eq!(
         answer["result"]["disagreeing"][0],
-        json!({"card": "00000000-0000-0000-0000-000000000001", "tags": ["channel:manual", "channel:night"], "over": ["group", "accept"]})
+        json!({"card": "00000000-0000-0000-0000-000000000001", "tags": ["channel-manual", "channel-night"], "over": ["group", "accept"]})
     );
     assert_eq!(
         known,
@@ -208,7 +208,7 @@ fn a_problem_says_its_location_and_the_contract_states_it() {
         json!({"problems": [
             {"file": "kinds.toml", "location": "whole", "message": "No file of the policy has this name: its files are `board.toml`, `people.toml`, `tags.toml`, `repositories.toml`, `limits.toml` and `settings.toml`."},
             {"file": "board.toml", "location": "text", "line": 4, "column": 10, "message": "A board's prefix is one or more capitals from A to Z."},
-            {"file": "tags.toml", "location": "value", "pointer": "/tag/channel:night/route/lead", "message": "No person has this email address."},
+            {"file": "tags.toml", "location": "value", "pointer": "/tag/channel-night/route/lead", "message": "No person has this email address."},
             {"location": "value", "pointer": "/spec/prefix", "message": "A board's prefix is one or more capitals from A to Z."},
             {"code": "piece_needs_unknown", "location": "value", "pointer": "/piece/0/needs/0", "message": "The piece `read` needs `ghost`, which is no piece and no milestone of the plan, nor a piece already cut or a milestone already passed: name one of those."},
         ]})

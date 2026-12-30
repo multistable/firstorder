@@ -7,10 +7,10 @@ use std::collections::BTreeMap;
 
 use crate::policy::PolicyFile;
 
-/// The name of the tag that the policy's check asks every policy to declare, with a hold of turns that no kind of session sets.
+/// The id of the tag that the policy's check asks every policy to declare, with a hold of turns that no kind of session sets.
 pub const PAUSED: &str = "paused";
 
-/// The name of the tag that puts a card in quarantine, which the policy's check asks every policy to declare too, with a hold of turns and no setter.
+/// The id of the tag that puts a card in quarantine, which the policy's check asks every policy to declare too, with a hold of turns and no setter.
 pub const QUARANTINED: &str = "quarantined";
 
 /// The default policy's files, each with its text, in the order of [`PolicyFile::ALL`].
