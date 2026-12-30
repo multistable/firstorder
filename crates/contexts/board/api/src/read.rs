@@ -115,7 +115,7 @@ pub(crate) fn listed(query: Option<&str>) -> Result<(Option<Id>, Option<usize>),
                 "The list's query {what}: it holds `{AFTER}`, with an object's id, and `{PAGE_LIMIT}`, with a whole number from 1 to {most}, each at most once, and nothing else."
             ),
             &format!(
-                "Ask for the first page with no query; for the next, as the `guidance` of the last says, with `?{AFTER}=<id>`, the id of the last object that it lists; and for a page of fewer than {most}, with `{PAGE_LIMIT}=<number>`."
+                "Ask for the first page with no query; for the next, with `?{AFTER}=<id>`, the `after` of the last; and for a page of fewer than {most}, with `{PAGE_LIMIT}=<number>`."
             ),
         )
     };

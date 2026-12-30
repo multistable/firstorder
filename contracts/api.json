@@ -1751,7 +1751,7 @@
     "/v1/orgs/{org}/tags": {
       "get": {
         "operationId": "tags.list",
-        "description": "Lists a page of the tags that an organisation's policy declares, in the order of their ids, each as the read of it answers it. Where more follow, the page's `guidance` gives the address of the next.",
+        "description": "Lists a page of the tags that an organisation's policy declares, in the order of their ids, each as the read of it answers it. Where more follow, the page's `after` says after which tag the next begins, and its `guidance` gives the next one's address.",
         "security": [
           {
             "token": [
@@ -2140,7 +2140,7 @@
         "name": "after",
         "in": "query",
         "required": false,
-        "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: that of the last object of the page before. Without it the page begins at the collection's first object.",
+        "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: the `after` of the page before. Without it the page begins at the collection's first object.",
         "schema": {
           "type": "string"
         }

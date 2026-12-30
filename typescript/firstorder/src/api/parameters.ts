@@ -50,7 +50,7 @@ export interface Limit {
   limit?: number;
 }
 
-/** The id after which the page begins, in the order of the ids, whether an object has it or not: that of the last object of the page before. Without it the page begins at the collection's first object. */
+/** The id after which the page begins, in the order of the ids, whether an object has it or not: the `after` of the page before. Without it the page begins at the collection's first object. */
 export interface AfterId {
   afterId?: string;
 }

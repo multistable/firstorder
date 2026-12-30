@@ -50,7 +50,7 @@ Owns:
 - **served**: `serve`'s answer, `Served`: any `listened`. **up (its answer)**: `Up`: `listened`, `organisation`, `person`, its admin. **saying**: a line before either, by `said`: `Saying`, `Whom`; first `listening` or `beating`.
 - **migrated**: `migrate`'s answer, `Migrated`: ids `made` and `kept`.
 - **organisations (listed)**: `org list`'s answer, `Organisations`: `organisations`, each a `KeptOrganisation` of `id`, `made` and any `removed`; and `after`, the last id, past its `MOST`.
-- **page (of a list)**: `Page`: its `items`, their `count`, the `total` there are, whether `truncated`, and, cut or empty, `guidance`, a sentence.
+- **page (of a list)**: `Page`: its `items`, their `count`, the `total` there are, whether `truncated`, any `after`, by which the next is asked, and, cut or empty, `guidance`, a sentence.
 - **permission (published)**: `PublishedPermission`: a `permission`, and whether it is `personal`, of the `configuration` and given `by_relation`.
 - **credentials (file)**: as TOML, `url` and `token`, `Credentials`, and any `others`: `CredentialsFile`.
 

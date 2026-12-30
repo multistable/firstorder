@@ -226,11 +226,8 @@ fn pool_calls() -> Vec<Value> {
 
 /// Returns what each read of the tags answers: a page of the samples, beside a refusal, and each of them.
 fn tags() -> Vec<Value> {
-    let page = Page::of(Object::<Tag>::samples(), 2, |total| {
-        format!("Of {total}, more stand after it.")
-    });
     [
-        envelopes(vec![page], vec![usage()]),
+        envelopes(Page::<Object<Tag>>::samples(), vec![usage()]),
         envelopes(Object::<Tag>::samples(), Vec::new()),
     ]
     .concat()

@@ -119,7 +119,7 @@ pub async fn read_object<C: Collected, S: Store, A: Grants<S::Unit>>(
     object(sender.organisation, id, spec, kept.object).map_err(failed)
 }
 
-/// Returns the page that `asked` names of the collection `C` of the organisation of `sender`, each object as [`read_object`] returns it, in the order of their ids, all of one moment. It holds [`Page::MOST`] objects at the most, and ends before its answer passes [`LONGEST_ANSWER`], but that it always lists one where any stands there, so that whoever goes on from its last always goes on.
+/// Returns the page that `asked` names of the collection `C` of the organisation of `sender`, each object as [`read_object`] returns it, in the order of their ids, all of one moment. It holds [`Page::MOST`] objects at the most, and ends before its answer passes [`LONGEST_ANSWER`], but that it always lists one where any stands there, so that whoever goes on from its last, whose id its `after` gives where more follow, always goes on.
 ///
 /// # Errors
 ///
@@ -161,6 +161,7 @@ pub async fn list_objects<C: Collected, S: Store, A: Grants<S::Unit>>(
         start,
         limit,
         LONGEST_ANSWER,
+        |last| last.id.to_string(),
         |total, last| asked.guidance(sender.organisation, total, last.map(|object| &object.id)),
     ))
 }

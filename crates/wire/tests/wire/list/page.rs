@@ -45,22 +45,23 @@ fn a_page_lists_as_many_as_it_is_asked_for_and_a_hundred_at_the_most() {
     }
 }
 
-/// Returns the page of `all` that begins at the thing numbered `start` and holds `limit` of them and `bytes` bytes at the most, as it is written, whose sentence says the total and the last that it was given.
+/// Returns the page of `all` that begins at the thing numbered `start` and holds `limit` of them and `bytes` bytes at the most, as it is written, whose `after` is the first character of the last that it lists, and whose sentence says the total and the last that it was given.
 fn within(all: &[String], start: usize, limit: usize, bytes: u64) -> Value {
-    let page = Page::within(all.to_vec(), start, limit, bytes, |total, last| {
+    let next = |last: &String| last.chars().take(1).collect();
+    let page = Page::within(all.to_vec(), start, limit, bytes, next, |total, last| {
         format!("Of {total}, after {last:?}.")
     });
     serde_json::to_value(page).unwrap()
 }
 
-/// A page that begins past the first says how many there are in all, not how many are left, and that it was cut where any follows it.
+/// A page that begins past the first says how many there are in all, not how many are left, and that it was cut, and where the next begins, where any follows it.
 ///
 /// Scenario: of the five texts `a` to `e`, a page of 2 at the most is made from the third on, one from the fourth on, and one from past the last.
 ///
 /// Expected behavior:
-/// - the first lists `c` and `d`, 2 of 5, was cut, and holds the sentence made of the 5 and of `d`, the last that it lists;
-/// - the second lists `d` and `e`, 2 of 5, and was not cut, and has no sentence;
-/// - the third lists none of 5, was not cut, and holds the sentence made of the 5 and of no last.
+/// - the first lists `c` and `d`, 2 of 5, was cut, says that the next begins after `d`, and holds the sentence made of the 5 and of `d`, the last that it lists;
+/// - the second lists `d` and `e`, 2 of 5, and was not cut, and has no `after` and no sentence;
+/// - the third lists none of 5, was not cut, has no `after`, and holds the sentence made of the 5 and of no last.
 #[test]
 fn a_page_that_begins_later_counts_the_whole_list() {
     let all = ["a", "b", "c", "d", "e"].map(str::to_owned);
@@ -68,7 +69,7 @@ fn a_page_that_begins_later_counts_the_whole_list() {
 
     assert_eq!(
         page(2),
-        json!({"items": ["c", "d"], "count": 2, "total": 5, "truncated": true, "guidance": "Of 5, after Some(\"d\")."})
+        json!({"items": ["c", "d"], "count": 2, "total": 5, "truncated": true, "after": "d", "guidance": "Of 5, after Some(\"d\")."})
     );
     assert_eq!(
         page(3),
@@ -136,13 +137,13 @@ fn an_empty_page_says_its_sentence() {
     );
 }
 
-/// The published schema of a page asks for each of its fields but its sentence, and says the most that a page lists.
+/// The published schema of a page asks for each of its fields but its sentence and where the next begins, and says the most that a page lists.
 ///
-/// Scenario: the definition `Page` of the committed contract of `permission list` is held to a page of one permission, whole and cut; then to the cut one with each field in turn left out, and with its sentence null; and its description is read.
+/// Scenario: the definition `Page` of the committed contract of `permission list` is held to a page of one permission, whole and cut; then to the cut one with each field in turn left out, and with its sentence and its `after` each null; and its description is read.
 ///
 /// Expected behavior:
-/// - it admits the whole page, which has no sentence, and the cut one;
-/// - it refuses the page that leaves out its items, its count, its total or whether it was cut, admits the one that leaves out its sentence, and refuses the null;
+/// - it admits the whole page, which has no sentence and no `after`, and the cut one;
+/// - it refuses the page that leaves out its items, its count, its total or whether it was cut, admits the one that leaves out its sentence and the one that leaves out its `after`, and refuses each null;
 /// - the description says that a page holds 100 things at the most.
 #[test]
 fn the_schema_of_a_page_asks_for_all_but_its_sentence() {
@@ -150,7 +151,7 @@ fn the_schema_of_a_page_asks_for_all_but_its_sentence() {
     let published = definition(&root, "Page");
     let item = json!({"permission": "card.read", "personal": false, "configuration": false, "by_relation": true});
     let whole = json!({"items": [item], "count": 1, "total": 1, "truncated": false});
-    let cut = json!({"items": [item], "count": 1, "total": 2, "truncated": true, "guidance": "One more stands after it."});
+    let cut = json!({"items": [item], "count": 1, "total": 2, "truncated": true, "after": "card.read", "guidance": "One more stands after it."});
 
     assert!(admits(&published, &whole));
     assert!(admits(&published, &cut));
@@ -159,15 +160,18 @@ fn the_schema_of_a_page_asks_for_all_but_its_sentence() {
         ("count", true),
         ("total", true),
         ("truncated", true),
+        ("after", false),
         ("guidance", false),
     ] {
         let mut without = cut.clone();
         without.as_object_mut().unwrap().remove(field).unwrap();
         assert_eq!(admits(&published, &without), !needed, "{field}");
     }
-    let mut null = cut;
-    null["guidance"] = Value::Null;
-    assert!(!admits(&published, &null));
+    for field in ["after", "guidance"] {
+        let mut null = cut.clone();
+        null[field] = Value::Null;
+        assert!(!admits(&published, &null), "{field}");
+    }
     let said = root["$defs"]["Page"]["description"].as_str().unwrap();
     assert!(said.contains("100 of its things at the most"), "{said}");
 }

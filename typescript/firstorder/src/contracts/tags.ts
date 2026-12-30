@@ -14,7 +14,7 @@ export interface Tags {
 }
 
 /**
- * One page of a list, 100 of its things at the most: what it lists, how many that is, how many there are in all, whether it was cut and, where it was cut or lists nothing, what to know of the rest.
+ * One page of a list, 100 of its things at the most: what it lists, how many that is, how many there are in all, whether it was cut, where the next one begins and, where it was cut or lists nothing, what to know of the rest.
  */
 export interface Page {
   /**
@@ -33,6 +33,10 @@ export interface Page {
    * Whether it was cut: whether more stand after the last that it lists.
    */
   truncated: boolean;
+  /**
+   * After which thing the next page begins, where more stand after the last that it lists: what its reader gives as `after`, as it stands here, to read on. Absent from the last page, and from each page of a list that takes no `after`.
+   */
+  after?: string;
   /**
    * Where the page was cut, what to know of the rest, and where it is empty, what was read, in one sentence. Absent from every other page.
    */

@@ -241,7 +241,7 @@ fn parameters() -> Value {
             "name": AFTER,
             "in": "query",
             "required": false,
-            "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: that of the last object of the page before. Without it the page begins at the collection's first object.",
+            "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: the `after` of the page before. Without it the page begins at the collection's first object.",
             "schema": { "type": "string" },
         },
     })
