@@ -21,7 +21,7 @@ const REFUSED: &str = "UD001";
 /// Why the migration [`DIGESTS`] refuses a log, in the program's own sentence.
 const UNDIGESTED: &str = "Its log holds lines that were kept without a digest, and a digest given to them now would vouch for nothing.";
 
-/// Why the board's migrations do not run on a database, from a closed set. A run that did not end well kept nothing.
+/// Why the board's migrations do not run on a database, from a closed set. The migrations of a run that did not end well are kept together or not at all; where they are, so are the cards that it had filled by then, as [`migrate`] says, and the next run goes on from there. Until one ends well, [`fits`] says that the database fits, and a card that is not filled is in no list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotMigrated {
     /// The database's log holds lines that a release before kept without a digest, as the sentence says: no run brings it to the board's shape. The caller says the sentence, and that the log begins again on a new, empty database.

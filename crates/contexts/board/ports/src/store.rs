@@ -57,7 +57,7 @@ pub trait Store: Send + Sync {
         key: &CommandKey,
     ) -> impl Future<Output = Result<(Self::Unit, Option<KeptReceipt>), Failure>> + Send;
 
-    /// Locks `board` as kept, before the unit's cards, and returns the number that the board's next card takes. A second unit that locks the board waits until this one ends. A unit that writes a line on a card that is kept there waits for no such lock: it locks no board, and it holds the log's head as it writes the card's row, for which this unit may be waiting. So a store on Postgres takes the board's row `FOR NO KEY UPDATE`, and no call of it takes the row `FOR UPDATE`, which bars the check that a card's board is there.
+    /// Locks `board` as kept, before the unit's cards, and returns the number that the board's next card takes. A second unit that locks the board waits until this one ends. A unit that writes a line on a card that is kept there, and has not locked the board itself, as a split has, waits for no such lock: it holds the log's head as it writes the card's row, for which this unit may be waiting. So a store on Postgres takes the board's row `FOR NO KEY UPDATE`, and no call of it takes the row `FOR UPDATE`, which bars the check that a card's board is there.
     ///
     /// # Errors
     ///
