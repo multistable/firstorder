@@ -10,9 +10,9 @@ use flow_domain::{
     lost_line, next_step,
 };
 use flow_ports::{Attempts, Failure as Flow, Taken};
+use wire::Open;
 use wire::board::{ActorId, CardId, PlatformCommand, Why};
 use wire::flow::{AttemptClaimed, AttemptRef, ClaimedArrival, GoneArrival, Loss, ReturnArrival};
-use wire::{Open, Time};
 
 use super::stepping::{moved, told as line_told};
 use super::{Locked, free, judged, locked, situation};
@@ -153,14 +153,15 @@ where
         unit = removed.map_err(Failure::Flow)?;
     }
     if unmarked {
-        unit = made_due(flow, unit, card, at).await?;
+        let due = flow.make_due(unit, &[card], at).await;
+        unit = due.map_err(Failure::Flow)?;
     }
     let unit = flow.take_to(unit, last).await.map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
     Ok(Taking::Taken(last))
 }
 
-/// Returns the organisation's next arrival in `unit`, the first past the last that the engine took, or none where the inbox holds none, and the unit. It locks nothing.
+/// Returns the organisation's next arrival in `unit`, the first past the last that the engine took, or set aside, or none where the inbox holds none, and the unit. An arrival that was set aside is next again only once a person moved what the engine has taken back to before it. It locks nothing.
 ///
 /// # Errors
 ///
@@ -178,28 +179,6 @@ where
     let past = taken.map(numbered).transpose()?;
     let next = next_arrival(board, unit, past).await;
     next.map_err(Failure::Board)
-}
-
-/// Makes `card` due at `at` in `unit`, where it is due no sooner, and returns the unit. The card is due as a line (of the log) makes one due: where it was failing, it has failed since when it had, for no step of the card's succeeded here.
-///
-/// # Errors
-///
-/// [`Failure::Flow`] where the flow's store fails.
-async fn made_due<F: flow_ports::Store>(
-    flow: &F,
-    unit: F::Unit,
-    card: CardId,
-    at: Time,
-) -> Result<F::Unit, Failure> {
-    let (unit, due) = flow.due_at(unit, card).await.map_err(Failure::Flow)?;
-    let failing = flow.failing_since(unit, card).await;
-    let (unit, since) = failing.map_err(Failure::Flow)?;
-    let due = due.map_or(at, |due| due.min(at));
-    let kept = match since {
-        Some(since) => flow.keep_failing(unit, card, since, due).await,
-        None => flow.keep_due(unit, card, Some(due)).await,
-    };
-    kept.map_err(Failure::Flow)
 }
 
 /// Returns the last arrival taken as the board numbers it.
@@ -242,53 +221,23 @@ fn read(arrival: &KeptArrival) -> Result<Option<(AttemptRef, Told)>, Failure> {
 fn told(kind: ArrivalKind, body: &str) -> serde_json::Result<(AttemptRef, Told)> {
     Ok(match kind {
         ArrivalKind::Claimed => {
-            let ClaimedArrival {
-                card,
-                turn,
-                attempt,
-                pool,
-                runner,
-            } = serde_json::from_str(body)?;
+            let claimed: ClaimedArrival = serde_json::from_str(body)?;
+            let attempt = claimed.attempt_ref();
             let line = AttemptClaimed {
-                turn,
-                attempt,
-                pool,
-                runner,
-            };
-            let attempt = AttemptRef {
-                card,
-                turn,
-                attempt,
+                turn: claimed.turn,
+                attempt: claimed.attempt,
+                pool: claimed.pool,
+                runner: claimed.runner,
             };
             (attempt, Told::Claimed(line))
         }
         ArrivalKind::Gone => {
-            let GoneArrival {
-                card,
-                turn,
-                attempt,
-                how,
-            } = serde_json::from_str(body)?;
-            let attempt = AttemptRef {
-                card,
-                turn,
-                attempt,
-            };
-            (attempt, Told::Gone(how))
+            let gone: GoneArrival = serde_json::from_str(body)?;
+            (gone.attempt_ref(), Told::Gone(gone.how))
         }
         ArrivalKind::Return => {
-            let ReturnArrival {
-                card,
-                turn,
-                attempt,
-                how,
-            } = serde_json::from_str(body)?;
-            let attempt = AttemptRef {
-                card,
-                turn,
-                attempt,
-            };
-            (attempt, Told::Gone(Some(how)))
+            let returned: ReturnArrival = serde_json::from_str(body)?;
+            (returned.attempt_ref(), Told::Gone(Some(returned.how)))
         }
     })
 }
