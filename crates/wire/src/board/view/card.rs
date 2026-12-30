@@ -16,7 +16,7 @@ use crate::board::{
 use crate::sample::Sample;
 use crate::{Grows, Open, Time};
 
-/// A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id, or of its name for a tag.
+/// A card as an endpoint answers it: its fields, and the comments, tags, links, files, asks and checks on it, each in the order of its id.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct CardView {
     /// Its id.
@@ -66,7 +66,7 @@ pub struct CardView {
     pub closed: Option<ClosedView>,
     /// The pieces that it was split into, in their order.
     pub pieces: Vec<CardId>,
-    /// Its tags, in the order of their names.
+    /// Its tags, in the order of their ids.
     pub tags: Vec<TagAdded>,
     /// Its links, in the order of their ids.
     pub links: Vec<LinkAdded>,

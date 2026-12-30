@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use wire::Open;
 use wire::access::{Caller, Permission};
-use wire::board::{Answer, AskKind, Command, Create, Move, Role, SIGNOFF, TagName};
+use wire::board::{Answer, AskKind, Command, Create, Move, Role, SIGNOFF, TagId};
 
 use crate::card::Card;
 use crate::decide::{Who, actor, judged_as, names, turn};
@@ -36,7 +36,7 @@ pub fn asked(
     command: &Command,
     card: Option<&Card>,
     caller: &Caller,
-    tags: &BTreeMap<TagName, Declared>,
+    tags: &BTreeMap<TagId, Declared>,
 ) -> Asked {
     let first = match command {
         Command::Create(create) => {
@@ -47,8 +47,8 @@ pub fn asked(
         }
         Command::ConfirmShown(_) => return Asked::Connector,
         Command::Move(command) => by_move(command, card, caller),
-        Command::Tag(tag) => by_tag(tags.get(&tag.name), caller),
-        Command::Untag(untag) => by_tag(judged_as(card, &untag.name, tags), caller),
+        Command::Tag(tag) => by_tag(tags.get(&tag.tag), caller),
+        Command::Untag(untag) => by_tag(judged_as(card, &untag.tag, tags), caller),
         Command::Answer(answer) => match by_answer(answer, card) {
             Some(permission) => permission,
             None => return Asked::Unknown,
@@ -82,13 +82,13 @@ pub fn asked(
 fn beside_a_create(
     command: &Create,
     caller: &Caller,
-    tags: &BTreeMap<TagName, Declared>,
+    tags: &BTreeMap<TagId, Declared>,
 ) -> BTreeSet<Permission> {
     let takes = (command.take == Some(true)).then_some(Permission::CardTake);
     command
         .tags
         .iter()
-        .map(|name| by_tag(tags.get(name), caller))
+        .map(|id| by_tag(tags.get(id), caller))
         .chain(takes)
         .collect()
 }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; adapted (ORIGIN.md).
 // The design system as the repository holds it: its generated files current, the canvas's
-// stylesheet the one signed off, and its leaves and IDs whole; and what the boards are drawn with,
-// refused in a repository with no table or no stylesheet.
-import { readdirSync } from "node:fs";
+// stylesheet the one signed off, its boards, their sheet and what its design rules say as the record
+// of its sign-offs, `sign-off.md`, gives them, and its leaves and IDs whole; and what the boards are
+// drawn with, refused in a repository with no table or no stylesheet.
+import { readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -25,7 +26,15 @@ import {
 } from "../src/files.ts";
 import { idFaults, leafFaults } from "../src/leaves.ts";
 import { read as readTable } from "../src/table.ts";
-import { committed, holding, ROOT, rooted } from "./helpers/repository.ts";
+import {
+  committed,
+  holding,
+  type Recorded,
+  recorded,
+  ROOT,
+  rooted,
+  sha256,
+} from "./helpers/repository.ts";
 
 const outcome = await generate(ROOT);
 const written = outcome.kind === "written" ? outcome.files : [];
@@ -69,6 +78,111 @@ test("the generated sheet is the signed-off one, byte for byte", () => {
   const signedOff = textOf(ROOT, `${CANVAS}/${SHEET}`);
 
   expect(sheet === signedOff).toBe(true);
+});
+
+/** The record of what was signed off of the design system. */
+const RECORD = `${DESIGN}/sign-off.md`;
+/** The path of each leaf, from the record's folder. */
+const LEAVES = new Set(leaves(ROOT).map(({ path }) => relative(DESIGN, path)));
+
+/** Returns a file and a digest on one line, so that a failure names the file beside the digest that it has now. */
+function held(file: string, digest: string): string {
+  return `${file}: ${digest}`;
+}
+
+/** Returns each line of the record whose day opens none of its sign-offs, by its file and its day. */
+function undated(lines: readonly Recorded[]): string[] {
+  const opening = committed(RECORD).matchAll(/^- \*\*([^*]+)\.\*\*/gmu);
+  const days = new Set([...opening].map(([, day]) => day));
+  return lines.filter(({ day }) => !days.has(day)).map(({ file, day }) => `${file}: ${day}`);
+}
+
+/** Returns what a leaf's design rules say: the leaf from the first of them to its end, less each line that says what holds one. */
+function ruled(leaf: string): string {
+  const lines = leaf.split("\n");
+  return lines
+    .slice(lines.findIndex((line) => line.startsWith("### ")))
+    .filter((line) => !line.startsWith("**Held by:**"))
+    .join("\n");
+}
+
+/**
+ * Every board of the canvas `additions`, and the sheet that they link, is the one that was signed
+ * off, and each has its line in the record.
+ *
+ * Scenario: the record's lines that name no leaf are read; then every board of the canvas and the
+ * sheet, each with the digest of its bytes as they stand.
+ *
+ * Expected behavior:
+ * - the lines name every board and the sheet, and no other file, each with the digest that it has now;
+ * - each line's day is one that opens a sign-off of the record's list.
+ */
+test("a board of the design system, and its sheet, is kept byte for byte as it was signed off", () => {
+  const lines = recorded(RECORD).filter(({ file }) => !LEAVES.has(file));
+  const drawn = boards(ROOT)
+    .map(({ path }) => path)
+    .filter((path) => path.startsWith(`${CANVAS}/`));
+
+  const now = [...drawn, `${CANVAS}/${SHEET}`].map((path) =>
+    held(relative(DESIGN, path), sha256(readFileSync(new URL(path, ROOT)))),
+  );
+
+  expect(now.toSorted()).toEqual(lines.map(({ file, digest }) => held(file, digest)).toSorted());
+  expect(undated(lines)).toEqual([]);
+});
+
+/**
+ * What every design rule says, its heading, its text and its reason, is what was signed off, and
+ * each leaf that holds one has its line in the record.
+ *
+ * Scenario: the record's lines that name a leaf are read; then every leaf that holds a design rule,
+ * each with the digest of what its design rules say as they stand.
+ *
+ * Expected behavior:
+ * - the lines name every such leaf, and no other, each with the digest that it has now;
+ * - each line's day is one that opens a sign-off of the record's list.
+ */
+test("a design rule is kept word for word as it was signed off", () => {
+  const lines = recorded(RECORD).filter(({ file }) => LEAVES.has(file));
+
+  const now = leaves(ROOT)
+    .filter(({ rules }) => rules.length > 0)
+    .map(({ path }) => held(relative(DESIGN, path), sha256(ruled(committed(path)))));
+
+  expect(now.toSorted()).toEqual(lines.map(({ file, digest }) => held(file, digest)).toSorted());
+  expect(undated(lines)).toEqual([]);
+});
+
+/**
+ * A leaf's digest is of what its design rules say, and of nothing else that the leaf holds.
+ *
+ * Scenario: a small leaf of two design rules is changed in one place at a time: the second one's
+ * heading, its text and its reason; then the path that the leaf covers, its opening, and the line
+ * that says what holds each design rule.
+ *
+ * Expected behavior:
+ * - another heading, another text and another reason each give another digest;
+ * - another path, another opening and another holder each give the same.
+ */
+test("what holds a design rule, and what its leaf says around it, needs no sign-off", () => {
+  const leaf = [
+    "---\ncovers:\n  - ui/a.css\n---\n\n# Lines\n\nHolds a line's width.\n",
+    "### DS-LINE-001 A line is thin\n\nA line is 1 px.\n**Why:** it parts.\n**Held by:** a reader.\n",
+    "### DS-LINE-002 An edge is thick\n\nAn edge is 2 px.\n**Why:** it holds.\n**Held by:** a reader.\n",
+  ].join("\n");
+  const same = (from: string, to: string): boolean =>
+    sha256(ruled(leaf.replaceAll(from, to))) === sha256(ruled(leaf));
+
+  expect([
+    same("An edge is thick", "An edge is heavy"),
+    same("An edge is 2 px.", "An edge is 3 px."),
+    same("it holds.", "it closes."),
+  ]).toEqual([false, false, false]);
+  expect([
+    same("ui/a.css", "ui/b.css"),
+    same("Holds a line's width.", "Holds a line's width.\n\nIt says more."),
+    same("**Held by:** a reader.", "**Held by:** the lint `line-width`."),
+  ]).toEqual([true, true, true]);
 });
 
 /** Returns a stylesheet from its first font face on, each face's source said alike, as Prettier lays it out. */

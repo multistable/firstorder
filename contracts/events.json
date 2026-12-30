@@ -387,10 +387,10 @@
         "duplicate_reporters": "The reporters of the cards closed as duplicates of this one."
       }
     },
-    "TagName": {
+    "TagId": {
       "type": "string",
-      "minLength": 1,
-      "description": "A tag's name."
+      "pattern": "^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$",
+      "description": "A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag."
     },
     "LinkId": {
       "type": "string",
@@ -1165,17 +1165,17 @@
     "tag.added": {
       "type": "object",
       "properties": {
-        "name": {
-          "$ref": "#/$defs/TagName",
+        "tag": {
+          "$ref": "#/$defs/TagId",
           "description": "The tag."
         },
         "plain": {
           "type": "boolean",
-          "description": "Whether the policy declared no tag of that name when it was added, so that it had no effect then, and keeps none."
+          "description": "Whether the policy declared no tag of that id when it was added, so that it had no effect then, and keeps none."
         }
       },
       "required": [
-        "name",
+        "tag",
         "plain"
       ],
       "description": "The payload of `tag.added`."
@@ -1183,13 +1183,13 @@
     "tag.removed": {
       "type": "object",
       "properties": {
-        "name": {
-          "$ref": "#/$defs/TagName",
+        "tag": {
+          "$ref": "#/$defs/TagId",
           "description": "The tag."
         }
       },
       "required": [
-        "name"
+        "tag"
       ],
       "description": "The payload of `tag.removed`."
     },
