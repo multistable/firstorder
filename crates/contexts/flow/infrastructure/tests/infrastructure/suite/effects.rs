@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The effects' side on Postgres, held to each of its clauses, on a fresh database of the flow's shape; and what only Postgres shows of it: a row that a newer program kept, or that does not read, and a run of the migrations that makes its table untold.
+
+use std::num::NonZeroU16;
+
+use firstorder_flow_infrastructure::{HISTORY, migrate};
+use flow_domain::{EffectId, EffectKind};
+use flow_ports::suite::{self, ORGANISATION, Stores, at, card};
+use flow_ports::{Cell, Effects, Failure};
+use pg::{Failure as Postgres, TestDatabase, Unmigrated};
+use sqlx::migrate::Migrator;
+
+use crate::empty::{DatabaseRole, Empty};
+
+/// An effect is kept as its tries leave it, to the microsecond, until it is removed.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed() {
+    let empty = Empty::create().await.unwrap();
+    suite::an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The effects due by a time are those whose next try may begin by then, the earliest first, as many as the limit allows.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn the_effects_due_by_a_time_are_read_as_their_next_try_may_begin() {
+    let empty = Empty::create().await.unwrap();
+    suite::the_effects_due_by_a_time_are_read_as_their_next_try_may_begin(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The cell's side finds an organisation that owes an effect alone, beside those that hold a card due, each once.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role, which the row rule binds; and again on another, as the migrations' database role, which no row rule binds.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists, on both.
+#[tokio::test]
+async fn the_cells_side_finds_an_organisation_that_owes_an_effect_alone() {
+    for role in [DatabaseRole::Platform, DatabaseRole::Migrations] {
+        let empty = Empty::create_as(role).await.unwrap();
+        suite::the_cells_side_finds_an_organisation_that_owes_an_effect_alone(&empty).await;
+        empty.remove().await.unwrap();
+    }
+}
+
+/// One card's id owes an effect in each of two organisations apart, by the row rule, and by the store's own filters where none binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role; and again on another, as the migrations' database role, which no row rule binds.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists, on both.
+#[tokio::test]
+async fn one_card_owes_an_effect_in_each_of_two_organisations_apart() {
+    for role in [DatabaseRole::Platform, DatabaseRole::Migrations] {
+        let empty = Empty::create_as(role).await.unwrap();
+        suite::one_card_owes_an_effect_in_each_of_two_organisations_apart(&empty).await;
+        empty.remove().await.unwrap();
+    }
+}
+
+/// A unit bound to another organisation than the store's, or to none, is misused by each call of the effects' side, whichever database role runs it.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role; and again on another, as the migrations' database role, which no row rule binds.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists, on both.
+#[tokio::test]
+async fn a_unit_that_is_not_the_effects_organisations_is_misused() {
+    for role in [DatabaseRole::Platform, DatabaseRole::Migrations] {
+        let empty = Empty::create_as(role).await.unwrap();
+        suite::a_unit_that_is_not_the_effects_organisations_is_misused(&empty).await;
+        empty.remove().await.unwrap();
+    }
+}
+
+/// A call of the effects' side out of the unit's order is `Misused`, and the order that the port states is not.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_call_of_the_effects_out_of_order_is_misused() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_call_of_the_effects_out_of_order_is_misused(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// An effect of a kind that a newer program gave is left alone, and one whose row does not read is `Corrupt`.
+///
+/// Scenario: in a transaction of the suite's organisation, the card 1 owes by hand an effect of the kind 9, in the row 9, due at 0 s. At 1 s the effect of the row 9 and those due are read, and which organisations hold what is due. Then the card 1 owes by hand, in the row 1, a read of its pulls whose tries are −1, and the card's is locked and those due are read.
+///
+/// Expected behavior:
+/// - of the newer kind, each read finds none;
+/// - of the other, each read is `Corrupt`, saying that −1 counts no tries.
+#[tokio::test]
+async fn an_effect_of_a_newer_kind_is_left_alone_and_one_that_does_not_read_is_corrupt() {
+    let empty = Empty::create().await.unwrap();
+    let effects = empty.effects_of(&ORGANISATION.parse().unwrap());
+    empty
+        .kept_in(
+            ORGANISATION,
+            "INSERT INTO effects (org, id, card, kind, due_at)
+            VALUES ('acme', '00000000-0000-0000-0000-000000000009', '00000000-0000-0000-0000-000000000001', 9, timestamptz '2026-12-20 10:00:00+00')",
+        )
+        .await
+        .unwrap();
+    let unit = empty.begin(at(1, 0)).await;
+    let (_, newer) = effects.effect(unit, EffectId::numbered(9)).await.unwrap();
+    let due = effects.due_effects(at(1, 0), NonZeroU16::MIN).await;
+    let organisations = empty.cell(at(1, 0)).organisations_due().await;
+    empty
+        .kept_in(
+            ORGANISATION,
+            "INSERT INTO effects (org, id, card, kind, tries, due_at)
+            VALUES ('acme', '00000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001', 1, -1, timestamptz '2026-12-20 10:00:00+00')",
+        )
+        .await
+        .unwrap();
+    let unit = empty.begin(at(1, 0)).await;
+    let locked = effects.lock_effect(unit, card(1), EffectKind::ReadPulls);
+    let locked = locked.await.map(|(_, kept)| kept);
+    let unread = effects.due_effects(at(1, 0), NonZeroU16::MIN).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(newer, None);
+    assert_eq!((due, organisations), (Ok(vec![]), Ok(vec![])));
+    let corrupt =
+        Failure::Corrupt("An effect's tries are kept as -1, which counts none.".to_owned());
+    assert_eq!((locked, unread), (Err(corrupt.clone()), Err(corrupt)));
+}
+
+/// The migration that makes the effects' table is refused, as the one that first granted is, on a database that ran those before it, where its run is not told both of the flow's database roles' names; and it keeps nothing, so that a later run told them makes the table.
+///
+/// Scenario: an empty database runs the flow's migrations before the eleventh, told both names; then every migration, told only the callers' name, and told only the platform's; then every migration, told both, after which the store of `acme`'s effects, as the platform's database role, reads those due.
+///
+/// Expected behavior:
+/// - the second run and the third are refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds the first ten;
+/// - the fourth runs, and the platform's database role finds no effect.
+#[tokio::test]
+async fn a_run_that_makes_the_effects_table_untold_is_refused_and_keeps_nothing() {
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    empty.migrated_below(11).await.unwrap();
+    let told = TestDatabase::ROLES.told();
+    let every: fn() -> Migrator = || sqlx::migrate!();
+    let callers_alone = pg::migrate(empty.database(), HISTORY, every(), &told[..1]).await;
+    let platform_alone = pg::migrate(empty.database(), HISTORY, every(), &told[1..]).await;
+    let versions = empty.versions().await.unwrap();
+    migrate(empty.database(), TestDatabase::ROLES)
+        .await
+        .unwrap();
+    let effects = empty.effects_of(&ORGANISATION.parse().unwrap());
+    let due = effects.due_effects(at(0, 0), NonZeroU16::MIN).await;
+    empty.remove().await.unwrap();
+
+    let refused = Err(Unmigrated::Failed(Postgres::Reported {
+        code: Some("P0001".to_owned()),
+        words: "The flow's migrations put a row rule on the table of the effects for the callers' database role and for the platform's, and grant to the platform's, and were not told both names: tell the run each, as the settings `firstorder.callers` and `firstorder.platform`, which the flow's `migrate` sets from its `DatabaseRoles`.".to_owned(),
+    }));
+    assert_eq!([callers_alone, platform_alone], [refused.clone(), refused]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert_eq!(due, Ok(vec![]));
+}

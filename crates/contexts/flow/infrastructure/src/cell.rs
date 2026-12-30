@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The cell's side of the store on Postgres: the port's calls of the cell, each in a transaction of its own on a database bound to no organisation.
 
+use std::collections::BTreeSet;
+
 use flow_domain::{Lease, LeaseNumber};
 use flow_ports::{Cell, Failure, Place};
 use pg::{Database, Transaction};
@@ -8,9 +10,9 @@ use wire::Time;
 use wire::access::OrganisationId;
 
 use crate::failures::read;
-use crate::{fleet, places, runs};
+use crate::{effects, fleet, places, runs};
 
-/// The cell's side of the flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made: each call a transaction of its own on the database, which is bound to no organisation. The program runs it as the platform's database role, whose reads bound to none reach every organisation's places and due times by the row rule's read across organisations; the migrations' database role reaches them as the tables' owner, which no row rule binds. Its claim, its renewal and its give-back reach the fleet's row, which no organisation owns. Its reads are transactions that write nothing.
+/// The cell's side of the flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made: each call a transaction of its own on the database, which is bound to no organisation. The program runs it as the platform's database role, whose reads bound to none reach every organisation's places, due times and effects by the row rule's read across organisations; the migrations' database role reaches them as the tables' owner, which no row rule binds. Its claim, its renewal and its give-back reach the fleet's row, which no organisation owns. Its reads are transactions that write nothing.
 pub struct PostgresCell {
     /// The database, bound to no organisation, whose connections and clock its transactions take.
     database: Database,
@@ -83,8 +85,9 @@ impl Cell for PostgresCell {
 
     async fn organisations_due(&self) -> Result<Vec<OrganisationId>, Failure> {
         let mut reading = self.reading().await?;
-        let due = runs::organisations_due(&mut reading).await?;
+        let mut due = BTreeSet::from_iter(runs::organisations_due(&mut reading).await?);
+        due.extend(effects::organisations_due(&mut reading).await?);
         reading.finish().await.map_err(read)?;
-        Ok(due)
+        Ok(due.into_iter().collect())
     }
 }
