@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The files that a front's keys are read from: which of them is read, by what it is, by who owns it and by its rights, and how each other is refused. A refusal says nothing of what a file holds; nor does it say the name that it was given where no file was opened by it, since that may be a key's own text, given in its file's place.
+//! The files that the keys of the program's two parts are read from: which of them is read, by what it is, by who owns it and by its rights, and how each other is refused. A refusal says nothing of what a file holds; nor does it say the name that it was given where no file was opened by it, since that may be a key's own text, given in its file's place.
 
 use std::fs::File;
 use std::io::{self, Read};
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use cli::{MAKES_SIGNING_KEY, Refused};
+use cli::{MAKES_ORDER_SIGNING_KEY, MAKES_SIGNING_KEY, Refused};
 use client::quoted;
 use nix::unistd::geteuid;
 use serde_json::Value;
+
+use super::super::{ENGINE, FRONT};
 
 #[cfg(test)]
 mod tests;
@@ -21,11 +23,54 @@ const WRITES_CHECKING_KEY: &str =
 /// The user `root`, who may read and write every file, whatever its rights say.
 const ROOT: u32 = 0;
 
+/// Which of the program's two parts signs with a key, each by a flag of its own and in a file of its own name, so that neither is taken for the other's.
+#[derive(Clone, Copy)]
+pub(in crate::serve) enum Signer {
+    /// The front, which signs attempt tokens.
+    Front,
+    /// The engine, which signs work orders.
+    Engine,
+}
+
+impl Signer {
+    /// Returns the part's name, as a refusal and a log line give it.
+    pub(super) const fn part(self) -> &'static str {
+        match self {
+            Self::Front => FRONT,
+            Self::Engine => ENGINE,
+        }
+    }
+
+    /// Returns the flag that names the file of the part's private key.
+    const fn flag(self) -> &'static str {
+        match self {
+            Self::Front => "--signing-key",
+            Self::Engine => "--order-signing-key",
+        }
+    }
+
+    /// Returns the name of the file that [`Self::makes`] makes.
+    const fn file(self) -> &'static str {
+        match self {
+            Self::Front => "signing-key.pem",
+            Self::Engine => "order-signing-key.pem",
+        }
+    }
+
+    /// Returns the whole command that makes the part's key.
+    const fn makes(self) -> &'static str {
+        match self {
+            Self::Front => MAKES_SIGNING_KEY,
+            Self::Engine => MAKES_ORDER_SIGNING_KEY,
+        }
+    }
+}
+
 /// Which half of a key a file holds, as the flag that names the file says.
 #[derive(Clone, Copy)]
 pub(super) enum Half {
-    /// The private one, of the key that signs.
-    Private,
+    /// The private one, of the key that the part signs with.
+    Private(Signer),
     /// The public one, of a key that signs nothing.
     Public,
 }
@@ -47,7 +92,7 @@ impl Half {
     /// Returns the flag that names the file.
     const fn flag(self) -> &'static str {
         match self {
-            Self::Private => "--signing-key",
+            Self::Private(signer) => signer.flag(),
             Self::Public => "--checking-key",
         }
     }
@@ -58,8 +103,8 @@ impl Half {
             return Some(Unfit::Anothers);
         }
         let barred = match self {
-            Self::Private if owner == ROOT => 0o037,
-            Self::Private => 0o077,
+            Self::Private(_) if owner == ROOT => 0o037,
+            Self::Private(_) => 0o077,
             Self::Public => 0o022,
         };
         if mode & barred == 0 {
@@ -110,34 +155,41 @@ impl Half {
     /// Refuses the file `path`, which was opened and is not read for `why`. Followed as it is written, no fix leads to the same refusal again, nor to one that came before it.
     fn barred(self, path: &Path, why: Unfit) -> Box<Refused> {
         let shown = quoted(&path.display().to_string());
-        let another = format!(
-            "then, where others may have read it, make another key as the user who runs this program, in a folder that holds no `signing-key.pem`, with `{MAKES_SIGNING_KEY}`, and give its file."
-        );
+        let another = |signer: Signer| {
+            let (file, makes) = (signer.file(), signer.makes());
+            format!(
+                "make another key as the user who runs this program, in a folder that holds no `{file}`, with `{makes}`, and give its file"
+            )
+        };
         let (why, fix) = match (self, why) {
             (_, Unfit::NoFile) => (
                 "is a folder, a pipe or a device, and no file",
                 format!("Give `{}` the path of the key's own file.", self.flag()),
             ),
-            (Self::Private, Unfit::Anothers) => (
+            (Self::Private(signer), Unfit::Anothers) => (
                 "is another user's: neither the user who runs this program nor root owns it",
                 format!(
-                    "The user who runs this program has to own the file, or root, since whoever owns it has its key. As the user who runs this program, make another key, in a folder that holds no `signing-key.pem`, with `{MAKES_SIGNING_KEY}`, and give its file; or, where the file is mounted, have it mounted as root's."
+                    "The user who runs this program has to own the file, or root, since whoever owns it has its key. As the user who runs this program, make another key, in a folder that holds no `{}`, with `{}`, and give its file; or, where the file is mounted, have it mounted as root's.",
+                    signer.file(),
+                    signer.makes()
                 ),
             ),
             (Self::Public, Unfit::Anothers) => (
                 "is another user's: neither the user who runs this program nor root owns it",
                 "The user who runs this program has to own the file, or root, since whoever owns it says which key it holds. As the user who runs this program, copy it to a new file, once you know that it holds the right key, and give the copy; or, where the file is mounted, have it mounted as root's.".to_owned(),
             ),
-            (Self::Private, Unfit::Shared) => (
+            (Self::Private(signer), Unfit::Shared) => (
                 "may be read or written by others than its owner",
                 format!(
-                    "Let its owner alone read it, as `chmod 600 {shown}`; {another}"
+                    "Let its owner alone read it, as `chmod 600 {shown}`; then, where others may have read it, {}.",
+                    another(signer)
                 ),
             ),
-            (Self::Private, Unfit::SharedByRoot) => (
+            (Self::Private(signer), Unfit::SharedByRoot) => (
                 "may be read or written by others than root and a group that reads it",
                 format!(
-                    "As root, let one group alone read it, as `chmod 440 {shown}`, with the user who runs this program in that group, or have it mounted so; {another}"
+                    "As root, let one group alone read it, as `chmod 440 {shown}`, with the user who runs this program in that group, or have it mounted so; then, where others may have read it, {}.",
+                    another(signer)
                 ),
             ),
             (Self::Public, Unfit::Shared | Unfit::SharedByRoot) => (
@@ -151,11 +203,13 @@ impl Half {
     /// Refuses the file `path`, which was read and holds no such half. It may be the empty file of a command that failed, as where there is no `openssl`, which the same command would not write over: so its fix asks for a folder that holds no file of that name.
     pub(super) fn keyless(self, path: &Path) -> Box<Refused> {
         match self {
-            Self::Private => self.refused(
+            Self::Private(signer) => self.refused(
                 path,
                 "holds no private key of P-256 in PEM, as PKCS#8 with its public half",
                 &format!(
-                    "Make one, in a folder that holds no `signing-key.pem`, with `{MAKES_SIGNING_KEY}`, and give its file."
+                    "Make one, in a folder that holds no `{}`, with `{}`, and give its file.",
+                    signer.file(),
+                    signer.makes()
                 ),
             ),
             Self::Public => self.refused(

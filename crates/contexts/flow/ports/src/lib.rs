@@ -12,9 +12,9 @@ mod store;
 #[cfg(feature = "suite")]
 pub mod suite;
 
-pub use attempts::{Attempts, NOT_THE_ATTEMPTS_ORGANISATIONS, OfferTo};
+pub use attempts::{Attempts, KeptOffer, NOT_THE_ATTEMPTS_ORGANISATIONS, OfferTo};
 pub use cell::Cell;
 pub use failure::Failure;
 pub use place::{Place, Taken};
-pub use pools::{NOT_THE_POOLS_ORGANISATIONS, Pools};
+pub use pools::{ClaimedOrder, NOT_THE_POOLS_ORGANISATIONS, Pools};
 pub use store::{NOT_ITS_ORGANISATIONS, Store};

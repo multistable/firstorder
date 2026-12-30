@@ -163,7 +163,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/pools.json", 2),
             ("contracts/plan.json", 2),
             ("contracts/work-order.json", 2),
-            ("contracts/pool-runner.json", 0),
+            ("contracts/pool-runner.json", 1),
             ("contracts/attempt-arrivals.json", 1),
             ("contracts/api.json", 0),
             ("contracts/refusal.json", 2)

@@ -6,7 +6,7 @@ use std::future::Future;
 use flow_domain::KeptAttempt;
 use wire::Time;
 use wire::board::CardId;
-use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
+use wire::flow::{AttemptRef, SignedOrder, TurnNumber, WorkOrder};
 use wire::object::Id;
 
 use crate::Failure;
@@ -25,11 +25,24 @@ pub enum OfferTo {
     NoPool,
 }
 
+/// An offer (of an attempt) as the store keeps it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptOffer {
+    /// Its work order, as it reads.
+    pub order: WorkOrder,
+    /// The text of its work order, byte for byte as the store keeps it, which is what its engine signs: another writing of the same order is another text.
+    pub text: String,
+    /// When it was offered.
+    pub offered: Time,
+    /// Whether the store keeps a signature of that text. No claim finds an offer that has none.
+    pub is_signed: bool,
+}
+
 /// The flow's store of the attempts of one organisation's turns, as the engine writes them: one attempt of a turn at most, from its offer until it is withdrawn (of an offer) or known to be gone, with the work order that a claim is to hand. It keeps and reads no other organisation's: one card's id, and its turn's number, may name an attempt in each of two organisations.
 ///
 /// Its caller writes in a unit of the board's store of the same organisation, which this store names as its own [`Attempts::Unit`], as [`Store`](crate::Store) does. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
-/// A unit locks a card's attempts in the order that the board's store states: after the cards' and the pools' locks, and before the organisation's row, the fleet's lock and the board's time, each card's by ascending id. So the engine never waits for a claim of a pool's while it holds the fleet. Every other call that writes comes after that lock, of the card that it writes of, and after [`Store::fence`](crate::Store::fence), since only the engine makes it; [`Attempts::offer_to`] writes nothing, locks nothing, and may come at any time. A call out of that order fails with [`Failure::Misused`].
+/// A unit locks a card's attempts in the order that the board's store states: after the cards' and the pools' locks, and before the organisation's row, the fleet's lock and the board's time, each card's by ascending id. So the engine never waits for a claim of a pool's while it holds the fleet. Every other call that writes comes after that lock, of the card that it writes of, and after [`Store::fence`](crate::Store::fence), since only the engine makes it; [`Attempts::offer_to`] and [`Attempts::offer_of`] write nothing, lock nothing, and may come at any time. A call out of that order fails with [`Failure::Misused`].
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and no call reads the unit's own time.
 pub trait Attempts: Send + Sync {
@@ -57,7 +70,7 @@ pub trait Attempts: Send + Sync {
         unit: Self::Unit,
     ) -> impl Future<Output = Result<(Self::Unit, OfferTo), Failure>> + Send;
 
-    /// Keeps the attempt that `order` names as offered (of an attempt) at `at`, with `order` as it is, to the pool that it names. The unit, or none where the store keeps an attempt of that turn already, wherever that attempt is, which stays as it was: the unit is then dropped, and keeps nothing.
+    /// Keeps the attempt that `order` names as offered (of an attempt) at `at`, with `order` as it is, to the pool that it names, and with no signature: no claim finds it until [`Attempts::keep_signature`] keeps one. The unit, or none where the store keeps an attempt of that turn already, wherever that attempt is, which stays as it was: the unit is then dropped, and keeps nothing.
     ///
     /// # Errors
     ///
@@ -68,6 +81,29 @@ pub trait Attempts: Send + Sync {
         order: &WorkOrder,
         at: Time,
     ) -> impl Future<Output = Result<Option<Self::Unit>, Failure>> + Send;
+
+    /// Returns the offer (of an attempt) of `card` that no pool claimed, that of its last turn where there are more, as the unit left it; none where there is none.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where the row or its work order does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn offer_of(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<KeptOffer>), Failure>> + Send;
+
+    /// Keeps, beside the work order of `attempt`, the signature of `signed` and the key that made it, whatever stood before, so that a claim finds the attempt where it is offered, and is handed both.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where the unit has not locked the card's attempts or is not fenced, or where the store keeps no such attempt whose work order is the text of `signed`, byte for byte; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn keep_signature(
+        &self,
+        unit: Self::Unit,
+        attempt: AttemptRef,
+        signed: &SignedOrder,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Removes the attempt of `turn` of `card`, which no pool claimed, with its work order: the offer (of an attempt) is withdrawn.
     ///

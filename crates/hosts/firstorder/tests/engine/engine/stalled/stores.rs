@@ -17,11 +17,11 @@ use board_ports::{
     Wanted,
 };
 use flow_application::{KeptAttempt, OfferTo};
-use flow_ports::Failure as Flow;
+use flow_ports::{Failure as Flow, KeptOffer};
 use tokio::sync::Notify;
 use wire::Time;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
-use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
+use wire::flow::{AttemptRef, SignedOrder, TurnNumber, WorkOrder};
 use wire::log::Entry;
 use wire::object::Id;
 
@@ -332,6 +332,25 @@ impl<S: flow_ports::Attempts> flow_ports::Attempts for Stalled<S> {
     ) -> Result<Option<S::Unit>, Flow> {
         let acting = self.store.keep_offer(unit, order, at);
         self.stall.through("keep_offer", acting).await
+    }
+
+    async fn offer_of(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+    ) -> Result<(S::Unit, Option<KeptOffer>), Flow> {
+        let acting = self.store.offer_of(unit, card);
+        self.stall.through("offer_of", acting).await
+    }
+
+    async fn keep_signature(
+        &self,
+        unit: S::Unit,
+        attempt: AttemptRef,
+        signed: &SignedOrder,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.keep_signature(unit, attempt, signed);
+        self.stall.through("keep_signature", acting).await
     }
 
     async fn remove_offer(

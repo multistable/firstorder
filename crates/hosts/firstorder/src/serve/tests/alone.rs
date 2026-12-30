@@ -11,6 +11,7 @@ use pg::{TestDatabase, Timeouts};
 use wire::{Code, Saying, Served};
 
 use super::super::served;
+use super::super::signing::tests::Folder;
 use super::{QUICK, WAIT, engine, fresh, fresh_with, nowhere, parts};
 
 /// How long the roles of a test whose stop is to be cut wait for a lock, and leave a transaction idle: longer than the test waits.
@@ -29,7 +30,7 @@ const LONG: Timeouts = Timeouts {
 /// - the test's unit finishes, which it could not had Postgres ended its session: so the row was held for as long as the engine ran.
 #[tokio::test]
 async fn an_engines_stop_alone_ends_within_its_bound_though_its_beat_waits() {
-    let test = fresh_with(LONG).await;
+    let (test, folder) = (fresh_with(LONG).await, Folder::new("alone"));
     let cell = PostgresCell::new(test.database().clone());
     let lease = hold_lease(&cell, None).await.unwrap().unwrap();
     let bound = crate::database::local(test.database()).ok().unwrap();
@@ -40,7 +41,7 @@ async fn an_engines_stop_alone_ends_within_its_bound_though_its_beat_waits() {
         .await
         .unwrap();
 
-    let (said, ended) = outcome(&test, ready(()), |_| true).await;
+    let (said, ended) = outcome(&test, &folder, ready(()), |_| true).await;
     let finished = board_application::Store::finish(&board, held).await;
     test.remove().await.unwrap();
 
@@ -59,9 +60,9 @@ async fn an_engines_stop_alone_ends_within_its_bound_though_its_beat_waits() {
 /// - the test's lease is the first, so that the engine claimed none.
 #[tokio::test]
 async fn an_engine_alone_whose_line_did_not_go_out_ends_before_it_beats() {
-    let test = fresh().await;
+    let (test, folder) = (fresh().await, Folder::new("alone-unsaid"));
 
-    let (said, ended) = outcome(&test, pending(), |_| false).await;
+    let (said, ended) = outcome(&test, &folder, pending(), |_| false).await;
     let cell = PostgresCell::new(test.database().clone());
     let lease = hold_lease(&cell, None).await.unwrap().unwrap();
     test.remove().await.unwrap();
@@ -77,9 +78,10 @@ async fn an_engine_alone_whose_line_did_not_go_out_ends_before_it_beats() {
     assert_eq!(lease.number, LeaseNumber::FIRST);
 }
 
-/// Runs the engine alone on `test` until `stop` ends, each line that it says going out where `out` says so, and returns what it said and how it ended, which it does within the tests' wait.
+/// Runs the engine alone on `test`, its key in `folder`, until `stop` ends, each line that it says going out where `out` says so, and returns what it said and how it ended, which it does within the tests' wait.
 async fn outcome(
     test: &TestDatabase,
+    folder: &Folder,
     stop: impl Future<Output = ()> + Send + 'static,
     out: impl Fn(&Saying) -> bool,
 ) -> (Vec<Saying>, Result<Served, Box<Refused>>) {
@@ -87,7 +89,7 @@ async fn outcome(
     let ended = tokio::time::timeout(
         WAIT,
         served(
-            engine(test),
+            engine(test, folder),
             QUICK,
             || Ok(nowhere()),
             || Ok(stop),

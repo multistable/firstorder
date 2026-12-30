@@ -23,9 +23,9 @@ const LOST: &str = "The card's last turn was lost: its attempts failed too many 
 const OVER_DEADLINE: &str = "The card's last turn ran to its time limit and was ended.";
 
 /// A card whose step the engine takes, as its unit locked it and read it: `card` as the unit's last act left it, its `run`, and the attempts of it that the store keeps, `kept`; at the unit's time, `at`, under the policy of `judging`.
-pub(super) struct Stepping<'a, B, F, T, A> {
+pub(super) struct Stepping<'a, B, F, T, A, S> {
     /// The engine's parts in the card's organisation.
-    pub(super) parts: &'a EngineParts<B, F, T, A>,
+    pub(super) parts: &'a EngineParts<B, F, T, A, S>,
     /// The policy in force.
     pub(super) judging: &'a Judging,
     /// The card.
@@ -38,7 +38,7 @@ pub(super) struct Stepping<'a, B, F, T, A> {
     pub(super) at: Time,
 }
 
-impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
+impl<B: Store, F, T: Attempts<Unit = B::Unit>, A, S> Stepping<'_, B, F, T, A, S> {
     /// Takes `step` in `unit`, and returns the unit, when the card is next due, given `read`, the time for its read, and what was done.
     ///
     /// # Errors
@@ -162,6 +162,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
             landing: _,
             organisation,
             actor: _,
+            signatures: _,
         } = self.parts;
         let to = attempts.offer_to(unit).await;
         let (unit, to) = to.map_err(Failure::Flow)?;
@@ -362,7 +363,7 @@ pub(super) async fn moved<B: Store>(
 }
 
 /// Returns the earlier of `one` and `other`, either where the other is none.
-fn earliest(one: Option<Time>, other: Option<Time>) -> Option<Time> {
+pub(super) fn earliest(one: Option<Time>, other: Option<Time>) -> Option<Time> {
     match (one, other) {
         (Some(one), Some(other)) => Some(one.min(other)),
         (one, None) => one,

@@ -14,7 +14,7 @@ pub trait Launcher {
     /// Returns why they could not all be read. Those that could be are never returned alone, since an attempt left out would be taken for gone.
     fn held(&self) -> Result<Vec<Held>, LauncherFailure>;
 
-    /// Starts the attempt of `claim`, from its work order as it came and its attempt token. One that the pool holds already is left as it is.
+    /// Starts the attempt of `claim`, from its `work_order` as it came and its attempt token, and from nothing else of it: the runner has checked who wrote that order, where it can. One that the pool holds already is left as it is.
     ///
     /// # Errors
     ///

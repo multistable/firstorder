@@ -161,7 +161,7 @@ What the chart passes to the program, and whether the program of the same commit
 | `--order-key <file>`, in whatever form the program comes to read | no |
 | the variable `FIRSTORDER_URL`, the control plane's address | in part: the program's client reads it, for the card commands and `feed`, and takes an address of TLS, as this chart gives one, checking the server's certificate against the image's own authorities |
 
-Of the control plane's side a part is built: it makes an organisation's first pool, with a pool token, and answers a pool's calls, by a pool token alone, as laws 58 and 46 of [`flow.md`](../../docs/spec/flow.md#laws) say. No command asks for a pool yet, and the control plane reads no token that a cluster issues, and signs no work order.
+Of the control plane's side a part is built: it makes an organisation's first pool, with a pool token, and answers a pool's calls, by a pool token alone, as laws 58 and 46 of [`flow.md`](../../docs/spec/flow.md#laws) say. No command asks for a pool yet, and the control plane reads no token that a cluster issues. Its engine signs each work order, as law 67 there says, and the pool's runner can check one, as law 69 says; `pool run`, which is to give it the key, is not built.
 
 What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept, and each network policy to the pods that it selects. That a pod starts, and that a policy, a quota or a Role binds, are proved only by a cluster: a cluster that enforces no network policy ignores it, and a pod may start before its policy is in force.
 

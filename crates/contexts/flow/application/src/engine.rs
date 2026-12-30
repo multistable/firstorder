@@ -9,7 +9,7 @@ use board_application::{ArrivalNumber, Inbox, access};
 use flow_domain::{Lease, LeaseNumber};
 use flow_ports::Attempts;
 use landing_application::{Asking, Landing};
-use wire::access::OrganisationId;
+use wire::access::{OrganisationId, Signatures};
 use wire::board::{ActorId, CardId, LinkAdded};
 
 use crate::{
@@ -207,8 +207,8 @@ where
     }
 }
 
-/// The engine's parts in one organisation, what its use cases there run on: the board's store, the flow's, that of the attempts and access's, each of that organisation, landing over the forge that the program built, which every organisation's parts share, and the organisation itself and its platform's actor. It holds no policy, so that each advance is judged by the one in force.
-pub struct EngineParts<B, F, T, A> {
+/// The engine's parts in one organisation, what its use cases there run on: the board's store, the flow's, that of the attempts and access's, each of that organisation, landing over the forge that the program built and the engine's keys, which every organisation's parts share, and the organisation itself and its platform's actor. It holds no policy, so that each advance is judged by the one in force.
+pub struct EngineParts<B, F, T, A, S> {
     /// The board's store.
     pub board: B,
     /// The flow's store, which writes in the board's units.
@@ -223,14 +223,17 @@ pub struct EngineParts<B, F, T, A> {
     pub organisation: OrganisationId,
     /// The organisation's platform's actor, which the platform's moves are made by.
     pub actor: ActorId,
+    /// The engine's own keys, of which one signs each offer's work order: never those by which the program that answers a pool's calls signs, so that such a program cannot write an order.
+    pub signatures: S,
 }
 
-impl<B, F, T, A> InOrganisation for EngineParts<B, F, T, A>
+impl<B, F, T, A, S> InOrganisation for EngineParts<B, F, T, A, S>
 where
     B: Inbox,
     F: flow_ports::Store<Unit = B::Unit>,
     T: Attempts<Unit = B::Unit>,
     A: access::Store,
+    S: Signatures,
 {
     fn take(&self, lease: LeaseNumber) -> impl Future<Output = Result<Taking, Failure>> + Send {
         take_once(

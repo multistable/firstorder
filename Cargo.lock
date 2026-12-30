@@ -1458,6 +1458,7 @@ dependencies = [
  "firstorder-flow-domain",
  "firstorder-wire",
  "jiff",
+ "serde_json",
 ]
 
 [[package]]
@@ -1614,6 +1615,7 @@ version = "0.1.0-alpha.1"
 name = "firstorder-wire"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "base64 0.23.1",
  "jiff",
  "jsonschema",
  "schemars",

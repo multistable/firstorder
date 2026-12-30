@@ -13,9 +13,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
 use crate::board::{CardId, Seconds, name};
-use crate::flow::{AttemptNumber, RunnerId, TurnNumber, WorkOrder};
+use crate::flow::{AttemptNumber, RunnerId, SignedOrder, TurnNumber, WorkOrder};
 use crate::sample::Sample;
-use crate::{Code, Refusal};
+use crate::{Code, Grows, Open, Refusal};
 
 name!(
     /// The release of the program that a runner (of a pool) runs, by its version, as `1.2.3`.
@@ -86,6 +86,9 @@ pub struct ReturnCall {
     pub attempt: AttemptNumber,
     /// What took it.
     pub how: ReturnedLoss,
+    /// Why it never started. Absent where it began to, or where its runner (of a pool) says no reason.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<Open<WhyNeverStarted>>,
 }
 
 /// What took an attempt that its runner (of a pool) returns, of what only that runner knows, a closed set.
@@ -101,6 +104,29 @@ pub enum ReturnedLoss {
     /// It gave up, since it could not reach the program.
     Unreachable,
 }
+
+/// Why a runner (of a pool) did not start an attempt that it was handed, from a set that may grow. It says why to a person who reads the program's log lines, and decides nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[schemars(transform = crate::open::open)]
+#[serde(rename_all = "snake_case")]
+pub enum WhyNeverStarted {
+    /// It checks each work order by the engine's key, and the claim came with none that is signed.
+    Unsigned,
+    /// The signature that came is not one of that work order by the engine's key.
+    WrongSignature,
+    /// The work order is of no shape that it reads.
+    Unreadable,
+    /// The work order names another attempt than its claim.
+    AnotherAttempt,
+    /// The work order names another organisation or another pool than its own.
+    AnotherPool,
+    /// The last time at which the attempt may be started had passed.
+    TooLate,
+    /// What runs the pool's attempts could not start it.
+    LauncherFailed,
+}
+
+impl Grows for WhyNeverStarted {}
 
 /// What `retire` takes: a runner (of a pool) that calls no more.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -157,6 +183,9 @@ pub struct HandedClaim {
     pub attempt_token: AttemptToken,
     /// The attempt's work order, as it came.
     pub work_order: HandedOrder,
+    /// The same work order as its engine signed it. A runner (of a pool) that holds the public half of the engine's key starts the attempt from this one alone, and never reads the other. Absent where the engine that offered the attempt signed none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub signed_order: Option<SignedOrder>,
 }
 
 impl HandedClaim {
@@ -183,7 +212,7 @@ impl WorkOrder {
     }
 }
 
-/// A work order as it came: an object kept whole, every field and their order, with whatever its reader does not know, which an order written again from what was read would lose. Its fields are kept, and not its bytes: a number may be written in another form, as `1.50` is as `1.5`, and one of more digits than the program holds is rounded. Which bytes of an order a signature covers is not settled, so nothing may be signed over an order's bytes yet. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at.
+/// A work order as it came: an object kept whole, every field and their order, with whatever its reader does not know, which an order written again from what was read would lose. Its fields are kept, and not its bytes: a number may be written in another form, as `1.50` is as `1.5`, and one of more digits than the program holds is rounded. So no signature is made of it or checked against it: one is of the text of a [`SignedOrder`], which keeps its bytes. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(transparent)]
 pub struct HandedOrder(Map<String, Value>);
@@ -323,7 +352,7 @@ impl Sample for ClaimCall {
 }
 
 impl Sample for ReturnCall {
-    /// Returns a return of the same attempt for each way in which one is lost that a runner (of a pool) says.
+    /// Returns a return of the same attempt for each way in which one is lost that a runner (of a pool) says, the one that never started with why.
     fn samples() -> Vec<Self> {
         let AttemptRef {
             card,
@@ -331,13 +360,13 @@ impl Sample for ReturnCall {
             attempt,
         } = first();
         [
-            ReturnedLoss::NeverStarted,
-            ReturnedLoss::Crashed,
-            ReturnedLoss::Preempted,
-            ReturnedLoss::Unreachable,
+            (ReturnedLoss::NeverStarted, Some(WhyNeverStarted::TooLate)),
+            (ReturnedLoss::Crashed, None),
+            (ReturnedLoss::Preempted, None),
+            (ReturnedLoss::Unreachable, None),
         ]
         .into_iter()
-        .map(|how| {
+        .map(|(how, why)| {
             let (runner, version, build) = caller();
             Self {
                 runner,
@@ -347,6 +376,7 @@ impl Sample for ReturnCall {
                 turn,
                 attempt,
                 how,
+                why: why.map(Open::Known),
             }
         })
         .collect()
@@ -381,17 +411,23 @@ impl Sample for ReturnAnswer {
 }
 
 impl Sample for ClaimAnswer {
-    /// Returns an answer that hands each work order of the samples, stops card 2's first attempt and finds card 3's lapsed; an answer that hands nothing; and the answer to a runner (of a pool) that is not its pool's active one.
+    /// Returns an answer that hands each work order of the samples, the first as its engine signed it too, stops card 2's first attempt and finds card 3's lapsed; an answer that hands nothing; and the answer to a runner (of a pool) that is not its pool's active one.
     fn samples() -> Vec<Self> {
         let claims = WorkOrder::samples()
             .into_iter()
-            .filter_map(|order| {
+            .zip([true, false])
+            .filter_map(|(order, signed)| {
                 let written = serde_json::to_value(&order).ok()?;
                 Some(HandedClaim {
                     card: order.card,
                     turn: order.turn,
                     attempt: order.attempt,
                     attempt_token: AttemptToken("an-attempt-token".to_owned()),
+                    signed_order: signed.then(|| SignedOrder {
+                        text: written.to_string(),
+                        key: "k".repeat(43),
+                        signature: "s".repeat(85) + "A",
+                    }),
                     work_order: HandedOrder(written.as_object()?.clone()),
                 })
             })

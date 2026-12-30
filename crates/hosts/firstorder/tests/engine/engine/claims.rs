@@ -125,7 +125,8 @@ async fn heard(both: &Both) -> String {
 fn handed(judged: &Judged) -> [Vec<AttemptRef>; 2] {
     [&judged.claimed, &judged.again].map(|all| {
         let each = all.iter().map(|handed| {
-            assert_eq!(handed.order.read().unwrap().attempt_ref(), handed.attempt);
+            let order = handed.order.order.read().unwrap();
+            assert_eq!(order.attempt_ref(), handed.attempt);
             handed.attempt
         });
         each.collect()

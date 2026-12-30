@@ -31,21 +31,26 @@ use wire::log::Event;
 use wire::object::Id;
 use wire::{Open, Sample, Time};
 
+use super::offers::EngineKey;
 use super::{Both, at, card, line};
 use crate::policy::policy;
 
 /// What an advance reads of a card's pulls where the test reads none.
-const UNREAD: Reading = Reading::Unread { until: None };
+pub(super) const UNREAD: Reading = Reading::Unread { until: None };
 
 impl Both {
-    /// Returns the engine's parts in the organisation, over `board`, the board's store as the test gives it, as the platform's actor; landing reads no forge.
-    fn parts<B>(&self, board: B) -> EngineParts<B, FlowStore, PostgresAttempts, AccessStore> {
+    /// Returns the engine's parts in the organisation, over `board`, the board's store as the test gives it, as the platform's actor, which signs its work orders by [`EngineKey`]; landing reads no forge.
+    pub(super) fn parts<B>(
+        &self,
+        board: B,
+    ) -> EngineParts<B, FlowStore, PostgresAttempts, AccessStore, EngineKey> {
         EngineParts {
             board,
             flow: self.flow(),
             attempts: self.attempts(),
             access: self.access(),
             landing: Landing::new(Scripted::default()).into(),
+            signatures: EngineKey::held(),
             organisation: self.organisation.clone(),
             actor: platform(),
         }

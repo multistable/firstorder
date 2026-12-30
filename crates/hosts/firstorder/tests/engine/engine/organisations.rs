@@ -21,6 +21,7 @@ use wire::board::{ActorId, CardId, NoteAdded, PolicyNumber, Role, Seq, TagAdded,
 use wire::log::Event;
 
 use super::advance::{accepted, left_investigation, platform, unheld};
+use super::offers::EngineKey;
 use super::{Both, at, card, each, following, line, micros};
 use crate::policy::policy;
 
@@ -35,7 +36,7 @@ pub(super) struct Within<'a> {
 }
 
 impl Organisations for Within<'_> {
-    type Parts = EngineParts<BoardStore, FlowStore, PostgresAttempts, AccessStore>;
+    type Parts = EngineParts<BoardStore, FlowStore, PostgresAttempts, AccessStore, EngineKey>;
 
     /// The platform's actor is the one that access keeps in the organisation, or [`platform`] where it keeps none.
     async fn parts(&self, organisation: &OrganisationId) -> Result<Self::Parts, Failure> {
@@ -51,6 +52,7 @@ impl Organisations for Within<'_> {
             attempts: PostgresAttempts::new(bound),
             access,
             landing: Landing::new(self.forge.clone()).into(),
+            signatures: EngineKey::held(),
             organisation: organisation.clone(),
             actor,
         })

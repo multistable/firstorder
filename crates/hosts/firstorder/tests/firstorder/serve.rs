@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. The key that its front signs with is in `keys`, what its pages answer, and to whom, in `pages`, its two parts beside each other are in `parts`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
+//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. The key that each of its parts signs with is in `keys`, what its pages answer, and to whom, in `pages`, its two parts beside each other are in `parts`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
 
 mod keys;
 mod pages;
@@ -28,6 +28,7 @@ use crate::running::{Running, WAIT, ended, program};
 use crate::schema::admitted;
 use crate::unreached::NOWHERE;
 
+use keys::engine;
 pub(crate) use keys::front;
 
 /// The schema of `serve`, as the repository holds it.
@@ -80,7 +81,7 @@ pub(crate) fn front_of(test: &TestDatabase) -> Command {
 
 /// Returns `serve` of the built program for its engine on `test`, as the tests' platform's database role.
 pub(crate) fn engine_of(test: &TestDatabase) -> Command {
-    let mut command = serve(&["--part", "engine"]);
+    let mut command = engine();
     command.env(VARIABLE, address_as(test, TestDatabase::ROLES.platform));
     command
 }

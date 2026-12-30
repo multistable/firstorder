@@ -9,7 +9,7 @@ use firstorder_flow_infrastructure::{
     HISTORY, PostgresAttempts, PostgresCell, PostgresPools, PostgresStore, migrate,
 };
 use flow_domain::{LEASE_SECONDS, LeaseNumber, Pause, Pool};
-use flow_ports::suite::{ORGANISATION, Stores};
+use flow_ports::suite::{ORGANISATION, Stores, signed};
 use flow_ports::{Failure, Pools};
 use jiff::Timestamp;
 pub(crate) use pg::DatabaseRole;
@@ -258,14 +258,15 @@ impl Stores for Empty {
         kept.finish().await.unwrap();
     }
 
-    /// Offers the attempt as the platform's database role, in a transaction bound to the order's organisation: what the attempts' side writes of an offer.
+    /// Offers the attempt as the platform's database role, in a transaction bound to the order's organisation: what the attempts' side writes of an offer, and then of its signature.
     async fn make_offer(&self, order: &WorkOrder, at: Time) {
         let platform = self.database.as_role(DatabaseRole::Platform);
         let mut writing = bound(&platform, &order.org).begin().await.unwrap();
         let kind = serde_json::to_value(&order.kind).unwrap();
+        let signed = signed(order);
         sqlx::query(
-            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7::text::json, timestamptz 'epoch' + $8 * interval '1 microsecond')",
+            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, signed_by, signature)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::text::json, timestamptz 'epoch' + $8 * interval '1 microsecond', $9, $10)",
         )
         .bind(order.org.as_str())
         .bind(order.card.as_uuid())
@@ -273,8 +274,10 @@ impl Stores for Empty {
         .bind(i64::from(order.attempt.get().get()))
         .bind(kind.as_str().unwrap())
         .bind(order.pool.as_str())
-        .bind(serde_json::to_string(order).unwrap())
+        .bind(signed.text)
         .bind(Timestamp::from(at).as_microsecond())
+        .bind(signed.key)
+        .bind(signed.signature)
         .execute(writing.connection())
         .await
         .unwrap();

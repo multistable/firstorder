@@ -64,10 +64,10 @@ async fn a_pool_could_not_claim_an_offer_of_a_kind_that_this_program_does_not_kn
     let mut could = Vec::new();
     for offer in [
         r#"INSERT INTO pools (org, id, slots) VALUES ('acme', 'main', '{"a-newer-kind": 1, "build": 1}');
-        INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
-        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'a-newer-kind', 'main', '{}', now())"#,
-        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
-        VALUES ('acme', '00000000-0000-0000-0000-000000000002', 1, 1, 'build', 'main', '{}', now())",
+        INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, signed_by, signature)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'a-newer-kind', 'main', '{}', now(), 'a-key', 'a-signature')"#,
+        "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, signed_by, signature)
+        VALUES ('acme', '00000000-0000-0000-0000-000000000002', 1, 1, 'build', 'main', '{}', now(), 'a-key', 'a-signature')",
     ] {
         empty.kept(offer).await.unwrap();
         could.push(pools.could_claim(&main).await);
@@ -317,8 +317,8 @@ async fn a_lock_of_claims_that_waits_for_one_that_waits_for_it_is_busy() {
     empty
         .kept(
             "INSERT INTO pools (org, id, slots) VALUES ('acme', 'main', '{}');
-            INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at)
-            SELECT 'acme', ('00000000-0000-0000-0000-00000000000' || card)::uuid, 1, 1, 'build', 'main', '{}', now(), runner, heard::timestamptz
+            INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, signed_by, signature, runner, heard_at)
+            SELECT 'acme', ('00000000-0000-0000-0000-00000000000' || card)::uuid, 1, 1, 'build', 'main', '{}', now(), 'a-key', 'a-signature', runner, heard::timestamptz
             FROM (VALUES
                 (1, 'one', '2026-12-20 10:00:00+00'),
                 (2, 'one', '2026-12-20 10:00:00+00'),
@@ -381,8 +381,8 @@ async fn a_claim_of_an_offer_that_another_unit_has_locked_is_misused_at_once() {
     empty
         .kept(
             "INSERT INTO pools (org, id, slots) VALUES ('acme', 'main', '{}');
-            INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
-            VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'build', 'main', '{}', now())",
+            INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, signed_by, signature)
+            VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'build', 'main', '{}', now(), 'a-key', 'a-signature')",
         )
         .await
         .unwrap();

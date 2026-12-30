@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: one of the program's two parts, the front, which serves the API, or the engine, run on a database until a signal stops it. A line names one address, which logs in as one database role, and each part runs as its own, so a line names one part; `up` runs both.
 //!
-//! This crate reads which part to run, the address to listen on, the files of the front's keys and the database's address, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file and says no name of one back, and knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads which part to run, the address to listen on, the files of each part's keys and the database's address, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file and says no name of one back, and knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -50,10 +50,29 @@ pub(crate) const CHECKING_KEY: Flag = Flag::valued("--checking-key")
     .withheld()
     .not_with("--part", ENGINE);
 
-/// The command that makes a key for the front to sign with, whole, as each fix that asks for a key gives it: it writes the key to a new file that its maker alone may read, and prints nothing of it. The shell opens that file, and where one of its name stands already it refuses and runs nothing, so that no key is lost; what it sets for that is set in a shell of its own, and not in its reader's. It asks for the curve by its name, since the `openssl` of macOS writes the curve's numbers where it is not asked, and a key written so is not read.
-pub const MAKES_SIGNING_KEY: &str = "(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > signing-key.pem)";
+/// The flag that names the file of the key that the engine signs its work orders with, which every line that runs the engine gives: a key of its own, and never the front's, so that whoever holds the front cannot write an order that a runner (of a pool) takes for the engine's. Its value is never said back, as the front's key's is not.
+pub(crate) const ORDER_SIGNING_KEY: Flag = Flag::valued("--order-signing-key")
+    .withheld()
+    .not_with("--part", FRONT);
 
-/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, and only the front signs. It is never printed, since what names the file of a key may be the key's own text.
+/// Writes the command that makes a private key in the new file `$file`: the one text of [`MAKES_SIGNING_KEY`] and [`MAKES_ORDER_SIGNING_KEY`], which each name a file of their own.
+macro_rules! makes {
+    ($file:literal) => {
+        concat!(
+            "(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > ",
+            $file,
+            ")"
+        )
+    };
+}
+
+/// The command that makes a key for the front to sign with, whole, as each fix that asks for a key gives it: it writes the key to a new file that its maker alone may read, and prints nothing of it. The shell opens that file, and where one of its name stands already it refuses and runs nothing, so that no key is lost; what it sets for that is set in a shell of its own, and not in its reader's. It asks for the curve by its name, since the `openssl` of macOS writes the curve's numbers where it is not asked, and a key written so is not read.
+pub const MAKES_SIGNING_KEY: &str = makes!("signing-key.pem");
+
+/// The command that makes a key for the engine to sign work orders with, as [`MAKES_SIGNING_KEY`] makes the front's, in a file of another name, so that one folder holds the two and neither is given for the other.
+pub const MAKES_ORDER_SIGNING_KEY: &str = makes!("order-signing-key.pem");
+
+/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, and each signs by a key of its own. It is never printed, since what names the file of a key may be the key's own text.
 #[derive(Clone)]
 pub enum Part {
     /// The front, which answers requests.
@@ -66,7 +85,10 @@ pub enum Part {
         checking_key: Option<PathBuf>,
     },
     /// The engine, which listens nowhere.
-    Engine,
+    Engine {
+        /// The file of the private key that it signs its work orders with, which is not opened here.
+        order_signing_key: PathBuf,
+    },
 }
 
 /// What `serve` is asked to serve, as one value.
@@ -91,7 +113,7 @@ pub trait Serve {
     ) -> Result<Served, Box<Refused>>;
 }
 
-/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address is wrong, or that names no key for the front to sign with, is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens, and none of the engine.
+/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address is wrong, or that names no key for its part to sign with, is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens, and none of the engine.
 pub(crate) fn answer(
     named: &dyn Addresses,
     serve: &dyn Serve,
@@ -108,7 +130,8 @@ pub(crate) fn answer(
         Some(FRONT) => {
             args.insert("listen".to_owned(), Value::from(listening));
             let Some(signing) = given.value(SIGNING_KEY.name) else {
-                return keyless().envelope(&SERVE, args, None);
+                return keyless(FRONT, &SIGNING_KEY, MAKES_SIGNING_KEY)
+                    .envelope(&SERVE, args, None);
             };
             Part::Front {
                 listen,
@@ -116,7 +139,15 @@ pub(crate) fn answer(
                 checking_key: given.value(CHECKING_KEY.name).map(PathBuf::from),
             }
         }
-        Some(ENGINE) => Part::Engine,
+        Some(ENGINE) => {
+            let Some(signing) = given.value(ORDER_SIGNING_KEY.name) else {
+                let refused = keyless(ENGINE, &ORDER_SIGNING_KEY, MAKES_ORDER_SIGNING_KEY);
+                return refused.envelope(&SERVE, args, None);
+            };
+            Part::Engine {
+                order_signing_key: signing.into(),
+            }
+        }
         Some(_) => return misread(&SERVE, &PARTS.unread(PART.name)),
     };
     let database = match database(given.value("--database"), named) {
@@ -129,14 +160,14 @@ pub(crate) fn answer(
     }
 }
 
-/// Refuses a line that runs the front and names no key for it to sign with. The front draws none of its own: what one front signed, no other would take, nor would the same one once it started again.
-fn keyless() -> Box<Refused> {
+/// Refuses a line that runs the part `part` and gives no `flag`, which names the key that it signs with, and which `makes` makes. No part draws a key of its own: what one front signed, no other would take, nor would the same one once it started again; and a runner (of a pool) checks an engine's work orders by a key that it was given before.
+fn keyless(part: &str, flag: &Flag, makes: &str) -> Box<Refused> {
+    let flag = flag.name;
     let fix = format!(
-        "Give `serve` `--signing-key` and the file of a private key of P-256 in PEM, as `{MAKES_SIGNING_KEY}` makes one, or run `up`, which draws one and runs both parts on one machine."
+        "Give `serve` `{flag}` and the file of a private key of P-256 in PEM, as `{makes}` makes one, or run `up`, which draws one and runs both parts on one machine."
     );
-    Refused::usage(
-        "This line gives `serve` `--part front` and no `--signing-key`, which the front always takes.",
-        &fix,
-    )
-    .told([("argument", Value::from(SIGNING_KEY.name))])
+    let message = format!(
+        "This line gives `serve` `--part {part}` and no `{flag}`, which the {part} always takes."
+    );
+    Refused::usage(&message, &fix).told([("argument", Value::from(flag))])
 }

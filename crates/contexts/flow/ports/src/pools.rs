@@ -5,13 +5,22 @@ use std::future::Future;
 
 use flow_domain::{ClaimedAttempt, KeptPool, Pause, Pool, Runner, Slots};
 use wire::Time;
-use wire::flow::{AttemptRef, HandedOrder, RunnerId};
+use wire::flow::{AttemptRef, HandedOrder, RunnerId, SignedOrder};
 use wire::object::Id;
 
 use crate::Failure;
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit of the pools' side that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
 pub const NOT_THE_POOLS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit keeps and reads the pools, their runners and attempts and the pause of its own organisation alone.";
+
+/// The work order of an attempt that a claim is handed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ClaimedOrder {
+    /// The order, as it was offered.
+    pub order: HandedOrder,
+    /// The order as its engine signed it, its text byte for byte as it was kept. None for an attempt that a pool claimed before its engine signed any.
+    pub signed: Option<SignedOrder>,
+}
 
 /// The flow's store of one organisation's pools: what keeps its pools, the runners (of a pool) that registered with each, which attempts each claimed, and the organisation's row, which holds its pause. It keeps and reads no other organisation's: one pool's id may name a pool in each of two organisations.
 ///
@@ -124,7 +133,7 @@ pub trait Pools: Send + Sync {
         id: &Id,
     ) -> impl Future<Output = Result<(Self::Unit, Vec<ClaimedAttempt>), Failure>> + Send;
 
-    /// Locks the offers (of an attempt) that wait for the pool `id` until the unit ends, no more of each kind of session than `free` has slots, and returns them: of each kind those that were offered first, by the time of their offer, and then by their card and their turn. It waits for none: one that another unit has locked, to withdraw it, is passed over.
+    /// Locks the offers (of an attempt) that wait for the pool `id` until the unit ends, no more of each kind of session than `free` has slots, and returns them: of each kind those that were offered first, by the time of their offer, and then by their card and their turn. It waits for none: one that another unit has locked, to withdraw it or to keep its signature, is passed over; and so is one that its engine has not signed.
     ///
     /// # Errors
     ///
@@ -136,7 +145,7 @@ pub trait Pools: Send + Sync {
         free: Slots,
     ) -> impl Future<Output = Result<(Self::Unit, Vec<AttemptRef>), Failure>> + Send;
 
-    /// Keeps that the pool `id` was handed `attempt` at `at`, which is when its claim was last heard of, and returns its work order, as it was offered. An offer (of an attempt) is claimed by it, through `runner`; an attempt that the pool claimed before keeps the runner (of a pool) that claimed it. It waits for no other unit, since it takes no lock: the unit locked the attempt before, by [`Pools::lock_claims`] where the pool claimed it, and by [`Pools::lock_offers`] where it waits for the pool.
+    /// Keeps that the pool `id` was handed `attempt` at `at`, which is when its claim was last heard of, and returns its work order, as it was offered and as its engine signed it. An offer (of an attempt) is claimed by it, through `runner`; an attempt that the pool claimed before keeps the runner (of a pool) that claimed it. It waits for no other unit, since it takes no lock: the unit locked the attempt before, by [`Pools::lock_claims`] where the pool claimed it, and by [`Pools::lock_offers`] where it waits for the pool.
     ///
     /// # Errors
     ///
@@ -148,7 +157,7 @@ pub trait Pools: Send + Sync {
         attempt: AttemptRef,
         runner: &RunnerId,
         at: Time,
-    ) -> impl Future<Output = Result<(Self::Unit, HandedOrder), Failure>> + Send;
+    ) -> impl Future<Output = Result<(Self::Unit, ClaimedOrder), Failure>> + Send;
 
     /// Keeps each of `attempts`, which the pool `id` claimed, as listed, and its claim as last heard of at `at`.
     ///
@@ -174,7 +183,7 @@ pub trait Pools: Send + Sync {
         pause: Option<&Pause>,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Answers whether the pool `id` could claim an offer (of an attempt) now: whether one waits for it, of a kind of session of which it has a slot that none of its claimed attempts takes, while the organisation is not paused. It reads what the store's kept units left, in a read of its own that no unit holds, locks nothing and waits for no unit. So it is no claim, and no promise of one: a unit that asks after it may find the offer claimed or withdrawn, and one that it does not see yet is found by the next call. A pool that the store does not keep could claim none.
+    /// Answers whether the pool `id` could claim an offer (of an attempt) now: whether one that its engine signed waits for it, of a kind of session of which it has a slot that none of its claimed attempts takes, while the organisation is not paused. It reads what the store's kept units left, in a read of its own that no unit holds, locks nothing and waits for no unit. So it is no claim, and no promise of one: a unit that asks after it may find the offer claimed or withdrawn, and one that it does not see yet is found by the next call. A pool that the store does not keep could claim none.
     ///
     /// # Errors
     ///

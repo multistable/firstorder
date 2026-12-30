@@ -152,6 +152,10 @@ export interface HandedClaim {
    * The attempt's work order, as it came.
    */
   work_order: HandedOrder;
+  /**
+   * The same work order as its engine signed it. A runner (of a pool) that holds the public half of the engine's key starts the attempt from this one alone, and never reads the other. Absent where the engine that offered the attempt signed none.
+   */
+  signed_order?: SignedOrder;
 }
 
 /**
@@ -160,10 +164,30 @@ export interface HandedClaim {
 export type AttemptToken = string;
 
 /**
- * A work order as it came: an object kept whole, every field and their order, with whatever its reader does not know, which an order written again from what was read would lose. Its fields are kept, and not its bytes: a number may be written in another form, as `1.50` is as `1.5`, and one of more digits than the program holds is rounded. Which bytes of an order a signature covers is not settled, so nothing may be signed over an order's bytes yet. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at.
+ * A work order as it came: an object kept whole, every field and their order, with whatever its reader does not know, which an order written again from what was read would lose. Its fields are kept, and not its bytes: a number may be written in another form, as `1.50` is as `1.5`, and one of more digits than the program holds is rounded. So no signature is made of it or checked against it: one is of the text of a [`SignedOrder`], which keeps its bytes. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at.
  */
 export interface HandedOrder {
   [k: string]: unknown;
+}
+
+/**
+ * A work order as its engine signed it: the text that it wrote, and its signature of that text. Whoever holds the public half of the engine's key knows by it that the engine wrote the order, whoever handed it on.
+ *
+ * The three are kept as they came, and nothing is asked of them as they are read, so that an order whose signature is written in a way that its reader does not know costs its own claim alone.
+ */
+export interface SignedOrder {
+  /**
+   * The order as its engine wrote it, the JSON object that `contracts/work-order.json` states, in a text. The signature is of this text's bytes in UTF-8, so a reader reads the order from this text alone, once the signature holds, and never signs or checks a writing of its own.
+   */
+  text: string;
+  /**
+   * The id of the key that signed it: the SHA-256 of the key's public half, as RFC 7638 has it, in 43 characters of the URL-safe alphabet.
+   */
+  key: string;
+  /**
+   * The signature, by ECDSA over the curve P-256 with SHA-256: its r and its s, 32 bytes each, in 86 characters of the URL-safe alphabet, unpadded.
+   */
+  signature: string;
 }
 
 /**
@@ -185,6 +209,11 @@ export type ClaimAnswer = Claims | NotActive;
  * What took an attempt that its runner (of a pool) returns, of what only that runner knows, a closed set.
  */
 export type ReturnedLoss = "never_started" | "crashed" | "preempted" | "unreachable";
+
+/**
+ * Why a runner (of a pool) did not start an attempt that it was handed, from a set that may grow. It says why to a person who reads the program's log lines, and decides nothing. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `unsigned`: It checks each work order by the engine's key, and the claim came with none that is signed. `wrong_signature`: The signature that came is not one of that work order by the engine's key. `unreadable`: The work order is of no shape that it reads. `another_attempt`: The work order names another attempt than its claim. `another_pool`: The work order names another organisation or another pool than its own. `too_late`: The last time at which the attempt may be started had passed. `launcher_failed`: What runs the pool's attempts could not start it.
+ */
+export type WhyNeverStarted = string;
 
 /**
  * What `return` takes: an attempt that a runner (of a pool) hands back, and what took it.
@@ -218,6 +247,10 @@ export interface ReturnCall {
    * What took it.
    */
   how: ReturnedLoss;
+  /**
+   * Why it never started. Absent where it began to, or where its runner (of a pool) says no reason.
+   */
+  why?: WhyNeverStarted;
 }
 
 /**
