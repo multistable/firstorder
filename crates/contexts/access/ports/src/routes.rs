@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The routes (of an installation), as a port of the cell's and of no organisation's: which organisation an installation (of an app) belongs to, read before any organisation is known.
+
+use std::future::Future;
+
+use wire::access::OrganisationId;
+
+use crate::Failure;
+
+/// An app of the program's at an outside service, which is what the service knows the program as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum App {
+    /// The app at GitHub.
+    GitHub,
+}
+
+impl App {
+    /// Returns the app's word, which a route's row writes.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::GitHub => "github",
+        }
+    }
+}
+
+/// An installation (of an app), as what the service sends names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Installation {
+    /// The app that it is an installation of.
+    pub app: App,
+    /// The service's own id for it, as the service writes it. A service that numbers its installations gives the number's digits.
+    pub id: String,
+}
+
+/// The routes that the cell keeps, bound to no organisation: one for an app and a service's id at the most, so that no installation is two organisations'. It reads them, and keeps none.
+pub trait Routes: Send + Sync {
+    /// Returns the organisation that `installation` belongs to; none where no route of it is kept, and none where that organisation was removed, so that its caller cannot tell the two apart.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where the row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn route(
+        &self,
+        installation: &Installation,
+    ) -> impl Future<Output = Result<Option<OrganisationId>, Failure>> + Send;
+}
