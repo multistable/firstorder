@@ -29,7 +29,7 @@ function said(count: number, words: string, yours = false): Count {
   return { count, words: joined(String(count), words), yours };
 }
 
-/** Returns a project's count for each of those columns. `yours` says that one of the pieces that need a person needs the reader. */
+/** Returns a project's count for each of those columns. `yours` says that the project has an ask for the reader, by which the count of those that need a person is in amber, whichever piece the ask is about. */
 export function counted(
   { waiting, working, person, landing }: Project,
   yours: boolean,

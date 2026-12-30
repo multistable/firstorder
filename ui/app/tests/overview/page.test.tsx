@@ -128,7 +128,8 @@ function lastOf(page: ReactElement, part: string): (string | undefined)[] {
 
 /**
  * The projects stand by how many asks of each wait for the reader, then by how many of their pieces are
- * open, then by their names; and amber says where one of the pieces that need a person needs the reader.
+ * open, then by their names; and the count of those that need a person is in amber where the project has
+ * an ask for the reader.
  *
  * Scenario: five projects are given by their names: two asks wait in Search, one each in Billing and in
  * Orders, of which Orders has more open pieces and Billing none that needs a person, and none in Accounts

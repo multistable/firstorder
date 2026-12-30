@@ -5,7 +5,7 @@ import type { ReactElement, ReactNode } from "react";
 import { LinkTo } from "../action/index.ts";
 import { Fact, Facts, Paragraph, styled, type Width } from "../text/index.ts";
 
-/** How many of a row's pieces stand in a column: the figure, the words that say it, and whether one of them waits for the reader, which is said in amber. */
+/** How many of a row's pieces stand in a column: the figure, the words that say it, and whether it is said in amber, since the row has something that waits for the reader. */
 export interface Count {
   readonly count: number;
   readonly words: string;
@@ -19,7 +19,7 @@ export interface WorkRow {
   readonly counts: readonly Count[];
 }
 
-/** Returns a count as it is written, in amber where one of its pieces waits for the reader. */
+/** Returns a count as it is written, in amber where it is `yours`. */
 function lit({ yours }: Count, says: ReactNode): ReactNode {
   return yours ? <span className="k-tone-person">{says}</span> : says;
 }

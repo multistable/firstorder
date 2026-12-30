@@ -16,11 +16,12 @@ const WINDOW = new URL("../src/shell/window.css", import.meta.url);
 const CANVAS = new URL("../../design-system/canvases/screens/", import.meta.url);
 
 /**
- * The rules that the boards do not write: the first is theirs for every run of facts, and here for one
- * that holds nothing to press; the others draw the departures' markup, which no board has.
+ * The rules that the boards do not write: the first is theirs for every run of facts, and here for every
+ * one but that which holds the focus, whose ring it would cut; the others draw the departures' markup,
+ * which no board has.
  */
 const DEPARTURES = [
-  "[data-facts]:not(:has(a, button)) { overflow: hidden }",
+  "[data-facts]:not(:has(:focus-visible)) { overflow: hidden }",
   ":where(button.k-link) { font: inherit }",
   ":where(button.k-link) { letter-spacing: inherit }",
   'header.line .k-tabs a.k-tab[aria-current="page"] { color: var(--tab-on-ink) }',

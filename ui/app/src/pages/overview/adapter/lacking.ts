@@ -2,7 +2,8 @@
 // What Overview draws and the server answers in no way that the TypeScript client has. While this holds
 // anything the page is not built for a reader and no link leads to it. The adapter that is to be written
 // takes a value of this type from its caller, and the app has none. A field goes with the change that
-// answers it.
+// answers it. The list is not whole: no endpoint says whether the reader may connect a repository, and
+// no command raises a budget or passes held words on. Their fields come with the adapter.
 //
 // How many pieces of a project stand where, and how long an ask has waited, are not among them: the first
 // is read, and the second is counted from what an ask says.

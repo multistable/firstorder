@@ -30,7 +30,7 @@ function inOrder(today: Today): readonly Project[] {
   );
 }
 
-/** Returns the row of each project, in their order. A count of pieces that need a person is in amber where one of them needs the reader. */
+/** Returns the row of each project, in their order. A count of pieces that need a person is in amber where the project has an ask for the reader. */
 function rows(today: Today): readonly WorkRow[] {
   return inOrder(today).map((project) => ({
     name: project.name,
