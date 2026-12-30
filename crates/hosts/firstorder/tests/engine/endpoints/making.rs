@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the endpoint that makes a pool answers where none was made, asked over HTTP, on a stand-in for the making: held here for what no caller of the program meets yet, since a laptop makes the first pool alone, or what no test has its store do. The endpoint over the program's own stores is in the test target `firstorder`, in `endpoints/pools.rs`.
+//! The endpoint that makes a pool, asked over HTTP, on a stand-in for the making: in what order it reads a request, how much of a body it takes, and what each of its refusals says to do, among them what no caller of the program meets yet, since a laptop makes the first pool alone, and what no test has the program's stores do. The endpoint over those stores is in the test target `firstorder`, in `endpoints/pools.rs`.
 
 use std::future::ready;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use access_domain::TokenType;
 use flow_api::making;
@@ -9,19 +12,58 @@ use flow_application::{Failure, MakingAsked, NoBearer, PoolMaker, Token};
 use serde_json::{Value, json};
 use wire::board::ActorId;
 use wire::object::{Id, PoolSpec};
+use wire::{Code, Refusal};
 
-use crate::asking::{put, served, token};
+use super::{LIMIT, refusal};
+use crate::asking::{before_its_body, put, served, token};
 
-/// The making of an organisation's pools, which knows every token as one person's, and answers each asked for so: kept already where it holds no failure.
+/// The byte that the live laptop's token of `local` is made of.
+const LIVE: u8 = 1;
+
+/// The byte that the laptop's token of `local` that has ended is made of.
+const ENDED: u8 = 2;
+
+/// What the stand-in does with a pool that it is asked for.
 #[derive(Clone)]
-struct Standing(Option<Failure>);
+enum Does {
+    /// It says that the pool is there already.
+    Keeps,
+    /// It says that its caller may not make one.
+    Refuses,
+    /// It fails so.
+    Fails(Failure),
+    /// It fails so before any pool is asked for, as it looks the token up.
+    KnowsNobody(Failure),
+}
+
+/// The making of `local`'s pools, which keeps a live laptop's token and one that has ended; and it would take a pool's token made of the same bytes as one of those for that one, so that an endpoint that handed one on would be seen. It counts the pools that it was asked for.
+#[derive(Clone)]
+struct Standing {
+    /// What it does.
+    does: Does,
+    /// How many pools it was asked for.
+    asked: Arc<AtomicUsize>,
+}
 
 impl PoolMaker for Standing {
     fn maker_of(
         &self,
-        _: &Token,
+        shown: &Token,
     ) -> impl Future<Output = Result<Result<ActorId, NoBearer>, Failure>> + Send {
-        ready(Ok(Ok(ActorId::numbered(1))))
+        let is = |byte| {
+            [TokenType::Laptop, TokenType::Pool]
+                .into_iter()
+                .any(|r#type| shown.hash() == token(r#type, "local", byte).hash())
+        };
+        ready(if let Does::KnowsNobody(failure) = &self.does {
+            Err(failure.clone())
+        } else if is(LIVE) {
+            Ok(Ok(ActorId::numbered(1)))
+        } else if is(ENDED) {
+            Ok(Err(NoBearer::Ended))
+        } else {
+            Ok(Err(NoBearer::Unknown))
+        })
     }
 
     fn make(
@@ -30,46 +72,255 @@ impl PoolMaker for Standing {
         _: &Id,
         _: PoolSpec,
     ) -> impl Future<Output = Result<MakingAsked, Failure>> + Send {
-        ready(self.0.clone().map_or(Ok(MakingAsked::Kept), Err))
+        self.asked.fetch_add(1, Ordering::Relaxed);
+        ready(match &self.does {
+            Does::Keeps => Ok(MakingAsked::Kept),
+            Does::Refuses => {
+                let refusal = Refusal::new(Code::NotPermitted, "This caller may not do this.");
+                Ok(MakingAsked::NotPermitted(Box::new(refusal)))
+            }
+            Does::Fails(failure) | Does::KnowsNobody(failure) => Err(failure.clone()),
+        })
     }
 }
 
-/// A pool that is there already is refused as such; and a making that failed so that it may have been kept says what to do where it was, since its token was then shown to nobody.
+/// Serves the endpoint over a stand-in that does `does`, while `asking` asks it at the address that it is handed; and returns what `asking` returns, and how many pools the stand-in was asked for.
+async fn stood<T: Send + 'static>(
+    does: Does,
+    asking: impl FnOnce(SocketAddr) -> T + Send + 'static,
+) -> (T, usize) {
+    let asked = Arc::new(AtomicUsize::new(0));
+    let standing = Standing {
+        does,
+        asked: Arc::clone(&asked),
+    };
+    let answers = served(making(move |_| standing.clone()), asking).await;
+    (answers, asked.load(Ordering::Relaxed))
+}
+
+/// Returns the text of the laptop's token of `local` made of `byte`.
+fn laptop(byte: u8) -> String {
+    token(TokenType::Laptop, "local", byte).written().to_owned()
+}
+
+/// Returns the address of the pool `pool` of the organisation `org`, each as the address writes it.
+fn at(org: &str, pool: &str) -> String {
+    format!("/v1/orgs/{org}/pools/{pool}")
+}
+
+/// Nothing of a body is asked for before the caller is known to be a person of the organisation's, and the pool's id to be one, so that nobody else has the program read one.
 ///
-/// Scenario: the pool `main` is asked for over a stand-in that has it already; over one whose store is busy; and over one that could draw no token.
+/// Scenario: the head alone of a making is sent, which says that its body comes once the server asks for it: of `local`'s pool `main` with no token, with a laptop's that is not kept, with one that has ended, and with a pool's; at the address of `beta` by the live laptop's; and by it of a pool `No_Id`, and of `main`.
 ///
 /// Expected behavior:
-/// - the first is 409 `already_exists`, not to be sent again, with a fix that names another id;
-/// - the second is 503 `busy`, to be sent again, with a fix that says what a refusal then means, and whom to tell, since no request mends it;
-/// - the third is 500 `bug`, which says `no_token`.
+/// - the first six are answered with no body asked for: 401 four times, 404 and 422;
+/// - the last is asked for its body;
+/// - no pool is asked for.
 #[tokio::test]
-async fn a_pool_that_was_not_made_is_answered_by_why() {
-    let mut answers = Vec::new();
-    for came in [None, Some(Failure::HeadBusy), Some(Failure::NoToken)] {
-        let shown = token(TokenType::Laptop, "local", 1).written().to_owned();
-        let standing = Standing(came);
-        let endpoint = making(move |_| standing.clone());
-        let answered = served(endpoint, move |listen| {
-            put(listen, "/v1/orgs/local/pools/main", &shown, "{}")
-        });
-        answers.push(answered.await);
-    }
+async fn nothing_of_a_makings_body_is_read_before_its_token_is_judged() {
+    let pools = token(TokenType::Pool, "local", LIVE).written().to_owned();
+    let asks = [
+        ("local", "main", None),
+        ("local", "main", Some(laptop(9))),
+        ("local", "main", Some(laptop(ENDED))),
+        ("local", "main", Some(pools)),
+        ("beta", "main", Some(laptop(LIVE))),
+        ("local", "No_Id", Some(laptop(LIVE))),
+        ("local", "main", Some(laptop(LIVE))),
+    ];
+    let (answers, asked) = stood(Does::Keeps, move |listen| {
+        asks.each_ref().map(|(org, pool, shown)| {
+            let asks = format!("PUT {}", at(org, pool));
+            before_its_body(listen, &asks, shown.as_deref())
+        })
+    })
+    .await;
 
-    let said = answers.iter().map(|(status, answer)| {
-        let error = &answer["error"];
-        (*status, &error["code"], &error["retryable"])
-    });
-    assert_eq!(
-        said.collect::<Vec<(u16, &Value, &Value)>>(),
+    assert_eq!(answers, [401, 401, 401, 401, 404, 422, 100]);
+    assert_eq!(asked, 0);
+}
+
+/// A making that breaks two steps at once is refused by the step that comes first, in the order in which the endpoint reads a request: its token, held to the address's organisation; the pool's id; whose the token is; its body, whose NUL character comes before its fields; and then the making, which alone finds what the organisation has.
+///
+/// Scenario: over a stand-in that has every pool already, a pool `No_Id` is asked for at the address of `beta`, by the live laptop's token of `local`; the same of `local`, by its token that has ended; `main` by that token, with the words `no JSON`; and `main` by the live one, with a field that no making has and a NUL character in it, and then with that field alone.
+///
+/// Expected behavior:
+/// - the first is 404 `no_organisation`, before its pool's id is read;
+/// - the second is 422 `bad_ref`, before its token is looked up;
+/// - the third is 401 `token_ended`, before its body is read;
+/// - the fourth is 422 `holds_nul`, before its fields are judged;
+/// - the fifth is 422 `invalid`, which says nothing of whether the pool is there;
+/// - no pool is asked for.
+#[tokio::test]
+async fn a_making_that_breaks_two_steps_is_refused_by_the_first() {
+    let spoilt = json!({ "newer": "a\0b" }).to_string();
+    let (answers, asked) = stood(Does::Keeps, move |listen| {
         [
-            (409, &json!("already_exists"), &json!(false)),
-            (503, &json!("busy"), &json!(true)),
-            (500, &json!("bug"), &json!(false)),
+            ("beta", "No_Id", LIVE, "no JSON"),
+            ("local", "No_Id", ENDED, "no JSON"),
+            ("local", "main", ENDED, "no JSON"),
+            ("local", "main", LIVE, spoilt.as_str()),
+            ("local", "main", LIVE, r#"{"newer":"a"}"#),
+        ]
+        .map(|(org, pool, byte, body)| {
+            let shown = laptop(byte);
+            refusal(&put(listen, &at(org, pool), Some(&shown), body))
+        })
+    })
+    .await;
+
+    let each = [
+        (404, "no_organisation"),
+        (422, "bad_ref"),
+        (401, "token_ended"),
+        (422, "holds_nul"),
+        (422, "invalid"),
+    ]
+    .map(|(status, code)| (status, json!(code), json!(false)));
+    assert_eq!(answers, each);
+    assert_eq!(asked, 0);
+}
+
+/// The body of a making is 262144 bytes at most, and one byte more is refused before any pool is asked for.
+///
+/// Scenario: over a stand-in that has every pool already, `main` is asked for with an empty object and spaces after it up to the limit, and with one space more.
+///
+/// Expected behavior:
+/// - the first is read and handed on: 409 `already_exists`;
+/// - the second is 422 `bad_request`, with a fix that says the most, and is not handed on.
+#[tokio::test]
+async fn a_makings_body_is_262144_bytes_at_most() {
+    let (answers, asked) = stood(Does::Keeps, |listen| {
+        [LIMIT, LIMIT + 1].map(|bytes| {
+            let body = "{}".to_owned() + &" ".repeat(bytes - 2);
+            put(listen, &at("local", "main"), Some(&laptop(LIVE)), &body)
+        })
+    })
+    .await;
+
+    assert_eq!(
+        answers.each_ref().map(refusal),
+        [
+            (409, json!("already_exists"), json!(false)),
+            (422, json!("bad_request"), json!(false)),
         ]
     );
-    let fix = |at: usize| answers[at].1["fix"].as_str().unwrap();
-    assert!(fix(0).starts_with("Make the pool under an id that no pool of the organisation has."));
-    assert!(fix(1).ends_with("its token was shown to nobody: tell whoever runs this program, since no request gives a pool another token yet."));
-    let bug = &answers[2].1["error"]["message"];
+    let fix = "Send a body of 262144 bytes at most, whole.";
+    assert_eq!(answers[1].1["fix"], fix);
+    assert_eq!(asked, 1);
+}
+
+/// Each refusal of a request that is no making of a pool says what to do about it to whoever makes one, in words that they can follow.
+///
+/// Scenario: a pool is asked for with no token, and by a laptop's that has ended; by the live one at the address of `beta`, and under the id `No_Id`; and by it with the words `no JSON`, with a NUL character, and with a field that no making has.
+///
+/// Expected behavior:
+/// - each is refused by the code, and with the fix, that this test writes out;
+/// - no pool is asked for.
+#[tokio::test]
+async fn each_refusal_of_what_is_no_making_says_what_to_do() {
+    let asks = [
+        ("local", "main", None, "{}"),
+        ("local", "main", Some(ENDED), "{}"),
+        ("beta", "main", Some(LIVE), "{}"),
+        ("local", "No_Id", Some(LIVE), "{}"),
+        ("local", "main", Some(LIVE), "no JSON"),
+        ("local", "main", Some(LIVE), r#"{"newer":"a\u0000b"}"#),
+        ("local", "main", Some(LIVE), r#"{"newer":"a"}"#),
+    ];
+    let (answers, asked) = stood(Does::Keeps, move |listen| {
+        asks.map(|(org, pool, byte, body)| {
+            let shown = byte.map(laptop);
+            put(listen, &at(org, pool), shown.as_deref(), body).1
+        })
+    })
+    .await;
+
+    let expected = [
+        (
+            "not_signed_in",
+            "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool.",
+        ),
+        (
+            "token_ended",
+            "Send the request with a laptop's token that has not ended.",
+        ),
+        (
+            "no_organisation",
+            "Name the organisation that the token is of, which the token's own text names after its type.",
+        ),
+        (
+            "bad_ref",
+            "Name the pool in the address by an id of its own, of lower-case letters, digits and hyphens.",
+        ),
+        (
+            "bad_request",
+            "Send the pool's `spec` as JSON, `{}` for a pool of one slot of each kind, as the contract `contracts/pools.json` states it.",
+        ),
+        (
+            "holds_nul",
+            "Make the call with no NUL character in any text of its body.",
+        ),
+        (
+            "invalid",
+            "Mend each place that `details` names, as the contract `contracts/pools.json` states it, and send the whole again.",
+        ),
+    ];
+    let said = answers.map(|answer| json!([answer["error"]["code"], answer["fix"]]));
+    assert_eq!(said, expected.map(|(code, fix)| json!([code, fix])));
+    assert_eq!(asked, 0);
+}
+
+/// A making that made no pool is answered by why, and says what to do: where the pool is there already, where its caller may not make one, and where it failed, so that whoever lost the answer to one that was made learns what they then meet, and whom to tell, since its token was shown to nobody.
+///
+/// Scenario: the pool `main` is asked for over a stand-in that has it already; over one that refuses its caller; over one whose store is busy as the pool is made; over one that could draw no token; and over one whose store is busy as it looks the caller's token up.
+///
+/// Expected behavior:
+/// - they are 409 `already_exists`, 403 `not_permitted`, 503 `busy`, 500 `bug` and 503 `busy`, and the two that are busy alone may be sent again;
+/// - each has the fix that this test writes out;
+/// - the bug's sentence says `no_token`.
+#[tokio::test]
+async fn a_pool_that_was_not_made_is_answered_by_why() {
+    let mut answers: Vec<(u16, Value)> = Vec::new();
+    for does in [
+        Does::Keeps,
+        Does::Refuses,
+        Does::Fails(Failure::HeadBusy),
+        Does::Fails(Failure::NoToken),
+        Does::KnowsNobody(Failure::Access(access_ports::Failure::Busy)),
+    ] {
+        let answered = stood(does, |listen| {
+            put(listen, &at("local", "main"), Some(&laptop(LIVE)), "{}")
+        });
+        answers.push(answered.await.0);
+    }
+
+    let expected = [
+        (
+            (409, "already_exists", false),
+            "Make the pool under an id that no pool of the organisation has. The token of the one that is there was shown as it was made, and no endpoint shows it again.",
+        ),
+        (
+            (403, "not_permitted", false),
+            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A later pool is made by a person who is signed in as themselves, and no request signs anyone in so yet.",
+        ),
+        (
+            (503, "busy", true),
+            "Send the same request again once the store answers. A refusal `not_permitted`, with `missing` as `ceiling` in its `details`, then says that the organisation has a pool. Where nobody else made one, this request did, and its token was shown to nobody: tell whoever runs this program, since no request gives a pool another token yet.",
+        ),
+        (
+            (500, "bug", false),
+            "Report the refusal, with the call that met it.",
+        ),
+        (
+            (503, "busy", true),
+            "Make the same call again once the store answers: nothing is kept of it twice.",
+        ),
+    ];
+    for (answer, ((status, code, again), fix)) in answers.iter().zip(expected) {
+        assert_eq!(refusal(answer), (status, json!(code), json!(again)));
+        assert_eq!(answer.1["fix"], fix);
+    }
+    let bug = &answers[3].1["error"]["message"];
     assert_eq!(bug, "The call was not answered: it failed as `no_token`.");
 }

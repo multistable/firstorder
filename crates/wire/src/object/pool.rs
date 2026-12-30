@@ -10,7 +10,7 @@ use serde_json::{Value, json};
 
 use crate::object::{Etag, Generation, Id, InForce, Object, Source, Write};
 use crate::sample::Sample;
-use crate::{Code, Location, Open, Problem, Problems, Refusal};
+use crate::{Open, Refusal};
 
 /// What a pool's maker writes of it: each field that they give, and none that they leave out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -40,22 +40,10 @@ impl PoolSpec {
     ///
     /// # Errors
     ///
-    /// Refuses the body `invalid` as [`Write::read`] does, and at `managed_by` where it names a manager, since nothing keeps who manages a pool yet.
+    /// Refuses the body `invalid` as [`Write::read`] does, each of its problems at once, and at `managed_by` where it has one, since nothing keeps who manages a pool yet.
     pub fn written(address: &Id, body: &Value) -> Result<Self, Box<Refusal>> {
-        let Write { spec, managed_by } = Write::<Self>::read(address, body)?;
-        if managed_by.is_none() {
-            return Ok(spec);
-        }
-        let problem = Problem::at(
-            Location::value(&["managed_by"]),
-            "Nothing keeps who manages a pool yet, so its making names no manager.",
-        );
-        Err(Box::new(Problems::refusal(
-            Code::Invalid,
-            "write",
-            &problem,
-            &[],
-        )))
+        let why = "Nothing keeps who manages a pool yet, so its making names no manager.";
+        Write::read_unmanaged(address, body, why)
     }
 
     /// Returns the slots in force of the pool whose spec this is, and each value that the spec leaves out, by its field's name, with where it comes from: one slot of each kind of session, from the program.

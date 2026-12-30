@@ -2,6 +2,7 @@
 //! Every endpoint of the table, asked by the live tokens of another organisation than the one that its address names, a laptop's and a pool's: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`.
 
 use pg::Bound;
+use serde_json::{Value, json};
 use wire::Sample as _;
 use wire::access::Permission;
 use wire::board::Command;
@@ -21,10 +22,12 @@ const HELD: [(&str, &str); 3] = [("{org}", LOCAL), ("{card}", CARD), ("{pool}", 
 /// The body of the one refusal that a token of another organisation gets, with `WORD` for the word by which its endpoint names itself.
 const REFUSED: &str = r#"{"ok":false,"command":"WORD","error":{"code":"no_organisation","class":"not_found","message":"The address names no organisation of the caller's.","retryable":false},"fix":"Name the organisation that the token is of, which the token's own text names after its type.","next_actions":[]}"#;
 
-/// The codes that refuse a request for its own form, its token or the pool of its address, before what it asks is judged.
-const UNREAD: [&str; 6] = [
+/// The codes that refuse a request, whatever it takes, for its own form, its token or the pool of its address, before what it asks is judged. [`unread`] adds the one that does so for a write alone.
+const UNREAD: [&str; 8] = [
     "bad_key",
     "bad_request",
+    "holds_nul",
+    "invalid",
     "no_organisation",
     "no_pool",
     "not_signed_in",
@@ -75,6 +78,8 @@ struct Asked {
     method: String,
     /// The path, with nothing left to fill.
     path: String,
+    /// What the endpoint takes, as its row says.
+    takes: Takes,
     /// The key, where the endpoint takes one.
     key: Option<String>,
     /// The body, empty where the endpoint takes none.
@@ -116,6 +121,7 @@ fn asked(endpoint: &Endpoint) -> Result<Asked, String> {
         asks: endpoint.asks,
         method: method.to_owned(),
         path,
+        takes: endpoint.takes,
         key,
         body,
     })
@@ -152,8 +158,17 @@ struct Answers {
     own_gone: String,
 }
 
-/// Returns what is wrong with `answers`, those of the endpoint `name`, each fault as a sentence. The two answers to the other organisation's token are held to every byte of [`REFUSED`] and of its head, whatever the order of the head's lines; the word in them is the one by which the endpoint refuses its own organisation, since a result may be lines, which hold none.
-fn faults(name: &str, answers: &Answers) -> Vec<String> {
+/// Returns whether a request that takes `takes` was refused unread, as `code` says, the code of its refusal, or null where it was not refused: by one of [`UNREAD`]; or, where it writes an object, by `bad_ref`, which says that the address's id is none, where a command is answered so for what its arguments name.
+fn unread(takes: Takes, code: &Value) -> bool {
+    let of_its_id = match takes {
+        Takes::Write(_) => code == "bad_ref",
+        Takes::Nothing | Takes::Command(_) | Takes::Call(_) => false,
+    };
+    of_its_id || UNREAD.iter().any(|refused| code == refused)
+}
+
+/// Returns what is wrong with `answers`, those of the endpoint `name`, which takes `takes`, each fault as a sentence. The two answers to the other organisation's token are held to every byte of [`REFUSED`] and of its head, whatever the order of the head's lines; the word in them is the one by which the endpoint refuses its own organisation, since a result may be lines, which hold none.
+fn faults(name: &str, takes: Takes, answers: &Answers) -> Vec<String> {
     let (_, own) = parsed(&answers.own);
     let (_, own_gone) = parsed(&answers.own_gone);
     let body = REFUSED.replace("WORD", own_gone["command"].as_str().unwrap_or_default());
@@ -162,7 +177,7 @@ fn faults(name: &str, answers: &Answers) -> Vec<String> {
         body.len()
     );
     let mut faults = Vec::new();
-    if UNREAD.iter().any(|code| own["error"]["code"] == *code) {
+    if unread(takes, &own["error"]["code"]) {
         faults.push(format!(
             "`{name}`: a token of the address's own organisation is refused unread, so the request is not one that the endpoint reads: {own}"
         ));
@@ -289,7 +304,7 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
             own,
             own_gone,
         };
-        found.extend(faults(&request.name, &answers));
+        found.extend(faults(&request.name, request.takes, &answers));
     }
     assert_ne!(requests, Vec::<Asked>::new());
     assert_eq!(
@@ -331,6 +346,7 @@ fn a_row_that_no_request_is_made_from_is_said() {
             asks: Asks::Permission(Permission::CardReopen),
             method: "POST".to_owned(),
             path: "/v1/orgs/local/cards/00000000-0000-4000-8000-000000000001/reopen".to_owned(),
+            takes: row.takes,
             key: Some("cards.reopen".to_owned()),
             body: r#"{"reason":"The export drops the last line."}"#.to_owned(),
         })
@@ -342,6 +358,7 @@ fn a_row_that_no_request_is_made_from_is_said() {
             asks: Asks::Pool,
             method: "POST".to_owned(),
             path: "/v1/orgs/local/pools/main/runner/return".to_owned(),
+            takes: returning.takes,
             key: None,
             body: returned,
         })
@@ -366,6 +383,24 @@ fn a_row_that_no_request_is_made_from_is_said() {
     ] {
         assert_eq!(asked(&planted), Err(said.to_owned()));
     }
+}
+
+/// An id that is none, `bad_ref`, says that a write of an object was not read, since the object's id is its address's, and that a command was, since its arguments may name what is not there.
+///
+/// Scenario: the code is held against what each row of the table takes.
+///
+/// Expected behavior:
+/// - it says so of the one row that takes a write, a pool's making, and of no other.
+#[test]
+fn an_id_that_is_none_says_that_a_write_alone_was_not_read() {
+    let code = json!("bad_ref");
+
+    let writes: Vec<String> = declared()
+        .filter(|row| unread(row.takes, &code))
+        .map(Endpoint::name)
+        .collect();
+
+    assert_eq!(writes, ["pools.make"]);
 }
 
 /// An endpoint that answers another organisation's token by anything but the one refusal is found, and so is one whose request was never read.
@@ -405,7 +440,8 @@ fn an_endpoint_that_answers_anothers_token_otherwise_is_found() {
             own,
             own_gone,
         };
-        faults("cards.edit", &answers)
+        let edit = declared().find(|row| row.act == "edit").unwrap();
+        faults("cards.edit", edit.takes, &answers)
     };
 
     for own in [&own, &lined] {
@@ -433,6 +469,8 @@ fn an_endpoint_that_answers_anothers_token_otherwise_is_found() {
     for code in [
         "bad_key",
         "bad_request",
+        "holds_nul",
+        "invalid",
         "no_organisation",
         "no_pool",
         "not_signed_in",

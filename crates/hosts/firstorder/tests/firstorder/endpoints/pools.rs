@@ -22,13 +22,14 @@ fn made(listen: SocketAddr, shown: Option<&str>, pool: &str, body: &str) -> (u16
 
 /// An administrator's laptop makes the organisation's first pool, and is shown its token, which opens that pool's endpoints; and no other caller makes one, nor that laptop a second.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, an owner's laptop's; the organisation `beta` is made, with a laptop's token of it. The pool `main` of `local` is asked for with no token, by a laptop's that is not kept, by one that has ended, by `beta`'s, by a pool's, and by a reporter's laptop. Then the owner's laptop makes it, with `{}`; the four calls of its runner (of a pool) are made by the token that the answer shows; and the laptop asks for the pool `spare`, for `main` again, and for the settings.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, an owner's laptop's; the organisation `beta` is made, with a laptop's token of it. The pool `main` of `local` is asked for with no token, by a laptop's that is not kept, by one that has ended, by `beta`'s, by a pool's, and by a reporter's laptop. Then the owner's laptop makes it, with `{}`; the four calls of its runner (of a pool) are made by the token that the answer shows; and the laptop asks for the pool `spare`, for `main` again, and for the settings, and the reporter's for `main` again.
 ///
 /// Expected behavior:
 /// - the first six are refused: 401 `not_signed_in`, `not_signed_in` and `token_ended`, 404 `no_organisation`, 401 `not_signed_in` and 403 `not_permitted`;
 /// - the owner's is 200, as the contract says, with the pool at its first generation, one slot of each kind in force, and the token beside it;
 /// - each of the runner's calls is 200;
 /// - the laptop is 403 `not_permitted` at the second pool, and at `main`, of which it is told nothing;
+/// - the reporter's is answered as it was before there was a pool, in every word;
 /// - no answer but the one that made the pool holds its token.
 #[tokio::test]
 async fn an_administrators_laptop_makes_the_first_pool_alone_and_is_shown_its_token_once() {
@@ -60,6 +61,7 @@ async fn an_administrators_laptop_makes_the_first_pool_alone_and_is_shown_its_to
         made(listen, Some(owner), "main", "{}"),
         settings_of(LOCAL, listen, owner),
     ];
+    let told = made(listen, Some(&reporter), "main", "{}");
     drop(server);
     test.remove().await.unwrap();
 
@@ -72,6 +74,7 @@ async fn an_administrators_laptop_makes_the_first_pool_alone_and_is_shown_its_to
         (403, "not_permitted"),
     ];
     assert_eq!(turned_away.each_ref().map(refused), expected);
+    assert_eq!(told, turned_away[5]);
     for (_, answer) in turned_away.iter().chain(&after[..2]) {
         assert!(defined(POOLS, "Refused", answer), "{answer}");
     }
@@ -97,22 +100,22 @@ async fn an_administrators_laptop_makes_the_first_pool_alone_and_is_shown_its_to
     }
 }
 
-/// What is no making of a pool is refused before any pool is made: an id that is none, a body that is no JSON or that holds a NUL character, and a spec with a field that is not a pool's, as how the pool proves itself is not.
+/// What is no making of a pool is refused before any pool is made: an id that is none, a body that is no JSON, that holds a NUL character or that names a manager, and a spec with a field that is not a pool's, as how the pool proves itself is not.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; with it, a pool is asked for under the id `No_Id`; then the pool `main`, with the words `no JSON`, with a NUL character, with a manager, with one kind of slot alone, and with an identity in its spec. Last, `main` is made with 3 slots of a build and none of an investigation.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; with it, a pool is asked for under the id `No_Id`; then the pool `main`, with the words `no JSON`, with a NUL character, with a manager, with one kind of slot alone, and with an identity in its spec. Last, `main` is made with no slot of either kind.
 ///
 /// Expected behavior:
 /// - the first is 422 `bad_ref`, the second `bad_request`, the third `holds_nul`, and each after it `invalid`, with a fix;
-/// - the last is 200, with the slots that were written, and no default: none before it made the pool.
+/// - the last is 200, with the slots that were written, none, and no default: none before it made the pool.
 #[tokio::test]
 async fn what_is_no_making_of_a_pool_is_refused_and_makes_none() {
     let test = fresh().await;
     let policy = folder("endpoints pools bodies", "OPS", "grace@example.com");
     let server = served(&test, &policy, "pools-bodies", &[]);
-    let slots = json!({ "build": 3, "investigate": 0 });
+    let slots = json!({ "build": 0, "investigate": 0 });
     let bodies = [
         json!({ "newer": "a\0b" }),
-        json!({ "managed_by": "terraform" }),
+        json!({ "managed_by": { "manager": "terraform", "id": "ops" } }),
         json!({ "spec": { "slots": { "build": 3 } } }),
         json!({ "spec": { "proof": { "issuer": "https://issuer.example.com" } } }),
         json!({ "spec": { "slots": slots } }),

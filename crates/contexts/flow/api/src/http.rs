@@ -13,6 +13,10 @@ use wire::endpoints::{LIMIT, LONGEST_RUNNER, Method};
 use wire::flow::RunnerId;
 use wire::{Code, Envelope, Refusal};
 
+/// What to do about a token of another organisation than the address's, whichever of flow's endpoints it is shown to: word for word what the endpoints of every context say.
+pub(crate) const ELSEWHERE: &str =
+    "Name the organisation that the token is of, which the token's own text names after its type.";
+
 /// The refusal of a call, or of a pool's making, with what to do about it.
 #[derive(Debug)]
 pub(crate) struct Stop {
@@ -55,15 +59,13 @@ pub(crate) fn shown(headers: &HeaderMap) -> Option<&str> {
         .strip_prefix("Bearer ")
 }
 
-/// The refusal of a call whose request signs no pool in, for the reason `none`, in access's words, with a fix for whoever runs the pool's runner (of a pool). The fix for a token of another organisation is, word for word, the one that every context's endpoints give.
+/// The refusal of a call whose request signs no pool in, for the reason `none`, in access's words, with a fix for whoever runs the pool's runner (of a pool).
 pub(crate) fn unproven(none: NoBearer) -> Stop {
     let fix = match none {
         NoBearer::Unknown => {
             "Make the call with the token of the pool that the address names, as `Authorization: Bearer fo_pool_…`."
         }
-        NoBearer::Elsewhere => {
-            "Name the organisation that the token is of, which the token's own text names after its type."
-        }
+        NoBearer::Elsewhere => ELSEWHERE,
         NoBearer::Ended => "Give the runner a new token of its pool's, and make the call with it.",
     };
     Stop::of(none.refusal(), fix)

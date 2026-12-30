@@ -69,10 +69,10 @@ pub(crate) fn post(
 }
 
 /// Sends `body` by a `PUT` of `path` at `listen`, showing `shown`, and returns the status and the JSON that it answers.
-pub(crate) fn put(listen: SocketAddr, path: &str, shown: &str, body: &str) -> (u16, Value) {
+pub(crate) fn put(listen: SocketAddr, path: &str, shown: Option<&str>, body: &str) -> (u16, Value) {
     let length = format!("Content-Length: {}\r\n", body.len());
     let asks = format!("PUT {path}");
-    answered(begun(listen, &asks, Some(shown), &length, body))
+    answered(begun(listen, &asks, shown, &length, body))
 }
 
 /// Returns the status and the JSON of the answer that comes on `stream`.
@@ -84,10 +84,10 @@ fn answered(mut stream: TcpStream) -> (u16, Value) {
     (status, serde_json::from_str(body).unwrap())
 }
 
-/// Sends to `path` at `listen`, showing `shown`, the head of a request that says that its body comes once the server asks for it, and returns the status that the server says first: 100 where it asks for the body, and its answer's where it answers without.
-pub(crate) fn before_its_body(listen: SocketAddr, path: &str, shown: Option<&str>) -> u16 {
+/// Sends to `listen`, showing `shown`, the head of a request that asks `asks`, its method and its path, and says that its body comes once the server asks for it, and returns the status that the server says first: 100 where it asks for the body, and its answer's where it answers without.
+pub(crate) fn before_its_body(listen: SocketAddr, asks: &str, shown: Option<&str>) -> u16 {
     let expecting = "Content-Length: 2\r\nExpect: 100-continue\r\n";
-    let stream = begun(listen, &format!("POST {path}"), shown, expecting, "");
+    let stream = begun(listen, asks, shown, expecting, "");
     let mut first = String::new();
     BufReader::new(stream).read_line(&mut first).unwrap();
     first.split(' ').nth(1).unwrap().parse().unwrap()

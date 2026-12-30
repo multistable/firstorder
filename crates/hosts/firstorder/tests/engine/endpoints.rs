@@ -212,7 +212,8 @@ async fn nothing_of_a_body_is_read_before_its_token_is_judged() {
     let answers = stood(Does::Answers, move |listen, _| {
         calls().map(|(name, _)| {
             asks.each_ref().map(|(org, shown)| {
-                before_its_body(listen, &address(org, "main", name), shown.as_deref())
+                let asks = format!("POST {}", address(org, "main", name));
+                before_its_body(listen, &asks, shown.as_deref())
             })
         })
     })

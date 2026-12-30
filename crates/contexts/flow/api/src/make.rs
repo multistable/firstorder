@@ -15,7 +15,7 @@ use wire::endpoints::POOL_AT;
 use wire::object::{Id, PoolSpec};
 use wire::{Code, Envelope};
 
-use crate::http::{Stop, body, failed, filter, json, shown, written};
+use crate::http::{ELSEWHERE, Stop, body, failed, filter, json, shown, written};
 use crate::{ended, named};
 
 /// The endpoint's name, which its answer's envelope says.
@@ -70,21 +70,19 @@ async fn made<C: PoolMaker>(
         )),
         Ok(MakingAsked::NotPermitted(refusal)) => Err(Stop::of(
             *refusal,
-            "Leave it to whoever holds `admin` at the organisation, whom its people file lists as an `owner`. Their laptop's token makes the organisation's first pool alone: any later one is for a person signed in as themselves.",
+            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A later pool is made by a person who is signed in as themselves, and no request signs anyone in so yet.",
         )),
         Err(failure) => Err(unmade(&failure)),
     }
 }
 
-/// The refusal of a request that signs nobody in, for the reason `none`, in access's words, with a fix for whoever makes a pool. The fix for a token of another organisation is, word for word, the one that every context's endpoints give.
+/// The refusal of a request that signs nobody in, for the reason `none`, in access's words, with a fix for whoever makes a pool.
 fn unsigned(none: NoBearer) -> Stop {
     let fix = match none {
         NoBearer::Unknown => {
             "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool."
         }
-        NoBearer::Elsewhere => {
-            "Name the organisation that the token is of, which the token's own text names after its type."
-        }
+        NoBearer::Elsewhere => ELSEWHERE,
         NoBearer::Ended => "Send the request with a laptop's token that has not ended.",
     };
     Stop::of(none.refusal(), fix)
@@ -98,6 +96,6 @@ fn unmade(failure: &Failure) -> Stop {
     Stop::new(
         Code::Busy,
         "The store did not answer in time, or the connection to it went, so the pool may have been made, or not.",
-        "Send the same request again once the store answers. Where it is then refused, since the organisation has a pool, and nobody else made one, this request made it, and its token was shown to nobody: tell whoever runs this program, since no request gives a pool another token yet.",
+        "Send the same request again once the store answers. A refusal `not_permitted`, with `missing` as `ceiling` in its `details`, then says that the organisation has a pool. Where nobody else made one, this request did, and its token was shown to nobody: tell whoever runs this program, since no request gives a pool another token yet.",
     )
 }

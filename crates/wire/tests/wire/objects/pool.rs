@@ -9,11 +9,11 @@ use crate::contracts::{POOLS, admits, definition, schema};
 
 /// A pool whose maker states no slots runs one turn of each kind of session, and the object says so beside the spec; stated slots are in force as they are.
 ///
-/// Scenario: an empty spec is put in force; then one that states one build and one investigation, the program's own number, and one that states three builds and no investigation.
+/// Scenario: an empty spec is put in force; then one that states one build and one investigation, the program's own number, one that states three builds and no investigation, and one that states none of either.
 ///
 /// Expected behavior:
 /// - the first has one slot of each kind, and its one default is `slots`, from `binary`, with that value;
-/// - the other two have the slots that they state, and no default.
+/// - the other three have the slots that they state, and no default.
 #[test]
 fn a_pool_that_states_no_slots_has_one_of_each_kind() {
     let slots = |build, investigate| PoolSlots { build, investigate };
@@ -25,7 +25,7 @@ fn a_pool_that_states_no_slots_has_one_of_each_kind() {
         serde_json::to_value(defaults).unwrap(),
         json!({"slots": {"value": {"build": 1, "investigate": 1}, "from": "binary"}})
     );
-    for stated in [slots(1, 1), slots(3, 0)] {
+    for stated in [slots(1, 1), slots(3, 0), slots(0, 0)] {
         let (taken, defaults) = PoolSpec {
             slots: Some(stated),
         }
@@ -86,6 +86,57 @@ fn the_making_of_a_pool_is_refused_at_the_field_that_is_wrong() {
         let pointers: Vec<&Value> = problems.iter().map(|problem| &problem["pointer"]).collect();
         assert_eq!(pointers, [pointer], "{refused}");
     }
+}
+
+/// Whatever is wrong with the making of a pool is said in one refusal, each at its place, a manager that it names among it, so that its maker mends the whole at once.
+///
+/// Scenario: a making at the address `main` names a manager, an id that is another's, and in its spec one kind of slot alone and a field that the spec has not; then one names a manager that does not read, and a spec that is no object.
+///
+/// Expected behavior:
+/// - the first is refused `invalid` at each of the four places, and at the manager in the words that nothing keeps who manages a pool yet;
+/// - the second is refused at its two places, at the manager once, in the same words.
+#[test]
+fn each_fault_of_a_making_is_told_at_once_a_manager_among_them() {
+    let faults = |body: &Value| -> Value {
+        let refused = PoolSpec::written(&"main".parse().unwrap(), body).unwrap_err();
+        let mut refused = serde_json::to_value(refused).unwrap();
+        assert_eq!(refused["code"], "invalid", "{refused}");
+        let problems = refused["details"]["problems"].take();
+        let each = problems.as_array().unwrap().iter();
+        each.map(|one| json!([one["pointer"], one["message"]]))
+            .collect()
+    };
+    let unmanaged = json!([
+        "/managed_by",
+        "Nothing keeps who manages a pool yet, so its making names no manager.",
+    ]);
+
+    let four = faults(&json!({
+        "id": "other",
+        "managed_by": {"manager": "terraform", "id": "ops"},
+        "spec": {"proof": "issued", "slots": {"build": 1}},
+    }));
+    let two = faults(&json!({"managed_by": "terraform", "spec": "issued"}));
+
+    assert_eq!(
+        four,
+        json!([
+            [
+                "/id",
+                "The id is the address's, `main`, where the write gives one."
+            ],
+            unmanaged,
+            ["/spec/proof", "No field of this spec has this name."],
+            [
+                "/spec/slots",
+                "The value does not read: missing field `investigate`."
+            ],
+        ])
+    );
+    assert_eq!(
+        two,
+        json!([unmanaged, ["/spec", "A spec is a JSON object."]])
+    );
 }
 
 /// The making's answer holds the pool as every object is, and the token beside it, which nothing that prints the answer writes.
