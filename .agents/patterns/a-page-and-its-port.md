@@ -38,7 +38,7 @@ What every page shares stands in `ui/app/src/shell/`: the frame and the part of 
 - **What a press opens or brings in takes the focus,** by the kit's own part: a second step does as it opens, and gives it back as it goes; a paragraph and a trace do where the page says that they are `broughtIn`.
 - **A press whose next step no signed board draws opens nothing.** So does an act that cannot be undone and has no board for its second step, as Restart: the port keeps the act, and the page calls it nowhere. The hand-over of the change names it, and the maintainer signs a board first.
 - **Two things no page does yet, and each change that builds a page says so.** Nothing is read again after an act: the page shows the port that it was given until whoever mounts it reads anew. And an act on its way shows nothing, where DS-KIT-007 asks for sending, then confirmed.
-- **A part that the kit lacks enters the kit first,** held to the markup of a signed board that draws it. A page writes no class of the kit's.
+- **A part that the kit lacks enters the kit first,** held to the markup of a signed board that draws it. A page writes no `k-` class, and may write the names that lay it out, as `row` and `col`: the kit's `layout.css` and the app's hold them.
 
 ## The states, and the check
 
