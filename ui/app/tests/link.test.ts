@@ -4,6 +4,7 @@
 import { expect, test } from "vitest";
 
 import { pieceOf } from "../src/pages/piece/adapter/adapter.ts";
+import { sender } from "../src/shell/calls.ts";
 import { addressOf, type Words } from "../src/shell/link.ts";
 
 /**
@@ -60,7 +61,7 @@ test("the adapter gives no port while it lacks something", async () => {
   const at = { org: "quillmoor", piece: "PLT-28", now: "2026-12-10T14:20:00Z" };
 
   // @ts-expect-error -- it lacks facts and acts, which the app has no value for
-  await expect(pieceOf(nowhere, at)).resolves.toEqual({
+  await expect(pieceOf(nowhere, at, sender())).resolves.toEqual({
     kind: "refused",
     refused: {
       message:

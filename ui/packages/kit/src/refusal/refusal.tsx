@@ -3,11 +3,11 @@
 import type { ReactElement } from "react";
 
 /**
- * What a refusal says. It has no code where nothing answered, and the words are then those of whoever
- * asked. A refusal's `details`, its `reason` and its next actions are not drawn yet, which DS-KIT-003
- * asks for, since no signed board draws them.
+ * What is drawn of a refusal. It has no code where nothing answered, and the words are then those of
+ * whoever asked. A refusal's `details`, its `reason` and its next actions are not drawn yet, which
+ * DS-KIT-003 asks for, since no signed board draws them.
  */
-export interface Refused {
+export interface RefusalDrawn {
   readonly message: string;
   readonly code?: string;
   readonly class?: string;
@@ -17,18 +17,18 @@ export interface Refused {
 }
 
 /** Returns the line of a refusal's class, its code and whether to ask again, each where the refusal says it. */
-function facts({ code, class: kind, retryable }: Refused): string {
+function facts({ code, class: kind, retryable }: RefusalDrawn): string {
   const again = retryable === undefined ? undefined : `retryable: ${retryable ? "yes" : "no"}`;
   return [kind, code, again].filter((fact) => fact !== undefined).join(" · ");
 }
 
 /** Returns whether a refusal is drawn as a failure: the program's own, or none that the server wrote. */
-function failed({ code, class: kind }: Refused): boolean {
+function failed({ code, class: kind }: RefusalDrawn): boolean {
   return code === undefined || kind === "transient" || kind === "bug";
 }
 
 /** A refusal: its message, its class and code, and what to do about it. */
-export function Refusal({ refused }: { readonly refused: Refused }): ReactElement {
+export function Refusal({ refused }: { readonly refused: RefusalDrawn }): ReactElement {
   const said = facts(refused);
   return (
     <div className={failed(refused) ? "k-problem k-problem--fault" : "k-problem"}>
