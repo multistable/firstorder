@@ -287,7 +287,7 @@ fn plain_http_is_spoken_to_a_loopback_address_alone() {
             )
         },
         Some(
-            "Name the server by its address of TLS, as `https://<host>`; or, where it runs on this machine, by a loopback address, as `http://127.0.0.1:7171`: a name, `localhost` among them, is taken for none.",
+            "Name the server by its address of TLS, as `https://<host>`. This program's own server speaks plain HTTP alone, so TLS is ended before it, by a proxy or a cluster's way in. Where it runs on this machine, name it by a loopback address, as `http://127.0.0.1:7171`: a name, `localhost` among them, is taken for none.",
         ),
     );
     for host in [

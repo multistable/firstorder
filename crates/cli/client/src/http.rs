@@ -17,7 +17,7 @@ use wire::object::Id;
 use wire::{Code, Refusal};
 
 use crate::call::{Call, Response, Stop, Transport};
-use crate::credentials::{Server, Source, URL_VARIABLE};
+use crate::credentials::{Server, Source, URL_VARIABLE, addressed};
 use crate::tls::{self, Believing, Roots, Unbelieved};
 
 /// The most bytes of an answer's body that a call reads: the library's own bound for a body read whole, 10 MiB, stated here. A body past it is no envelope.
@@ -281,10 +281,7 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
                 whence(server),
                 server.url()
             ),
-            &format!(
-                "Give {} the server's address, as `https://<host>` or `http://127.0.0.1:7171`.",
-                whence(server)
-            ),
+            &addressed(&whence(server)),
         ),
         ureq::Error::Protocol(_) | ureq::Error::LargeResponseHeader(_, _) => Stop::new(
             Code::Usage,
@@ -293,7 +290,7 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
                 server.url(),
                 whence(server)
             ),
-            &serving(server),
+            &addressed(&whence(server)),
         ),
         ureq::Error::Http(_) => Stop::new(
             Code::Usage,
@@ -322,14 +319,6 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
     }
 }
 
-/// Returns what to do about an answer at `server`'s address that is not the server's: name the server's address.
-fn serving(server: &Server) -> String {
-    format!(
-        "Give {} the server's address, which `up` says once it serves.",
-        whence(server)
-    )
-}
-
 /// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope and no page of the feed: `away` for a status of the 5xx kind or one of [`LATER`], as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
 fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
     let details = Map::from_iter([("status".to_owned(), Value::from(status))]);
@@ -356,7 +345,7 @@ fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
             ),
         )
         .with_details(details),
-        &serving(server),
+        &addressed(&whence(server)),
     )
 }
 

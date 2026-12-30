@@ -13,6 +13,7 @@ use wire::{Code, Credentials, CredentialsFile, organisation_of};
 
 use crate::call::Stop;
 use crate::shell::quoted;
+use crate::tls::BEFORE_IT;
 
 /// The variable of the program's environment that holds the server's address, as [`address`] reads one.
 pub const URL_VARIABLE: &str = "FIRSTORDER_URL";
@@ -58,9 +59,7 @@ impl Server {
             Held {
                 value: url,
                 whence: place,
-                fix: &format!(
-                    "Give {place} the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves."
-                ),
+                fix: &addressed(place),
             },
             Held {
                 value: Ok(token),
@@ -224,9 +223,7 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
         Held {
             value: &url,
             whence: &format!("`{URL_VARIABLE}`"),
-            fix: &format!(
-                "Give `{URL_VARIABLE}` the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves."
-            ),
+            fix: &addressed(&format!("`{URL_VARIABLE}`")),
         },
         Held {
             value: token,
@@ -310,6 +307,13 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
             )
         }
     }
+}
+
+/// Returns what to do in `whence`, the place of an address that is not the server's: name the server's, in either of the forms that one is written in.
+pub(crate) fn addressed(whence: &str) -> String {
+    format!(
+        "Give {whence} the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves."
+    )
 }
 
 /// A value that a place holds, with what a refusal of it says of that place.
@@ -447,7 +451,9 @@ fn unaddressed(why: Unaddressed, whence: &str, fix: &str) -> Stop {
             &format!(
                 "The address that {whence} holds is one of plain HTTP, `http://`, whose host is no loopback address, so a token would go there in the clear, and none is sent."
             ),
-            "Name the server by its address of TLS, as `https://<host>`; or, where it runs on this machine, by a loopback address, as `http://127.0.0.1:7171`: a name, `localhost` among them, is taken for none.",
+            &format!(
+                "Name the server by its address of TLS, as `https://<host>`. {BEFORE_IT}. Where it runs on this machine, name it by a loopback address, as `http://127.0.0.1:7171`: a name, `localhost` among them, is taken for none."
+            ),
         ),
     }
 }

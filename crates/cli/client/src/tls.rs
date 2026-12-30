@@ -11,6 +11,9 @@ use wire::Code;
 
 use crate::call::Stop;
 
+/// Why an address of TLS is never this program's own server itself, as a fix says it, with no full stop.
+pub(crate) const BEFORE_IT: &str = "This program's own server speaks plain HTTP alone, so TLS is ended before it, by a proxy or a cluster's way in";
+
 /// The authorities whose word on a server's certificate is taken.
 pub(crate) enum Roots {
     /// Those that the machine trusts, in its own store; or, where the environment sets `SSL_CERT_FILE` or `SSL_CERT_DIR`, those that these name, in the place of the store and not beside it.
@@ -258,7 +261,7 @@ impl Unbelieved {
             Self::Unspoken(why) => (
                 format!("speaks no TLS that this program takes: {why}"),
                 format!(
-                    "Give {whence} the server's address with the port at which it speaks TLS, 443 where the address gives none, and have the server speak version 1.2 or 1.3 of it."
+                    "Give {whence} the server's address with the port at which TLS is spoken there, 443 where the address gives none, in version 1.2 or 1.3. {BEFORE_IT}; on this machine, its address is `http://127.0.0.1:<port>`."
                 ),
             ),
         };

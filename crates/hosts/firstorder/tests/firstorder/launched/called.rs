@@ -381,7 +381,9 @@ fn what_no_program_answers_is_met_by_its_kind() {
     assert_eq!(by_the_client.refusal.code(), Code::Usage);
     assert_eq!(
         by_the_client.fix.as_deref(),
-        Some("Give the pool's file the server's address, which `up` says once it serves.")
+        Some(
+            "Give the pool's file the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves."
+        )
     );
     for listener in gateways.into_iter().chain([elsewhere, page]) {
         let asked = listener.asked();

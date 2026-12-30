@@ -248,7 +248,7 @@ fn a_server_whose_certificate_is_out_of_its_days_is_sent_nothing() {
 /// Scenario: the client reads a card at addresses of TLS where what it says first is answered by a page of plain HTTP; by the alert of TLS that says that no cipher is shared, 40, and by the one that says that no version is, 70; by the alert of a server that failed in itself, 80; and by the end of the connection.
 ///
 /// Expected behavior:
-/// - the first three are `usage`, saying that what answered speaks no TLS that the program takes, in the library's words, with the fix to give the port at which the server speaks it;
+/// - the first three are `usage`, saying that what answered speaks no TLS that the program takes, in the library's words, with the fix to give the port at which TLS is spoken, and what stands before a server of this program that speaks it;
 /// - the last two are `away`, with the fix to read the card again.
 #[test]
 fn what_speaks_no_tls_of_ours_is_told_apart_from_a_server_that_is_away() {
@@ -284,7 +284,7 @@ fn what_speaks_no_tls_of_ours_is_told_apart_from_a_server_that_is_away() {
         let expected = unbelieved(
             &address,
             &format!("speaks no TLS that this program takes: {why}"),
-            "Give `FIRSTORDER_URL` the server's address with the port at which it speaks TLS, 443 where the address gives none, and have the server speak version 1.2 or 1.3 of it.",
+            "Give `FIRSTORDER_URL` the server's address with the port at which TLS is spoken there, 443 where the address gives none, in version 1.2 or 1.3. This program's own server speaks plain HTTP alone, so TLS is ended before it, by a proxy or a cluster's way in; on this machine, its address is `http://127.0.0.1:<port>`.",
         );
         assert_eq!(said, expected);
     }
@@ -354,7 +354,7 @@ fn a_server_over_tls_that_answers_elsewhere_is_not_followed() {
                 "retryable": false,
                 "details": {"status": 302},
             },
-            "fix": "Give `FIRSTORDER_URL` the server's address, which `up` says once it serves.",
+            "fix": "Give `FIRSTORDER_URL` the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves.",
         })
     );
     moving.asked();
