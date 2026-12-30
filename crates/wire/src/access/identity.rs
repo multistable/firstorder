@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The two lines of a binding (of a member) to the identity by which they sign in, a member bound and a member unbound, which name no card.
 //!
-//! Neither holds the subject, by which the issuer knows the person: the log is kept for good, and what names a person leaves with their row. When it was is each line's own time. The two payloads are of one shape, so the kind of a line alone tells one from the other.
+//! Neither says the subject, by which the issuer knows the person, since the log is kept for good. When it was is each line's own time. The two payloads are of one shape, so the kind of a line alone tells one from the other.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
