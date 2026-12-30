@@ -62,8 +62,8 @@ pub(super) fn router(fleet: PostgresFleet, limit: Duration) -> Router {
 
 /// Answers the metrics as the fleet's row holds them now; or 503, with no number, where it cannot be read within the limit, whatever the read waits for, so that the scrape itself fails: the last known number would hide what an alert is for.
 async fn metrics(State((fleet, limit)): State<(Arc<PostgresFleet>, Duration)>) -> Response {
-    match tokio::time::timeout(limit, fleet.runs_out()).await {
-        Ok(Ok(runs_out)) => ([(header::CONTENT_TYPE, TEXT)], text(runs_out)).into_response(),
+    match tokio::time::timeout(limit, fleet.read()).await {
+        Ok(Ok(fleet)) => ([(header::CONTENT_TYPE, TEXT)], text(fleet.runs_out)).into_response(),
         Ok(Err(_)) | Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
     }
 }
