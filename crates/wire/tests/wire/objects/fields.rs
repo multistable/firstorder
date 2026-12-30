@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a field of an object states before any contract is written: of a spec's, what it is for and where its default comes from; and of any, no name that Terraform reserves. And which fields the contracts mark, as the server's own or as fixed when the object is made.
 
-use firstorder_wire::object::unstated;
+use firstorder_wire::object::{Object, unstated};
 use firstorder_wire::{Generated, generated};
+use schemars::JsonSchema;
+use schemars::generate::SchemaSettings;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::contracts::{BOARDS, schema};
@@ -125,6 +128,64 @@ fn a_spec_field_that_a_client_must_give_owes_no_default() {
     );
 }
 
+/// A spec of these tests' own, whose two flags are written as those of a board are in the policy's file: each reads with a default, and is always written.
+#[derive(Serialize, Deserialize, JsonSchema)]
+struct FlaggedSpec {
+    /// What it is called.
+    name: String,
+    /// Whether it is left out of the lists. Absent where it is shown.
+    #[serde(default)]
+    hidden: bool,
+    /// Whether it is open to everyone. Absent where it is.
+    #[serde(default = "open")]
+    open: bool,
+}
+
+/// Returns what a thing is that does not say whether it is open: open.
+const fn open() -> bool {
+    true
+}
+
+/// A field that has a default and is always written owes where its default comes from, since a client may leave it out, though the contract requires it of what is written.
+///
+/// Scenario: a contract is written of an object of this file's own spec, with a `name`, which has no default, and the flags `hidden` and `open`, which each read with one and are always written; it is judged, and judged again once each flag names the program as its default's source.
+///
+/// Expected behavior:
+/// - the contract requires all three;
+/// - each flag is found once, by OUT-004, for its default's source, and `name` is not;
+/// - once each names it, nothing is found.
+#[test]
+fn a_spec_field_with_a_default_that_is_always_written_owes_its_source() {
+    let settings = SchemaSettings::draft2020_12().for_serialize();
+    let root = settings
+        .into_generator()
+        .into_root_schema_for::<Object<FlaggedSpec>>();
+    let mut root = root.to_value();
+    let owed = |root: &Value| {
+        unstated(&[Generated {
+            path: "contracts/flagged.json",
+            text: root.to_string(),
+        }])
+    };
+
+    let silent = owed(&root);
+    let flagged = &mut root["$defs"]["FlaggedSpec"];
+    let required = flagged["required"].clone();
+    for flag in ["hidden", "open"] {
+        flagged["properties"][flag]["x-default-from"] = json!("binary");
+    }
+    let stated = owed(&root);
+
+    assert_eq!(required, json!(["name", "hidden", "open"]));
+    let found = ["hidden", "open"].map(|flag| {
+        format!(
+            "[OUT-004] contracts/flagged.json:1: `Object`'s spec field `{flag}` does not say where its default comes from. — fix: Give the field `x-default-from`, one of the sources that `Source` lists."
+        )
+    });
+    assert_eq!(silent, found);
+    assert_eq!(stated, Vec::<String>::new());
+}
+
 /// A field that takes a name that Terraform reserves in a resource is found, of the spec and of the object alike.
 ///
 /// Scenario: for each of the seven names that Terraform reserves, a board's contract is planted with a field of that name in its spec, which is `hidden` whole, and then with one on the object.
@@ -191,21 +252,25 @@ fn objects() -> Vec<(&'static str, String, Value, Value)> {
     found
 }
 
-/// Each field that a client must give of an object is listed here by hand, so that no field of a spec is made required, and so without a default, unseen.
+/// Each field that a client must give of an object is listed here by hand, so that no field of a spec comes to have no default unseen.
 ///
-/// Scenario: the contracts are written, and the spec of each object that one of them holds is read for the fields that it requires.
+/// Scenario: the contracts are written, and the spec of each object that one of them holds is read for the fields that it requires and states no `default` for. A field that has a default and is always written is required too, and is none of them.
 ///
 /// Expected behavior:
-/// - a tag's spec requires what the tag means, and nothing else;
-/// - no other object's spec requires a field.
+/// - a client must give what a tag means, and nothing else of any object.
 #[test]
 fn each_field_that_a_client_must_give_is_listed() {
-    let required: Vec<(String, Value)> = objects()
-        .into_iter()
-        .filter_map(|(_, name, _, spec)| Some((name, spec.get("required")?.clone())))
-        .collect();
+    let mut given = Vec::new();
+    for (_, name, _, spec) in objects() {
+        for field in spec["required"].as_array().into_iter().flatten() {
+            let field = field.as_str().unwrap();
+            if spec["properties"][field].get("default").is_none() {
+                given.push(format!("{name}.{field}"));
+            }
+        }
+    }
 
-    assert_eq!(required, [("Tag".to_owned(), json!(["means"]))]);
+    assert_eq!(given, ["Tag.means"]);
 }
 
 /// Every object's contract says which of its fields are the server's own, and which fields, its own or its spec's, are fixed when the object is made.
