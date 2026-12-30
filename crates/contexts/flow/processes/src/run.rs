@@ -6,7 +6,7 @@ use std::pin::pin;
 
 use flow_application::{Advanced, ArrivalNumber, Engine, Failed, Failure, Taking};
 use wire::access::OrganisationId;
-use wire::board::CardId;
+use wire::board::{CardId, Seq};
 
 use crate::beat::{Beat, FailedTaking, NotAdvanced, NotWorked, Worked, beat};
 use crate::holding::Unrenewed;
@@ -42,6 +42,15 @@ pub enum Told {
         organisation: OrganisationId,
         /// The arrival, by its number.
         arrival: ArrivalNumber,
+    },
+    /// The engine followed the organisation's log past an unread line: told once at most, as the engine goes past it, since a connection lost as the follow's unit finishes may leave it passed and untold. Its card, where it names one, is due from then on, and each advance of it fails and is told so; one that names no card stops nothing. No later line mends it, so a person is to look at it.
+    Unread {
+        /// The organisation.
+        organisation: OrganisationId,
+        /// The line, by its number in the log.
+        line: Seq,
+        /// The card that it names, where it names one.
+        card: Option<CardId>,
     },
     /// The look at the organisation's card, or its advance, failed, or the card's step panicked: told each time, and the card is tried again, later the longer it has failed.
     NotAdvanced {
@@ -132,7 +141,7 @@ pub async fn run<E: Engine>(
     }
 }
 
-/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the one that was set aside, the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or, after those arrivals, the failure that ended the organisation's portion.
+/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the one that was set aside, each unread line that the follow went past, the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or, after those arrivals and those lines, the failure that ended the organisation's portion.
 fn tell_work(
     organisation: &OrganisationId,
     did: Result<Worked, NotWorked>,
@@ -143,9 +152,11 @@ fn tell_work(
         Err(NotWorked {
             taken,
             set_aside,
+            unread,
             failure,
         }) => {
             tell_taken(organisation, taken, set_aside, tell);
+            tell_unread(organisation, unread, tell);
             tell(Told::NotWorked {
                 organisation: organisation.clone(),
                 failure,
@@ -154,6 +165,7 @@ fn tell_work(
         }
     };
     tell_taken(organisation, worked.taken, worked.set_aside, tell);
+    tell_unread(organisation, worked.followed.unread(), tell);
     if let Some((card, failed)) = worked.rested {
         tell(Told::NotRead {
             organisation: organisation.clone(),
@@ -214,6 +226,21 @@ fn tell_taken(
         tell(Told::SetAside {
             organisation: organisation.clone(),
             arrival,
+        });
+    }
+}
+
+/// Tells `tell` of each unread line that a follow of `organisation`'s log went past, `unread`, in the log's order.
+fn tell_unread(
+    organisation: &OrganisationId,
+    unread: Vec<(Seq, Option<CardId>)>,
+    tell: &mut impl FnMut(Told),
+) {
+    for (line, card) in unread {
+        tell(Told::Unread {
+            organisation: organisation.clone(),
+            line,
+            card,
         });
     }
 }
