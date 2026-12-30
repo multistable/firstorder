@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of what the engine has taken: how far it has taken each organisation's arrivals, how often it failed to take one, and the attempt that it removes once it is known to be gone.
 
+use std::num::NonZeroU64;
+
 use flow_domain::Attempt;
 use wire::flow::AttemptRef;
 
@@ -100,7 +102,7 @@ pub async fn the_failures_of_one_arrival_are_counted_until_another_fails<S: Stor
         (&acme, 2, true),
     ] {
         let unit = fenced_in(stores, id, at(1, 0), number).await;
-        let counted = stores.store_of(id).count_failure(unit, taken(n)).await;
+        let counted = stores.store_of(id).count_failure(unit, arrival(n)).await;
         let (unit, count) = sure(counted, "count_failure");
         counts.push(count);
         if kept {
@@ -109,12 +111,17 @@ pub async fn the_failures_of_one_arrival_are_counted_until_another_fails<S: Stor
     }
     let unfenced = stores.begin_in(acme.clone(), at(2, 0)).await;
     let store = stores.store_of(&acme);
-    let misused = store.count_failure(unfenced, taken(2)).await.err();
+    let misused = store.count_failure(unfenced, arrival(2)).await.err();
     let places = sure(stores.cell(at(3, 0)).places().await, "places");
 
     assert_eq!(counts, [1, 2, 3, 3, 1, 1, 1]);
     assert_eq!(case(misused.as_ref()), Some("Misused"), "{misused:?}");
     assert_eq!(places, []);
+}
+
+/// Returns the number of the arrival `n`, which is not 0.
+fn arrival(n: u64) -> NonZeroU64 {
+    sure(NonZeroU64::new(n).ok_or("zero"), "an arrival's number")
 }
 
 /// A claimed attempt that is known to be gone is removed, by its card, its turn and its number, whether or not it was stopped, and the turn's next is then kept; an attempt of another number, one that no pool claimed, and another organisation's stay, and a unit dropped removes none.
