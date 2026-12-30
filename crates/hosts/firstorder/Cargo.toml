@@ -104,5 +104,11 @@ jsonschema = { version = "0.64.1", default-features = false }
 # named pipe; and `signal`, the signals that a runner blocks, and the hangup that a test of
 # `up` sends its own process. Both with no `unsafe`.
 nix = { version = "0.32.0", default-features = false, features = ["fs", "signal"] }
+# A server over TLS that a test's client calls, with its certificate and the authority that
+# signs it, made as the test runs, so that no key is a file of the repository. `pem`, the
+# authority's text; `ring`, their keys and TLS, over the one crypto library of the build. Left
+# out: `aws_lc_rs`, a second one; and `tls12`, an older TLS, which no test needs.
+rcgen = { version = "0.14.12", default-features = false, features = ["pem", "ring"] }
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"] }
 # The tests read back the credentials file that `org create` or `up` writes.
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }
