@@ -21,10 +21,10 @@ function stay(): void {
 }
 
 /** What happened, the oldest first. The press earlier brings in what a phone leaves out; past that no signed board draws what it opens. */
-function Activity({ port, size, holding }: Drawn): ReactElement {
+function Activity({ port, width, holding }: Drawn): ReactElement {
   const { piece, now, zone } = port;
   const { earlier } = holding.held;
-  const last = size === "phone" ? piece.activity.slice(-LAST) : piece.activity;
+  const last = width === "phone" ? piece.activity.slice(-LAST) : piece.activity;
   const entries = earlier ? piece.activity : last;
   const instants = listed(
     entries.map((entry) => ("at" in entry ? entry.at : undefined)),
@@ -50,9 +50,9 @@ function Activity({ port, size, holding }: Drawn): ReactElement {
 }
 
 /** The control of Activity and Trace, where the work can be read as a trace. */
-function Views({ port, size }: Drawn): ReactNode {
+function Views({ port, width }: Drawn): ReactNode {
   return port.piece.traced ? (
-    <div className={size === "desk" ? "head" : "col"}>
+    <div className={width === "desk" ? "head" : "col"}>
       <Two label="The work">
         <Side stands="pressed" onPress={stay}>
           Activity
@@ -66,18 +66,18 @@ function Views({ port, size }: Drawn): ReactNode {
 }
 
 /** The work, and the comment's box beneath it. Send is quiet while something else on the page holds the reader's answer. */
-export function Work({ port, size, holding }: Drawn): ReactElement {
+export function Work({ port, width, holding }: Drawn): ReactElement {
   const { piece, acts } = port;
   const { words, closing } = holding.held;
   return (
     <section className="col" aria-label="The work">
-      <Views port={port} size={size} holding={holding} />
-      <Activity port={port} size={size} holding={holding} />
+      <Views port={port} width={width} holding={holding} />
+      <Activity port={port} width={width} holding={holding} />
       <CommentBox
         piece={piece.key}
         help={help(piece.standing)}
         send={waits(piece.standing) || closing ? "quiet" : "primary"}
-        size={BUTTONS[size]}
+        size={BUTTONS[width]}
         value={words}
         onChange={writes(holding, (written) => ({ words: written }))}
         onSend={takes(holding, "comment", () => acts.comment(words), { words: "" })}

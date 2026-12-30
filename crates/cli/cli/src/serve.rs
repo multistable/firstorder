@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: one of the program's two parts, the front, which serves the API, or the engine, run on a database until a signal stops it. A line names one address, which logs in as one database role, and each part runs as its own, so a line names one part; `up` runs both.
 //!
-//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of the front's keys and the database's address, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file and says no name of one back, and knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of the front's keys, the database's address and the login there, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file, so it says none of their names back: the host that opens one says it where the file is refused. And it knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -11,7 +11,7 @@ use wire::{Envelope, Saying, Served};
 
 use crate::answers::misread;
 use crate::commands::SERVE;
-use crate::database::{Addresses, database};
+use crate::database::{Addresses, DatabaseGiven, database};
 use crate::refused::Refused;
 use crate::words::{Choice, Flag, Given, Written};
 
@@ -50,12 +50,12 @@ const PARTS: Choice = Choice {
 pub(crate) const PART: Flag =
     Flag::one_of("--part", PARTS).required_or("run `up`, which runs both parts on one machine");
 
-/// The flag that names the file of the key that the front signs its tokens with, which every line that runs the front gives. Its value is never said back, since it may be the key's own text, given in its file's place.
+/// The flag that names the file of the key that the front signs its tokens with, which every line that runs the front gives. This crate never says its value back, since it may be the key's own text, given in its file's place; the host, which opens the file, says the path of one that is there and that it refuses.
 pub(crate) const SIGNING_KEY: Flag = Flag::valued("--signing-key")
     .withheld()
     .not_with("--part", ENGINE);
 
-/// The flag that names the file of the public half of one more key, whose signatures the front takes and which signs nothing. Its value is never said back either, since the private half may be given to it.
+/// The flag that names the file of the public half of one more key, whose signatures the front takes and which signs nothing. Its value is said back as [`SIGNING_KEY`]'s is, since the private half may be given to it.
 pub(crate) const CHECKING_KEY: Flag = Flag::valued("--checking-key")
     .withheld()
     .not_with("--part", ENGINE);
@@ -83,8 +83,8 @@ pub enum Part {
 
 /// What `serve` is asked to serve, as one value.
 pub struct Serving {
-    /// The text of the database's address, from `--database` or from `FIRSTORDER_DATABASE`, which the program's reader read as an address, and which no line writes.
-    pub database: String,
+    /// The database that it serves on, and how the part logs in there.
+    pub database: DatabaseGiven,
     /// Which part it runs.
     pub part: Part,
 }
@@ -103,7 +103,7 @@ pub trait Serve {
     ) -> Result<Served, Box<Refused>>;
 }
 
-/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address is wrong, or that gives the front one address for two, as [`apart`] says, or that names no key for the front to sign with, is refused before anything connects, by the first of these that is so. It prints the address to listen on where the line gives none too, since that is where it listens, and that of the metrics only where the line gives one; and none of the engine.
+/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line is refused before anything connects, by the first of these that is so: an address to listen on, the front's own or that of its metrics, does not read; the two are one address, as [`apart`] says; it names no key for the front to sign with; or the database's address, or the login there, is wrong. It prints the address to listen on where the line gives none too, since that is where it listens, and that of the metrics only where the line gives one; and none of the engine.
 pub(crate) fn answer(
     named: &dyn Addresses,
     serve: &dyn Serve,
@@ -138,7 +138,7 @@ pub(crate) fn answer(
         Some(ENGINE) => Part::Engine,
         Some(_) => return misread(&SERVE, &PARTS.unread(PART.name)),
     };
-    let database = match database(given.value("--database"), named) {
+    let database = match database(given, named) {
         Ok(database) => database,
         Err(refused) => return refused.envelope(&SERVE, args, None),
     };
