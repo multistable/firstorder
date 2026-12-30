@@ -118,8 +118,8 @@ fn a_server_that_is_given_is_judged_and_named_by_its_place() {
     assert_eq!(server.organisation().as_str(), "acme");
     let expected = [
         (
-            "The address that the pool's file holds is no `http://<host>:<port>`.",
-            "Give the pool's file the server's address, as `http://127.0.0.1:7171`, which `up` says once it serves.",
+            "The address that the pool's file holds is neither `https://<host>`, with a port or without, nor `http://<loopback address>:<port>`.",
+            "Give the pool's file the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves.",
         ),
         (
             "The token that the pool's file holds is no token of ours: its text names no organisation.",

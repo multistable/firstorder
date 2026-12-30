@@ -2,21 +2,21 @@
 //! The client's transport over HTTP, against a listener of the test's own that answers one call as the test writes it, and starts no program. They stand here because a test of the command line's row may open no socket: the client's own crate holds the client over a stand-in transport.
 
 use std::io::{ErrorKind, Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use client::{CALL, Client, Filed, Http, Stop, found};
+use client::{CALL, Client, Filed, Http, Server, Stop, found};
 use serde_json::{Value, json};
 use wire::board::{CardView, Command, CommandKey, Create};
 use wire::{Code, Credentials, CredentialsFile, Envelope, Refusal, Sample};
 
 /// The token that every call of these tests carries, but where a test says another: one that names the organisation `acme`.
-const TOKEN: &str = "fo_laptop_acme_xxxx";
+pub(super) const TOKEN: &str = "fo_laptop_acme_xxxx";
 
 /// A listener on a port of the system's choosing, which takes one connection, reads its request whole and answers it with the bytes that the test gave, as far as the client reads them, then closes it.
 pub(crate) struct Canned {
-    /// Its address, as `http://127.0.0.1:<port>`.
+    /// Its address, as `http://127.0.0.1:<port>`, or as `https://` where it speaks TLS.
     pub(crate) address: String,
     /// The request that it read, once it has answered.
     asked: JoinHandle<Vec<u8>>,
@@ -25,17 +25,24 @@ pub(crate) struct Canned {
 impl Canned {
     /// Returns the listener that answers `answer`, nothing where it is empty.
     pub(crate) fn answering(answer: &'static [u8]) -> Self {
+        Self::taking("http", move |mut connection| {
+            answered(&mut connection, answer)
+        })
+    }
+
+    /// Returns the listener at an address of `scheme` that hands `take` the one connection that it takes, and is given by it the request that it read.
+    pub(super) fn taking(
+        scheme: &str,
+        take: impl FnOnce(TcpStream) -> Vec<u8> + Send + 'static,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = format!("http://{}", listener.local_addr().unwrap());
+        let address = format!("{scheme}://{}", listener.local_addr().unwrap());
         let asked = thread::spawn(move || {
-            let (mut connection, _) = listener.accept().unwrap();
+            let (connection, _) = listener.accept().unwrap();
             connection
                 .set_read_timeout(Some(Duration::from_secs(10)))
                 .unwrap();
-            let asked = request(&mut connection);
-            // A client that reads no further than its bound may close the connection before the whole answer is written.
-            connection.write_all(answer).ok();
-            asked
+            take(connection)
         });
         Self { address, asked }
     }
@@ -46,6 +53,22 @@ impl Canned {
             .unwrap()
             .to_lowercase()
     }
+
+    /// Returns the request that the listener read, as [`asked`](Self::asked) does, or nothing where no client called it by now: the test then makes a connection of its own, which says nothing, so that the listener waits for no other.
+    pub(crate) fn heard(self) -> String {
+        let (_, at) = self.address.split_once("://").unwrap();
+        // One that a client called may have closed already.
+        drop(TcpStream::connect(at));
+        self.asked()
+    }
+}
+
+/// Returns the request that `connection` sends, once it was answered `answer`.
+pub(super) fn answered(connection: &mut (impl Read + Write), answer: &[u8]) -> Vec<u8> {
+    let asked = request(connection);
+    // A client that reads no further than its bound may close the connection before the whole answer is written.
+    connection.write_all(answer).ok();
+    asked
 }
 
 /// Returns the request that `connection` sends, its head and a body as long as its `content-length` says.
@@ -79,12 +102,14 @@ fn http(address: &str) -> Http {
 
 /// Returns the transport to the server at `address`, from the environment, with the token of these tests, each of whose calls takes `bound` at most.
 fn bounded(address: &str, bound: Duration) -> Http {
-    Http::new(
-        found(Some(address.into()), Some(TOKEN.into()), || {
-            Filed::Missing(None)
-        }),
-        bound,
-    )
+    Http::new(server(address), bound)
+}
+
+/// Returns the server at `address`, from the environment, with the token of these tests, or why it is none.
+pub(super) fn server(address: &str) -> Result<Server, Box<Stop>> {
+    found(Some(address.into()), Some(TOKEN.into()), || {
+        Filed::Missing(None)
+    })
 }
 
 /// Returns an address where nothing listens: a port that the system gave, and then took back.
@@ -94,7 +119,7 @@ pub(crate) fn nowhere() -> String {
 }
 
 /// Returns `stop`'s refusal and its fix, written as JSON, as the command line prints them.
-fn said(stop: &Stop) -> Value {
+pub(super) fn said(stop: &Stop) -> Value {
     json!({"error": serde_json::to_value(&stop.refusal).unwrap(), "fix": stop.fix})
 }
 

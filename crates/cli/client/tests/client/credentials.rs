@@ -4,7 +4,7 @@
 use std::cell::Cell;
 use std::ffi::OsString;
 
-use firstorder_client::{Filed, Reach, Source, Stop, found};
+use firstorder_client::{Filed, Reach, Source, Stop, address, found};
 use wire::{Code, Credentials, CredentialsFile};
 
 /// Where these tests' credentials file stands.
@@ -40,6 +40,26 @@ fn read() -> Filed {
     filed(ADDRESS, TOKEN)
 }
 
+/// Returns why no server at `url` is called with `token`, from the variables and then from the credentials file at [`PATH`], with nothing of the other place named.
+fn refused(url: &str, token: &str) -> [Stop; 2] {
+    [
+        found(Some(url.into()), Some(token.into()), read),
+        found(None, None, || filed(url, token)),
+    ]
+    .map(|found| *found.unwrap_err())
+}
+
+/// Returns the refusal, `usage`, that each of the two places gives of its address, by `sentence`, which is handed the place, and by `fix`, or else the place's own.
+fn of_an_address(sentence: impl Fn(&str) -> String, fix: Option<&str>) -> [Stop; 2] {
+    let file = format!("the credentials file at `{PATH}`");
+    let write = format!(
+        "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or run `firstorder up` in a git repository, which writes the credentials file `{PATH}`."
+    );
+    let give = "Give `FIRSTORDER_URL` the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves.";
+    [("`FIRSTORDER_URL`", give), (&file, &write)]
+        .map(|(whence, own)| Stop::new(Code::Usage, &sentence(whence), fix.unwrap_or(own)))
+}
+
 /// Returns the code and the sentence of `stop`.
 fn said(stop: &Stop) -> (Code, String) {
     let code = serde_json::from_value(serde_json::to_value(stop.refusal.code()).unwrap()).unwrap();
@@ -65,18 +85,18 @@ fn the_address_and_the_token_come_from_one_place() {
     let variable = |text: &str| Some(OsString::from(text));
 
     let both = found(
-        variable("http://10.0.0.1:7000/"),
+        variable("https://board.example.com/"),
         variable("fo_laptop_beta_env"),
         file,
     )
     .unwrap();
-    let address = found(variable("http://10.0.0.1:7000"), None, file).unwrap_err();
+    let address = found(variable("https://board.example.com"), None, file).unwrap_err();
 
     assert_eq!(asked.get(), 0);
     assert_eq!(
         (both.url(), both.token(), both.source()),
         (
-            "http://10.0.0.1:7000",
+            "https://board.example.com",
             "fo_laptop_beta_env",
             &Source::Variables
         )
@@ -122,7 +142,10 @@ fn the_first_credentials_of_the_file_are_called_with() {
         path: PATH.to_owned(),
         credentials: CredentialsFile {
             first: first(),
-            others: vec![credentials("http://10.0.0.1:7000", "fo_laptop_beta_other")],
+            others: vec![credentials(
+                "https://board.example.com",
+                "fo_laptop_beta_other",
+            )],
         },
     };
     let alone = Filed::FirstAlone {
@@ -145,16 +168,14 @@ fn the_first_credentials_of_the_file_are_called_with() {
     }
 }
 
-/// No server is named, or the file is not read, is `not_signed_in`; an address that is no `http://<host>:<port>` is `usage`, naming where it came from.
+/// No server is named, or the file is not read, is `not_signed_in`.
 ///
-/// Scenario: the server is found with no variable and no file, no file where the environment names no folder, a file open to others, a file that is not read; in the variable, an address with a user in it, ones whose port is past 65535, no number, empty, missing or 0, and one with a query; and an address in the file with a path.
+/// Scenario: the server is found with no variable and no file, no file where the environment names no folder, a file open to others, and a file that is not read.
 ///
 /// Expected behavior:
-/// - the first four are `not_signed_in`, each with its sentence;
-/// - each address is `usage`, naming its variable or its file.
+/// - each is `not_signed_in`, with its sentence.
 #[test]
 fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
-    let variable = |text: &str| Some(OsString::from(text));
     let refused = [
         found(None, None, || Filed::Missing(Some(PATH.to_owned()))),
         found(None, None, || Filed::Missing(None)),
@@ -163,14 +184,6 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
             path: Reach::Reached(PATH.to_owned()),
             why: "it is a folder.".to_owned(),
         }),
-        found(variable("http://user@10.0.0.1:7000"), None, read),
-        found(variable("http://127.0.0.1:99999"), None, read),
-        found(variable("http://host:abc"), None, read),
-        found(variable("http://host:"), None, read),
-        found(variable("http://host"), None, read),
-        found(variable("http://127.0.0.1:0"), None, read),
-        found(variable("http://127.0.0.1:7171?at=1"), None, read),
-        found(None, None, || filed("http://127.0.0.1:7171/v1", TOKEN)),
     ];
     let said: Vec<(Code, String)> = refused
         .iter()
@@ -184,16 +197,131 @@ fn a_server_that_is_not_found_is_refused_with_where_it_was_looked_for() {
             (Code::NotSignedIn, "No server is named: `FIRSTORDER_URL` is not set, and the environment names no folder to look for a credentials file in.".to_owned()),
             (Code::NotSignedIn, format!("The credentials file at `{PATH}` may be read or written by others than its owner, so it is not read.")),
             (Code::NotSignedIn, format!("The credentials file at `{PATH}` is not read: it is a folder.")),
-            (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
-            (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
-            (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
-            (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
-            (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
-            (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
-            (Code::Usage, "The address that `FIRSTORDER_URL` holds is no `http://<host>:<port>`.".to_owned()),
-            (Code::Usage, format!("The address that the credentials file at `{PATH}` holds is no `http://<host>:<port>`.")),
         ]
     );
+}
+
+/// A server's address is one of TLS, with a port or without, or one of plain HTTP at a loopback address and its port, and is written again from what was read of it.
+///
+/// Scenario: an address is read of each: of TLS by a name, by a name in capitals under a scheme in capitals, with a port, with a `/` after it, by an address of IPv4 and by one of IPv6; and of plain HTTP at two loopback addresses of IPv4 and at the one of IPv6, one of them with a `/` after it, and one with a port written with a zero before it.
+///
+/// Expected behavior:
+/// - each is the address, its scheme in small letters, with no `/` after it, and its port as a number is written.
+#[test]
+fn an_address_is_one_of_tls_or_one_of_the_loopback() {
+    for (text, read) in [
+        ("https://board.example.com", "https://board.example.com"),
+        ("HTTPS://Board.example.com", "https://Board.example.com"),
+        (
+            "https://board.example.com:7443",
+            "https://board.example.com:7443",
+        ),
+        ("https://board.example.com/", "https://board.example.com"),
+        ("https://10.0.0.1:7443", "https://10.0.0.1:7443"),
+        ("https://[2001:db8::1]:7443/", "https://[2001:db8::1]:7443"),
+        ("http://127.0.0.1:7171", "http://127.0.0.1:7171"),
+        ("http://127.1.2.3:7171/", "http://127.1.2.3:7171"),
+        ("http://[::1]:7171", "http://[::1]:7171"),
+        ("http://127.0.0.1:07171", "http://127.0.0.1:7171"),
+    ] {
+        assert_eq!(address(text).as_deref(), Some(read), "{text}");
+    }
+}
+
+/// An address that is not written as a server's is `usage`, naming where it came from, and its fix says how one is written, over TLS and on this machine.
+///
+/// Scenario: the server is found with each of these in `FIRSTORDER_URL`, and then in the credentials file: over plain HTTP at a loopback address, ones whose port is past 65535, no number, empty, missing or 0, and ones with a path, a query and a fragment; over TLS, ones whose port is past 65535, empty or 0, ones with a user, a path, a query and a fragment, and one whose host no certificate can name; one of plain HTTP whose user is written as the loopback address, and whose host is another; one with no host; one of another scheme; one with no scheme; and one that is no address at all.
+///
+/// Expected behavior:
+/// - each is refused whole by one sentence but for the name of its place, and with that place's own fix.
+#[test]
+fn an_address_that_is_not_written_as_a_servers_is_refused() {
+    let expected = of_an_address(
+        |whence| {
+            format!(
+                "The address that {whence} holds is neither `https://<host>`, with a port or without, nor `http://<loopback address>:<port>`."
+            )
+        },
+        None,
+    );
+    for url in [
+        "http://127.0.0.1:99999",
+        "http://127.0.0.1:abc",
+        "http://127.0.0.1:",
+        "http://127.0.0.1",
+        "http://127.0.0.1:0",
+        "http://127.0.0.1:7171/v1",
+        "http://127.0.0.1:7171?at=1",
+        "http://127.0.0.1:7171#at",
+        "https://board.example.com:99999",
+        "https://board.example.com:",
+        "https://board.example.com:0",
+        "https://user@board.example.com",
+        "https://board.example.com/v1",
+        "https://board.example.com?at=1",
+        "https://board.example.com#at",
+        "https://board..example.com",
+        "http://127.0.0.1@board.example.com:80",
+        "https://:7443",
+        "ftp://board.example.com",
+        "board.example.com:7443",
+        "no address",
+    ] {
+        assert_eq!(refused(url, TOKEN), expected, "{url}");
+    }
+}
+
+/// An address of plain HTTP whose host is anything but a loopback address is refused before a token goes there in the clear: it is judged by the address that would be called, read as one, and never by how its text opens.
+///
+/// Scenario: the server is found with each of these hosts over plain HTTP, in `FIRSTORDER_URL` and then in the credentials file: a name; `localhost`; a name that opens as the loopback address does; the address that stands for every one of a machine's; one of a private network, with a port and with none; that same one written as an address of IPv6; the loopback address in a short form that only some programs read; and the address of IPv6 that stands for every one.
+///
+/// Expected behavior:
+/// - each is refused whole, by one sentence but for the name of its place, which says that a token would go in the clear;
+/// - each fix gives an address of TLS, and a loopback address by its number, since a name, `localhost` among them, is taken for none.
+#[test]
+fn plain_http_is_spoken_to_a_loopback_address_alone() {
+    let expected = of_an_address(
+        |whence| {
+            format!(
+                "The address that {whence} holds is one of plain HTTP, `http://`, whose host is no loopback address, so a token would go there in the clear, and none is sent."
+            )
+        },
+        Some(
+            "Name the server by its address of TLS, as `https://<host>`; or, where it runs on this machine, by a loopback address, as `http://127.0.0.1:7171`: a name, `localhost` among them, is taken for none.",
+        ),
+    );
+    for host in [
+        "board.example.com:80",
+        "localhost:7171",
+        "127.0.0.1.board.example.com:80",
+        "0.0.0.0:7171",
+        "10.0.0.1:80",
+        "10.0.0.1",
+        "[::ffff:10.0.0.1]:80",
+        "127.1:80",
+        "[::]:7171",
+    ] {
+        assert_eq!(
+            refused(&format!("http://{host}"), TOKEN),
+            expected,
+            "{host}"
+        );
+    }
+}
+
+/// An address and a token that are both wrong are refused in one way wherever they were found, for the address, since a token goes only to the address that it came with.
+///
+/// Scenario: an address of plain HTTP at a name, and one over TLS with a path, are each found with a token that no header can carry and with one that names no organisation; first in the variables, and then in the credentials file.
+///
+/// Expected behavior:
+/// - each pair is refused as its address is with a token that is one, whichever place holds them.
+#[test]
+fn an_address_and_a_token_both_wrong_are_refused_for_the_address_wherever_they_are() {
+    for url in ["http://board.example.com", "https://board.example.com/v1"] {
+        for token in ["fo_laptop_acme_xx\nxx", "fo_laptop_xxxx"] {
+            assert_eq!(refused(url, token), refused(url, TOKEN), "{url} {token:?}");
+        }
+    }
 }
 
 /// The fix for a credentials file that is not read says to move the file away where one is reached, and to mend its folder where none can be, since nothing can be moved from a folder that its user may not enter.
@@ -256,40 +384,27 @@ fn the_fix_for_a_file_open_to_others_runs_as_written() {
 
 /// A token that no header can carry is `usage` as the server is found, before any call, naming its variable or its file; the library of HTTP reads what a header may carry.
 ///
-/// Scenario: the server is found with a token holding a line break in `FIRSTORDER_TOKEN`, and with one holding a carriage return and one holding a byte of nothing in the credentials file.
+/// Scenario: the server is found with a token that holds a line break, one that holds a carriage return and one that holds a byte of nothing, each in `FIRSTORDER_TOKEN`, and then in the credentials file.
 ///
 /// Expected behavior:
 /// - each is `usage`, saying that the token cannot be carried in a header, naming `FIRSTORDER_TOKEN` or the file.
 #[test]
 fn a_token_that_no_header_can_carry_is_refused_before_any_call() {
-    let refused = [
-        found(
-            Some("http://10.0.0.1:7000".into()),
-            Some("fo_laptop\nxxxx".into()),
-            read,
-        ),
-        found(None, None, || filed(ADDRESS, "fo_laptop\rxxxx")),
-        found(None, None, || filed(ADDRESS, "fo_laptop\0xxxx")),
-    ];
-    let said: Vec<(Code, String)> = refused
-        .iter()
-        .map(|found| said(found.as_ref().unwrap_err()))
-        .collect();
+    let expected = [
+        "`FIRSTORDER_TOKEN`".to_owned(),
+        format!("the credentials file at `{PATH}`"),
+    ]
+    .map(|whence| {
+        let sentence = format!(
+            "The token that {whence} holds cannot be carried in a header: it holds a line break, or another character that no header may."
+        );
+        (Code::Usage, sentence)
+    });
 
-    let file = (
-        Code::Usage,
-        format!(
-            "The token that the credentials file at `{PATH}` holds cannot be carried in a header: it holds a line break, or another character that no header may."
-        ),
-    );
-    assert_eq!(
-        said,
-        [
-            (Code::Usage, "The token that `FIRSTORDER_TOKEN` holds cannot be carried in a header: it holds a line break, or another character that no header may.".to_owned()),
-            file.clone(),
-            file,
-        ]
-    );
+    for token in ["fo_laptop\nxxxx", "fo_laptop\rxxxx", "fo_laptop\0xxxx"] {
+        let said = refused(ADDRESS, token).map(|stop| said(&stop));
+        assert_eq!(said, expected, "{token:?}");
+    }
 }
 
 /// A token whose text names no organisation is `usage` as the server is found, before any call, naming its variable or its file and holding nothing of the token: there is no organisation whose endpoints it could call.
@@ -327,107 +442,11 @@ fn a_token_that_names_no_organisation_is_refused_before_any_call() {
         "fo_laptop_D3bug_xxxx",
         "fo_laptop_d3bug_",
     ] {
-        let refused = [
-            found(
-                Some("http://10.0.0.1:7000".into()),
-                Some(token.into()),
-                read,
-            ),
-            found(None, None, || filed(ADDRESS, token)),
-        ];
-
-        for (found, (sentence, fix)) in refused.iter().zip(&places) {
-            let stop = found.as_ref().unwrap_err();
+        for (stop, (sentence, fix)) in refused(ADDRESS, token).iter().zip(&places) {
             assert_eq!(said(stop), (Code::Usage, sentence.clone()), "{token}");
             assert_eq!(stop.fix.as_ref(), Some(fix), "{token}");
             let written = format!("{stop:?}").to_lowercase();
             assert!(!written.contains("d3bug"), "{token}: {written}");
-        }
-    }
-}
-
-/// An address of TLS is told apart, in the variable and in the file: the command line speaks no TLS yet, and its fix offers no other scheme, which would carry the token in the clear.
-///
-/// Scenario: the server is found with `https://board.example.com` in `FIRSTORDER_URL`, and with `HTTPS://board.example.com:7443` in the credentials file.
-///
-/// Expected behavior:
-/// - each is `usage`, saying that the command line speaks no TLS yet and calls a server over plain HTTP alone, naming its variable or its file;
-/// - neither fix names a scheme.
-#[test]
-fn an_address_of_tls_is_told_apart_and_no_other_scheme_is_offered() {
-    let refused = [
-        found(Some("https://board.example.com".into()), None, read),
-        found(None, None, || {
-            filed("HTTPS://board.example.com:7443", TOKEN)
-        }),
-    ];
-
-    let sentence = |whence: &str| {
-        format!(
-            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as the one that `up` runs."
-        )
-    };
-    for (found, whence) in refused.iter().zip([
-        "`FIRSTORDER_URL`".to_owned(),
-        format!("the credentials file at `{PATH}`"),
-    ]) {
-        let stop = found.as_ref().unwrap_err();
-        assert_eq!(said(stop), (Code::Usage, sentence(&whence)));
-        let fix = stop.fix.as_deref().unwrap();
-        assert!(!fix.contains("http:") && !fix.contains("https:"), "{fix}");
-    }
-}
-
-/// An address and a token that are both wrong are refused in one way wherever they were found, for the address, since a token goes only to the address that it came with.
-///
-/// Scenario: each of an address of TLS, `https://board.example.com`, and an address with no port, `http://board.example.com`, is found with each of a token that no header can carry and a token that names no organisation; first in the variables, and then in the credentials file.
-///
-/// Expected behavior:
-/// - each pair is `usage` for its address, in the variables and in the file, by one sentence but for the name of the place;
-/// - each fix is the address's: one for an address of TLS, whatever its place, and for the other its place's own, to give the variable an address or to write the file again.
-#[test]
-fn an_address_and_a_token_both_wrong_are_refused_for_the_address_wherever_they_are() {
-    let of_tls = |whence: &str| {
-        format!(
-            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as the one that `up` runs."
-        )
-    };
-    let of_none =
-        |whence: &str| format!("The address that {whence} holds is no `http://<host>:<port>`.");
-    let variable = "`FIRSTORDER_URL`";
-    let file = format!("the credentials file at `{PATH}`");
-    let elsewhere = "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `up` runs on this machine.";
-    let give = "Give `FIRSTORDER_URL` the server's address, as `http://127.0.0.1:7171`, which `up` says once it serves.";
-    let write = format!(
-        "Set `FIRSTORDER_URL` and `FIRSTORDER_TOKEN`, or run `firstorder up` in a git repository, which writes the credentials file `{PATH}`."
-    );
-    let addresses = [
-        (
-            "https://board.example.com",
-            [(of_tls(variable), elsewhere), (of_tls(&file), elsewhere)],
-        ),
-        (
-            "http://board.example.com",
-            [(of_none(variable), give), (of_none(&file), write.as_str())],
-        ),
-    ];
-
-    for (url, expected) in addresses {
-        for token in ["fo_laptop_acme_xx\nxx", "fo_laptop_xxxx"] {
-            let places = [
-                found(Some(url.into()), Some(token.into()), read),
-                found(None, None, || filed(url, token)),
-            ];
-
-            for (found, (sentence, fix)) in places.iter().zip(&expected) {
-                let stop = found.as_ref().unwrap_err();
-                assert_eq!(
-                    said(stop),
-                    (Code::Usage, sentence.clone()),
-                    "{url} {token:?}"
-                );
-                assert_eq!(stop.fix.as_deref(), Some(*fix), "{url} {token:?}");
-            }
         }
     }
 }
@@ -442,7 +461,7 @@ fn an_address_and_a_token_both_wrong_are_refused_for_the_address_wherever_they_a
 fn no_debug_writes_the_token() {
     let holding = || filed(ADDRESS, "fo_laptop_acme_d3bugfilexxxx");
     let from_variables = found(
-        Some("http://10.0.0.1:7000".into()),
+        Some("https://board.example.com".into()),
         Some("fo_laptop_acme_d3bugenvxxxx".into()),
         holding,
     )
@@ -454,8 +473,8 @@ fn no_debug_writes_the_token() {
     };
 
     let written = [
-        (format!("{from_variables:?}"), "http://10.0.0.1:7000"),
-        (format!("{from_variables:#?}"), "http://10.0.0.1:7000"),
+        (format!("{from_variables:?}"), "https://board.example.com"),
+        (format!("{from_variables:#?}"), "https://board.example.com"),
         (format!("{from_file:?}"), "http://127.0.0.1:7171"),
         (format!("{from_file:#?}"), "http://127.0.0.1:7171"),
         (format!("{:?}", holding()), PATH),

@@ -20,13 +20,15 @@ use runner::{
 use serde_json::{Value, json};
 use wire::board::Seconds;
 use wire::flow::{
-    AttemptRef, ClaimedArrival, GoneArrival, Loss, RegisterCall, ReturnArrival, WorkOrder,
+    Acknowledged, AttemptRef, ClaimedArrival, GoneArrival, Loss, RegisterCall, ReturnArrival,
+    WorkOrder,
 };
 use wire::{Code, Envelope, Open, Refusal, Sample as _};
 
 use super::pool::OnThisMachine;
 use crate::calls::{made_up, served};
 use crate::cards::http::{Canned, answer, nowhere};
+use crate::cards::tls::vouched_for;
 use crate::endpoints::runners::{pool, token};
 use crate::policy::folder;
 use crate::serve::{LOCAL, beating, engine_of, fresh, local};
@@ -388,6 +390,27 @@ fn what_no_program_answers_is_met_by_its_kind() {
             "{asked}"
         );
     }
+}
+
+/// A server over TLS that is not believed ends a runner at its first call, since a person must mend it, and is sent nothing.
+///
+/// Scenario: a runner runs against a server over TLS whose certificate is signed by an authority that the test made, which the machine does not trust, and which would answer that the call was taken.
+///
+/// Expected behavior:
+/// - the server hears nothing;
+/// - the runner ended with a refusal, `usage`, before it asked what to do next.
+#[test]
+fn a_server_that_is_not_believed_ends_a_runner() {
+    let taken = Envelope::answered("register", Acknowledged::default(), Vec::new());
+    let taken = serde_json::to_string(&taken).unwrap();
+    let (server, _) = vouched_for(answer("200 OK", &taken));
+    let runner = runner_of("runner-1", "1a2b3c4", POOL);
+
+    let (ended, went) = run(&runner, &program(&server.address, &made_up(LOCAL), POOL));
+
+    assert_eq!(server.heard(), "");
+    assert_eq!(went, []);
+    assert_eq!(ending(ended).refusal.code(), Code::Usage);
 }
 
 /// A runner gives a call up later than the program lets a `claim` wait, so that one that waits for all of its time is heard.
