@@ -233,9 +233,14 @@ pub(crate) fn split(pieces: &[u8]) -> Command {
 pub(crate) const fn misused(failure: Option<&Failure>) -> bool {
     match failure {
         Some(Failure::Misused(_)) => true,
-        Some(Failure::Busy(_) | Failure::Lost | Failure::Raced | Failure::Corrupt(_)) | None => {
-            false
-        }
+        Some(
+            Failure::Busy(_)
+            | Failure::Lost
+            | Failure::Raced
+            | Failure::Unread(_)
+            | Failure::Corrupt(_),
+        )
+        | None => false,
     }
 }
 

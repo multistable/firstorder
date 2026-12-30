@@ -193,12 +193,12 @@ async fn a_row_that_the_store_must_find_and_does_not_is_corrupt() {
     );
 }
 
-/// A value that does not read as its type is `Corrupt`: a line's body that is not of its kind's shape, said by the store, or a null in a column that the query's description says holds none, said by the driver with no code.
+/// A value that does not read as its type is told as what it is: a line's body that is not of its kind's shape is `Unread`, said by the store, and a null in a column that the query's description says holds none is `Corrupt`, said by the driver with no code.
 ///
 /// Scenario: a card is created on `main`, and the body of its line is set by hand to an empty object; it is locked. Then `main`'s next number is set by hand to null, and `main` is locked.
 ///
 /// Expected behavior:
-/// - the card's lock is `Corrupt`, naming the line 1 and its kind `card.created`;
+/// - the card's lock is `Unread`, naming the line 1 and its kind `card.created`;
 /// - the board's lock is `Corrupt`, saying that the driver failed and Postgres gave no code.
 #[tokio::test]
 async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
@@ -222,7 +222,7 @@ async fn a_value_that_does_not_read_as_its_type_is_corrupt() {
 
     assert_eq!(
         body,
-        Some(Failure::Corrupt(
+        Some(Failure::Unread(
             "The line 1 of the log does not read as a line of `card.created`.".to_owned()
         ))
     );

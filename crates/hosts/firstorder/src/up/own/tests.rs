@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Where the Postgres that `up` runs keeps its folders, and what a person is told where it is not up. No Postgres runs here: where one is started, it is the crate's stand-in for its programs.
 
+use std::collections::BTreeSet;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -10,7 +11,10 @@ use serde_json::{Value, json};
 use wire::Code;
 
 use super::{Homes, folders, mended, stopped, unstarted};
-use crate::refused::parts;
+use crate::refused::{parts, reason};
+
+/// The published contract of a refusal, whose sentence of each code lists the finer causes that it has.
+const REFUSAL: &str = include_str!("../../../../../../contracts/refusal.json");
 
 /// The repository of the tests that need no other.
 const ROOT: &str = "/work/firstorder";
@@ -139,21 +143,20 @@ fn a_home_too_long_for_a_socket_is_refused_with_the_way_out() {
     let (over, socket) = started(longest + 1);
 
     assert_eq!(fits, Ok(()));
-    let (code, _, fix, details) = parts(&unstarted(&over.unwrap_err()));
+    let refused = unstarted(&over.unwrap_err());
+    let (code, _, fix, details) = parts(&refused);
     assert_eq!(code, Code::DatabaseDown);
     assert_eq!(
         fix,
         "Name a database of your own, as `up --database <address>`: no socket of Postgres can stand in that folder."
     );
-    assert_eq!(
-        details,
-        json!({"reason": "socket_folder", "folder": socket.display().to_string()})
-    );
+    assert_eq!(details, json!({"folder": socket.display().to_string()}));
+    assert_eq!(reason(&refused), "socket_folder");
     assert!(!socket.exists());
 }
 
-/// Why no Postgres starts, with what its refusal is to hold: the code, the details, and the words with which its fix is to begin.
-type Case = (NotStarted, Code, Value, &'static str);
+/// Why no Postgres starts, with what its refusal is to hold: the code, the finer cause, the details, each of the two null where it says none, and the words with which its fix is to begin.
+type Case = (NotStarted, Code, Value, Value, &'static str);
 
 /// How the fix begins of a person whom no Postgres of the program's own can serve.
 const OWN: &str = "Name a database of your own, as `up --database <address>`";
@@ -161,9 +164,9 @@ const OWN: &str = "Name a database of your own, as `up --database <address>`";
 /// The fix of a folder that the machine did not let be used.
 const USABLE: &str = "Make `/f` a folder that this user may read and write in, with room left on its disk, and run `up` again; or name a database of your own, as `up --database <address>`.";
 
-/// Returns the details of a refusal for `reason` that is of the folder `/f`.
-fn within(reason: &str) -> Value {
-    json!({"reason": reason, "folder": "/f"})
+/// Returns the details of a refusal that is of the folder `/f`.
+fn within() -> Value {
+    json!({"folder": "/f"})
 }
 
 /// Returns each case in which the archive of the build was not unpacked.
@@ -201,22 +204,24 @@ fn not_unpacked() -> Vec<Case> {
         (
             NotStarted::NotUnpacked(away),
             Code::Away,
+            Value::Null,
             json!({ "address": address() }),
             "See that this machine reaches that address",
         ),
         (
             NotStarted::NotUnpacked(cache),
             Code::DatabaseDown,
-            within("folder"),
+            json!("folder"),
+            within(),
             USABLE,
         ),
     ];
     cases.extend(bad.map(|why| {
-        let details = json!({"reason": "bad_archive"});
         (
             NotStarted::NotUnpacked(why),
             Code::DatabaseDown,
-            details,
+            json!("bad_archive"),
+            Value::Null,
             OWN,
         )
     }));
@@ -263,20 +268,16 @@ fn not_started() -> Vec<Case> {
         "Remove `/f`, and run `up` again, which unpacks the build again; or name a database";
     let mend = "Mend what its last words name, and run `up` again; or name a database";
     [
-        (NotStarted::Root, json!({"reason": "root"}), root),
-        (
-            NotStarted::NoBuild(loader),
-            json!({"reason": "no_build"}),
-            OWN,
-        ),
-        (socket, within("socket_folder"), OWN),
-        (major, within("another_major"), move_away),
-        (used, within("in_use"), stop_it),
-        (unusable, within("folder"), USABLE),
-        (not_run, within("not_run"), remove),
-        (ended, json!({"reason": "ended"}), mend),
+        (NotStarted::Root, "root", Value::Null, root),
+        (NotStarted::NoBuild(loader), "no_build", Value::Null, OWN),
+        (socket, "socket_folder", within(), OWN),
+        (major, "another_major", within(), move_away),
+        (used, "in_use", within(), stop_it),
+        (unusable, "folder", within(), USABLE),
+        (not_run, "not_run", within(), remove),
+        (ended, "ended", Value::Null, mend),
     ]
-    .map(|(why, details, fix)| (why, Code::DatabaseDown, details, fix))
+    .map(|(why, reason, details, fix)| (why, Code::DatabaseDown, json!(reason), details, fix))
     .into()
 }
 
@@ -285,24 +286,56 @@ fn not_started() -> Vec<Case> {
 /// Scenario: each case of why no Postgres starts is read as `up` answers it, and then the stop that came before it served.
 ///
 /// Expected behavior:
-/// - each is refused with its own sentence as the message, and with the code, the details and the fix that the two tables give it: `away` for the archive that was not fetched, and `database_down` for the others;
-/// - the stop is `database_down` for the reason `stopped`, whose fix is to run `up` again.
+/// - each is refused with its own sentence as the message, and with the code, the details, the finer cause and the fix that the two tables give it: `away`, with no finer cause, for the archive that was not fetched, and `database_down` for the others, whose details never hold the cause;
+/// - the stop is `away`, with no finer cause and no details, whose fix is to run `up` again.
 #[test]
 fn each_reason_has_one_next_step_and_none_is_a_bug() {
-    for (why, code, details, fix) in not_unpacked().into_iter().chain(not_started()) {
-        let refused = parts(&unstarted(&why));
+    for (why, code, cause, details, fix) in not_unpacked().into_iter().chain(not_started()) {
+        let refusal = unstarted(&why);
+        let refused = parts(&refusal);
         assert_eq!(refused.0, code, "{why}");
         assert!(refused.1.contains(&why.to_string()), "{}", refused.1);
         assert!(refused.2.starts_with(fix), "{}", refused.2);
-        assert_eq!(refused.3, details);
+        assert_eq!(refused.3, details, "{why}");
+        assert_eq!(reason(&refusal), cause, "{why}");
     }
-    let (code, _, fix, details) = parts(&stopped());
-    assert_eq!(code, Code::DatabaseDown);
+    let refusal = stopped();
+    let (code, _, fix, details) = parts(&refusal);
+    assert_eq!(code, Code::Away);
     assert_eq!(
         fix,
         "Run `up` again, which goes on from what this run made."
     );
-    assert_eq!(details, json!({"reason": "stopped"}));
+    assert_eq!((details, reason(&refusal)), (Value::Null, Value::Null));
+}
+
+/// The published sentence of `database_down` lists the finer causes that `up` gives it, and no other, so that a caller finds there each word that it may meet.
+///
+/// Scenario: the words between backticks that follow "`reason` says why" in the contract's sentence of `database_down` are read, and so is the finer cause of each case of why no Postgres starts that is refused with that code.
+///
+/// Expected behavior:
+/// - the sentence lists nine causes, each once, and they are those of the cases.
+#[test]
+fn the_published_sentence_lists_each_cause_that_up_gives() {
+    let contract: Value = serde_json::from_str(REFUSAL).unwrap();
+    let sentence = &contract["$defs"]["Code"]["x-known-values"]["database_down"];
+    let (_, after) = sentence
+        .as_str()
+        .and_then(|sentence| sentence.split_once("`reason` says why: "))
+        .unwrap();
+    let listed: Vec<&str> = after.split('`').skip(1).step_by(2).collect();
+
+    let given: BTreeSet<String> = not_unpacked()
+        .into_iter()
+        .chain(not_started())
+        .map(|(why, ..)| unstarted(&why))
+        .filter(|refused| refused.refusal.code() == Code::DatabaseDown)
+        .map(|refused| reason(&refused).as_str().unwrap().to_owned())
+        .collect();
+
+    assert_eq!(listed.len(), 9, "{listed:?}");
+    let listed: BTreeSet<String> = listed.into_iter().map(str::to_owned).collect();
+    assert_eq!(listed, given);
 }
 
 /// What a step refuses on the program's own Postgres is told with a fix that a person can follow there, since they named no database.
