@@ -83,10 +83,10 @@ impl Cell for PostgresCell {
         Ok(every)
     }
 
-    async fn organisations_due(&self) -> Result<Vec<OrganisationId>, Failure> {
+    async fn organisations_due(&self, rest: Option<Time>) -> Result<Vec<OrganisationId>, Failure> {
         let mut reading = self.reading().await?;
         let mut due = BTreeSet::from_iter(runs::organisations_due(&mut reading).await?);
-        due.extend(effects::organisations_due(&mut reading).await?);
+        due.extend(effects::organisations_due(&mut reading, rest).await?);
         reading.finish().await.map_err(read)?;
         Ok(due.into_iter().collect())
     }

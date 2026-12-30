@@ -229,15 +229,20 @@ impl Effects for PostgresEffects {
     }
 }
 
-/// Returns each organisation that owes an effect whose next try may begin by the time of `reading`, once, as the cell's `organisations_due` says: `reading` is bound to no organisation, so that it gives every organisation's effects to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
+/// Returns each organisation that owes an effect whose next try may begin by the time of `reading`, once, or none where the forge rests until `rest` and that is after that time, as the cell's `organisations_due` says: `reading` is bound to no organisation, so that it gives every organisation's effects to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
 ///
 /// # Errors
 ///
 /// [`Failure::Misused`] where that time is before the least that the store keeps; [`Failure::Corrupt`] where the clock reads past what a time holds, or a row's organisation is no organisation's id; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn organisations_due(
     reading: &mut Transaction,
+    rest: Option<Time>,
 ) -> Result<Vec<OrganisationId>, Failure> {
-    let at = written(time(reading.time().await.map_err(read)?)?)?;
+    let at = time(reading.time().await.map_err(read)?)?;
+    if rest.is_some_and(|ends| at < ends) {
+        return Ok(Vec::new());
+    }
+    let at = written(at)?;
     let kinds = EffectKind::ALL.map(EffectKind::number);
     let orgs = sqlx::query_scalar!(
         "SELECT DISTINCT org FROM effects

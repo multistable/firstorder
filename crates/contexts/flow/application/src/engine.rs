@@ -51,13 +51,14 @@ pub trait Engine: Send + Sync {
     /// As [`give_back_lease`](crate::give_back_lease) fails.
     fn give_back(&self, lease: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send;
 
-    /// Returns each organisation of the cell that has work, once, by ascending id, as [`organisations_with_work`](crate::organisations_with_work) does.
+    /// Returns each organisation of the cell that has work, once, by ascending id, with the forge resting until `rest`, where it rests, as [`organisations_with_work`](crate::organisations_with_work) does.
     ///
     /// # Errors
     ///
     /// As [`organisations_with_work`](crate::organisations_with_work) fails.
     fn organisations_with_work(
         &self,
+        rest: Option<Time>,
     ) -> impl Future<Output = Result<Vec<OrganisationId>, Failure>> + Send;
 
     /// Returns the engine's use cases in `organisation`, as [`Organisations::parts`] gives them.
@@ -214,8 +215,9 @@ where
 
     fn organisations_with_work(
         &self,
+        rest: Option<Time>,
     ) -> impl Future<Output = Result<Vec<OrganisationId>, Failure>> + Send {
-        organisations_with_work(&self.board, &self.flow)
+        organisations_with_work(&self.board, &self.flow, rest)
     }
 
     fn in_organisation(

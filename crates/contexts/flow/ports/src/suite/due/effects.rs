@@ -169,13 +169,14 @@ pub async fn the_effects_due_by_a_time_are_read_as_their_next_try_may_begin<S: S
     }
 }
 
-/// The cell's side finds each organisation that owes an effect whose next try may begin, though no card of it is due, beside those that hold a card due, each once.
+/// The cell's side finds each organisation that owes an effect whose next try may begin, though no card of it is due, beside those that hold a card due, each once; and, while the forge rests, those that hold a card due alone.
 ///
-/// Scenario: `acme` owes an effect due at 5 s and holds no card due; `beta` holds its card 1 due at 5 s and owes none; `gamma` holds its card 1 due at 5 s and owes an effect due then too. The cell's side reads which organisations hold what is due at 4.999999 s and at 5 s; and at 5 s again once a try of `acme`'s effect runs until 8 s, and at 8 s.
+/// Scenario: `acme` owes an effect due at 5 s and holds no card due; `beta` holds its card 1 due at 5 s and owes none; `gamma` holds its card 1 due at 5 s and owes an effect due then too. The cell's side reads which organisations hold what is due at 4.999999 s and at 5 s; and at 5 s again once a try of `acme`'s effect runs until 8 s, and at 8 s, with no rest, with one that ends a microsecond later and with one that ends then.
 ///
 /// Expected behavior:
 /// - before 5 s, none; at 5 s, `acme`, `beta` and `gamma`, each once;
-/// - while the try runs, `beta` and `gamma`; at its end, the three again.
+/// - while the try runs, `beta` and `gamma`; at its end, the three again;
+/// - while the forge rests, `beta` and `gamma`, which hold a card due; once the rest ended, the three again.
 ///
 /// # Panics
 ///
@@ -196,22 +197,25 @@ pub async fn the_cells_side_finds_an_organisation_that_owes_an_effect_alone<S: S
         stores.finish(sure(kept, "keep_due")).await;
     }
 
-    let before = due(stores, at(4, 999_999)).await;
-    let all = due(stores, at(5, 0)).await;
+    let before = due(stores, at(4, 999_999), None).await;
+    let all = due(stores, at(5, 0), None).await;
     let tried = KeptEffect {
         tries: 1,
         ends: Some(at(8, 0)),
         ..ours
     };
     keep(stores, &acme, &tried).await;
-    let running = due(stores, at(5, 0)).await;
-    let ended = due(stores, at(8, 0)).await;
+    let running = due(stores, at(5, 0), None).await;
+    let ended = due(stores, at(8, 0), None).await;
+    let resting = due(stores, at(8, 0), Some(at(8, 1))).await;
+    let rested = due(stores, at(8, 0), Some(at(8, 0))).await;
 
     let three = vec![acme, beta.clone(), gamma.clone()];
     assert_eq!(before, []);
     assert_eq!(all, three);
-    assert_eq!(running, [beta, gamma]);
-    assert_eq!(ended, three);
+    let two = [beta, gamma];
+    assert_eq!((running, resting), (two.to_vec(), two.to_vec()));
+    assert_eq!((ended, rested), (three.clone(), three));
 }
 
 /// One card's id owes an effect of a kind in each of two organisations: what is done of the one changes nothing of the other, and neither reads the other's.
@@ -395,8 +399,8 @@ async fn both_ways<S: Stores>(
     [by_id, of_card(stores, id, effect.card).await]
 }
 
-/// Returns which organisations the cell's side finds due at `at`.
-async fn due<S: Stores>(stores: &S, at: Time) -> Vec<OrganisationId> {
-    let read = stores.cell(at).organisations_due().await;
+/// Returns which organisations the cell's side finds due at `at`, with the forge resting until `rest`, where it rests.
+async fn due<S: Stores>(stores: &S, at: Time, rest: Option<Time>) -> Vec<OrganisationId> {
+    let read = stores.cell(at).organisations_due(rest).await;
     sure(read, "organisations_due")
 }

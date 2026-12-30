@@ -353,6 +353,11 @@ impl Script {
         *self.failing_now.lock().unwrap() == Some(step)
     }
 
+    /// Returns whether the forge rests, where it rests until `rest`, by the script's time.
+    fn rests(&self, rest: Option<Time>) -> bool {
+        rest.is_some_and(|ends| *self.at.lock().unwrap() < ends)
+    }
+
     /// Panics where `part`, for `card`, is scripted to.
     fn panics(&self, part: Part, card: CardId) {
         assert!(
@@ -408,14 +413,23 @@ impl Engine for StandIn {
         ready(self.script.giving_back.clone())
     }
 
+    /// Each organisation that a script gives has work, but, while the forge rests, by the script's time, one that has no card due and owes an effect.
     fn organisations_with_work(
         &self,
+        rest: Option<Time>,
     ) -> impl Future<Output = Result<Vec<OrganisationId>, Failure>> + Send {
         self.script.called(None, Call::Working);
         if self.script.fails(Step::Working) {
             return ready(Err(BUSY));
         }
-        ready(Ok(self.script.due.keys().cloned().collect()))
+        let rests = self.script.rests(rest);
+        let waits = |id: &OrganisationId| {
+            let mut owing = self.script.owing.iter();
+            rests && owing.any(|owing| owing.organisation == *id)
+        };
+        let due = self.script.due.iter();
+        let working = due.filter(|(id, cards)| !cards.is_empty() || !waits(id));
+        ready(Ok(working.map(|(id, _)| id.clone()).collect()))
     }
 
     fn in_organisation(

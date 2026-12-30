@@ -142,8 +142,8 @@ async fn an_organisation_has_work_where_its_log_moved_or_its_card_is_due() {
     both.noted(12, card(1)).await;
 
     let forge = Scripted::default();
-    let later = both.engine(20, &forge).organisations_with_work().await;
-    let before = both.engine(9, &forge).organisations_with_work().await;
+    let later = both.engine(20, &forge).organisations_with_work(None).await;
+    let before = both.engine(9, &forge).organisations_with_work(None).await;
     both.remove().await;
 
     assert_eq!(
@@ -153,12 +153,12 @@ async fn an_organisation_has_work_where_its_log_moved_or_its_card_is_due() {
     assert_eq!(before, Ok(["acme", "beta"].map(organisation).into()));
 }
 
-/// An organisation that owes an effect that is due, and nothing else, has work, and the beat performs it there.
+/// An organisation that owes an effect that is due, and nothing else, has work, but while the forge rests, and the beat performs it there.
 ///
 /// Scenario: in `beta` a card owes the reading of pull 1 from 8 s, its log is followed and the card is due at no time. The engine beats at 60 s, once the first lease ran out, over a forge that holds the pull open.
 ///
 /// Expected behavior:
-/// - at 7 s, before the effect is due, no organisation has work, and at 60 s `beta` alone has;
+/// - at 7 s, before the effect is due, no organisation has work, and at 60 s `beta` alone has, but none where the forge rests until 61 s;
 /// - the beat works in `beta` alone, where it follows no line and advances no card, and performs the effect, which is due again at the floor, 900 s after.
 #[tokio::test]
 async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_performs_it() {
@@ -170,14 +170,15 @@ async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_performs
     both.advanced(9, lease, made).await;
     let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
 
-    let before = both.engine(7, &forge).organisations_with_work().await;
+    let before = both.engine(7, &forge).organisations_with_work(None).await;
     let engine = both.engine(60, &forge);
-    let work = engine.organisations_with_work().await;
+    let resting = engine.organisations_with_work(Some(at(61))).await;
+    let work = engine.organisations_with_work(Some(at(60))).await;
     let rotation = &mut Rotation::default();
     let worked = each(beat(&engine, &mut None, &mut None, rotation).await);
     both.remove().await;
 
-    assert_eq!(before, Ok([].into()));
+    assert_eq!((before, resting), (Ok([].into()), Ok([].into())));
     assert_eq!(work, Ok([organisation("beta")].into()));
     let performed = Worked {
         taken: vec![],

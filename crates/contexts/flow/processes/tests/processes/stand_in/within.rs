@@ -109,7 +109,7 @@ impl InOrganisation for Within {
         if self.script.fails(Step::Owed) {
             return ready(Err(BUSY));
         }
-        let rests = rest.is_some_and(|ends| *self.script.at.lock().unwrap() < ends);
+        let rests = self.script.rests(rest);
         let mine = |owing: &&super::Owing| !rests && owing.organisation == self.organisation;
         let owed = self.script.owing.iter().filter(mine);
         let most = owed.take(limit.get().into());

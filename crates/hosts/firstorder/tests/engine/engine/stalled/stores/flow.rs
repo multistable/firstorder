@@ -176,8 +176,8 @@ impl<S: flow_ports::Cell> flow_ports::Cell for Stalled<S> {
         self.stall.through("places", self.store.places()).await
     }
 
-    async fn organisations_due(&self) -> Result<Vec<OrganisationId>, Flow> {
-        let acting = self.store.organisations_due();
+    async fn organisations_due(&self, rest: Option<Time>) -> Result<Vec<OrganisationId>, Flow> {
+        let acting = self.store.organisations_due(rest);
         self.stall.through("organisations_due", acting).await
     }
 }

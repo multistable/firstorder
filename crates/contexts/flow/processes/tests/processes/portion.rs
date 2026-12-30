@@ -8,7 +8,9 @@ use flow_application::{Advanced, Failed, Failure, Following, Performed, Rest};
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
-use crate::stand_in::{BUSY, Call, StandIn, at, card, each, lease, organisation, performed};
+use crate::stand_in::{
+    BUSY, Call, StandIn, at, card, each, lease, organisation, performed, settled,
+};
 
 /// Returns the id of the organisation numbered `n`, so that the ids of a greater number come later.
 fn numbered(n: u32) -> OrganisationId {
@@ -261,6 +263,39 @@ async fn a_forge_that_fails_one_organisations_effect_rests_for_every_other() {
     assert_eq!(performed(beaten), [tried]);
     let advances = engine.calls().into_iter().filter(|call| call.is_advance());
     assert_eq!(advances.count(), 2);
+}
+
+/// While the forge rests, an organisation that owes effects alone has no work, and takes no part of a beat from those that have: its effects would wait in it for the rest's end.
+///
+/// Scenario: organisation 1 has 60 cards due, and organisation 2 owes an effect and has no card due; the forge rests until 60 s after the tests' first instant. An engine beats at that instant, and again 60 s after it.
+///
+/// Expected behavior:
+/// - the first beat works in organisation 1 alone, and advances 50 of its cards, as many as a beat has;
+/// - the second works in both, first in organisation 2, which has had no portion yet: it performs the effect, and advances 25 cards of organisation 1.
+#[tokio::test]
+async fn an_organisation_that_owes_effects_alone_has_no_work_while_the_forge_rests() {
+    let cards = (1..=60).map(card).collect();
+    let engine = StandIn::among([(numbered(1), cards), (numbered(2), Vec::new())]);
+    let engine = engine.owing(&numbered(2), 61, Ok(Performed::Settled), 0);
+    let (mut rest, mut rotation) = (Some(at(60)), Rotation::default());
+
+    let mut worked = Vec::new();
+    for seconds in [0, 60] {
+        engine.at(seconds);
+        let beaten = beat(&engine, &mut None, &mut rest, &mut rotation).await;
+        let did = each(beaten).into_iter().map(|(organisation, did)| {
+            let did = did.unwrap();
+            (organisation, did.advanced.len(), did.performed.unwrap())
+        });
+        worked.push(did.collect::<Vec<_>>());
+    }
+
+    let first = vec![(numbered(1), 50, vec![])];
+    let second = vec![
+        (numbered(2), 0, vec![settled(61)]),
+        (numbered(1), 25, vec![]),
+    ];
+    assert_eq!(worked, [first, second]);
 }
 
 /// A failure that ends one organisation's portion stops no other's, and is answered with its organisation.

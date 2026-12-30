@@ -136,7 +136,7 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
         cell.renew(lease(1)).await.err(),
         cell.give_back(lease(1)).await.err(),
         cell.places().await.map(drop).err(),
-        cell.organisations_due().await.map(drop).err(),
+        cell.organisations_due(None).await.map(drop).err(),
     ];
     let unit = bound(&callers, &acme).begin().await.unwrap();
     let attempts = PostgresAttempts::new(bound(&callers, &acme));

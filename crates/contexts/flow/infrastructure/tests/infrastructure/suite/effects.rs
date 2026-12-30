@@ -163,7 +163,7 @@ async fn an_effect_of_a_newer_kind_is_left_alone_and_one_that_does_not_read_is_c
     let unit = empty.begin(at(1, 0)).await;
     let (_, newer) = effects.effect(unit, EffectId::numbered(9)).await.unwrap();
     let due = effects.due_effects(at(1, 0), NonZeroU16::MIN).await;
-    let organisations = empty.cell(at(1, 0)).organisations_due().await;
+    let organisations = empty.cell(at(1, 0)).organisations_due(None).await;
     empty
         .kept_in(
             ORGANISATION,
