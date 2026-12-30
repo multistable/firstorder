@@ -75,7 +75,7 @@ pub enum Code {
     NewerCard,
     /// The address to listen on is held by another program.
     AddressTaken,
-    /// The database that the program runs itself, where none is named, is not up; `details` says why under `reason`: `root`, `no_build`, `bad_archive`, `folder`, `socket_folder`, `another_major`, `in_use`, `not_run`, `ended` or `stopped`.
+    /// The database that the program runs itself, where none is named, is not up; `reason` says why: `root`, `no_build`, `bad_archive`, `folder`, `socket_folder`, `another_major`, `in_use`, `not_run` or `ended`.
     DatabaseDown,
     /// A write would make an object whose id another object holds already.
     AlreadyExists,
@@ -165,7 +165,7 @@ pub enum Code {
     Busy,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each where it is.
     Invalid,
-    /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password.
+    /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made.
     Away,
     /// The program failed, and its trace says where.
     Bug,
@@ -396,6 +396,15 @@ impl Refusal {
             reason: None,
             details: None,
             newer: Map::new(),
+        }
+    }
+
+    /// Returns the refusal with `reason`, the finer cause, a word that its code's sentence lists, in place of any that it had.
+    #[must_use]
+    pub fn with_reason(self, reason: &str) -> Self {
+        Self {
+            reason: Some(reason.to_owned()),
+            ..self
         }
     }
 

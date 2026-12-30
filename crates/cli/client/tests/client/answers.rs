@@ -36,9 +36,9 @@ fn codes() -> Vec<Code> {
         .collect()
 }
 
-/// Every refusal that the server writes crosses the client whole: its code, its class, whether to retry, its sentence and its fix, and so the exit status that its class gives.
+/// Every refusal that the server writes crosses the client whole: its code, its class, whether to retry, its finer cause, its sentence and its fix, and so the exit status that its class gives.
 ///
-/// Scenario: for each code that the published language knows, the server's envelope refusing with it, its sentence and its fix, is read by the client, once.
+/// Scenario: for each code that the published language knows, the server's envelope refusing with it, its sentence, a finer cause and its fix, is read by the client, once.
 ///
 /// Expected behavior:
 /// - the client answers that refusal and that fix, each as written, after one call;
@@ -46,7 +46,7 @@ fn codes() -> Vec<Code> {
 #[test]
 fn every_code_crosses_the_client_whole() {
     for code in codes() {
-        let refusal = Refusal::new(code, "The server's own sentence.");
+        let refusal = Refusal::new(code, "The server's own sentence.").with_reason("a_cause");
         let envelope =
             Envelope::<()>::refused("card", refusal.clone(), "The server's own fix.", Vec::new());
         let transport = answering(&serde_json::to_vec(&envelope).unwrap(), &unread());

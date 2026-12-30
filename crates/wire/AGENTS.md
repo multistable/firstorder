@@ -34,7 +34,7 @@ Owns:
 - **envelope**: the one JSON object that every command answers, on one line, `Answered` or `Refused`: `ok`, `command` and `args`; then `result`, or `error` and `fix`; then `next_actions`.
 - **refusal**: an envelope's `error`, where the command did not do as asked: its `code`, `class`, `message`, `retryable`, and any `details` and `reason`.
 - **code**: the one word of a refusal a caller branches on, from a set that may grow; `Code` gives each its sentence.
-- **reason (of a refusal)**: a finer cause where the code groups several.
+- **reason (of a refusal)**: a finer cause where the code groups several, and never one of its `details`.
 - **problem**: one thing wrong with what a judge refused: any `file`; its `location`: `whole`, `text` with a `line` and a `column`, or `value` with a `pointer`; a `message`; and its `code`, where its judge has one for each. `Problem`, `Location`; and `Problems`, the `problems` that one refusal says together, as its `details`.
 - **class (of a refusal)**: the group of codes that a caller treats alike, from a set that may grow, `Class`, which follows from the code; from it follow the exit and HTTP statuses and whether to retry.
 - **via**: the door an act came through, from a set that may grow.
