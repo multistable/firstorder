@@ -3,9 +3,9 @@
 
 use std::future::ready;
 
-use access_domain::{Bearer, TokenType};
+use access_domain::TokenType;
 use access_infrastructure::PostgresStore as AccessStore;
-use access_ports::Store as _;
+use access_ports::suite::keep_pools_token;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::bound_to;
 use flow_application::{Means, PoolParts, Waited};
@@ -43,11 +43,9 @@ fn by(id: &str, more: &[(&str, Value)]) -> String {
 /// Keeps a live token of the organisation's pool `main`, and returns its text.
 async fn token_of_main(both: &Both) -> String {
     let made = token(TokenType::Pool, both.organisation.as_str(), 1);
-    let (access, main) = (both.access(), Bearer::Pool(POOL.parse().unwrap()));
     let unit = both.bound().begin().await.unwrap();
-    let (unit, _) = access.live(unit, &[]).await.unwrap();
-    let unit = access.keep_token(unit, &made.hash(), &main).await.unwrap();
-    unit.finish().await.unwrap();
+    let kept = keep_pools_token(&both.access(), unit, &POOL.parse().unwrap(), &made).await;
+    kept.unwrap().finish().await.unwrap();
     made.written().to_owned()
 }
 

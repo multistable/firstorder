@@ -5,7 +5,6 @@ use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::slice;
 use std::str::FromStr;
 
 use access_application::{
@@ -13,6 +12,7 @@ use access_application::{
 };
 use access_domain::Email;
 use access_ports::Found;
+use access_ports::suite::{LONG_AGO, keep_persons_token, keep_pools_token};
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
@@ -37,9 +37,6 @@ pub(crate) const OTHER: &str = "00000000-0000-4000-8000-000000000002";
 
 /// The id of the second organisation, which [`beta`] makes.
 pub(crate) const BETA: &str = "beta";
-
-/// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
-pub(crate) const LONG_AGO: i64 = 978_307_200_000_000;
 
 /// The fix of a path or a method that no endpoint holds: the address of each endpoint, every command on a card under one.
 pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire`.";
@@ -133,14 +130,9 @@ async fn kept_token_of(bound: &Bound, org: &str, address: &str, bytes: &[u8; 32]
     let address = Email::read(&policy::Email::from_str(address).unwrap());
     let token = Token::made(TokenType::Laptop, &organisation, bytes);
     let unit = bound.begin().await.unwrap();
-    let (unit, _) = store.live(unit, slice::from_ref(&address)).await.unwrap();
     let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();
-    let (unit, actor) = store.actor(unit, &address, id).await.unwrap();
-    let unit = store
-        .keep_token(unit, &token.hash(), &Bearer::Laptop(actor))
-        .await
-        .unwrap();
-    unit.finish().await.unwrap();
+    let kept = keep_persons_token(&store, unit, &address, id, &token).await;
+    kept.unwrap().finish().await.unwrap();
     token.written().to_owned()
 }
 
@@ -148,11 +140,9 @@ async fn kept_token_of(bound: &Bound, org: &str, address: &str, bytes: &[u8; 32]
 pub(crate) async fn kept_for_a_pool(bound: &Bound, org: &str, pool: &str, byte: u8) -> Token {
     let store = access_infrastructure::PostgresStore::new(bound.clone());
     let token = Token::made(TokenType::Pool, &org.parse().unwrap(), &[byte; 32]);
-    let whose = Bearer::Pool(pool.parse().unwrap());
     let unit = bound.begin().await.unwrap();
-    let (unit, _) = store.live(unit, &[]).await.unwrap();
-    let unit = store.keep_token(unit, &token.hash(), &whose).await.unwrap();
-    unit.finish().await.unwrap();
+    let kept = keep_pools_token(&store, unit, &pool.parse().unwrap(), &token).await;
+    kept.unwrap().finish().await.unwrap();
     token
 }
 

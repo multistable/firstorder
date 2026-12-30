@@ -71,9 +71,10 @@ uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true
 
 [dev-dependencies]
-# The tests read an address as access keeps it, and what its store finds of a token.
+# The tests read an address as access keeps it, and what its store finds of a token, and keep
+# one for a person or a pool as access's suite does.
 access-domain.workspace = true
-access-ports.workspace = true
+access-ports = { workspace = true, features = ["suite"] }
 # The tests hand `up`'s credential's step, and `org create`'s, a board's store whose unit ends
 # as they choose, and the engine a board's store whose lock reads a newer program's line, as
 # the suite twists one.

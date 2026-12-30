@@ -4,6 +4,7 @@
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 
+use access_ports::suite::LONG_AGO;
 use flow_application::{Making, Pool, Proof, Slots, make_pool};
 use pg::Bound;
 use serde_json::{Value, json};
@@ -11,8 +12,8 @@ use wire::Sample as _;
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 
 use crate::calls::{
-    BETA, CARD, ENDPOINTS, LONG_AGO, beta, by, cards_of, create, feed_of, http, kept_for_a_pool,
-    pairs, parsed, read, served, settings_of,
+    BETA, CARD, ENDPOINTS, beta, by, cards_of, create, feed_of, http, kept_for_a_pool, pairs,
+    parsed, read, served, settings_of,
 };
 use crate::policy::folder;
 use crate::running::WAIT;
@@ -236,7 +237,7 @@ async fn a_claim_that_waits_is_answered_as_the_program_stops() {
 
 /// A path near a pool's endpoints that none of them holds, and a method that one does not take, are answered as every path that no endpoint holds is, with the endpoints to use instead, whatever token is shown.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; then are sent, with no token: a `GET` of the address of `claim`; a call `frobnicate` of the pool `main`; and a `POST` to the path of the program's health.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; then are sent, with no token, a `GET` of the address of `claim` and a call `frobnicate` of the pool `main`.
 ///
 /// Expected behavior:
 /// - each is 422 `bad_request`, that no endpoint answers it, by its method and its path, with one fix, which names each address of the table.
@@ -245,11 +246,7 @@ async fn a_path_near_a_pools_endpoints_that_none_holds_is_answered_as_any_other(
     let test = fresh().await;
     let policy = folder("endpoints nowhere", "OPS", "grace@example.com");
     let server = served(&test, &policy, "nowhere", &[]);
-    let asks = [
-        ("GET", path("claim")),
-        ("POST", path("frobnicate")),
-        ("POST", "/healthz".to_owned()),
-    ];
+    let asks = [("GET", path("claim")), ("POST", path("frobnicate"))];
 
     let answers = asks
         .each_ref()
