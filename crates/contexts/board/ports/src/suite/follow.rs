@@ -160,7 +160,7 @@ pub async fn a_follower_beside_writers_reads_every_line_once_in_seq_order<S: Sto
 
 /// A line whose number is no line's fails each read that meets it, since nobody could then say which line was passed: a follower does not go past it, and no page is given without it.
 ///
-/// Scenario: a card is created on `main` and noted. By hand, the head is moved to 2^53, one past the greatest number of a line, and its last line, the note, with it. The log is followed from its start; a page is read of it whole, and one of the card alone.
+/// Scenario: a card is created on `main` and noted. By hand, the note, the line 2, is moved to 2^53, one past the greatest number of a line, and the head stays at 2, which is a line's number, so that a failure is the line's alone. The log is followed from its start; a page is read of it whole, and one of the card alone.
 ///
 /// Expected behavior:
 /// - each of the three is `Corrupt`.
@@ -174,7 +174,8 @@ pub async fn a_line_without_a_number_fails_the_read<S: Stores>(stores: &S) {
     kept_policy(&store, &policy(&["main"])).await;
     let made = [created(card(1), &main, 1), note(card(1), "noted")];
     written(&store, Some(&main), &[card(1)], &made).await;
-    stores.write_by_hand(ByHand::Head(GREATEST_EXACT + 1)).await;
+    let past = ByHand::Seq(2, GREATEST_EXACT + 1);
+    stores.write_by_hand(past).await;
 
     let follow = store.follow(None, NonZeroU16::MAX).await.err();
     let whole = store.page(None, None, NonZeroU16::MAX).await.err();
