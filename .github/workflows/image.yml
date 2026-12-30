@@ -41,6 +41,8 @@ jobs:
   build:
     name: build
     needs: version
+    # A dry run is told no version, so it builds though none could be read.
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.version.result == 'success') }}
     permissions: {} # none: every job of build.yml runs code, and holds nothing
     uses: $/.github/workflows/build.yml
     with:

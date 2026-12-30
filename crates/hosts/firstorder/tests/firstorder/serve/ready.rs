@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Which build the program says that it is, at `/readyz`, asked of the built program; what its build script takes of a merge, reached by its path, since a script publishes nothing; and the steps of the two workflows that hand it a merge's version and commit, read from the workflows and run with a stand-in for cargo.
+//! Which build the program says that it is, at `/readyz`, asked of the built program; what its build script takes of a merge, reached by its path, since a script publishes nothing, and the names that the program takes it by, read from its module; and the steps of the two workflows that hand it a merge's version and commit, read from the workflows and run with a stand-in for cargo.
 
 use std::collections::BTreeMap;
 use std::process::Command;
@@ -7,7 +7,7 @@ use std::process::Command;
 use serde_json::json;
 
 use super::{fresh, front_of, started, stopped};
-use crate::calls::{answer_text, http};
+use crate::calls::{answer_text, parsed};
 use crate::organisations::migrated;
 use crate::schema::admitted;
 
@@ -24,11 +24,29 @@ const IMAGE: &str = include_str!("../../../../../../.github/workflows/image.yml"
 /// The workflow that builds the program, which the first calls.
 const BUILD: &str = include_str!("../../../../../../.github/workflows/build.yml");
 
+/// The program's module that takes what its build script hands on.
+const TAKING: &str = include_str!("../../../src/serve/ready.rs");
+
+/// The two variables by which a build is told of a merge, its version's and its commit's.
+const VARIABLES: [&str; 2] = ["FIRSTORDER_BUILD_VERSION", "FIRSTORDER_BUILD_COMMIT"];
+
 /// A merge's version, of the workspace's version `0.1.0-alpha.1`, made up.
 const VERSION: &str = "0.1.0-alpha.1.17";
 
 /// That merge's commit.
 const COMMIT: &str = "4f0c1d2e3b5a69788796a5b4c3d2e1f00f1e2d3c";
+
+/// Returns the names of the headers of `answer`, a whole text of [`answer_text`]'s, in the order of the alphabet. The one that says when the answer was sent is not in that text.
+fn headers(answer: &str) -> Vec<&str> {
+    let (head, _) = answer.split_once("\r\n\r\n").unwrap();
+    let mut names: Vec<&str> = head
+        .lines()
+        .skip(1)
+        .map(|line| line.split_once(':').unwrap().0)
+        .collect();
+    names.sort_unstable();
+    names
+}
 
 /// The program says which build it is to anyone, ready or not, and nothing else.
 ///
@@ -36,6 +54,7 @@ const COMMIT: &str = "4f0c1d2e3b5a69788796a5b4c3d2e1f00f1e2d3c";
 ///
 /// Expected behavior:
 /// - `/readyz` answers 200 and then 503, each time with the same body: the workspace's version, `unreleased` in the place of a commit, since this build was told of no merge, and no other field;
+/// - the headers of both answers are the connection's, the body's length and its type, beside the time at which each was sent, and no other;
 /// - the committed schema admits that body;
 /// - `/healthz` answers 200 with no body.
 #[tokio::test]
@@ -44,15 +63,19 @@ async fn readyz_says_which_build_the_program_is_ready_or_not() {
     migrated(&test);
     let (running, listen) = started(&mut front_of(&test));
 
-    let ready = http(listen, "GET", "/readyz", &[], "");
+    let ready = answer_text(listen, "GET", "/readyz", &[], "");
     test.remove().await.unwrap();
-    let away = http(listen, "GET", "/readyz", &[], "");
+    let away = answer_text(listen, "GET", "/readyz", &[], "");
     let health = answer_text(listen, "GET", "/healthz", &[], "");
     let (exit, answer) = stopped(running, "TERM");
 
     let body = json!({ "version": env!("CARGO_PKG_VERSION"), "build": "unreleased" });
-    assert_eq!(ready, (200, body.clone()));
-    assert_eq!(away, (503, body.clone()));
+    assert_eq!(parsed(&ready), (200, body.clone()));
+    assert_eq!(parsed(&away), (503, body.clone()));
+    assert_eq!(
+        [headers(&ready), headers(&away)],
+        [["connection", "content-length", "content-type"]; 2]
+    );
     assert!(admitted(SCHEMA, &body), "{body}");
     assert!(health.starts_with("HTTP/1.1 200 "), "{health}");
     assert!(health.ends_with("\r\n\r\n"), "{health}");
@@ -112,6 +135,26 @@ fn the_build_script_takes_a_merges_version_and_commit_whole_or_neither() {
     }
 }
 
+/// The program takes the two values under the names that its build script hands them on by. A name misspelt there compiles all the same, and each merge's program would then say that it is unreleased.
+///
+/// Scenario: the text of the program's module is read for each value of its build that it takes where there is one.
+///
+/// Expected behavior:
+/// - it takes two: the version and then the commit, each by its variable's name.
+#[test]
+fn the_program_takes_both_values_by_the_scripts_own_names() {
+    let taken: Vec<&str> = TAKING
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.starts_with("option_env!"))
+        .collect();
+
+    assert_eq!(
+        taken,
+        VARIABLES.map(|name| format!("option_env!({name:?}),"))
+    );
+}
+
 /// Returns the lines of `text` under the line `opens`, which stand further in than it does, up to the first that does not.
 fn under<'a>(text: &'a str, opens: &str) -> Vec<&'a str> {
     let depth = |line: &str| line.len() - line.trim_start().len();
@@ -162,11 +205,12 @@ fn handed(version: &str, commit: &str) -> BTreeMap<String, String> {
 
 /// The program of a merge's image is told the version that the image is pushed under and the commit of the run that pushes it, and a dry run's is told neither.
 ///
-/// Scenario: the job of `image.yml` that calls the build is read for what it hands on, the job that pushes the image for the version that it pushes under, and every other step that is given a version for that version; both workflows are read for a checkout of another commit than the run's.
+/// Scenario: the job of `image.yml` that calls the build is read for when it runs and for what it hands on, the job that pushes the image for the version that it pushes under, and every other step that is given a version for that version; both workflows are read for a checkout of another commit than the run's.
 ///
 /// Expected behavior:
 /// - the image is pushed under what the job `version` answers, and no step of the workflow is given another version;
-/// - the build waits for that job, and is handed the same answer and the run's own commit, each on a push alone and else nothing;
+/// - the build waits for that job, and on a push runs only where it answered, while a dry run builds whatever became of it;
+/// - the build is handed the same answer and the run's own commit, each on a push alone and else nothing;
 /// - no checkout of either workflow chooses a commit, so that what is built is the run's own.
 #[test]
 fn a_merges_program_is_told_the_version_that_its_image_is_pushed_under() {
@@ -180,6 +224,12 @@ fn a_merges_program_is_told_the_version_that_its_image_is_pushed_under() {
         assert_eq!(version, pushed);
     }
     assert_eq!(given(&build, "needs"), ["version"]);
+    assert_eq!(
+        given(&build, "if"),
+        [
+            "${{ !cancelled() && (github.event_name != 'push' || needs.version.result == 'success') }}"
+        ]
+    );
     assert_eq!(
         given(&build, "version"),
         ["${{ github.event_name == 'push' && needs.version.outputs.version || '' }}"]
@@ -204,17 +254,16 @@ fn a_merges_program_is_told_the_version_that_its_image_is_pushed_under() {
 /// - of a half, it is handed both, one of them empty, and the script refuses them.
 #[test]
 fn the_step_that_builds_hands_the_script_a_merge_whole_or_not_at_all() {
-    let variables = ["FIRSTORDER_BUILD_VERSION", "FIRSTORDER_BUILD_COMMIT"];
     let both = |version: &str, commit: &str| {
         let values = [version, commit].map(str::to_owned);
-        variables
+        VARIABLES
             .map(str::to_owned)
             .into_iter()
             .zip(values)
             .collect()
     };
     let told = |handed: &BTreeMap<String, String>| {
-        let [version, commit] = variables.map(|name| handed.get(name).map(String::as_str));
+        let [version, commit] = VARIABLES.map(|name| handed.get(name).map(String::as_str));
         script::told("0.1.0-alpha.1", version, commit)
             .map(|told| told.is_some())
             .map_err(|_| ())
