@@ -344,7 +344,7 @@ async fn a_program_that_is_busy_or_fails_is_called_again() {
 ///
 /// Expected behavior:
 /// - the first four went amiss twice, and ended as retired and unheard;
-/// - the third ended with the refusal and its fix as they were written, and the last as `usage`, with the fix to give the place of the address the server's, each at the first call.
+/// - the fifth ended with the refusal and its fix as they were written, and the last as `usage`, with the fix to give the place of the address the server's, each at the first call.
 #[test]
 fn what_no_program_answers_is_met_by_its_kind() {
     let token = made_up(LOCAL);
@@ -400,19 +400,28 @@ fn what_no_program_answers_is_met_by_its_kind() {
 ///
 /// Expected behavior:
 /// - the server hears nothing;
-/// - the runner ended with a refusal, `usage`, before it asked what to do next.
+/// - the runner ended, before it asked what to do next, with a refusal, `usage`, for the certificate that was shown, and not for a machine where no authority is found.
 #[test]
 fn a_server_that_is_not_believed_ends_a_runner() {
     let taken = Envelope::answered("register", Acknowledged::default(), Vec::new());
     let taken = serde_json::to_string(&taken).unwrap();
     let (server, _) = vouched_for(answer("200 OK", &taken));
     let runner = runner_of("runner-1", "1a2b3c4", POOL);
+    let address = server.address.clone();
 
-    let (ended, went) = run(&runner, &program(&server.address, &made_up(LOCAL), POOL));
+    let (ended, went) = run(&runner, &program(&address, &made_up(LOCAL), POOL));
 
     assert_eq!(server.heard(), "");
     assert_eq!(went, []);
-    assert_eq!(ending(ended).refusal.code(), Code::Usage);
+    assert_eq!(
+        *ending(ended).refusal,
+        Refusal::new(
+            Code::Usage,
+            &format!(
+                "What answered at `{address}`, the address that the pool's file holds, showed a certificate that no authority trusted by this machine vouches for, so nothing was sent to it."
+            ),
+        )
+    );
 }
 
 /// A runner gives a call up later than the program lets a `claim` wait, so that one that waits for all of its time is heard.

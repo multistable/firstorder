@@ -368,7 +368,7 @@ enum Unaddressed {
     InTheClear,
 }
 
-/// Returns `text` as a server's address, with no `/` after it, as the library of HTTP reads an address: `https://` and a host, with its port where one is given, whose certificate is checked as it is called; or `http://`, a loopback address and its port. None where it is neither: an address of another scheme; with no host, or one that no certificate can name; with a port that is no port from 1 to 65535, or, over plain HTTP, with none; with a user, a path but `/`, a query or a fragment; or one of plain HTTP whose host is another address than a loopback one, or a name, though it be `localhost`, since a name says nothing of the address that it is called at.
+/// Returns `text` as a server's address, with no `/` after it, as the library of HTTP reads an address: `https://` and a host, with its port where one is given, whose certificate is checked as it is called; or `http://`, a loopback address and its port. None where it is neither: an address of another scheme; with no host, or one that no certificate can name; with a port that is no port from 1 to 65535, or, over plain HTTP, with none; with a user, anything between an address of IPv6 and its port, a path but `/`, a query or a fragment; or one of plain HTTP whose host is another address than a loopback one, or a name, though it be `localhost`, since a name says nothing of the address that it is called at.
 #[must_use]
 pub fn address(text: &str) -> Option<String> {
     read(text).ok()
@@ -378,9 +378,11 @@ pub fn address(text: &str) -> Option<String> {
 fn read(text: &str) -> Result<String, Unaddressed> {
     let uri: Uri = text.parse().map_err(|_| Unaddressed::Unwritten)?;
     let authority = uri.authority().ok_or(Unaddressed::Unwritten)?;
-    // The library drops a fragment as it reads an address, and says nothing of it.
+    // The library drops a fragment as it reads an address, and says nothing of it; and it takes any text between an address of IPv6 and its port, and gives it as part of neither.
+    let after = authority.as_str().strip_prefix(authority.host());
     let alone = !authority.host().is_empty()
         && !authority.as_str().contains('@')
+        && after.is_some_and(|after| after.is_empty() || after.starts_with(':'))
         && ["", "/"].contains(&uri.path())
         && uri.query().is_none()
         && !text.contains('#');

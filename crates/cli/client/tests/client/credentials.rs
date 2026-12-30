@@ -230,7 +230,7 @@ fn an_address_is_one_of_tls_or_one_of_the_loopback() {
 
 /// An address that is not written as a server's is `usage`, naming where it came from, and its fix says how one is written, over TLS and on this machine.
 ///
-/// Scenario: the server is found with each of these in `FIRSTORDER_URL`, and then in the credentials file: over plain HTTP at a loopback address, ones whose port is past 65535, no number, empty, missing or 0, and ones with a path, a query and a fragment; over TLS, ones whose port is past 65535, empty or 0, ones with a user, a path, a query and a fragment, and one whose host no certificate can name; one of plain HTTP whose user is written as the loopback address, and whose host is another; one with no host; one of another scheme; one with no scheme; and one that is no address at all.
+/// Scenario: the server is found with each of these in `FIRSTORDER_URL`, and then in the credentials file: over plain HTTP at a loopback address, ones whose port is past 65535, no number, empty, missing or 0, and ones with a path, a query and a fragment; over TLS, ones whose port is past 65535, empty or 0, ones with a user, a path, a query and a fragment, and one whose host no certificate can name; one of plain HTTP whose user is written as the loopback address, and whose host is another; one with no host; one of each kind with a word between an address of IPv6 and its port; one of another scheme; one with no scheme; and one that is no address at all.
 ///
 /// Expected behavior:
 /// - each is refused whole by one sentence but for the name of its place, and with that place's own fix.
@@ -263,6 +263,8 @@ fn an_address_that_is_not_written_as_a_servers_is_refused() {
         "https://board..example.com",
         "http://127.0.0.1@board.example.com:80",
         "https://:7443",
+        "https://[2001:db8::1]junk.example:443",
+        "http://[::1]junk:7171",
         "ftp://board.example.com",
         "board.example.com:7443",
         "no address",

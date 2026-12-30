@@ -14,6 +14,7 @@ helm template pool charts/firstorder-pool --values pool.yaml
 - **It says nothing of what a session's pod is.** Which image a kind of session runs, what it asks for and which Secrets it is given are no values of the chart, since nothing would read them.
 - **It refuses no Job for what it holds.** The rule by which the cluster refuses a session's Job that is not what the pool's runner makes, [admission](../../docs/security/architecture.md#the-sandbox-and-what-a-pool-says-of-itself), is still to come. Until it is rendered, whoever acts as the pool's runner can start, in the sessions' namespace, a Job of any image, that mounts any Secret there and runs as any service account there: [the runner's rights](#what-the-pools-runner-may-do) say what bounds it.
 - **It gives a pool no egress,** its one way out, which [the security architecture](../../docs/security/architecture.md#the-egress-one-way-out) designs and no build has. Until a pool has one, a session's pod holds a forge token and the model's key, which whatever runs in the pod can use, and can reach any outside address at port 443: a network policy of Kubernetes' own names addresses and never hosts, so it holds no session to a list of hosts.
+- **It adds no authority of one's own.** The program checks the control plane's certificate against the image's own authorities, and no value of the chart names another, so a control plane whose certificate an authority of one's own signed is not believed.
 
 ## The published chart
 
@@ -154,7 +155,7 @@ What the chart passes to the program, and whether `main` has it:
 | `--identity-token <file>`, the token that the cluster issues, which the program reads again as the cluster renews it | no |
 | `--pool-token <file>` | no |
 | `--order-key <file>`, in whatever form the program comes to read | no |
-| the variable `FIRSTORDER_URL`, the control plane's address | in part: the program's client reads it, for the card commands and `feed`, and takes an address of TLS, as this chart gives one, checking the server's certificate against the machine's own authorities |
+| the variable `FIRSTORDER_URL`, the control plane's address | in part: the program's client reads it, for the card commands and `feed`, and takes an address of TLS, as this chart gives one, checking the server's certificate against the image's own authorities |
 
 Of the control plane's side a part is built: it answers a pool's calls, by a pool token alone, as law 46 of [`flow.md`](../../docs/spec/flow.md#laws) says. No command makes a pool or its token yet, and the control plane reads no token that a cluster issues, and signs no work order.
 
