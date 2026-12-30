@@ -97,7 +97,7 @@ pub(super) fn refused((status, answer): &(u16, Value)) -> (u16, &str) {
 /// Expected behavior:
 /// - the calls of the first two are 401 `not_signed_in`, of the third 401 `token_ended`, of the fourth 404 `no_pool`, and of the fifth 404 `no_organisation`, each a refusal that the calls' contract admits;
 /// - `main`'s own are answered 200, each as the contract defines its call's answer;
-/// - `main`'s token is 401 `not_signed_in` at each of the nine other addresses, and at its own once `local` is removed.
+/// - `main`'s token is 401 `not_signed_in` at each of the other addresses, and at its own once `local` is removed.
 #[tokio::test]
 async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
     let test = fresh().await;

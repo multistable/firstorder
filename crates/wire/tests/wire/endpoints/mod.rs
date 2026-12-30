@@ -127,7 +127,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 39] = [
 /// Scenario: each row of the table is read beside the list of this file.
 ///
 /// Expected behavior:
-/// - the rows are the 38 of the list, in its order, each with its name, its method, its path and its permission.
+/// - the rows are those of the list, in its order, each with its name, its method, its path and its permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()
