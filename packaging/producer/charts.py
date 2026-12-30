@@ -30,9 +30,16 @@ IMAGE = re.compile(r"([a-z0-9][a-z0-9./_-]*)@(sha256:[0-9a-f]{64})")
 NO_IMAGE = "sha256:" + "0" * 64
 # The version of a chart in the tree, which names no build.
 NO_BUILD = "0.0.0"
-# A link of a page: what opens it, where it stands or on the line that gives it
-# a name, and where it leads.
-LINK = re.compile(r"(\]\(|^\[[^\]]+\]: *)([^)\s]+)", re.MULTILINE)
+# The form of a chart's name, which is its folder's. The job that pushes runs no
+# code of the repository's, so `image.yml` writes this form again, and a case
+# holds the two alike.
+NAME = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+# A link of a page: what opens it, where it stands or in the definition that
+# gives it a name, and where it leads. A definition in a quote or in a list is
+# not seen, and nor is a link in HTML: each is packed as it stands.
+LINK = re.compile(r"(\]\(\s*|^ {0,3}\[[^\]]+\]:\s*)([^)\s]+)", re.MULTILINE)
+# What a picture opens with, whether its address follows or is given by a name.
+PICTURE = "!["
 # What a whole address opens with.
 SCHEME = re.compile(r"[a-z][a-z0-9+.-]*:")
 
@@ -110,11 +117,13 @@ def written_over(path: Path, placeholder: str, text: str) -> str:
 
 def whole_links(page: Path, root: Path, repository: str, commit: str) -> str:
     """The page at `page`, with each link to a file or a folder of the
-    checkout at `root` as its whole address in `repository`, at `commit`. A
-    link within the page stays as it is, and so does one that is whole
-    already. Refused where there is no page, and where a link leads to nothing
-    that the checkout holds. The tree alone is read: no address is asked, and
-    nor is the part of a file that a link names."""
+    checkout at `root` as its whole address in `repository`, at `commit`, but
+    for those that `LINK` does not see. A link within the page stays as it is,
+    and so does one that is whole already. Refused where there is no page,
+    where a link leads to nothing that the checkout holds, and where the page
+    holds a picture: a file's whole address, as it is written here, is that of
+    a page about the file, and shows no picture. The tree alone is read: no
+    address is asked, and nor is the part of a file that a link names."""
     if not page.is_file():
         refuse(f"`{page}` is not there, and a chart is published with its page. No chart is packed")
 
@@ -132,7 +141,14 @@ def whole_links(page: Path, root: Path, repository: str, commit: str) -> str:
         there = found.relative_to(root).as_posix()
         return f"{link[1]}{repository}/{kind}/{commit}/{there}{mark}{part}"
 
-    return LINK.sub(whole, page.read_text(encoding="utf-8"))
+    text = page.read_text(encoding="utf-8")
+    if PICTURE in text:
+        refuse(
+            f"`{page}` holds a picture, as `{PICTURE}` opens one, and a chart is published with "
+            "none: the address that the packaging writes for a file shows a page about it, and "
+            "not the picture. No chart is packed"
+        )
+    return LINK.sub(whole, text)
 
 
 def charts(merge: Merge, folders: list[Path], out: Path, *, pack: Pack = helm) -> list[Path]:
@@ -140,11 +156,12 @@ def charts(merge: Merge, folders: list[Path], out: Path, *, pack: Pack = helm) -
     repository's root, into `out`, as `<name>-<version>.tgz`: with the version
     and the image of `merge`, the image by its digest, with the repository's
     two licence files, and with the links of its page whole. Refused where the
-    image is named by no digest, and where a chart does not hold its two
-    placeholders, gives its version or its image twice, names in the tree
-    another repository of images than the image's, or has no page, or one with
-    a link that leads to nothing. `pack` is the pinned helm, but in the
-    producer's own cases, which hand it a stand-in."""
+    image is named by no digest, and where a chart has a name that the push
+    refuses, does not hold its two placeholders, gives its version or its image
+    twice, names in the tree another repository of images than the image's, or
+    has no page, or one with a picture or with a link that leads to nothing.
+    `pack` is the pinned helm, but in the producer's own cases, which hand it a
+    stand-in."""
     version, image, commit, address = merge
     named = IMAGE.fullmatch(image)
     if named is None or named[2] == NO_IMAGE:
@@ -155,6 +172,12 @@ def charts(merge: Merge, folders: list[Path], out: Path, *, pack: Pack = helm) -
     with tempfile.TemporaryDirectory() as scratch:
         for folder in folders:
             root = folder.resolve().parents[1]
+            if not NAME.fullmatch(folder.name):
+                refuse(
+                    f"`{folder / 'Chart.yaml'}` stands in `{folder.name}`, and a chart has its "
+                    "folder's name: a chart's name is lower-case letters, digits and single "
+                    "hyphens, and one that is not is pushed under no name. No chart is packed"
+                )
             written = {
                 "Chart.yaml": written_over(
                     folder / "Chart.yaml", f"version: {NO_BUILD}", f"version: {version}"

@@ -62,10 +62,11 @@ Run with `uv run --no-project packaging/package.py <command>`:
   `<repository>@sha256:<64 hex>`, as the image that it names, each written
   over its placeholder, with the repository's `LICENSE` and `NOTICE`, and with
   each link of its page as a whole address at the checkout's commit; and prints
-  the path of each. A chart that does not hold its placeholders, gives its
-  version or its image twice, or has a page with a link that leads to nothing,
-  is refused (`producer/charts.py`). helm packs them: the one that
-  `tools/xtask/tools.toml` pins, where `cargo xtask doctor --install` puts it.
+  the path of each. A chart whose name the push refuses, that does not hold its
+  placeholders, that gives its version or its image twice, or whose page holds a
+  picture or a link that leads to nothing, is refused (`producer/charts.py`).
+  helm packs them: the one that `tools/xtask/tools.toml` pins, where
+  `cargo xtask doctor --install` puts it.
 - `chart-matrix` prints, as JSON, the name of each chart of `charts/` as the
   matrix of a workflow's job: the one list of what a merge packs and pushes.
 - `files` prints the name of each platform's wheel, one a line, sorted: what a

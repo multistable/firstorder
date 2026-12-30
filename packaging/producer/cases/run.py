@@ -8,9 +8,10 @@ import sys
 from producer.cases.charts import chart_cases, check_cases, verdicts
 from producer.cases.commands import (
     command_cases,
+    commit_case,
     door_case,
     loading,
-    published_case,
+    published_cases,
     workflow_cases,
 )
 from producer.cases.folders import folder_cases
@@ -35,8 +36,9 @@ FIX = (
 # What to do about a chart that the packaging would refuse, or does not tell of.
 CHART_FIX = (
     "Mend the file as the message says: a chart's placeholders stand where the "
-    "packaging writes over them, each link of its page leads to what the repository "
-    "holds, and `packaging/README.md` links that page. "
+    "packaging writes over them, its name is lower-case letters, digits and single "
+    "hyphens, its page holds no picture, each link of its page leads to what the "
+    "repository holds, and `packaging/README.md` links that page. "
     "`uv run --no-project packaging/package.py check --charts` holds every chart."
 )
 
@@ -65,7 +67,8 @@ def self_check(release: Release, *, findings: bool = False) -> None:
     results += image_cases(release)
     results += label_case()
     results += workflow_cases(release)
-    results += published_case()
+    results += published_cases()
+    results += commit_case(release)
     results += merge_cases()
     results += chart_cases()
     results += check_cases(release)
@@ -85,11 +88,12 @@ def self_check(release: Release, *, findings: bool = False) -> None:
 
 def charts_check(release: Release, *, findings: bool = False) -> None:
     """The check `placeholders` of the member `charts`: each chart of `charts/`
-    is one that the packaging packs, its placeholders where they are expected
-    and no link of its page dead, and the page on packaging links it. Prints
-    one line a chart, or with `findings` one finding, as JSON, at the file at
-    fault of each chart that is not so; exits non-zero when one is not, or
-    where there is none to hold."""
+    is one that the packaging packs, under a name that the push takes, its
+    placeholders where they are expected, with no link of its page dead and no
+    picture there, and the page on packaging links it. Prints one line a chart,
+    or with `findings` one finding, as JSON, at the file at fault of each chart
+    that is not so; exits non-zero when one is not, or where there is none to
+    hold."""
     found = verdicts(release, ROOT / "charts")
     for chart, why in found:
         if not findings:
