@@ -35,7 +35,7 @@ On 30 December 2026 the maintainer decided it.
 
 ## Consequences
 
-- **Whoever runs a cell makes two alerts of the two numbers,** and chooses the bound of each. Where the first lies in the past by more than the bound, as two minutes, no engine has the lease. Where the second reaches its bound, as 3, an engine has the lease and its beats fail. A scrape that fails says neither: the front or its database does not answer.
+- **Whoever runs a cell makes two alerts of the two numbers,** and chooses the bound of each. Where the first lies in the past by more than the bound, as three minutes, no engine has the lease. Where the second reaches its bound, as 3, an engine has the lease and its beats fail. A scrape that fails says neither: the front or its database does not answer.
 - **On a new cell the first number is 0 until an engine first claims the lease.** An alert on it fires until then, unless its rule waits.
 - **Two clocks are compared.** The first number is by the database's clock, and an alert's rule reads it by its own, so its bound has to be longer than the two may differ.
 - **The second number is one beat late.** It does not move while the renewals themselves fail, and the first number shows that.
@@ -43,6 +43,7 @@ On 30 December 2026 the maintainer decided it.
   - An engine that claims the lease and ends, again and again. The lease's end keeps moving, and each claim begins the count at 0. The cluster's own count of restarts shows it.
   - A beat that is whole, and in which a card, an arrival or one organisation's work failed. The engine's log lines say it.
   - Whether another engine stands by.
+  - An engine that is alone and in one slow act outside. Its lease may run out while it works, by 145 seconds at the most.
 - **By this grant, a front that was taken over learns when the lease runs out and how many beats failed,** and nothing of any organisation, card or person. It can change neither in the row. But it can answer `/metrics` with false numbers, so that an alert stays silent: whoever runs a cell hears of the engine through the part that the internet reaches.
 - **Where a cluster enforces no network policy, nothing protects `/metrics`.**
 - **The two names are read outside this repository,** in the rules of each cell's alerts. A later change of a name breaks those rules, and nothing here would show it.
