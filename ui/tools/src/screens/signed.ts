@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// The signed boards, and how each is opened: as it was signed, with the sheet beside it, or as a page
-// would draw it today, with the design system's present sheet and the markup of the departures.
+// The signed boards, and how each is opened: as it was signed, with the sheet beside it; with its own
+// markup and the design system's present sheet; or as a page would draw it today, with that sheet and
+// the markup of the departures.
 import { existsSync } from "node:fs";
 import { basename } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -49,6 +50,18 @@ export function asSigned(root: URL, file: string, sheet = `${CANVAS}/${SHEET}`):
   };
 }
 
+/** Returns how a signed board is opened with its own markup and the present sheet, with a fault planted in it where one is given. */
+export function asPresent(root: URL, file: string, plant?: () => void): Opened {
+  return {
+    ...asSigned(root, file, GENERATED.sheet),
+    before: async (page) => {
+      if (plant !== undefined) {
+        await page.evaluate(plant);
+      }
+    },
+  };
+}
+
 /** Returns how a board is opened as a page would draw it, with a fault planted in it where one is given. */
 export function asPage(
   root: URL,
@@ -56,15 +69,14 @@ export function asPage(
   theme: "light" | "dark",
   plant?: () => void,
 ): Opened {
+  const present = asPresent(root, file, plant);
   return {
-    ...asSigned(root, file, GENERATED.sheet),
+    ...present,
     theme,
     judged: true,
     before: async (page) => {
       await page.evaluate(standIn, standInOf(CHANGES, theme));
-      if (plant !== undefined) {
-        await page.evaluate(plant);
-      }
+      await present.before?.(page);
     },
   };
 }

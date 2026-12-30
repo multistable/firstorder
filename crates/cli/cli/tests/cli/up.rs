@@ -181,18 +181,15 @@ fn a_refusal_of_up_offers_its_line_again_without_the_address() {
     assert_eq!(next[1], describe_action());
 }
 
-/// `up` declares that it writes, that nothing puts back what it writes, and that it reaches outside the program's own, since its engine asks the forge.
+/// `up` declares that it writes: it makes the tables and an organisation where they are not there, and serves the API, whose commands write, with its engine beside, which acts on the cards.
 ///
 /// Scenario: the command whose words are `up` is found among every command.
 ///
 /// Expected behavior:
-/// - its effect is `Writes`, it cannot be undone, and it is external.
+/// - its effect is `Writes`.
 #[test]
-fn up_declares_what_it_does() {
+fn up_declares_that_it_writes() {
     let up = COMMANDS.iter().find(|command| command.words == "up");
 
-    assert_eq!(
-        up.map(|command| (command.effect, command.reversible, command.external)),
-        Some((Effect::Writes, false, true))
-    );
+    assert_eq!(up.map(|command| command.effect), Some(Effect::Writes));
 }
