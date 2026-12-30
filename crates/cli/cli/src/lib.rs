@@ -47,5 +47,5 @@ pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
 pub use replay::DevReplay;
-pub use serve::{Part, Serve, Serving};
+pub use serve::{MAKES_SIGNING_KEY, Part, Serve, Serving};
 pub use serving::up::{Start, UP};

@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The keys that a front signs with and checks by: the values that RFC 6979 publishes, a key replaced by another, the files that a key is read from and those that it is not, and what is said of a key. What flow's check makes of a token that they signed is in `attempts`.
+//! The keys that a front signs with and checks by: the values that RFC 6979 publishes, a key replaced by another, and what is said of a key. What flow's check makes of a token that they signed is in `attempts`; the files that a key is read from, and those that it is not, are in the tests of `files`.
 
 mod attempts;
 
 use std::ffi::OsString;
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -14,16 +14,14 @@ use ring::rand::SystemRandom;
 use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 use serde_json::{Value, json};
 use wire::access::{KeyId, Signature, Signatures};
-use wire::{Code, Open};
 
-use super::{Half, Keys, PUBLIC_HALF};
+use super::{Keys, PUBLIC_HALF};
 use crate::captured::Captured;
 use crate::logged::logged;
 use crate::logging::{filter, subscriber};
-use crate::refused::parts;
 
 /// The point of the key of P-256 that RFC 6979 publishes in its appendix A.2.5: its x, then its y.
-const PUBLISHED: [&str; 2] = [
+pub(super) const PUBLISHED: [&str; 2] = [
     "60fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb6",
     "7903fe1008b8bc99a41ae9e95628bc64f2f1b20c2d7e9f5177a3c294d4462299",
 ];
@@ -55,6 +53,11 @@ impl Folder {
         Self(folder)
     }
 
+    /// Returns the folder's path.
+    pub(in crate::serve) fn path(&self) -> &Path {
+        &self.0
+    }
+
     /// Writes a key drawn for the test, its private half to `<name>.key`, its owner's alone, and its public half to `<name>.pub`, which everybody reads, and returns the two paths.
     pub(in crate::serve) fn key(&self, name: &str) -> [PathBuf; 2] {
         let [private, public] = drawn();
@@ -66,7 +69,13 @@ impl Folder {
     }
 
     /// Writes `der` in PEM as a `what` to the new file `name`, with the rights `mode`, and returns its path.
-    fn written(&self, name: &str, what: &str, der: &[u8], mode: u32) -> PathBuf {
+    pub(in crate::serve) fn written(
+        &self,
+        name: &str,
+        what: &str,
+        der: &[u8],
+        mode: u32,
+    ) -> PathBuf {
         let path = self.0.join(name);
         let body = STANDARD.encode(der);
         let text = format!("-----BEGIN {what}-----\n{body}\n-----END {what}-----\n");
@@ -84,7 +93,7 @@ impl Drop for Folder {
 }
 
 /// Returns a private key drawn for the test, as PKCS#8, and its public half as a file holds one, both in DER.
-fn drawn() -> [Vec<u8>; 2] {
+pub(super) fn drawn() -> [Vec<u8>; 2] {
     let (method, random) = (&ECDSA_P256_SHA256_FIXED_SIGNING, SystemRandom::new());
     let private = EcdsaKeyPair::generate_pkcs8(method, &random).unwrap();
     let pair = EcdsaKeyPair::from_pkcs8(method, private.as_ref(), &random).unwrap();
@@ -156,121 +165,6 @@ async fn a_key_that_was_replaced_signs_nothing_and_is_still_checked_by() {
     assert_eq!([held(during), held(after)], [[true, true], [false, true]]);
     assert_ne!(before.signing_key(), during.signing_key());
     assert_eq!(during.signing_key(), after.signing_key());
-}
-
-/// The file of a private half is read only where its owner alone may read and write it, or, where root owns it, its group may read it too; and that of a public half only where its owner alone may write it.
-///
-/// Scenario: a table of rights, of a file of a person's and of one of root's, is judged for each half, since a test's user cannot give a file to root. Then a key's private half is written with each of the rights that a person's file may have, and its public half beside it, and both are read.
-///
-/// Expected behavior:
-/// - a private half is kept with 600 and 400 whoever owns it, and with 640 and 440 where root does; never with a right of everybody else, or one of the group to write or to run;
-/// - a public half is kept with 644 and 444, and not with 664 or 646;
-/// - the file that others may read is refused `usage`, with its path and the way to mend it, and one that its owner alone may read is read.
-#[test]
-fn a_keys_file_is_read_only_where_it_is_its_owners_alone() {
-    let kept = |half: Half, owner: u32| {
-        let rights = [
-            0o600, 0o400, 0o640, 0o440, 0o660, 0o650, 0o604, 0o602, 0o601,
-        ];
-        let kept = rights.map(|mode| half.is_owners(0o100_000 | mode, owner));
-        let kept = rights.into_iter().zip(kept).filter(|(_, kept)| *kept);
-        kept.map(|(mode, _)| mode).collect::<Vec<u32>>()
-    };
-    let public = [0o644, 0o444, 0o664, 0o646].map(|mode| Half::Public.is_owners(mode, 501));
-    assert_eq!(kept(Half::Private, 501), [0o600, 0o400]);
-    assert_eq!(kept(Half::Private, 0), [0o600, 0o400, 0o640, 0o440]);
-    assert_eq!(public, [true, true, false, false]);
-
-    let folder = Folder::new("rights");
-    let [private, public] = folder.key("key");
-    let refused = [0o600, 0o400, 0o640, 0o644].map(|mode| {
-        fs::set_permissions(&private, Permissions::from_mode(mode)).unwrap();
-        Keys::read(&private, None).err().map(|why| parts(&why))
-    });
-    fs::set_permissions(&private, Permissions::from_mode(0o600)).unwrap();
-    fs::set_permissions(&public, Permissions::from_mode(0o666)).unwrap();
-    let written_by_others = Keys::read(&private, Some(&public)).unwrap_err();
-
-    let [private, public] = [private, public].map(|path| path.display().to_string());
-    let open = Some((
-        Open::Known(Code::Usage),
-        format!(
-            "The file that `--signing-key` names, `{private}`, may be read or written by others than its owner."
-        ),
-        format!(
-            "Let its owner alone read it, as `chmod 600 {private}`, or its group too where root owns it, as `chmod 440 {private}`; and make another key where others may have read this one."
-        ),
-        json!({ "path": private }),
-    ));
-    assert_eq!(refused, [None, None, open.clone(), open]);
-    assert_eq!(
-        parts(&written_by_others),
-        (
-            Open::Known(Code::Usage),
-            format!(
-                "The file that `--checking-key` names, `{public}`, may be written by others than its owner."
-            ),
-            format!("Let its owner alone write it, as `chmod 644 {public}`."),
-            json!({ "path": public }),
-        )
-    );
-}
-
-/// A file that holds no such key is refused, by its path, with how to make one and with nothing of what it holds.
-///
-/// Scenario: as the key that signs are given a path where no file is, a key's public half, the key in the form that opens `BEGIN EC PRIVATE KEY`, and a text of no PEM; and as the key that signs nothing, a key's private half, which its owner alone may write.
-///
-/// Expected behavior:
-/// - each is refused `usage`: the first since it cannot be read, and each other since it holds no such key of P-256, with the command that makes one, whose curve is asked for by its name;
-/// - no refusal holds a line of the file.
-#[test]
-fn a_file_that_holds_no_such_key_is_refused_with_none_of_it() {
-    let folder = Folder::new("keyless");
-    let [private, public] = folder.key("key");
-    let other_form = folder.written(
-        "other.key",
-        "EC PRIVATE KEY",
-        &[0x30, 0x03, 0x02, 0x01, 0x01],
-        0o600,
-    );
-    let text = folder.0.join("text.key");
-    fs::write(&text, "Okapiwords\n").unwrap();
-    for path in [&public, &text] {
-        fs::set_permissions(path, Permissions::from_mode(0o600)).unwrap();
-    }
-    let signing = [&folder.0.join("nowhere.key"), &public, &other_form, &text];
-    let mut held = vec!["Okapiwords".to_owned()];
-    for path in [&private, &public, &other_form] {
-        let text = fs::read_to_string(path).unwrap();
-        held.push(text.lines().nth(1).unwrap().to_owned());
-    }
-
-    let read = |private, public| parts(&Keys::read(private, public).unwrap_err());
-    let mut refused: Vec<_> = signing.iter().map(|path| read(path, None)).collect();
-    refused.push(read(&private, Some(&private)));
-
-    let messages: Vec<_> = refused.iter().map(|(_, message, _, _)| message).collect();
-    let is_none = "holds no private key of P-256 in PEM, as PKCS#8 with its public half.";
-    let ends = [
-        "cannot be read: No such file or directory (os error 2).",
-        is_none,
-        is_none,
-        is_none,
-        "holds no public key of P-256 in PEM.",
-    ];
-    for (message, end) in messages.iter().zip(ends) {
-        assert!(message.ends_with(end), "{message}");
-    }
-    assert!(messages[4].starts_with("The file that `--checking-key` names, `"));
-    assert_eq!(
-        refused[1].2,
-        "Make one with `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve`."
-    );
-    for (code, message, fix, details) in &refused {
-        assert_eq!(*code, Open::Known(Code::Usage));
-        let said = format!("{message}{fix}{details}");
-        assert!(!held.iter().any(|line| said.contains(line)), "{said}");
-    }
 }
 
 /// What is printed of the keys is their ids, which are no secret, and nothing else.

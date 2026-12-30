@@ -44,6 +44,8 @@ hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
 landing-application.workspace = true
 landing-domain.workspace = true
 landing-infrastructure.workspace = true
+# `user`: who runs the program, whom the file of a key that the front signs with has to be of.
+nix = { version = "0.32.0", default-features = false, features = ["user"] }
 # The built files of the program's pages, which `serve` answers.
 pages.workspace = true
 pg.workspace = true

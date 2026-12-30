@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: one of the program's two parts, the front, which serves the API, or the engine, run on a database until a signal stops it. A line names one address, which logs in as one database role, and each part runs as its own, so a line names one part; `up` runs both.
 //!
-//! This crate reads which part to run, the address to listen on, the files of the front's keys and the database's address, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file, and knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads which part to run, the address to listen on, the files of the front's keys and the database's address, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file and says no name of one back, and knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -40,14 +40,21 @@ const PARTS: Choice = Choice {
 pub(crate) const PART: Flag =
     Flag::one_of("--part", PARTS).required_or("run `up`, which runs both parts on one machine");
 
-/// The flag that names the file of the key that the front signs its tokens with, which every line that runs the front gives.
-pub(crate) const SIGNING_KEY: Flag = Flag::valued("--signing-key").not_with("--part", ENGINE);
+/// The flag that names the file of the key that the front signs its tokens with, which every line that runs the front gives. Its value is never said back, since it may be the key's own text, given in its file's place.
+pub(crate) const SIGNING_KEY: Flag = Flag::valued("--signing-key")
+    .withheld()
+    .not_with("--part", ENGINE);
 
-/// The flag that names the file of the public half of one more key, whose signatures the front takes and which signs nothing.
-pub(crate) const CHECKING_KEY: Flag = Flag::valued("--checking-key").not_with("--part", ENGINE);
+/// The flag that names the file of the public half of one more key, whose signatures the front takes and which signs nothing. Its value is never said back either, since the private half may be given to it.
+pub(crate) const CHECKING_KEY: Flag = Flag::valued("--checking-key")
+    .withheld()
+    .not_with("--part", ENGINE);
 
-/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, and only the front signs.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// The command that makes a key for the front to sign with, whole, as each fix that asks for a key gives it: it writes the key to a new file that its maker alone may read, and prints nothing of it. It asks for the curve by its name, since the `openssl` of macOS writes the curve's numbers where it is not asked, and a key written so is not read.
+pub const MAKES_SIGNING_KEY: &str = "umask 077; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve -out signing-key.pem";
+
+/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, and only the front signs. It is never printed, since what names the file of a key may be the key's own text.
+#[derive(Clone)]
 pub enum Part {
     /// The front, which answers requests.
     Front {
@@ -124,9 +131,12 @@ pub(crate) fn answer(
 
 /// Refuses a line that runs the front and names no key for it to sign with. The front draws none of its own: what one front signed, no other would take, nor would the same one once it started again.
 fn keyless() -> Box<Refused> {
+    let fix = format!(
+        "Give `serve` `--signing-key` and the file of a private key of P-256 in PEM, as `{MAKES_SIGNING_KEY}` makes one, or run `up`, which draws one and runs both parts on one machine."
+    );
     Refused::usage(
         "This line gives `serve` `--part front` and no `--signing-key`, which the front always takes.",
-        "Give `serve` `--signing-key` and the file of a private key of P-256 in PEM, or run `up`, which draws one and runs both parts on one machine.",
+        &fix,
     )
     .told([("argument", Value::from(SIGNING_KEY.name))])
 }

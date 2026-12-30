@@ -31,7 +31,7 @@ fn answered(line: &str, variable: Option<OsString>, reading: AddressRead) -> (u8
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`;
 /// - its message says that the address holds a password, and its fix names `FIRSTORDER_DATABASE`;
-/// - the line printed holds neither the password nor the user, and its arguments are the part, the address to listen on and the key's file alone.
+/// - the line printed holds neither the password nor the user, and its arguments are the part and the address to listen on alone.
 #[test]
 fn an_address_in_an_argument_that_holds_a_password_is_refused() {
     let lines = [
@@ -64,7 +64,7 @@ fn an_address_in_an_argument_that_holds_a_password_is_refused() {
         );
         assert_eq!(
             said["args"],
-            json!({"part": "front", "signing_key": "key.pem", "listen": "127.0.0.1:7171"})
+            json!({"part": "front", "listen": "127.0.0.1:7171"})
         );
         for secret in [password, "keeper"] {
             assert!(!text.contains(secret), "{text}");
@@ -280,23 +280,21 @@ fn an_address_to_listen_on_that_is_none_is_refused_and_never_said_back() {
     }
 }
 
-/// `serve` prints the part that it is given, the files of its keys as they were typed, and the address to listen on where that part listens: the engine listens nowhere, so none is printed of it.
+/// `serve` prints the part that it is given, and the address to listen on where that part listens: the engine listens nowhere, so none is printed of it. What names the file of a key is never printed, since it may be the key's own text, given in its file's place.
 ///
 /// Scenario: `serve` is given `--part front` with a key to sign with, then that with `--listen` and a second key to check by, and then `--part engine`; each names no database, so that it is refused before the server is asked to serve.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, since no database is named;
-/// - the front's arguments are its part, its keys' files, and the default address, or the one that it was given; and the engine's are its part alone.
+/// - the front's arguments are its part and the default address, or the one that it was given, and the engine's are its part alone;
+/// - no answer holds what was given to either flag of a key.
 #[test]
 fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
     let lines = [
-        (
-            FRONT,
-            json!({"part": "front", "signing_key": "key.pem", "listen": "127.0.0.1:7171"}),
-        ),
+        (FRONT, json!({"part": "front", "listen": "127.0.0.1:7171"})),
         (
             "serve --part front --listen 127.0.0.1:0 --signing-key key.pem --checking-key last.pem",
-            json!({"part": "front", "listen": "127.0.0.1:0", "signing_key": "key.pem", "checking_key": "last.pem"}),
+            json!({"part": "front", "listen": "127.0.0.1:0"}),
         ),
         ("serve --part engine", json!({"part": "engine"})),
     ];
@@ -309,6 +307,9 @@ fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
         let message = said["error"]["message"].as_str().unwrap();
         assert!(message.starts_with("No database is named"), "{message}");
         assert_eq!(said["args"], args, "{line}");
+        for given in ["key.pem", "last.pem"] {
+            assert!(!text.contains(given), "{text}");
+        }
     }
 }
 
@@ -317,10 +318,10 @@ fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
 /// Scenario: `serve` is given `--part front` alone, and then with a key to check by, `FIRSTORDER_DATABASE` naming a database, and then none.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`, and before the want of a database is told: the answer, whole, gives `--signing-key` under `argument`, prints the line's arguments, and offers `describe` alone; its fix names `up`, which draws a key.
+/// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`, and before the want of a database is told: the answer, whole, gives `--signing-key` under `argument`, prints the part and the address to listen on, and offers `describe` alone; its fix gives the whole command that makes a key's file, and names `up`, which draws a key.
 #[test]
 fn a_front_that_is_given_no_key_to_sign_with_is_refused() {
-    for (more, checking) in [("", None), (" --checking-key last.pem", Some("last.pem"))] {
+    for more in ["", " --checking-key last.pem"] {
         for named in [
             Some("postgresql://keeper@db.example/firstorder".into()),
             None,
@@ -329,14 +330,10 @@ fn a_front_that_is_given_no_key_to_sign_with_is_refused() {
             let (exit, text) = answered(&line, named, AddressRead::Address);
             let said: Value = serde_json::from_str(&text).unwrap();
 
-            let mut args = json!({"part": "front", "listen": "127.0.0.1:7171"});
-            if let Some(checking) = checking {
-                args["checking_key"] = json!(checking);
-            }
             let refused = json!({
                 "ok": false,
                 "command": "firstorder serve",
-                "args": args,
+                "args": {"part": "front", "listen": "127.0.0.1:7171"},
                 "error": {
                     "code": "usage",
                     "class": "usage",
@@ -344,7 +341,7 @@ fn a_front_that_is_given_no_key_to_sign_with_is_refused() {
                     "retryable": false,
                     "details": {"argument": "--signing-key"},
                 },
-                "fix": "Give `serve` `--signing-key` and the file of a private key of P-256 in PEM, or run `up`, which draws one and runs both parts on one machine.",
+                "fix": "Give `serve` `--signing-key` and the file of a private key of P-256 in PEM, as `umask 077; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve -out signing-key.pem` makes one, or run `up`, which draws one and runs both parts on one machine.",
                 "next_actions": [testing::describe_action()],
             });
             assert_eq!((exit, said), (2, refused), "{line}");

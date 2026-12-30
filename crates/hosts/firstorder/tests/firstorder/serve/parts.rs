@@ -10,8 +10,7 @@ use flow_infrastructure::PostgresCell;
 use serde_json::{Value, json};
 
 use super::{
-    LOCAL, LOOPBACK, SCHEMA, SIGNING_KEY, asked, beating, engine_of, fresh, front_of, halted,
-    stands_by, started,
+    LOCAL, LOOPBACK, SCHEMA, asked, beating, engine_of, fresh, front_of, halted, stands_by, started,
 };
 use crate::calls::{CARD, OTHER, by, cards_of, create, http, pairs, place, read};
 use crate::organisations::{made_with_token, migrated};
@@ -25,7 +24,7 @@ use crate::served_engine::held;
 ///
 /// Expected behavior:
 /// - it says where it listens, both paths answer 200, and it exits 0 with nothing between that line and its answer and nothing on standard error;
-/// - its answer, which the committed schema admits, prints its part, its key's file and the address that it was given, and says the address that it listened on;
+/// - its answer, which the committed schema admits, prints its part and the address that it was given, and says the address that it listened on;
 /// - the test's lease is the first that was ever claimed there: an engine would have claimed one, since it beats once however soon it is stopped.
 #[tokio::test]
 async fn the_front_alone_takes_no_lease_and_asks_for_no_forges_token() {
@@ -50,7 +49,7 @@ async fn the_front_alone_takes_no_lease_and_asks_for_no_forges_token() {
         json!({
             "ok": true,
             "command": "firstorder serve",
-            "args": {"part": "front", "signing_key": SIGNING_KEY, "listen": LOOPBACK},
+            "args": {"part": "front", "listen": LOOPBACK},
             "result": {"listened": listen.to_string()},
             "next_actions": [],
         })

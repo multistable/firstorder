@@ -28,7 +28,7 @@ use crate::running::{Running, WAIT, ended, program};
 use crate::schema::admitted;
 use crate::unreached::NOWHERE;
 
-pub(crate) use keys::{SIGNING_KEY, front};
+pub(crate) use keys::front;
 
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");
@@ -245,7 +245,7 @@ END $$";
 /// Expected behavior:
 /// - each time, both paths answer 200, and the board's store then reads the policy that `local` was made with, still its number 2;
 /// - each time, it first says, on a line that the committed schema of what it says admits, the address of the loopback that it listens on;
-/// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said, its arguments are its part, its key's file and the address that it was given, port 0, and it offers nothing to run next;
+/// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said, its arguments are its part and the address that it was given, port 0, and nothing of its key's file, and it offers nothing to run next;
 /// - after both, the log of `local` holds the two lines of its making alone, and the database keeps what that making kept: no token, two actors, the platform's and its first admin's, and that admin's grant.
 #[tokio::test]
 async fn serve_answers_and_stops_on_a_signal() {
@@ -270,7 +270,7 @@ async fn serve_answers_and_stops_on_a_signal() {
             json!({
                 "ok": true,
                 "command": "firstorder serve",
-                "args": {"part": "front", "signing_key": SIGNING_KEY, "listen": LOOPBACK},
+                "args": {"part": "front", "listen": LOOPBACK},
                 "result": {"listened": listen.to_string()},
                 "next_actions": [],
             })
