@@ -19,6 +19,8 @@ testing = []
 [dependencies]
 # A request's parts, an answer, and what a router matches a method by: `http1` and `tokio`, as whoever serves the endpoints runs them.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+# The organisation that a path names, read for the log line from the form that an address writes it in.
+percent-encoding = { version = "2.3.2", default-features = false, features = ["std"] }
 # The answers, written as JSON.
 serde = { version = "1.0.228", default-features = false, features = ["std"] }
 serde_json.workspace = true

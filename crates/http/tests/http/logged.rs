@@ -132,3 +132,16 @@ fn a_text_that_is_no_organisations_id_is_in_no_line() {
 
     assert_eq!(lines, [(); 2].map(|()| [line(None, "store_corrupt")]));
 }
+
+/// The organisation of the line is the one that the endpoint serves, however the path writes its id.
+///
+/// Scenario: a request whose `{org}` is `%61cme`, which is `acme` once its percent-encoding is read, as a router reads it for the endpoint, is refused by a `bug`.
+///
+/// Expected behavior:
+/// - it is one line, of the organisation `acme`.
+#[test]
+fn an_organisation_is_named_as_it_is_served_however_the_path_writes_it() {
+    let lines = lines_of("/v1/orgs/%61cme/things/1", vec![bug("store_corrupt")]);
+
+    assert_eq!(lines, [line(Some("acme"), "store_corrupt")]);
+}

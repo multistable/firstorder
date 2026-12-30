@@ -4,6 +4,7 @@
 use axum::body::Body;
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::Response;
+use percent_encoding::percent_decode_str;
 use serde::Serialize;
 use tokio::task::JoinError;
 use wire::access::OrganisationId;
@@ -27,7 +28,7 @@ pub struct Asked {
     command: String,
     /// The endpoint, by where it is mounted.
     at: Address,
-    /// The organisation that the request's path names, by its id; none where that text is no organisation's id.
+    /// The organisation that the request's path names, by its id once its percent-encoding is read, as the endpoint is given it; none where that text is no organisation's id.
     organisation: Option<OrganisationId>,
 }
 
@@ -37,10 +38,11 @@ impl Asked {
     pub fn new(command: &str, at: Address, uri: &Uri) -> Self {
         let mut parts = at.path.split('/').zip(uri.path().split('/'));
         let named = parts.find(|(part, _)| *part == "{org}");
+        let named = named.and_then(|(_, sent)| percent_decode_str(sent).decode_utf8().ok());
         Self {
             command: command.to_owned(),
             at,
-            organisation: named.and_then(|(_, text)| text.parse().ok()),
+            organisation: named.and_then(|text| text.parse().ok()),
         }
     }
 
