@@ -4,8 +4,9 @@
 use std::io;
 use std::time::Duration;
 
-use firstorder_pg::{Database, Failure, Misfit, Reading, Unfit, Unmigrated};
+use firstorder_pg::{Database, Failure, Misfit, Reading, TestDatabase, Unfit, Unmigrated};
 use rustls::AlertDescription;
+use uuid::Uuid;
 
 use crate::{fresh, fresh_with, marks};
 
@@ -180,6 +181,41 @@ async fn a_database_dropped_since_it_was_opened_is_lost() {
         "{begun:?}"
     );
     assert_eq!(begun.since_opened(), Failure::Lost);
+}
+
+/// A login that the server refuses since the database was opened is reported with Postgres's code, and read by a store as a connection that is lost: a password that has ended says nothing of the store's rows.
+///
+/// Scenario: a role of the test's own begins a transaction and holds it, so that each next one takes a new connection; the role then loses its right to log in, and a transaction is begun; it is given the right back and loses its password, and another is begun.
+///
+/// Expected behavior:
+/// - neither is begun: the first fails with Postgres's code for a role that may not log in, `28000`, and the second with that for a password that fails, `28P01`;
+/// - a store reads each as lost, and not as corrupt.
+#[tokio::test]
+async fn a_login_refused_since_the_database_was_opened_is_lost() {
+    let login = format!("firstorder_planted_{}_login", Uuid::new_v4().simple());
+    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[&login])
+        .await
+        .unwrap();
+    let database = test.as_role(&login).unwrap();
+
+    let held = database.begin().await.unwrap();
+    let mut refused = Vec::new();
+    for change in ["NOLOGIN", "LOGIN PASSWORD NULL"] {
+        test.administered(format!("ALTER ROLE {login} {change}"))
+            .await
+            .unwrap();
+        refused.push(database.begin().await.err().unwrap());
+    }
+    drop(held);
+    test.administered(format!("DROP ROLE {login}"))
+        .await
+        .unwrap();
+    test.remove().await.unwrap();
+
+    let codes: Vec<String> = refused.iter().map(TestDatabase::code).collect();
+    let read: Vec<Reading> = refused.into_iter().map(Reading::from).collect();
+    assert_eq!(codes, ["28000", "28P01"]);
+    assert_eq!(read, [Reading::Lost, Reading::Lost]);
 }
 
 /// A row whose unique key is kept already fails as unique, under the constraint's name.

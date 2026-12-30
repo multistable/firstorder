@@ -34,6 +34,9 @@ const GONE: [&str; 13] = [
 /// The code by which Postgres says that the database named is not there (`3D000`, invalid catalog name): no connection to it was made.
 const NO_DATABASE: &str = "3D000";
 
+/// The codes by which Postgres says that it refused a login, its class 28, so that no connection was made: `28000`, invalid authorization specification, as of a role that may not log in; and `28P01`, invalid password, as of one that has ended.
+const NO_LOGIN: [&str; 2] = ["28000", "28P01"];
+
 /// The code of a row whose unique key is already kept.
 const UNIQUE_VIOLATION: &str = "23505";
 
@@ -132,14 +135,14 @@ fn of_tls(broken: &io::Error) -> Option<&rustls::Error> {
 }
 
 impl Failure {
-    /// Returns the failure as a caller reads it on a database that it opened before: one that is not there now (`3D000`) was there when it was opened, so it was dropped since, and is [`Failure::Lost`]; every other failure is itself. A caller that opens a database reads `3D000` as it came, an address that names no database.
+    /// Returns the failure as a caller reads it on a database that it opened before, where a new connection is refused what an earlier one was given: a database that is not there now (`3D000`) was dropped since, and a login that is refused now (`28P01`, `28000`) was let in then, as with a password that has ended and that the next ask of its source replaces. Each is [`Failure::Lost`], and every other failure is itself. A caller that opens a database reads each as it came: an address that names no database, or a login that the server does not take.
     #[must_use]
     pub fn since_opened(self) -> Self {
         match self {
             Self::Reported {
                 code: Some(code),
                 words: _,
-            } if code == NO_DATABASE => Self::Lost,
+            } if code == NO_DATABASE || NO_LOGIN.contains(&code.as_str()) => Self::Lost,
             failure @ (Self::Busy
             | Self::Lost
             | Self::Unique { constraint: _ }
@@ -157,7 +160,7 @@ impl Failure {
 pub enum Reading {
     /// A lock or a connection was not given in time: [`Failure::Busy`].
     Busy,
-    /// The connection went, or none was made, which says nothing of the store's rows: [`Failure::Lost`]; a database that is not there, dropped since the store opened it, as [`Failure::since_opened`] reads it; and a server that the store's connections believed as it was opened and now refuse, [`Failure::Unbelieved`], or that now refuses them, [`Failure::Declined`], as while its certificate is renewed.
+    /// The connection went, or none was made, which says nothing of the store's rows: [`Failure::Lost`]; a database that was dropped, or a login that is refused, since the store opened it, as [`Failure::since_opened`] reads each; and a server that the store's connections believed as it was opened and now refuse, [`Failure::Unbelieved`], or that now refuses them, [`Failure::Declined`], as while its certificate is renewed.
     Lost,
     /// The caller took a step of a transaction before the last one that it took: [`Failure::OutOfOrder`], said as the step that it is; or bound a transaction that was bound already: [`Failure::BoundAgain`]. A store's call reads a step out of order with its own sentence before any query, so this is the sentence of one that it did not.
     Misused(&'static str),
