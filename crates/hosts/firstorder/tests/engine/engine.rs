@@ -207,6 +207,12 @@ impl Both {
         unit
     }
 
+    /// Waits until no unit holds a card or an attempt, by a lock of every one, which is let go of at once. A unit that is dropped, as a refused or a failed one is, is rolled back later, by a task of the driver's, and holds its rows until then. Both tables are locked, since they are the two that the program reads by skipping a locked row, an advance and a taking the cards and a claim the attempts, and a test's dropped unit may hold a row of either: an attempt's alone, where the test made no card.
+    async fn until_free(&self) {
+        let waits = "SELECT FROM cards FOR UPDATE; SELECT FROM attempts FOR UPDATE";
+        self.empty.kept(waits).await.unwrap();
+    }
+
     /// Returns the cards due by `seconds`, the earliest due first.
     async fn due(&self, seconds: u32) -> Vec<CardId> {
         let limit = NonZeroU16::new(MANY).unwrap();
