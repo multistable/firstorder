@@ -3,6 +3,7 @@
 //!
 //! Each holds the fields that the program reads, and, where a field beside one of them could be taken for it, that field too, with another value.
 
+use firstorder_landing_infrastructure::deliveries::ReadEvent;
 use landing_domain::EventName;
 use serde_json::{Value, json};
 use wire::landing::{Account, Commit, PullRef};
@@ -16,22 +17,12 @@ pub(super) const COMMIT: &str = "1111111111111111111111111111111111111111";
 /// The commit that a push was from, and in every other body one beside [`COMMIT`].
 pub(super) const OTHER: &str = "2222222222222222222222222222222222222222";
 
-/// Each event that the program reads.
-pub(super) const EVENTS: [&str; 11] = [
-    "pull_request",
-    "pull_request_review",
-    "issue_comment",
-    "pull_request_review_comment",
-    "pull_request_review_thread",
-    "check_run",
-    "status",
-    "push",
-    "deployment_status",
-    "installation",
-    "installation_repositories",
-];
+/// Returns the name of each event that the program reads, as [`ReadEvent::ALL`] lists them.
+pub(super) fn read_events() -> [&'static str; 11] {
+    ReadEvent::ALL.map(ReadEvent::as_str)
+}
 
-/// Returns the body of the event `event`, one of [`EVENTS`].
+/// Returns the body of the event `event`, one of [`read_events`], whose names are written here by hand.
 pub(super) fn body(event: &str) -> Value {
     let repository = json!({"id": 41, "name": "invented-repository", "full_name": REPOSITORY});
     let sender = json!({"login": "invented-person", "id": 42, "type": "User"});

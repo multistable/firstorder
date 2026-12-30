@@ -16,10 +16,80 @@ use super::states::state;
 /// What GitHub writes in a push where there is no commit: before a push that made what it was to, and after one that removed it.
 const NO_COMMIT: &str = "0000000000000000000000000000000000000000";
 
+/// An event that the program reads, of a closed set. The app asks GitHub for each of them, but for the two that GitHub sends to every app.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadEvent {
+    /// Something was done to a pull.
+    Pull,
+    /// Something was done to a review.
+    Review,
+    /// Something was done to a comment, on a pull or on an issue.
+    Comment,
+    /// Something was done to a comment of a thread.
+    ThreadComment,
+    /// A thread was resolved, or opened again.
+    Thread,
+    /// A check of a commit was made, or ended.
+    CheckRun,
+    /// A commit was given a status.
+    Status,
+    /// A branch or a tag was made, moved or removed.
+    Push,
+    /// A deployment came to a state.
+    Deployment,
+    /// Something was done to an installation (of the forge's app).
+    Installation,
+    /// The repositories of an installation (of the forge's app) changed.
+    Repositories,
+}
+
+impl ReadEvent {
+    /// Every event that the program reads.
+    pub const ALL: [Self; 11] = [
+        Self::Pull,
+        Self::Review,
+        Self::Comment,
+        Self::ThreadComment,
+        Self::Thread,
+        Self::CheckRun,
+        Self::Status,
+        Self::Push,
+        Self::Deployment,
+        Self::Installation,
+        Self::Repositories,
+    ];
+
+    /// Returns GitHub's name for the event.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Pull => "pull_request",
+            Self::Review => "pull_request_review",
+            Self::Comment => "issue_comment",
+            Self::ThreadComment => "pull_request_review_comment",
+            Self::Thread => "pull_request_review_thread",
+            Self::CheckRun => "check_run",
+            Self::Status => "status",
+            Self::Push => "push",
+            Self::Deployment => "deployment_status",
+            Self::Installation => "installation",
+            Self::Repositories => "installation_repositories",
+        }
+    }
+
+    /// Returns the event whose name is `name`; none where the program does not read it.
+    #[must_use]
+    pub fn of(name: &EventName) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|event| event.as_str() == name.as_str())
+    }
+}
+
 /// What one event says; none where the program does not read what was done.
 type Read = Result<Option<Said>, Unreadable>;
 
-/// Returns what the delivery says whose event is `event` and whose body is `body`: [`Said::Unread`] where the program does not read that event, or what was done.
+/// Returns what the delivery says whose event is `event` and whose body is `body`: [`Said::Unread`] where the event is no [`ReadEvent`], or where the program does not read what was done.
 ///
 /// It reads what it is handed: [`verify`](super::verify) says whether the delivery is the forge's.
 ///
@@ -28,20 +98,19 @@ type Read = Result<Option<Said>, Unreadable>;
 /// [`Unreadable`], where `body` is no JSON object, or where it leaves out a field that what it says needs, or holds one in another form.
 pub fn said(event: &EventName, body: &[u8]) -> Result<Said, Unreadable> {
     let fields = Fields::parse(body)?;
-    // An event that is added here is added to the tests' `EVENTS` too, in `deliveries/bodies.rs`: by that list the app is held to ask for it.
-    let read = match event.as_str() {
-        "pull_request" => pull(&fields),
-        "pull_request_review" => review(&fields),
-        "issue_comment" => comment(&fields),
-        "pull_request_review_comment" => thread_comment(&fields),
-        "pull_request_review_thread" => thread(&fields),
-        "check_run" => check_run(&fields),
-        "status" => status(&fields),
-        "push" => push(&fields),
-        "deployment_status" => deployment(&fields),
-        "installation" => installation(&fields),
-        "installation_repositories" => repositories(&fields),
-        _ => Ok(None),
+    let read = match ReadEvent::of(event) {
+        Some(ReadEvent::Pull) => pull(&fields),
+        Some(ReadEvent::Review) => review(&fields),
+        Some(ReadEvent::Comment) => comment(&fields),
+        Some(ReadEvent::ThreadComment) => thread_comment(&fields),
+        Some(ReadEvent::Thread) => thread(&fields),
+        Some(ReadEvent::CheckRun) => check_run(&fields),
+        Some(ReadEvent::Status) => status(&fields),
+        Some(ReadEvent::Push) => push(&fields),
+        Some(ReadEvent::Deployment) => deployment(&fields),
+        Some(ReadEvent::Installation) => installation(&fields),
+        Some(ReadEvent::Repositories) => repositories(&fields),
+        None => Ok(None),
     }?;
     Ok(read.unwrap_or_else(|| Said::Unread {
         event: event.clone(),

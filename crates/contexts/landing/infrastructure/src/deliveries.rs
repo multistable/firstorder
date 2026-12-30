@@ -15,7 +15,7 @@ use http::{HeaderMap, HeaderName};
 use landing_domain::{DeliveryId, Envelope, EventName, Heading, InstallationId};
 use octocrab::models::webhook_events::verify_signature;
 
-pub use events::said;
+pub use events::{ReadEvent, said};
 use fields::Fields;
 pub use fields::Unreadable;
 
