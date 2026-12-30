@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. What its pages answer, and to whom, is in `pages`, its two parts beside each other are in `parts`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
+//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. The key that its front signs with is in `keys`, what its pages answer, and to whom, in `pages`, its two parts beside each other are in `parts`, which build it says that it is in `ready`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
 
+mod keys;
 mod pages;
 mod parts;
+mod ready;
 mod token;
 mod unfit;
 
@@ -20,12 +22,14 @@ use pg::{Bound, DatabaseRoles, TestDatabase, Timeouts};
 use serde_json::{Value, json};
 
 use crate::handed::address_as;
-use crate::logged::lost;
+use crate::logged::{logged, lost, no_database};
 use crate::organisations::{log, made, migrated};
 use crate::policy::folder;
 use crate::running::{Running, WAIT, ended, program};
 use crate::schema::admitted;
 use crate::unreached::NOWHERE;
+
+pub(crate) use keys::front;
 
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");
@@ -70,7 +74,7 @@ pub(crate) fn serve(words: &[&str]) -> Command {
 
 /// Returns `serve` of the built program for its front on `test`, as the tests' callers' database role, listening on [`LOOPBACK`].
 pub(crate) fn front_of(test: &TestDatabase) -> Command {
-    let mut command = serve(&["--part", "front", "--listen", LOOPBACK]);
+    let mut command = front(&["--listen", LOOPBACK]);
     command.env(VARIABLE, address_as(test, TestDatabase::ROLES.callers));
     command
 }
@@ -242,7 +246,7 @@ END $$";
 /// Expected behavior:
 /// - each time, both paths answer 200, and the board's store then reads the policy that `local` was made with, still its number 2;
 /// - each time, it first says, on a line that the committed schema of what it says admits, the address of the loopback that it listens on;
-/// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said, its arguments are its part and the address that it was given, port 0, and it offers nothing to run next;
+/// - each time, it then exits 0 with one line more and nothing on standard error, which the committed schema admits: its result is the address that it said, its arguments are its part and the address that it was given, port 0, and nothing of its key's file, and it offers nothing to run next;
 /// - after both, the log of `local` holds the two lines of its making alone, and the database keeps what that making kept: no token, two actors, the platform's and its first admin's, and that admin's grant.
 #[tokio::test]
 async fn serve_answers_and_stops_on_a_signal() {
@@ -315,14 +319,15 @@ async fn a_test_databases_address_reaches_the_environment_alone() {
     assert_eq!(command.get_args().collect::<Vec<_>>(), ["serve"]);
 }
 
-/// `serve` answers that it is not ready once its database is gone, though it runs, and its engine, another program on that database, runs on too, and tells what it lost.
+/// `serve` answers that it is not ready once its database is gone, though it runs, and says why in one line; and its engine, another program on that database, runs on too, and tells what it lost.
 ///
 /// Scenario: the program's front serves on a test database of its tables that holds no organisation, and answers `/readyz`, and its engine beats beside it; the test database is then removed, and `/readyz` and `/healthz` are asked again.
 ///
 /// Expected behavior:
 /// - `/readyz` answers 200, then 503; `/healthz` answers 200;
-/// - each still stops on a request to end, with exit 0, the front with nothing on standard error;
-/// - each line of the engine's standard error is its log line, at `warn`, of a beat that failed, or of a lease not given back, with the code that a store lost gives, the board's or the flow's.
+/// - each still stops on a request to end, with exit 0;
+/// - the front's standard error holds one line, for the one time that it asked the database that was gone: a log line at `warn`, of a connection that was not made, with Postgres's code for a database that is not there, and no name;
+/// - each line of the engine's standard error is such a line, or its log line, at `warn`, of a beat that failed, or of a lease not given back, with the code that a store lost gives, the board's or the flow's.
 #[tokio::test]
 async fn serve_is_not_ready_once_its_database_is_gone() {
     let test = fresh().await;
@@ -334,11 +339,13 @@ async fn serve_is_not_ready_once_its_database_is_gone() {
     test.remove().await.unwrap();
     let after = asked(listen, "/readyz");
     let health = asked(listen, "/healthz");
-    let (exit, answer) = stopped(running, "TERM");
+    let (exit, answer, told) = stopped_with_errors(running, "TERM");
     let (engine_exit, engine_answer, errors) = stopped_with_errors(engine, "TERM");
 
     assert_eq!((before, after, health), (200, 503, 200));
     assert_eq!(exit, Some(0), "{answer}");
+    let told: Vec<Value> = told.iter().map(|line| logged(line)).collect();
+    assert_eq!(told, [no_database()]);
     assert_eq!(engine_exit, Some(0), "{engine_answer}");
     assert!(errors.iter().all(|error| lost(error)), "{errors:?}");
 }
@@ -358,7 +365,7 @@ fn a_signal_while_serve_starts_ends_it() {
     thread::spawn(move || {
         let _ = accepted.send(database.accept());
     });
-    let mut command = serve(&["--part", "front", "--listen", LOOPBACK]);
+    let mut command = front(&["--listen", LOOPBACK]);
     command.env(
         VARIABLE,
         format!("postgresql://keeper@127.0.0.1:{port}/served"),
@@ -390,7 +397,7 @@ fn a_signal_while_serve_starts_ends_it() {
 fn an_address_that_another_program_holds_is_taken() {
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
     let listen = held.local_addr().unwrap();
-    let mut command = serve(&["--part", "front", "--listen", &listen.to_string()]);
+    let mut command = front(&["--listen", &listen.to_string()]);
     command.env(VARIABLE, NOWHERE);
 
     let (exit, answer) = ended(&mut command);
@@ -417,7 +424,7 @@ fn an_address_that_another_program_holds_is_taken() {
 #[test]
 fn an_address_that_is_not_this_machines_is_usage() {
     let listen: SocketAddr = "192.0.2.1:7171".parse().unwrap();
-    let mut command = serve(&["--part", "front", "--listen", &listen.to_string()]);
+    let mut command = front(&["--listen", &listen.to_string()]);
     command.env(VARIABLE, NOWHERE);
 
     let (exit, answer) = ended(&mut command);

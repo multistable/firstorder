@@ -5,11 +5,11 @@ use std::collections::BTreeMap;
 
 use wire::board::{ActorId, BoardId, CardId, Seq};
 
-use crate::suite::Stores;
 use crate::suite::given::{
     board, card, comment, commented, created, edited, grown, instant, kept_policy, policy,
     reported, split, sure, tag, tagged, untagged, written,
 };
+use crate::suite::{ByHand, Stores};
 use crate::{Facts, Line, Store, Wanted};
 
 /// The first second of 1 January 2000, UTC, in seconds since the Unix epoch: the day that the clause counts. It is long past, so that a count of the day that the server's clock reads, and not of the unit's time, fails the clause on every run.
@@ -48,12 +48,12 @@ pub async fn a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_wit
         at(86_400, 0),
     );
     kept_policy(&first, &policy(&["main", "other"])).await;
-    let tags = |card: CardId, names: &[&str]| -> Vec<Line> {
-        names.iter().map(|name| tagged(card, name)).collect()
+    let tags = |card: CardId, ids: &[&str]| -> Vec<Line> {
+        ids.iter().map(|id| tagged(card, id)).collect()
     };
-    let make = |card: CardId, board: &BoardId, number: u32, names: &[&str]| -> Vec<Line> {
+    let make = |card: CardId, board: &BoardId, number: u32, ids: &[&str]| -> Vec<Line> {
         let mut lines = vec![created(card, board, number)];
-        lines.extend(tags(card, names));
+        lines.extend(tags(card, ids));
         lines
     };
 
@@ -111,6 +111,56 @@ pub async fn a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_wit
             cause: None,
         }
     );
+}
+
+/// A capped tag's count goes past a line that does not read, and counts by the lines that do, so that a spoilt line of one card stops no create of another.
+///
+/// Scenario: on the board `main`, in one unit at noon, the cards 1, 2 and 3 are created, each with the tag `ops`, and the card 4 with none; then the card 4 is split into the piece 5, with `ops` as the split gives it. By hand, the texts of the card 1's creation and of the card 2's tag are made no JSON, and the time of the card 4's split is moved past what a time holds. A unit a second after noon locks `main` and asks the count of `ops`.
+///
+/// Expected behavior:
+/// - `ops` has brought 3 cards: the card 1, whose tag still reads; the card 3; and the card 5, which no line that reads says is a piece. The card 2, whose tag no line that reads says, is not among them.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_capped_tags_count_goes_past_a_line_that_does_not_read<S: Stores>(stores: &S) {
+    let main = board("main");
+    let noon = stores.fixed(instant(DAY + 43_200, 0));
+    let later = stores.fixed(instant(DAY + 43_201, 0));
+    kept_policy(&noon, &policy(&["main"])).await;
+    let mut lines = Vec::new();
+    for (id, number) in [(card(1), 1), (card(2), 2), (card(3), 3)] {
+        lines.extend([created(id, &main, number), tagged(id, "ops")]);
+    }
+    lines.push(created(card(4), &main, 4));
+    let cards = [card(1), card(2), card(3), card(4)];
+    written(&noon, Some(&main), &cards, &lines).await;
+    let pieces = [
+        split(card(4), &[card(5)]),
+        grown(card(5), &main, 5, Some(card(4))),
+        tagged(card(5), "ops"),
+    ];
+    written(&noon, Some(&main), &[card(4), card(5)], &pieces).await;
+    let no_json = "swordfish".to_owned();
+    for spoilt in [
+        ByHand::Payload(1, no_json.clone()),
+        ByHand::Payload(4, no_json),
+        ByHand::Far(8),
+    ] {
+        stores.write_by_hand(spoilt).await;
+    }
+
+    let unit = sure(later.begin().await, "begin");
+    let (unit, _) = sure(later.lock_board(unit, &main).await, "lock_board");
+    let (unit, _) = sure(later.now(unit).await, "now");
+    let wanted = Wanted {
+        capped: Some((main, vec![tag("ops")])),
+        from: None,
+        cites: None,
+    };
+    let (_, facts) = sure(later.facts(unit, &wanted).await, "facts");
+
+    assert_eq!(facts.today, BTreeMap::from([(tag("ops"), 3)]));
 }
 
 /// The facts give the reporter of the card that a new card grows out of, and the `seq` of the line that last wrote the cited words, on the card that the command acts on.

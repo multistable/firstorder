@@ -2,11 +2,13 @@
 //! What a part's start check refuses: which of its clauses failed, for which part, and what a person does about it. How each clause is read of a database is held by the crate that reads it.
 
 use cli::{Part, Refused, Serving};
+use landing_application::Landing;
+use landing_application::testing::Scripted;
 use pg::{Address, Flaw, TestDatabase, Unready};
 use serde_json::json;
 use wire::{Code, Served};
 
-use super::{QUICK, engine, fresh, front, nowhere, parts, served};
+use super::{Folder, QUICK, engine, fresh, front, parts, served};
 use crate::handed::{address, address_as};
 use crate::refusals::{OpenedBy, unserved};
 
@@ -218,59 +220,114 @@ fn a_switch_to_a_role_that_passes_a_row_rule_by_is_mended_by_its_end_alone() {
     );
 }
 
-/// Neither part starts on a database that is not ready for it, however its address is wrong: it says no line, and is refused with its own name, its role and why.
+/// The front does not start on a database that is not ready for it, however its address is wrong: it says no line, and is refused with its own name, its role and why.
 ///
-/// Scenario: on a test database of the program's tables, `serve` is asked for the front, and then for the engine, by the address of the migrations' database role, which owns every table; then for each as its own role, by an address whose options set the organisation's key as a connection opens, then turn the wait for a lock off, and then the idle transaction's.
+/// Scenario: on a test database of the program's tables, `serve` is asked for the front four times at once: by the address of the migrations' database role, which owns every table; and as the front's own role, by an address whose options set the organisation's key as a connection opens, by one that turns the wait for a lock off, and by one that turns the idle transaction's off.
 ///
 /// Expected behavior:
-/// - each is refused `usage` before it says a line, and its details give the part and the role that the address names;
-/// - the first of each says that the role owns tables, and each of the others the one setting that its address set, and nothing else;
+/// - each is refused `usage` before it says a line, and its details give the front and the role that the address names;
+/// - the first says that the role owns tables, and each of the others the one setting that its address set, and nothing else;
 /// - the fix of each of the others says first to take that setting out of the address, and the role's own settings after, so that a person who does what it says is not refused again for the same.
 #[tokio::test]
-async fn neither_part_starts_on_a_database_that_is_not_ready_for_it() {
-    let test = fresh().await;
-    let owner = test.database().role();
-    let mut runs = Vec::new();
+async fn the_front_does_not_start_on_a_database_that_is_not_ready_for_it() {
+    let (test, folder) = (fresh().await, Folder::new("unready"));
 
-    for (part, own) in [("front", front(&test)), ("engine", engine(&test))] {
-        let role = match own.part {
-            Part::Front { listen: _ } => TestDatabase::ROLES.callers,
-            Part::Engine => TestDatabase::ROLES.platform,
-        };
-        let on = |database: String| Serving {
-            database,
-            part: own.part,
-        };
-        runs.push((
-            part,
-            owner.as_str(),
-            "owns tables",
-            "Name as the address's user the role ".to_owned(),
-            started(on(address(&test))).await,
-        ));
-        for setting in [
-            "firstorder.key=acme",
-            "lock_timeout=0",
-            "idle_in_transaction_session_timeout=0",
-        ] {
-            let (name, value) = setting.split_once('=').unwrap();
-            let address = address_as(&test, role);
-            let joined = if address.contains('?') { '&' } else { '?' };
-            let set = format!("{address}{joined}options[{name}]={value}");
-            let fix = format!("Take `{name}` out of the address, and out of the ");
-            runs.push((part, role, name, fix, started(on(set)).await));
-        }
-    }
+    let starts = unready_starts(&test, &front(&test, &folder)).await;
     test.remove().await.unwrap();
 
-    for (part, role, why, mend, (said, ended)) in runs {
-        assert_eq!(said, 0, "{part}: {why}");
-        let (code, message, fix, details) = parts(&ended.err().unwrap());
+    assert_each_refused("front", starts);
+}
+
+/// The engine does not start on a database that is not ready for it, however its address is wrong: it says no line, and is refused with its own name, its role and why.
+///
+/// Scenario: on a test database of the program's tables, `serve` is asked for the engine four times at once: by the address of the migrations' database role, which owns every table; and as the engine's own role, by an address whose options set the organisation's key as a connection opens, by one that turns the wait for a lock off, and by one that turns the idle transaction's off.
+///
+/// Expected behavior:
+/// - each is refused `usage` before it says a line, and its details give the engine and the role that the address names;
+/// - the first says that the role owns tables, and each of the others the one setting that its address set, and nothing else;
+/// - the fix of each of the others says first to take that setting out of the address, and the role's own settings after, so that a person who does what it says is not refused again for the same.
+#[tokio::test]
+async fn the_engine_does_not_start_on_a_database_that_is_not_ready_for_it() {
+    let test = fresh().await;
+
+    let starts = unready_starts(&test, &engine(&test)).await;
+    test.remove().await.unwrap();
+
+    assert_each_refused("engine", starts);
+}
+
+/// A part's start by an address whose database is not ready for it, and what is expected of its refusal.
+struct Start {
+    /// The role that the address names.
+    role: String,
+    /// What the one reason holds.
+    why: &'static str,
+    /// What the fix opens with.
+    mend: String,
+    /// How many lines the part said.
+    said: u32,
+    /// How it ended.
+    ended: Result<Served, Box<Refused>>,
+}
+
+/// Starts the part that `own` asks for four times, all at once, since each start only reads the database and shares nothing else, and returns the four in this order: by the address of the role that owns every table of `test`, and then as the part's own role, by an address whose options set the organisation's key, turn the wait for a lock off, or turn the idle transaction's off.
+async fn unready_starts(test: &TestDatabase, own: &Serving) -> [Start; 4] {
+    let role = match own.part {
+        Part::Front {
+            listen: _,
+            signing_key: _,
+            checking_key: _,
+        } => TestDatabase::ROLES.callers,
+        Part::Engine => TestDatabase::ROLES.platform,
+    };
+    let on = |database: String| Serving {
+        database,
+        part: own.part.clone(),
+    };
+    let as_owner = async {
+        let (said, ended) = started(on(address(test))).await;
+        Start {
+            role: test.database().role(),
+            why: "owns tables",
+            mend: "Name as the address's user the role ".to_owned(),
+            said,
+            ended,
+        }
+    };
+    let with_setting = async |setting: &'static str| {
+        let (name, value) = setting.split_once('=').unwrap();
+        let address = address_as(test, role);
+        let joined = if address.contains('?') { '&' } else { '?' };
+        let set = format!("{address}{joined}options[{name}]={value}");
+        let (said, ended) = started(on(set)).await;
+        Start {
+            role: role.to_owned(),
+            why: name,
+            mend: format!("Take `{name}` out of the address, and out of the "),
+            said,
+            ended,
+        }
+    };
+    tokio::join!(
+        as_owner,
+        with_setting("firstorder.key=acme"),
+        with_setting("lock_timeout=0"),
+        with_setting("idle_in_transaction_session_timeout=0"),
+    )
+    .into()
+}
+
+/// Asserts that each of `starts`, of the part named `part`, said no line and was refused `usage`, with the part, its role and its one reason, and with a fix that opens as is expected.
+fn assert_each_refused(part: &str, starts: [Start; 4]) {
+    for start in starts {
+        let why = start.why;
+        assert_eq!(start.said, 0, "{part}: {why}");
+        let (code, message, fix, details) = parts(&start.ended.err().unwrap());
         assert_eq!(code, Code::Usage, "{message}");
-        assert!(fix.starts_with(&mend), "{fix}");
+        assert!(fix.starts_with(&start.mend), "{fix}");
         assert_eq!(
             (&details["part"], &details["role"]),
-            (&json!(part), &json!(role))
+            (&json!(part), &json!(start.role))
         );
         let [reason] = details["reasons"].as_array().unwrap().as_slice() else {
             panic!("one reason: {details}");
@@ -280,19 +337,19 @@ async fn neither_part_starts_on_a_database_that_is_not_ready_for_it() {
     }
 }
 
-/// Runs what `serving` asks for, under a stop that comes at once, and returns how many lines it said and how it ended.
+/// Runs what `serving` asks for, over a stand-in for the forge, since a part that is refused asks it nothing and GitHub's own client reads the machine's roots of trust each time that one is made, and under a stop that comes at once, and returns how many lines it said and how it ended.
 async fn started(serving: Serving) -> (u32, Result<Served, Box<Refused>>) {
     let mut said = 0;
-    let ended = served(
+    let ended = Box::pin(served(
         serving,
         QUICK,
-        || Ok(nowhere()),
+        || Ok(Landing::new(Scripted::default())),
         || Ok(async {}),
         &mut |_| {
             said += 1;
             true
         },
-    )
+    ))
     .await;
     (said, ended)
 }

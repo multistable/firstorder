@@ -8,14 +8,14 @@ use board_domain::policy::address;
 use board_domain::{Acceptance, Declared, Engineer, Presence, Required, Route, Setter, TagType};
 use board_ports::{Busy, Failure, Store};
 use wire::access::Role as PersonRole;
-use wire::board::{ActorId, PolicyNumber, TagName};
+use wire::board::{ActorId, PolicyNumber, TagId};
 use wire::policy::{self, People, Policy, Requirement, Tag};
 
-use crate::failed::before_finish;
+use crate::failed::{Doing, met};
 use crate::judging::Judging;
 use crate::policy::kept_last;
 
-/// Returns what judges a request now, as [`read_judging`] reads it, or the refusal that the store's failure answers: `busy` where the same request, sent again, may pass, and `bug` otherwise.
+/// Returns what judges a request that does `doing` now, as [`read_judging`] reads it, or the refusal that the store's failure answers it: `busy` where the same request, sent again, may pass, and `bug` otherwise.
 ///
 /// # Errors
 ///
@@ -23,10 +23,11 @@ use crate::policy::kept_last;
 pub async fn judging<S: Store, A: access_application::Store>(
     store: &S,
     access: &A,
+    doing: Doing,
 ) -> Result<Judging, Box<wire::Refusal>> {
     read_judging(store, access)
         .await
-        .map_err(|failure| Box::new(before_finish(failure)))
+        .map_err(|failure| met(failure, doing))
 }
 
 /// Returns what judges a request now: the last policy that the store kept, read whole, with each person by the actor that `access` keeps for their address, and whoever holds `admin` at the organisation in an owner's role, whatever the policy says of them. It keeps nothing between two requests, so that a policy that another program kept since, or a grant given or revoked since, judges the next one. The grants are read here, outside any unit, and never again for these roles: one revoked between this and the unit of its command still counts for what the board's tables judge, and not for access's check, which reads the grants again in that unit.
@@ -141,12 +142,12 @@ fn of_role(people: &People, actors: &BTreeMap<Email, ActorId>, role: PersonRole)
 }
 
 /// Returns the declared tags of `policy`, each with the effects that the board judges and its hold as written, its people by their actors.
-fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagName, Declared> {
+fn declared(policy: &Policy, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<TagId, Declared> {
     policy
         .tags
         .tag
         .iter()
-        .map(|(name, tag)| (name.clone(), one(tag, actors)))
+        .map(|(id, tag)| (id.clone(), one(tag, actors)))
         .collect()
 }
 

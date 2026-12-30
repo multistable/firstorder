@@ -9,7 +9,8 @@ use serde_json::json;
 
 use super::{LOCAL, fresh};
 use crate::calls::{
-    BETA, COMMITTED, beta, by, ended_token, http, made_up, pairs, request, served, serving,
+    BETA, COMMITTED, ENDPOINTS, beta, by, ended_token, http, made_up, pairs, request, served,
+    serving,
 };
 use crate::organisations::migrated;
 use crate::policy::folder;
@@ -99,6 +100,54 @@ async fn a_page_answers_every_caller_alike_and_asks_no_database() {
     }
     for (caller, answers) in signed.iter().chain(&gone).enumerate() {
         assert!(answers == &unsigned, "the caller {caller} is told apart");
+    }
+}
+
+/// A page, a file and the program's health are each read by `GET`, and asked for by another method each is refused as an address that no endpoint holds is, with the endpoints to use, and never by an answer with no envelope.
+///
+/// Scenario: the program serves on a test database of its tables that holds no organisation; the path of the first page of [`PAGES`], the two of the program's health and that of each embedded file but the index, of which a build with no bundle holds none, are each asked for by `GET`, and then sent a `POST`, all with no token.
+///
+/// Expected behavior:
+/// - each is answered 200 by `GET`;
+/// - each is 422 `bad_request` by `POST`, in an envelope that the contract admits, that no endpoint answers it, by its method and its path, with a fix that names each address of the table.
+#[tokio::test]
+async fn a_page_a_file_and_the_health_refuse_another_method_as_an_endpoint_does() {
+    let test = fresh().await;
+    migrated(&test);
+    let (running, listen) = serving(&test, &[]);
+    let files = FILES
+        .iter()
+        .filter(|file| file.path != "index.html")
+        .map(|file| format!("/{}", file.path));
+    let paths: Vec<String> = [PAGES[0], "/healthz", "/readyz"]
+        .map(str::to_owned)
+        .into_iter()
+        .chain(files)
+        .collect();
+
+    let read: Vec<String> = paths
+        .iter()
+        .map(|path| fetched(listen, path, None).0)
+        .collect();
+    let sent: Vec<_> = paths
+        .iter()
+        .map(|path| http(listen, "POST", path, &[], ""))
+        .collect();
+    drop(running);
+    test.remove().await.unwrap();
+
+    for ((path, head), (status, answer)) in paths.iter().zip(&read).zip(&sent) {
+        assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{path}: {head}");
+        assert!(admitted(COMMITTED, answer), "{answer}");
+        assert_eq!(
+            (*status, &answer["error"]["message"], &answer["fix"]),
+            (
+                422,
+                &json!(format!("No endpoint answers `POST {path}`.")),
+                &json!(ENDPOINTS)
+            )
+        );
+        assert_eq!(answer["error"]["code"], "bad_request");
     }
 }
 

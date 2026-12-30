@@ -10,7 +10,7 @@
 # Crates from outside the workspace are not listed here: `deny.toml` holds those
 # that only the crates it lists for each may name.
 
-rows = ["hosts", "desks", "cli", "contexts", "mechanisms", "wire", "utils"]
+rows = ["hosts", "desks", "cli", "contexts", "mechanisms", "http", "wire", "utils"]
 contexts = ["lake", "flow", "landing", "board", "access"]
 layers = ["api", "processes", "application", "infrastructure", "ports", "domain"]
 
@@ -21,7 +21,7 @@ layers = ["api", "processes", "application", "infrastructure", "ports", "domain"
 [row.hosts]
 says = "The program: it puts the parts together, and decides nothing."
 holds = "crates"
-may_import = ["desks", "cli", "contexts", "mechanisms", "wire", "utils"]
+may_import = ["desks", "cli", "contexts", "mechanisms", "http", "wire", "utils"]
 
 [row.desks]
 says = "The providers, a crate each, and the code that they share. A provider is an outside system where a board's people are met, which the program hears and tells."
@@ -36,12 +36,17 @@ may_import = ["cli", "wire", "utils"]
 [row.contexts]
 says = "The five contexts: the parts that decide, each with its own words."
 holds = "contexts"
-may_import = ["mechanisms", "wire", "utils"]
+may_import = ["mechanisms", "http", "wire", "utils"]
 
 [row.mechanisms]
 says = "Closed languages and their readers, which know no word of the program."
 holds = "crates"
 may_import = ["utils"]
+
+[row.http]
+says = "How a request over HTTP is read and its answer written, the same for every endpoint. It holds the form alone: it names no context, asks no store and judges no permission."
+holds = "itself"
+may_import = ["wire"]
 
 [row.wire]
 says = "The published language: every shape that leaves the program."
@@ -87,7 +92,7 @@ may_import = []
 
 [layer.api]
 says = "What callers come in by. It adapts a transport, and never decides."
-may_import = ["application", "domain", "wire"]
+may_import = ["application", "domain", "http", "wire"]
 reaches = []
 
 [layer.processes]

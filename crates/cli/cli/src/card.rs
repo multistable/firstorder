@@ -113,12 +113,12 @@ pub(crate) fn ask_of(word: &str) -> Result<AskId, Unread> {
 }
 
 /// `--to`, whom words on a card or an ask are for, as [`addressee`] reads it, and which a line may leave out.
-pub(crate) const ADDRESSED: Flag = Flag::one_of(
-    "--to",
-    Choice {
-        valid: || names(&ADDRESSEES),
-    },
-);
+pub(crate) const ADDRESSED: Flag = Flag::one_of("--to", WHOM);
+
+/// Whom words on a card or an ask may be for.
+const WHOM: Choice = Choice {
+    valid: || names(&ADDRESSEES),
+};
 
 /// Each addressee of the published language: those who are someone in particular, and then everyone on the card, whom a comment is for where its line leaves `--to` out too. The language gives no list of them, so a test holds this one to the addressees that its contract publishes.
 const ADDRESSEES: [Addressee; 4] = [
@@ -132,16 +132,16 @@ const ADDRESSEES: [Addressee; 4] = [
 ///
 /// # Errors
 ///
-/// As [`chosen`] says.
+/// Why the form does not take a value that names none of them, which the program said before the leaf ran.
 pub(crate) fn addressee(word: &str) -> Result<Addressee, Unread> {
-    chosen(&ADDRESSEES, ADDRESSED.name, word)
+    named(&ADDRESSEES, word).ok_or_else(|| WHOM.unread(ADDRESSED.name))
 }
 
 /// Returns whether what `given` gives `command` to put on the card, for `to`, is private: absent where the line leaves `--private` out.
 ///
 /// # Errors
 ///
-/// `usage`, with what to do about it, where the line gives `--private` and the words are for everyone on the card: the board keeps such words as private and shows them to every reader, whom they are for, so that a caller who meant to hide them would show them.
+/// `usage`, with what to do about it, where the line gives `--private` and the words are for everyone on the card: the board keeps such words as private and shows them to every reader, whom they are for, so that a caller who meant to hide them would show them. The fix names the reporter and the engineer, who are shown private words for them. Words for the reporters of the card's duplicates are taken as private too, but are shown to none of them for being so, so the fix leaves that addressee out.
 pub(crate) fn private(
     command: &Command,
     given: &Given<'_>,
@@ -157,19 +157,49 @@ pub(crate) fn private(
         Some(Addressee::Everyone) | None => Err(Refused::usage(
             "The line gives `--private` to words that are for everyone on the card.",
             &format!(
-                "Give `{}` `--to` with whom the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
+                "Give `{}` `--to` with whom the words are for, `reporter` or `engineer`, beside `--private`; or leave `--private` out.",
                 command.words
             ),
         )),
     }
 }
 
-/// Returns what the objects of the JSON list that `word`, a flag's value, writes are, each read as a `T`, in their order; none where it writes no list, or one that holds anything but objects that `T` reads.
+/// A flag whose value is a JSON list of objects, which [`objects`] reads, and what the refusal of any other value says of it.
+pub(crate) struct ListOf {
+    /// The flag.
+    pub(crate) flag: &'static str,
+    /// What the list is of, as the refusal says it: `the options of an ask`.
+    pub(crate) what: &'static str,
+    /// The fewest objects that the list holds.
+    pub(crate) least: usize,
+    /// What to do about a value that is no such list, with an example of one.
+    pub(crate) fix: &'static str,
+}
+
+/// Returns what the objects of the JSON list that `word`, the value of `list`'s flag, writes are, each read as a `T`, in their order.
 ///
 /// It reads `word` twice. The first reading holds each member of the list to be an object, since a derived reader takes a list too, as its fields in their order. The second is `T`'s own, of the text and not of the first's objects, which keep the last value alone of a name that is written twice: `T`'s derived reader refuses a field given twice, so that neither of its two values is lost.
-pub(crate) fn objects<T: DeserializeOwned>(word: &str) -> Option<Vec<T>> {
-    serde_json::from_str::<Vec<Map<String, Value>>>(word).ok()?;
-    serde_json::from_str(word).ok()
+///
+/// # Errors
+///
+/// `usage`, with what to do about it, where `word` writes no list, one of fewer objects than `list`'s fewest, or one that holds anything but objects that `T` reads. It says nothing of the value, which may hold a card's words.
+pub(crate) fn objects<T: DeserializeOwned>(
+    list: &ListOf,
+    word: &str,
+) -> Result<Vec<T>, Box<Refused>> {
+    let read = serde_json::from_str::<Vec<Map<String, Value>>>(word)
+        .and_then(|_| serde_json::from_str::<Vec<T>>(word));
+    match read {
+        Ok(objects) if objects.len() >= list.least => Ok(objects),
+        Ok(_) | Err(_) => Err(Refused::usage(
+            &format!(
+                "This line gives `{}` a value that is no JSON list of {}.",
+                list.flag, list.what
+            ),
+            list.fix,
+        )
+        .told([("argument", Value::from(list.flag))])),
+    }
 }
 
 /// Returns the name of each of `set`, the values of a set of the published language that lists none itself, in their order.
@@ -181,22 +211,6 @@ pub(crate) fn names<T: Serialize>(set: &[T]) -> Vec<String> {
 pub(crate) fn named<T: Copy + Serialize>(set: &[T], word: &str) -> Option<T> {
     let mut set = set.iter().copied();
     set.find(|value| name(value).as_deref() == Some(word))
-}
-
-/// Returns the value of `set` that `word`, the value of `flag`, names, where the flag's choice lists the names of `set`.
-///
-/// # Errors
-///
-/// Why the form does not take a value outside its choice, which the program said before the leaf ran.
-pub(crate) fn chosen<T: Copy + Serialize>(
-    set: &[T],
-    flag: &'static str,
-    word: &str,
-) -> Result<T, Unread> {
-    named(set, word).ok_or_else(|| Unread::NotOneOf {
-        what: flag,
-        valid: names(set),
-    })
 }
 
 /// Returns the name of `value`, as the published language writes it.

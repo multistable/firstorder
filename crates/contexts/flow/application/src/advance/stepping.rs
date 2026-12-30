@@ -23,9 +23,9 @@ const LOST: &str = "The card's last turn was lost: its attempts failed too many 
 const OVER_DEADLINE: &str = "The card's last turn ran to its time limit and was ended.";
 
 /// A card whose step the engine takes, as its unit locked it and read it: `card` as the unit's last act left it, its `run`, and the attempts of it that the store keeps, `kept`; at the unit's time, `at`, under the policy of `judging`.
-pub(super) struct Stepping<'a, B, F, T, A> {
+pub(super) struct Stepping<'a, B, F, T, E, A> {
     /// The engine's parts in the card's organisation.
-    pub(super) parts: &'a EngineParts<B, F, T, A>,
+    pub(super) parts: &'a EngineParts<B, F, T, E, A>,
     /// The policy in force.
     pub(super) judging: &'a Judging,
     /// The card.
@@ -38,8 +38,8 @@ pub(super) struct Stepping<'a, B, F, T, A> {
     pub(super) at: Time,
 }
 
-impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
-    /// Takes `step` in `unit`, and returns the unit, when the card is next due, given `read`, the time for its read, and what was done.
+impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A> {
+    /// Takes `step` in `unit`, and returns the unit, when the card is next due and what was done.
     ///
     /// # Errors
     ///
@@ -48,7 +48,6 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
         &self,
         unit: B::Unit,
         step: Step,
-        read: Option<Time>,
     ) -> Result<(B::Unit, Option<Time>, Advanced), Failure> {
         let (unit, advanced) = match step {
             Step::Move { to, why } => {
@@ -56,11 +55,8 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
                 let unit = self.moved(unit, self.card, command).await?;
                 (unit, Advanced::Moved { to, why })
             }
-            Step::Wait { until } => {
-                let (unit, until, advanced) = self.wait(unit, until).await?;
-                return Ok((unit, earliest(until, read), advanced));
-            }
-            Step::Retire => return Ok((unit, None, Advanced::Retired)),
+            Step::Wait { until } => return self.wait(unit, until).await,
+            Step::Retire => (unit, Advanced::Retired),
             Step::Begin(begin) => self.begin(unit, begin).await?,
             Step::Stop {
                 turn: _,
@@ -72,7 +68,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
             } => self.end(unit).await?,
             Step::HandOn { turn } => self.hand_on(unit, turn).await?,
         };
-        Ok((unit, read, advanced))
+        Ok((unit, None, advanced))
     }
 
     /// Begins the turn `begin`: offers its first attempt, and writes its start. It is left where an attempt of the card stands, as one of an earlier turn that ended at its limit does until it is known to be gone, so that two never work on one card; and where the offer goes nowhere.
@@ -95,14 +91,14 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
         Ok((unit, Advanced::Turned(Turned::Began(attempt))))
     }
 
-    /// Waits until `until`, or until a claim of the card's lapses, as [`Stepping::heard`] says; and, where the turn that runs goes on with an attempt that is not offered yet, since the one before it is gone, offers that one. No line says so: the loss before it does. Where the offer goes nowhere, the card waits as its step says. It returns until when the card waits too.
+    /// Waits until `until`, or until a claim of the card's lapses, as [`Stepping::lapses`] says; and, where the turn that runs goes on with an attempt that is not offered yet, since the one before it is gone, offers that one. No line says so: the loss before it does. Where the offer goes nowhere, the card waits as its step says. It returns until when the card waits too.
     async fn wait(
         &self,
         unit: B::Unit,
         until: Option<Time>,
     ) -> Result<(B::Unit, Option<Time>, Advanced), Failure> {
         let Some(running) = self.owes_an_offer() else {
-            return self.heard(unit, until).await;
+            return self.lapses(unit, until).await;
         };
         let attempt = self.named(running.turn, running.attempt);
         let session = self.run.sessions.get(&running.session);
@@ -115,7 +111,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
     }
 
     /// Looks at the claim of the card's attempt that nothing asked to go, where a pool holds one: the card waits until it lapses, counted from when it was last heard of, or until `until` where that is sooner, so that each look finds a claim that was heard of since and waits on; and one that has lapsed is marked so, which asks its attempt to go. No line says that: its loss does, once it is known to be gone.
-    async fn heard(
+    async fn lapses(
         &self,
         unit: B::Unit,
         until: Option<Time>,
@@ -131,7 +127,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
                 let unit = kept.await.map_err(Failure::Flow)?;
                 return Ok((unit, until, Advanced::Turned(Turned::Lapsed(attempt))));
             }
-            Some((_, end)) => earliest(Some(end), until),
+            Some((_, end)) => Some(until.map_or(end, |until| until.min(end))),
             None => until,
         };
         Ok((unit, until, Advanced::Waits { until }))
@@ -158,6 +154,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
             board,
             flow: _,
             attempts,
+            effects: _,
             access: _,
             landing: _,
             organisation,
@@ -359,15 +356,6 @@ pub(super) async fn moved<B: Store>(
     let (unit, acted) = act(board, unit, judging, moving).await.map_err(unwritten)?;
     acted.map_err(Failure::Refused)?;
     Ok(unit)
-}
-
-/// Returns the earlier of `one` and `other`, either where the other is none.
-fn earliest(one: Option<Time>, other: Option<Time>) -> Option<Time> {
-    match (one, other) {
-        (Some(one), Some(other)) => Some(one.min(other)),
-        (one, None) => one,
-        (None, other) => other,
-    }
 }
 
 /// Returns the failure of a card whose log, whose step and whose kept attempts tell of its turn what cannot stand together, so that the engine guesses at none.

@@ -2,8 +2,8 @@
 # /// script
 # requires-python = ">=3.11"
 # ///
-"""Packs the program, built once for a platform, into the wheel that carries it, and the Linux
-wheels' programs into one image.
+"""Packs the program, built once for a platform, into the wheel that carries it, the Linux
+wheels' programs into one image, and the Helm charts that install it.
 
 Run with `uv run --no-project packaging/package.py <command>`:
 
@@ -57,6 +57,18 @@ Run with `uv run --no-project packaging/package.py <command>`:
   a dot, and the count of commits on the first-parent line since the first
   commit that set that version (`producer/merges.py`). It needs the whole
   history.
+- `charts --version V --image I --out O CHART...` packs a copy of each chart,
+  a folder, into O as `<name>-<V>.tgz`, with V as its version and the image I,
+  `<repository>@sha256:<64 hex>`, as the image that it names, each written
+  over its placeholder, with the repository's `LICENSE` and `NOTICE`, and with
+  each link of its page as a whole address at the checkout's commit; and prints
+  the path of each. A chart whose name the push refuses, that does not hold its
+  placeholders, that gives its version or its image twice, or whose page holds a
+  picture or a link that leads to nothing, is refused (`producer/charts.py`).
+  helm packs them: the one that `tools/xtask/tools.toml` pins, where
+  `cargo xtask doctor --install` puts it.
+- `chart-matrix` prints, as JSON, the name of each chart of `charts/` as the
+  matrix of a workflow's job: the one list of what a merge packs and pushes.
 - `files` prints the name of each platform's wheel, one a line, sorted: what a
   build makes, and nothing else.
 - `matrix [--others]` prints, as JSON, the platforms as the matrix of a
@@ -74,18 +86,21 @@ Run with `uv run --no-project packaging/package.py <command>`:
   refused, and so is a version that PyPI holds with any file that the build
   did not make.
 - `check` runs the producer's own cases, and prints a line for each. With
-  `--format json` it prints only the cases that fail, each as a finding in
-  the form of `cargo xtask verify`.
+  `--charts` it runs none of them: it says of each chart of `charts/` whether
+  `charts` would pack it at a merge, by a stand-in for helm and outside the
+  tree, and whether `packaging/README.md` names it. With `--format json` either
+  prints only what fails, each as a finding in the form of `cargo xtask verify`.
 
 Every wheel takes the version of the workspace, `version` of
 `[workspace.package]` in the root `Cargo.toml`, in one of the forms of
 `VERSION`, and its names from `release.toml`; nothing here states either. The
 standard library only, but for the wheels, which hatchling writes from the
-lock's environment through `wheel/hatch_build.py`, and for the notices, which
-cargo and cargo-about write. Each wheel is built twice and
-refused unless both builds are the same bytes, so one machine packs the same
-binary into the same wheel each time. Nothing here says that two machines do:
-a wheel's compressed bytes follow the zlib that each machine's Python holds.
+lock's environment through `wheel/hatch_build.py`, for the notices, which
+cargo and cargo-about write, and for the charts, which helm packs. Each wheel
+is built twice and refused unless both builds are the same bytes, so one
+machine packs the same binary into the same wheel each time. Nothing here says
+that two machines do: a wheel's compressed bytes follow the zlib that each
+machine's Python holds.
 """
 
 import sys
@@ -123,9 +138,10 @@ def own(name: str) -> ModuleType:
 
 
 own("producer")
-from producer.cases.run import self_check
+from producer.cases.run import charts_check, self_check
+from producer.charts import Merge, chart_folders, charts
 from producer.files import write_bytes
-from producer.image import image, linux
+from producer.image import committed, image, linux
 from producer.merges import merge_version
 from producer.notices import packing_notices, read_notices, with_library, write_notices
 from producer.pins import pin, pinned_tools
@@ -152,6 +168,7 @@ def main() -> None:
     commands.add_parser("pin").add_argument("tool")
     commands.add_parser("left").add_argument("--sums", required=True, type=Path)
     check = commands.add_parser("check")
+    check.add_argument("--charts", action="store_true")
     check.add_argument("--format", choices=["text", "json"], default="text")
     commands.add_parser("files")
     commands.add_parser("matrix").add_argument("--others", action="store_true")
@@ -167,6 +184,12 @@ def main() -> None:
     program.add_argument("--wheel", required=True, type=Path)
     program.add_argument("--out", required=True, type=Path)
     commands.add_parser("merge-version")
+    packed = commands.add_parser("charts")
+    packed.add_argument("--version", required=True)
+    packed.add_argument("--image", required=True)
+    packed.add_argument("--out", required=True, type=Path)
+    packed.add_argument("charts", nargs="+", type=Path, metavar="CHART")
+    commands.add_parser("chart-matrix")
     args = parser.parse_args()
 
     release = Release()
@@ -180,7 +203,8 @@ def main() -> None:
         for name in upload_plan(release, args.sums):
             print(name)
     elif args.command == "check":
-        self_check(release, findings=args.format == "json")
+        run = charts_check if args.charts else self_check
+        run(release, findings=args.format == "json")
     elif args.command == "files":
         for name in sorted(release.wheel_name(platform) for platform in release.platforms):
             print(name)
@@ -225,6 +249,13 @@ def main() -> None:
         write_bytes(args.out, files[script], 0o755)
     elif args.command == "merge-version":
         print(merge_version(ROOT))
+    elif args.command == "charts":
+        merge = Merge(args.version, args.image, committed()[0], release.repository)
+        for path in charts(merge, args.charts, args.out):
+            print(path)
+    elif args.command == "chart-matrix":
+        include = [{"chart": chart.name} for chart in chart_folders(ROOT / "charts")]
+        print(json.dumps({"include": include}))
     elif args.command == "version":
         print(
             json.dumps(

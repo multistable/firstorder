@@ -10,6 +10,7 @@ The app's web pages, built into a bundle that the program embeds and serves.
 - **A page is built in its own folder, and writes in no other page's:** its `page.ts` says how it is drawn, and its `states.tsx` in which states it is held to a board. The table names every page already, so that building one leaves the table as it is. Held by review.
 - **A colour is read from a design token, never written raw,** in a stylesheet, a `style`, a `<style>`, an attribute or `index.html`, so that dark follows by itself. Held by the same command, but for a system colour, as `CanvasText`, and a stylesheet that the app takes from a package outside `src/`, which a reader holds.
 - **The app imports another package by its name, never by a path that leaves `ui/app/`.** It has no `rootDir`, since the kit and the TypeScript client publish their sources, which `rootDir` would refuse. Held by oxlint's `no-restricted-imports`, shown by the planted faults of `tools/xtask/planted/ui/app/`. A reader holds what it does not see: an import made while the app runs, `import(…)`, and a path that goes into a folder of the app and climbs back out of it.
+- **No link of a page leads to a page that is not built, and a page is not built while its adapter lacks a fact or an act,** so that no reader stands before a blank or a made-up value. Held by the compiler: `addressOf` of [`link.ts`](src/shell/link.ts) takes the pattern of a built page alone, and `pieceOf` is not called without what [`lacking.ts`](src/pages/piece/adapter/lacking.ts) names, as the examples of `tests/link.test.ts` show. The bar leads to its three addresses from every page. That a page's link is written by `addressOf` is held by review.
 - **A state's invented data never enters the bundle:** `index.html` starts the pages, `states.html` the states, and only the first is built into it. Held by review.
 
 ## Map
@@ -17,7 +18,8 @@ The app's web pages, built into a bundle that the program embeds and serves.
 <!-- begin generated map -->
 <!-- end generated map -->
 
-- `src/shell/addresses.ts`: the table of addresses. `src/shell/page.ts`: what a page gives it. `src/shell/layout.css`: the layout that the pages share, after the design system's sheet: what the signed boards styled for themselves.
+- `src/shell/addresses.ts`: the table of addresses. `src/shell/page.ts`: what a page gives it. `src/shell/layout.css`: the layout that the pages share, after the design system's sheet: what the signed boards styled for themselves. `src/shell/window.css`: the one rule that the app's document has and the check's has not, the height of a page's ground. The rest of `src/shell/` is what a page is made with: the frame and its port, how it fits its window, how it takes an act, how it sends a command, how it says an instant and how it tells a list's lines apart.
+- `src/pages/piece/`: the page to copy, by [`a-page-and-its-port.md`](../../.agents/patterns/a-page-and-its-port.md): how a page, its port, its states and its adapter are written, and how the check is pointed at them.
 - `src/states/`: the start of `states.html`, which draws one state of one page, for the check alone.
 - `tests/`: what needs no browser. `browser/`: the built bundle in the pinned browser, which `screens` runs and `verify` does not; and the pages as the built program serves them, which CI alone runs.
 
@@ -29,6 +31,10 @@ Owns:
 - **page (of the app)**: what stands at one address of the table, whether it is built yet or not.
 - **address (of a page)**: a pattern of the table, as `/pieces/:piece`, whose words after `:` name what it holds.
 - **state (of a page)**: a page with the data that one of its signed boards draws, named as `piece/question`. Another sense than the kit's state, and than a piece's.
+- **port (of a page)**: the type that says what a page draws and what it may do, in the page's own `port.ts`. Another sense than a context's port, which its `infrastructure` implements, and than a port that a program listens on.
+- **act (of a page)**: one of the calls that a page's port has, which ends as done or as the server's refusal.
+- **adapter (of a page)**: what gives a page's port by the TypeScript client's calls. Another sense than a context's.
+- **sender (of a page)**: what sends a page's commands, one for as long as the page lives: it makes the key of each, and keeps the key of one that may have been written though no answer says so. Another sense than board's, who sends a command to it, and than a delivery's.
 - **signed board**: a board of `ui/design-system/canvases/screens/`, which the maintainer signed off as a screen. Its record is `sign-off.md` beside it.
 - **departure (from a board)**: markup that a page draws otherwise than its board, since a rule asks for it, and that is drawn alike.
 - **bundle**: `ui/bundle/files/`, the built app, which git does not hold.

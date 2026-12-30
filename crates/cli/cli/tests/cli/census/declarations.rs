@@ -205,13 +205,17 @@ fn unreversible(declared: &Undoing) -> Vec<&'static str> {
 /// Scenario: each command of the list whose effect is that it reads is read for whether it declares that it can be undone.
 ///
 /// Expected behavior:
+/// - `describe` is among them;
 /// - no such command's declaration has a fault.
 #[test]
 fn each_command_that_reads_declares_that_it_can_be_undone() {
-    let reading = COMMANDS
+    let reading: Vec<&Command> = COMMANDS
         .iter()
-        .filter(|command| command.effect == Effect::Reads);
+        .filter(|command| command.effect == Effect::Reads)
+        .collect();
 
+    let held = reading.iter().any(|command| command.words == "describe");
+    assert!(held, "`describe` is not among the commands that read");
     for command in reading {
         assert_eq!(
             unreversible(&Undoing::of(command)),
@@ -224,7 +228,7 @@ fn each_command_that_reads_declares_that_it_can_be_undone() {
 
 /// What a command writes cannot be undone, and each command that writes or destroys declares so: no later command of the list always puts back whole what it did.
 ///
-/// - Of a database: no command takes a migration back, nor an organisation, a first admin or a token that one made; and each command that `serve` or `up` serves, and each move of the engine, adds lines to a log, of which none is taken back.
+/// - Of a database: no command takes a migration back, nor an organisation, a first admin or a token that one made, nor an invitation, which a later one ends and does not undo; and each command that `serve` or `up` serves, and each move of the engine, adds lines to a log, of which none is taken back.
 /// - Of a card: no command takes one away. An edit may give it its first type, and an assignment its first engineer, and neither is taken away; a hand back gives it to the program alone, and a take to its caller alone, whoever held it before; a move may accept, decline or withdraw it or give it an engineer, which a move back leaves standing; a reopen takes it to working or intake, whichever role it left, and may give it an engineer that it had not; closed again, it is closed at a new time; and a piece split off is a card of its own, which nothing joins to its card again.
 /// - Of the marks on a card: a link added again has another id; a tag may give its card a type, which an untag leaves; and one that a card carried plain may, added again, take effects.
 /// - Of the words on a card: a comment withdrawn stands there as withdrawn, and no command makes it stand again; an edit back to the first words leaves it at a later revision; and an ask stays once put, and is settled for good once answered or withdrawn.

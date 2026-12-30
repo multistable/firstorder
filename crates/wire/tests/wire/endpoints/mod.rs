@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The table of the endpoints: each row's name, address and permission, and the commands that it holds.
+//! The table of the endpoints: each row's name, address and permission, what the one that asks several permissions is published to ask, and the commands that it holds.
 
 mod api;
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::board::Command;
-use firstorder_wire::endpoints::{Asks, Endpoint, Method, Query, Shape, Takes, declared};
+use firstorder_wire::endpoints::{
+    Asks, Endpoint, Method, POLICY_ASKS, Query, Shape, Takes, declared,
+};
 use serde_json::{Value, json};
 
-/// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the one permission that it asks, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 30] = [
+use crate::contracts::{API, schema};
+
+/// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
+const ROWS: [(&str, &str, &str, Option<&str>); 38] = [
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
     ("cards.move", "POST", "/{card}/move", Some("card.move")),
@@ -101,14 +105,27 @@ const ROWS: [(&str, &str, &str, Option<&str>); 30] = [
     ("cards.read", "GET", "/{card}", Some("card.read")),
     ("feed.read", "GET", "", Some("board.read")),
     ("settings.read", "GET", "", Some("settings.read")),
+    ("tags.list", "GET", "", Some("policy.read")),
+    ("tags.read", "GET", "/{tag}", Some("policy.read")),
+    ("policy.read", "GET", "", Some("policy.read")),
+    ("pools.make", "PUT", "/{pool}", Some("pool.manage")),
+    (
+        "pools.runner-register",
+        "POST",
+        "/{pool}/runner/register",
+        None,
+    ),
+    ("pools.runner-claim", "POST", "/{pool}/runner/claim", None),
+    ("pools.runner-return", "POST", "/{pool}/runner/return", None),
+    ("pools.runner-retire", "POST", "/{pool}/runner/retire", None),
 ];
 
-/// The table declares each endpoint with its address and the one permission that a caller needs to call it.
+/// The table declares each endpoint with its address and the permission that a caller needs to call it, the first of them where it asks several.
 ///
 /// Scenario: each row of the table is read beside the list of this file.
 ///
 /// Expected behavior:
-/// - the rows are the 30 of the list, in its order, each with its name, its method, its path and its permission.
+/// - the rows are the 38 of the list, in its order, each with its name, its method, its path and its permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()
@@ -116,10 +133,11 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
             let method = match endpoint.address.method {
                 Method::Get => "GET",
                 Method::Post => "POST",
+                Method::Put => "PUT",
             };
             let asks = match endpoint.asks {
                 Asks::Permission(permission) => Some(json!(permission)),
-                Asks::Connector => None,
+                Asks::Connector | Asks::Pool => None,
             };
             (endpoint.name(), method, endpoint.path(), asks)
         })
@@ -139,21 +157,84 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
 
 /// Every endpoint asks a permission but those that one sort of caller alone calls, which are named here, so that another that asks none is seen.
 ///
-/// Scenario: the endpoints of the table that ask no permission are listed.
+/// Scenario: the endpoints of the table that ask no permission are listed, each with the one sort of caller that it says calls it.
 ///
 /// Expected behavior:
-/// - they are `cards.confirm-shown` alone.
+/// - a connector alone calls `cards.confirm-shown`, and nothing else;
+/// - a pool's runner alone calls the four of a pool, and nothing else.
 #[test]
-fn one_endpoint_alone_asks_no_permission() {
-    let none: Vec<String> = declared()
-        .filter(|endpoint| match endpoint.asks {
-            Asks::Permission(_) => false,
-            Asks::Connector => true,
+fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
+    let none: Vec<(String, &str)> = declared()
+        .filter_map(|endpoint| match endpoint.asks {
+            Asks::Permission(_) => None,
+            Asks::Connector => Some((endpoint.name(), "connector")),
+            Asks::Pool => Some((endpoint.name(), "runner")),
         })
-        .map(Endpoint::name)
         .collect();
 
-    assert_eq!(none, ["cards.confirm-shown"]);
+    assert_eq!(
+        none,
+        [
+            ("cards.confirm-shown", "connector"),
+            ("pools.runner-register", "runner"),
+            ("pools.runner-claim", "runner"),
+            ("pools.runner-return", "runner"),
+            ("pools.runner-retire", "runner"),
+        ]
+        .map(|(name, caller)| (name.to_owned(), caller))
+    );
+}
+
+/// The read of the whole policy is published as one that asks more than the permission that is listed of it: its description names each, and the document says so of it alone.
+///
+/// Scenario: the endpoint `GET /v1/orgs/{org}/policy` of the committed contract is read, with the document's own description and that of the scheme of a caller's token, beside the permissions that the program asks there.
+///
+/// Expected behavior:
+/// - it names its organisation and nothing else, lists `policy.read`, takes no body, and answers what the policy's contract states;
+/// - its description names `policy.read`, `member.read`, `repository.read` and `settings.read`, in this order, and no other, and the program asks these, in this order;
+/// - the document says that one endpoint asks more than the one that is listed of it, the read of the whole policy; and the scheme, that the list names the first alone of what that read asks.
+#[test]
+fn the_read_of_the_whole_policy_names_each_permission_that_it_asks() {
+    let api = schema(API);
+    let policy = &api["paths"]["/v1/orgs/{org}/policy"]["get"];
+    let said = policy["description"].as_str().unwrap();
+    let named: Vec<&str> = said.split('`').skip(1).step_by(2).collect();
+    let document = api["info"]["description"].as_str().unwrap();
+    let scheme = &api["components"]["securitySchemes"]["token"]["description"];
+    let scheme = scheme.as_str().unwrap();
+
+    assert_eq!(
+        policy["parameters"],
+        json!([{"$ref": "#/components/parameters/org"}])
+    );
+    assert_eq!(policy["security"], json!([{"token": ["policy.read"]}]));
+    assert_eq!(policy.get("requestBody"), None);
+    assert_eq!(
+        policy["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
+        "policy.json#/$defs/Answered"
+    );
+    assert_eq!(
+        named,
+        [
+            "policy.read",
+            "member.read",
+            "repository.read",
+            "settings.read"
+        ]
+    );
+    assert_eq!(json!(POLICY_ASKS), json!(named));
+    assert!(
+        document.contains(
+            "One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy,"
+        ),
+        "{document}"
+    );
+    assert!(
+        scheme.contains(
+            "names the one permission that the endpoint asks, as `permissions.json` publishes it, or, of the read of the whole policy, the first of those that its description names."
+        ),
+        "{scheme}"
+    );
 }
 
 /// Every command has an endpoint, which takes the arguments of that command and no other's, and no two endpoints go by one name or by one method and path.
@@ -168,7 +249,7 @@ fn one_endpoint_alone_asks_no_permission() {
 fn every_command_has_an_endpoint_of_its_own() {
     let commands: Vec<_> = declared()
         .filter_map(|endpoint| match endpoint.takes {
-            Takes::Nothing => None,
+            Takes::Nothing | Takes::Call(_) | Takes::Write(_) => None,
             Takes::Command(shape) => Some((endpoint.act, shape, endpoint.query)),
         })
         .collect();
@@ -225,7 +306,7 @@ fn an_endpoint_says_first_what_its_command_says() {
     );
     for endpoint in declared() {
         match endpoint.takes {
-            Takes::Nothing => {}
+            Takes::Nothing | Takes::Call(_) | Takes::Write(_) => {}
             Takes::Command(_) => {
                 let (act, says) = (endpoint.act, endpoint.says);
                 let sentence = sentences[act];

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The feed's pages, as each caller reads them: a test for each line that a reader may not see, and the private words of a line held equal to those of a card's view; in `closed`, the lines of a board that the policy closes; in `pages`, pages held equal to the log read whole. That no page holds another organisation's lines is the store's to hold, by its suite.
+//! The feed's pages, as each caller reads them: a test for each line that a reader may not see, and the private words of a line held equal to those of a card's view; in `closed`, the lines of a board that the policy closes; in `pages`, pages held equal to the log read whole; in `unread`, pages over a line that does not read. That no page holds another organisation's lines is the store's to hold, by its suite.
 
 mod closed;
 mod pages;
+mod unread;
 
 use std::num::{NonZeroU16, NonZeroU32};
 
@@ -114,6 +115,11 @@ async fn log(store: &PostgresStore) -> Vec<Value> {
                 card: _,
                 kind: _,
                 v: _,
+            }
+            | Fed::Unread {
+                seq: _,
+                card: _,
+                kind: _,
             } => None,
         })
         .collect()
@@ -421,7 +427,7 @@ async fn a_newer_programs_line_is_told_by_its_kind_and_its_place_alone() {
 
 /// A person reads the feed, themselves or through their laptop, and every other caller is refused it.
 ///
-/// Scenario: a card is created on `main`. The feed is asked for by a person through their laptop, by a live turn, by a connector that speaks for that person, by an extension and by the platform.
+/// Scenario: a card is created on `main`. The feed is asked for by a person through their laptop, by a live turn, by a connector that speaks for that person, by an extension, by an automation and by the platform.
 ///
 /// Expected behavior:
 /// - the laptop reads the card's line;
@@ -452,6 +458,7 @@ async fn only_a_person_reads_the_feed() {
             role: Role::Engineer,
         },
         Caller::Extension { actor: WRITER },
+        Caller::Automation { actor: WRITER },
         Caller::Platform { actor: WRITER },
     ] {
         let page = read(&store, (&nobody, &judging), &caller, None, None).await;

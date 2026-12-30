@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The command table of the page: who may send each command, for every sort of caller; in `answers`, which asks a laptop answers; and in `asked`, what each command asks of them.
+//! The command table of the page: who may send each command, for every sort of caller; in `answers`, which asks a laptop answers; in `asked`, what each command asks of them; and in `automations`, that the table gives an automation nothing.
 
 #[cfg(test)]
 mod answers;
 #[cfg(test)]
 mod asked;
+#[cfg(test)]
+mod automations;
 
 use std::num::NonZeroU32;
 
@@ -128,7 +130,7 @@ const TABLE: &[(&str, &str)] = &[
     ),
 ];
 
-/// Returns each sort of caller: an engineer, an owner, a reporter, a guest, an engineer's laptop, a reporter's laptop, a build's turn, an investigation's turn, an extension, the platform, and a connector for another engineer.
+/// Returns each sort of caller that a row of [`TABLE`] answers: an engineer, an owner, a reporter, a guest, an engineer's laptop, a reporter's laptop, a build's turn, an investigation's turn, an extension, the platform, and a connector for another engineer.
 fn callers() -> [Caller; 11] {
     let laptop = |actor, role| Caller::Laptop { actor, role };
     [
@@ -233,12 +235,10 @@ fn word_command(name: &str) -> Option<Command> {
 
 /// Returns the commands that mark a card, by their row's name.
 fn mark_command(name: &str) -> Option<Command> {
-    let tag = |name: &str| name.parse().unwrap();
+    let tag = |id: &str| id.parse().unwrap();
     Some(match name {
-        "tag" => Command::Tag(Tag { name: tag("later") }),
-        "untag" => Command::Untag(Untag {
-            name: tag("triage"),
-        }),
+        "tag" => Command::Tag(Tag { tag: tag("later") }),
+        "untag" => Command::Untag(Untag { tag: tag("triage") }),
         "link" => link(41),
         "unlink" => Command::Unlink(Unlink {
             link: id(40),
@@ -324,7 +324,7 @@ pub(crate) fn marked() -> Card {
         (said(32, "Not needed any more."), the_reporter),
         (
             Command::Tag(Tag {
-                name: "triage".parse().unwrap(),
+                tag: "triage".parse().unwrap(),
             }),
             engineer(),
         ),

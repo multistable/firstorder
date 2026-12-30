@@ -36,13 +36,13 @@ fn row_of(event: &Event) -> &'static str {
     }
 }
 
-/// Each line (of the log) is news as its row of the news' table says, where a person wrote it, by their own hand or by their laptop's session, and no news where an agent's turn, an extension or the program did.
+/// Each line (of the log) is news as its row of the news' table says, where a person wrote it, by their own hand or by their laptop's session, and no news where an agent's turn, an extension, an automation or the program did.
 ///
-/// Scenario: each sample event of every kind is written through each door: the page, the command line, Linear, Slack, a door that a newer program knows, a laptop, a turn, an extension and the program itself.
+/// Scenario: each sample event of every kind is written through each door: the page, the command line, Linear, Slack, a door that a newer program knows, a laptop, a turn, an extension, an automation and the program itself.
 ///
 /// Expected behavior:
 /// - through the first six, a person's comment, an answer, a hand-back, a move and an edit of the body wake; an edit of anything else, a new engineer, a take and a tag added or removed ride; every other kind is no news;
-/// - through the last three, no line (of the log) is news;
+/// - through the last four, no line (of the log) is news;
 /// - the samples hold every kind of the log.
 #[test]
 fn each_line_of_the_log_is_news_as_its_row_says() {
@@ -54,7 +54,7 @@ fn each_line_of_the_log_is_news_as_its_row_says() {
         Open::Unknown(json!("newer")),
         Open::Known(Via::Laptop),
     ];
-    let others = [Via::Turn, Via::Extension, Via::Engine];
+    let others = [Via::Turn, Via::Extension, Via::Automation, Via::Engine];
     let mut kinds = Vec::new();
 
     for event in Event::samples() {

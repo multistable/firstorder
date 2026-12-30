@@ -3,19 +3,23 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::Page;
 use crate::endpoints::{
-    AFTER, Answers, Asks, EXPECT, Endpoint, KEY, LIMIT, LINES, Method, OF_CARD, Query, Shape,
-    Takes, declared,
+    AFTER, Answers, Asks, EXPECT, Endpoint, KEY, LIMIT, LINES, LONGEST_RUNNER, Method, OF_CARD,
+    PAGE_LIMIT, Query, REFUSED, Shape, Takes, declared,
 };
 
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
 const VERSION: &str = "v1";
 
-/// The one security scheme, under which each endpoint lists the permission that it asks.
+/// The security scheme of a laptop's token and of an automation's, under which each endpoint that takes them lists the permission that it asks, or, for the read of the whole policy, the first of those that it asks.
 const SCHEME: &str = "token";
 
 /// The media type of a body, and of an answer, that is one object of JSON.
 const JSON: &str = "application/json";
+
+/// The security scheme of a pool's token, which each endpoint that a pool's runner (of a pool) calls takes, and no other.
+const POOL: &str = "pool";
 
 /// Returns the document: a path for each endpoint of the table, in its order, the parameters that they share, and how a caller shows who they are.
 pub(super) fn api() -> Value {
@@ -24,6 +28,7 @@ pub(super) fn api() -> Value {
         let method = match endpoint.address.method {
             Method::Get => "get",
             Method::Post => "post",
+            Method::Put => "put",
         };
         if let Value::Object(path) = paths
             .entry(endpoint.path())
@@ -37,7 +42,7 @@ pub(super) fn api() -> Value {
         "info": {
             "title": "firstorder",
             "version": VERSION,
-            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
+            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
         },
         "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
         "paths": paths,
@@ -47,7 +52,12 @@ pub(super) fn api() -> Value {
                 SCHEME: {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "The caller's token. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and of the reads a card's, and the feed's, line by line; the settings' is not yet: `docs/spec/access.md` says what else judges who may act on a card.",
+                    "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it, or, of the read of the whole policy, the first of those that its description names. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card.",
+                },
+                POOL: {
+                    "type": "http",
+                    "scheme": "bearer",
+                    "description": "The token of the pool that the endpoint's path names, which the pool's runner shows: no other type of token is taken under this scheme, and a pool's is taken under no other. The list that an endpoint's `security` gives under it is empty: the endpoint asks no permission.",
                 },
             },
         },
@@ -56,12 +66,21 @@ pub(super) fn api() -> Value {
 
 /// Returns what the document says of `endpoint`.
 fn operation(endpoint: &Endpoint) -> Map<String, Value> {
-    let (permissions, says) = match endpoint.asks {
-        Asks::Permission(permission) => (json!([permission]), endpoint.says.to_owned()),
+    let (scheme, permissions, says) = match endpoint.asks {
+        Asks::Permission(permission) => (SCHEME, json!([permission]), endpoint.says.to_owned()),
         Asks::Connector => (
+            SCHEME,
             json!([]),
             format!(
                 "{} A connector alone calls it, or the platform, and it asks no permission.",
+                endpoint.says
+            ),
+        ),
+        Asks::Pool => (
+            POOL,
+            json!([]),
+            format!(
+                "{} The pool's runner alone calls it, with the pool's token, and it asks no permission.",
                 endpoint.says
             ),
         ),
@@ -73,37 +92,21 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         .filter_map(|part| part.split_once('}'))
         .map(|(name, _)| name)
         .collect();
-    let body = match endpoint.takes {
-        Takes::Nothing => None,
-        Takes::Command(shape) => {
-            names.push("key");
-            Some(json!({
-                "description": format!("The command's arguments, in {LIMIT} bytes at most: a longer body is refused before it is read whole."),
-                "required": true,
-                "content": content(JSON, shape),
-            }))
-        }
-    };
+    match endpoint.takes {
+        Takes::Command(_) => names.push("key"),
+        Takes::Nothing | Takes::Call(_) | Takes::Write(_) => {}
+    }
     names.extend(endpoint.query.iter().map(|name| match name {
         Query::Expect => "expect",
         Query::After => "after",
         Query::OfCard => "of-card",
+        Query::Limit => "limit",
+        Query::AfterId => "after-id",
     }));
-    let own = |definition| Shape {
-        contract: endpoint.answers.contract(),
-        definition,
-    };
-    let (did, result) = match endpoint.answers {
-        Answers::Envelope(_) => ("It did what was asked.", content(JSON, own("Answered"))),
-        Answers::Lines(shape) => (
-            "It did what was asked: lines, each one object of the shape, ended by a line feed.",
-            content(LINES, shape),
-        ),
-    };
     let mut operation = Map::from_iter([
         ("operationId".to_owned(), endpoint.name().into()),
         ("description".to_owned(), says.into()),
-        ("security".to_owned(), json!([{ SCHEME: permissions }])),
+        ("security".to_owned(), json!([{ scheme: permissions }])),
         (
             "parameters".to_owned(),
             names
@@ -112,23 +115,55 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
                 .collect(),
         ),
     ]);
-    if let Some(body) = body {
+    if let Some(body) = body(endpoint.takes) {
         operation.insert("requestBody".to_owned(), body);
     }
-    operation.insert(
-        "responses".to_owned(),
-        json!({
-            "200": {
-                "description": did,
-                "content": result,
-            },
-            "default": {
-                "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
-                "content": content(JSON, own("Refused")),
-            },
-        }),
-    );
+    operation.insert("responses".to_owned(), responses(endpoint.answers));
     operation
+}
+
+/// Returns what the document says of the body of a request that takes `takes`, none where it takes none.
+fn body(takes: Takes) -> Option<Value> {
+    let (shape, what, more) = match takes {
+        Takes::Nothing => return None,
+        Takes::Command(shape) => (shape, "The command's arguments", String::new()),
+        Takes::Call(shape) => {
+            let longest =
+                format!(" The id that its `runner` gives is {LONGEST_RUNNER} characters at most.");
+            (shape, "What the call says", longest)
+        }
+        Takes::Write(shape) => (shape, "What the caller writes of the object", String::new()),
+    };
+    Some(json!({
+        "description": format!("{what}, in {LIMIT} bytes at most: a longer body is refused before it is read whole.{more}"),
+        "required": true,
+        "content": content(JSON, shape),
+    }))
+}
+
+/// Returns what the document says of an endpoint that answers `answers`: its one answer where it did what was asked, and its refusal, a shape of the same contract.
+fn responses(answers: Answers) -> Value {
+    let refused = Shape {
+        contract: answers.contract(),
+        definition: REFUSED,
+    };
+    let (did, result) = match answers {
+        Answers::Envelope(shape) => ("It did what was asked.", content(JSON, shape)),
+        Answers::Lines(shape) => (
+            "It did what was asked: lines, each one object of the shape, ended by a line feed.",
+            content(LINES, shape),
+        ),
+    };
+    json!({
+        "200": {
+            "description": did,
+            "content": result,
+        },
+        "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": content(JSON, refused),
+        },
+    })
 }
 
 /// Returns a body of the media type `media` that `shape` is the shape of, by a reference to it.
@@ -161,6 +196,20 @@ fn parameters() -> Value {
             "description": "The card, by its id or its key.",
             "schema": { "type": "string" },
         },
+        "pool": {
+            "name": "pool",
+            "in": "path",
+            "required": true,
+            "description": "The pool, by its id: the one whose token its runner shows, or the one to make.",
+            "schema": { "type": "string" },
+        },
+        "tag": {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "description": "The tag, by its id.",
+            "schema": { "type": "string" },
+        },
         "key": {
             "name": KEY,
             "in": "header",
@@ -188,6 +237,20 @@ fn parameters() -> Value {
             "required": false,
             "description": "The one card whose lines the page holds, by its id. Without it the page is of the whole log.",
             "schema": { "$ref": "feed.json#/$defs/CardId" },
+        },
+        "limit": {
+            "name": PAGE_LIMIT,
+            "in": "query",
+            "required": false,
+            "description": "The most objects that the page holds. Without it the page holds 100 at the most. A page may hold fewer than it is asked for, where more would pass the bytes that a client reads: its `truncated` says whether more follow.",
+            "schema": { "type": "integer", "minimum": 1, "maximum": Page::<()>::MOST },
+        },
+        "after-id": {
+            "name": AFTER,
+            "in": "query",
+            "required": false,
+            "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: that of the last object of the page before. Without it the page begins at the collection's first object.",
+            "schema": { "type": "string" },
         },
     })
 }

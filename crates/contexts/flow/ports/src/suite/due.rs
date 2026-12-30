@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, the cards due by a time are read in their order, and a due time is kept to the microsecond.
+//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, the cards due by a time are read in their order, and a due time is kept to the microsecond. Those of the effects (acts owed outside), which are due as a card is, stand in `effects`.
+
+mod effects;
 
 use std::num::NonZeroU16;
 
@@ -10,13 +12,23 @@ use crate::Store;
 use crate::suite::Stores;
 use crate::suite::given::{at, card, engine, fenced, instant, kept, nanoseconds_after, seq, sure};
 
-/// A card made due keeps its earliest due time, so that one due later is made due earlier, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit; a unit dropped keeps neither.
+pub use effects::{
+    a_call_of_the_effects_out_of_order_is_misused,
+    a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept,
+    a_unit_that_is_not_the_effects_organisations_is_misused,
+    an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed,
+    one_card_owes_an_effect_in_each_of_two_organisations_apart,
+    the_cells_side_finds_an_organisation_that_owes_an_effect_alone,
+    the_effects_due_by_a_time_are_read_as_their_next_try_may_begin,
+};
+
+/// A card made due keeps its earliest due time, so that one due later is made due earlier, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit, or stays where cards are made due through no line; a unit dropped keeps neither.
 ///
-/// Scenario: a lease is claimed at 0 s. A unit at 1 s reads the place, makes the cards 2, 1 and 2 due at 1 s through the line 3, and reads the place and the two cards' due times again. A unit at 2 s makes the cards 1 and 3 due at 2 s through the line 5, keeps the card 2 due at 900 s, the card 3 due at no time and the card 4, never made due, at 10 s. A unit at 3 s makes the cards 3 and 4 due at 3 s through the line 6. A unit at 4 s makes the card 2 due at 4 s through the line 9, keeps the card 1 due at no time, and is dropped. A last unit reads them all.
+/// Scenario: a lease is claimed at 0 s. A unit at 1 s reads the place, makes the cards 2, 1 and 2 due at 1 s through the line 3, and reads the place and the two cards' due times again. A unit at 2 s makes the cards 1 and 3 due at 2 s through the line 5, keeps the card 2 due at 900 s, the card 3 due at no time and the cards 4 and 5, never made due, at 10 s. A unit at 3 s makes the cards 3 and 4 due at 3 s through the line 6, and the cards 6, 5, 1 and 6 due at 3 s through no line. A unit at 4 s makes the card 2 due at 4 s through the line 9, keeps the card 1 due at no time, and is dropped. A last unit reads them all.
 ///
 /// Expected behavior:
 /// - the place is none before the first unit makes any card due, and the line 3 after, in the same unit, where each of the two cards is due at 1 s;
-/// - at the end, the place is the line 6; the card 1 is due at 1 s, its earlier due time; the card 2 at 900 s, as kept; the card 3 at 3 s, made due again after it was due at no time; and the card 4 at 3 s, made due earlier than the 10 s at which it was kept due;
+/// - at the end, the place is the line 6; the card 1 is due at 1 s, its earlier due time; the card 2 at 900 s, as kept; the card 3 at 3 s, made due again after it was due at no time; the cards 4 and 5 at 3 s, made due earlier than the 10 s at which each was kept due; and the card 6 at 3 s, never made due before;
 /// - the dropped unit changed nothing of these.
 ///
 /// # Panics
@@ -26,7 +38,7 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
     stores: &S,
 ) {
     let store = stores.store();
-    let cards = [card(1), card(2), card(3), card(4)];
+    let cards = [1, 2, 3, 4, 5, 6].map(card);
     let number = engine(stores, at(0, 0)).await;
     let unit = fenced(stores, at(1, 0), number).await;
     let (unit, before) = sure(store.place(unit).await, "place");
@@ -50,11 +62,11 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
         store.keep_due(unit, card(2), Some(at(900, 0))).await,
         "keep_due",
     );
-    let unit = sure(store.keep_due(unit, card(3), None).await, "keep_due");
-    let unit = sure(
-        store.keep_due(unit, card(4), Some(at(10, 0))).await,
-        "keep_due",
-    );
+    let mut unit = sure(store.keep_due(unit, card(3), None).await, "keep_due");
+    for later in [card(4), card(5)] {
+        let kept = store.keep_due(unit, later, Some(at(10, 0))).await;
+        unit = sure(kept, "keep_due");
+    }
     stores.finish(unit).await;
     let unit = fenced(stores, at(3, 0), number).await;
     let marked = [card(3), card(4)];
@@ -62,6 +74,8 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
         store.mark_due(unit, &marked, at(3, 0), seq(6)).await,
         "mark_due",
     );
+    let made = [card(6), card(5), card(1), card(6)];
+    let unit = sure(store.make_due(unit, &made, at(3, 0)).await, "make_due");
     stores.finish(unit).await;
     let unit = fenced(stores, at(4, 0), number).await;
     let unit = sure(
@@ -81,6 +95,8 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
             vec![
                 Some(at(1, 0)),
                 Some(at(900, 0)),
+                Some(at(3, 0)),
+                Some(at(3, 0)),
                 Some(at(3, 0)),
                 Some(at(3, 0))
             ]

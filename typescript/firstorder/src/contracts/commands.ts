@@ -25,9 +25,9 @@ export type CardType = string;
 export type Priority = number;
 
 /**
- * A tag's name.
+ * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
  */
-export type TagName = string;
+export type TagId = string;
 
 /**
  * A board's id, which its policy gives it.
@@ -69,7 +69,7 @@ export interface Piece {
 }
 
 /**
- * An actor's id: a person's, an agent's or the platform's.
+ * An actor's id: a person's, an agent's, an automation's or the platform's.
  */
 export type ActorId = string;
 
@@ -161,7 +161,7 @@ export type Seconds = number;
 export type Need = string;
 
 /**
- * The door through which an act came, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `page`: The web page. `cli`: A person's command line. `laptop`: An agent on a person's own machine. `turn`: An agent that the program started, in a pod of its own. `linear`: The connector to Linear, for the person it heard. `slack`: The connector to Slack, for the person it heard. `extension`: An extension. `engine`: The program itself, on its own account.
+ * The door through which an act came, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `page`: The web page. `cli`: A person's command line. `laptop`: An agent on a person's own machine. `turn`: An agent that the program started, in a pod of its own. `linear`: The connector to Linear, for the person it heard. `slack`: The connector to Slack, for the person it heard. `extension`: An extension. `automation`: An automation: a program of the organisation's own, such as its CI. `engine`: The program itself, on its own account.
  */
 export type Via = string;
 
@@ -207,13 +207,13 @@ export interface Create {
   /**
    * Its tags.
    */
-  tags: TagName[];
+  tags: TagId[];
   /**
-   * The board to create it on. Absent where the install has one board.
+   * The board to create it on. Absent where its caller sees one board alone, to which it then goes: where they see none, or several, a create that names none is refused.
    */
   board?: BoardId;
   /**
-   * The card that it grows out of, which passes its reporter and its place to it. Absent where it grows out of none.
+   * The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none.
    */
   from?: CardId;
   /**
@@ -425,7 +425,7 @@ export interface Tag {
   /**
    * The tag to add.
    */
-  name: TagName;
+  tag: TagId;
 }
 
 /**
@@ -435,7 +435,7 @@ export interface Untag {
   /**
    * The tag to take away.
    */
-  name: TagName;
+  tag: TagId;
 }
 
 /**

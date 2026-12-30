@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where the server is and the token that calls it: both from the program's environment, or both from the credentials file, and never one of each, so that a token goes only to the address that it came with; and the organisation whose endpoints are called, read from the token's own text, so that neither goes with another's.
+//! Where the server is and the token that calls it: both from the program's environment, or both from the credentials file, and never one of each, so that a token goes only to the address that it came with; and the organisation whose endpoints are called, read from the token's own text, so that neither goes with another's. A caller that has both already, as a pool's runner, gives them as values.
 
 use std::ffi::OsString;
 use std::fmt::{self, Debug, Formatter};
+use std::net::{IpAddr, SocketAddr};
 
+use rustls::pki_types::ServerName;
 use ureq::http::Uri;
-use ureq::http::uri::Scheme;
+use ureq::http::uri::{Authority, Scheme};
 use wire::access::OrganisationId;
 use wire::{Code, Credentials, CredentialsFile, organisation_of};
 
 use crate::call::Stop;
 use crate::shell::quoted;
+use crate::tls::BEFORE_IT;
 
-/// The variable of the program's environment that holds the server's address, as `http://<host>:<port>`.
+/// The variable of the program's environment that holds the server's address, as [`address`] reads one.
 pub const URL_VARIABLE: &str = "FIRSTORDER_URL";
 
 /// The variable of the program's environment that holds the token, which goes only with the address of [`URL_VARIABLE`].
@@ -28,12 +31,14 @@ pub enum Source {
     Variables,
     /// In the credentials file at this path.
     File(String),
+    /// In neither: the caller gave both, and names here the place that it had them from, as a refusal says it after "that" or "Give".
+    Given(String),
 }
 
-/// The server that the command line calls, the token that it calls with and the organisation that the token names, with where they were found.
+/// The server that is called, the token that it is called with and the organisation that the token names, with where they were found.
 #[derive(Clone, PartialEq, Eq)]
 pub struct Server {
-    /// The server's address, as `http://<host>:<port>`, with no `/` after it.
+    /// The server's address, as [`address`] gives it.
     url: String,
     /// The token.
     token: String,
@@ -44,10 +49,37 @@ pub struct Server {
 }
 
 impl Server {
-    /// Returns the server's address, as `http://<host>:<port>`.
+    /// Returns the server at `url`, called with `token`, both given as values by a caller that had them from `place`, as `the pool's file`, which each refusal names.
+    ///
+    /// # Errors
+    ///
+    /// `usage` where the address or the token is not one, as [`found`] says of those that it finds.
+    pub fn given(url: &str, token: String, place: &str) -> Result<Self, Box<Stop>> {
+        let held = judged(
+            Held {
+                value: url,
+                whence: place,
+                fix: &asked_for(place),
+            },
+            Held {
+                value: Ok(token),
+                whence: place,
+                fix: &format!("Give {place} a token of the server's, whole and on one line."),
+            },
+            Source::Given(place.to_owned()),
+        );
+        held.map_err(Box::new)
+    }
+
+    /// Returns the server's address, `https://` or `http://`, as [`address`] gives it.
     #[must_use]
     pub fn url(&self) -> &str {
         &self.url
+    }
+
+    /// Returns whether the server is called over TLS. Its address was written again as it was judged, so its scheme stands in small letters.
+    pub(crate) fn over_tls(&self) -> bool {
+        self.url.starts_with("https://")
     }
 
     /// Returns the token.
@@ -191,9 +223,7 @@ fn variables(url: OsString, token: Option<OsString>) -> Result<Server, Stop> {
         Held {
             value: &url,
             whence: &format!("`{URL_VARIABLE}`"),
-            fix: &format!(
-                "Give `{URL_VARIABLE}` the server's address, as `http://127.0.0.1:7171`, which `up` says once it serves."
-            ),
+            fix: &addressed(&format!("`{URL_VARIABLE}`")),
         },
         Held {
             value: token,
@@ -279,6 +309,20 @@ fn filed(filed: Filed) -> Result<Server, Stop> {
     }
 }
 
+/// Returns what to do in `whence`, the variable or the credentials file, about an address that is not the server's: name the server's, in either of the forms that one is written in. It names `up`, since the command line alone finds an address there.
+pub(crate) fn addressed(whence: &str) -> String {
+    format!(
+        "Give {whence} the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves."
+    )
+}
+
+/// Returns what to do about an address that is not the server's in `place`, the place of a caller that gave it, as a pool's runner: ask whoever runs the server for its own. It names no command, since such a caller may run none.
+pub(crate) fn asked_for(place: &str) -> String {
+    format!(
+        "Give {place} the server's address, as `https://<host>`, or, where it runs on this machine, as `http://127.0.0.1:7171`: ask whoever runs the server for it."
+    )
+}
+
 /// A value that a place holds, with what a refusal of it says of that place.
 #[derive(Clone, Copy)]
 struct Held<'a, T> {
@@ -294,23 +338,14 @@ struct Held<'a, T> {
 ///
 /// # Errors
 ///
-/// `usage` for an address of TLS, then for one that is no `http://<host>:<port>`; then what `token` holds in a token's place; then `usage` for a token that no header can carry, and for one whose text names no organisation. Each names its own place.
+/// `usage` for an address that is not one, or that would carry a token in the clear, as [`address`](self::address) reads it; then what `token` holds in a token's place; then `usage` for a token that no header can carry, and for one whose text names no organisation. Each names its own place.
 fn judged(
     address: Held<'_, &str>,
     token: Held<'_, Result<String, Stop>>,
     source: Source,
 ) -> Result<Server, Stop> {
     let Held { value, whence, fix } = address;
-    if secure(value) {
-        return Err(unspoken(whence));
-    }
-    let url = self::address(value).ok_or_else(|| {
-        Stop::new(
-            Code::Usage,
-            &format!("The address that {whence} holds is no `http://<host>:<port>`."),
-            fix,
-        )
-    })?;
+    let url = read(value).map_err(|why| unaddressed(why, whence, fix))?;
     let Held { value, whence, fix } = token;
     let token = value?;
     if !carried(&token) {
@@ -331,35 +366,105 @@ fn judged(
     })
 }
 
-/// Returns `text` as a server's address, `http://` and a host with its port, with no `/` after it, as the library of HTTP reads an address; none where it is not one: an address of another scheme, as one of TLS, which the command line does not speak yet; with no host; with no port, or one that is no port from 1 to 65535; with a user; or with a path but `/`, or a query.
+/// Why a text is no address that a token is sent to.
+#[derive(Clone, Copy)]
+enum Unaddressed {
+    /// It is not written as a server's address is.
+    Unwritten,
+    /// It is one of plain HTTP, and its host is no loopback address: the token would go there in the clear.
+    InTheClear,
+}
+
+/// Returns `text` as a server's address, with no `/` after it, as the library of HTTP reads an address: `https://` and a host, with its port where one is given, whose certificate is checked as it is called; or `http://`, a loopback address and its port. None where it is neither: an address of another scheme; with no host, or one that no certificate can name; with a port that is no port from 1 to 65535, or, over plain HTTP, with none; with a user, anything between an address of IPv6 and its port, a path but `/`, a query or a fragment; or one of plain HTTP whose host is another address than a loopback one, or a name, though it be `localhost`, since a name says nothing of the address that it is called at.
 #[must_use]
 pub fn address(text: &str) -> Option<String> {
-    let read: Uri = text.parse().ok()?;
-    let authority = read.authority()?;
-    let plain = read.scheme() == Some(&Scheme::HTTP)
-        && !authority.host().is_empty()
+    read(text).ok()
+}
+
+/// Returns `text` as [`address`] does, or why it is none. What is returned is written again from the host and the port that were judged, so that no other are called.
+fn read(text: &str) -> Result<String, Unaddressed> {
+    let uri: Uri = text.parse().map_err(|_| Unaddressed::Unwritten)?;
+    let authority = uri.authority().ok_or(Unaddressed::Unwritten)?;
+    // The library drops a fragment as it reads an address, and says nothing of it; and it takes any text between an address of IPv6 and its port, and gives it as part of neither.
+    let after = authority.as_str().strip_prefix(authority.host());
+    let alone = !authority.host().is_empty()
         && !authority.as_str().contains('@')
-        && authority.port_u16().is_some_and(|port| port != 0)
-        && ["", "/"].contains(&read.path())
-        && read.query().is_none();
-    plain.then(|| format!("http://{authority}"))
+        && after.is_some_and(|after| after.is_empty() || after.starts_with(':'))
+        && ["", "/"].contains(&uri.path())
+        && uri.query().is_none()
+        && !text.contains('#');
+    if !alone {
+        return Err(Unaddressed::Unwritten);
+    }
+    if uri.scheme() == Some(&Scheme::HTTPS) {
+        return over_tls(authority);
+    }
+    if uri.scheme() == Some(&Scheme::HTTP) {
+        return on_this_machine(authority);
+    }
+    Err(Unaddressed::Unwritten)
 }
 
-/// Returns whether `text` is an address of TLS, `https://`, as the library of HTTP reads an address.
-fn secure(text: &str) -> bool {
-    text.parse::<Uri>()
-        .is_ok_and(|read| read.scheme() == Some(&Scheme::HTTPS))
+/// Returns the address of TLS of `authority`, whose host is one that a certificate can name.
+fn over_tls(authority: &Authority) -> Result<String, Unaddressed> {
+    let host = authority.host();
+    if ServerName::try_from(bare(host)).is_err() {
+        return Err(Unaddressed::Unwritten);
+    }
+    if authority.as_str() == host {
+        return Ok(format!("https://{host}"));
+    }
+    let port = port(authority)?;
+    Ok(format!("https://{host}:{port}"))
 }
 
-/// Returns the refusal of an address of TLS that `whence` holds: the command line speaks no TLS yet, and the fix offers no other scheme, since the same server over plain HTTP would carry the token in the clear.
-fn unspoken(whence: &str) -> Stop {
-    Stop::new(
-        Code::Usage,
-        &format!(
-            "The address that {whence} holds is one of TLS, `https://`, and the command line speaks no TLS yet: it calls a server over plain HTTP alone, as the one that `up` runs."
+/// Returns the address of plain HTTP of `authority`, whose host reads as an address of the loopback and of nothing else.
+fn on_this_machine(authority: &Authority) -> Result<String, Unaddressed> {
+    let host: IpAddr = bare(authority.host())
+        .parse()
+        .map_err(|_| Unaddressed::InTheClear)?;
+    if !host.is_loopback() {
+        return Err(Unaddressed::InTheClear);
+    }
+    let at = SocketAddr::new(host, port(authority)?);
+    Ok(format!("http://{at}"))
+}
+
+/// Returns `host` with no brackets, which an address writes round one of IPv6.
+fn bare(host: &str) -> &str {
+    host.strip_prefix('[')
+        .and_then(|host| host.strip_suffix(']'))
+        .unwrap_or(host)
+}
+
+/// Returns the port of `authority`, from 1 to 65535.
+fn port(authority: &Authority) -> Result<u16, Unaddressed> {
+    authority
+        .port_u16()
+        .filter(|port| *port != 0)
+        .ok_or(Unaddressed::Unwritten)
+}
+
+/// Returns the refusal of an address that `whence` holds, by why it is none, with `fix`, its place's own, where it is not written as one. One that would carry a token in the clear has a fix that names no place, since where the server runs decides what to write there. Neither holds the address.
+fn unaddressed(why: Unaddressed, whence: &str, fix: &str) -> Stop {
+    match why {
+        Unaddressed::Unwritten => Stop::new(
+            Code::Usage,
+            &format!(
+                "The address that {whence} holds is neither `https://<host>`, with a port or without, nor `http://<loopback address>:<port>`."
+            ),
+            fix,
         ),
-        "Call a server of TLS from a client that speaks it; the card commands call only a server on plain HTTP, as the one that `up` runs on this machine.",
-    )
+        Unaddressed::InTheClear => Stop::new(
+            Code::Usage,
+            &format!(
+                "The address that {whence} holds is one of plain HTTP, `http://`, whose host is no loopback address, so a token would go there in the clear, and none is sent."
+            ),
+            &format!(
+                "Name the server by its address of TLS, as `https://<host>`. {BEFORE_IT}. Where it runs on this machine, name it by a loopback address, as `http://127.0.0.1:7171`: a name, `localhost` among them, is taken for none."
+            ),
+        ),
+    }
 }
 
 /// Returns the refusal of a token that `whence` holds and whose text names no organisation, with `fix`, its place's own: there is no organisation whose endpoints it could call. It holds nothing of the token.

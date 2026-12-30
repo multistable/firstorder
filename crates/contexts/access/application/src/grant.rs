@@ -12,7 +12,7 @@ use wire::access::{
 };
 use wire::board::ActorId;
 
-use crate::check::{Asked, Refused, check};
+use crate::check::{Asked, Refused, by_being_one, check};
 
 /// Where a grant gives its role: at the organisation, or at one board, as its caller knows the board. Access keeps no board, so its caller answers for the board: that there is one of its id, and whether it is open.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -81,7 +81,7 @@ pub enum NotRevoked {
 
 /// Gives the grant `new`, by `caller`, whose credential names `organisation`, in `unit`, a unit of the board's store that its caller began, and finishes with the line of the log that access owes: `grant.given`, returned, and appended by nobody here. The grants are locked first, and the giver is judged on theirs as the lock leaves them, so that of two givers at once the second is judged on what the first kept: they must be permitted `grant.give` at the place, and hold there every permission of the role; and an organisation's role is given at the organisation alone.
 ///
-/// The caller answers for the board of the place, and for the member. An extension is refused, since no grant is kept for one yet.
+/// The caller answers for the board of the place, and for the member. An extension is refused, since no grant is kept for one yet; an automation is judged on the grant that it holds by being one.
 ///
 /// # Errors
 ///
@@ -180,7 +180,7 @@ fn admin(given: &GrantGiven) -> Option<ActorId> {
     }
 }
 
-/// Locks the grants in `unit`, and returns `caller`, of `organisation`, as the check is handed them, with the grants that are theirs as the lock leaves them.
+/// Locks the grants in `unit`, and returns `caller`, of `organisation`, as the check is handed them, with the grants that are theirs as the lock leaves them. The store is asked for none of an automation's, which holds one alone, by being one.
 ///
 /// # Errors
 ///
@@ -198,14 +198,19 @@ async fn asking<S: Store>(
     }
     let actor = *caller.actor();
     let unit = store.lock_grants(unit).await?;
-    let (unit, lines) = store.grants(unit, actor).await?;
+    let (unit, grants) = if let Some(grant) = by_being_one(caller) {
+        (unit, vec![grant])
+    } else {
+        let (unit, lines) = store.grants(unit, actor).await?;
+        let theirs = lines
+            .iter()
+            .filter_map(|line| Grant::of(line, To::Member(actor)));
+        (unit, theirs.collect())
+    };
     let asker = CallerGrants {
         caller: caller.clone(),
         organisation: organisation.clone(),
-        grants: lines
-            .iter()
-            .filter_map(|line| Grant::of(line, To::Member(actor)))
-            .collect(),
+        grants,
         declared: BTreeSet::new(),
         cited: None,
         board: None,

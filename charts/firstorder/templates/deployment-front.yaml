@@ -21,6 +21,9 @@ spec:
     spec:
       serviceAccountName: {{ include "firstorder.name" $front }}
       {{- include "firstorder.pod" . | nindent 6 }}
+        # One line more of that `securityContext`, for the front alone: the group that the files of
+        # its volumes are given to, which is its own, so that it may read its keys.
+        fsGroup: 65532
       {{- include "firstorder.spread" $front | nindent 6 }}
       containers:
         - name: front
@@ -36,8 +39,16 @@ spec:
             - {{ printf "0.0.0.0:%d" (int .Values.front.port) | quote }}
             - --metrics
             - {{ printf "0.0.0.0:%d" (int .Values.front.metricsPort) | quote }}
+            - --signing-key
+            - {{ printf "%s/signing-key.pem" (include "firstorder.secrets" .) }}
+            {{- if .Values.front.checkingKey }}
+            - --checking-key
+            - {{ printf "%s/checking-key.pem" (include "firstorder.secrets" .) }}
+            {{- end }}
+            {{- if .Values.front.deliverySecret }}
             - --delivery-secret
             - {{ printf "%s/delivery-secret" (include "firstorder.secrets" .) }}
+            {{- end }}
             {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.front) | nindent 12 }}
           ports:
             - name: http
@@ -81,4 +92,30 @@ spec:
             {{- include "firstorder.secret.mount" . | nindent 12 }}
       volumes:
         {{- include "firstorder.database.volume" . | nindent 8 }}
-        {{- include "firstorder.secret.volume" (dict "ref" .Values.front.deliverySecret "name" "delivery-secret") | nindent 8 }}
+        # The keys and the secret that the front alone is given, as one volume. The program reads its
+        # signing key from a file of root's only where root alone writes it, and one group alone may
+        # read it beside root. So each file's mode is 0440, written as the decimal 288, since
+        # readers of YAML differ on a number that opens with 0.
+        - name: secrets
+          projected:
+            defaultMode: 288
+            sources:
+              - secret:
+                  name: {{ .Values.front.signingKey.secret | quote }}
+                  items:
+                    - key: {{ .Values.front.signingKey.key | quote }}
+                      path: signing-key.pem
+              {{- with .Values.front.checkingKey }}
+              - secret:
+                  name: {{ .secret | quote }}
+                  items:
+                    - key: {{ .key | quote }}
+                      path: checking-key.pem
+              {{- end }}
+              {{- with .Values.front.deliverySecret }}
+              - secret:
+                  name: {{ .secret | quote }}
+                  items:
+                    - key: {{ .key | quote }}
+                      path: delivery-secret
+              {{- end }}

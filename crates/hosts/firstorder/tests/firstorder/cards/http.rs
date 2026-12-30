@@ -2,21 +2,21 @@
 //! The client's transport over HTTP, against a listener of the test's own that answers one call as the test writes it, and starts no program. They stand here because a test of the command line's row may open no socket: the client's own crate holds the client over a stand-in transport.
 
 use std::io::{ErrorKind, Read, Write};
-use std::net::TcpListener;
+use std::net::{TcpListener, TcpStream};
 use std::thread::{self, JoinHandle};
 use std::time::Duration;
 
-use client::{CALL, Client, Filed, Http, Stop, found};
+use client::{CALL, Client, Filed, Http, Server, Stop, found};
 use serde_json::{Value, json};
 use wire::board::{CardView, Command, CommandKey, Create};
 use wire::{Code, Credentials, CredentialsFile, Envelope, Refusal, Sample};
 
 /// The token that every call of these tests carries, but where a test says another: one that names the organisation `acme`.
-const TOKEN: &str = "fo_laptop_acme_xxxx";
+pub(super) const TOKEN: &str = "fo_laptop_acme_xxxx";
 
 /// A listener on a port of the system's choosing, which takes one connection, reads its request whole and answers it with the bytes that the test gave, as far as the client reads them, then closes it.
 pub(crate) struct Canned {
-    /// Its address, as `http://127.0.0.1:<port>`.
+    /// Its address, as `http://127.0.0.1:<port>`, or as `https://` where it speaks TLS.
     pub(crate) address: String,
     /// The request that it read, once it has answered.
     asked: JoinHandle<Vec<u8>>,
@@ -25,17 +25,24 @@ pub(crate) struct Canned {
 impl Canned {
     /// Returns the listener that answers `answer`, nothing where it is empty.
     pub(crate) fn answering(answer: &'static [u8]) -> Self {
+        Self::taking("http", move |mut connection| {
+            answered(&mut connection, answer)
+        })
+    }
+
+    /// Returns the listener at an address of `scheme` that hands `take` the one connection that it takes, and is given by it the request that it read.
+    pub(super) fn taking(
+        scheme: &str,
+        take: impl FnOnce(TcpStream) -> Vec<u8> + Send + 'static,
+    ) -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
-        let address = format!("http://{}", listener.local_addr().unwrap());
+        let address = format!("{scheme}://{}", listener.local_addr().unwrap());
         let asked = thread::spawn(move || {
-            let (mut connection, _) = listener.accept().unwrap();
+            let (connection, _) = listener.accept().unwrap();
             connection
                 .set_read_timeout(Some(Duration::from_secs(10)))
                 .unwrap();
-            let asked = request(&mut connection);
-            // A client that reads no further than its bound may close the connection before the whole answer is written.
-            connection.write_all(answer).ok();
-            asked
+            take(connection)
         });
         Self { address, asked }
     }
@@ -46,6 +53,22 @@ impl Canned {
             .unwrap()
             .to_lowercase()
     }
+
+    /// Returns the request that the listener read, as [`asked`](Self::asked) does, or nothing where no client called it by now: the test then makes a connection of its own, which says nothing, so that the listener waits for no other.
+    pub(crate) fn heard(self) -> String {
+        let (_, at) = self.address.split_once("://").unwrap();
+        // One that a client called may have closed already.
+        drop(TcpStream::connect(at));
+        self.asked()
+    }
+}
+
+/// Returns the request that `connection` sends, once it was answered `answer`.
+pub(super) fn answered(connection: &mut (impl Read + Write), answer: &[u8]) -> Vec<u8> {
+    let asked = request(connection);
+    // A client that reads no further than its bound may close the connection before the whole answer is written.
+    connection.write_all(answer).ok();
+    asked
 }
 
 /// Returns the request that `connection` sends, its head and a body as long as its `content-length` says.
@@ -79,27 +102,29 @@ fn http(address: &str) -> Http {
 
 /// Returns the transport to the server at `address`, from the environment, with the token of these tests, each of whose calls takes `bound` at most.
 fn bounded(address: &str, bound: Duration) -> Http {
-    Http::new(
-        found(Some(address.into()), Some(TOKEN.into()), || {
-            Filed::Missing(None)
-        }),
-        bound,
-    )
+    Http::new(server(address), bound)
+}
+
+/// Returns the server at `address`, from the environment, with the token of these tests, or why it is none.
+pub(super) fn server(address: &str) -> Result<Server, Box<Stop>> {
+    found(Some(address.into()), Some(TOKEN.into()), || {
+        Filed::Missing(None)
+    })
 }
 
 /// Returns an address where nothing listens: a port that the system gave, and then took back.
-fn nowhere() -> String {
+pub(crate) fn nowhere() -> String {
     let gone = TcpListener::bind("127.0.0.1:0").unwrap();
     format!("http://{}", gone.local_addr().unwrap())
 }
 
 /// Returns `stop`'s refusal and its fix, written as JSON, as the command line prints them.
-fn said(stop: &Stop) -> Value {
+pub(super) fn said(stop: &Stop) -> Value {
     json!({"error": serde_json::to_value(&stop.refusal).unwrap(), "fix": stop.fix})
 }
 
 /// Returns an answer of `status`, its reason `reason`, holding `body`.
-fn answer(status: &str, body: &str) -> &'static [u8] {
+pub(crate) fn answer(status: &str, body: &str) -> &'static [u8] {
     let written = format!(
         "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
@@ -234,13 +259,13 @@ fn a_tokens_organisation_goes_with_that_token() {
     }
 }
 
-/// An answer that is no envelope is `usage`, naming the address's variable, with its status in `details`; but one of the 5xx kind is `away`. A redirect is no envelope, and is not followed.
+/// An answer that is no envelope is `usage`, naming the address's variable, with its status in `details`; but one of the 5xx kind is `away`, and so is a gateway's 408 or 429, by which it asks for the same call later. A redirect is no envelope, and is not followed.
 ///
-/// Scenario: the client reads a card from listeners that answer HTTP's own 400, 414 and 431 with no body, a page at 200, a 302 to a second listener, a page at 499, 500, 502 and 599, the edges of the 5xx kind and a gateway's, and one at 600.
+/// Scenario: the client reads a card from listeners that answer HTTP's own 400, 414 and 431 with no body, a page at 200, a 302 to a second listener, a gateway's page at 408 and at 429, a page at 499, 500, 502 and 599, the edges of the 5xx kind and a gateway's, and one at 600.
 ///
 /// Expected behavior:
-/// - each but those of the 5xx kind is `usage`, naming `FIRSTORDER_URL`, with its status in `details`, and the fix to name the server's address, 499 and 600 among them;
-/// - 500, 502 and 599 are `away`, with the status, and the fix to read the card again;
+/// - each but 408, 429 and those of the 5xx kind is `usage`, naming `FIRSTORDER_URL`, with its status in `details`, and the fix to name the server's address, 499 and 600 among them;
+/// - 408, 429, 500, 502 and 599 are `away`, with the status, and the fix to read the card again;
 /// - the second listener is never called.
 #[test]
 fn what_is_no_envelope_is_refused_by_its_status() {
@@ -256,6 +281,11 @@ fn what_is_no_envelope_is_refused_by_its_status() {
         (answer("431 Request Header Fields Too Large", ""), 431),
         (answer("200 OK", "<html>Welcome</html>"), 200),
         (&*Box::leak(moved.into_bytes().into_boxed_slice()), 302),
+        (answer("408 Request Timeout", "<html>Too slow</html>"), 408),
+        (
+            answer("429 Too Many Requests", "<html>Too many</html>"),
+            429,
+        ),
         (answer("499 Client Closed", "<html>Closed</html>"), 499),
         (
             answer("500 Internal Server Error", "<html>Error</html>"),
@@ -280,7 +310,7 @@ fn what_is_no_envelope_is_refused_by_its_status() {
                 "retryable": false,
                 "details": {"status": status},
             },
-            "fix": "Give `FIRSTORDER_URL` the server's address, which `up` says once it serves.",
+            "fix": "Give `FIRSTORDER_URL` the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves.",
         });
         let away = json!({
             "error": {
@@ -292,7 +322,7 @@ fn what_is_no_envelope_is_refused_by_its_status() {
             },
             "fix": "Read the card again once the server answers.",
         });
-        let expected = if (500..=599).contains(&status) {
+        let expected = if [408, 429, 500, 502, 599].contains(&status) {
             away
         } else {
             usage
@@ -398,7 +428,7 @@ fn what_answers_in_no_http_or_past_the_bound_is_no_envelope() {
     );
     assert_eq!(
         no_http["fix"],
-        "Give `FIRSTORDER_URL` the server's address, which `up` says once it serves."
+        "Give `FIRSTORDER_URL` the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves."
     );
 
     let mut view = serde_json::to_value(CardView::samples().remove(0)).unwrap();
@@ -420,7 +450,7 @@ fn what_answers_in_no_http_or_past_the_bound_is_no_envelope() {
                 "retryable": false,
                 "details": {"status": 200},
             },
-            "fix": "Give `FIRSTORDER_URL` the server's address, which `up` says once it serves.",
+            "fix": "Give `FIRSTORDER_URL` the server's address, as `https://<host>`, or as `http://127.0.0.1:7171`, which `up` says once it serves.",
         })
     );
 }

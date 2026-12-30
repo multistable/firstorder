@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a runner does in a round with the answer to its `claim`: it removes before it starts, starts each claim once, returns what it could not start, and does nothing on an answer that it is to retire or that never came.
 
+use client::Stop;
 use firstorder_runner::testing::{Act, Fault, LauncherInMemory, Play, ProgramOfAPool};
 use firstorder_runner::{Halt, Outcome, Unanswered, Unremoved, Unstarted, WhyUnstarted};
+use wire::Code;
 use wire::flow::{ClaimAnswer, Claims, ReturnedLoss};
-use wire::{Code, Refusal};
 
 use crate::made::{attempt, claim, last_time, lists, returns, runner};
 
@@ -199,21 +200,22 @@ fn a_claim_answered_twice_is_started_once() {
     assert_eq!(launcher.acts(), [Act::Started(claim(1))]);
 }
 
-/// A call that is refused is handed back with the program's refusal, whole, and one that is lost as away; neither starts or removes anything.
+/// A call that is refused is handed back with the program's refusal and its fix, whole, and one that is lost as away; neither starts or removes anything.
 ///
 /// Scenario: a pool holds card 1's and card 2's attempts, card 1's is stopped, and card 3's is offered; the runner's next call is refused as invalid, and the one after it is lost.
 ///
 /// Expected behavior:
-/// - the first outcome holds the refusal as the program gave it, and the second is away;
+/// - the first outcome holds the refusal and its fix as the program gave them, and the second is away;
 /// - nothing was started and nothing removed.
 #[test]
 fn a_call_that_is_refused_or_lost_changes_nothing() {
     let (program, launcher) = holding_two();
     program.offer(claim(3));
     program.stop(attempt(1));
-    let refused = Unanswered::Refused(Box::new(Refusal::new(
+    let refused = Unanswered::Refused(Box::new(Stop::new(
         Code::Invalid,
         "The program does not take this release.",
+        "Run a later release.",
     )));
     program.play(vec![
         Play::Return(Err(refused.clone())),

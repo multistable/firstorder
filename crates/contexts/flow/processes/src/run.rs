@@ -4,11 +4,11 @@
 use std::future::Future;
 use std::pin::pin;
 
-use flow_application::{Advanced, ArrivalNumber, Engine, Failed, Failure, Taking};
+use flow_application::{Advanced, ArrivalNumber, Engine, Failed, Failure, Performed, Taking};
 use wire::access::OrganisationId;
-use wire::board::CardId;
+use wire::board::{CardId, Seq};
 
-use crate::beat::{Beat, NotAdvanced, NotWorked, Worked, beat};
+use crate::beat::{Beat, FailedTaking, FailedTry, NotAdvanced, NotWorked, Tried, Worked, beat};
 use crate::holding::Unrenewed;
 use crate::portion::Rotation;
 use crate::ticks::Ticks;
@@ -16,12 +16,23 @@ use crate::ticks::Ticks;
 /// Why an organisation's next arrival was not taken.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotTaken {
-    /// The taking failed so, or panicked.
-    Failed(Failure),
+    /// The taking failed so, or panicked, with why that was not kept, where it was to be and was not.
+    Failed(FailedTaking),
     /// The arrival, of this number, is of a kind that this program does not know.
     UnknownKind(ArrivalNumber),
     /// The card of the arrival, of this number, holds a line that a newer program wrote.
     NewerLine(ArrivalNumber),
+}
+
+/// Why the try of an effect that a card owes did not do what it was to do.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotPerformed {
+    /// The forge itself failed the reading of the card's pulls, so, and the engine asks it nothing until its rest ends: once a rest, whatever became of the try after that, which is told after it.
+    NotRead(Failed),
+    /// It failed so, or panicked, with why that was not kept, where it was to be and was not: the effect is due again after as long as it has been failing, from the try's end where a try began.
+    Failed(FailedTry),
+    /// It came back once its time had gone, or did not by then: it failed at its end, and the effect is due again after as long as it has been failing, but where the unit that settled it was kept as the engine cut it.
+    Late,
 }
 
 /// What the loop tells its caller, for a person to read.
@@ -36,14 +47,23 @@ pub enum Told {
         /// Why it was not taken.
         why: NotTaken,
     },
-    /// The engine set the organisation's arrival aside, since it failed to take it once too often, and goes on with the later ones: told once. Nothing takes it again, and a person is to look at it.
+    /// The engine set the organisation's arrival aside, since it failed to take it once too often, and goes on with the later ones: told once at most, after the failure, since a connection lost as the arrival is set aside may leave it so and untold. What the arrival told is not written on its card, so a person is to look at it, and the engine takes it again only where they have it do so, once what it failed for is mended. Where it told a claim, nothing has its card looked at when the claim would lapse, but where the engine kept a wait of the card since.
     SetAside {
         /// The organisation.
         organisation: OrganisationId,
         /// The arrival, by its number.
         arrival: ArrivalNumber,
     },
-    /// The look at the organisation's card, or its advance, failed, or the card's step panicked: told each time, and the card is tried again, later the longer it has failed.
+    /// The engine followed the organisation's log past an unread line: told once at most, after the beat in which the engine goes past it, since a connection lost as the follow's unit finishes, or a beat that is cut after that unit at the program's stop or ended by a panic elsewhere in it, may leave it passed and untold. Its card, where it names one, is due from then on, and each advance of it fails and is told so, and so is each effect that it owes; one that names no card stops nothing. No later line mends it, so a person is to look at it.
+    Unread {
+        /// The organisation.
+        organisation: OrganisationId,
+        /// The line, by its number in the log.
+        line: Seq,
+        /// The card that it names, where it names one.
+        card: Option<CardId>,
+    },
+    /// The advance of the organisation's card failed, or panicked: told each time, and the card is tried again, later the longer it has failed.
     NotAdvanced {
         /// The organisation.
         organisation: OrganisationId,
@@ -59,7 +79,7 @@ pub enum Told {
         /// The card.
         card: CardId,
     },
-    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it: told each time. The other organisations' portions went on, and the next beat tries again.
+    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them: told each time. The other organisations' portions went on, and the next beat tries again.
     NotWorked {
         /// The organisation.
         organisation: OrganisationId,
@@ -68,14 +88,14 @@ pub enum Told {
     },
     /// The beat failed, as given, before any organisation's portion, or as it renewed its lease, after which it took up nothing more: told each time, and the next beat tries again.
     Failed(Failure),
-    /// The forge itself failed the reading of the pulls of the organisation's card, as given, and the engine asks it nothing until its rest ends: told once a rest.
-    NotRead {
+    /// An effect that the organisation's card owes was not performed: told each time. The card is due as it was.
+    NotPerformed {
         /// The organisation.
         organisation: OrganisationId,
         /// The card.
         card: CardId,
-        /// Why the reading failed.
-        failed: Failed,
+        /// Why it was not.
+        why: NotPerformed,
     },
     /// The engine's lease was not given back as the loop ended, for the failure given: told once, the last that the loop tells. The loop does not try again, and another engine claims a lease once this one runs out.
     NotGivenBack(Failure),
@@ -132,7 +152,7 @@ pub async fn run<E: Engine>(
     }
 }
 
-/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the one that was set aside, the reading that began the forge's rest, and each failed advance and each card passed over, in the order of the cards, or, after those arrivals, the failure that ended the organisation's portion.
+/// Tells `tell` what a person reads of what the engine did in `organisation` within a beat, `did`: the arrival that was not taken, the one that was set aside, each unread line that the follow went past, each failed advance and each card passed over, in the order of the cards, and then of its effects what [`tell_performed`] says; or, after those arrivals and those lines, the failure that ended the organisation's portion.
 fn tell_work(
     organisation: &OrganisationId,
     did: Result<Worked, NotWorked>,
@@ -143,9 +163,11 @@ fn tell_work(
         Err(NotWorked {
             taken,
             set_aside,
+            unread,
             failure,
         }) => {
             tell_taken(organisation, taken, set_aside, tell);
+            tell_unread(organisation, unread, tell);
             tell(Told::NotWorked {
                 organisation: organisation.clone(),
                 failure,
@@ -154,13 +176,7 @@ fn tell_work(
         }
     };
     tell_taken(organisation, worked.taken, worked.set_aside, tell);
-    if let Some((card, failed)) = worked.rested {
-        tell(Told::NotRead {
-            organisation: organisation.clone(),
-            card,
-            failed,
-        });
-    }
+    tell_unread(organisation, worked.followed.unread(), tell);
     for (card, answer) in worked.advanced {
         match answer {
             Err(why) => tell(Told::NotAdvanced {
@@ -185,19 +201,49 @@ fn tell_work(
             ) => {}
         }
     }
+    match worked.performed {
+        Ok(performed) => tell_performed(organisation, performed, tell),
+        Err(failure) => tell(Told::NotWorked {
+            organisation: organisation.clone(),
+            failure,
+        }),
+    }
+}
+
+/// Tells `tell` what a person reads of what became of the effects that the engine performed in `organisation`, `performed`: of each, first the failure of the forge that began its rest, where its try met one, and then that its try failed or was late, where it did.
+fn tell_performed(
+    organisation: &OrganisationId,
+    performed: Vec<Tried>,
+    tell: &mut impl FnMut(Told),
+) {
+    for Tried { card, became, rest } in performed {
+        let not_read = rest.map(|began| NotPerformed::NotRead(began.failed));
+        let failed = match became {
+            Err(why) => Some(NotPerformed::Failed(why)),
+            Ok(Performed::Late) => Some(NotPerformed::Late),
+            Ok(Performed::Settled | Performed::Again { at: _ } | Performed::Overtaken) => None,
+        };
+        for why in not_read.into_iter().chain(failed) {
+            tell(Told::NotPerformed {
+                organisation: organisation.clone(),
+                card,
+                why,
+            });
+        }
+    }
 }
 
 /// Tells `tell` what a person reads of what the takings in `organisation` answered, `taken`: the arrival that was not taken, or its card that was passed over; and then the arrival that was set aside, `set_aside`, where one was.
 fn tell_taken(
     organisation: &OrganisationId,
-    taken: Vec<Result<Taking, Failure>>,
+    taken: Vec<Result<Taking, FailedTaking>>,
     set_aside: Option<ArrivalNumber>,
     tell: &mut impl FnMut(Told),
 ) {
     for took in taken {
         let organisation = organisation.clone();
         let why = match took {
-            Err(failure) => NotTaken::Failed(failure),
+            Err(failed) => NotTaken::Failed(failed),
             Ok(Taking::Unknown(arrival)) => NotTaken::UnknownKind(arrival),
             Ok(Taking::Newer(arrival)) => NotTaken::NewerLine(arrival),
             Ok(Taking::PassedOver(card)) => {
@@ -214,6 +260,21 @@ fn tell_taken(
         tell(Told::SetAside {
             organisation: organisation.clone(),
             arrival,
+        });
+    }
+}
+
+/// Tells `tell` of each unread line that a follow of `organisation`'s log went past, `unread`, in the log's order.
+fn tell_unread(
+    organisation: &OrganisationId,
+    unread: Vec<(Seq, Option<CardId>)>,
+    tell: &mut impl FnMut(Told),
+) {
+    for (line, card) in unread {
+        tell(Told::Unread {
+            organisation: organisation.clone(),
+            line,
+            card,
         });
     }
 }

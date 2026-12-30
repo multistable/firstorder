@@ -9,7 +9,7 @@ use std::num::NonZeroU32;
 use wire::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet, Closing,
     CommentId, FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role,
-    TagAdded, TagName, Via,
+    TagAdded, TagId, Via,
 };
 use wire::{Open, Time};
 
@@ -56,8 +56,8 @@ pub struct Card {
     pub closed: Option<Closed>,
     /// The pieces that it was split into, in their order.
     pub pieces: Vec<CardId>,
-    /// Its tags, by name.
-    pub tags: BTreeMap<TagName, TagAdded>,
+    /// Its tags, by id.
+    pub tags: BTreeMap<TagId, TagAdded>,
     /// Its links, by id.
     pub links: BTreeMap<LinkId, LinkAdded>,
     /// Its comments, by id.

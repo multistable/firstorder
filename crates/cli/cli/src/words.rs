@@ -4,8 +4,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 
+mod limit;
 mod unread;
 
+pub(crate) use limit::{LIMIT, limit_of};
 pub(crate) use unread::Unread;
 
 /// How alike a guess must be to what was given, as a share from 0 to 1 of the longer of the two that its fewest edits of one character leave unchanged, to be among the closest: a guess of a flag takes the bound itself, and the search takes only what is past it.
@@ -446,11 +448,10 @@ fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
     match values {
         Values::Any | Values::Withheld => Ok(()),
         Values::OneOf(choice) => {
-            let valid = (choice.valid)();
-            if valid.iter().any(|value| value == word) {
+            if (choice.valid)().iter().any(|value| value == word) {
                 Ok(())
             } else {
-                Err(Unread::NotOneOf { what, valid })
+                Err(choice.unread(what))
             }
         }
         Values::Written(written) => {

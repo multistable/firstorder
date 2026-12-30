@@ -8,8 +8,11 @@ use access_infrastructure::PostgresStore as AccessStore;
 use access_ports::Store as _;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{Arrival, ArrivalKind, ArrivalNumber, Inbox as _, Store as _};
-use flow_infrastructure::{PostgresAttempts, PostgresPools, PostgresStore as FlowStore};
-use flow_ports::{Attempts as _, Pools as _, Store as _};
+use flow_domain::EffectKind;
+use flow_infrastructure::{
+    PostgresAttempts, PostgresEffects, PostgresPools, PostgresStore as FlowStore,
+};
+use flow_ports::{Attempts as _, Effects as _, Pools as _, Store as _};
 use pg::Transaction;
 use wire::Sample;
 use wire::board::{ActorId, Command, CommandKey, Receipt};
@@ -31,7 +34,11 @@ enum Call {
     /// Access's: locks the grants.
     LockGrants,
     /// Access's: locks the tokens.
+    LockTokens,
+    /// Access's: locks the tokens, and asks whether an owner holds a live one.
     Live,
+    /// The flow's: locks the effect that a card owes outside.
+    LockEffect,
     /// The flow's: locks a pool's row.
     LockPool,
     /// The flow's: locks the attempts that a pool claimed, before its second call, `lock_offers`, locks the offers that wait for the pool in the same step.
@@ -71,14 +78,15 @@ const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
     Step { call, name, needs }
 }
 
-/// One call for each step, in the order that the board's port states. Two steps have another call: a card's, the board's `lock_if_free`, which the board's suite holds, and that of what a pool claimed, the flow's `lock_offers`, which the flow's suite holds.
-const ORDER: [Step; 17] = [
+/// One call for each step, in the order that the board's port states. Three steps have another call: a card's, the board's `lock_if_free`, which the board's suite holds; the tokens', access's [`LIVE`], which the test below holds to the same place; and that of what a pool claimed, the flow's `lock_offers`, which the flow's suite holds.
+const ORDER: [Step; 18] = [
     step(Call::LockPolicy, "lock_policy", &[]),
     step(Call::Receipt, "receipt", &[]),
     step(Call::LockBoard, "lock_board", &[]),
     step(Call::Lock, "lock", &[]),
     step(Call::LockGrants, "lock_grants", &[]),
-    step(Call::Live, "live", &[]),
+    step(Call::LockTokens, "lock_tokens", &[]),
+    step(Call::LockEffect, "lock_effect", &[]),
     step(Call::LockPool, "lock_pool", &[]),
     step(Call::LockClaims, "lock_claims", &[Call::LockPool]),
     step(Call::LockAttempts, "lock_attempts", &[]),
@@ -99,6 +107,9 @@ const ORDER: [Step; 17] = [
         &[Call::Receipt, Call::Now],
     ),
 ];
+
+/// The tokens' other call, which locks them as `lock_tokens` does and then asks. It has no place of its own in [`ORDER`], since a unit may make the two in either order.
+const LIVE: Step = step(Call::Live, "live", &[]);
 
 /// Why a store did not do what a call asked.
 enum Unmet {
@@ -157,6 +168,8 @@ struct Stores {
     pools: PostgresPools,
     /// The flow's, of the attempts.
     attempts: PostgresAttempts,
+    /// The flow's, of the effects.
+    effects: PostgresEffects,
     /// The lease that a unit is fenced for.
     lease: LeaseNumber,
 }
@@ -175,6 +188,7 @@ impl Stores {
             flow: both.flow(),
             pools: both.pools(),
             attempts: both.attempts(),
+            effects: PostgresEffects::new(both.bound()),
             lease,
         }
     }
@@ -189,7 +203,12 @@ impl Stores {
             Call::LockBoard => self.board.lock_board(unit, &fo()).await?.0,
             Call::Lock => self.board.lock(unit, card(1)).await?.0,
             Call::LockGrants => self.access.lock_grants(unit).await?,
+            Call::LockTokens => self.access.lock_tokens(unit).await?,
             Call::Live => self.access.live(unit, &[]).await?.0,
+            Call::LockEffect => {
+                let read = EffectKind::ReadPulls;
+                self.effects.lock_effect(unit, card(1), read).await?.0
+            }
             Call::LockPool => {
                 self.pools
                     .lock_pool(unit, &"main".parse().unwrap())
@@ -269,10 +288,11 @@ fn arrival() -> Arrival {
 
 /// The three stores take a unit's locks and its other steps in one order: of two calls that stand side by side in it, the earlier is `Misused` after the later, and a unit that makes every call in it is kept. A fault names two calls.
 ///
-/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Last, one unit locks the policy, a command's key, the board, the card 1, the grants, the tokens, a pool, what the pool claimed, the card's attempts and the organisation's row, alone and then shared, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
+/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Another unit locks the card 1's effect, which comes after the tokens, and then asks whether an owner holds a live token. Last, one unit locks the policy, a command's key, the board, the card 1, the grants, the tokens, the card's effect, a pool, what the pool claimed, the card's attempts and the organisation's row, alone and then shared, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
 ///
 /// Expected behavior:
 /// - each earlier call made after the later is `Misused`, and no call before the two is;
+/// - the question is `Misused` after the effect, as the tokens' lock is;
 /// - each call of the last unit is done, and the unit is kept.
 #[tokio::test]
 async fn the_three_stores_take_a_units_locks_in_one_order() {
@@ -283,6 +303,9 @@ async fn the_three_stores_take_a_units_locks_in_one_order() {
     for pair in ORDER.windows(2) {
         let (earlier, later) = (&pair[0], &pair[1]);
         faults.extend(stores.turned_round(earlier, later).await.err());
+        if earlier.call == Call::LockTokens {
+            faults.extend(stores.turned_round(&LIVE, later).await.err());
+        }
     }
     match stores.unit(ORDER.iter()).await {
         Ok(unit) => stores.board.finish(unit).await.unwrap(),

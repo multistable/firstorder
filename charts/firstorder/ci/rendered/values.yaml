@@ -301,8 +301,6 @@ spec:
             - serve
             - --part
             - engine
-            - --client-secret
-            - /etc/firstorder/secrets/client-secret
             - --database
             - "postgres://firstorder_engine@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
           resources:
@@ -327,9 +325,6 @@ spec:
             - name: database-authority
               mountPath: /etc/firstorder/database
               readOnly: true
-            - name: secrets
-              mountPath: /etc/firstorder/secrets
-              readOnly: true
       volumes:
         - name: database-authority
           configMap:
@@ -337,12 +332,6 @@ spec:
             items:
               - key: "ca.pem"
                 path: authority.pem
-        - name: secrets
-          secret:
-            secretName: "firstorder-engine"
-            items:
-              - key: "client-secret"
-                path: client-secret
 
 ---
 # Source: firstorder/templates/deployment-front.yaml
@@ -380,6 +369,9 @@ spec:
         runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+        # One line more of that `securityContext`, for the front alone: the group that the files of
+        # its volumes are given to, which is its own, so that it may read its keys.
+        fsGroup: 65532
       topologySpreadConstraints:
         - maxSkew: 1
           topologyKey: kubernetes.io/hostname
@@ -406,8 +398,8 @@ spec:
             - "0.0.0.0:7171"
             - --metrics
             - "0.0.0.0:7172"
-            - --delivery-secret
-            - /etc/firstorder/secrets/delivery-secret
+            - --signing-key
+            - /etc/firstorder/secrets/signing-key.pem
             - --database
             - "postgres://firstorder_front@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
           ports:
@@ -474,12 +466,19 @@ spec:
             items:
               - key: "ca.pem"
                 path: authority.pem
+        # The keys and the secret that the front alone is given, as one volume. The program reads its
+        # signing key from a file of root's only where root alone writes it, and one group alone may
+        # read it beside root. So each file's mode is 0440, written as the decimal 288, since
+        # readers of YAML differ on a number that opens with 0.
         - name: secrets
-          secret:
-            secretName: "firstorder-front"
-            items:
-              - key: "delivery-secret"
-                path: delivery-secret
+          projected:
+            defaultMode: 288
+            sources:
+              - secret:
+                  name: "firstorder-front"
+                  items:
+                    - key: "signing-key.pem"
+                      path: signing-key.pem
 
 ---
 # Source: firstorder/templates/ingress.yaml

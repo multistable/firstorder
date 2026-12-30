@@ -29,6 +29,14 @@ on:
         description: "`all` builds a wheel for each platform of packaging/release.toml; `linux` the Linux platforms' alone."
         type: string
         required: true
+      version:
+        description: "The merge's version, which the program then says is its own; left out, with `commit`, by a build of no merge."
+        type: string
+        default: ""
+      commit:
+        description: "The merge's commit, by its whole id, which the program then says that it was built from; left out with `version`."
+        type: string
+        default: ""
 
 permissions: {} # each job names the rights that it uses, and no other
 
@@ -186,10 +194,22 @@ jobs:
         with:
           name: bundle
           path: ui/bundle/files
+      # The program says which build it is to whoever asks whether it is ready.
+      # A merge's is told its version and its commit here. Any other is told
+      # neither, by no variable at all, and says that it is unreleased. Where the
+      # caller gave one alone, both variables are set, one of them empty, and the
+      # build script refuses that (`crates/hosts/firstorder/build.rs`).
       - name: Build the program
+        env:
+          MERGE_VERSION: ${{ inputs.version }}
+          MERGE_COMMIT: ${{ inputs.commit }}
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
             export "CC_${TARGET//-/_}=musl-gcc"
+          fi
+          if [ -n "$MERGE_VERSION$MERGE_COMMIT" ]; then
+            export FIRSTORDER_BUILD_VERSION="$MERGE_VERSION"
+            export FIRSTORDER_BUILD_COMMIT="$MERGE_COMMIT"
           fi
           cargo build --locked --release --package firstorder --target "$TARGET"
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2

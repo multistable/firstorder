@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the feed: a follower reads every kept line once, in `seq` order, no more at a time than it asked for, and never a line of a unit that is not kept yet; in `cell`, the cell's side reads every organisation's head, by which a follower of them all finds the logs that moved; and, in `page`, a page gives each line with its board.
+//! The clauses of the feed: a follower reads every kept line once, in `seq` order, no more at a time than it asked for, and never a line of a unit that is not kept yet, nor past a line whose number is none; in `cell`, the cell's side reads every organisation's head, by which a follower of them all finds the logs that moved; and, in `page`, a page gives each line with its board.
 
 mod cell;
 mod page;
@@ -7,12 +7,12 @@ mod page;
 use std::cell::Cell;
 use std::num::NonZeroU16;
 
-use wire::board::Seq;
+use wire::board::{GREATEST_EXACT, Seq};
 
-use crate::suite::Stores;
 use crate::suite::given::{
-    board, card, created, fed, followed, kept_policy, note, policy, sure, written,
+    board, card, case, created, fed, followed, kept_policy, note, policy, sure, written,
 };
+use crate::suite::{ByHand, Stores};
 use crate::{Fed, Followed, Store};
 
 pub use self::cell::the_cells_side_reads_every_organisations_head;
@@ -158,6 +158,37 @@ pub async fn a_follower_beside_writers_reads_every_line_once_in_seq_order<S: Sto
     }
 }
 
+/// A line whose number is no line's fails each read that meets it, since nobody could then say which line was passed: a follower does not go past it, and no page is given without it.
+///
+/// Scenario: a card is created on `main` and noted. By hand, the note, the line 2, is moved to 2^53, one past the greatest number of a line, and the head stays at 2, which is a line's number, so that a failure is the line's alone. The log is followed from its start; a page is read of it whole, and one of the card alone.
+///
+/// Expected behavior:
+/// - each of the three is `Corrupt`.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_line_without_a_number_fails_the_read<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let main = board("main");
+    kept_policy(&store, &policy(&["main"])).await;
+    let made = [created(card(1), &main, 1), note(card(1), "noted")];
+    written(&store, Some(&main), &[card(1)], &made).await;
+    let past = ByHand::Seq(2, GREATEST_EXACT + 1);
+    stores.write_by_hand(past).await;
+
+    let follow = store.follow(None, NonZeroU16::MAX).await.err();
+    let whole = store.page(None, None, NonZeroU16::MAX).await.err();
+    let of_card = store.page(None, Some(card(1)), NonZeroU16::MAX).await.err();
+
+    let met = [follow, whole, of_card];
+    assert_eq!(
+        met.each_ref().map(|failure| case(failure.as_ref())),
+        [Some("Corrupt"); 3],
+        "{met:?}"
+    );
+}
+
 /// Returns the `seq` of the last of `lines`, where there is one.
 fn last(lines: &[Fed]) -> Option<Seq> {
     seqs(lines).last().copied().and_then(Seq::new)
@@ -179,6 +210,11 @@ fn seqs(lines: &[Fed]) -> Vec<u64> {
                 card: _,
                 kind: _,
                 v: _,
+            }
+            | Fed::Unread {
+                seq,
+                card: _,
+                kind: _,
             } => seq.get().get(),
         })
         .collect()

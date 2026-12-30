@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Access's check, as `commit` asks it inside a command's unit: what it refuses writes nothing, on grants read in that unit; where it stands among the refusals of a command; and what its own refusal says. In `hidden`, a card and a board that are hidden from the caller are as ones that are not there; in `closed`, so are a board that the policy closes and its cards, to whoever holds nothing on it; in `named`, whoever a card may name reads it; in `relations`, the check is told who a person is to the card, and an ask of a sort that the program does not know is answered by nobody; and in `turns`, a turn is told first what its guard refuses.
+//! Access's check, as `commit` asks it inside a command's unit: what it refuses writes nothing, on grants read in that unit; where it stands among the refusals of a command; and what its own refusal says. In `hidden`, a card and a board that are hidden from the caller are as ones that are not there; in `closed`, so are a board that the policy closes and its cards, to whoever holds nothing on it; in `placed`, a create that names no board, or a card that its caller may not read, and whoever a card may name; in `relations`, the check is told who a person is to the card, and an ask of a sort that the program does not know is answered by nobody; and in `turns`, a turn is told first what its guard refuses.
 
 #[cfg(test)]
 mod closed;
 #[cfg(test)]
 mod hidden;
 #[cfg(test)]
-mod named;
+mod placed;
 #[cfg(test)]
 mod relations;
 #[cfg(test)]

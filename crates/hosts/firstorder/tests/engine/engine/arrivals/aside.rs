@@ -29,6 +29,8 @@ impl Both {
     /// Fails to take the organisation's next arrival at `seconds` for the lease `lease`, and has the engine keep that it did; returns the number of the arrival that this set aside, or none.
     async fn fails(&self, seconds: u32, lease: LeaseNumber) -> Option<u64> {
         assert!(self.takes(seconds, lease).await.is_err());
+        // The failed unit was dropped, and may hold the card that the next taking locks.
+        self.until_free().await;
         let aside = self.untaken(seconds, lease).await.unwrap();
         aside.map(|aside| aside.get().get())
     }
@@ -87,6 +89,31 @@ async fn an_arrival_that_keeps_failing_is_set_aside_at_its_third_failure() {
     assert_eq!((claims, left), ([0, 1], Some(1)));
 }
 
+/// An arrival for a card that holds an unread line cannot be taken, and those behind it, of other cards, wait for no longer than its third failure, which sets it aside.
+///
+/// Scenario: the attempts of two cards are told to be claimed, the first card's first, and the text of that card's creation is spoilt by hand. The engine fails to take an arrival three times, and keeps each failure. It then takes once.
+///
+/// Expected behavior:
+/// - the first two failures set nothing aside, and the third sets the arrival 1 aside;
+/// - the engine then takes the arrival 2, whose claim is written on the second card.
+#[tokio::test]
+async fn an_arrival_for_a_card_that_holds_an_unread_line_is_set_aside_at_its_third_failure() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    both.building(lease, 2).await;
+    both.arrived(1, 1).await;
+    both.arrived(2, 1).await;
+    both.spoilt(1).await;
+
+    let failed = both.fails_thrice(11, lease).await;
+    let next = both.takes(14, lease).await;
+    let claims = both.claims(2).await;
+    both.remove().await;
+
+    assert_eq!(failed, set_aside(1));
+    assert_eq!((next, claims), (Ok(taken(2)), 1));
+}
+
 /// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, by which every arrival fails alike.
 ///
 /// Scenario: the attempt of a card is told to be claimed, and the arrival's body is written by hand as `{}`. The engine fails to take it twice, and keeps each failure; it keeps one more for a lease that another engine's followed; then, for that later lease, one while the last policy kept, which is written by hand, does not read. One that reads is then kept, and the engine fails once more.
@@ -131,10 +158,10 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     let (mut both, lease) = begun(1).await;
     let made = both.created(5, 1).await.remove(0);
     both.written(6, &[accepted(made)]).await;
-    both.advance_unread(7, lease, made).await;
-    both.advance_unread(8, lease, made).await;
+    both.advanced(7, lease, made).await;
+    both.advanced(8, lease, made).await;
     both.follow(9, lease, MANY).await;
-    let waits = both.advance_unread(10, lease, made).await;
+    let waits = both.advanced(10, lease, made).await;
 
     both.claimed_by_hand().await;
     both.arrived(1, 1).await;
@@ -144,7 +171,7 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     let due = both.due(DAY).await;
 
     // The claim was last heard of as the attempt was offered, at 8 s.
-    let lapsed = both.advance_unread(8 + LAPSES_AFTER, lease, made).await;
+    let lapsed = both.advanced(8 + LAPSES_AFTER, lease, made).await;
     let (kept, after) = (both.kept_of(1).await, both.due(DAY).await);
     let entries = both.entries(made).await;
     let kinds: Vec<_> = entries.iter().map(|entry| entry.event.kind()).collect();

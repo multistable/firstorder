@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of access's store and of its application take of it, under the feature `testing`: an empty database of access's shape, made by the store's test database of `firstorder-pg`, whose store runs as one of access's two database roles or as the migrations' database role, which owns the tables and makes an organisation, and held to the port's suite: the store of each organisation on it, its units, which the board's store would begin and finish, the unit bound to none in which an organisation is made, an organisation marked removed, one made with its members, and the members that it keeps.
+//! What the tests of access's store and of its application take of it, under the feature `testing`: an empty database of access's shape, made by the store's test database of `firstorder-pg`, whose store runs as one of access's two database roles or as the migrations' database role, which owns the tables and makes an organisation, and held to the port's suite: the store of each organisation on it, its units, which the board's store would begin and finish, the unit bound to none in which an organisation is made, an organisation marked removed, one made with its members, the members that it keeps, an automation's actor, and the route (of an installation).
 //!
 //! The statements here are the tests' own, sent as text and not checked as the crate is built, as those of the store's own tests are.
 
 use std::future::Future;
 
+use access_ports::Installation;
 use access_ports::suite::Stores;
 use jiff::Timestamp;
 pub use pg::DatabaseRole;
@@ -141,7 +142,7 @@ impl Empty {
         writing.finish().await
     }
 
-    /// Returns every member that the store keeps, each its organisation's id and its actor, in that order, as the migrations' database role reads them, which no row rule binds: no call of the store reads them yet.
+    /// Returns every member that the store keeps, each its organisation's id and its actor, in that order, as the migrations' database role reads them, which no row rule binds: a call of the store reads those of its own organisation alone.
     ///
     /// # Errors
     ///
@@ -158,6 +159,49 @@ impl Empty {
             .into_iter()
             .map(|(org, actor)| (org, ActorId::from_uuid(actor)))
             .collect())
+    }
+
+    /// Keeps `actor` as an automation's in the organisation `id`, as the migrations' database role, as no call of the store does yet, so that a test keeps a token for it.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where it was not kept.
+    pub async fn keep_automation(
+        &self,
+        id: &OrganisationId,
+        actor: ActorId,
+    ) -> Result<(), Postgres> {
+        let mut writing = self.database().begin().await?;
+        sqlx::query("INSERT INTO actors (org, id, kind) VALUES ($1::text, $2, 'automation')")
+            .bind(id.as_str())
+            .bind(actor.as_uuid())
+            .execute(writing.connection())
+            .await
+            .map_err(|error| Postgres::of(&error))?;
+        writing.finish().await
+    }
+
+    /// Keeps the route of `installation`, as `organisation`'s, by hand, as the migrations' database role, which owns the table, since no call of the program keeps one yet. The change that binds an installation to an organisation brings that call, and then this goes.
+    ///
+    /// # Errors
+    ///
+    /// The server's failure, where it was not kept: [`Unique`](Postgres::Unique), where the installation has a route already.
+    pub async fn keep_route(
+        &self,
+        installation: &Installation,
+        organisation: &OrganisationId,
+    ) -> Result<(), Postgres> {
+        let mut writing = self.database().begin().await?;
+        sqlx::query(
+            "INSERT INTO routes (app, installation, organisation) VALUES ($1, $2, $3::text)",
+        )
+        .bind(installation.app().word())
+        .bind(installation.id())
+        .bind(organisation.as_str())
+        .execute(writing.connection())
+        .await
+        .map_err(|error| Postgres::of(&error))?;
+        writing.finish().await
     }
 
     /// Drops the database from the server.
@@ -227,5 +271,12 @@ impl Stores for Empty {
         self.keep_members(id, actors)
             .await
             .expect("The server did not keep the members.");
+    }
+
+    /// Keeps the automation's actor as [`Empty::keep_automation`] keeps it.
+    async fn automation_in(&self, id: &OrganisationId, actor: ActorId) {
+        self.keep_automation(id, actor)
+            .await
+            .expect("The server did not keep the automation.");
     }
 }

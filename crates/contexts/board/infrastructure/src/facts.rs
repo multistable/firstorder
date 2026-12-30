@@ -6,11 +6,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use board_ports::{Facts, Failure, Wanted};
 use pg::Transaction;
 use uuid::Uuid;
-use wire::board::{ActorId, BoardId, CardId, CommentId, Seq, TagName};
+use wire::board::{ActorId, BoardId, CardId, CommentId, Seq, TagId};
 use wire::log::Event;
 
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, creation, of_card, of_cards, readable};
+use crate::lines::{Readable, Row, creation, of_card, of_cards, parsed, readable};
 use crate::steps::{self, BOARD, CARD, TIME};
 
 /// A UTC day in microseconds. Unix time counts no leap second, so each day is as long.
@@ -20,7 +20,7 @@ const DAY: i64 = 86_400_000_000;
 ///
 /// # Errors
 ///
-/// [`Failure::Misused`] before the time was read, for a count of a board that the unit has not locked, or for a comment on a card that it has not locked; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Misused`] before the time was read, for a count of a board that the unit has not locked, or for a comment on a card that it has not locked; [`Failure::Unread`] where a line of a kind and a shape that this program knows, which the reporter or the cause is read from, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn facts(
     mut unit: Transaction,
     org: &str,
@@ -70,8 +70,8 @@ async fn today(
     unit: &mut Transaction,
     org: &str,
     board: &BoardId,
-    tags: &[TagName],
-) -> Result<BTreeMap<TagName, u32>, Failure> {
+    tags: &[TagId],
+) -> Result<BTreeMap<TagId, u32>, Failure> {
     let micros = unit.time().await.map_err(read)?;
     let start = micros.saturating_sub(micros.rem_euclid(DAY));
     let rows = sqlx::query_as!(
@@ -94,13 +94,13 @@ async fn today(
     .fetch_all(unit.connection())
     .await
     .map_err(|error| of(&error))?;
-    let made = created(rows)?;
+    let made = created(rows);
     let parents: Vec<Uuid> = made
         .values()
         .filter_map(|made| made.from.map(CardId::as_uuid))
         .collect();
-    let pieces = pieces(of_cards(unit, org, &parents).await?)?;
-    let mut counts: BTreeMap<TagName, u32> = tags.iter().map(|tag| (tag.clone(), 0)).collect();
+    let pieces = pieces(of_cards(unit, org, &parents).await?);
+    let mut counts: BTreeMap<TagId, u32> = tags.iter().map(|tag| (tag.clone(), 0)).collect();
     for (card, made) in made {
         if pieces.contains(&card) {
             continue;
@@ -120,35 +120,35 @@ struct Made {
     /// The card that it grew out of, where it grew out of one.
     from: Option<CardId>,
     /// The tags that its creating unit added.
-    tags: BTreeSet<TagName>,
+    tags: BTreeSet<TagId>,
 }
 
-/// Returns each card that `rows`, the lines of creating units in the order of their cards' revisions, create, by its id. A line of a kind or a shape that this program does not know adds no tag.
-fn created(rows: Vec<Row>) -> Result<BTreeMap<Uuid, Made>, Failure> {
+/// Returns each card that `rows`, the lines of creating units in the order of their cards' revisions, create, by its id. A line of a kind or a shape that this program does not know adds no tag, and nor does one that does not read, which so stops no create of another card.
+fn created(rows: Vec<Row>) -> BTreeMap<Uuid, Made> {
     let mut made: BTreeMap<Uuid, Made> = BTreeMap::new();
     for row in rows {
         // Each row is joined to its card's, so each names its card.
         let Some(card) = row.card else {
             continue;
         };
-        if let Readable::Entry(entry) = readable(row)? {
+        if let Ok(Readable::Entry(entry)) = parsed(row) {
             let card = made.entry(card).or_default();
             if let Some(creation) = creation(&entry.event) {
                 card.from = creation.from;
             }
             if let Event::TagAdded(tag) = entry.event {
-                card.tags.insert(tag.name);
+                card.tags.insert(tag.tag);
             }
         }
     }
-    Ok(made)
+    made
 }
 
-/// Returns the ids of the pieces that the splits among `rows` name.
-fn pieces(rows: Vec<Row>) -> Result<BTreeSet<Uuid>, Failure> {
+/// Returns the ids of the pieces that the splits among `rows` name, going past a line as [`created`] does.
+fn pieces(rows: Vec<Row>) -> BTreeSet<Uuid> {
     let mut pieces = BTreeSet::new();
     for row in rows {
-        if let Readable::Entry(entry) = readable(row)?
+        if let Ok(Readable::Entry(entry)) = parsed(row)
             && let Event::CardSplit(split) = entry.event
         {
             for piece in split.pieces {
@@ -156,7 +156,7 @@ fn pieces(rows: Vec<Row>) -> Result<BTreeSet<Uuid>, Failure> {
             }
         }
     }
-    Ok(pieces)
+    pieces
 }
 
 /// Returns the reporter of `card`, from the line that creates it. None where the store holds no such card, or where its creation is of a shape that this program does not know.

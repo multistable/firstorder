@@ -1,16 +1,37 @@
 # The chart of a cell
 
-This Helm chart runs a cell's control plane: the program serving, as its two parts, the front and the engine, which [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) defines. firstorder is not ready for use, and no release of this chart is published. The chart is written ahead of the program: the program does not take yet all that the chart passes to it, and [what it assumes](#what-it-assumes) says which.
+**Not ready. Do not use it yet.** This Helm chart is for a cell's control plane: the program serving, as its two parts, the front and the engine, which [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) defines. No release of this chart is published: what is published is [the chart of each merge](#the-published-chart). The chart is written ahead of the program: the program does not take yet all that the chart passes to it, and [what it assumes](#what-it-assumes) says which.
+
+With your own values in `cell.yaml`, this prints, from a checkout of the repository, what the chart renders:
 
 ```sh
 helm template firstorder charts/firstorder --values cell.yaml
 ```
 
+For [the published chart](#the-published-chart), the file that `helm pull` wrote stands in place of the folder, so that what is rendered, or installed, is what was checked.
+
+## The published chart
+
+Each merge to `main` publishes this chart at `oci://ghcr.io/multistable/charts/firstorder`, under [the merge's version](../../packaging/README.md#the-image-of-each-merge), such as `0.1.0-alpha.1.17`. It is the chart of that commit, and its `values.yaml` names by its digest the image that the same merge built, so that one version of the chart names one build of the program. Every such version is a pre-release: helm takes one that is asked for by name, or by a range that admits pre-releases, as `>=0.1.0-0` does.
+
+A tag can be pushed over, and a digest cannot. `helm pull` prints the digest of the chart that it fetched, and the attestation of that digest names the workflow that published it, `refs/heads/main` and the commit:
+
+```sh
+helm pull oci://ghcr.io/multistable/charts/firstorder --version <version>   # writes firstorder-<its version>.tgz, and prints the digest
+gh attestation verify oci://ghcr.io/multistable/charts/firstorder@<digest> --repo multistable/firstorder \
+  --signer-workflow multistable/firstorder/.github/workflows/image.yml \
+  --source-ref refs/heads/main --source-digest <commit>
+```
+
+The certificate of the attestation names the commit, and the same command prints it with `--format json` in place of `--source-digest <commit>`, a flag for whoever knows the commit already.
+
+`helm show values firstorder-<its version>.tgz`, of the file that `helm pull` wrote, prints the image's digest, and [an image is checked](../../packaging/README.md#the-image-of-each-merge) the same way.
+
 ## What it runs
 
 Two Deployments of one image, each with a service account of its own:
 
-- **The front**, `serve --part front`, which answers requests. It listens on `front.port`, on every IPv4 address of its pod and on no IPv6 one, and its Service, of the same name and port, reaches it inside the cluster. It serves its metrics, `/metrics`, on a port of their own, `front.metricsPort`, which neither its Service nor the Ingress names. `front.replicas` of it run. Its probes ask its port: whether it has started and whether it lives, at `/healthz`, which asks nothing of the database, so that a database that is away restarts no front; and whether it is ready, at `/readyz`, which does, so that a front that cannot reach its database is given no request. A start may take the 30 seconds that the program waits for its database, and the probe of its start waits 60.
+- **The front**, `serve --part front`, which answers requests. It listens on `front.port`, on every IPv4 address of its pod and on no IPv6 one, and its Service, of the same name and port, reaches it inside the cluster. It serves its metrics, `/metrics`, on a port of their own, `front.metricsPort`, which neither its Service nor the Ingress names. `front.replicas` of it run. Its probes ask its port: whether it has started and whether it lives, at `/healthz`, which asks nothing of the database, so that a database that is away restarts no front; and whether it is ready, at `/readyz`, which does, so that a front that cannot reach its database is given no request. Ready or not, `/readyz` says to whoever asks which build the program is, by its version and the commit that it was built from, and nothing else. A start may take the 30 seconds that the program waits for its database, and the probe of its start waits 60.
 - **The engine**, `serve --part engine`, which advances cards and acts outside. It listens on nothing, and has no Service, no port, no probe and no metrics. Two of it run: one holds the engine's lease and acts, and the other waits to take it. Since no probe can ask it, a roll-out counts a new engine as available only once it has run for 60 seconds, longer than the 30 that the program waits for its database before it ends, and stops no engine before a new one is available.
 
 What keeps them up: the pods of each part are spread over the cluster's nodes, no two of one roll-out on one node where the cluster has a node for each, so that, with two or more of a part, a node that is lost leaves one of it at the least, and with one front, which `front.replicas` may give, a drain or a lost node takes it until it is placed again; and a disruption budget for each part lets a drain take one of its pods at a time, and a pod that is not ready all the same, so that one that never starts holds up no drain. Each pod asks for the share of the processor and the memory that `<part>.resources` gives, and memory asked for is memory's limit, so that no request is above its limit, and a pod is stopped past it; no limit is put on the processor.
@@ -39,15 +60,21 @@ A network policy for each part, and one for the job before a roll-out, names bot
 
 ## The keys, by holder
 
-The chart takes each key or secret that a part holds by reference, as one key of a Secret that exists, and gives that key alone to the one part that holds it. Each of the two secrets is a file under `/etc/firstorder/secrets`; a database role's password, where it logs in by one, is the variable `PGPASSWORD`, from its key, as [the database](#the-database) says:
+The chart takes each key or secret that a part holds by reference, as one key of a Secret that exists, and gives that key alone to the one part that holds it. Each but a database role's login is given as a file under `/etc/firstorder/secrets`, which a flag names. The front's signing key is always given, since a front does not start without one. The key that the front checks by beside it, and each of the two secrets of the forge's app, is passed only where its value is given: where it is not, the part that would hold it is passed no flag and no file for it. A database role's password, where it logs in by one, is the variable `PGPASSWORD`, from its key, as [the database](#the-database) says:
 
 | Key or secret | Held by | Its value |
 |---|---|---|
+| the key that the front signs each attempt's token with, its private half | the front | `front.signingKey` |
+| one more key whose tokens the front takes, the next or a former one, its public half alone | the front | `front.checkingKey` |
 | the secret that the forge's app signs each delivery with, to check each by | the front | `front.deliverySecret` |
 | the forge's app's client secret, to trade a consent's code | the engine | `engine.clientSecret` |
 | each database role's login | the workload that logs in as it | `database.roles.<role>.login` |
 
-The render fails where two of these values name one key of one Secret, so that no workload is given what another holds. The keys that live in the cloud's key service, which each workload's role of the cloud may use and no Secret holds, are [to come](#what-it-assumes).
+**The front's two keys are each of P-256, in PEM:** the signing key a private one, as PKCS#8, and the other a public one. The front signs nothing by the second, so its private half is given to no front, and the program refuses one that is given in the public half's place. Which key the second is, and for how long, [flow's law 59](../../docs/spec/flow.md#laws) says. Where a file holds no such key, the front ends as it starts, and what it says gives the command that makes one.
+
+**The rights of the front's files.** The front runs as the user 65532, and reads its signing key from a file of root's only where root alone may write it, and nobody may read it but root and one group. So the front's pod asks for each file under `/etc/firstorder/secrets` with the rights `0440`, and names its own group, 65532, as the one that the files of its volumes are given to (`fsGroup`). That is what the chart renders. That a cluster gives the files so, no check here shows.
+
+The render fails where two of these values name one key of one Secret, so that no workload is given what another holds, and the front no key for two things; a value that is not given names none. The keys that live in the cloud's key service, which each workload's role of the cloud may use and no Secret holds, are [to come](#what-it-assumes).
 
 ## The database
 
@@ -56,16 +83,16 @@ The chart takes the database's address, the certificate of the authority that si
 - **The address** asks for TLS that checks the server's name, `sslmode=verify-full`, and names no user and no password. Each workload logs in at it as its own database role, with the authority's certificate, which is mounted from a ConfigMap that exists, as its `sslrootcert`.
 - **Each workload logs in as its own database role, and is given no other's login:** the job before a roll-out as the migrations' database role, which owns the tables, the front as the front's, and the engine as the engine's. The job names the callers' database role, the front's, and the platform's, the engine's, to the migrations. The render fails where two database roles are given one name, or read their passwords from one key of one Secret.
 - **What each login must be.** The deployment makes the three database roles so that each may log in, and gives each its own bound on two waits, as `ALTER ROLE <name> SET lock_timeout = '5s'` and `ALTER ROLE <name> SET idle_in_transaction_session_timeout = '10s'` do, since the program sets neither over what a database role, the database or the server sets. The front and the engine each refuse to start where a bound is off; where their database role owns a table, is a member of one that does, is a superuser or may pass every row rule by; or where a setting runs them as another database role than they log in as, or sets an organisation as a connection opens: [access's law 16](../../docs/spec/access.md#laws) says it whole. The job does not check its own: with no bound, it waits for a lock as long as another holds it.
-- **A database role logs in by one of two forms.** By `password`, read from a Secret that exists, into the one workload that logs in as the database role. Or by `token`, which the program makes for each connection through the identity of the workload's own service account, which the deployment lets log in as the database role: `token: {}`. Since a file of values is laid over `values.yaml`, whose logins are by password, a file of values that switches a database role's login to `token` also sets that database role's `password` to null, as `ci/values/cell.yaml` does.
+- **A database role logs in by one of two forms.** By `password`, read from a Secret that exists, into the one workload that logs in as the database role. Or by `token`, which the program makes for each connection through the identity of the workload's own service account, which the deployment lets log in as the database role: `token: {}`. Since a file of values is laid over `values.yaml`, whose logins are by password, a file of values that switches a database role's login to `token` also sets that database role's `password` to null, as [`ci/values/cell.yaml`](ci/values/cell.yaml) of the repository does.
 
 ## The values
 
-`values.schema.json` refuses any other key, and `ci/refused/` keeps what it refuses.
+`values.schema.json` refuses any other key, and [`ci/refused/`](ci/refused/) of the repository keeps what it refuses.
 
 | Value | What it is | Who sets it | In `values.yaml` |
 |---|---|---|---|
 | `image.repository` | The registry and path that the cluster pulls the image from, with no tag. | whoever deploys from another registry | where the program's image is published |
-| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. | whoever packages the chart for a release | 64 zeros, which name no image |
+| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. | the packaging, in [the published chart](#the-published-chart) | the image that the same merge built, in the published chart; in the tree, 64 zeros, which name no image |
 | `host` | The host that the cell is reached at from outside the cluster, which the Ingress names: a name of the DNS, and never an address. | whoever deploys | a host in `.invalid` |
 | `front.replicas` | How many fronts run: one at least. | whoever deploys | 2 |
 | `front.port` | The port that the front listens on and that its Service names: 1024 or more, since the program runs with no capability. | whoever deploys | 7171 |
@@ -74,7 +101,9 @@ The chart takes the database's address, the certificate of the authority that si
 | `ingress.enabled` | Whether the chart renders the Ingress. | whoever deploys | `true` |
 | `ingress.className` | The IngressClass that takes the Ingress: where it is not given, the cluster's default class does. | whoever deploys | not given |
 | `ingress.secret` | The Secret that exists, of type `kubernetes.io/tls`, that holds the host's certificate and its key. | whoever deploys | `firstorder-tls` |
-| `front.deliverySecret`, `engine.clientSecret` | Each a Secret that exists, `secret`, and its key, `key`. | whoever deploys | the Secrets `firstorder-front` and `firstorder-engine` |
+| `front.signingKey` | The Secret that exists, `secret`, and its key, `key`, that hold the private half of the key that the front signs with: always given. | whoever deploys | `firstorder-front`, `signing-key.pem` |
+| `front.checkingKey` | The same, for the public half alone of one more key whose tokens the front takes: where it is not given, the front takes those of its own key alone. A public half is no secret, and comes from a Secret all the same, since whoever may write it decides whose tokens the front takes. | whoever deploys | not given |
+| `front.deliverySecret`, `engine.clientSecret` | Each a Secret that exists, `secret`, and its key, `key`: where one is not given, its part is passed none. | whoever deploys | not given |
 | `network.wayIn`, `network.metrics`, `network.resolver` | Each the labels of a namespace, `namespace`, and of its pods, `pods`. | whoever deploys | the namespaces `ingress` and `monitoring`, and the cluster's own resolver |
 | `network.database` | The ranges of the database's addresses, one at least. | whoever deploys | a range kept for documentation |
 | `network.outside` | The ranges that the engine reaches at port 443, each a `cidr` and what it leaves out, `except`, one at least. One that holds `169.254.169.254` leaves it out. | whoever deploys | every IPv4 address but the private, shared and link ranges |
@@ -84,11 +113,11 @@ The chart takes the database's address, the certificate of the authority that si
 | `database.roles.<role>.login` | `password`, with its Secret's `secret` and `key`, or `token: {}`: one of the two. | whoever deploys | a password from the Secret `firstorder-database-<role>`, key `password` |
 | `organisations` | A list of the cell's organisations, each its `id`, as `example`, and its first admin's email address, `admin`. | whoever deploys | none |
 
-**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. Whoever packages the chart for a release writes over it, in `values.yaml`, the digest of the image that the same release built, and the release's version over `version` in `Chart.yaml`, so that one version of the chart names one build of the program. No step packages the chart yet, and neither is written in the tree. Likewise the cell's host and the database's end in `.invalid`, which never resolves, and no ConfigMap or Secret that `values.yaml` names exists until a deployment makes it, so that no pod that logs in starts and no certificate is served for the host. The database's range is kept for documentation, so that a policy rendered with it reaches no database.
+**A placeholder is not deployed.** The digest of 64 zeros passes the schema, so that the chart renders with its own values, and names no image, so that the registry refuses the pull and no pod of it starts. In [the published chart](#the-published-chart) the packaging has written over it the digest of the image that the same merge built, and the merge's version over `version` in `Chart.yaml`; neither is written in the tree. Likewise the cell's host and the database's end in `.invalid`, which never resolves, and no ConfigMap or Secret that `values.yaml` names exists until a deployment makes it, so that no pod that logs in starts and no certificate is served for the host. The Secret of `front.signingKey` is one of these: until it is made, a front's pod waits for it, and nothing signs. The database's range is kept for documentation, so that a policy rendered with it reaches no database.
 
 ## What it assumes
 
-What the chart passes to the program, flag by flag, and whether `main` has it:
+What the chart passes to the program, flag by flag, and whether the program of the same commit takes it:
 
 | The chart passes | Built |
 |---|---|
@@ -105,9 +134,10 @@ What the chart passes to the program, flag by flag, and whether `main` has it:
 | `migrate` | yes |
 | `--callers-role <name>`, `--platform-role <name>`, to `migrate` | yes |
 | `--organisations <file>`, to `migrate`: a list of JSON, each with its `id` and its `admin` | yes |
-| `--delivery-secret <file>`, to the front; `--client-secret <file>`, to the engine | no |
+| `--signing-key <file>`, to the front, always; `--checking-key <file>`, to the front, where `front.checkingKey` is given | yes: a front that is given no signing key does not start |
+| `--delivery-secret <file>`, to the front, where `front.deliverySecret` is given; `--client-secret <file>`, to the engine, where `engine.clientSecret` is | no |
 
-The keys that live in the cloud's key service are to come, each with the change to the program that first uses it, and the chart names none of them yet: the key that signs attempt tokens and gateway tokens, the front's; the forge's app's private key, and the key that signs work orders, the engine's; and, with the first desk, the desks' secrets and the key that seals what the engine keeps. So is the front's way out to the sign-in issuer and to the key service, which its policy does not name yet; and so is the way out at port 443 to the cloud's token service, which a login by `token` needs where the cloud gives the workload its role by web identity, and which the front's policy and the job's do not name yet.
+The keys that live in the cloud's key service are to come, each with the change to the program that first uses it, and the chart names none of them yet: the key that signs attempt tokens and gateway tokens, the front's, which today is the file of `front.signingKey`, and which the chart is to pass by its id once the program takes one; the forge's app's private key, and the key that signs work orders, the engine's; and, with the first desk, the desks' secrets and the key that seals what the engine keeps. So is the front's way out to the sign-in issuer and to the key service, which its policy does not name yet; and so is the way out at port 443 to the cloud's token service, which a login by `token` needs where the cloud gives the workload its role by web identity, and which the front's policy and the job's do not name yet.
 
 Where the cloud gives a workload its role by web identity, the workload's service account carries an annotation that names the role, for which the chart has no value yet. The job's service account is a hook, made again at each roll-out, so an annotation added to it by hand does not last.
 
@@ -115,7 +145,7 @@ What the program checks, and the schema cannot: `migrate` refuses two organisati
 
 A login by `token` needs the region in which the program signs its token, and the chart passes none: it is assumed that the program finds it in the workload's own environment, or that `token` takes it as a value, which it can grow to since it is closed and empty now, as the program's reader of the login decides. That is not built.
 
-Today's `serve` therefore does not run under the chart: it takes neither `--metrics` nor `--delivery-secret`, which the front is passed, nor `--client-secret`, which the engine is, nor, where a part's database role logs in by `token`, `--database-login`. Today's `migrate` takes all that the chart passes it where its database role logs in by password, and not `--database-login`, where that is by `token`. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, at the address that each policy names, whether a login by `token` succeeds is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
+Today's front therefore does not run under the chart: the chart always passes it `--metrics`, which `serve` does not take, and which a change that is on its way gives it. Nor does `serve` take `--delivery-secret` or `--client-secret`, which a part is passed where its secret is given, or `--database-login`, which a part is passed where its database role logs in by `token`. It takes all else that the front is passed, `--signing-key` and `--checking-key` among it, and all that the engine is passed where `engine.clientSecret` is not given and the engine's database role logs in by password. Today's `migrate` takes all that the chart passes it where its database role logs in by password, and not `--database-login`, where that is by `token`. What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept. That a pod starts, and that a policy binds, are proved only by a cluster: a cluster that enforces no network policy ignores them; a pod may start before its policy is in force; and, where the cloud hands a pod its role through the node's agent, at the address that each policy names, whether a login by `token` succeeds is the cluster's to say. A login by `token` whose role comes by web identity is no cluster's to show: it needs the way out to the token service that is [to come](#what-it-assumes).
 
 ## What it does not render
 

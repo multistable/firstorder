@@ -4,11 +4,11 @@
 use std::slice;
 
 use access_domain::Bearer;
-use access_ports::suite::{Stores, actor, at, email, token};
+use access_ports::suite::{Stores, actor, at, email, keep_persons_token, token};
 use access_ports::{Found, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
 use firstorder_access_infrastructure::{HISTORY, LOCAL, PostgresStore, bound, migrate};
-use pg::{Failure as Postgres, StoreDatabase, TestDatabase};
+use pg::{Database, Failure as Postgres, StoreDatabase, TestDatabase};
 use sqlx::migrate::Migrator;
 use wire::access::OrganisationId;
 
@@ -18,17 +18,31 @@ pub(crate) fn id(text: &str) -> OrganisationId {
 }
 
 /// Keeps, in `organisation`, the actor `n` of the person at `address` and the laptop's token `n` for them, in a unit of the store's, which is kept.
-async fn kept(empty: &Empty, organisation: &str, address: &str, n: u8) {
+pub(crate) async fn kept(empty: &Empty, organisation: &str, address: &str, n: u8) {
     let store = empty.store_of(&id(organisation));
     let owner = email(address);
     let unit = empty.begin_in(id(organisation), at(0, 0)).await;
-    let (unit, _) = store.live(unit, slice::from_ref(&owner)).await.unwrap();
-    let (unit, holder) = store.actor(unit, &owner, actor(n)).await.unwrap();
-    let unit = store
-        .keep_token(unit, &token(n).hash(), &Bearer::Laptop(holder))
+    let unit = keep_persons_token(&store, unit, &owner, actor(n), &token(n))
         .await
         .unwrap();
     empty.finish(unit).await;
+}
+
+/// Runs on `database`, which is empty, access's migrations of the versions before `version`, as a release that had none later ran them.
+pub(crate) async fn migrated_before(database: &Database, version: i64) {
+    let before: Vec<_> = sqlx::migrate!()
+        .iter()
+        .filter(|migration| migration.version < version)
+        .cloned()
+        .collect();
+    pg::migrate(
+        database,
+        HISTORY,
+        Migrator::with_migrations(before),
+        &TestDatabase::ROLES.told(),
+    )
+    .await
+    .unwrap();
 }
 
 /// An actor's row and a token's are read, and written, by a database role that the row rule binds, in their organisation's transactions alone: a transaction bound to another organisation, or to none, reaches none of them.
@@ -107,19 +121,7 @@ async fn an_actors_and_a_tokens_rows_are_reached_in_their_organisations_transact
 async fn the_rows_that_a_release_before_kept_are_the_local_organisations() {
     let made = StoreDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
     let test = made.test();
-    let before: Vec<_> = sqlx::migrate!()
-        .iter()
-        .filter(|migration| migration.version < 5)
-        .cloned()
-        .collect();
-    pg::migrate(
-        test.database(),
-        HISTORY,
-        Migrator::with_migrations(before),
-        &TestDatabase::ROLES.told(),
-    )
-    .await
-    .unwrap();
+    migrated_before(test.database(), 5).await;
     let mut writing = test.database().begin().await.unwrap();
     sqlx::query(
         "INSERT INTO actors (id, kind, email) VALUES

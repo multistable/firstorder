@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: Apache-2.0
+// What the adapter of every page calls the server with, by the TypeScript client: the lines about a card,
+// what a refusal and a fault become, and the sender of the page's commands.
+import * as feed from "firstorder/api/feed";
+import type { Answered, Refused } from "firstorder/contracts/committed";
+import type { FeedItem } from "firstorder/contracts/feed";
+import type { Refusal } from "firstorder/contracts/refusal";
+import { type Credentials, Unanswered } from "firstorder/send";
+import type { RefusalDrawn } from "firstorder-kit/refusal";
+
+import type { Done } from "./port.ts";
+
+/** Returns a refusal of the server's as a page shows it, with not a word changed. */
+export function written({
+  error,
+  fix,
+}: {
+  readonly error: Refusal;
+  readonly fix?: string;
+}): RefusalDrawn {
+  const { code, class: kind, message, retryable } = error;
+  return {
+    message,
+    code,
+    retryable,
+    ...(kind === undefined ? {} : { class: kind }),
+    ...(fix === undefined ? {} : { fix }),
+  };
+}
+
+/** Reads every line about a card, a page of the feed at a time, or gives the refusal of the page that was refused. */
+export async function linesOf(
+  credentials: Credentials,
+  org: string,
+  card: string,
+): Promise<FeedItem[] | RefusalDrawn> {
+  const lines: FeedItem[] = [];
+  let after: number | undefined;
+  for (;;) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- a page says where the next one begins
+    const page = await feed.read(credentials, {
+      org,
+      ofCard: card,
+      ...(after === undefined ? {} : { after }),
+    });
+    if ("ok" in page) {
+      return written(page);
+    }
+    let why = "";
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    for await (const { item, end } of page) {
+      if (item !== undefined) {
+        lines.push(item);
+      }
+      why = end?.why ?? why;
+      after = end?.after ?? after;
+    }
+    if (why !== "limit") {
+      return lines;
+    }
+  }
+}
+
+/**
+ * Returns a key for a command, which is the id of a comment too: a UUID of version 4. It is made of
+ * random bytes, since a browser gives `crypto.randomUUID` to no page that is served over plain http.
+ */
+function keyed(): string {
+  const hex = [...crypto.getRandomValues(new Uint8Array(16))]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  // the 4 says the version, and the 8 the variant, each in its place in every UUID (RFC 9562)
+  const parts = [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    `4${hex.slice(13, 16)}`,
+    `8${hex.slice(17, 20)}`,
+  ];
+  return [...parts, hex.slice(20)].join("-");
+}
+
+/** The card that a command is sent to. */
+interface To {
+  readonly org: string;
+  readonly card: string;
+}
+
+/**
+ * Sends a command to a card, under a key made for it. The command's name, the card and every argument
+ * that is `sent` tell it from another, so `call` makes the client's call with these and with nothing else
+ * but the key.
+ */
+export type Send = <Sent extends object>(
+  command: string,
+  to: To,
+  sent: Sent,
+  call: (at: To & { readonly key: string }, sent: Sent) => Promise<Answered | Refused>,
+) => Done;
+
+/**
+ * Returns what a reading is refused with where its call has no answer, in the client's own words. Any
+ * other fault is thrown on, to whoever mounts the page: it is the code's, and a page that drew it as a
+ * refusal would pass it off as the server's. An act does otherwise, as `sender` says.
+ */
+export function unanswered(error: unknown): RefusalDrawn {
+  if (error instanceof Unanswered) {
+    return { message: error.message };
+  }
+  throw error;
+}
+
+/**
+ * Returns what sends the commands of one page. Whoever mounts the page makes it once, and hands it to each
+ * reading: a command that no answer came to, or whose refusal says that it is worth trying again, may have
+ * been written all the same, so it keeps its key for as long as the page lives, and the reader who takes
+ * the same act again does not take it twice.
+ *
+ * Whatever goes wrong ends as a refusal, and nothing is thrown: the reader pressed, and is told only by what
+ * the act ends as, so that a fault thrown there would reach nobody. A reading does otherwise, as
+ * `unanswered` says.
+ */
+export function sender(): Send {
+  const kept = new Map<string, string>();
+  return async (command, to, sent, call) => {
+    try {
+      const { org, card } = to;
+      const says = JSON.stringify([command, org, card, sent]);
+      const key = kept.get(says) ?? keyed();
+      kept.set(says, key);
+      const answer = await call({ org, card, key }, sent);
+      if (answer.ok || !answer.error.retryable) {
+        kept.delete(says);
+      }
+      return answer.ok ? "done" : written(answer);
+    } catch (error) {
+      return { message: error instanceof Error ? error.message : String(error) };
+    }
+  };
+}

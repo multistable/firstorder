@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 
 use firstorder_cli::testing::{answered_json, describe_action, program, words};
 
-use super::cards::answered;
+use super::cards::{ROLES, answered};
 
 /// Returns `describe`, as the one command that the refusal of a line that its command's form does not take offers to run next.
 fn describe() -> Value {
@@ -32,7 +32,7 @@ fn listed_then_describe() -> Value {
 /// Scenario: `card shwo ABC-1`, whose command is misspelt, is answered by a program whose server keeps each call that it is given.
 ///
 /// Expected behavior:
-/// - it is refused `usage`, exit 2, with `card show`, the closest, first under `closest` in its details, and then two of the others of `card`, the group that the line names;
+/// - it is refused `usage`, exit 2, with `card show`, the closest, first under `closest` in its details; then `policy show`, the other command that has the word `show`; and then one more of `card`, the group that the line names;
 /// - the commands offered to run next are the program's listing and `describe`, never the guess, and the server is never called.
 #[test]
 fn a_wrong_commands_words_give_the_closest_built_commands() {
@@ -43,7 +43,7 @@ fn a_wrong_commands_words_give_the_closest_built_commands() {
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
     assert_eq!(
         said["error"]["details"],
-        json!({"closest": ["card show", "card create", "card move"]})
+        json!({"closest": ["card show", "policy show", "card create"]})
     );
     assert_eq!(said["next_actions"], listed_then_describe());
     assert_eq!(server.calls(), Vec::<Value>::new());
@@ -235,18 +235,7 @@ fn the_name_of_a_flag_that_a_command_lacks_ends_where_no_flags_name_goes_on() {
 /// - `describe` alone is offered to run next, and the server is never called.
 #[test]
 fn a_role_outside_the_declared_choice_is_refused_with_the_roles() {
-    let roles = [
-        "intake",
-        "waiting_for_yes",
-        "waiting_to_start",
-        "working",
-        "needs_person",
-        "awaiting_signoff",
-        "landing",
-        "done",
-        "dropped",
-    ];
-    for role in roles {
+    for role in ROLES {
         assert!(takes(&words(&format!("card move ABC-1 {role}"))), "{role}");
     }
     let server = Answering::new(Vec::new());
@@ -255,7 +244,7 @@ fn a_role_outside_the_declared_choice_is_refused_with_the_roles() {
 
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
     assert_eq!(said["command"], "firstorder card move");
-    let details = json!({"argument": "role", "valid": roles});
+    let details = json!({"argument": "role", "valid": ROLES});
     assert_eq!(said["error"]["details"], details);
     assert!(!said.to_string().contains("sideways"), "{said}");
     assert_eq!(said["next_actions"], describe());

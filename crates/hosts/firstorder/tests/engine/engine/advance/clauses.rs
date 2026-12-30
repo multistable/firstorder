@@ -7,23 +7,18 @@ use std::sync::Mutex;
 
 use board_ports::Line;
 use board_ports::suite::{Twist, Twisted};
-use flow_application::{
-    Advanced, Failure, InOrganisation as _, LeaseNumber, Reading, Turned, advance,
-};
+use flow_application::{Advanced, Failure, InOrganisation as _, LeaseNumber, Turned, advance};
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{
-    CardClosed, CardDeclined, CardId, CardMoved, Grounds, PolicyNumber, Role, TagAdded, TagName,
-    Why,
+    CardClosed, CardDeclined, CardId, CardMoved, Grounds, PolicyNumber, Role, TagAdded, TagId, Why,
 };
 use wire::flow::{CardHandedOn, Ending, TurnNumber};
 use wire::log::Event;
 
 use super::super::{Both, line};
-use super::{
-    UNREAD, accepted, elsewhere, investigation, left_first, left_investigation, platform, unheld,
-};
+use super::{accepted, elsewhere, investigation, left_first, left_investigation, platform, unheld};
 use crate::policy::{policy, typed};
 
 /// Returns a person's move of `card` from intake into working, by their own right.
@@ -61,10 +56,10 @@ async fn a_closed_card_that_owes_nothing_is_retired_and_due_at_no_time() {
     both.written(6, &[line(made, Event::CardDeclined(declined))])
         .await;
 
-    let moved = both.advance(10, lease, made, &UNREAD).await.unwrap();
+    let moved = both.advance(10, lease, made).await.unwrap();
     both.follow(12, lease, 10).await;
     let due = both.due(12).await;
-    let retired = both.advance(13, lease, made, &UNREAD).await.unwrap();
+    let retired = both.advance(13, lease, made).await.unwrap();
 
     assert_eq!(
         moved,
@@ -102,7 +97,7 @@ async fn a_card_that_the_board_reads_closed_in_an_open_role_is_retired() {
         .await;
 
     let read = both.read(made).await;
-    let advanced = both.advance(10, lease, made, &UNREAD).await.unwrap();
+    let advanced = both.advance(10, lease, made).await.unwrap();
 
     assert_eq!(read.role, Open::Known(Role::Working));
     assert!(read.closed.is_some(), "{read:?}");
@@ -163,7 +158,7 @@ async fn a_card_whose_board_the_policy_no_longer_states_is_unjudged_and_due_at_n
     let due = both.due(8).await;
     both.keep(&elsewhere()).await;
 
-    let advanced = both.advance(10, lease, made, &UNREAD).await.unwrap();
+    let advanced = both.advance(10, lease, made).await.unwrap();
 
     assert_eq!(due, [made]);
     assert_eq!(advanced, Advanced::Unjudged);
@@ -198,7 +193,7 @@ async fn a_lost_turns_card_is_handed_on_once_and_moves_where_the_board_offers_it
     for card in &cards {
         let before = both.entries(*card).await.len();
         for seconds in [10, 11] {
-            answers.push(both.advance_unread(seconds, lease, *card).await);
+            answers.push(both.advanced(seconds, lease, *card).await);
             kept.push(both.failing(lease, *card).await.1);
         }
         let entries = both.entries(*card).await.into_iter().skip(before);
@@ -239,14 +234,14 @@ async fn a_card_under_a_hold_of_turns_waits_at_no_time() {
         panic!("two cards")
     };
     let tag = TagAdded {
-        name: TagName::try_from("paused".to_owned()).unwrap(),
+        tag: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
     };
     both.written(6, &[line(paused, Event::TagAdded(tag))]).await;
     both.follow(8, lease, 10).await;
 
-    let waits = both.advance(10, lease, paused, &UNREAD).await.unwrap();
-    let begins = both.advance(10, lease, free, &UNREAD).await.unwrap();
+    let waits = both.advance(10, lease, paused).await.unwrap();
+    let begins = both.advance(10, lease, free).await.unwrap();
 
     assert_eq!(waits, Advanced::Waits { until: None });
     assert_eq!(begins, left_investigation());
@@ -280,7 +275,7 @@ async fn a_yes_and_the_gate_each_change_the_step() {
     for files in [&gated, &ungated, &untyped] {
         both.keep(files).await;
         for card in [yes, awaited] {
-            answers.push(both.advance(10, lease, card, &UNREAD).await.unwrap());
+            answers.push(both.advance(10, lease, card).await.unwrap());
         }
     }
 
@@ -318,15 +313,14 @@ async fn a_policy_kept_after_the_engine_was_built_judges_its_next_advance() {
         panic!("one card")
     };
     let tag = TagAdded {
-        name: TagName::try_from("paused".to_owned()).unwrap(),
+        tag: TagId::try_from("paused".to_owned()).unwrap(),
         plain: false,
     };
     both.written(6, &[line(made, Event::TagAdded(tag))]).await;
-    let unread = Reading::Unread { until: None };
 
-    let before = engine.advance(lease, made, &unread).await.unwrap();
+    let before = engine.advance(lease, made).await.unwrap();
     both.keep(&policy()).await;
-    let after = engine.advance(lease, made, &unread).await.unwrap();
+    let after = engine.advance(lease, made).await.unwrap();
 
     assert_eq!(before, left_investigation());
     assert_eq!(after, Advanced::Waits { until: None });
@@ -349,11 +343,10 @@ async fn a_policy_kept_after_the_engine_advanced_judges_the_next_move_that_it_se
         panic!("two cards")
     };
     both.written(6, &[accepted(yes)]).await;
-    let unread = Reading::Unread { until: None };
 
-    let before = engine.advance(lease, first, &unread).await.unwrap();
+    let before = engine.advance(lease, first).await.unwrap();
     let later = both.keep(&unheld()).await;
-    let moved = engine.advance(lease, yes, &unread).await.unwrap();
+    let moved = engine.advance(lease, yes).await.unwrap();
     let entries = both.entries(yes).await;
 
     assert_eq!(before, left_investigation());
@@ -451,15 +444,14 @@ async fn an_advance_overtaken_twice_by_a_kept_policy_keeps_nothing_and_the_card_
     both.remove().await;
 }
 
-/// Advances `card` for the lease numbered `lease` on `board`, the board's store of `both` as twisted, as the platform's actor, its pulls not read.
+/// Advances `card` for the lease numbered `lease` on `board`, the board's store of `both` as twisted, as the platform's actor.
 async fn advance_on<B: board_ports::Store<Unit = pg::Transaction>>(
     both: &Both,
     board: B,
     lease: LeaseNumber,
     card: CardId,
 ) -> Result<Advanced, Failure> {
-    let unread = Reading::Unread { until: None };
-    advance(&both.parts(board), lease, card, &unread).await
+    advance(&both.parts(board), lease, card).await
 }
 
 /// Returns the policy numbered `n`, the `n`th that the store kept.

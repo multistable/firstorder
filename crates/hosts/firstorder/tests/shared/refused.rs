@@ -15,3 +15,8 @@ pub(crate) fn parts(refused: &Refused) -> (Open<Code>, String, String, Value) {
         written["details"].clone(),
     )
 }
+
+/// Returns the finer cause of `refused`, as a caller reads it, null where it says none.
+pub(crate) fn reason(refused: &Refused) -> Value {
+    serde_json::to_value(&refused.refusal).unwrap()["reason"].clone()
+}

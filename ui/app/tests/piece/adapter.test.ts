@@ -1,0 +1,317 @@
+// SPDX-License-Identifier: Apache-2.0
+// The adapter of a piece's page: what it reads of the server, and where a piece stands. What it tells of
+// what happened stands in `told.test.ts`, and the command that each act is in `commands.test.ts`.
+import type { CardView } from "firstorder/contracts/card-view";
+import type { FeedItem } from "firstorder/contracts/feed";
+import { afterEach, expect, test, vi } from "vitest";
+
+import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
+import type { Standing } from "../../src/pages/piece/port.ts";
+import { sender } from "../../src/shell/calls.ts";
+import { ask, CARD, comment, CREATED, lacking, line, PEOPLE, reading } from "../helpers/card.ts";
+import { AT, CREDENTIALS, read } from "../helpers/read.ts";
+import { serve } from "../helpers/serve.ts";
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+/**
+ * The page's facts are the server's, each from the endpoint that answers it.
+ *
+ * Scenario: a card is read whose agent asked one question that was answered and asks another, with a
+ * note, a comment, one that was withdrawn, a check, and a brief of two paragraphs.
+ *
+ * Expected behavior:
+ * - the card is read by its key, and its lines and the settings after it;
+ * - the port holds what they say of the piece;
+ * - what happened is told in its order, without the brief, the withdrawn comment and the question that
+ *   stands at the head of the page.
+ */
+test("a piece is read from its card, its lines and the settings", async () => {
+  const comments = [
+    ...CARD.comments,
+    comment("m-1", PEOPLE.jun, "Keep the last number."),
+    comment("m-2", PEOPLE.jun, "Never mind.", "withdrawn"),
+  ];
+  const set = { check: "undo", subject: "card", stages: [], state: "not_needed" };
+  const settled = ask("k-1", "question", "By day?", { settled: "answered" });
+  const { port, asked } = await read(
+    {
+      ...CARD,
+      role: "needs_person",
+      comments,
+      asks: [settled, ask("k-2", "question", "When?")],
+      checks: [{ setter: PEOPLE.jun, set }],
+    },
+    [
+      CREATED,
+      line(2, PEOPLE.agent, "comment.added", { comment: "m-brief" }),
+      line(3, PEOPLE.agent, "note.added", { text: "Reading the schema" }),
+      line(4, PEOPLE.agent, "ask.put", { ask: "k-1" }),
+      line(5, PEOPLE.jun, "ask.answered", { ask: "k-1", option: "day" }),
+      line(6, PEOPLE.jun, "comment.added", { comment: "m-1" }),
+      line(7, PEOPLE.jun, "comment.added", { comment: "m-2" }),
+      line(8, PEOPLE.agent, "ask.put", { ask: "k-2" }),
+      line(9, PEOPLE.agent, "turn.ended", {}),
+    ],
+  );
+
+  expect(asked.map(({ to }) => to)).toEqual([
+    "GET /v1/orgs/quillmoor/cards/PLT-28",
+    "GET /v1/orgs/quillmoor/settings",
+    "GET /v1/orgs/quillmoor/feed?card=c-28",
+  ]);
+  const jun = { kind: "person", name: "Jun Hale" };
+  expect(port.piece).toEqual({
+    key: "PLT-28",
+    title: "Move the billing store",
+    within: [{ name: "Platform", href: "#platform" }],
+    brief: {
+      opens: "Move the billing service's writes.",
+      rest: ["The undo is written beside it."],
+    },
+    owner: "Mira Okafor",
+    engineer: "Jun Hale",
+    spend: 110,
+    limit: 120,
+    standing: {
+      kind: "question",
+      asked: "2026-12-10T09:08:00Z",
+      question: "When?",
+      options: [
+        { option: "night", says: "At night", recommended: true },
+        { option: "day", says: "By day", recommended: false },
+      ],
+    },
+    activity: [
+      { kind: "created", at: "2026-12-10T09:01:00Z", by: "Mira Okafor" },
+      { kind: "note", at: "2026-12-10T09:03:00Z", says: "Reading the schema" },
+      {
+        kind: "asked",
+        at: "2026-12-10T09:04:00Z",
+        by: { kind: "agent" },
+        to: "Jun Hale",
+        says: "By day?",
+      },
+      {
+        kind: "answered",
+        at: "2026-12-10T09:05:00Z",
+        by: jun,
+        says: "By day",
+        reached: "2026-12-10T09:30:00Z",
+      },
+      { kind: "comment", at: "2026-12-10T09:06:00Z", by: jun, says: "Keep the last number." },
+    ],
+    earlier: false,
+    traced: false,
+    checks: [{ check: "undo", stands: "not needed" }],
+  });
+});
+
+/**
+ * The frame's facts are the organisation's, as its settings say them.
+ *
+ * Scenario: a card is read in an organisation that gave its name and its zone, then in one that gave
+ * neither.
+ *
+ * Expected behavior:
+ * - the first is called by its name, and its instants are said in its zone;
+ * - the second is called by its id, in UTC;
+ * - each page is Jun Hale's, read at the instant given.
+ */
+test("the frame says the organisation's name and zone, or its id and UTC", async () => {
+  const given = [];
+  for (const spec of [{ name: "Quillmoor", zone: "Europe/Lisbon" }, {}]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each organisation has a server of its own
+    const { port } = await read(CARD, [CREATED], { spec });
+    given.push([port.organisation, port.zone, port.reader, port.now]);
+  }
+
+  expect(given).toEqual([
+    ["Quillmoor", "Europe/Lisbon", "Jun Hale", "2026-12-10T14:20:00Z"],
+    ["quillmoor", "UTC", "Jun Hale", "2026-12-10T14:20:00Z"],
+  ]);
+});
+
+/** What a card holds beside what `CARD` does, and its lines. */
+type Held = readonly [holds: Partial<CardView>, lines: readonly FeedItem[]];
+
+/** An ask to accept the brief, that nobody settled, and the line that put it. */
+const ACCEPTANCE = [ask("k-1", "acceptance", "It is small.")];
+const ASKED = line(2, PEOPLE.agent, "ask.put", { ask: "k-1" });
+
+/** How the page says that a question waits which was put with `ASKED`. */
+const ASKS: Standing = {
+  kind: "question",
+  asked: "2026-12-10T09:02:00Z",
+  question: "When?",
+  options: [
+    { option: "night", says: "At night", recommended: true },
+    { option: "day", says: "By day", recommended: false },
+  ],
+};
+
+/** Returns a card that a person paused, with its lines. */
+function pausedBy(actor: string): Held {
+  const tag = { tag: "paused", plain: false };
+  return [{ tags: [tag] }, [line(3, actor, "tag.added", tag)]];
+}
+
+/** How each card stands: what it holds, and how the page is to say that it stands. */
+const STANDS: readonly (readonly [string, Held, Standing])[] = [
+  ["waits to start", [{}, [CREATED]], { kind: "waiting" }],
+  [
+    "waits for its brief to be accepted",
+    [{ role: "waiting_for_yes", asks: ACCEPTANCE }, [ASKED]],
+    { kind: "brief", asked: "2026-12-10T09:02:00Z", why: "It is small." },
+  ],
+  [
+    "waits for its brief to be accepted anew, after a yes",
+    [
+      { role: "waiting_for_yes", asks: ACCEPTANCE },
+      [line(2, PEOPLE.jun, "card.accepted"), line(3, PEOPLE.agent, "ask.put", { ask: "k-1" })],
+    ],
+    { kind: "brief", asked: "2026-12-10T09:03:00Z", why: "It is small." },
+  ],
+  [
+    "was accepted, and waits to start",
+    [{ role: "waiting_to_start", asks: ACCEPTANCE }, [ASKED, line(3, PEOPLE.jun, "card.accepted")]],
+    { kind: "waiting" },
+  ],
+  [
+    "rests on a question",
+    [{ role: "working", asks: [ask("k-1", "question", "When?")] }, [ASKED]],
+    ASKS,
+  ],
+  [
+    "waits on a person, whose question says that it blocks nothing",
+    [
+      { role: "needs_person", asks: [ask("k-1", "question", "When?", { blocking: false })] },
+      [ASKED],
+    ],
+    ASKS,
+  ],
+  [
+    "waits to start, beside a question that blocks nothing",
+    [{ asks: [ask("k-1", "question", "When?", { blocking: false })] }, [ASKED]],
+    { kind: "waiting" },
+  ],
+  [
+    "is paused by another",
+    pausedBy(PEOPLE.mira),
+    { kind: "paused", by: { name: "Mira Okafor", you: false }, at: "2026-12-10T09:03:00Z" },
+  ],
+  [
+    "is paused by its reader",
+    pausedBy(PEOPLE.jun),
+    { kind: "paused", by: { name: "Jun Hale", you: true }, at: "2026-12-10T09:03:00Z" },
+  ],
+  [
+    "is paused by another of its reader's name",
+    pausedBy(PEOPLE.namesake),
+    { kind: "paused", by: { name: "Jun Hale", you: false }, at: "2026-12-10T09:03:00Z" },
+  ],
+  [
+    "is stopped, and paused too",
+    [
+      { tags: ["paused", "quarantined"].map((tag) => ({ tag, plain: false })) },
+      [
+        line(3, PEOPLE.mira, "tag.added", { tag: "paused", plain: false }),
+        line(4, PEOPLE.agent, "tag.added", { tag: "quarantined", plain: false }),
+      ],
+    ],
+    {
+      kind: "quarantined",
+      at: "2026-12-10T09:04:00Z",
+      why: "It opened a connection that its brief does not name.",
+    },
+  ],
+  [
+    "was taken over by the reader",
+    [
+      { holder: { who: "person", actor: PEOPLE.jun } as CardView["holder"] },
+      [line(5, PEOPLE.jun, "card.taken")],
+    ],
+    { kind: "taken-over" },
+  ],
+  [
+    "closed with an answer",
+    [
+      { role: "done", closed: { at: "2026-12-10T09:06:00Z", how: "answer" } },
+      [line(6, PEOPLE.agent, "card.closed", { how: "answer", words: "Two settled late." })],
+    ],
+    {
+      kind: "answered",
+      at: "2026-12-10T09:06:00Z",
+      answer: "Two settled late.",
+      evidence: ["queries/refunds.sql"],
+    },
+  ],
+];
+
+/**
+ * Where a piece stands is read from its card, and from the lines that brought it there.
+ *
+ * Scenario: a card is read in each way that a signed board draws; with an ask to accept that stands
+ * open before a yes and after one; with a question that the piece rests on and one that it does not;
+ * and paused by its reader, by another person, and by another of the reader's name.
+ *
+ * Expected behavior:
+ * - each stands as its board draws it, with the instant of its line and who did it;
+ * - the brief waits only for a yes that no line gives after the ask, and a question stands only where
+ *   the piece rests on it.
+ */
+test.for(STANDS)("a piece that %s stands so", async ([, [holds, lines], standing]) => {
+  const { port } = await read({ ...CARD, ...holds }, lines);
+
+  expect(port.piece.standing).toEqual(standing);
+});
+
+/** The cards that stand as no signed board draws, each with what it holds. */
+const UNDRAWN: readonly (readonly [string, Held])[] = [
+  ["is worked on", [{ role: "working" }, [CREATED]]],
+  [
+    "is worked on beside a question that blocks nothing",
+    [{ role: "working", asks: [ask("k-1", "question", "When?", { blocking: false })] }, [ASKED]],
+  ],
+  [
+    "is worked on since its brief was accepted",
+    [{ role: "working", asks: ACCEPTANCE }, [ASKED, line(3, PEOPLE.jun, "card.accepted")]],
+  ],
+  [
+    "was accepted, and has not moved since",
+    [{ role: "waiting_for_yes", asks: ACCEPTANCE }, [ASKED, line(3, PEOPLE.jun, "card.accepted")]],
+  ],
+  [
+    "is held by another person",
+    [{ holder: { who: "person", actor: PEOPLE.mira } as CardView["holder"] }, [CREATED]],
+  ],
+  [
+    "waits for another person's answer",
+    [
+      { role: "needs_person", asks: [ask("k-1", "question", "When?", { to: "reporter" })] },
+      [ASKED],
+    ],
+  ],
+  [
+    "closed with nothing done",
+    [{ role: "dropped", closed: { at: "2026-12-10T09:06:00Z", how: "not_planned" } }, [CREATED]],
+  ],
+];
+
+/**
+ * A piece that stands in a way that no signed board draws gives no port.
+ *
+ * Scenario: a card is read that an agent works on, also beside a question that blocks nothing and after
+ * a yes; one accepted and not yet moved; one that another person holds; one whose question waits for
+ * another; and one that closed with nothing done.
+ *
+ * Expected behavior:
+ * - each is said to be undrawn, and none is drawn as something else.
+ */
+test.for(UNDRAWN)("a piece that %s gives no port", async ([, [holds, lines]]) => {
+  serve(reading({ ...CARD, ...holds }, lines));
+
+  await expect(pieceOf(CREDENTIALS, AT, sender(), lacking())).resolves.toEqual({ kind: "undrawn" });
+});

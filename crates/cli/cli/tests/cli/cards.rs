@@ -74,8 +74,8 @@ const NO_KEY: &str = "A command's key is 1 to 255 characters of visible ASCII, f
 const ANOTHER_KEY: &str =
     "Give `--key` a key that an earlier run printed, or leave it out to make a new one.";
 
-/// The roles that a card may be moved to, in the order of the board's columns.
-const ROLES: [&str; 9] = [
+/// The roles that a card may be moved to, in the order of the board's columns. The test of a role outside them, beside this file, reads them too.
+pub(super) const ROLES: [&str; 9] = [
     "intake",
     "waiting_for_yes",
     "waiting_to_start",
@@ -119,6 +119,16 @@ impl RefusedLine {
         let message = format!("This line gives `{flag}` a value that is not written `{how}`.");
         let fix = format!("Give `{command}` each `{flag}` written `{how}`{found}.");
         Self::new((2, "usage"), &message, &fix).detailing(json!({"argument": flag, "written": how}))
+    }
+
+    /// Returns a line whose form does not take the value of `what`, a flag or a word by place, which `command` holds to the values `valid`.
+    fn outside(command: &str, what: &str, valid: &Value) -> Self {
+        let message =
+            format!("This line gives `{what}` a value that `{command}` does not take for it.");
+        let fix = format!(
+            "Give `{command}` one of the values of `{what}` that the refusal's details list under `valid`."
+        );
+        Self::new((2, "usage"), &message, &fix).detailing(json!({"argument": what, "valid": valid}))
     }
 
     /// Returns this line with `details` as the facts of its refusal.
@@ -255,11 +265,7 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
     assert_refused_before_any_call([
         (
             "card move ABC-1 sideways",
-            usage(
-                "This line gives `role` a value that `card move` does not take for it.",
-                "Give `card move` one of the values of `role` that the refusal's details list under `valid`.",
-            )
-            .detailing(json!({"argument": "role", "valid": ROLES})),
+            RefusedLine::outside("card move", "role", &json!(ROLES)),
         ),
         (
             "card move ABC-1 working --key café",
@@ -320,19 +326,19 @@ fn an_answer_that_is_no_envelope_is_refused_as_the_client_says() {
     assert!(!said.to_string().contains("Planned works"), "{said}");
 }
 
-/// A refusal is printed whole, a field that a newer server wrote inside it too, with the same line under its key to run first where trying again may help.
+/// A refusal is printed whole, its finer cause and a field that a newer server wrote inside it too, with the same line under its key to run first where trying again may help.
 ///
-/// Scenario: `card move ABC-1 working` runs with the key `k1` against a server that nothing answered, and then against one that refuses it `no_such_move`, with a field `since` inside its error that this program does not know.
+/// Scenario: `card move ABC-1 working` runs with the key `k1` against a server that nothing answered, and then against one that refuses it `no_such_move`, with a finer cause under `reason`, and a field `since` inside its error that this program does not know.
 ///
 /// Expected behavior:
 /// - the first is the transport's `away`, its sentence and its fix, exit 7, with `card move ABC-1 working --key k1` and then `describe` to run next;
-/// - the second is the server's refusal, its sentence, `since` and its fix, exit 4, with `card show ABC-1` and then `describe` to run next, since its fix sends the caller to the card.
+/// - the second is the server's refusal, its sentence, its finer cause, `since` and its fix, exit 4, with `card show ABC-1` and then `describe` to run next, since its fix sends the caller to the card.
 #[test]
 fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     let refused = json!({
         "ok": false,
         "command": "move",
-        "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false, "since": 3},
+        "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false, "reason": "a_cause", "since": 3},
         "fix": "The server's fix.",
         "next_actions": [],
     });
@@ -346,7 +352,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     });
     let show = json!({
         "command": "firstorder card show ABC-1",
-        "description": "Give the card named after these words, by its id or its key, as the server answers it.",
+        "description": "Show a card as the server answers it, to look at or to act on: the one named after these words, by its id or its key.",
     });
     let args = json!({"card": "ABC-1", "to": "working", "key": "k1"});
 
@@ -368,7 +374,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
         "ok": false,
         "command": "firstorder card move",
         "args": args,
-        "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false, "since": 3},
+        "error": {"code": "no_such_move", "class": "conflict", "message": "The server's sentence.", "retryable": false, "reason": "a_cause", "since": 3},
         "fix": "The server's fix.",
         "next_actions": [show, describe_action()],
     });

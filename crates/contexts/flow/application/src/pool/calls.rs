@@ -1,22 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four calls of a pool, each answered whole: in units of the board's store that begin and end here, with what each says of an attempt kept in the organisation's inbox in the unit that learned it, so that the answer and the arrival are kept or lost together. Whoever hands a call on sees first that the runner (of a pool) that makes it is the pool's own.
+//! The four calls of a pool, each answered whole: in units of the board's store that begin and end here, with what each says of an attempt kept in the organisation's inbox in the unit that learned it, so that the answer and the arrival are kept or lost together. Whoever hands a call on sees first that the runner (of a pool) that makes it is the pool's own, by the pool that its request's token is of.
 
-use std::fmt::Write as _;
 use std::future::Future;
 
+use access_application::{NoBearer, Token};
 use board_application::{Arrival, ArrivalKind, Inbox, begin, finish, keep_arrivals};
 use flow_domain::{GoneAttempt, Runner};
 use flow_ports::Pools;
 use serde_json::json;
 use wire::Open;
-use wire::access::OrganisationId;
+use wire::access::{OrganisationId, Signatures};
 use wire::flow::{
-    Acknowledged, AttemptRef, AttemptToken, ClaimAnswer, ClaimCall, ClaimedArrival, Claims,
-    GoneArrival, HandedClaim, NotActive, RegisterCall, RetireCall, ReturnAnswer, ReturnArrival,
-    ReturnCall, RunnerId,
+    Acknowledged, AttemptRef, ClaimAnswer, ClaimCall, ClaimedArrival, Claims, GoneArrival,
+    HandedClaim, NotActive, RegisterCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall,
+    RunnerId,
 };
 use wire::object::Id;
 
+use super::attempt_token::attempt_token;
+use super::bearer::pool_of;
 use super::{Registering, Retiring, register, retire};
 use crate::claim::{Claiming, Handed, Judged, Returning, claim, return_attempt};
 use crate::failure::Failure;
@@ -24,10 +26,20 @@ use crate::failure::Failure;
 /// The longest that a `claim` waits for an offer (of an attempt), in whole seconds, however long it asks to.
 pub const LONGEST_WAIT_SECONDS: u32 = 30;
 
-/// The four calls of one organisation's pools, as one value that holds what they run on: an endpoint calls it, and knows no store. Each names its pool by its id, and is answered none where the organisation has no pool of that id.
+/// The four calls of one organisation's pools, and whose token a request for one shows, as one value that holds what they run on: an endpoint calls it, and knows no store. Each call names its pool by its id, and is answered none where the organisation has no pool of that id.
 ///
-/// Each fails with [`Failure::Board`] where the board's store or its inbox does, and with [`Failure::Flow`] where the flow's does. Nothing is kept then of the judging that failed, but where the store was lost as a unit was finished, which leaves it unknown; and what an earlier judging of the same call kept, of a `claim` that waited, stands, which harms nothing, since the inbox keeps one arrival of each kind for an attempt. So the same call may be made again.
+/// Each call fails with [`Failure::Board`] where the board's store or its inbox does, and with [`Failure::Flow`] where the flow's does. Nothing is kept then of the judging that failed, but where the store was lost as a unit was finished, which leaves it unknown; and what an earlier judging of the same call kept, of a `claim` that waited, stands, which harms nothing, since the inbox keeps one arrival of each kind for an attempt. So the same call may be made again.
 pub trait PoolCalls: Send + Sync {
+    /// Returns the pool whose live token `token` is, or why it signs no pool in. It opens no unit, writes nothing, and never asks whether the organisation has the pool still: the call finds that.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Access`] where access's store fails.
+    fn pool_of(
+        &self,
+        token: &Token,
+    ) -> impl Future<Output = Result<Result<Id, NoBearer>, Failure>> + Send;
+
     /// Takes `call`, a `register` of the pool `id`, as [`register`](crate::register) does.
     ///
     /// # Errors
@@ -41,11 +53,11 @@ pub trait PoolCalls: Send + Sync {
 
     /// Answers `call`, a `claim` of the pool `id`, as [`claim`](crate::claim) judges it, and keeps with each claim that the pool took, and with each attempt that the call shows to be gone, the arrival that says so.
     ///
-    /// A call that is handed nothing, and told to remove nothing, waits as long as it asks to, [`LONGEST_WAIT_SECONDS`] at most: at each second it asks outside any unit whether the pool could claim, and is judged again where it could. A call that names nothing does not wait, since nothing is ever handed to it. No unit is open while a call waits, and where the wait is dropped, as where the caller has gone, nothing more is judged of the call: the attempts that it names may be those of its pool no longer.
+    /// A call that is handed nothing, and told to remove nothing, waits as long as it asks to, [`LONGEST_WAIT_SECONDS`] at most: at each second it asks outside any unit whether the pool could claim, and is judged again where it could. It waits no longer once the program means to stop, and is answered nothing then, so that its runner (of a pool) makes it again of the program that comes after. A call that names nothing does not wait, since nothing is ever handed to it. No unit is open while a call waits, and where the wait is dropped, as where the caller has gone, nothing more is judged of the call: the attempts that it names may be those of its pool no longer.
     ///
     /// # Errors
     ///
-    /// As every call fails, and [`Failure::NoToken`] where no attempt token could be drawn: nothing is kept of the judging that drew none, and what an earlier judging of the same call kept stands, as at every failure.
+    /// As every call fails, and [`Failure::NoToken`] where an attempt token could not be signed. The judging was kept by then, since each token is signed once the unit is, so that nothing outside the store is asked while a unit is open. What the pool claimed by it stays the pool's, and no call has listed it, so its next call that says what the pool holds is handed each of those attempts again, under a new token.
     fn claim(
         &self,
         id: &Id,
@@ -75,33 +87,52 @@ pub trait PoolCalls: Send + Sync {
     ) -> impl Future<Output = Result<Option<Acknowledged>, Failure>> + Send;
 }
 
-/// What the answer to a `claim` takes of the program that gives it: time that passes, and bytes at random.
-pub trait Means: Send + Sync {
-    /// Ends once a second has passed: a `claim` that waits looks again then.
-    fn second(&self) -> impl Future<Output = ()> + Send;
+/// Why a second of a `claim`'s wait ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Waited {
+    /// It passed: the call looks again whether its pool could claim.
+    Second,
+    /// The program means to stop: the call waits no longer, and is answered as it was judged last.
+    Stopping,
+}
 
-    /// Returns 32 bytes drawn at random, which an attempt token is written from. None where the program could draw none.
+/// What the answer to a `claim` takes of the program that gives it, time that passes and whether the program means to stop; and what the making of a pool does, bytes at random.
+pub trait Means: Send + Sync {
+    /// Ends once a second has passed, or at once where the program means to stop, whichever comes first, and says which it was: a stop, where both came.
+    fn second(&self) -> impl Future<Output = Waited> + Send;
+
+    /// Returns 32 bytes drawn at random, which a pool's token is written from. None where the program could draw none.
     fn drawn(&self) -> Option<[u8; 32]>;
 }
 
-/// What the calls of one organisation's pools run on: its stores, each bound to it, and what a `claim` takes of the program. The program fills it.
-pub struct PoolParts<B, P, M> {
+/// What the calls of one organisation's pools, and the making of one, run on: its stores, each bound to it, what each of them takes of the program, and the keys that sign its attempt tokens. The program fills it.
+pub struct PoolParts<A, B, P, M, S> {
     /// The organisation, which a log line names.
     pub organisation: OrganisationId,
+    /// Access's store, which says whose a token is and what its bearer is granted, and keeps a pool's token by its hash.
+    pub access: A,
     /// The board's store, whose units the calls write in, with the organisation's inbox.
     pub board: B,
     /// The flow's store of the organisation's pools, which writes in the board's units.
     pub pools: P,
-    /// What a `claim` takes of the program.
+    /// What a `claim`, and the making of a pool, take of the program.
     pub means: M,
+    /// The program's keys, which sign each attempt token that a `claim` hands.
+    pub signatures: S,
 }
 
-impl<B, P, M> PoolCalls for PoolParts<B, P, M>
+impl<A, B, P, M, S> PoolCalls for PoolParts<A, B, P, M, S>
 where
+    A: access_application::Store,
     B: Inbox,
     P: Pools<Unit = B::Unit>,
     M: Means,
+    S: Signatures,
 {
+    async fn pool_of(&self, token: &Token) -> Result<Result<Id, NoBearer>, Failure> {
+        pool_of(&self.access, token).await
+    }
+
     async fn register(&self, id: &Id, call: RegisterCall) -> Result<Option<Acknowledged>, Failure> {
         let runner = Runner {
             id: call.runner,
@@ -127,7 +158,10 @@ where
             if !says_nothing(answer.as_ref()) {
                 break;
             }
-            self.means.second().await;
+            match self.means.second().await {
+                Waited::Second => {}
+                Waited::Stopping => break,
+            }
             if self.pools.could_claim(id).await.map_err(Failure::Flow)? {
                 answer = self.judged_once(id, call).await?;
             }
@@ -177,13 +211,15 @@ where
     }
 }
 
-impl<B, P, M> PoolParts<B, P, M>
+impl<A, B, P, M, S> PoolParts<A, B, P, M, S>
 where
+    A: Send + Sync,
     B: Inbox,
     P: Pools<Unit = B::Unit>,
     M: Means,
+    S: Signatures,
 {
-    /// Judges `call` once, in a unit of its own, keeps it with its arrivals, and returns its answer.
+    /// Judges `call` once, in a unit of its own, keeps it with its arrivals, and returns its answer, each attempt token of which is signed once the unit is kept.
     async fn judged_once(&self, id: &Id, call: &ClaimCall) -> Result<Option<ClaimAnswer>, Failure> {
         let runner = Runner {
             id: call.runner.clone(),
@@ -200,19 +236,32 @@ where
             }
             Claiming::NoSuchPool => return Ok(None),
         };
-        let arrivals = arrivals(id, &runner.id, &judged);
-        let claims = judged
-            .claimed
-            .into_iter()
-            .chain(judged.again)
-            .map(|handed| handing(&self.means, handed))
-            .collect::<Result<_, _>>()?;
-        self.keep(unit, &arrivals).await?;
+        self.keep(unit, &arrivals(id, &runner.id, &judged)).await?;
+        let mut claims = Vec::new();
+        for handed in judged.claimed.into_iter().chain(judged.again) {
+            claims.push(self.handing(handed).await?);
+        }
         Ok(Some(ClaimAnswer::Claims(Claims {
             claims,
             stopped: judged.stopped,
             lapsed: judged.lapsed,
         })))
+    }
+
+    /// Returns `handed` as its pool is told it, with an attempt token that is signed anew each time that a claim is handed out.
+    async fn handing(&self, handed: Handed) -> Result<HandedClaim, Failure> {
+        let AttemptRef {
+            card,
+            turn,
+            attempt,
+        } = handed.attempt;
+        Ok(HandedClaim {
+            card,
+            turn,
+            attempt,
+            attempt_token: attempt_token(&self.organisation, &handed, &self.signatures).await?,
+            work_order: handed.order,
+        })
     }
 
     /// Keeps `arrivals` in the organisation's inbox, in `unit`, and finishes it.
@@ -234,26 +283,6 @@ fn says_nothing(answer: Option<&ClaimAnswer>) -> bool {
         })) => claims.is_empty() && stopped.is_empty() && lapsed.is_empty(),
         Some(ClaimAnswer::NotActive(_)) | None => false,
     }
-}
-
-/// Returns `handed` as its pool is told it, with an attempt token: 32 bytes at random, in hexadecimal. The token is made anew each time that a claim is handed out, is kept nowhere and is checked by nothing yet.
-fn handing(means: &impl Means, handed: Handed) -> Result<HandedClaim, Failure> {
-    let mut token = String::new();
-    for byte in means.drawn().ok_or(Failure::NoToken)? {
-        write!(token, "{byte:02x}").map_err(|_| Failure::NoToken)?;
-    }
-    let AttemptRef {
-        card,
-        turn,
-        attempt,
-    } = handed.attempt;
-    Ok(HandedClaim {
-        card,
-        turn,
-        attempt,
-        attempt_token: AttemptToken::try_from(token).map_err(|_| Failure::NoToken)?,
-        work_order: handed.order,
-    })
 }
 
 /// Returns what `judged`, the judgement of a call of the pool `id` by `runner`, tells the organisation's inbox: each attempt that the pool claimed by it, and each that it shows to be gone. A claim that is handed out again was told when it was taken.

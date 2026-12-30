@@ -185,6 +185,32 @@ fn a_pools_token_lasts_90_days_and_says_its_type() {
     );
 }
 
+/// An automation's token lasts 90 days, says its type in its text, and is shown by an automation's actor alone.
+///
+/// Scenario: the type's word and life are asked; an automation's token of `acme` is made from the bytes 0 to 31 and read back from its text; and the type of the token of an automation's actor is asked. The checksum that the test writes was worked out apart from the code, as the first 4 bytes of the sha256 of the text before it.
+///
+/// Expected behavior:
+/// - an automation's word is `auto`, read back as the type, and it lasts 7,776,000 seconds;
+/// - the token is written as `fo_auto_acme_`, the 43 characters of its bytes and the checksum, and reads back as an automation's;
+/// - the token of an automation's actor is an automation's, and no laptop's.
+#[test]
+fn an_automations_token_lasts_90_days_and_says_its_type() {
+    let token = Token::made(TokenType::Automation, &organisation("acme"), &counted());
+    let read = Token::read(token.written());
+    let bearer = Bearer::Automation(ActorId::numbered(1));
+
+    assert_eq!(TokenType::Automation.word(), "auto");
+    assert_eq!(TokenType::read("auto"), Some(TokenType::Automation));
+    assert_eq!(TokenType::Automation.lasts(), 7_776_000);
+    assert_eq!(
+        token.written(),
+        "fo_auto_acme_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8UE40CA"
+    );
+    assert_eq!(read, Ok(token));
+    assert_eq!(read.as_ref().map(Token::r#type), Ok(TokenType::Automation));
+    assert_eq!(bearer.r#type(), TokenType::Automation);
+}
+
 /// Returns `bytes` in hexadecimal, two digits to a byte.
 pub(crate) fn hexadecimal(bytes: &[u8]) -> String {
     bytes.iter().fold(String::new(), |mut text, byte| {

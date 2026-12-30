@@ -16,7 +16,7 @@ Status: accepted
 - An address that asks for nothing, or for `allow` or `prefer`, connects plain, and is set to `disable`; where it names no mode, the environment's `PGSSLMODE` is read as its ask.
 - TLS is rustls over `ring`, the one crypto library of the build.
 - The system's roots count beside the authority's, or those that the environment names in their place. The program sets neither variable.
-- A server whose certificate is refused is told as that; one that speaks no TLS, where the address asks for it, is told as a failure of the driver's; and a connection over TLS that breaks in any other way is a connection that was lost.
+- A server whose certificate is refused is told as that; one that speaks no TLS, where the address asks for it, is told as a failure of the driver's; one that declines this program, by an alert that a new try meets again, is told as that; and a connection over TLS that breaks in any other way is a connection that was lost.
 - The release of the driver that leaves the system's roots out is taken with a test that a certificate of another root is refused.
 
 ## Alternatives

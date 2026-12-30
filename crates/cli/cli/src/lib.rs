@@ -13,9 +13,10 @@ mod describe;
 mod feed {
     pub(crate) mod page;
 }
-/// The commands of those who run the program on a database: `migrate`, `org create` and `org list`, each a leaf's file in `src/org/`.
+/// The commands of those who run the program on a database: `migrate`, `org create`, `org invite` and `org list`, each a leaf's file in `src/org/`.
 mod org {
     pub(crate) mod create;
+    pub(crate) mod invite;
     pub(crate) mod list;
     pub(crate) mod migrate;
     pub(crate) mod operate;
@@ -40,12 +41,13 @@ pub use cases::{Ruled, Rules};
 pub use commands::{COMMANDS, Command, DEV_REPLAY, SERVE};
 pub use database::{AddressRead, Addresses, DATABASE_VARIABLE};
 pub use org::create::ORG_CREATE;
+pub use org::invite::ORG_INVITE;
 pub use org::list::ORG_LIST;
 pub use org::migrate::MIGRATE;
-pub use org::operate::{Asked, FirstToken, Granted, KeptWith, Operate, Uncreated};
+pub use org::operate::{Asked, FirstToken, Granted, Inviting, KeptWith, Operate, Uncreated};
 pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
 pub use replay::DevReplay;
-pub use serve::{Part, Serve, Serving};
+pub use serve::{MAKES_SIGNING_KEY, Part, Serve, Serving};
 pub use serving::up::{Start, UP};

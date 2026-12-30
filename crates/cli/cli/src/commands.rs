@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read: a card command's entry stands in its leaf's file, as those of `migrate`, `org create`, `org list`, `up` and `feed` do, and each other's here. Its group (of commands) is read from its words.
+//! Every command that the program takes, as data: the one list that its answers, its listings, what it takes and the census of its tests read. A command is one entry that the list names and its leaf's file, which answers it from what its form read; where an entry stands, `.agents/skills/writing-clis/references/a-command.md` says. Its group (of commands) is read from its words.
 
 use std::collections::BTreeMap;
 use std::io::{self, BufRead};
@@ -11,10 +11,12 @@ use wire::{Effect, Level, NextAction, Param, Saying};
 
 use crate::answers::{Answer, PROGRAM, Program, misread, search};
 use crate::feed::page::FEED;
-use crate::org::{create::ORG_CREATE, list::ORG_LIST, migrate::MIGRATE};
+use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE};
+use crate::permission::PERMISSION_LIST;
+use crate::policy::show::POLICY_SHOW;
 use crate::serving::up::UP;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
-use crate::{card, cases, describe, permission, policy, read, replay, serve};
+use crate::{card, cases, describe, policy, read, replay, serve};
 
 /// How a command is run: with the parts of the program, what its form read of the words after its own, the program's input and what writes a line that it says before its answer, it answers one line and the status to exit with. Only a command that serves says before it answers; the sayer answers whether the line went out.
 pub(crate) type Run = fn(
@@ -33,7 +35,7 @@ pub struct Command {
     pub says: &'static str,
     /// What it does to what it reaches.
     pub effect: Effect,
-    /// Whether what it does can be undone: true of a command that changes nothing, and of one whose change a later command of the list puts back whole.
+    /// Whether what it does can be undone: true of a command that reads, which changes nothing. No command of the list puts back whole what another wrote, so each one that writes or destroys says false; and the first command that does put another's change back changes the census with it.
     pub reversible: bool,
     /// Whether it reaches outside the program's own: a system that another runs, as the forge, or a person. The program's own server, database and files are not outside.
     pub external: bool,
@@ -174,9 +176,11 @@ pub const COMMANDS: &[Command] = &[
     DEV_REPLAY,
     MIGRATE,
     ORG_CREATE,
+    ORG_INVITE,
     ORG_LIST,
     PERMISSION_LIST,
     POLICY_CHECK,
+    POLICY_SHOW,
     SERVE,
     UP,
     FEED,
@@ -312,24 +316,6 @@ pub const DEV_REPLAY: Command = Command {
     },
 };
 
-/// The permissions that the program publishes. Who owns what the program does for a whole organisation reads them, to say what a role may do, so its level is the policy's.
-pub(crate) const PERMISSION_LIST: Command = Command {
-    words: "permission list",
-    says: "List the permissions that the program publishes, in the published order, as many as `--limit` says, and at most 100 where it is left out: each with whether only a person's own act may do it, whether it changes the organisation's configuration and whether a relation to a card may give it; it does not say which of them you hold.",
-    effect: Effect::Reads,
-    reversible: true,
-    external: false,
-    level: Level::Three,
-    examples: &["permission list", "permission list --limit 10"],
-    given: "and at most `--limit` with a whole number from 1 to 100",
-    form: Form {
-        places: Places::These(&[]),
-        flags: &[Flag::written("--limit", permission::LIMIT)],
-        either: None,
-    },
-    run: |_, given, _, _| Answer::of(&permission::answer(given)),
-};
-
 /// The policy in a folder, read and judged. Its level is `org create`'s, which offers it where the policy that it is given does not hold.
 pub(crate) const POLICY_CHECK: Command = Command {
     words: "policy check",
@@ -351,22 +337,24 @@ pub(crate) const POLICY_CHECK: Command = Command {
 /// One of the program's two parts, the front, which serves the API, or the engine, run until a signal stops it. It is published so that the host's server can name it by its words, as the host's replay names `dev replay`. Those who run a deployment meet it first; one person on one machine has `up`, which runs both parts.
 pub const SERVE: Command = Command {
     words: "serve",
-    says: "Run one of the program's two parts on the database that `--database` or `FIRSTORDER_DATABASE` names, as the database role that the address logs in as: with `--part front` the front, which serves the API for each organisation that the database keeps, and with `--part engine` the engine, which listens nowhere; `up` runs both on one machine. It says on a line of its own, once it serves, where the front listens or that the engine beats, and on another each time the engine begins to stand by while another program's holds the lease, until a signal stops it, or the engine's loop ends, which is a fault, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight and the give-back of its lease, and its answer says the address that the front listened on, and none of the engine. A role that passes the program's row rule by, or whose waits for a lock or in an idle transaction have no limit, is refused before anything is served. A database that lacks one of this program's migrations is refused and left as it was, for `migrate` to bring to its tables, and one that keeps no organisation is served with none, for `org create` to make. A signal that comes while it starts ends it, with no line.",
+    says: "Run one of the program's two parts on the database that `--database` or `FIRSTORDER_DATABASE` names, as the database role that the address logs in as: with `--part front` the front, which serves the API for each organisation that the database keeps, and signs the tokens that it hands to what runs an attempt by the private key in the file that `--signing-key` names, taking too those of the key whose public half is in the file that `--checking-key` names, and with `--part engine` the engine, which listens nowhere; `up` runs both on one machine. The front speaks plain HTTP alone, and a client on another machine calls a server over TLS alone, so for such a client TLS is ended before the front, by a proxy or a cluster's way in. It says on a line of its own, once it serves, where the front listens or that the engine beats, and on another each time the engine begins to stand by while another program's holds the lease, until a signal stops it, or the engine's loop ends, which is a fault, waiting 10 s at most for the requests that it is answering, and as long again for the engine's beat in flight and the give-back of its lease, and its answer says the address that the front listened on, and none of the engine. A role that passes the program's row rule by, or whose waits for a lock or in an idle transaction have no limit, is refused before anything is served. A database that lacks one of this program's migrations is refused and left as it was, for `migrate` to bring to its tables, and one that keeps no organisation is served with none, for `org create` to make. A signal that comes while it starts ends it, with no line.",
     effect: Effect::Writes,
     reversible: false,
     external: true,
     level: Level::Three,
     examples: &[
-        "serve --part front",
-        "serve --part front --listen 127.0.0.1:0",
+        "serve --part front --signing-key signing-key.pem",
+        "serve --part front --listen 127.0.0.1:0 --signing-key signing-key.pem --checking-key last-key.pub.pem",
         "serve --part engine --database postgresql://db.example/firstorder",
     ],
-    given: "and `--part` with the part to run, and at most `--listen` with its address, but beside `--part engine`, and `--database` with its own",
+    given: "and `--part` with the part to run; beside `--part front`, `--signing-key` with the file of the key that signs, and at most `--checking-key` with that of one more and `--listen` with its address; and at most `--database` with its own",
     form: Form {
         places: Places::These(&[]),
         flags: &[
             serve::PART,
             Flag::written("--listen", serve::ADDRESS).not_with("--part", serve::ENGINE),
+            serve::SIGNING_KEY,
+            serve::CHECKING_KEY,
             Flag::valued("--database").withheld(),
         ],
         either: None,

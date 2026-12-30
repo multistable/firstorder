@@ -43,9 +43,16 @@ pub use claims::{
     units_that_share_the_organisations_row_wait_for_a_pause_alone,
 };
 pub use due::{
+    a_call_of_the_effects_out_of_order_is_misused,
     a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_with_it,
     a_due_time_is_kept_to_the_microsecond_up_to_the_greatest_time,
+    a_second_unit_waits_for_an_effect_and_reads_what_the_first_kept,
+    a_unit_that_is_not_the_effects_organisations_is_misused,
+    an_effect_is_kept_as_its_tries_leave_it_until_it_is_removed,
+    one_card_owes_an_effect_in_each_of_two_organisations_apart,
     the_cards_due_by_a_time_are_read_earliest_first_within_the_limit,
+    the_cells_side_finds_an_organisation_that_owes_an_effect_alone,
+    the_effects_due_by_a_time_are_read_as_their_next_try_may_begin,
 };
 pub use failing::{
     a_card_keeps_since_when_it_failed_beside_when_it_is_due,
@@ -69,6 +76,7 @@ pub use pools::{
 pub use pools_apart::{
     a_call_of_the_pools_out_of_order_is_misused,
     a_unit_that_is_not_the_pools_organisations_is_misused,
+    an_organisation_has_a_pool_once_one_is_kept_in_it,
     one_pools_id_is_kept_in_each_of_two_organisations_apart,
 };
 pub use stores::Stores;

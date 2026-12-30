@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The cards' due times, each in its organisation: made due as the engine follows the organisation's feed, kept as a step decides, or, where the step failed, with since when it has, and read by a time; and which organisations hold cards due, read bound to none.
+//! The cards' due times, each in its organisation: made due by a time, as the engine follows the organisation's feed or alone, kept as a step decides, or, where the step failed, with since when it has, and read by a time; and which organisations hold cards due, read bound to none.
 
 use std::num::NonZeroU16;
 
@@ -10,12 +10,28 @@ use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
 
-use crate::columns::{organisation, time, written};
+use crate::columns::{Written, organisation, time, written};
 use crate::failures::{of, read};
 use crate::places::follow_to;
 use crate::steps::fenced;
 
-/// Makes each of `cards` of the organisation `org` due at `at`, where it is due at no earlier time, and moves the engine's place in that organisation's log on to `through`, as the port's `mark_due` says.
+/// Makes each of `cards` of the organisation `org` due at `at`, where it is due at no earlier time, as the port's `make_due` says.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] before the fence, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn make_due(
+    mut unit: Transaction,
+    org: &str,
+    cards: &[CardId],
+    at: Time,
+) -> Result<Transaction, Failure> {
+    fenced(&unit, "`make_due` came in a unit that was not fenced.")?;
+    due_by(&mut unit, org, cards, written(at)?).await?;
+    Ok(unit)
+}
+
+/// Makes each of `cards` of the organisation `org` due at `at`, as [`make_due`] does, and moves the engine's place in that organisation's log on to `through`, as the port's `mark_due` says.
 ///
 /// # Errors
 ///
@@ -28,9 +44,24 @@ pub(crate) async fn mark(
     through: Seq,
 ) -> Result<Transaction, Failure> {
     fenced(&unit, "`mark_due` came in a unit that was not fenced.")?;
-    let ids: Vec<Uuid> = cards.iter().map(|card| card.as_uuid()).collect();
     let at = written(at)?;
     follow_to(&mut unit, org, through).await?;
+    due_by(&mut unit, org, cards, at).await?;
+    Ok(unit)
+}
+
+/// Makes each of `cards` of the organisation `org` due at `at`, where it is due at no earlier time, in a fenced unit, and leaves since when its step has failed as it was.
+///
+/// # Errors
+///
+/// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+async fn due_by(
+    unit: &mut Transaction,
+    org: &str,
+    cards: &[CardId],
+    at: Written,
+) -> Result<(), Failure> {
+    let ids: Vec<Uuid> = cards.iter().map(|card| card.as_uuid()).collect();
     // A card named twice is inserted once: Postgres refuses an insert that updates one
     // row twice.
     sqlx::query!(
@@ -47,7 +78,7 @@ pub(crate) async fn mark(
     .execute(unit.connection())
     .await
     .map_err(|error| of(&error))?;
-    Ok(unit)
+    Ok(())
 }
 
 /// Returns when `card` of the organisation `org` is next due, as the port's `due_at` says.
@@ -161,7 +192,7 @@ pub(crate) async fn keep(
     Ok(unit)
 }
 
-/// Returns each organisation that holds a card due by the time of `reading`, once, by ascending id, as the cell's `organisations_due` says: `reading` is bound to no organisation, so that it gives every organisation's due times to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
+/// Returns each organisation that holds a card due by the time of `reading`, once, by ascending id, which the cell's `organisations_due` answers beside those that owe an effect: `reading` is bound to no organisation, so that it gives every organisation's due times to the platform's database role, by the row rule's read across organisations, and to the tables' owner, which no row rule binds.
 ///
 /// # Errors
 ///

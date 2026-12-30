@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every address and token names its own; the permissions, each one thing that may be done, and one as the published list gives it; a grant of a role, with its two lines; and an organisation's making, with its line, and the list of those kept.
+//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every address and token names its own; the permissions, each one thing that may be done, and one as the published list gives it; a grant of a role, with its two lines; an organisation's making, with its line, and the list of those kept; a member invited by whoever runs the program; and the port by which the program signs what it says of a caller, and knows it again.
 //!
 //! No caller is written as such: an entry writes the caller's actor and the door, its `via`, which [`Caller::via`] gives, so that the two never disagree.
 
@@ -14,14 +14,18 @@ use crate::object::{Ending, slug};
 use crate::{Code, Grows, Refusal};
 
 mod grant;
+mod invited;
 mod organisation;
 mod permission;
 mod published;
+mod signatures;
 
 pub use grant::{At, GrantGiven, GrantId, GrantRevoked, RoleId, To};
+pub use invited::OrgInvited;
 pub use organisation::{KeptOrganisation, Migrated, OrgCreated, Organisations};
 pub use permission::Permission;
 pub use published::PublishedPermission;
+pub use signatures::{KeyId, Signature, Signatures, Unsigned};
 
 /// An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it.
 #[derive(
@@ -100,6 +104,11 @@ pub enum Caller {
         /// The extension.
         actor: ActorId,
     },
+    /// An automation, a program of the organisation's own, such as its CI, acting on its own account.
+    Automation {
+        /// The automation.
+        actor: ActorId,
+    },
     /// A connector, acting for a person whom it identified in its outside place.
     Connector {
         /// Which connector.
@@ -128,6 +137,7 @@ impl Caller {
             }
             | Self::Laptop { actor, role: _ }
             | Self::Extension { actor }
+            | Self::Automation { actor }
             | Self::Connector {
                 connector: _,
                 actor,
@@ -160,6 +170,7 @@ impl Caller {
             Self::Laptop { actor: _, role: _ } => Via::Laptop,
             Self::Turn(_) => Via::Turn,
             Self::Extension { actor: _ } => Via::Extension,
+            Self::Automation { actor: _ } => Via::Automation,
             Self::Connector {
                 connector: Connector::Linear,
                 actor: _,

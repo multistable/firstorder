@@ -2,7 +2,7 @@
 //! The contract of the API, against the table that it is put together from, the other contracts that it refers to, and what the endpoints read.
 
 use firstorder_wire::board::CommandKey;
-use firstorder_wire::endpoints::{LIMIT, after, declared, revision};
+use firstorder_wire::endpoints::{LIMIT, after, declared, page_limit, revision};
 use firstorder_wire::generated;
 use serde_json::{Value, json};
 
@@ -62,7 +62,7 @@ fn published(document: &Value) -> Vec<(String, String)> {
 /// - `cards.edit` is what this test writes out: its sentence, its permission under the one scheme, its organisation, its card, its key and its query, its body's definition, and its answer and its refusal, by the contract that holds each;
 /// - `cards.read` takes no key, no query and no body, and answers the card's view;
 /// - `cards.confirm-shown` lists no permission, and says who alone calls it;
-/// - the one scheme is a bearer's token, and says that each command is judged by its permission, and of the reads a card's and the feed's.
+/// - the two schemes are each a bearer's token, a laptop's or an automation's, and a pool's, and the first says that an endpoint that takes a laptop's alone says so, that each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line.
 #[test]
 fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     let api = schema(API);
@@ -129,18 +129,22 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     );
     assert_eq!(
         schemes.as_object().unwrap().keys().collect::<Vec<_>>(),
-        ["token"]
+        ["token", "pool"]
     );
-    assert_eq!(
-        (&schemes["token"]["type"], &schemes["token"]["scheme"]),
-        (&json!("http"), &json!("bearer"))
-    );
-    assert!(
-        schemes["token"]["description"].as_str().unwrap().contains(
-            "Each command is judged by its permission, and of the reads a card's, and the feed's, line by line; the settings' is not yet"
-        ),
-        "{schemes}"
-    );
+    for scheme in [&schemes["token"], &schemes["pool"]] {
+        assert_eq!(
+            (&scheme["type"], &scheme["scheme"]),
+            (&json!("http"), &json!("bearer")),
+            "{scheme}"
+        );
+    }
+    for said in [
+        "a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so.",
+        "Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: ",
+    ] {
+        let token = schemes["token"]["description"].as_str().unwrap();
+        assert!(token.contains(said), "{schemes}");
+    }
 }
 
 /// The read of an object is published as one of its organisation's alone, which answers the object's own contract.
@@ -164,6 +168,55 @@ fn the_contract_holds_the_read_of_the_settings() {
         settings["responses"]["200"]["content"]["application/json"]["schema"]["$ref"],
         "settings.json#/$defs/Answered"
     );
+}
+
+/// The two reads of a collection are published as one that lists it a page at a time and one that names an object, each answered as the collection's own contract says.
+///
+/// Scenario: the endpoints `GET /v1/orgs/{org}/tags` and `GET /v1/orgs/{org}/tags/{tag}` of the committed contract are read, with the two parameters of the first's query.
+///
+/// Expected behavior:
+/// - each declares `policy.read`, takes no body, and is refused as the tags' contract states;
+/// - the first takes its organisation, `limit` and `after`, the last two each one that may be left out, and answers a page;
+/// - the second takes its organisation and the tag, and answers it.
+#[test]
+fn the_contract_holds_the_two_reads_of_the_tags() {
+    let api = schema(API);
+    let parameters = &api["components"]["parameters"];
+
+    for (path, takes, answers) in [
+        (
+            "/v1/orgs/{org}/tags",
+            vec!["org", "limit", "after-id"],
+            "ListAnswered",
+        ),
+        (
+            "/v1/orgs/{org}/tags/{tag}",
+            vec!["org", "tag"],
+            "ReadAnswered",
+        ),
+    ] {
+        let read = &api["paths"][path]["get"];
+        let shape = |status: &str| {
+            &read["responses"][status]["content"]["application/json"]["schema"]["$ref"]
+        };
+        let taken: Vec<Value> = takes
+            .iter()
+            .map(|name| json!({"$ref": format!("#/components/parameters/{name}")}))
+            .collect();
+        assert_eq!(read["parameters"], json!(taken), "{path}");
+        assert_eq!(read["security"], json!([{"token": ["policy.read"]}]));
+        assert_eq!(read.get("requestBody"), None);
+        assert_eq!(shape("200"), &json!(format!("tags.json#/$defs/{answers}")));
+        assert_eq!(shape("default"), "tags.json#/$defs/Refused");
+    }
+    for (key, name) in [("limit", "limit"), ("after-id", "after")] {
+        let one = &parameters[key];
+        assert_eq!(
+            (&one["name"], &one["in"], &one["required"]),
+            (&json!(name), &json!("query"), &json!(false)),
+            "{key}"
+        );
+    }
 }
 
 /// The read of the feed is published as one that answers lines, and refuses as every endpoint does.
@@ -215,6 +268,121 @@ fn the_contract_holds_the_read_of_the_feed() {
     assert_eq!(shapes("default"), of("application/json", "Refused"));
 }
 
+/// The making of a pool is published as the write of the object that its path names, under the scheme of a laptop's token with its one permission, and says that its answer alone shows the pool's token, and that no automation's makes one.
+///
+/// Scenario: the endpoint `PUT /v1/orgs/{org}/pools/{pool}` of the committed contract is read.
+///
+/// Expected behavior:
+/// - it names its organisation and its pool, and no key; declares `pool.manage` under the scheme of a laptop's token; takes the body that the pools' contract states, and answers what that contract does;
+/// - its description says that the answer alone shows the token, and for how long it lasts, and that it takes a laptop's token alone, and refuses an automation's.
+#[test]
+fn the_contract_holds_the_making_of_a_pool() {
+    let api = schema(API);
+    let make = &api["paths"]["/v1/orgs/{org}/pools/{pool}"]["put"];
+    let shape = |held: &Value| held["content"]["application/json"]["schema"]["$ref"].clone();
+
+    assert_eq!(
+        make["parameters"],
+        json!([
+            {"$ref": "#/components/parameters/org"},
+            {"$ref": "#/components/parameters/pool"},
+        ])
+    );
+    assert_eq!(make["security"], json!([{"token": ["pool.manage"]}]));
+    assert_eq!(
+        [
+            shape(&make["requestBody"]),
+            shape(&make["responses"]["200"]),
+            shape(&make["responses"]["default"]),
+        ],
+        ["PoolMake", "MakeAnswered", "Refused"]
+            .map(|name| json!(format!("pools.json#/$defs/{name}")))
+    );
+    for said in [
+        "This answer alone shows the token, which lasts 90 days",
+        "It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
+    ] {
+        let does = make["description"].as_str().unwrap();
+        assert!(does.contains(said), "{make}");
+    }
+}
+
+/// Each call of a pool's runner (of a pool) is published under the scheme of a pool's token, which no other endpoint is, with what it takes and what it answers.
+///
+/// Scenario: the endpoint of `claim` of the committed contract is read whole; then the scheme, the body's definition and the answer's of each of the four are read, and the names of the endpoints that are under the scheme of a pool's token.
+///
+/// Expected behavior:
+/// - `claim` is what this test writes out: its sentence with who alone calls it, the pool's scheme with no permission, its organisation and its pool, no key, its body with the longest id that a runner may give, and its answer and its refusal;
+/// - each of the four takes its own body and answers its own definition, all of one contract;
+/// - the four alone are under the pool's scheme.
+#[test]
+fn the_contract_holds_each_call_of_a_pools_runner_under_its_own_scheme() {
+    let api = schema(API);
+    let at = |call: &str| &api["paths"][format!("/v1/orgs/{{org}}/pools/{{pool}}/runner/{call}")]["post"];
+    let shape = |held: &Value| held["content"]["application/json"]["schema"]["$ref"].clone();
+    let under_the_pools: Vec<&Value> = api["paths"]
+        .as_object()
+        .unwrap()
+        .values()
+        .flat_map(|methods| methods.as_object().unwrap().values())
+        .filter(|operation| operation["security"][0].get("pool").is_some())
+        .map(|operation| &operation["operationId"])
+        .collect();
+
+    assert_eq!(
+        *at("claim"),
+        json!({
+            "operationId": "pools.runner-claim",
+            "description": "Tells the program which attempts the pool holds, and hands the pool new ones to start and those to remove. It answers at once where there is something to hand, and else waits for as long as the call says, 30 seconds at most, and answers with nothing where nothing came, or where the program stops. The pool's runner alone calls it, with the pool's token, and it asks no permission.",
+            "security": [{"pool": []}],
+            "parameters": [
+                {"$ref": "#/components/parameters/org"},
+                {"$ref": "#/components/parameters/pool"},
+            ],
+            "requestBody": {
+                "description": "What the call says, in 262144 bytes at most: a longer body is refused before it is read whole. The id that its `runner` gives is 255 characters at most.",
+                "required": true,
+                "content": {"application/json": {"schema": {"$ref": "pool-runner.json#/$defs/ClaimCall"}}},
+            },
+            "responses": {
+                "200": {
+                    "description": "It did what was asked.",
+                    "content": {"application/json": {"schema": {"$ref": "pool-runner.json#/$defs/ClaimAnswered"}}},
+                },
+                "default": {
+                    "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+                    "content": {"application/json": {"schema": {"$ref": "pool-runner.json#/$defs/Refused"}}},
+                },
+            },
+        })
+    );
+    for (call, takes, answers) in [
+        ("register", "RegisterCall", "RegisterAnswered"),
+        ("claim", "ClaimCall", "ClaimAnswered"),
+        ("return", "ReturnCall", "ReturnAnswered"),
+        ("retire", "RetireCall", "RetireAnswered"),
+    ] {
+        let published = at(call);
+        assert_eq!(
+            [
+                shape(&published["requestBody"]),
+                shape(&published["responses"]["200"])
+            ],
+            [takes, answers].map(|name| json!(format!("pool-runner.json#/$defs/{name}"))),
+            "{call}"
+        );
+    }
+    assert_eq!(
+        under_the_pools,
+        [
+            "pools.runner-register",
+            "pools.runner-claim",
+            "pools.runner-return",
+            "pools.runner-retire"
+        ]
+    );
+}
+
 /// Each reference of the contract names a part of it, or a part of another contract, so that no shape is named that nothing publishes.
 ///
 /// Scenario: every reference of the committed contract is followed; then the contract is planted with one that names a definition that the commands' contract lacks, one that names a file that no type writes, and one that names a parameter that the contract lacks.
@@ -242,12 +410,14 @@ fn each_reference_of_the_contract_names_what_is_published() {
 
 /// The contract's parameters admit what the endpoints read, and refuse what they refuse.
 ///
-/// Scenario: texts are read as a command's key and given to the key's schema, each bound of it on both its sides; then the revision that a query expects is read, and given to its schema as the number that it writes, likewise; and so is the line after which a page of the feed begins.
+/// Scenario: texts are read as a command's key and given to the key's schema, each bound of it on both its sides; then the revision that a query expects is read, and given to its schema as the number that it writes, likewise; and so are the line after which a page of the feed begins and the most objects that a page of a collection holds.
 ///
 /// Expected behavior:
 /// - a key of one character, of 255, and of the first and the last visible character of ASCII is read and admitted; one that is empty, of 256, or holds a space, a line feed or a letter of another script is refused by both;
 /// - the revisions 1 and 4294967295 are read and admitted, and 0 and 4294967296 are refused by both;
-/// - the lines 1 and 9007199254740991 are read and admitted, and 0 and 9007199254740992 are refused by both; and a line written with a sign, with a space or as no number is not read.
+/// - the lines 1 and 9007199254740991 are read and admitted, and 0 and 9007199254740992 are refused by both;
+/// - a page of 1 and of 100 objects is read and admitted, and of 0 and of 101 refused by both;
+/// - a line and a number of objects written with a sign, with a space or as no number are not read.
 #[test]
 fn the_contracts_parameters_admit_what_the_endpoints_read() {
     let api = schema(API);
@@ -294,7 +464,15 @@ fn the_contracts_parameters_admit_what_the_endpoints_read() {
         assert_eq!(after(&number.to_string()).is_some(), reads, "{number}");
         assert_eq!(admits(&seq, &json!(number)), reads, "{number}");
     }
+    for (number, reads) in [(1_u64, true), (100, true), (0, false), (101, false)] {
+        assert_eq!(page_limit(&number.to_string()).is_some(), reads, "{number}");
+        assert_eq!(
+            admits(&parameters["limit"]["schema"], &json!(number)),
+            reads,
+            "{number}"
+        );
+    }
     for text in ["+1", "-1", " 1", "", "one"] {
-        assert_eq!(after(text), None, "{text:?}");
+        assert_eq!((after(text), page_limit(text)), (None, None), "{text:?}");
     }
 }
