@@ -17,7 +17,9 @@ use crate::landing::ForgeAnswers;
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, PolicyWhole};
-use crate::{CaseAnswers, Description, Envelope, Listing, Page, Problems, Saying, Served, Up};
+use crate::{
+    CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Saying, Served, Up,
+};
 
 mod api;
 mod bounds;
@@ -101,6 +103,7 @@ pub fn generated() -> Vec<Generated> {
             text: written(sayings()),
         },
         Generated::of("contracts/up.json", answered::<Up>()),
+        Generated::of("contracts/ready.json", schema::<Readiness>()),
         Generated::of("contracts/card-view.json", answered::<CardView>()),
         Generated::of("contracts/cards-page.json", answered::<CardsPage>()),
         Generated::of("contracts/committed.json", answered::<Committed>()),

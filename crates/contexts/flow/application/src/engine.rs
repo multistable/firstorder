@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases as two values, which the engine's loop calls each beat: [`Engine`], the whole cell's, which holds the lease, renews it and gives it back, reads which organisations have work and gives the value of one of them; and [`InOrganisation`], that one's, on whose stores alone the engine takes, follows, looks and advances. Neither holds a policy: each advance reads the one in force.
+//! The engine's use cases as two values, which the engine's loop calls each beat: [`Engine`], the whole cell's, which holds the lease, renews it and gives it back, reads which organisations have work and gives the value of one of them; and [`InOrganisation`], that one's, on whose stores alone the engine takes, follows, advances and performs. Neither holds a policy: each advance reads the one in force.
 
 use std::future::Future;
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
 use board_application::{ArrivalNumber, Inbox, access};
-use flow_domain::{Lease, LeaseNumber};
-use flow_ports::Attempts;
-use landing_application::{Asking, Landing};
+use flow_domain::{EffectId, KeptEffect, Lease, LeaseNumber};
+use flow_ports::{Attempts, Effects};
+use landing_application::Landing;
+use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::{ActorId, CardId, LinkAdded};
+use wire::board::{ActorId, CardId};
 
 use crate::{
-    Advanced, Failing, Failure, Following, Look, Reading, Taking, advance, cards_due, follow_once,
-    give_back_lease, hold_lease, keep_failure, keep_untaken, look, organisations_with_work,
-    renew_lease, take_once,
+    Advanced, Failing, Failure, Following, Performed, Rest, Taking, advance, cards_due,
+    effects_due, follow_once, give_back_lease, hold_lease, keep_failure, keep_untaken,
+    keep_untried, organisations_with_work, perform, renew_lease, take_once,
 };
 
 /// The engine's use cases of the whole cell, as one value that holds what they run on: the loop calls it, and knows no store. What the engine does in an organisation goes through the value that [`Engine::in_organisation`] gives of that one, so that no call mixes two organisations' stores.
@@ -50,13 +51,14 @@ pub trait Engine: Send + Sync {
     /// As [`give_back_lease`](crate::give_back_lease) fails.
     fn give_back(&self, lease: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send;
 
-    /// Returns each organisation of the cell that has work, once, by ascending id, as [`organisations_with_work`](crate::organisations_with_work) does.
+    /// Returns each organisation of the cell that has work, once, by ascending id, with the forge resting until `rest`, where it rests, as [`organisations_with_work`](crate::organisations_with_work) does.
     ///
     /// # Errors
     ///
     /// As [`organisations_with_work`](crate::organisations_with_work) fails.
     fn organisations_with_work(
         &self,
+        rest: Option<Time>,
     ) -> impl Future<Output = Result<Vec<OrganisationId>, Failure>> + Send;
 
     /// Returns the engine's use cases in `organisation`, as [`Organisations::parts`] gives them.
@@ -107,17 +109,7 @@ pub trait InOrganisation: Send + Sync {
     /// As [`cards_due`] fails.
     fn due(&self, limit: NonZeroU16) -> impl Future<Output = Result<Vec<CardId>, Failure>> + Send;
 
-    /// Looks at `card` before its pulls are read, as [`look`](crate::look) does.
-    ///
-    /// # Errors
-    ///
-    /// As [`look`](crate::look) fails.
-    fn look(&self, card: CardId) -> impl Future<Output = Result<Look, Failure>> + Send;
-
-    /// Reads the pulls that `links` name, in one asking of the forge, outside any unit, as landing's [`Landing::read`] does.
-    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a;
-
-    /// Advances `card` for the lease numbered `lease`, with what the beat read of its pulls, `reading`, as [`advance`](crate::advance) does, under the organisation's policy in force.
+    /// Advances `card` for the lease numbered `lease`, as [`advance`](crate::advance) does, under the organisation's policy in force.
     ///
     /// # Errors
     ///
@@ -126,10 +118,38 @@ pub trait InOrganisation: Send + Sync {
         &self,
         lease: LeaseNumber,
         card: CardId,
-        reading: &Reading,
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send;
 
-    /// Keeps, for the lease numbered `lease`, that the look at `card` or its advance failed, as [`keep_failure`] does.
+    /// Returns at most `limit` of the organisation's effects that are due by the store's time now, the earliest due first, or none while the forge rests until `rest`, as [`effects_due`] does.
+    ///
+    /// # Errors
+    ///
+    /// As [`effects_due`] fails.
+    fn owed(
+        &self,
+        limit: NonZeroU16,
+        rest: Option<Time>,
+    ) -> impl Future<Output = Result<Vec<KeptEffect>, Failure>> + Send;
+
+    /// Performs the effect of the row `effect`, for no lease, and writes in `rest` the forge's rest that its try began, as [`perform`](crate::perform) does.
+    ///
+    /// # Errors
+    ///
+    /// As [`perform`](crate::perform) fails.
+    fn perform(
+        &self,
+        effect: EffectId,
+        rest: &mut Option<Rest>,
+    ) -> impl Future<Output = Result<Performed, Failure>> + Send;
+
+    /// Keeps, for no lease, that performing the effect of the row `effect` failed before a try of it began, as [`keep_untried`] does.
+    ///
+    /// # Errors
+    ///
+    /// As [`keep_untried`] fails.
+    fn keep_untried(&self, effect: EffectId) -> impl Future<Output = Result<(), Failure>> + Send;
+
+    /// Keeps, for the lease numbered `lease`, that the advance of `card` failed, as [`keep_failure`] does.
     ///
     /// # Errors
     ///
@@ -195,8 +215,9 @@ where
 
     fn organisations_with_work(
         &self,
+        rest: Option<Time>,
     ) -> impl Future<Output = Result<Vec<OrganisationId>, Failure>> + Send {
-        organisations_with_work(&self.board, &self.flow)
+        organisations_with_work(&self.board, &self.flow, rest)
     }
 
     fn in_organisation(
@@ -207,14 +228,16 @@ where
     }
 }
 
-/// The engine's parts in one organisation, what its use cases there run on: the board's store, the flow's, that of the attempts and access's, each of that organisation, landing over the forge that the program built, which every organisation's parts share, and the organisation itself and its platform's actor. It holds no policy, so that each advance is judged by the one in force.
-pub struct EngineParts<B, F, T, A> {
+/// The engine's parts in one organisation, what its use cases there run on: the board's store, the flow's, those of the attempts and of the effects, and access's, each of that organisation, landing over the forge that the program built, which every organisation's parts share, and the organisation itself and its platform's actor. It holds no policy, so that each advance is judged by the one in force.
+pub struct EngineParts<B, F, T, E, A> {
     /// The board's store.
     pub board: B,
     /// The flow's store, which writes in the board's units.
     pub flow: F,
     /// The flow's store of the attempts of the organisation's turns, which writes in the board's units.
     pub attempts: T,
+    /// The flow's store of the effects that the organisation owes, which writes in the board's units.
+    pub effects: E,
     /// Access's store, which keeps the actor of each person of the policy.
     pub access: A,
     /// Landing, over the forge that the program built.
@@ -225,11 +248,12 @@ pub struct EngineParts<B, F, T, A> {
     pub actor: ActorId,
 }
 
-impl<B, F, T, A> InOrganisation for EngineParts<B, F, T, A>
+impl<B, F, T, E, A> InOrganisation for EngineParts<B, F, T, E, A>
 where
     B: Inbox,
     F: flow_ports::Store<Unit = B::Unit>,
     T: Attempts<Unit = B::Unit>,
+    E: Effects<Unit = B::Unit>,
     A: access::Store,
 {
     fn take(&self, lease: LeaseNumber) -> impl Future<Output = Result<Taking, Failure>> + Send {
@@ -262,21 +286,32 @@ where
         cards_due(&self.board, &self.flow, limit)
     }
 
-    fn look(&self, card: CardId) -> impl Future<Output = Result<Look, Failure>> + Send {
-        look(&self.board, card)
-    }
-
-    fn read<'a>(&'a self, links: &'a [LinkAdded]) -> impl Future<Output = Asking> + Send + 'a {
-        self.landing.read(links)
-    }
-
     fn advance(
         &self,
         lease: LeaseNumber,
         card: CardId,
-        reading: &Reading,
     ) -> impl Future<Output = Result<Advanced, Failure>> + Send {
-        advance(self, lease, card, reading)
+        advance(self, lease, card)
+    }
+
+    fn owed(
+        &self,
+        limit: NonZeroU16,
+        rest: Option<Time>,
+    ) -> impl Future<Output = Result<Vec<KeptEffect>, Failure>> + Send {
+        effects_due(self, limit, rest)
+    }
+
+    fn perform(
+        &self,
+        effect: EffectId,
+        rest: &mut Option<Rest>,
+    ) -> impl Future<Output = Result<Performed, Failure>> + Send {
+        perform(self, effect, rest)
+    }
+
+    fn keep_untried(&self, effect: EffectId) -> impl Future<Output = Result<(), Failure>> + Send {
+        keep_untried(self, effect)
     }
 
     fn keep_failure(

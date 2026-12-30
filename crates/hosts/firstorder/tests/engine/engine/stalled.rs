@@ -34,9 +34,9 @@ const EVER: u32 = 1_000_000;
 enum Part {
     /// From the beat's first call until the follow is kept: the lease held, the organisations with work read, their parts given and the log followed.
     Follow,
-    /// From there until the last unit before the advance is kept: the cards due read, and the card looked at.
-    Look,
-    /// The rest: the card advanced.
+    /// From there until the last unit before the advance is kept: the cards due read, and the policy in force.
+    Due,
+    /// The rest: the card advanced, and the effects due read, of which it owes none.
     Advance,
 }
 
@@ -49,7 +49,7 @@ impl Moving {
         self.0[number - 1]
     }
 
-    /// Returns the numbers of the calls that keep a unit: the follow's, those of the look, and the advance's, which is the beat's last call.
+    /// Returns the numbers of the calls that keep three units: the follow's, the last before the advance, and the advance's. The one unit after it reads the time by which effects are due.
     fn kept_units(&self) -> (usize, usize, usize) {
         let finishes = self
             .0
@@ -57,20 +57,20 @@ impl Moving {
             .zip(1..)
             .filter(|(call, _)| **call == "finish");
         let ends: Vec<usize> = finishes.map(|(_, number)| number).collect();
-        let [followed, .., looked, moved] = ends[..] else {
-            panic!("the beat keeps fewer units than three: {:?}", self.0)
+        let [followed, .., read, moved, _] = ends[..] else {
+            panic!("the beat keeps fewer units than four: {:?}", self.0)
         };
-        assert_eq!(moved, self.0.len(), "{:?}", self.0);
-        (followed, looked, moved)
+        assert_eq!(self.name(moved - 1), "keep_due", "{:?}", self.0);
+        (followed, read, moved)
     }
 
     /// Returns the numbers of the calls of `part`.
     fn part(&self, part: Part) -> Range<usize> {
-        let (followed, looked, moved) = self.kept_units();
+        let (followed, read, _) = self.kept_units();
         match part {
             Part::Follow => 1..followed + 1,
-            Part::Look => followed + 1..looked + 1,
-            Part::Advance => looked + 1..moved + 1,
+            Part::Due => followed + 1..read + 1,
+            Part::Advance => read + 1..self.0.len() + 1,
         }
     }
 
@@ -88,11 +88,8 @@ impl Moving {
 
     /// Returns what is kept once another engine has beaten after one that kept what it did up to the call `number`: the card moved, by the one engine or by the other, which then follows the move's line.
     fn kept_after_the_next(&self, number: usize) -> Kept {
-        if number < self.0.len() {
-            MOVED
-        } else {
-            FINISHED
-        }
+        let (_, _, moved) = self.kept_units();
+        if number < moved { MOVED } else { FINISHED }
     }
 }
 
