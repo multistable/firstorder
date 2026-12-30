@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT p.number, p.files, (\n            SELECT json_object_agg(o.id, json_build_array(o.generation, o.manager))::text\n            FROM objects o WHERE o.org = p.org AND o.collection = $2\n        ) AS objects\n        FROM policies p WHERE p.org = $1 ORDER BY p.number DESC LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "policies",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "files",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "policies",
+            "name": "files"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "objects",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "5d3f3a10658cdbd0a2b128aa2ddcdd2b843d7c892e253a761991b53f780ccd37"
+}

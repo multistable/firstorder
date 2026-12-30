@@ -54,6 +54,7 @@ where
             failure @ (board_application::Failure::Busy(_)
             | board_application::Failure::Raced
             | board_application::Failure::Misused(_)
+            | board_application::Failure::Unread(_)
             | board_application::Failure::Corrupt(_)),
         ) => Err(Unmade::Failed(Failure::Board(failure))),
     }

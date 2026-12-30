@@ -113,6 +113,9 @@ pub(crate) async fn log(test: &TestDatabase, id: &OrganisationId) -> Vec<Entry> 
                 kind,
                 v: _,
             } => panic!("the program does not know the line {seq:?}, of the kind {kind}"),
+            Fed::Unread { seq, card: _, kind } => {
+                panic!("the line {seq:?} does not read as one of the kind {kind}")
+            }
         })
         .collect()
 }

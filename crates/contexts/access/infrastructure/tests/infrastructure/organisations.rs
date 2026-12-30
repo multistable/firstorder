@@ -82,7 +82,7 @@ async fn the_domain_takes_the_ids_that_the_type_takes_and_each_is_a_key() {
 
 /// A member's row is read, and written, by a database role that the row rule binds, in its organisation's transactions alone: a transaction bound to another organisation, or to none, reaches none of it.
 ///
-/// Scenario: `acme` is made with Grace as its member, and `beta` with Ada; the callers' database role, which is granted nothing of the members, is granted their reading and their keeping by hand, as no migration grants them yet; it then reads the members in a transaction bound to `acme`, in one bound to `beta` and in one bound to none, and keeps Grace as a member of `beta` in a transaction bound to `acme`.
+/// Scenario: `acme` is made with Grace as its member, and `beta` with Ada; the callers' database role, which is granted the members' reading alone, is granted their keeping by hand, as no migration grants it; it then reads the members in a transaction bound to `acme`, in one bound to `beta` and in one bound to none, and keeps Grace as a member of `beta` in a transaction bound to `acme`.
 ///
 /// Expected behavior:
 /// - bound to `acme`, it reads Grace's row alone; bound to `beta`, Ada's alone; bound to none, no row;
@@ -94,7 +94,7 @@ async fn a_members_row_is_reached_in_its_organisations_transactions_alone() {
     let ada = made(&empty, "beta", "ada@example.com", 2).await;
     let mut granting = empty.database().begin().await.unwrap();
     sqlx::raw_sql(sqlx::AssertSqlSafe(format!(
-        "GRANT SELECT, INSERT ON members TO {}",
+        "GRANT INSERT ON members TO {}",
         TestDatabase::ROLES.callers
     )))
     .execute(granting.connection())

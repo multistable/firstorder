@@ -31,7 +31,7 @@
           "description": "The arguments that it ran with. Absent where it took none."
         },
         "result": {
-          "$ref": "#/$defs/Object",
+          "$ref": "#/$defs/Board",
           "description": "What it answers."
         },
         "next_actions": {
@@ -55,7 +55,7 @@
         ]
       }
     },
-    "Object": {
+    "Board": {
       "type": "object",
       "properties": {
         "id": {

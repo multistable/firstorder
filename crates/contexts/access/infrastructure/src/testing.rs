@@ -141,7 +141,7 @@ impl Empty {
         writing.finish().await
     }
 
-    /// Returns every member that the store keeps, each its organisation's id and its actor, in that order, as the migrations' database role reads them, which no row rule binds: no call of the store reads them yet.
+    /// Returns every member that the store keeps, each its organisation's id and its actor, in that order, as the migrations' database role reads them, which no row rule binds: a call of the store reads those of its own organisation alone.
     ///
     /// # Errors
     ///

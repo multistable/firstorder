@@ -9,13 +9,13 @@ use axum::extract::rejection::PathRejection;
 use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::on;
-use board_application::{Sender, Store, access, caller, feed, judging};
+use board_application::{Doing, Sender, Store, access, caller, feed, judging};
 use wire::access::OrganisationId;
 use wire::endpoints::FEED_AT;
 
 use crate::answer::{Stop, lines, refused};
 use crate::read::page;
-use crate::{Stores, entered, filter, its, unread, whole};
+use crate::{Stores, entered, filter, unread, whole};
 
 /// Returns the feed's endpoint alone, with no answer of its own to any other path. `stores` makes an organisation's stores, as [`endpoints`](crate::endpoints) says.
 pub(crate) fn endpoints<S, A, M>(stores: M) -> Router
@@ -56,11 +56,12 @@ async fn page_of<S: Store, A: access::Store<Unit = S::Unit>>(
     headers: HeaderMap,
 ) -> Response {
     let work = async {
-        let (signed_in, stores) = entered(stores, &org, &headers).await?;
+        let (signed_in, organisation, stores) =
+            entered(stores, &org, &headers, Doing::Reading).await?;
         let (after, card) = page(uri.query())?;
-        let judging = judging(&stores.board, &stores.access).await?;
+        let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
         let sender = Sender {
-            organisation: &its(&org)?,
+            organisation: &organisation,
             caller: &caller(signed_in, &judging),
         };
         Ok::<_, Stop>(

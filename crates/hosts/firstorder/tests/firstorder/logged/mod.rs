@@ -20,7 +20,7 @@ use crate::served_engine::due_long_ago;
 #[path = "../../shared/logged.rs"]
 mod shared;
 
-pub(crate) use shared::{engine, logged, ours};
+pub(crate) use shared::{ENGINE, engine, logged, ours};
 
 /// Returns the log line, as [`logged`] reads it, of a new connection to a database that is not there now, though the program opened it: at `warn`, with Postgres's code for that, `3D000`, and no name of the database's, its host's or its user's.
 pub(crate) fn no_database() -> Value {

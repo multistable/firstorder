@@ -14,7 +14,9 @@ pub enum Failure {
     Raced,
     /// The caller broke the port's order, or gave a line that has no canonical text, as the sentence says: a lock out of order, as the policy's after any other; the policy's, a key's, a board's or a card's lock after the time was read; a policy, or anything of an object, kept without the policy's lock, after a lock that comes after it, or after the time was read; a line on a card that the unit did not name by [`Store::lock`](crate::Store::lock), or on one that the store does not hold; or an arrival taken that the inbox does not hold or that a unit has taken. The caller refuses with `bug`.
     Misused(&'static str),
-    /// What the store holds, or would write, breaks a bound of its shape, as the sentence says: a number past its bound, a line that does not read, or a part of the store's shape that is missing; or the system gave no random bytes for a line's salt; or the database failed in a way that no other case names, and the sentence says its code. The caller refuses with `bug`.
+    /// A line of a kind and a shape that this program knows, which the call folds a card from or reads a fact from, does not read, as the sentence says by its number and its kind. The caller refuses with `bug`, as for [`Failure::Corrupt`], and says it in the same words. It is a case of its own for whoever goes on without the card, as a page of the feed does: such a line stands until a person mends its row, where a failure of the database may pass, and is not gone past.
+    Unread(String),
+    /// What the store holds, or would write, breaks a bound of its shape, as the sentence says: a number past its bound, or a part of the store's shape that is missing; or the system gave no random bytes for a line's salt; or the database failed in a way that no other case names, and the sentence says its code. The caller refuses with `bug`.
     Corrupt(String),
 }
 

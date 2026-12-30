@@ -64,6 +64,7 @@ impl InOrganisation for Within {
             Ok(Following::Followed {
                 lines: 0,
                 more: false,
+                unread: Vec::new(),
             })
         };
         after(self.script.following, answer)

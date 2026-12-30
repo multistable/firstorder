@@ -17,7 +17,7 @@ use wire::{Code, Refusal};
 use super::{Reader, Said, Words, asking};
 use crate::act::permitted::as_checked;
 use crate::commit::Sender;
-use crate::failed::before_finish;
+use crate::failed::{Doing, met};
 use crate::in_force::access_failed;
 use crate::judging::Judging;
 
@@ -31,7 +31,7 @@ const READS: usize = 10;
 ///
 /// # Errors
 ///
-/// `not_permitted` for a turn, which is told its own card's lines as news, for an automation, whose credential holds no read of a board, and for a caller of a sort that no rule gives any line yet; and `busy` or `bug` where a store failed, as a read before a unit's end answers.
+/// `not_permitted` for a turn, which is told its own card's lines as news, for an automation, whose credential holds no read of a board, and for a caller of a sort that no rule gives any line yet; and `busy` or `bug` where a store failed, as a read is answered.
 pub async fn feed<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
@@ -49,7 +49,7 @@ pub async fn feed<S: Store, A: Grants<S::Unit>>(
     };
     let (items, end) = page(store, access, judging, sender, &mut facts, (after, card))
         .await
-        .map_err(|failure| Box::new(before_finish(failure)))?;
+        .map_err(|failure| met(failure, Doing::Reading))?;
     let items = items.into_iter().map(|item| FeedLine::Item(Box::new(item)));
     Ok(items.chain([FeedLine::End(end)]).collect())
 }
@@ -102,7 +102,7 @@ struct Facts {
     member: bool,
     /// The readers asked of so far, each with whether the reader is one of them.
     held: BTreeMap<Readers, bool>,
-    /// The cards of the lines at hand that may hold private words, but one that holds a newer program's line, which does not fold.
+    /// The cards of the lines at hand that may hold private words, but one that does not fold, since it holds a newer program's line or one that is unread.
     cards: BTreeMap<CardId, Card>,
 }
 
@@ -198,7 +198,7 @@ async fn ask<S: Store, A: Grants<S::Unit>>(
     Ok(())
 }
 
-/// Reads anew each card whose private words one of `lines` may hold, where the reader reads the line at all.
+/// Reads anew each card whose private words one of `lines` may hold, where the reader reads the line at all. A card that does not fold, since a newer program wrote a line of it or one of its lines does not read, is left out, and stops no page: nobody can say who reads its private words, so none are shown. Any other failure of the read fails the page, which may be read again.
 async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Paged]) -> Result<(), Failure> {
     let cards: BTreeSet<CardId> = lines
         .iter()
@@ -213,27 +213,36 @@ async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Paged]) -> Result
                 card: _,
                 kind: _,
                 v: _,
+            }
+            | Fed::Unread {
+                seq: _,
+                card: _,
+                kind: _,
             } => None,
         })
         .collect();
     facts.cards.clear();
     for id in cards {
-        match store.read_card(id).await? {
-            Some(Read::Card(card)) => {
+        match store.read_card(id).await {
+            Ok(Some(Read::Card(card))) => {
                 facts.cards.insert(id, *card);
             }
-            Some(Read::Newer {
-                board: _,
-                kind: _,
-                v: _,
-            })
-            | None => {}
+            Ok(
+                Some(Read::Newer {
+                    board: _,
+                    kind: _,
+                    v: _,
+                })
+                | None,
+            )
+            | Err(Failure::Unread(_)) => {}
+            Err(failure) => return Err(failure),
         }
     }
     Ok(())
 }
 
-/// Returns `paged` as its reader may see it, decided on `facts`, as this function alone decides it: none where they may not read it, as nobody reads a line of a closed board who holds nothing there; its number, its card and its kind alone, where a newer program wrote it; without its words, where a view of its card would not show them; and else whole.
+/// Returns `paged` as its reader may see it, decided on `facts`, as this function alone decides it: none where they may not read it, as nobody reads a line of a closed board who holds nothing there; its number, its card and its kind alone, where a newer program wrote it or it is unread; without its words, where a view of its card would not show them; and else whole.
 fn told(paged: Paged, facts: &Facts) -> Option<FeedItem> {
     if !facts.reads(&paged) {
         return None;
@@ -245,7 +254,8 @@ fn told(paged: Paged, facts: &Facts) -> Option<FeedItem> {
             card,
             kind,
             v: _,
-        } => return Some(FeedItem::newer(seq, card, kind)),
+        }
+        | Fed::Unread { seq, card, kind } => return Some(FeedItem::newer(seq, card, kind)),
     };
     match sort(&entry.event) {
         Sort::Words(_) => {}
@@ -299,6 +309,11 @@ impl Facts {
                     card: _,
                     kind: _,
                     v: _,
+                }
+                | Fed::Unread {
+                    seq: _,
+                    card: _,
+                    kind: _,
                 } => None,
             })
             .filter(|(card, said)| said.read_by(card, self.reader_on(card)) == Words::Withheld)
@@ -335,6 +350,11 @@ fn readers(paged: &Paged) -> Option<Readers> {
             card: _,
             kind: _,
             v: _,
+        }
+        | Fed::Unread {
+            seq: _,
+            card: _,
+            kind: _,
         } => of_its_board(),
     }
 }
@@ -348,6 +368,11 @@ fn seq(line: &Fed) -> Seq {
             card: _,
             kind: _,
             v: _,
+        }
+        | Fed::Unread {
+            seq,
+            card: _,
+            kind: _,
         } => *seq,
     }
 }
