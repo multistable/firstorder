@@ -150,10 +150,10 @@ async fn a_reading_keeps_no_askers_span_open() {
 
 /// No line, no span, no failure and no `Debug` of the adapter's holds a code, a verifier, a token or a claim's value, whatever comes of an exchange.
 ///
-/// Scenario: a logger at the loudest level hears a browser sent to a stand-in, and codes exchanged there for a whole token, for one that another key signed, for one whose claims are no object, for a refusal that repeats the code and for no answer; what each comes to is written by its `Debug`, but for the claims, which are the domain's to hide.
+/// Scenario: a logger at the loudest level hears a browser sent to a stand-in, and codes exchanged there for a whole token, for one that another key signed, for one whose claims are no object, for a refusal that repeats the code and for no answer; what each comes to is written by its `Debug`, the claims of the whole token among it.
 ///
 /// Expected behavior:
-/// - the logger heard the adapter's spans;
+/// - the whole token gives its claims, and each other exchange its failure, and the logger heard the adapter's spans;
 /// - neither its lines nor what was written holds the code, the verifier, the state, the nonce, a token or a part of one, the subject or the address of the person.
 #[tokio::test]
 async fn nothing_that_is_written_holds_a_code_a_token_or_a_claim() {
@@ -172,27 +172,25 @@ async fn nothing_that_is_written_holds_a_code_a_token_or_a_claim() {
     written.push(format!("{:?}", issuer.begin(&request).await.unwrap()));
     for token in &tokens {
         stand_in.gives(token);
-        let told = exchange(&issuer).await.map(|_| "claims");
-        written.push(format!("{told:?}"));
+        written.push(format!("{:?}", exchange(&issuer).await));
     }
     let refusal = json!({"error": "invalid_grant", "error_description": "a-code has ended"});
     for given in [answer(400, &refusal), ResponseTemplate::new(503)] {
         stand_in.answers(EXCHANGE, given);
-        let told = exchange(&issuer).await.map(|_| "claims");
-        written.push(format!("{told:?}"));
+        written.push(format!("{:?}", exchange(&issuer).await));
     }
     written.push(format!("{:?} {issuer:?}", code("a-code")));
 
     let untrusted = |why: Untrusted| format!("Err(Untrusted({why:?}))");
-    let expected = [
-        "SignInAddress(…)".to_owned(),
-        r#"Ok("claims")"#.to_owned(),
+    let failed = [
         untrusted(Untrusted::Signature),
         untrusted(Untrusted::Unread),
         "Err(Refused(Code))".to_owned(),
         "Err(Away(Unreachable))".to_owned(),
     ];
-    assert_eq!(written[..6], expected);
+    assert_eq!(written[0], "SignInAddress(…)");
+    assert!(written[1].starts_with("Ok(Claims {"), "{}", written[1]);
+    assert_eq!(written[2..6], failed);
     assert_eq!(lines.spans().len(), 7);
     written.push(lines.text());
     let mut kept = vec![
