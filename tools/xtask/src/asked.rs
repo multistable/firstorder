@@ -25,7 +25,7 @@ cargo xtask doctor [--install]
     exit 0: each is in place; 1: one is not; 2: an install failed, or `tools/xtask/tools.toml` cannot be read
 cargo xtask map [--format text|json|github]
     prints each crate and each import of the workspace that `crates/map.toml` refuses
-    exit 0: none; 1: at least one; 2: cargo, the map or a folder below `crates/` cannot be read
+    exit 0: none; 1: at least one; 2: cargo, the map or a folder below `crates/` cannot be read, or the map is not of its form
 cargo xtask shape [--format text|json|github]
     prints each folder that holds too many files of code, each crate that does not take the workspace's lints, and each example that must not compile with no twin beside it that does
     exit 0: none; 1: at least one; 2: cargo, git or a file that it judges cannot be read
