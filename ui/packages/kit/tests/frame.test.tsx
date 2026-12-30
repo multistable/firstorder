@@ -4,6 +4,7 @@ import type { ReactElement } from "react";
 import { expect, test } from "vitest";
 
 import { Bar, type Place, Where } from "../src/frame/index.ts";
+import type { Width } from "../src/text/index.ts";
 import { boards, onPage, parts, press, wired } from "./helpers/page.ts";
 import { drawn as written, signed } from "./helpers/signed.ts";
 
@@ -23,12 +24,12 @@ const ADDRESSES = {
 };
 
 /** Returns the bar of the boards' organisation, on a page that stands in the place given. */
-function bar(at: Place, size: "desk" | "phone", initials = "TR"): ReactElement {
+function bar(at: Place, width: Width, initials = "TR"): ReactElement {
   return (
     <Bar
       organisation="Quillmoor"
       initials={initials}
-      size={size}
+      width={width}
       at={at}
       addresses={ADDRESSES}
       onSearch={press}
@@ -39,7 +40,7 @@ function bar(at: Place, size: "desk" | "phone", initials = "TR"): ReactElement {
 /**
  * Every bar of the signed boards is the kit's, at a desk and on a phone.
  *
- * Scenario: the bar is drawn at both sizes for each of the three people who read the boards, on a page
+ * Scenario: the bar is drawn at both widths for each of the three people who read the boards, on a page
  * that stands in Projects.
  *
  * Expected behavior:
@@ -48,7 +49,7 @@ function bar(at: Place, size: "desk" | "phone", initials = "TR"): ReactElement {
 test("the bar is drawn as the signed boards draw it", () => {
   const drawn = parts(
     ["TR", "PL", "JH"].flatMap((initials) =>
-      (["desk", "phone"] as const).map((size) => bar("projects", size, initials)),
+      (["desk", "phone"] as const).map((width) => bar("projects", width, initials)),
     ),
   );
 
@@ -59,12 +60,12 @@ test("the bar is drawn as the signed boards draw it", () => {
 /**
  * The bar says which place the page stands in, and Search tells of its press.
  *
- * Scenario: the bar is drawn at a desk in each of its two places, and at both sizes with a function for
+ * Scenario: the bar is drawn at a desk in each of its two places, and at both widths with a function for
  * Search.
  *
  * Expected behavior:
  * - in each place, that place alone is the current page;
- * - at each size, Search is the one press of the bar, and is given the function.
+ * - at each width, Search is the one press of the bar, and is given the function.
  */
 test("the bar says where the page stands, and tells of Search", () => {
   const current = (at: Place): string[] =>

@@ -43,9 +43,9 @@ function Brief({ port, holding }: Drawn): ReactElement {
 
 /** The body of the page. */
 export function Body(drawn: Drawn): ReactElement {
-  const { port, size, holding } = drawn;
-  const parts = { port, size, holding };
-  return size === "desk" ? (
+  const { port, width, holding } = drawn;
+  const parts = { port, width, holding };
+  return width === "desk" ? (
     <>
       <Head {...parts} />
       <div className="grid">

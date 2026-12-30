@@ -5,7 +5,7 @@ import { expect, test } from "vitest";
 
 import { pieceOf } from "../src/pages/piece/adapter/adapter.ts";
 import { sender } from "../src/shell/calls.ts";
-import { addressOf, type Words } from "../src/shell/link.ts";
+import { addressOf, type WordsOf } from "../src/shell/link.ts";
 
 /**
  * No link leads to the page of a piece while its adapter lacks a fact or an act.
@@ -33,11 +33,11 @@ test("no link leads to a page that is not built", () => {
  * - it refuses the words that lack one, and those that give one by another name.
  */
 test("an address with a word missing does not compile", () => {
-  const both: Words<"/plans/:plan/pieces/:piece"> = { plan: "PLT-7", piece: "PLT-28" };
+  const both: WordsOf<"/plans/:plan/pieces/:piece"> = { plan: "PLT-7", piece: "PLT-28" };
   // @ts-expect-error -- the pattern names a piece too
-  const one: Words<"/plans/:plan/pieces/:piece"> = { plan: "PLT-7" };
+  const one: WordsOf<"/plans/:plan/pieces/:piece"> = { plan: "PLT-7" };
   // @ts-expect-error -- the pattern names a piece, and no key
-  const other: Words<"/pieces/:piece"> = { key: "PLT-28" };
+  const other: WordsOf<"/pieces/:piece"> = { key: "PLT-28" };
 
   expect([both, one, other].map((words) => Object.keys(words))).toEqual([
     ["plan", "piece"],

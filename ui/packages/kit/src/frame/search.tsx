@@ -3,16 +3,17 @@
 import type { ReactElement } from "react";
 
 import { KeyCap } from "../field/index.ts";
+import type { Width } from "../text/index.ts";
 
 /** The press of Search, at a desk or on a phone. */
 export function Search({
-  size,
+  width,
   onPress,
 }: {
-  readonly size: "desk" | "phone";
+  readonly width: Width;
   readonly onPress: () => void;
 }): ReactElement {
-  return size === "desk" ? (
+  return width === "desk" ? (
     <button className="k-input" type="button" aria-keyshortcuts="Meta+K" onClick={onPress}>
       <span className="note">Search</span>
       <KeyCap>⌘K</KeyCap>

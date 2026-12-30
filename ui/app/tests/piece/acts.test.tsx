@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // What each press of a piece's page does: one call of its port, or something that opens on the page.
+import type { Width } from "firstorder-kit/text";
 import { expect, test } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
-import { AT_FIRST, type Held, type Place } from "../../src/pages/piece/drawn.ts";
+import { type ActPlace, AT_FIRST, type Held } from "../../src/pages/piece/drawn.ts";
 import {
   answered,
   brief,
@@ -21,21 +22,16 @@ import { press, pressesOf } from "../helpers/presses.ts";
 /** What a press did: the calls of the port, where the act was taken and what it uses up, and each change of what the page holds, with the step that it opened or shut. */
 interface Did {
   readonly calls: unknown[][];
-  readonly taken: [at: Place, spent: Partial<Held> | undefined][];
-  readonly changes: [part: Partial<Held>, step?: Place][];
+  readonly taken: [at: ActPlace, spent: Partial<Held> | undefined][];
+  readonly changes: [part: Partial<Held>, step?: ActPlace][];
 }
 
 /** Takes a press of a page that holds these things. */
-function take(
-  port: PiecePort,
-  size: "desk" | "phone",
-  words: string,
-  held: Partial<Held> = {},
-): Did {
+function take(port: PiecePort, width: Width, words: string, held: Partial<Held> = {}): Did {
   const { port: kept, calls } = recorded(port);
   const taken: Did["taken"] = [];
   const changes: Did["changes"] = [];
-  const holding: Holding<Held, Place> = {
+  const holding: Holding<Held, ActPlace> = {
     held: { ...AT_FIRST, ...held },
     refusal: undefined,
     change: (part, step) => {
@@ -46,7 +42,7 @@ function take(
       void act();
     },
   };
-  press(Body({ port: kept, size, holding }), words);
+  press(Body({ port: kept, width, holding }), words);
   return { calls, taken, changes };
 }
 
@@ -195,7 +191,7 @@ test("a page stands without Restart and Trace", () => {
   const { restart: _restart, ...acts } = paused.acts;
   const port = { ...paused, acts, piece: { ...paused.piece, traced: false } };
 
-  expect(pressesOf(Body({ port, size: "desk", holding: still({ menu: true }) }))).toEqual([
+  expect(pressesOf(Body({ port, width: "desk", holding: still({ menu: true }) }))).toEqual([
     "Resume",
     "Take over",
     "More",

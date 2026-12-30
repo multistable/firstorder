@@ -14,18 +14,18 @@ interface Held {
 }
 
 /** Where on that page an act is taken. */
-type Place = "box" | "step";
+type ActPlace = "box" | "step";
 
 /** The page as its reader uses it: what it holds now, and what each press or key does, once it is drawn. */
 interface Page {
-  readonly now: () => Holding<Held, Place>;
-  readonly change: (part: Partial<Held>, step?: Place) => Promise<void>;
-  readonly take: (at: Place, act: () => Done, spent?: Partial<Held>) => Promise<void>;
+  readonly now: () => Holding<Held, ActPlace>;
+  readonly change: (part: Partial<Held>, step?: ActPlace) => Promise<void>;
+  readonly take: (at: ActPlace, act: () => Done, spent?: Partial<Held>) => Promise<void>;
 }
 
 /** Opens the page, with nothing written and the step shut. */
 async function opened(): Promise<Page> {
-  const now = await running(() => useHolding<Held, Place>({ words: "", step: false, why: "" }));
+  const now = await running(() => useHolding<Held, ActPlace>({ words: "", step: false, why: "" }));
   return {
     now,
     change: (part, step) =>

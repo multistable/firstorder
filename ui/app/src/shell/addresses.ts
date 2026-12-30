@@ -11,7 +11,7 @@ import { project } from "../pages/project/page.ts";
 import { projects } from "../pages/projects/page.ts";
 import { settings } from "../pages/settings/page.ts";
 import { signIn } from "../pages/sign-in/page.ts";
-import type { Held, Page } from "./page.ts";
+import type { AddressWords, Page } from "./page.ts";
 
 /** Every address, as a pattern whose words after `:` name what it holds, with its page. Each keeps its own type, by which `link.ts` tells a built page from another. */
 export const ADDRESSES = [
@@ -27,7 +27,7 @@ export const ADDRESSES = [
 /** Returns the pattern, the page and the words of an address of the table, or nothing for another. */
 export function addressed(
   path: string,
-): { readonly pattern: string; readonly page: Page; readonly held: Held } | undefined {
+): { readonly pattern: string; readonly page: Page; readonly held: AddressWords } | undefined {
   const parts = path.split("/");
   for (const [pattern, page] of ADDRESSES) {
     const named = pattern.split("/");
