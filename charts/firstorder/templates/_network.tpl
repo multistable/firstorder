@@ -39,6 +39,19 @@ port of its address, 5432 where the address names none, and the cluster's resolv
       protocol: TCP
 {{- end -}}
 
+{{- /* The one address at which EKS Pod Identity hands a pod the cloud role of its own service
+account, which each part reaches, and the job before a roll-out alike, since a login by `token` is
+signed with that role. It is no value, since it has one answer. It is not the node's metadata
+address, which hands out the node's role. */ -}}
+{{- define "firstorder.network.cloud-role" -}}
+- to:
+    - ipBlock:
+        cidr: 169.254.170.23/32
+  ports:
+    - port: 80
+      protocol: TCP
+{{- end -}}
+
 {{- /* Fails the render where what scrapes the front's metrics selects every pod of the way in,
 since the way in would then reach the port of its metrics: where each label that `network.metrics`
 names, of the namespace and of the pods, is one of `network.wayIn`'s. */ -}}
