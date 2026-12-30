@@ -7,6 +7,7 @@ import { afterEach, expect, test, vi } from "vitest";
 
 import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
 import type { Standing } from "../../src/pages/piece/port.ts";
+import { sender } from "../../src/shell/calls.ts";
 import { ask, CARD, comment, CREATED, lacking, line, PEOPLE, reading } from "../helpers/card.ts";
 import { AT, CREDENTIALS, read } from "../helpers/read.ts";
 import { serve } from "../helpers/serve.ts";
@@ -312,5 +313,5 @@ const UNDRAWN: readonly (readonly [string, Held])[] = [
 test.for(UNDRAWN)("a piece that %s gives no port", async ([, [holds, lines]]) => {
   serve(reading({ ...CARD, ...holds }, lines));
 
-  await expect(pieceOf(CREDENTIALS, AT, lacking())).resolves.toEqual({ kind: "undrawn" });
+  await expect(pieceOf(CREDENTIALS, AT, sender(), lacking())).resolves.toEqual({ kind: "undrawn" });
 });
