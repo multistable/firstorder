@@ -13,6 +13,7 @@ use access_application::{
 use access_domain::Email;
 use access_ports::Found;
 use access_ports::suite::{LONG_AGO, keep_automations_token, keep_persons_token, keep_pools_token};
+use firstorder_http::testing::of_http_alone;
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
@@ -351,12 +352,14 @@ fn until_closed(stream: &mut impl Read) -> String {
     String::from_utf8(bytes).unwrap()
 }
 
-/// Returns the status and the JSON of the answer `text`, which must be whole: of an answer that is lines, the list of them, each ended by a line feed.
+/// Returns the status and the JSON of the answer `text`, which must be whole: of an answer that is lines, the list of them, each ended by a line feed. The fix of a refusal is held to be true at both doors, so that each refusal that a test meets is.
 pub(crate) fn parsed(text: &str) -> (u16, Value) {
     let status = text.split(' ').nth(1).unwrap().parse().unwrap();
     let (head, body) = text.split_once("\r\n\r\n").unwrap();
     if !head.contains("content-type: application/x-ndjson") {
-        return (status, serde_json::from_str(body).unwrap());
+        let answer = serde_json::from_str(body).unwrap();
+        assert_eq!(of_http_alone(&answer), None, "{answer}");
+        return (status, answer);
     }
     let lines = body.strip_suffix('\n').unwrap().split('\n');
     let lines = lines.map(|line| serde_json::from_str::<Value>(line).unwrap());

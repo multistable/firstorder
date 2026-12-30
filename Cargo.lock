@@ -1200,6 +1200,7 @@ dependencies = [
  "firstorder-flow-infrastructure",
  "firstorder-flow-ports",
  "firstorder-flow-processes",
+ "firstorder-http",
  "firstorder-landing-application",
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
@@ -1482,6 +1483,7 @@ name = "firstorder-http"
 version = "0.1.0-alpha.1"
 dependencies = [
  "axum",
+ "firstorder-http",
  "firstorder-wire",
  "serde",
  "serde_json",

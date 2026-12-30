@@ -20,6 +20,8 @@
 
 mod answer;
 mod read;
+#[cfg(feature = "testing")]
+pub mod testing;
 
 pub use answer::{
     Asked, ELSEWHERE, REPORT, Stop, answered, bug, lines, not_looked_up, nowhere, refused, unended,

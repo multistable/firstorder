@@ -12,6 +12,10 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# What a test of an endpoint holds a refusal's fix to, which nothing but a test asks.
+testing = []
+
 [dependencies]
 # A request's parts, an answer, and what a router matches a method by: `http1` and `tokio`, as whoever serves the endpoints runs them.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
@@ -25,5 +29,8 @@ tracing.workspace = true
 wire.workspace = true
 
 [dev-dependencies]
+# The crate itself, with the feature `testing` for its own tests, under its own name: cargo
+# links a crate's dependency on itself by that name alone.
+firstorder-http = { path = ".", features = ["testing"] }
 # The test's own logger, by which a test reads the log line of a failed request.
 tracing-subscriber.workspace = true

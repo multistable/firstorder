@@ -104,6 +104,8 @@ client = { workspace = true, features = ["testing"] }
 # The program that stands in for this one in a runner's tests is held to flow's own table of
 # an attempt.
 flow-domain.workspace = true
+# Each refusal's fix that a test of an endpoint reads is held to what is true at both doors.
+firstorder-http = { workspace = true, features = ["testing"] }
 runner = { workspace = true, features = ["testing"] }
 # The unit tests of `up` start its Postgres from the crate's stand-ins, and those of a real one
 # from its maker's build, which they reach as the program reaches its database.
