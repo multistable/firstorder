@@ -1,0 +1,92 @@
+// SPDX-License-Identifier: Apache-2.0
+// A signed board and a page of the app, each as an outline of what it draws, so that a test says where
+// the two differ without a browser: a line for each element and for each text, in their order. The
+// command `screens` holds what this cannot see: where each part stands, its colours and the picture.
+import { readFileSync } from "node:fs";
+
+import { classList, elements, parse, parseFragment } from "firstorder-ui-tools/boards";
+import type { ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+
+type Element = ReturnType<typeof elements>[number];
+
+/** The signed boards. */
+const BOARDS = new URL("../../../design-system/canvases/screens/", import.meta.url);
+
+/** The attributes that say what an element is. An address, and an id that a page chooses, are left out. */
+const SAID = /^(?:role|type|title|placeholder|disabled|scope|rows|for|data-(?!screen).+|aria-.+)$/u;
+
+/** Writes a style in one form. */
+function styled(style: string): string {
+  return style
+    .split(";")
+    .map((one) => one.replace(/\s*:\s*/u, ": ").trim())
+    .join("; ");
+}
+
+/**
+ * Returns an element's line. A press that a board draws as a link is a button on a page, and the place
+ * where the reader stands is the current page: the app's list of departures says both.
+ */
+function lineOf(element: Element): string {
+  const attributes = new Map(element.attrs.map(({ name, value }) => [name, value]));
+  const classes = classList(element);
+  const press =
+    classes.includes("k-link") &&
+    (attributes.has("aria-expanded") || attributes.get("href") === "#earlier");
+  if (press) {
+    attributes.set("type", "button");
+  }
+  if (attributes.get("aria-selected") === "true") {
+    attributes.set("aria-current", "page");
+  }
+  attributes.delete("aria-selected");
+  const said = [...attributes]
+    .filter(([name]) => SAID.test(name))
+    .map(([name, value]) => `${name}=${value}`)
+    .toSorted();
+  const style = attributes.get("style");
+  return [
+    press ? "button" : element.tagName,
+    ...classes.toSorted().map((name) => `.${name}`),
+    ...said,
+    ...(style === undefined ? [] : [styled(style)]),
+  ].join(" ");
+}
+
+/** Returns the lines of an element and of all that it holds. What only holds a press and its menu is no line of its own. */
+function outline(element: Element): string[] {
+  const inside = element.childNodes.flatMap((child) => {
+    if ("tagName" in child) {
+      return outline(child);
+    }
+    const text = child.nodeName === "#text" && "value" in child ? child.value.trim() : "";
+    return text === "" ? [] : [`"${text.replaceAll(/[ \n]+/gu, " ")}"`];
+  });
+  return classList(element).includes("floats") ? inside : [lineOf(element), ...inside];
+}
+
+/** Returns the outline of a page, or of a board, from its `.k-board`. */
+function root(all: readonly Element[]): string[] {
+  const board = all.find((element) => classList(element).includes("k-board"));
+  return board === undefined ? [] : outline(board);
+}
+
+/** Returns the outline of a signed board, by its file's name up to its width, and that width. */
+export function boardAt(name: string, width: 390 | 1440): string[] {
+  const text = readFileSync(new URL(`${name}-${String(width)}-light.dc.html`, BOARDS), "utf8");
+  return root(elements(parse(text)));
+}
+
+/** Returns the outline of a page as React writes it. */
+export function pageAs(page: ReactNode): string[] {
+  return root(elements(parseFragment(renderToStaticMarkup(page))));
+}
+
+/** Returns the words of a part, in their order. */
+export function wordsOf(part: ReactNode): string {
+  return elements(parseFragment(renderToStaticMarkup(part)))
+    .flatMap(({ childNodes }) => childNodes)
+    .flatMap((node) => (node.nodeName === "#text" && "value" in node ? [node.value] : []))
+    .join(" ");
+}
