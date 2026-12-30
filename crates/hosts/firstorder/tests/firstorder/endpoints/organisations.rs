@@ -12,8 +12,8 @@ use tokio::net::TcpListener;
 use wire::access::OrganisationId;
 
 use crate::calls::{
-    BETA, CARD, COMMITTED, OTHER, answer_text, beta, by, cards_of, create, ended_token, http,
-    made_up, pairs, parsed, pools_token, read, read_in, served, serving, settings_of,
+    BETA, CARD, COMMITTED, ENDPOINTS, OTHER, answer_text, beta, by, cards_of, create, ended_token,
+    http, made_up, pairs, parsed, pools_token, read, read_in, served, serving, settings_of,
 };
 use crate::organisations::migrated;
 use crate::policy::folder;
@@ -83,7 +83,7 @@ fn not_signed_in() -> (u16, Value, Value) {
             "retryable": false,
         }),
         json!(
-            "Call with a live token of ours: on this machine's own server, for the organisation `local`, the one that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token."
+            "Call with a laptop's live token, the one type that this endpoint takes: on this machine's own server, for the organisation `local`, the one that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token."
         ),
     )
 }
@@ -408,7 +408,7 @@ async fn two_organisations_reach_their_own_card_of_one_id_and_one_key() {
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created; the first token then creates the card 2, comments on the card 1 and reads it, each at its address with no organisation in it; the cards are read at `local`.
 ///
 /// Expected behavior:
-/// - each of the three is 422 `bad_request`, that no endpoint answers it, by its method and its path, and its fix names the five endpoints as they are;
+/// - each of the three is 422 `bad_request`, that no endpoint answers it, by its method and its path, and its fix names each endpoint as it is;
 /// - the card 1 stands at its revision 1, and there is no card 2.
 #[tokio::test]
 async fn an_address_that_names_no_organisation_is_no_endpoints() {
@@ -452,10 +452,7 @@ async fn an_address_that_names_no_organisation_is_no_endpoints() {
                 &json!(format!("No endpoint answers `{method} {path}`."))
             )
         );
-        assert_eq!(
-            fix,
-            "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed` and `GET /v1/orgs/{org}/settings`."
-        );
+        assert_eq!(fix, ENDPOINTS);
     }
     assert_eq!(first["result"]["revision"], 1, "{first}");
     assert_eq!(second["error"]["code"], "no_card", "{second}");

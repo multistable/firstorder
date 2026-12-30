@@ -21,7 +21,7 @@ The root hub; each hub below adds to it.
 - [`charts/`](charts/AGENTS.md): the Helm charts that install the program in a cluster.
 - [`crates/`](crates/AGENTS.md): the crates of the program: the program itself, its commands and the published language.
 - [`docs/`](docs/AGENTS.md): the public prose: what firstorder promises, decides and stands for.
-- [`packaging/`](packaging/): what packs the built program into its wheels and its image, and the placeholders that hold the packages' names until the first release.
+- [`packaging/`](packaging/): what packs the wheels, the image and the Helm charts, and the placeholders that hold the packages' names until the first release.
 - [`python/`](python/AGENTS.md): the Python tools, and the packages to come.
 - [`terraform/`](terraform/AGENTS.md): the Terraform modules.
 - [`tools/`](tools/AGENTS.md): the repository's own tools: `xtask`, which judges a change, and `hooks`, which run it before a push and in a coding session.
