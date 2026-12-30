@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Every address but a range that ends just before the node's metadata address.
+# Helm says: at '/network/outside/0/except': no items match contains schema
+network:
+  outside:
+    - cidr: 0.0.0.0/0
+      except:
+        - 10.0.0.0/8
+        - 169.254.169.0/25

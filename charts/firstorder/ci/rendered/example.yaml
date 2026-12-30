@@ -66,6 +66,12 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 169.254.170.23/32
+      ports:
+        - port: 80
+          protocol: TCP
 
 ---
 # Source: firstorder/templates/networkpolicy.yaml
@@ -110,12 +116,20 @@ spec:
           protocol: UDP
         - port: 53
           protocol: TCP
-    # What it calls outside, over HTTPS.
+    - to:
+        - ipBlock:
+            cidr: 169.254.170.23/32
+      ports:
+        - port: 80
+          protocol: TCP
+    # What it calls outside, over HTTPS. The schema refuses a range that holds the node's
+    # metadata address, 169.254.169.254, and does not leave it out.
     - to:
         - ipBlock:
             cidr: "0.0.0.0/0"
             except:
               - "10.0.0.0/8"
+              - "169.254.0.0/16"
         - ipBlock:
             cidr: "10.0.8.0/24"
       ports:
@@ -507,9 +521,10 @@ spec:
 ---
 # Source: firstorder/templates/networkpolicy-migrate.yaml
 # SPDX-License-Identifier: Apache-2.0
-# What the job before a roll-out reaches: the database and the resolver of names, and nothing
-# reaches it. It is made before the job, at each install and upgrade, as its service account is,
-# since on a first install nothing of the release exists before its hooks run.
+# What the job before a roll-out reaches: the database, the resolver of names and the address that
+# hands a pod its cloud role, and nothing reaches it. It is made before the job, at each install and
+# upgrade, as its service account is, since on a first install nothing of the release exists before
+# its hooks run.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -553,6 +568,12 @@ spec:
         - port: 53
           protocol: UDP
         - port: 53
+          protocol: TCP
+    - to:
+        - ipBlock:
+            cidr: 169.254.170.23/32
+      ports:
+        - port: 80
           protocol: TCP
 
 ---
