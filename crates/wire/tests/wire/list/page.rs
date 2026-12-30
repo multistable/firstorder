@@ -80,12 +80,13 @@ fn a_page_that_begins_later_counts_the_whole_list() {
     );
 }
 
-/// A page ends before what it holds passes the bytes that its caller names, but lists one at the least, so that a reader who goes on from its last reaches the end of the list.
+/// A page lists as many things as fit in the bytes that its caller names, and ends before what it holds passes them, but lists one at the least, so that a reader who goes on from its last reaches the end of the list.
 ///
-/// Scenario: of twenty texts of 1000 characters, and among them one of 20000, the pages of 10000 bytes at the most, and of a hundred at the most, are made one after another, each from the one after the last before it, until one was not cut.
+/// Scenario: of twenty texts, the eighth of 20000 characters and each other of 1000, the pages of 10000 bytes at the most, and of a hundred at the most, are made one after another, each from the one after the last before it, until one was not cut. JSON writes a text of 1000 in 1002 bytes, its two quotes counted, and a comma after it, so 1003. A page keeps 4096 bytes for the answer about its things, so five fill it to 9111, and a sixth would to 10114.
 ///
 /// Expected behavior:
-/// - the pages hold every text once, in the list's order;
+/// - the pages list 5, then the 2 before the longest, then the longest alone, and then 5, 5 and 2 of the twelve after it;
+/// - they hold every text once, in the list's order;
 /// - each is of 10000 bytes at the most as it is written, but the one that lists the longest, which lists nothing else;
 /// - each but the last says that it was cut.
 #[test]
@@ -102,6 +103,8 @@ fn a_page_ends_before_its_bytes_pass_the_most_and_lists_one_at_the_least() {
         pages.push(page);
     }
 
+    let counts: Vec<&Value> = pages.iter().map(|page| &page["count"]).collect();
+    assert_eq!(counts, [5, 2, 1, 5, 5, 2]);
     assert_eq!(read, all);
     for page in &pages {
         let longest = page["items"][0].as_str().unwrap().len() > 1000;

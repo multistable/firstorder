@@ -252,13 +252,14 @@ async fn an_address_that_names_no_tag_is_refused_in_one_text() {
     assert_eq!(refused, vec![one; 4]);
 }
 
-/// A page ends before the bytes that a client reads of an answer do, whatever its objects hold, and says where the next begins.
+/// A page lists as many objects as fit in the bytes that a client reads of an answer, ends before one more would pass them, and says where the next begins.
 ///
-/// Scenario: a page of any number of objects is read, from the first, of a collection of 27 that hold 400000 characters each, which are 10800000 together, by the use case that lists the tags.
+/// Scenario: a page of any number of objects is read, from the first, of a collection of 27 that hold 400000 characters each, by the use case that lists the tags. JSON writes each object in 400165 bytes: its spec in 400002, with its quotes, and its other fields, their names and its braces in 163; and one more is the comma after it. So 26 of them, with the 4096 bytes that a page keeps for the answer about its things, are 10408412, and 27 would be 10808578, past the 10485760 of 10 MiB.
 ///
 /// Expected behavior:
-/// - the answer that holds the page is 10485760 bytes at the most;
-/// - the page lists one tag at the least and not every one, says that it was cut and that there are 27 in all, and gives the address of the page after its last, with no `limit`, since it was asked for none.
+/// - the page lists 26, `t00` to `t25`, says that it was cut and that there are 27 in all, and gives the address of the page after its last, with no `limit`, since it was asked for none;
+/// - the first object is of the bytes that the scenario counts;
+/// - the answer that holds the page is 10485760 bytes at the most.
 #[tokio::test]
 async fn a_page_ends_before_its_bytes_do() {
     let empty = kept(&["main"]).await;
@@ -269,16 +270,19 @@ async fn a_page_ends_before_its_bytes_do() {
 
     let answer = Envelope::answered("tags", page.unwrap(), Vec::new());
     let page = &serde_json::to_value(&answer).unwrap()["result"];
-    let count = page["count"].as_u64().unwrap();
-    assert!((1..27).contains(&count), "{count}");
+    let items = page["items"].as_array().unwrap();
+    let ids: Vec<Value> = items.iter().map(|object| object["id"].clone()).collect();
+    let fit: Vec<String> = (0..26).map(|n| format!("t{n:02}")).collect();
+    assert_eq!(ids, fit);
     assert_eq!(
-        (&page["total"], &page["truncated"]),
-        (&json!(27), &json!(true))
+        [&page["count"], &page["total"], &page["truncated"]],
+        [&json!(26), &json!(27), &json!(true)]
     );
-    let last = page["items"].as_array().unwrap().last().unwrap()["id"].clone();
-    let next = format!("?after={}` for the next page.", last.as_str().unwrap());
-    let guidance = page["guidance"].as_str().unwrap();
-    assert!(guidance.ends_with(&next), "{guidance}");
+    assert_eq!(
+        page["guidance"],
+        "More of the 27 stand after `t25`: ask `GET /v1/orgs/acme/tags?after=t25` for the next page."
+    );
+    assert_eq!(items[0].to_string().len(), 400_165);
     assert_eq!(LONGEST_ANSWER, 10_485_760, "say the new bound above");
     let bytes = serde_json::to_vec(&answer).unwrap().len();
     assert!(bytes <= 10_485_760, "{bytes} bytes");
