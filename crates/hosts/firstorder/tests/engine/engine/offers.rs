@@ -6,7 +6,6 @@ use flow_application::{
     AfterStop, Attempts, LeaseNumber, Offering, Pausing, Resuming, Store as _, offer, pause,
     resume, stop,
 };
-use flow_domain::LAPSES_AFTER_MINUTES;
 use pg::Transaction;
 use wire::access::Kind;
 use wire::board::ActorId;
@@ -18,8 +17,8 @@ use super::{Both, card};
 /// The pool that every order of [`order`] is for.
 pub(super) const POOL: &str = "main";
 
-/// How long after a claim was last heard of it lapses, in seconds.
-pub(super) const LAPSES_AFTER: u32 = LAPSES_AFTER_MINUTES * 60;
+/// How long after a claim was last heard of it lapses, in seconds: fifteen minutes, as the flow page (`docs/spec/flow.md`) states. The tests write it out, and read it from no constant of the program, so that they hold the program to it.
+pub(super) const LAPSES_AFTER: u32 = 900;
 
 /// Claims every attempt that is offered, as the runner (of a pool) `one`, at the time of its offer.
 const CLAIM: &str =
