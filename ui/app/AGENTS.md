@@ -58,7 +58,7 @@ Owns:
 - **way in**: how a piece came in: board's **channel**.
 - **broken**: a place of the organisation's set-up that is broken; disabled, suspended and repair are said of the places themselves.
 
-Reads from [`../AGENTS.md`](../AGENTS.md): design token, kit, part, canvas, sheet; from [`typescript/AGENTS.md`](../../typescript/AGENTS.md): TypeScript client; from [`board.md`](../../docs/spec/board.md): channel.
+Reads from [`../AGENTS.md`](../AGENTS.md): design token, kit, part, canvas, sheet, width; from [`typescript/AGENTS.md`](../../typescript/AGENTS.md): TypeScript client; from [`board.md`](../../docs/spec/board.md): channel.
 
 Never says: lane; ledger; client, alone.
 

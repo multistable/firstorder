@@ -32,7 +32,7 @@ const STATES = [
  * Each state of a piece's page is drawn as its signed board draws it, at both widths.
  *
  * Scenario: each of the six states that were signed at a desk and on a phone is drawn from the data of
- * its board, at both sizes.
+ * its board, at both widths.
  *
  * Expected behavior:
  * - the page has every element and every text of the board, in its order, and no other.
@@ -82,7 +82,7 @@ const OPENED = [
  * The open menu and the second step of Close are drawn as their signed boards draw them, at both widths.
  *
  * Scenario: the piece that asks its reader something, which takes the acts of the boards' piece, is drawn
- * with its menu open, and then with the second step of Close, at both sizes.
+ * with its menu open, and then with the second step of Close, at both widths.
  *
  * Expected behavior:
  * - each board draws the part once;
