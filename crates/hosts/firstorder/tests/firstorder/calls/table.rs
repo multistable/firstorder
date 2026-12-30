@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: Apache-2.0
+//! A request that an endpoint of the table reads, made from its row alone, so that a test which walks the table asks an endpoint from the change that declares it.
+
+use std::net::SocketAddr;
+
+use serde_json::json;
+use wire::Sample as _;
+use wire::board::Command;
+use wire::endpoints::{Asks, Endpoint, Shape, Takes, declared};
+use wire::object::PoolMake;
+
+use super::{CARD, OTHER, answer_text, by, pairs};
+use crate::endpoints::runners;
+use crate::serve::LOCAL;
+
+/// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks.
+pub(crate) const HELD: [(&str, &str); 4] = [
+    ("{org}", LOCAL),
+    ("{card}", CARD),
+    ("{pool}", "main"),
+    ("{tag}", "paused"),
+];
+
+/// A request that an endpoint reads.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Asked {
+    /// The endpoint's name.
+    pub(crate) name: String,
+    /// What the endpoint asks of its caller, which says the type of the token that the request shows.
+    pub(crate) asks: Asks,
+    /// The method.
+    pub(crate) method: String,
+    /// The path, with nothing left to fill.
+    pub(crate) path: String,
+    /// What the endpoint takes, as its row says.
+    pub(crate) takes: Takes,
+    /// The key, where the endpoint takes one.
+    pub(crate) key: Option<String>,
+    /// The body, empty where the endpoint takes none.
+    pub(crate) body: String,
+}
+
+impl Asked {
+    /// Sends the request at `listen`, showing `token`, and returns the whole text that it answers, as [`answer_text`] does.
+    pub(crate) fn answered(&self, listen: SocketAddr, token: &str) -> String {
+        let headers = by(token, self.key.as_deref());
+        let (method, path) = (&self.method, &self.path);
+        answer_text(listen, method, path, &pairs(&headers), &self.body)
+    }
+}
+
+/// Returns a request that `endpoint` reads, at an address of `local`, as [`asked_of`] makes one at any organisation's.
+///
+/// # Errors
+///
+/// As [`asked_of`] says.
+pub(crate) fn asked(endpoint: &Endpoint) -> Result<Asked, String> {
+    asked_of(LOCAL, endpoint)
+}
+
+/// Returns a request that `endpoint` reads, at an address of the organisation that `org` gives, whatever text it is, made from its row alone. It gives no query, since a row's names are each what a query may hold.
+///
+/// # Errors
+///
+/// A sentence that names the endpoint and says what to add here, where its row asks for what this cannot make.
+fn asked_of(org: &str, endpoint: &Endpoint) -> Result<Asked, String> {
+    let name = endpoint.name();
+    let named = endpoint.path().replace("{org}", org);
+    let path = HELD
+        .iter()
+        .fold(named, |path, (part, held)| path.replace(part, held));
+    if path.contains(['{', '}']) {
+        return Err(format!(
+            "`{name}`: `HELD` fills no more of its path than `{path}`: make in `local` what the part in braces names, and add its id there."
+        ));
+    }
+    let body = |shape: Shape| {
+        sample(shape).ok_or_else(|| {
+            format!(
+                "`{name}`: no sample is a body of `{}` in `{}`: add to `sample` where one is found.",
+                shape.definition, shape.contract
+            )
+        })
+    };
+    let (key, body) = match endpoint.takes {
+        Takes::Nothing => (None, String::new()),
+        Takes::Command(shape) => (Some(name.clone()), body(shape)?),
+        Takes::Call(shape) | Takes::Write(shape) => (None, body(shape)?),
+    };
+    let address = endpoint.address.to_string();
+    let (method, _) = address.split_once(' ').unwrap();
+    Ok(Asked {
+        name,
+        asks: endpoint.asks,
+        method: method.to_owned(),
+        path,
+        takes: endpoint.takes,
+        key,
+        body,
+    })
+}
+
+/// Returns a request for each endpoint of the table that a laptop's token opens, which is every one but those of a pool's runner (of a pool), at an address of the organisation that `org` gives, whatever text it is. A create is of the card 2 on `fo`, a board of the tests' policy, so that a read finds the card where one was made that should not have been.
+pub(crate) fn asked_of_each(org: &str) -> Vec<Asked> {
+    let rows = declared().filter(|row| row.asks != Asks::Pool);
+    let each: Vec<Asked> = rows
+        .map(|row| {
+            let request = asked_of(org, row).unwrap();
+            if request.name != "cards.create" {
+                return request;
+            }
+            let card = json!({ "id": OTHER, "title": "Elsewhere", "board": "fo", "tags": [] });
+            Asked {
+                body: card.to_string(),
+                ..request
+            }
+        })
+        .collect();
+    assert_ne!(each, []);
+    each
+}
+
+/// Returns a body of `shape`, from the samples of the published shapes; none where they hold none.
+fn sample(shape: Shape) -> Option<String> {
+    match shape.contract {
+        "commands.json" => Command::samples()
+            .iter()
+            .map(|command| serde_json::to_value(command).unwrap())
+            .find(|command| command["command"] == shape.definition)
+            .map(|command| command["args"].to_string()),
+        "pool-runner.json" => runners::calls()
+            .into_iter()
+            .find(|(call, _)| format!("{call}call").eq_ignore_ascii_case(shape.definition))
+            .map(|(_, body)| body),
+        "pools.json" if shape.definition == "PoolMake" => PoolMake::samples()
+            .first()
+            .map(|make| serde_json::to_string(make).unwrap()),
+        _ => None,
+    }
+}

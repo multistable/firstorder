@@ -4,8 +4,8 @@
 use wire::endpoints::{Endpoint, LIMIT, Takes, declared};
 
 use super::{filled, shown};
+use crate::calls::table::asked;
 use crate::calls::{ASKED_FOR, BETA, Length, answer_once_asked, by, pairs, parsed, served};
-use crate::endpoints::every::asked;
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh};
 

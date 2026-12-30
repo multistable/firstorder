@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, an automation's, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
+//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, an automation's, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer. A request that an endpoint reads, made from its row of the table, is in `table`.
+
+pub(crate) mod table;
 
 use std::fs;
 use std::io::{BufRead as _, BufReader, ErrorKind, Read, Write};
@@ -85,7 +87,12 @@ pub(crate) async fn ended_token(test: &TestDatabase) -> String {
 
 /// Returns the text of a laptop's token of the organisation `org` that no test keeps: its checksum is right, so that only a store tells it from one that is kept.
 pub(crate) fn made_up(org: &str) -> String {
-    Token::made(TokenType::Laptop, &org.parse().unwrap(), &[8; 32])
+    made_up_of(TokenType::Laptop, org)
+}
+
+/// Returns the text of a token of the type `kind` that no test keeps, as [`made_up`] does a laptop's.
+pub(crate) fn made_up_of(kind: TokenType, org: &str) -> String {
+    Token::made(kind, &org.parse().unwrap(), &[8; 32])
         .written()
         .to_owned()
 }

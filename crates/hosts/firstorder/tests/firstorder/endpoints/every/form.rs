@@ -13,7 +13,8 @@ use wire::endpoints::{
     OF_TYPE, PAGE_LIMIT, Query, Takes, declared,
 };
 
-use super::{Asked, HELD, asked, lines, runners};
+use super::{lines, runners};
+use crate::calls::table::{Asked, HELD, asked};
 use crate::calls::{
     ASKED_FOR, CARD, Length, OTHER, answer_once_asked, by, create, ended_token, pairs, parsed,
     read, served,
