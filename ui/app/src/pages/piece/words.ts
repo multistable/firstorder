@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The words that a piece's page says of its port's facts, each as the signed boards write it.
+// Words of a piece's page for its port's facts, each as the signed boards write it: who wrote, what a line
+// says, the money. The page's other words stand in the parts that draw them.
 import { clock, joined } from "../../shell/when.ts";
 import type { Author, Entry, Person, PiecePort, Standing } from "./port.ts";
 

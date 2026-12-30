@@ -68,7 +68,7 @@ test("a piece is read from its card, its lines and the settings", async () => {
     within: [{ name: "Platform", href: "#platform" }],
     brief: {
       opens: "Move the billing service's writes.",
-      rest: "The undo is written beside it.",
+      rest: ["The undo is written beside it."],
     },
     owner: "Mira Okafor",
     engineer: "Jun Hale",

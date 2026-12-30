@@ -69,7 +69,6 @@ test("each act is its own call of the port", () => {
     take(question, "desk", "By the day they settled"),
     take(question, "desk", "By the day they were made"),
     take(question, "desk", "Send", { words }),
-    take(question, "desk", "Restart", { menu: true }),
     take(question, "phone", "Pause", { menu: true }),
     take(question, "phone", "Take over", { menu: true }),
     take(brief, "desk", "Accept"),
@@ -96,7 +95,6 @@ test("each act is its own call of the port", () => {
       ["comment", words],
       ["comment", { words: "" }],
     ],
-    [["restart"], ["head", undefined]],
     [["pause"], ["head", undefined]],
     [["takeOver"], ["head", undefined]],
     [["accept"], ["ask", undefined]],
@@ -158,16 +156,26 @@ test("a press that opens something calls nothing", () => {
 });
 
 /**
- * An act of the menu shuts the menu, and Trace does nothing, since no signed board draws what it opens.
+ * A press whose next step no signed board draws does nothing: Restart, which cannot be undone, and Trace.
  *
- * Scenario: Restart is taken in an open menu, then each side of the control of Activity and Trace.
+ * Scenario: Restart is taken in an open menu, at a desk and on a phone, from a port that gives it; then
+ * each side of the control of Activity and Trace is taken. An act of a phone's menu is taken beside them.
  *
  * Expected behavior:
- * - the menu is shut by the act that was taken in it;
- * - neither side changes what the page holds, nor calls anything.
+ * - Restart shuts the menu, as an act of it does, and calls nothing of the port;
+ * - neither side of the control changes what the page holds, nor calls anything.
  */
-test("an act of the menu shuts it, and Trace does nothing", () => {
-  expect(take(paused, "desk", "Restart", { menu: true }).changes).toEqual([[{ menu: false }]]);
+test("Restart and Trace do nothing yet", () => {
+  const shuts = [[{ menu: false }]];
+  expect([
+    take(paused, "desk", "Restart", { menu: true }),
+    take(paused, "phone", "Restart", { menu: true }),
+    take(paused, "phone", "Take over", { menu: true }),
+  ]).toEqual([
+    { calls: [], taken: [], changes: shuts },
+    { calls: [], taken: [], changes: shuts },
+    { calls: [["takeOver"]], taken: [["head", undefined]], changes: shuts },
+  ]);
   expect([take(paused, "desk", "Activity"), take(paused, "desk", "Trace")]).toEqual([
     { calls: [], taken: [], changes: [] },
     { calls: [], taken: [], changes: [] },

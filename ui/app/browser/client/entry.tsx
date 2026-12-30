@@ -9,7 +9,7 @@ import { PiecePage } from "../../src/pages/piece/piece.tsx";
 import type { PiecePort } from "../../src/pages/piece/port.ts";
 import { lacking } from "../../tests/helpers/card.ts";
 
-/** Returns the port with Restart, which does what the invented Pause does. */
+/** Returns the port with Restart, which the page offers and does not call: here it is the invented Pause. */
 function restarts(port: PiecePort): PiecePort {
   return { ...port, acts: { ...port.acts, restart: port.acts.pause } };
 }

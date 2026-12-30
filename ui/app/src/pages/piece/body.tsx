@@ -5,6 +5,7 @@ import { Paragraph } from "firstorder-kit/text";
 import type { CSSProperties, ReactElement } from "react";
 
 import { turns } from "../../shell/holding.tsx";
+import { withKeys } from "../../shell/keys.ts";
 import { Closing, Waits } from "./ask.tsx";
 import type { Drawn } from "./drawn.ts";
 import { PieceFacts } from "./facts.tsx";
@@ -14,12 +15,21 @@ import { Work } from "./work.tsx";
 /** The work's column at a desk, two of the grid's three. */
 const WIDE: CSSProperties = { gridColumn: "span 2" };
 
-/** The brief: whole while it waits to be accepted or once it is unfolded, and otherwise how it opens, with the press that unfolds it. */
+/** The brief: whole, a paragraph each, while it waits to be accepted or once it is unfolded; and otherwise how it opens, with the press that unfolds it. */
 function Brief({ port, holding }: Drawn): ReactElement {
   const { brief, standing } = port.piece;
-  if (brief.rest === undefined || standing.kind === "brief" || holding.held.brief) {
-    const whole = brief.rest === undefined ? brief.opens : `${brief.opens} ${brief.rest}`;
-    return <Paragraph id="brief">{whole}</Paragraph>;
+  const { brief: unfolded } = holding.held;
+  if (brief.rest.length === 0 || standing.kind === "brief" || unfolded) {
+    return (
+      <>
+        <Paragraph id="brief">{brief.opens}</Paragraph>
+        {withKeys(brief.rest).map(([key, says], at) => (
+          <Paragraph key={key} broughtIn={unfolded && at === 0}>
+            {says}
+          </Paragraph>
+        ))}
+      </>
+    );
   }
   return (
     <Paragraph>

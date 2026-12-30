@@ -39,7 +39,7 @@ function port(reader: string, now: string, piece: Piece): PiecePort {
 }
 
 /** What follows a brief's opening, which the boards leave out under their press, more. */
-const REST = "The boards draw no more of this brief.";
+const REST = ["The boards draw no more of this brief."];
 
 const INSIGHTS = { name: "Insights", href: "#page-project/insights" };
 const PLATFORM = { name: "Platform", href: "#page-project/platform" };
@@ -129,6 +129,7 @@ export const brief: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
   brief: {
     opens:
       "Give the account pages a dark theme that follows the phone's or the browser's own setting, with a switch on the account page. The checkout keeps its light theme. Done when every account page passes the contrast check in both themes.",
+    rest: [],
   },
   owner: "Dara Quinn",
   engineer: "Priya Lund",

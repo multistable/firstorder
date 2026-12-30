@@ -4,7 +4,7 @@
 import { expect, test } from "vitest";
 
 import { pieceOf } from "../src/pages/piece/adapter/adapter.ts";
-import { addressOf } from "../src/shell/link.ts";
+import { addressOf, type Words } from "../src/shell/link.ts";
 
 /**
  * No link leads to the page of a piece while its adapter lacks a fact or an act.
@@ -19,6 +19,30 @@ import { addressOf } from "../src/shell/link.ts";
 test("no link leads to a page that is not built", () => {
   // @ts-expect-error -- the page of a piece is not built, so its pattern is none that a link may take
   expect(addressOf("/pieces/:piece", { piece: "PLT 28" })).toBe("/pieces/PLT%2028");
+});
+
+/**
+ * An address holds each word that its pattern names, and no other.
+ *
+ * Scenario: the words of a pattern that names a plan and a piece are given: both; the plan alone; and,
+ * for a pattern that names a piece, a key. The last two are code that the compiler is to refuse.
+ *
+ * Expected behavior:
+ * - the compiler takes the two words, by their names in the pattern;
+ * - it refuses the words that lack one, and those that give one by another name.
+ */
+test("an address with a word missing does not compile", () => {
+  const both: Words<"/plans/:plan/pieces/:piece"> = { plan: "PLT-7", piece: "PLT-28" };
+  // @ts-expect-error -- the pattern names a piece too
+  const one: Words<"/plans/:plan/pieces/:piece"> = { plan: "PLT-7" };
+  // @ts-expect-error -- the pattern names a piece, and no key
+  const other: Words<"/pieces/:piece"> = { key: "PLT-28" };
+
+  expect([both, one, other].map((words) => Object.keys(words))).toEqual([
+    ["plan", "piece"],
+    ["plan"],
+    ["key"],
+  ]);
 });
 
 /**

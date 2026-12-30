@@ -72,10 +72,27 @@ function root(all: readonly Element[]): string[] {
   return board === undefined ? [] : outline(board);
 }
 
+/** Returns the outline of each part of a class, in their order. */
+function parts(all: readonly Element[], name: string): string[][] {
+  return all
+    .filter((element) => classList(element).includes(name))
+    .map((element) => outline(element));
+}
+
+/** Returns every element of a signed board, by its file's name up to its width, and that width. */
+function signed(name: string, width: 390 | 1440): readonly Element[] {
+  const text = readFileSync(new URL(`${name}-${String(width)}-light.dc.html`, BOARDS), "utf8");
+  return elements(parse(text));
+}
+
 /** Returns the outline of a signed board, by its file's name up to its width, and that width. */
 export function boardAt(name: string, width: 390 | 1440): string[] {
-  const text = readFileSync(new URL(`${name}-${String(width)}-light.dc.html`, BOARDS), "utf8");
-  return root(elements(parse(text)));
+  return root(signed(name, width));
+}
+
+/** Returns the outline of each part of a class that a signed board draws, in their order. */
+export function partsAt(name: string, width: 390 | 1440, part: string): string[][] {
+  return parts(signed(name, width), part);
 }
 
 /** Returns the outline of a page as React writes it. */
@@ -84,10 +101,8 @@ export function pageAs(page: ReactNode): string[] {
 }
 
 /** Returns the outline of each part of a class that a page draws, in their order. */
-export function partsAs(page: ReactNode, name: string): string[][] {
-  return elements(parseFragment(renderToStaticMarkup(page)))
-    .filter((element) => classList(element).includes(name))
-    .map((element) => outline(element));
+export function partsAs(page: ReactNode, part: string): string[][] {
+  return parts(elements(parseFragment(renderToStaticMarkup(page))), part);
 }
 
 /** Returns the words of a part, in their order. */

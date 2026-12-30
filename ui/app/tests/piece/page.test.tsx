@@ -3,6 +3,7 @@
 // reader opens something.
 import { expect, test } from "vitest";
 
+import { Body } from "../../src/pages/piece/body.tsx";
 import {
   answered,
   brief,
@@ -13,8 +14,9 @@ import {
   waiting,
 } from "../../src/pages/piece/invented.ts";
 import type { Piece, PiecePort } from "../../src/pages/piece/port.ts";
-import { boardAt, pageAs, partsAs, wordsOf } from "../helpers/markup.ts";
+import { boardAt, pageAs, partsAs, partsAt, wordsOf } from "../helpers/markup.ts";
 import { framed, still } from "../helpers/piece.tsx";
+import { keysIn } from "../helpers/presses.ts";
 
 /** Each state that was signed at both widths, by its board. */
 const STATES = [
@@ -70,28 +72,78 @@ test("a phone opens what the board of the desk draws", () => {
   expect([...lines, ...checks].filter((words) => !opened.includes(words))).toEqual([]);
 });
 
+/** What the menu More and Close open, each by the board that was signed for it alone and the part that draws it there. */
+const OPENED = [
+  ["piece-40-more-open", "floats", { menu: true }],
+  ["piece-42-close-confirm", "k-preview", { closing: true }],
+] as const;
+
 /**
- * An unfolded brief is drawn whole, with no press beside it, as the board of a brief to accept draws one.
+ * The open menu and the second step of Close are drawn as their signed boards draw them, at both widths.
  *
- * Scenario: the paused piece is drawn with its brief unfolded.
+ * Scenario: the piece that asks its reader something, which takes the acts of the boards' piece, is drawn
+ * with its menu open, and then with the second step of Close, at both sizes.
  *
  * Expected behavior:
- * - the brief's opening and what follows it are one text;
- * - the press that unfolded it is gone.
+ * - each board draws the part once;
+ * - the page's part has every element and every text of the board's, in its order, and no other: the acts
+ *   of the menu, More as it stands open, what closing does, and the label of its reason.
  */
-test("an unfolded brief is one text", () => {
-  const page = pageAs(framed(paused, "desk", still({ brief: true })));
+test.for(OPENED)("%s is drawn as its signed board draws it", ([board, part, held]) => {
+  const desk = partsAt(board, 1440, part);
+  const phone = partsAt(board, 390, part);
 
-  expect(page).toContain(
-    '"Move the billing service\'s writes from its Postgres 15 primary to billing-17, the 17 replica that already follows it. The boards draw no more of this brief."',
-  );
-  expect(page).not.toContain('"more"');
+  expect([desk.length, phone.length]).toEqual([1, 1]);
+  expect(partsAs(framed(question, "desk", still(held)), part)).toEqual(desk);
+  expect(partsAs(framed(question, "phone", still(held)), part)).toEqual(phone);
 });
 
 /** Returns the paused piece's port, with other facts in the place of its own. */
 function pausedWith(facts: Partial<Piece>): PiecePort {
   return { ...paused, piece: { ...paused.piece, ...facts } };
 }
+
+/**
+ * A brief that is drawn whole has its paragraphs apart, and no press beside it.
+ *
+ * Scenario: a brief of three paragraphs is drawn: unfolded, on a piece that is paused, and as it waits for
+ * the reader to accept it.
+ *
+ * Expected behavior:
+ * - each paragraph is an element of its own, in their order, one after the other;
+ * - the press that unfolds a brief is gone.
+ */
+test("a whole brief is drawn a paragraph each", () => {
+  const whole = { opens: "Move the writes.", rest: ["Keep the last number.", "Write the undo."] };
+  const pages = [
+    framed(pausedWith({ brief: whole }), "desk", still({ brief: true })),
+    framed(pausedWith({ brief: whole, standing: brief.piece.standing }), "desk"),
+  ].map((page) => pageAs(page));
+
+  const paragraphs = [whole.opens, ...whole.rest].flatMap((says) => [
+    "p .k-text-m .now",
+    `"${says}"`,
+  ]);
+  expect(pages.map((page) => page.slice(page.indexOf(`"${whole.opens}"`) - 1).slice(0, 6))).toEqual(
+    [paragraphs, paragraphs],
+  );
+  expect(pages.flat()).not.toContain('"more"');
+});
+
+/**
+ * Two lines that say the same are two lines.
+ *
+ * Scenario: the paused piece is drawn with two notes that say one thing at one instant.
+ *
+ * Expected behavior:
+ * - React is given a key for each, which no other line has.
+ */
+test("two equal lines have a key each", () => {
+  const note = { kind: "note", at: "2026-12-11T10:45:00Z", says: "Running the tests" } as const;
+  const port = pausedWith({ activity: [note, note] });
+
+  expect(new Set(keysIn(Body({ port, size: "desk", holding: still() }), "k-trace")).size).toBe(2);
+});
 
 /**
  * What someone wrote is drawn as a person's words or as an agent's.

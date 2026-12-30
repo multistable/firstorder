@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The port of a piece's page: the facts that the page draws, and the acts that it takes. The data of
 // the signed boards stand behind it for the check, and the TypeScript client's calls for the app. A
-// fact is a value: the page's words for it are in `words.ts`, but for what a person or an agent wrote.
+// fact is a value, and the page finds the words for it, in `words.ts` or in the part that draws it. What a
+// person or an agent wrote is passed as it was written.
 import type { Within } from "firstorder-kit/frame";
 
 import type { Done, FramePort } from "../../shell/port.ts";
@@ -35,10 +36,10 @@ export interface Piece {
   readonly checks: readonly Check[];
 }
 
-/** A brief: how it opens, and what follows, where that is not all of it. */
+/** A brief: its first paragraph, and each that follows. */
 export interface Brief {
   readonly opens: string;
-  readonly rest?: string;
+  readonly rest: readonly string[];
 }
 
 /** A person: their name, and whether they are the one who reads the page, which their name does not tell. */
@@ -137,7 +138,7 @@ export interface Acts {
   readonly handBack: () => Done;
   /** Lets a piece that the platform stopped go on. */
   readonly clear: () => Done;
-  /** Starts its work again. The page offers it only where it is given. */
+  /** Starts its work again, which cannot be undone. The page offers it only where it is given, and does not call it yet: no signed board draws the step that is to come before. */
   readonly restart?: () => Done;
   /** Closes it, saying why where the words are not empty. One that waits for a yes is told no, which the server refuses without a reason. */
   readonly close: (why: string) => Done;

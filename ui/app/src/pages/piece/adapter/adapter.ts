@@ -26,11 +26,11 @@ export type Reading =
   | { readonly kind: "refused"; readonly refused: Refused }
   | { readonly kind: "undrawn" };
 
-/** Returns a card's brief, or what it asks for while no brief is handed in: its first paragraph, and the rest. */
+/** Returns a card's brief, or what it asks for while no brief is handed in, by its paragraphs. */
 function briefOf({ body, brief, comments }: CardView): Brief {
   const whole = comments.find(({ comment }) => comment === brief?.comment)?.body ?? body;
   const [opens = "", ...rest] = whole.trim().split(/\n\s*\n/u);
-  return rest.length === 0 ? { opens } : { opens, rest: rest.join("\n\n") };
+  return { opens, rest };
 }
 
 /** Returns what the page says of a card that stands so. */

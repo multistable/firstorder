@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The presses of a part of a page, by the words on each, so that a test takes one with no browser. The
-// part is walked as React's elements, so it and all that it holds may use no hook.
+// The presses of a part of a page, by the words on each, so that a test takes one with no browser; and
+// the keys of a list. The part is walked as React's elements, so it and all that it holds may use no hook.
 import { isValidElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -32,6 +32,14 @@ function drawn(part: ReactNode): { readonly props: Given }[] {
     return drawn((type as (props: unknown) => ReactNode)(props));
   }
   return [{ props }, ...drawn(props.children)];
+}
+
+/** Returns the key of each element that a page lists in the one of a class, by which React tells them apart. */
+export function keysIn(part: ReactNode, name: string): (string | null)[] {
+  const list = drawn(part).find(({ props }) => props["className"] === name)?.props.children;
+  return Array.isArray(list)
+    ? list.flatMap((one: ReactNode) => (isValidElement(one) ? [one.key] : []))
+    : [];
 }
 
 /** Returns the words on every press of a part, in their order. */

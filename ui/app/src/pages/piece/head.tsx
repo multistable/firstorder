@@ -51,23 +51,29 @@ function actsOf({ piece: { standing }, acts }: PiecePort): readonly HeadAct[] {
   }
 }
 
-/** Returns the press of what a menu offers, which shuts the menu first. */
-function chosen({ holding }: Drawn, then: () => void): () => void {
-  return () => {
+/** Opens nothing: a restart cannot be undone, and no signed board draws the second step that it takes first (DS-KIT-006). */
+function restarts(): void {
+  // the port's `restart` is what that step will take
+}
+
+/** Returns what the menu offers, each by its word, with what it does once the menu is shut: the acts that the head does not draw, which on a phone is every one, then Restart, and Close, which opens its second step. */
+function offered({ port, size, holding }: Drawn): readonly (readonly [string, () => void])[] {
+  const acts = size === "phone" ? actsOf(port) : [];
+  return [
+    ...acts.map(({ word, act }) => [word, takes(holding, "head", act)] as const),
+    ...(port.acts.restart === undefined ? [] : [["Restart", restarts] as const]),
+    ["Close", turns(holding, { closing: true }, "closing")],
+  ];
+}
+
+/** The press More, and the menu that it opens. */
+function More(drawn: Drawn): ReactElement {
+  const { size, holding } = drawn;
+  const { menu } = holding.held;
+  const chosen = (then: () => void) => () => {
     holding.change({ menu: false });
     then();
   };
-}
-
-/** The menu of the acts that the head does not draw: on a phone, every one. Close opens its second step. */
-function More(drawn: Drawn): ReactElement {
-  const { port, size, holding } = drawn;
-  const { restart } = port.acts;
-  const acts = [
-    ...(size === "phone" ? actsOf(port) : []),
-    ...(restart === undefined ? [] : [{ word: "Restart", act: restart }]),
-  ];
-  const { menu } = holding.held;
   const unfolded = menu ? "open" : "shut";
   return (
     <Floats onShut={menu ? turns(holding, { menu: false }) : undefined}>
@@ -82,17 +88,11 @@ function More(drawn: Drawn): ReactElement {
       )}
       {menu ? (
         <Menu label="More">
-          {acts.map(({ word, act }, at) => (
-            <MenuAct key={word} at={at} onPress={chosen(drawn, takes(holding, "head", act))}>
+          {offered(drawn).map(([word, press], at) => (
+            <MenuAct key={word} at={at} onPress={chosen(press)}>
               {word}
             </MenuAct>
           ))}
-          <MenuAct
-            at={acts.length}
-            onPress={chosen(drawn, turns(holding, { closing: true }, "closing"))}
-          >
-            Close
-          </MenuAct>
         </Menu>
       ) : null}
     </Floats>

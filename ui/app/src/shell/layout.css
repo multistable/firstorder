@@ -5,6 +5,11 @@ body {
   margin: 0;
 }
 
+/* a page's ground fills its window, where that is higher than the page. No board has such a window */
+.k-board[data-theme] {
+  min-height: 100dvh;
+}
+
 /* a page's body under the bar, and what it is laid out in: a row, a column, what fills a row, a grid of three */
 .sheet {
   display: flex;

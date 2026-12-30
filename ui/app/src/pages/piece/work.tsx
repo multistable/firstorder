@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // The work of a piece: what happened, line by line, and the box that a comment is written in.
 import { LinkPress, Side, Two } from "firstorder-kit/action";
-import { Comment, CommentBox } from "firstorder-kit/comment";
-import { Event, Trace } from "firstorder-kit/event";
+import { CommentBox } from "firstorder-kit/comment";
+import { Trace } from "firstorder-kit/event";
 import type { ReactElement, ReactNode } from "react";
 
-import { initials } from "../../shell/frame.tsx";
 import { RefusedAt, takes, turns, writes } from "../../shell/holding.tsx";
+import { withKeys } from "../../shell/keys.ts";
 import { listed } from "../../shell/when.ts";
 import { BUTTONS, type Drawn, waits } from "./drawn.ts";
-import type { Entry } from "./port.ts";
-import { heading, help, line, reached, type Words } from "./words.ts";
+import { Entered } from "./entry.tsx";
+import { help } from "./words.ts";
 
 /** How many of the last entries a phone draws at first. */
 const LAST = 3;
@@ -20,58 +20,12 @@ function stay(): void {
   // each board draws Activity, pressed
 }
 
-/** An entry, with its instant as the page says it. */
-interface Dated<One extends Entry> {
-  readonly entry: One;
-  readonly at: string | undefined;
-  readonly zone: string;
-}
-
-/** What someone wrote: a person's words under their initials, and an agent's under none. */
-function Wrote({ entry, at, zone }: Dated<Words>): ReactElement {
-  const { by, says } = entry;
-  const reaches = reached(entry, zone);
-  return (
-    <Comment
-      {...(by.kind === "person" ? { initials: initials(by.name) } : {})}
-      head={heading(entry)}
-      at={at ?? ""}
-      {...(reaches === undefined ? {} : { reached: reaches })}
-    >
-      {says}
-    </Comment>
-  );
-}
-
-/** An entry: a line, or what someone wrote. */
-function Entered({ entry, at, zone }: Dated<Entry>): ReactElement {
-  switch (entry.kind) {
-    case "asked":
-    case "answered":
-    case "comment":
-      return <Wrote entry={entry} at={at} zone={zone} />;
-    case "note":
-    case "created":
-    case "unstarted":
-    case "paused":
-    case "taken-over":
-    case "saved":
-    case "quarantined": {
-      const { kind, says } = line(entry);
-      return at === undefined ? (
-        <Event kind={kind} says={says} />
-      ) : (
-        <Event kind={kind} says={says} at={at} />
-      );
-    }
-  }
-}
-
 /** What happened, the oldest first. The press earlier brings in what a phone leaves out; past that no signed board draws what it opens. */
 function Activity({ port, size, holding }: Drawn): ReactElement {
   const { piece, now, zone } = port;
-  const entries =
-    size === "phone" && !holding.held.earlier ? piece.activity.slice(-LAST) : piece.activity;
+  const { earlier } = holding.held;
+  const last = size === "phone" ? piece.activity.slice(-LAST) : piece.activity;
+  const entries = earlier ? piece.activity : last;
   const instants = listed(
     entries.map((entry) => ("at" in entry ? entry.at : undefined)),
     now,
@@ -86,9 +40,9 @@ function Activity({ port, size, holding }: Drawn): ReactElement {
           </LinkPress>
         </p>
       ) : null}
-      <Trace>
-        {entries.map((entry, at) => (
-          <Entered key={JSON.stringify(entry)} entry={entry} at={instants[at]} zone={zone} />
+      <Trace broughtIn={entries.length > last.length}>
+        {withKeys(entries).map(([key, entry], at) => (
+          <Entered key={key} entry={entry} at={instants[at]} zone={zone} />
         ))}
       </Trace>
     </div>

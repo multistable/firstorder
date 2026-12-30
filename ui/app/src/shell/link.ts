@@ -1,11 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 // The address that a link of the app leads to. A page that is not built has none here, so that the
-// compiler refuses a link to it.
+// compiler refuses a link to it, and an address with a word missing.
 import type { ADDRESSES } from "./addresses.ts";
 import type { Built, Held } from "./page.ts";
 
 /** The patterns of the table whose page is built. */
 type Linked = Extract<(typeof ADDRESSES)[number], readonly [string, Built]>[0];
+
+/** The names of the words that a pattern holds, as `piece` of `/pieces/:piece`. */
+type Name<Pattern extends string> = Pattern extends `${string}:${infer First}/${infer Rest}`
+  ? First | Name<Rest>
+  : Pattern extends `${string}:${infer Last}`
+    ? Last
+    : never;
+
+/** The words of an address, each by its name in the address's pattern. */
+export type Words<Pattern extends string> = Readonly<Record<Name<Pattern>, string>>;
 
 /** Fills a pattern with the words that its address holds, each by its name there. */
 function filled(pattern: string, held: Held): string {
@@ -16,6 +26,6 @@ function filled(pattern: string, held: Held): string {
 }
 
 /** Returns the address of a built page, by its pattern in the table and the words that it holds. */
-export function addressOf(pattern: Linked, held: Held): string {
+export function addressOf<Pattern extends Linked>(pattern: Pattern, held: Words<Pattern>): string {
   return filled(pattern, held);
 }
