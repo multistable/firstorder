@@ -320,6 +320,8 @@ spec:
               drop:
                 - ALL
           env:
+            - name: AWS_REGION
+              value: "null"
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
@@ -464,6 +466,8 @@ spec:
               drop:
                 - ALL
           env:
+            - name: AWS_REGION
+              value: "null"
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
@@ -711,6 +715,8 @@ spec:
               drop:
                 - ALL
           env:
+            - name: AWS_REGION
+              value: "null"
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:

@@ -39,6 +39,7 @@ database:
   authority:
     configMap: "1"
     key: "true"
+  region: "null"
   roles:
     migrations:
       login:

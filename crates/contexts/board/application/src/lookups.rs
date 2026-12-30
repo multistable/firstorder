@@ -26,7 +26,7 @@ pub async fn card<S: Store>(
     store.read_numbered(&board.id, key.number()).await
 }
 
-/// Returns the cards that hold a link to the address `address`, each once, in the order of their ids, outside any unit. It reads only what a unit kept: a caller that acts on one of the cards locks it, and the lock's read is the truth.
+/// Returns the cards that hold a link to the address `address`, each once, in the order of their ids, outside any unit. It reads only what a unit kept: a caller that writes on one of the cards locks it, and the lock's read is the truth; one that only brings a card's reading (of its pulls) forward, as the flow's engine does, locks that reading alone.
 ///
 /// # Errors
 ///

@@ -127,7 +127,8 @@ impl Program {
             match self.takes_next().await.unwrap() {
                 Taking::Taken(_) => {}
                 Taking::Nothing => break,
-                taking @ (Taking::Unknown(_)
+                taking @ (Taking::Dropped(_)
+                | Taking::Unknown(_)
                 | Taking::PassedOver(_)
                 | Taking::Newer(_)
                 | Taking::Superseded

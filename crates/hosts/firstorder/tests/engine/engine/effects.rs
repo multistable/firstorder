@@ -15,12 +15,13 @@ use flow_application::{
 };
 use flow_infrastructure::PostgresEffects;
 use landing_application::testing::{Scripted, found, pull};
-use landing_ports::Forge;
+use landing_domain::Said;
+use landing_ports::{Forge, Unreadable};
 use pg::Transaction;
 use tokio::sync::Notify;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
-use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
+use wire::landing::{EventName, ForgeFailure, PullFound, PullRef, PullState};
 use wire::log::Event;
 
 use super::advance::left_investigation;
@@ -35,7 +36,7 @@ const LINKS: u128 = 0xa_0000;
 /// What became of performing an effect, with the rest (of the forge) that its try began, or none.
 pub(super) type Came = (Result<Performed, Failure>, Option<Rest>);
 
-/// A forge that a test holds open: it tells that it was asked, waits until the test lets it answer, and answers then as it was scripted. A clone is the same forge.
+/// A forge that a test holds open: it tells that it was asked, waits until the test lets it answer, and answers then as it was scripted; it reads a delivery at once. A clone is the same forge.
 #[derive(Clone)]
 struct Held {
     /// What it answers.
@@ -75,6 +76,10 @@ impl Forge for Held {
         self.asked.notify_one();
         self.let_go.notified().await;
         self.answers.read(pulls).await
+    }
+
+    fn told(&self, event: &EventName, body: &str) -> Result<Said, Unreadable> {
+        self.answers.told(event, body)
     }
 }
 
