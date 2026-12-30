@@ -64,7 +64,7 @@ impl<'text> Token<'text> {
     ///
     /// # Errors
     ///
-    /// [`Untrusted::Signature`] where the key did not sign it, before anything of its claims is read; [`Untrusted::NotIdentity`] where it names a use that is not to say who a person is; and [`Untrusted::Unread`] where its claims are no JSON object or write a member twice, or one that each identity token has is missing or is of another type.
+    /// [`Untrusted::Signature`] where the key did not sign it, before anything of its claims is read; [`Untrusted::NotIdentity`] where it names a use that is not to say who a person is; and [`Untrusted::Unread`] where its claims are no JSON object or write a member twice, one that each identity token has is missing or is of another type, or the nonce or the authorised party that they name is no text.
     pub(super) fn claims(&self, key: &Key) -> Result<Claims, Untrusted> {
         if !key.signed(self.signed.as_bytes(), &self.signature) {
             return Err(Untrusted::Signature);
@@ -107,8 +107,8 @@ fn claims(mut members: Members) -> Result<Claims, Untrusted> {
         issued: members.time("iat")?,
         ends: members.time("exp")?,
         nonce: members
-            .take("nonce")
-            .and_then(|nonce| Nonce::read(nonce.as_str()?).ok()),
+            .text("nonce")?
+            .and_then(|nonce| Nonce::read(&nonce).ok()),
         address: address(members.take("email"), members.take("email_verified")),
         stated: members.stated(),
     })

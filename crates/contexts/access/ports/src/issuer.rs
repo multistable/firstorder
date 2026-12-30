@@ -132,7 +132,7 @@ pub enum Away {
 /// Why an identity token is not believed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Untrusted {
-    /// Its form is none that the program reads: it is not three parts of base64url with no padding; its header or its claims are no JSON object, or write a member twice; its header names no method, or asks that an extension be understood; or a claim that each identity token has is missing or is of another type.
+    /// Its form is none that the program reads: it is not three parts of base64url with no padding; its header or its claims are no JSON object, or write a member twice; its header names no method, or asks that an extension be understood; a claim that each identity token has is missing or is of another type; or the nonce or the authorised party that it names is no text.
     Unread,
     /// It is not signed.
     Unsigned,

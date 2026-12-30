@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use access_domain::sign_in::{ClaimedAddress, Client};
 use access_ports::suite::{asked, email};
 use access_ports::{Away, Issuer as _, NotExchanged, Refused, Untrusted};
+use ring::hmac;
 use serde_json::{Value, json};
 use wiremock::ResponseTemplate;
 
@@ -170,40 +171,23 @@ async fn a_token_of_another_form_is_not_read() {
     let claims = stand_in.claims();
     let whole = signer.token(&claims);
     let named = |header: &str| signer.signs(header, &claims.to_string());
-    let (_, signature) = whole.rsplit_once('.').unwrap();
+    let (parts, signature) = whole.rsplit_once('.').unwrap();
+    let unread = Untrusted::Unread;
+    let doubled = r#"{"alg":"ES256","kid":"one","alg":"ES256"}"#;
+    let extended = r#"{"alg":"ES256","kid":"one","crit":["exp"]}"#;
     let before_a_key = [
-        (
-            "two parts",
-            whole.replace(&format!(".{signature}"), ""),
-            Untrusted::Unread,
-        ),
-        (
-            "four parts",
-            format!("{whole}.{signature}"),
-            Untrusted::Unread,
-        ),
-        ("padded", format!("{whole}=="), Untrusted::Unread),
-        (
-            "a character of base64",
-            format!("{whole}+"),
-            Untrusted::Unread,
-        ),
-        ("no object", named("[]"), Untrusted::Unread),
-        (
-            "a method written twice",
-            named(r#"{"alg":"ES256","kid":"one","alg":"ES256"}"#),
-            Untrusted::Unread,
-        ),
-        (
-            "an extension",
-            named(r#"{"alg":"ES256","kid":"one","crit":["exp"]}"#),
-            Untrusted::Unread,
-        ),
-        ("no method", named(r#"{"kid":"one"}"#), Untrusted::Unread),
+        ("two parts", parts.to_owned(), unread),
+        ("four parts", format!("{whole}.{signature}"), unread),
+        ("padded", format!("{whole}=="), unread),
+        ("a character of base64", format!("{whole}+"), unread),
+        ("no object", named("[]"), unread),
+        ("a method written twice", named(doubled), unread),
+        ("an extension", named(extended), unread),
+        ("no method", named(r#"{"kid":"one"}"#), unread),
         (
             "a key by a number",
             named(r#"{"alg":"ES256","kid":1}"#),
-            Untrusted::Unread,
+            unread,
         ),
         ("none", named(r#"{"alg":"none"}"#), Untrusted::Unsigned),
         ("symmetric", named(r#"{"alg":"HS256"}"#), Untrusted::Method),
@@ -223,12 +207,6 @@ async fn a_token_of_another_form_is_not_read() {
     for missing in ["iss", "sub", "aud", "iat", "exp"] {
         after.push(changed(&signer, claims.clone(), &[(missing, Value::Null)]));
     }
-    after.push(changed(&signer, claims.clone(), &[("exp", json!("soon"))]));
-    after.push(changed(
-        &signer,
-        claims.clone(),
-        &[("aud", json!([CLIENT, 1]))],
-    ));
     for token in after {
         stand_in.gives(&token);
         assert_eq!(
@@ -237,6 +215,68 @@ async fn a_token_of_another_form_is_not_read() {
             "{token}"
         );
     }
+}
+
+/// A claim of another type than the standard gives it is taken for no value, and a nonce of another type is not read as one that the token lacks: the token is refused.
+///
+/// Scenario: a stand-in gives tokens that differ from a whole one in the type of one claim: the two times and the audience, each as other types, the right value inside where the type can hold it, and the nonce and the authorised party, which a token may lack, as no text.
+///
+/// Expected behavior:
+/// - each is refused as a token that the program cannot read.
+#[tokio::test]
+async fn a_claim_of_another_type_is_refused() {
+    let signer = Signer::new("one");
+    let stand_in = StandIn::publishing(&[signer.published()]).await;
+    let whole = stand_in.claims();
+    let cases = [
+        ("exp", json!(whole["exp"].to_string())),
+        ("exp", json!([whole["exp"]])),
+        ("exp", json!(true)),
+        ("iat", json!(whole["iat"].to_string())),
+        ("iat", json!({"seconds": whole["iat"]})),
+        ("aud", json!(1)),
+        ("aud", json!([CLIENT, 1])),
+        ("aud", json!({CLIENT: true})),
+        ("nonce", json!(1)),
+        ("nonce", json!([whole["nonce"]])),
+        ("azp", json!([CLIENT])),
+    ];
+    let issuer = stand_in.issuer();
+
+    for (name, value) in cases {
+        stand_in.gives(&changed(&signer, whole.clone(), &[(name, value.clone())]));
+        let told = exchange(&issuer).await.err();
+        assert_eq!(told, Some(Untrusted::Unread.into()), "{name}: {value}");
+    }
+}
+
+/// A token of a symmetric method is refused for its method, though its secret is empty and so is what the issuer publishes for one.
+///
+/// Scenario: a stand-in publishes a key of type `oct` whose `k` is empty, and then an RSA key alone, and gives a token that names that key, says `HS256` and is signed with an empty secret, and then the same token with an empty signature.
+///
+/// Expected behavior:
+/// - each is refused for its method;
+/// - no key was read for any of them.
+#[tokio::test]
+async fn a_symmetric_method_with_an_empty_key_is_refused() {
+    let stand_in = StandIn::publishing(&[]).await;
+    let claims = part(stand_in.claims().to_string());
+    let signed = format!("{}.{claims}", part(r#"{"alg":"HS256","kid":"one"}"#));
+    let empty = hmac::Key::new(hmac::HMAC_SHA256, b"");
+    let signature = part(hmac::sign(&empty, signed.as_bytes()));
+    let secret = json!({"alg": "HS256", "k": "", "kid": "one", "kty": "oct", "use": "sig"});
+
+    let mut told = Vec::new();
+
+    for key in [secret, rsa("one", &modulus(0x80))] {
+        for signature in [signature.as_str(), ""] {
+            let token = format!("{signed}.{signature}");
+            told.push(refused(&stand_in, std::slice::from_ref(&key), &token).await);
+        }
+    }
+
+    assert_eq!(told, [Some(Untrusted::Method.into()); 4]);
+    assert_eq!(stand_in.times(KEYS).await, 0);
 }
 
 /// Returns why the claims of `token` are not given by an issuer that publishes `keys`, asked for the first time; none where they are.
