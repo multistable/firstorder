@@ -18,7 +18,7 @@ The app's web pages, built into a bundle that the program embeds and serves.
 <!-- begin generated map -->
 <!-- end generated map -->
 
-- `src/shell/addresses.ts`: the table of addresses. `src/shell/page.ts`: what a page gives it. `src/shell/layout.css`: the layout that the pages share, after the design system's sheet: what the signed boards styled for themselves. `src/shell/window.css`: the one rule that the app's document has and the check's has not, the height of a page's ground. The rest of `src/shell/` is what a page is made with: the frame and its port, how it fits its window, how it takes an act, how it says an instant and how it tells a list's lines apart.
+- `src/shell/addresses.ts`: the table of addresses. `src/shell/page.ts`: what a page gives it. `src/shell/layout.css`: the layout that the pages share, after the design system's sheet: what the signed boards styled for themselves. `src/shell/window.css`: the one rule that the app's document has and the check's has not, the height of a page's ground. The rest of `src/shell/` is what a page is made with: the frame and its port, how it fits its window, how it takes an act, how it sends a command, how it says an instant and how it tells a list's lines apart.
 - `src/pages/piece/`: the page to copy, by [`a-page-and-its-port.md`](../../.agents/patterns/a-page-and-its-port.md): how a page, its port, its states and its adapter are written, and how the check is pointed at them.
 - `src/states/`: the start of `states.html`, which draws one state of one page, for the check alone.
 - `tests/`: what needs no browser. `browser/`: the built bundle in the pinned browser, which `screens` runs and `verify` does not; and the pages as the built program serves them, which CI alone runs.
@@ -34,6 +34,7 @@ Owns:
 - **port (of a page)**: the type that says what a page draws and what it may do, in the page's own `port.ts`. Another sense than a context's port, which its `infrastructure` implements, and than a port that a program listens on.
 - **act (of a page)**: one of the calls that a page's port has, which ends as done or as the server's refusal.
 - **adapter (of a page)**: what gives a page's port by the TypeScript client's calls. Another sense than a context's.
+- **sender (of a page)**: what sends a page's commands, one for as long as the page lives: it makes the key of each, and keeps the key of one that may have been written though no answer says so. Another sense than board's, who sends a command to it, and than a delivery's.
 - **signed board**: a board of `ui/design-system/canvases/screens/`, which the maintainer signed off as a screen. Its record is `sign-off.md` beside it.
 - **departure (from a board)**: markup that a page draws otherwise than its board, since a rule asks for it, and that is drawn alike.
 - **bundle**: `ui/bundle/files/`, the built app, which git does not hold.

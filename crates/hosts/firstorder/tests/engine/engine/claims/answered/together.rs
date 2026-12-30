@@ -66,7 +66,7 @@ async fn a_claim_or_a_return_whose_arrival_cannot_be_kept_keeps_nothing() {
 
     let busy = Failure::Board(Unkept::Busy(Busy::NotGiven));
     assert_eq!((unclaimed, none), (Err(busy.clone()), vec![]));
-    assert_eq!(answer, Ok(Some(hands(vec![handing(&first, 2)]))));
+    assert_eq!(answer, Ok(Some(hands(vec![handing(&first, 1)]))));
     let others = (Open::Known(ArrivalKind::Claimed), json!({}));
     assert_eq!(after_claim, [others, claimed(&first)]);
     assert_eq!(unreturned, Err(busy));

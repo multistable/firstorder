@@ -3,9 +3,10 @@
 // not answer yet the caller gives, as `lacking.ts` names it, and the app has none to give: so nothing in
 // the app draws the page by it, and no link leads there.
 import type { CardView } from "firstorder/contracts/card-view";
-import { type Credentials, Unanswered } from "firstorder/send";
-import type { Refused } from "firstorder-kit/refusal";
+import type { Credentials } from "firstorder/send";
+import type { RefusalDrawn } from "firstorder-kit/refusal";
 
+import { type Send, unanswered } from "../../../shell/calls.ts";
 import type { Brief, Piece, PiecePort, Standing } from "../port.ts";
 import { activityOf } from "./activity.ts";
 import { actsOf } from "./acts.ts";
@@ -23,7 +24,7 @@ export interface At {
 /** What a reading gives: the port, the refusal of a call, or that the piece stands in a way that no signed board draws. */
 export type Reading =
   | { readonly kind: "drawn"; readonly port: PiecePort }
-  | { readonly kind: "refused"; readonly refused: Refused }
+  | { readonly kind: "refused"; readonly refused: RefusalDrawn }
   | { readonly kind: "undrawn" };
 
 /** Returns a card's brief, or what it asks for while no brief is handed in, by its paragraphs. */
@@ -56,21 +57,14 @@ function pieceFrom(read: PieceRead, standing: Standing, lacking: Lacking): Piece
   };
 }
 
-/** Returns what a call that has no answer is refused with, in the client's own words; any other fault is thrown on. */
-function unanswered(error: unknown): Refused {
-  if (error instanceof Unanswered) {
-    return { message: error.message };
-  }
-  throw error;
-}
-
-/** Reads a piece, and gives its port. */
+/** Reads a piece, and gives its port, whose acts `send` sends: the page's one sender, the same for each reading. */
 export async function pieceOf(
   credentials: Credentials,
   { org, piece: key, now }: At,
+  send: Send,
   lacking: Lacking,
 ): Promise<Reading> {
-  let read: PieceRead | Refused;
+  let read: PieceRead | RefusalDrawn;
   try {
     read = await readPiece(credentials, org, key);
   } catch (error) {
@@ -90,7 +84,7 @@ export async function pieceOf(
     now,
     search: lacking.search,
     piece: pieceFrom(read, standing, lacking),
-    acts: actsOf(credentials, org, read, lacking),
+    acts: actsOf(credentials, org, read, send, lacking),
   };
   return { kind: "drawn", port };
 }
