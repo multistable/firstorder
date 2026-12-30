@@ -5,12 +5,15 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
-    NOT_ITS_ORGANISATIONS, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay, Store, Wanted,
+    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, ListReader,
+    ListedCards, Locking, NOT_ITS_ORGANISATIONS, Paged, PolicyAndObject, PolicyAndObjects, Read,
+    Replay, Store, Wanted,
 };
 use pg::{Bound, Transaction};
 use wire::Time;
-use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
+use wire::board::{
+    ActorId, BoardId, CardFilter, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq,
+};
 use wire::log::Entry;
 use wire::object::Id;
 
@@ -104,8 +107,11 @@ impl Store for PostgresStore {
                 "`lock_board` came after a card's lock, after the time was read, or after a board of a greater id.",
             )
         })?;
+        // Not `FOR UPDATE`, which bars a check that a card's board is there. Postgres makes that
+        // check again of a kept card whose row one unit writes twice, and by then the unit holds
+        // the log's head, for which a unit that holds this lock may be waiting.
         let next = sqlx::query_scalar!(
-            "SELECT next_number FROM boards WHERE org = $1 AND id = $2 FOR UPDATE",
+            "SELECT next_number FROM boards WHERE org = $1 AND id = $2 FOR NO KEY UPDATE",
             org,
             board.as_str()
         )
@@ -337,6 +343,16 @@ impl Store for PostgresStore {
 
     async fn linked(&self, address: &str) -> Result<Vec<CardId>, Failure> {
         links::linked(&self.database, address).await
+    }
+
+    async fn listed(
+        &self,
+        reader: &ListReader,
+        filter: &CardFilter,
+        after: Option<Seq>,
+        limit: NonZeroU16,
+    ) -> Result<ListedCards, Failure> {
+        reads::listed(&self.database, reader, filter, (after, limit)).await
     }
 
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Failure> {

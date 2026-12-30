@@ -2,6 +2,7 @@
 //! The table of the endpoints: each row's name, address and permission, what the one that asks several permissions is published to ask, and the commands that it holds.
 
 mod api;
+mod listed;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,7 +15,8 @@ use serde_json::{Value, json};
 use crate::contracts::{API, schema};
 
 /// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 38] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 39] = [
+    ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
     ("cards.move", "POST", "/{card}/move", Some("card.move")),
@@ -125,7 +127,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 38] = [
 /// Scenario: each row of the table is read beside the list of this file.
 ///
 /// Expected behavior:
-/// - the rows are the 38 of the list, in its order, each with its name, its method, its path and its permission.
+/// - the rows are those of the list, in its order, each with its name, its method, its path and its permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()

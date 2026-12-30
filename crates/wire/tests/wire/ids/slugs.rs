@@ -162,7 +162,7 @@ fn each_id_that_is_a_slug_is_read_refused_and_published_alike() {
 /// Scenario: each contract, as the crate writes it, is searched for the definition of a tag's id.
 ///
 /// Expected behavior:
-/// - five contracts hold it, those of a card's view, the commands, the events, a plan and what `policy check` answers, and each gives it the slug's pattern.
+/// - the contracts that hold it are those of a card's view, a page of the list of cards, the commands, the events, a plan and what `policy check` answers, and each gives it the slug's pattern.
 #[test]
 fn each_contract_that_holds_a_tag_publishes_its_id_as_a_slug() {
     let published: BTreeMap<&str, Value> = generated()
@@ -176,6 +176,7 @@ fn each_contract_that_holds_a_tag_publishes_its_id_as_a_slug() {
 
     let slug = [
         "contracts/card-view.json",
+        "contracts/cards-page.json",
         "contracts/commands.json",
         "contracts/events.json",
         "contracts/plan.json",

@@ -228,7 +228,7 @@ fn help_of_a_group_is_read_before_its_form_refuses() {
     assert_eq!((exit, &said["error"]["code"]), (2, &json!("usage")));
     assert_eq!(
         said["error"]["details"],
-        json!({"closest": ["card create", "card show", "card move"]})
+        json!({"closest": ["card create", "card show", "card list"]})
     );
     assert!(!takes(&words("card extra --help")));
 }

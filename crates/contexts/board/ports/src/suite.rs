@@ -62,9 +62,13 @@ pub use lines::{
 };
 pub use lookups::{
     a_card_is_read_by_its_board_and_its_number,
+    a_list_read_while_cards_are_written_tells_none_twice,
+    a_list_tells_what_a_cards_lines_fold_into_whatever_text_they_hold,
+    a_reader_is_listed_and_counted_the_open_cards_that_they_read_and_no_other,
     a_replay_finds_a_card_whose_kept_links_are_all_gone,
     a_replay_finds_a_link_kept_off_its_cards_lines,
     an_address_is_kept_and_found_whatever_its_length_and_its_characters,
+    each_filter_narrows_a_list_and_its_counts_but_the_role_its_page_alone,
     the_cards_that_hold_a_link_to_an_address_are_found_each_once,
 };
 pub use numbers::{

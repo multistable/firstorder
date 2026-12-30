@@ -8,7 +8,7 @@ use firstorder_wire::access::{
     PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
-use firstorder_wire::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
+use firstorder_wire::board::{CardView, CardsPage, Command, Committed, Drifted, Receipt, Replayed};
 use firstorder_wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, RegisterCall,
     RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
@@ -227,11 +227,8 @@ fn pool_calls() -> Vec<Value> {
 
 /// Returns what each read of the tags answers: a page of the samples, beside a refusal, and each of them.
 fn tags() -> Vec<Value> {
-    let page = Page::of(Object::<Tag>::samples(), 2, |total| {
-        format!("Of {total}, more stand after it.")
-    });
     [
-        envelopes(vec![page], vec![usage()]),
+        envelopes(Page::<Object<Tag>>::samples(), vec![usage()]),
         envelopes(Object::<Tag>::samples(), Vec::new()),
     ]
     .concat()
@@ -298,6 +295,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<Up>("contracts/up.json"),
         ("contracts/ready.json", json_of(Readiness::samples())),
         plain::<CardView>("contracts/card-view.json"),
+        plain::<CardsPage>("contracts/cards-page.json"),
         plain::<Committed>("contracts/committed.json"),
         ("contracts/feed.json", feed()),
         plain::<FeedPage>("contracts/feed-page.json"),
