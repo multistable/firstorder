@@ -10,6 +10,8 @@ A canvas of screens, not of the design system: a piece's page in the seven state
 
 **What it left open.** A piece that has stopped reads much the same, whatever stopped it. That was said when they were approved, and not settled: they stay as drawn. A piece's page may be linked without its tab _Trace_ and its entry _Restart_ until the commands behind them exist, by an approval of 27 December 2026.
 
+**The sheet, signed again.** On 29 December 2026 the maintainer was asked to accept the seventeen screens as the design system's sheet of that day draws them. Thirteen are the same picture as when they were signed. Four differ by one pixel, by 3 of 255 in each channel: paused, taken over, quarantined and answered, each at 1440 px. The older sheet cut the faint left edge of the first letter of an event's line, and the newer one draws it. The maintainer was shown each of the four as it was signed and as it is drawn now. The answer was "Approved". It covers the seventeen screens as the newer sheet draws them, and this canvas's copy of the sheet: the newer one stands in the place of the older, which is the one spoken of above, and its line below carries that day and its digest. It left nothing open of the boards' markup, which does not change. A later change of the design system's sheet that moves a signed screen is shown to the maintainer before it lands.
+
 ## The files
 
 | File                                        | What it draws                                | Signed off, 2026 | What a built page is held to | SHA-256                                                            |
@@ -31,4 +33,4 @@ A canvas of screens, not of the design system: a piece's page in the seven state
 | `piece-40-more-open-390-light.dc.html`      | More, open                                   | 26 December      | its menu alone               | `cff75668c5f1a60996d137174453ca123cbd709f6ecfc7c509142c48fe4bf629` |
 | `piece-42-close-confirm-1440-light.dc.html` | Close, its second step                       | 26 December      | its second step alone        | `43300d51a8524a2d18dbba526a4d8e109831479011c9f15d3c50276151425634` |
 | `piece-42-close-confirm-390-light.dc.html`  | Close, its second step                       | 26 December      | its second step alone        | `211be573bb6db8f1cd7deb920cec8e4af69414f642e9322b8a48f4ead656964c` |
-| `ds/firstorder/firstorder.css`              | the sheet that the boards link               | 26 December      | the boards' drawing          | `f66a86fb00c6f9a063c24bd5583fc971997a49e00520b7924cadaf9d3c15f20b` |
+| `ds/firstorder/firstorder.css`              | the sheet that the boards link               | 29 December      | the boards' drawing          | `27506f1af4d55b430f49e62556f78af3d8afafc47861e8a392a22c7aad59cf34` |
