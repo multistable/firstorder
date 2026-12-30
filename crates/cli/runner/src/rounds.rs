@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The loop of a runner: it registers, goes round until something ends it, and writes a log line for what went wrong on the way.
 
-use std::fmt::Display;
-
+use client::Stop;
+use wire::Time;
 use wire::flow::AttemptRef;
-use wire::{Refusal, Time};
 
-use crate::{Halt, Launcher, Outcome, PoolCalls, Runner, Unanswered};
+use crate::{Halt, Launcher, Outcome, ProgramCalls, Runner, Unanswered};
 
 /// How the runner's last call or round went, by which its caller says when the next may begin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Went {
     /// Nothing failed: the next may begin at once, since a `claim` waits for its answer where the program answers it.
     Well,
-    /// Something failed: the program did not answer, or refused what may be tried again; the pool could not be read; an attempt could not be removed; or a claim was not started, which was handed back and is not tried again. The next is to begin after a rest, so that a failure that lasts is not tried without end.
+    /// Something failed: the program did not answer, failed at the call, or refused what may be tried again; the pool could not be read; an attempt could not be removed; or a claim was not started, which was handed back and is not tried again. The next is to begin after a rest, so that a failure that lasts is not tried without end.
     Amiss,
 }
 
@@ -31,12 +30,12 @@ pub enum Word {
 pub enum Finished {
     /// Its caller had it retire, and the program took its `retire`: its pool has no active runner until another registers.
     Retired,
-    /// Its caller had it retire, and its `retire` brought no answer, or a refusal that may be tried again, and is made once. Where the program took it, the pool has no active runner until another registers; where it did not, this one may be the active one until then, though it calls no more.
+    /// Its caller had it retire, and its `retire` brought no answer, a refusal that may be tried again, or a `bug`, and is made once. Where the program took it, the pool has no active runner until another registers; where it did not, this one may be the active one until then, though it calls no more.
     RetiredUnheard,
     /// It is not its pool's active runner any more.
     Replaced,
-    /// The program refused one of its calls, as this says, and the refusal says that the same call would be refused again, so a person must mend it: it does not call again. A refusal that may be tried again ends no runner.
-    Refused(Box<Refusal>),
+    /// The program refused one of its calls, or answered what does not read, as this says, with what to do about it: the same call would be refused again, so a person must mend it, and it does not call again. A refusal that may be tried again ends no runner, and neither does a `bug`, at which the program may not fail again.
+    Refused(Box<Stop>),
 }
 
 impl Runner {
@@ -48,7 +47,7 @@ impl Runner {
     #[must_use]
     pub fn run(
         &self,
-        calls: &impl PoolCalls,
+        calls: &impl ProgramCalls,
         launcher: &impl Launcher,
         now: impl Fn() -> Time,
         mut rest: impl FnMut(Went) -> Word,
@@ -62,7 +61,7 @@ impl Runner {
                     None => went(&outcome),
                     Some(Halt::Unanswered(why)) => match self.unanswered(why) {
                         Ok(went) => went,
-                        Err(refusal) => return Finished::Refused(refusal),
+                        Err(stop) => return Finished::Refused(stop),
                     },
                     Some(Halt::Retire) => return Finished::Replaced,
                 }
@@ -74,35 +73,36 @@ impl Runner {
                     }
                     Err(why) => match self.unanswered(why) {
                         Ok(went) => went,
-                        Err(refusal) => return Finished::Refused(refusal),
+                        Err(stop) => return Finished::Refused(stop),
                     },
                 }
             };
             match rest(went) {
                 Word::GoOn => {}
                 Word::Retire => {
-                    return match calls.retire(&self.retire_call()) {
+                    return match calls
+                        .retire(&self.retire_call())
+                        .map_err(Unanswered::passing)
+                    {
                         Ok(_) => Finished::Retired,
-                        Err(Unanswered::Away) => Finished::RetiredUnheard,
-                        Err(Unanswered::Refused(refusal)) if refusal.retryable() => {
-                            Finished::RetiredUnheard
-                        }
-                        Err(Unanswered::Refused(refusal)) => Finished::Refused(refusal),
+                        Err(Ok(_)) => Finished::RetiredUnheard,
+                        Err(Err(stop)) => Finished::Refused(stop),
                     };
                 }
             }
         }
     }
 
-    /// Returns how a call that brought no answer to act on went, having written its log line, or the refusal that ends the loop, which its caller is handed and which writes none.
-    fn unanswered(&self, why: Unanswered) -> Result<Went, Box<Refusal>> {
-        match why {
-            Unanswered::Away => self.tell_unanswered("away"),
-            Unanswered::Refused(refusal) if refusal.retryable() => {
-                self.tell_unanswered(refusal.code());
-            }
-            Unanswered::Refused(refusal) => return Err(refusal),
-        }
+    /// Returns how a call that brought no answer to act on went, having written its log line, or the refusal that ends the loop, which its caller is handed and which writes none. The line says the call by its code: `away`, or a refusal's own.
+    fn unanswered(&self, why: Unanswered) -> Result<Went, Box<Stop>> {
+        let code = why.passing()?;
+        tracing::warn!(
+            event = "runner.call",
+            outcome = "failed",
+            org = %self.org,
+            pool = %self.pool,
+            code
+        );
         Ok(Went::Amiss)
     }
 
@@ -149,17 +149,6 @@ impl Runner {
                 code = unstarted.why.code()
             );
         }
-    }
-
-    /// Writes the log line of a call that brought no answer to act on, by its `code`: `away`, or a refusal's own.
-    fn tell_unanswered(&self, code: impl Display) {
-        tracing::warn!(
-            event = "runner.call",
-            outcome = "failed",
-            org = %self.org,
-            pool = %self.pool,
-            code = %code
-        );
     }
 }
 
