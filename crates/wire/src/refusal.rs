@@ -445,6 +445,12 @@ impl Refusal {
         self.code.clone()
     }
 
+    /// Returns the finer cause, a word of the program's and never a sentence: one that its code's sentence lists, or, of a `bug`, the code of the failure that the program met; none where the refusal says none.
+    #[must_use]
+    pub fn reason(&self) -> Option<&str> {
+        self.reason.as_deref()
+    }
+
     /// Returns the HTTP status that an endpoint answers it with: its class's, or 500, as for a bug, for a class that this program does not know or a refusal of a newer code that says none.
     #[must_use]
     pub const fn status(&self) -> u16 {

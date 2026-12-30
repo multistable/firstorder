@@ -2,7 +2,7 @@
 //! A failure of the store, and what a command that met it is answered: `busy` where the same command sent again may pass, and `bug` where the program cannot decide on what the store gave it.
 
 use board_infrastructure::testing::Empty;
-use firstorder_board_application::Failure;
+use firstorder_board_application::{Busy, Failure};
 use wire::Code;
 use wire::board::Seq;
 
@@ -47,12 +47,48 @@ async fn a_connection_lost_as_the_unit_finishes_is_busy_and_the_key_keeps_the_co
     );
 }
 
+/// A failure of the store is told by its code, one word of the program's own for each case, and by nothing of the sentence that the case holds, which the store or its database gave.
+///
+/// Scenario: each failure of the store is asked for its code, each that holds a sentence with a sentence of a marked word.
+///
+/// Expected behavior:
+/// - the codes are those that this test writes out, one for the store's two ways to be busy and one for whatever does not read, and none holds the marked word.
+#[test]
+fn a_failure_is_told_by_a_word_of_the_programs_own() {
+    let said = || "Zebuwords.".to_owned();
+    let failures = [
+        Failure::Busy(Busy::NotGiven),
+        Failure::Busy(Busy::NumberTaken),
+        Failure::Lost,
+        Failure::Raced,
+        Failure::Misused("Zebuwords."),
+        Failure::Unread(said()),
+        Failure::Corrupt(said()),
+    ];
+
+    let codes = failures.map(|failure| failure.code());
+
+    assert_eq!(
+        codes,
+        [
+            "board_busy",
+            "board_busy",
+            "board_lost",
+            "board_raced",
+            "board_misused",
+            "board_corrupt",
+            "board_corrupt"
+        ]
+    );
+}
+
 /// What the program cannot decide on is answered `bug` or `newer_card`, never `busy`, and the key keeps none of it: a call out of the unit's order and what the store holds and cannot read are bugs, and a card that holds a line that a newer program wrote is `newer_card`. The same command sent again under its key commits.
 ///
 /// Scenario: the card 1 is created; a comment is sent to it under the key `bug`, through a store whose read of the time is a misuse, then through one whose read of the time is corrupt, then through one whose lock of the card reads a line of a newer program; last, through the store itself.
 ///
 /// Expected behavior:
 /// - the first two are refused `bug`, the third `newer_card`, and the log's head does not move;
+/// - the first gives `board_misused` as its reason, the second `board_corrupt`, and neither holds a word of what the store said;
 /// - the last commits.
 #[tokio::test]
 async fn a_misuse_a_corrupt_store_and_a_newer_line_are_refusals_that_the_key_never_keeps() {
@@ -63,25 +99,28 @@ async fn a_misuse_a_corrupt_store_and_a_newer_line_are_refusals_that_the_key_nev
         .unwrap();
     let before = head(&store).await;
     let twists = [
-        Twist::FailedAtNow(Failure::Misused(
-            "The time was read out of the unit's order.",
-        )),
-        Twist::FailedAtNow(Failure::Corrupt("The head does not read.".to_owned())),
+        Twist::FailedAtNow(Failure::Misused("Zebuwords in the store's order.")),
+        Twist::FailedAtNow(Failure::Corrupt("Zebuwords in the head.".to_owned())),
         Twist::Newer,
     ];
 
     let mut bugs = Vec::new();
     for twist in twists {
-        bugs.push(code(&through(&empty, twist, 1, "bug").await));
+        bugs.push(through(&empty, twist, 1, "bug").await);
     }
     let after = head(&store).await;
     let again = sent(&store, card(1), &comment(1, "Words."), "bug").await;
     empty.remove().await.unwrap();
 
+    let codes: Vec<_> = bugs.iter().map(code).collect();
     assert_eq!(
-        bugs,
+        codes,
         [Some(Code::Bug), Some(Code::Bug), Some(Code::NewerCard)]
     );
+    let reasons = bugs.iter().map(|bug| bug.as_ref().unwrap_err().reason());
+    let expected = [Some("board_misused"), Some("board_corrupt"), None];
+    assert_eq!(reasons.collect::<Vec<_>>(), expected);
+    assert!(!format!("{bugs:?}").contains("Zebuwords"), "{bugs:?}");
     assert_eq!(after, before);
     assert!(again.is_ok(), "{again:?}");
 }
