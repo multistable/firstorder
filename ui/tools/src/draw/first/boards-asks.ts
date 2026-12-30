@@ -226,6 +226,7 @@ function shortForms(): string {
 function shownOnce(): string {
   return everywhere((width) => {
     const phone = width <= PHONE;
+    const pool = "fo_pool_fernhill_9Jc4Vn2Lw6Hs3Bz8";
     return [
       zone(),
       named(
@@ -242,7 +243,7 @@ function shownOnce(): string {
       ),
       named(
         "a pool's token, then the command that runs it",
-        `${shownOnceNow("The pool reads its token from FIRSTORDER_TOKEN. It is shown once.", "fo_pool_fernhill_9Jc4Vn2Lw6Hs3Bz8", phone)}${shownOnceNow("Run this on a machine of the cluster that will hold the pool.", "firstorder pool run orchard-builds", phone)}`,
+        `${shownOnceNow("The pool reads its token from FIRSTORDER_TOKEN. It is shown once.", pool, phone)}${shownOnceNow("Run this on a machine of the cluster that will hold the pool.", "firstorder pool run orchard-builds", phone)}`,
       ),
     ].join("");
   });

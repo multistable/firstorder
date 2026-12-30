@@ -15,6 +15,15 @@ value!(
     /// The secret (of a request to sign in): what the browser that asked keeps and no address shows, by which a return is known to be that browser's. The program keeps its digest alone.
     Secret
 );
+
+impl Secret {
+    /// Returns its digest, by which alone the program keeps it.
+    #[must_use]
+    pub fn digest(&self) -> Digest {
+        Digest::of(self.written())
+    }
+}
+
 value!(
     /// The nonce of a request: what goes to the issuer, and what the identity token must repeat.
     Nonce
@@ -167,7 +176,7 @@ pub fn ask(
         request: Request {
             organisation: organisation.clone(),
             state: state.digest(),
-            secret: Digest::of(secret.written()),
+            secret: secret.digest(),
             nonce: nonce.clone(),
             verifier,
             invitation: invitation.map(InvitationCode::digest),
@@ -212,14 +221,14 @@ pub enum NotReturned {
     Ended,
 }
 
-/// A request whose return was judged to be its own, on which alone an identity token's claims are judged.
+/// A request whose return was judged to be its own, on which alone an identity token's claims are judged. It holds the request whole, so that whoever judged the return hands it on, and keeps nothing beside it.
 ///
 /// Only [`Request::returned`] makes one: no code outside it can build it, so no claims are judged for a return that was not. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
 ///
 /// ```
 /// use firstorder_access_domain::sign_in::Returned;
 ///
-/// fn given(one: Returned<'_>) -> Returned<'_> {
+/// fn given(one: Returned) -> Returned {
 ///     one
 /// }
 /// ```
@@ -227,21 +236,21 @@ pub enum NotReturned {
 /// ```compile_fail,E0451
 /// use firstorder_access_domain::sign_in::Returned;
 ///
-/// fn given(one: Returned<'_>) -> Returned<'_> {
+/// fn given(one: Returned) -> Returned {
 ///     Returned { ..one }
 /// }
 /// ```
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Returned<'request> {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Returned {
     /// The request.
-    request: &'request Request,
+    request: Request,
 }
 
-impl<'request> Returned<'request> {
+impl Returned {
     /// Returns the request.
     #[must_use]
-    pub const fn request(&self) -> &'request Request {
-        self.request
+    pub const fn request(&self) -> &Request {
+        &self.request
     }
 }
 
@@ -256,22 +265,14 @@ impl Request {
     /// # Errors
     ///
     /// The first case of [`NotReturned`] that holds.
-    pub fn returned(
-        &self,
-        used: Use,
-        back: &Return,
-        at: Time,
-    ) -> Result<Returned<'_>, NotReturned> {
+    pub fn returned(&self, used: Use, back: &Return, at: Time) -> Result<Returned, NotReturned> {
         if back.state.organisation() != &self.organisation {
             return Err(NotReturned::Organisation);
         }
         if back.state.digest() != self.state {
             return Err(NotReturned::State);
         }
-        let brought = back
-            .secret
-            .as_ref()
-            .map(|secret| Digest::of(secret.written()));
+        let brought = back.secret.as_ref().map(Secret::digest);
         if brought != Some(self.secret) {
             return Err(NotReturned::Browser);
         }
@@ -282,6 +283,8 @@ impl Request {
         if at >= self.asked.plus_seconds(Self::LASTS) {
             return Err(NotReturned::Ended);
         }
-        Ok(Returned { request: self })
+        Ok(Returned {
+            request: self.clone(),
+        })
     }
 }

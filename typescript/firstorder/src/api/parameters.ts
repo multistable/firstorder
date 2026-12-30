@@ -2,6 +2,8 @@
 // Written from `contracts/api.json`, and never by hand, by:
 //     pnpm --dir typescript/firstorder run generate
 
+import type * as cardsPage from "../contracts/cards-page.ts";
+import type * as commands from "../contracts/commands.ts";
 import type * as feed from "../contracts/feed.ts";
 import type * as organisationId from "../contracts/organisation-id.ts";
 
@@ -50,7 +52,42 @@ export interface Limit {
   limit?: number;
 }
 
-/** The id after which the page begins, in the order of the ids, whether an object has it or not: that of the last object of the page before. Without it the page begins at the collection's first object. */
+/** The id after which the page begins, in the order of the ids, whether an object has it or not: the `after` of the page before. Without it the page begins at the collection's first object. */
 export interface AfterId {
   afterId?: string;
+}
+
+/** The one board whose cards the list holds, by its id. Without it the list is of every board but those that the policy hides, whose cards are listed only where this names the board. */
+export interface OfBoard {
+  ofBoard?: cardsPage.BoardId;
+}
+
+/** The one role whose columns' cards the page holds. It narrows no count: `columns` tells of every role all the same. One that the program does not know is refused. */
+export interface OfRole {
+  ofRole?: commands.Role;
+}
+
+/** The one owner whose cards the list holds, by the id of their actor. */
+export interface OfOwner {
+  ofOwner?: cardsPage.ActorId;
+}
+
+/** The one holder whose cards the list holds: the program as `program`, no one as `no_one`, or a person by the id of their actor. */
+export interface OfHolder {
+  ofHolder?: string;
+}
+
+/** The one tag that each card of the list carries, by its id. */
+export interface OfTag {
+  ofTag?: cardsPage.TagId;
+}
+
+/** The one type that each card of the list is of, by its name. */
+export interface OfType {
+  ofType?: cardsPage.CardType;
+}
+
+/** The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest. */
+export interface AfterCard {
+  afterCard?: string;
 }

@@ -34,7 +34,7 @@ fn answered(listen: SocketAddr, method: &str, path: &str) -> String {
 
 /// A request whose work panics is answered as the program's own failure, at each endpoint, and nothing of the panic's words, which may hold a value from outside, reaches its caller.
 ///
-/// Scenario: the board's router is served over stores whose making panics with marked words; a card is created, a comment sent to a card, a card read, the feed read, the settings read, the tags listed and a tag read, each by a token of the organisation that its address names, so that the work of each comes to ask for its stores.
+/// Scenario: the board's router is served over stores whose making panics with marked words; a card is created, the cards listed, a comment sent to a card, a card read, the feed read, the settings read, the tags listed, a tag read and the whole policy read, each by a token of the organisation that its address names, so that the work of each comes to ask for its stores.
 ///
 /// Expected behavior:
 /// - each is answered 500 `bug`, for the reason `panicked`, by a sentence that says that the request's work panicked, and nothing more;
@@ -46,12 +46,14 @@ async fn a_request_whose_work_panics_is_answered_a_bug_with_none_of_its_words() 
     let card = format!("{}/{CARD}", cards_of(LOCAL));
     let asked = [
         ("POST", cards_of(LOCAL)),
+        ("GET", cards_of(LOCAL)),
         ("POST", format!("{card}/comment")),
         ("GET", card),
         ("GET", format!("/v1/orgs/{LOCAL}/feed")),
         ("GET", format!("/v1/orgs/{LOCAL}/settings")),
         ("GET", format!("/v1/orgs/{LOCAL}/tags")),
         ("GET", format!("/v1/orgs/{LOCAL}/tags/paused")),
+        ("GET", format!("/v1/orgs/{LOCAL}/policy")),
     ];
 
     let asking = tokio::task::spawn_blocking(move || {

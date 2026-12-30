@@ -92,24 +92,24 @@ sha256 = "d039b43c3e0958441b6ad0a39c8884d018b3d2e8fb9928f209074b1100b5e17a"
 program = "cargo-nextest"
 program_sha256 = "eae075c1f810a15aa3ffa31d774d2a9e3dbbbab3d0a1b8c3abad4f2cdb64c2b3"
 
-# Of 4 November 2026.
+# Of 16 December 2026.
 [[tool]]
 name = "betterleaks"
-version = "1.10.0"
+version = "2.0.3"
 machine = "macos-aarch64"
-url = "https://github.com/betterleaks/betterleaks/releases/download/v1.10.0/betterleaks_1.10.0_darwin_arm64.tar.gz"
-sha256 = "91eaea97709d3308c7712574a56260539c65fbd0672711537aa68d566ea630b3"
+url = "https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/betterleaks_2.0.3_darwin_arm64.tar.gz"
+sha256 = "66b4ee570aeb0a8183503c89f39c5f619a526756ddc07ceaf67e7903754b7fce"
 program = "betterleaks"
-program_sha256 = "2b65a96778271c636ec161d0afd6cf270c41fbfdc37854ffbad774f02fd20834"
+program_sha256 = "1da6e503b2355f256c781cbaf74ddc9afb92413acf8c6123710b77b7af324474"
 
 [[tool]]
 name = "betterleaks"
-version = "1.10.0"
+version = "2.0.3"
 machine = "linux-x86_64"
-url = "https://github.com/betterleaks/betterleaks/releases/download/v1.10.0/betterleaks_1.10.0_linux_x64.tar.gz"
-sha256 = "9d9ad503cd5d80d18a939352266c3fcca52f10da9b83cd5cfe646989b13940fe"
+url = "https://github.com/betterleaks/betterleaks/releases/download/v2.0.3/betterleaks_2.0.3_linux_x64.tar.gz"
+sha256 = "08300905d9c526a19712779ba05084a734ed9fdcc633da72a8ec4a708a6ba2ac"
 program = "betterleaks"
-program_sha256 = "d9deb306c80b489512bbca87c39bf4b5f529ce1ab43cd8e0aa444c603085db7e"
+program_sha256 = "180e4c18aa5f556b4b8e25c900840370bced8b6775105de9b84b20ef7f96b171"
 
 # Of 27 October 2026.
 [[tool]]

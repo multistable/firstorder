@@ -9,13 +9,14 @@ use access_ports::suite::LONG_AGO;
 use pg::TestDatabase;
 use serde_json::{Value, json};
 use wire::endpoints::{
-    AFTER, Asks, EXPECT, Endpoint, LIMIT, OF_CARD, PAGE_LIMIT, Query, Takes, declared,
+    AFTER, Asks, EXPECT, Endpoint, LIMIT, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG,
+    OF_TYPE, PAGE_LIMIT, Query, Takes, declared,
 };
 
 use super::{Asked, HELD, asked, lines, runners};
 use crate::calls::{
-    ASKED_FOR, CARD, Length, answer_once_asked, by, create, ended_token, pairs, parsed, read,
-    served,
+    ASKED_FOR, CARD, Length, OTHER, answer_once_asked, by, create, ended_token, pairs, parsed,
+    read, served,
 };
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
@@ -137,10 +138,16 @@ fn queries(names: &[Query]) -> Vec<(String, String)> {
     for name in names {
         let (name, value) = match name {
             Query::Expect => (EXPECT, "1"),
-            Query::After => (AFTER, "1"),
+            Query::After | Query::AfterCard => (AFTER, "1"),
             Query::OfCard => (OF_CARD, CARD),
             Query::Limit => (PAGE_LIMIT, "1"),
             Query::AfterId => (AFTER, "paused"),
+            Query::OfBoard => (OF_BOARD, "fo"),
+            Query::OfRole => (OF_ROLE, "intake"),
+            Query::OfOwner => (OF_OWNER, OTHER),
+            Query::OfHolder => (OF_HOLDER, "program"),
+            Query::OfTag => (OF_TAG, "paused"),
+            Query::OfType => (OF_TYPE, "feature"),
         };
         each.push((
             format!("a query that gives `{name}` twice"),

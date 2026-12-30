@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a request of the board's shows besides what every endpoint reads alike: the command's key, and what its query holds, the revision that a command expects or the page of the feed or of a collection that is asked for, each read before the board is touched, and none printed.
+//! What a request of the board's shows besides what every endpoint reads alike: the command's key, and what its query holds, the revision that a command expects or the page of the feed, of a collection or of the list of cards that is asked for, each read before the board is touched, and none printed.
 
-use std::num::NonZeroU32;
+use std::collections::BTreeSet;
+use std::num::{NonZeroU16, NonZeroU32};
+use std::str::FromStr;
 
 use axum::http::HeaderMap;
+use board_application::CardsAsked;
 use firstorder_http::Stop;
+use percent_encoding::percent_decode_str;
 use wire::board::{CardId, CommandKey, Seq};
-use wire::endpoints::{AFTER, EXPECT, KEY, OF_CARD, PAGE_LIMIT, page_limit};
+use wire::endpoints::{
+    AFTER, EXPECT, KEY, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE,
+    PAGE_LIMIT, holder, page_limit,
+};
 use wire::object::Id;
 use wire::{Code, Page};
 
@@ -106,7 +113,7 @@ pub(crate) fn listed(query: Option<&str>) -> Result<(Option<Id>, Option<usize>),
                 "The list's query {what}: it holds `{AFTER}`, with an object's id, and `{PAGE_LIMIT}`, with a whole number from 1 to {most}, each at most once, and nothing else."
             ),
             &format!(
-                "Ask for the first page with no query; for the next, as the `guidance` of the last says, with `?{AFTER}=<id>`, the id of the last object that it lists; and for a page of fewer than {most}, with `{PAGE_LIMIT}=<number>`."
+                "Ask for the first page with no query; for the next, with `?{AFTER}=<id>`, the `after` of the last; and for a page of fewer than {most}, with `{PAGE_LIMIT}=<number>`."
             ),
         )
     };
@@ -121,6 +128,76 @@ pub(crate) fn listed(query: Option<&str>) -> Result<(Option<Id>, Option<usize>),
         read: page_limit,
     };
     both(query, &after, &limit, refused)
+}
+
+/// Returns what `query`, that of the list of cards, asks for: what narrows it, as `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, `tag=<id>` and `type=<name>`; the card after which the page begins, as `after=<seq>`, the number of the line that created it; and the most cards that the page holds, as `limit=<number>`; none of each that it leaves out.
+///
+/// # Errors
+///
+/// `bad_request` where the query holds any other name, holds one of them more than once, or gives one a value that is not of its name's.
+pub(crate) fn cards(query: Option<&str>) -> Result<CardsAsked, Stop> {
+    let most = Page::<()>::MOST;
+    let refused = |what: &str| {
+        Stop::new(
+            Code::BadRequest,
+            &format!(
+                "The query of the list of cards {what}: it holds `{OF_BOARD}`, `{OF_ROLE}`, `{OF_OWNER}`, `{OF_HOLDER}`, `{OF_TAG}` and `{OF_TYPE}`, which narrow it, `{AFTER}`, with a line's number, and `{PAGE_LIMIT}`, with a whole number from 1 to {most}, each at most once, and nothing else."
+            ),
+            &format!(
+                "Ask for the first page with no query, or with what narrows the list: `{OF_BOARD}=<id>`, `{OF_ROLE}=<role>`, `{OF_OWNER}=<actor's id>`, `{OF_HOLDER}=<holder>`, which is `program`, `no_one` or an actor's id, `{OF_TAG}=<id>` and `{OF_TYPE}=<name>`; for the next page, with the same and `{AFTER}=<seq>`, the `after` of the last; and for a page of fewer than {most}, with `{PAGE_LIMIT}=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits."
+            ),
+        )
+    };
+    let mut asked = CardsAsked::default();
+    let CardsAsked {
+        filter,
+        after,
+        limit,
+    } = &mut asked;
+    let mut given = BTreeSet::new();
+    for (name, value) in pairs(query) {
+        if !given.insert(name) {
+            return Err(refused(&format!("gives `{name}` more than once")));
+        }
+        let value = value.unwrap_or_default();
+        let (read, what) = match name {
+            OF_BOARD => (put(&mut filter.board, named(value)), "board's id"),
+            OF_ROLE => (put(&mut filter.role, value.parse().ok()), "role"),
+            OF_OWNER => (put(&mut filter.owner, value.parse().ok()), "actor's id"),
+            OF_HOLDER => (put(&mut filter.holder, holder(value)), "holder"),
+            OF_TAG => (put(&mut filter.tag, value.parse().ok()), "tag's id"),
+            OF_TYPE => (put(&mut filter.r#type, named(value)), "type's name"),
+            AFTER => (put(after, wire::endpoints::after(value)), "line's number"),
+            PAGE_LIMIT => (put(limit, few(value)), "number of cards that a page holds"),
+            _ => return Err(refused("holds a name that the endpoint does not read")),
+        };
+        if !read {
+            return Err(refused(&format!(
+                "gives `{name}` a value that is no {what}"
+            )));
+        }
+    }
+    Ok(asked)
+}
+
+/// Puts `value` in `place`, and returns whether there is one.
+fn put<T>(place: &mut Option<T>, value: Option<T>) -> bool {
+    let read = value.is_some();
+    *place = value;
+    read
+}
+
+/// Returns the most cards that `value`, one of [`PAGE_LIMIT`], says that a page holds, as [`page_limit`] reads it.
+fn few(value: &str) -> Option<NonZeroU16> {
+    let few = u16::try_from(page_limit(value)?).ok()?;
+    NonZeroU16::new(few)
+}
+
+/// Returns the name that `value`, one of a query, writes, a name being any text but the empty one: a board's id, or a type's. The one reader of a value that is a text: a `+` is a space, as a browser's own encoder writes one, `%` and two hex digits are the byte that they write, so that `%2B` is a plus, and any other character is itself. None where what is so written is no UTF-8, or no such name. A number, a slug, a UUID and a word of a closed set are read as they stand, since each holds only what a query writes as itself.
+fn named<T: FromStr>(value: &str) -> Option<T> {
+    let spaced = value.replace('+', " ");
+    let text = percent_decode_str(&spaced).decode_utf8().ok()?;
+    text.parse().ok()
 }
 
 /// A name that a query may hold, once at the most, and what its value is.

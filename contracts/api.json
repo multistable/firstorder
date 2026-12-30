@@ -8,6 +8,68 @@
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "paths": {
     "/v1/orgs/{org}/cards": {
+      "get": {
+        "operationId": "cards.list",
+        "description": "Lists a page of the open cards that the caller may read, the newest first, and beside it how many stand in the columns of each role and since when the oldest does, over every page. Each name of the query that is given narrows both further, but `role`, which narrows the page alone. A card that the read of a card would not show the caller is in no page and in no count, and nothing in the answer says so; one on a board that the policy hides is listed only where `board` names that board. Where more follow, the page's `after` says after which card the next begins: ask again with it, and with the rest of the query as it was.",
+        "security": [
+          {
+            "token": [
+              "card.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/of-board"
+          },
+          {
+            "$ref": "#/components/parameters/of-role"
+          },
+          {
+            "$ref": "#/components/parameters/of-owner"
+          },
+          {
+            "$ref": "#/components/parameters/of-holder"
+          },
+          {
+            "$ref": "#/components/parameters/of-tag"
+          },
+          {
+            "$ref": "#/components/parameters/of-type"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/after-card"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "cards-page.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "cards-page.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      },
       "post": {
         "operationId": "cards.create",
         "description": "Creates a new card. It asks `card.take` too where it takes the card, and for each tag that it names what adding that tag asks.",
@@ -1751,7 +1813,7 @@
     "/v1/orgs/{org}/tags": {
       "get": {
         "operationId": "tags.list",
-        "description": "Lists a page of the tags that an organisation's policy declares, in the order of their ids, each as the read of it answers it. Where more follow, the page's `guidance` gives the address of the next.",
+        "description": "Lists a page of the tags that an organisation's policy declares, in the order of their ids, each as the read of it answers it. Where more follow, the page's `after` says after which tag the next begins, and its `guidance` gives the next one's address.",
         "security": [
           {
             "token": [
@@ -2234,7 +2296,70 @@
         "name": "after",
         "in": "query",
         "required": false,
-        "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: that of the last object of the page before. Without it the page begins at the collection's first object.",
+        "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: the `after` of the page before. Without it the page begins at the collection's first object.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "of-board": {
+        "name": "board",
+        "in": "query",
+        "required": false,
+        "description": "The one board whose cards the list holds, by its id. Without it the list is of every board but those that the policy hides, whose cards are listed only where this names the board.",
+        "schema": {
+          "$ref": "cards-page.json#/$defs/BoardId"
+        }
+      },
+      "of-role": {
+        "name": "role",
+        "in": "query",
+        "required": false,
+        "description": "The one role whose columns' cards the page holds. It narrows no count: `columns` tells of every role all the same. One that the program does not know is refused.",
+        "schema": {
+          "$ref": "commands.json#/$defs/Role"
+        }
+      },
+      "of-owner": {
+        "name": "owner",
+        "in": "query",
+        "required": false,
+        "description": "The one owner whose cards the list holds, by the id of their actor.",
+        "schema": {
+          "$ref": "cards-page.json#/$defs/ActorId"
+        }
+      },
+      "of-holder": {
+        "name": "holder",
+        "in": "query",
+        "required": false,
+        "description": "The one holder whose cards the list holds: the program as `program`, no one as `no_one`, or a person by the id of their actor.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "of-tag": {
+        "name": "tag",
+        "in": "query",
+        "required": false,
+        "description": "The one tag that each card of the list carries, by its id.",
+        "schema": {
+          "$ref": "cards-page.json#/$defs/TagId"
+        }
+      },
+      "of-type": {
+        "name": "type",
+        "in": "query",
+        "required": false,
+        "description": "The one type that each card of the list is of, by its name.",
+        "schema": {
+          "$ref": "cards-page.json#/$defs/CardType"
+        }
+      },
+      "after-card": {
+        "name": "after",
+        "in": "query",
+        "required": false,
+        "description": "The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest.",
         "schema": {
           "type": "string"
         }

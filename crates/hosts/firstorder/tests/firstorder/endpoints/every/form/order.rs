@@ -90,7 +90,7 @@ impl Step {
                 },
             ),
             Self::Query => (
-                ("422 bad_request", "query holds a name"),
+                ("422 bad_request", "holds a name that the endpoint does not"),
                 !endpoint.query.is_empty(),
             ),
             Self::Length => (

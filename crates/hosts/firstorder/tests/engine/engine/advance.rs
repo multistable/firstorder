@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Advancing a card that is due, on one database that holds the board's store, the flow's and access's, under the policy that the store kept last: the step that the flow decides of the card, taken where nothing holds it back, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`, what it leaves of a card whose lock another unit holds in `passed_over`, and of one that holds an unread line in `unread`, and whether it leaves the card owing the reading of its pulls in `reads`.
+//! Advancing a card that is due, on one database that holds the board's store, the flow's and access's, under the policy that the store kept last: the step that the flow decides of the card, taken where nothing holds it back, and when the card is next due. The clauses of the advance's law that read the card's situation are in `clauses`, what it says of a card that it hands on in `handed_on`, what it leaves of a card whose lock another unit holds in `passed_over`, and of one that holds an unread line in `unread`, and whether it leaves the card owing the reading of its pulls in `reads`.
 
 mod clauses;
 mod failing;
+mod handed_on;
 mod passed_over;
 mod reads;
 mod unread;
@@ -124,7 +125,7 @@ fn investigated(card: CardId) -> [Line; 2] {
 }
 
 /// Returns the lines of an investigation's first turn on `card`, started and then ended by the program as `how` says.
-fn investigation(card: CardId, how: Ending) -> [Line; 2] {
+fn investigation(card: CardId, how: impl Into<Open<Ending>>) -> [Line; 2] {
     [
         engine_line(
             card,
@@ -140,7 +141,7 @@ fn investigation(card: CardId, how: Ending) -> [Line; 2] {
             Event::TurnEnded(TurnEnded {
                 turn: TurnNumber::FIRST,
                 attempt: AttemptNumber::FIRST,
-                how: Open::Known(how),
+                how: how.into(),
                 spend: Spend {
                     usd_micros: UsdMicros::new(0).unwrap(),
                 },
