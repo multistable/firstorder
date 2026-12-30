@@ -6,6 +6,7 @@ mod apart;
 mod given;
 mod grants;
 mod organisations;
+mod persons;
 mod platform;
 mod sign_in;
 mod stores;
@@ -44,6 +45,7 @@ pub use organisations::{
     an_organisation_is_made_once_in_a_unit_bound_to_it,
     of_two_units_that_make_one_organisation_at_once_the_second_finds_it_kept,
 };
+pub use persons::whoever_is_no_person_is_neither_invited_nor_bound;
 pub use platform::{
     a_token_kept_for_the_platforms_actor_is_corrupt, the_platform_keeps_the_first_id_given_for_it,
 };

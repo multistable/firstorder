@@ -65,7 +65,7 @@ pub async fn bound<S: Stores>(
 }
 
 /// Keeps `binding` as that of `member` in the organisation `id`, in a unit of its own, a second after the suite's first instant, that has locked the tokens, and which is kept; or returns why the store did not keep it.
-async fn kept<S: Stores>(
+pub(super) async fn kept<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     member: ActorId,
@@ -107,7 +107,7 @@ async fn locked<S: Stores>(
 }
 
 /// Returns the member who is the actor numbered `n` in the organisation `id`, as the store reads them.
-async fn read<S: Stores>(
+pub(super) async fn read<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     n: u8,
@@ -118,7 +118,7 @@ async fn read<S: Stores>(
 }
 
 /// Returns the members of the organisation `id` among whom the store looks for whoever signs in by `identity`, with `address` where there is one.
-async fn found<S: Stores>(
+pub(super) async fn found<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     identity: &Identity,

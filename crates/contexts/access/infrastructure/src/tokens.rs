@@ -98,11 +98,11 @@ pub(crate) async fn keep(
     }
     let (actor, pool) = match bearer {
         Bearer::Laptop(actor) => {
-            of_kind(unit, key, *actor, "person").await?;
+            of_kind(unit, key, *actor, "person", "A token").await?;
             (Some(actor.as_uuid()), None)
         }
         Bearer::Automation(actor) => {
-            of_kind(unit, key, *actor, "automation").await?;
+            of_kind(unit, key, *actor, "automation", "A token").await?;
             (Some(actor.as_uuid()), None)
         }
         Bearer::Pool(pool) => (None, Some(pool.as_str())),
@@ -130,16 +130,17 @@ pub(crate) async fn keep(
     Ok(())
 }
 
-/// Reads that `actor` is of `kind`, the one kind of actor that its token's type is for, in the organisation `key`, so that no token of a person's is an automation's, nor the other way about, and the platform holds none; an actor that the organisation does not keep is left to the reference to refuse.
+/// Reads that `actor` is of `kind`, the one kind of actor that `what`, which is to be kept for it, is for, in the organisation `key`: so that no token of a person's is an automation's, nor the other way about, and the platform holds none, and that nobody but a person is invited or bound; an actor that the organisation does not keep is left to the reference to refuse.
 ///
 /// # Errors
 ///
 /// [`Failure::Corrupt`] where `actor` is of another kind; and the failure of the statement.
-async fn of_kind(
+pub(crate) async fn of_kind(
     unit: &mut Transaction,
     key: &str,
     actor: ActorId,
     kind: &'static str,
+    what: &'static str,
 ) -> Result<(), Failure> {
     let found = sqlx::query_scalar!(
         "SELECT kind FROM actors WHERE org = $1::text AND id = $2",
@@ -151,7 +152,7 @@ async fn of_kind(
     .map_err(|error| of(&error))?;
     match found {
         Some(found) if found != kind => Err(Failure::Corrupt(format!(
-            "A token for an actor of the kind `{kind}` was to be kept for {actor}, which is of the kind `{found}`."
+            "{what} for an actor of the kind `{kind}` was to be kept for {actor}, which is of the kind `{found}`."
         ))),
         Some(_) | None => Ok(()),
     }

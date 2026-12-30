@@ -51,7 +51,7 @@ pub trait SignIns: Store {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or has not locked the tokens by [`Store::lock_tokens`], or `binding` is [`Binding::Uninvited`], since what is kept of a member is replaced and never taken away; [`Failure::Corrupt`] where `member` is no member, or another member is bound to the identity; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or has not locked the tokens by [`Store::lock_tokens`], or `binding` is [`Binding::Uninvited`], since what is kept of a member is replaced and never taken away; [`Failure::Corrupt`] where `member` is no member, or no person, or another member is bound to the identity; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_binding(
         &self,
         unit: Self::Unit,

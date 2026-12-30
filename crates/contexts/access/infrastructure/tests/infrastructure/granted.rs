@@ -9,8 +9,8 @@ pub(crate) const GRANTED: [(&str, &str, &str); 23] = [
     (TestDatabase::ROLES.callers, "access_migrations", "SELECT"),
     // `actor`, as the first token keeps its person's actor.
     (TestDatabase::ROLES.callers, "actors", "INSERT"),
-    // `actors`, as a request reads the policy in force; and `live` and `keep_token`, which
-    // read a token's actor.
+    // `actors`, as a request reads the policy in force; `live` and `keep_token`, which read a
+    // token's actor; and `signing_in`, `of_member` and `keep_binding`, which read a member's.
     (TestDatabase::ROLES.callers, "actors", "SELECT"),
     // `keep_grant`, as a member is given a role.
     (TestDatabase::ROLES.callers, "grants", "INSERT"),

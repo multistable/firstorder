@@ -144,6 +144,19 @@ async fn a_binding_of_whoever_is_no_member_is_corrupt() {
     empty.remove().await.unwrap();
 }
 
+/// Whoever is no person, an automation or the platform, is neither invited nor bound.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn whoever_is_no_person_is_neither_invited_nor_bound() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::whoever_is_no_person_is_neither_invited_nor_bound(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// To keep a member as uninvited is misused, and leaves them as they were.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.

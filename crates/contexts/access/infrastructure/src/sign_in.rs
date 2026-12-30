@@ -94,6 +94,7 @@ impl SignIns for PostgresStore {
                 ));
             }
         };
+        tokens::of_kind(&mut unit, &key, member, "person", "A binding").await?;
         let since = unit.time().await.map_err(read)?;
         // One statement writes all that the row says, so that whichever of the two is kept
         // ends the other.
