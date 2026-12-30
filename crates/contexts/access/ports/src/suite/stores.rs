@@ -8,12 +8,12 @@ use wire::access::OrganisationId;
 use wire::board::ActorId;
 
 use crate::suite::given::{ORGANISATION, organisation};
-use crate::{SignIns, Store};
+use crate::{Automations, SignIns, Store};
 
-/// What a store's tests hand each clause: an empty database with access's shape, which keeps no organisation, no actor, no token, no grant and no member's binding, the store of each organisation over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
+/// What a store's tests hand each clause: an empty database with access's shape, which keeps no organisation, no actor, no automation, no token, no grant and no member's binding, the store of each organisation over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
 pub trait Stores {
     /// The store under test, over the empty database.
-    type Store: SignIns;
+    type Store: SignIns + Automations;
 
     /// Returns a handle on the store of the organisation `id`: each call another handle, over the same database, whose reads outside a unit are in that organisation and read the database's clock.
     fn store_of(&self, id: &OrganisationId) -> Self::Store;
@@ -57,6 +57,6 @@ pub trait Stores {
     /// Keeps the organisation `id`, where the store keeps none of it, and each of `actors`, which a unit kept in it, as its member, by hand, as the database role that makes an organisation: a clause of the grants, or of signing in, runs as another, which may write no member. It fails the clause where they are not kept.
     fn members_in(&self, id: &OrganisationId, actors: &[ActorId]) -> impl Future<Output = ()>;
 
-    /// Keeps `actor` as an automation's in the organisation `id`, by hand, as no call of the store does yet. It fails the clause where it is not kept.
+    /// Keeps `actor` as an automation's in the organisation `id`, by hand, with no id of the automation's: a clause that keeps a token for it runs as another database role than the one that makes an automation. It fails the clause where it is not kept.
     fn automation_in(&self, id: &OrganisationId, actor: ActorId) -> impl Future<Output = ()>;
 }

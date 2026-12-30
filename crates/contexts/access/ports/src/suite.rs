@@ -3,6 +3,7 @@
 
 mod actors;
 mod apart;
+mod automations;
 mod given;
 mod grants;
 mod organisations;
@@ -24,6 +25,11 @@ pub use apart::{
     each_organisation_keeps_a_platform_of_its_own,
     one_organisations_grants_lock_keeps_no_other_waiting,
     one_organisations_tokens_lock_keeps_no_other_waiting,
+};
+pub use automations::{
+    an_automation_is_kept_once_by_its_id_in_each_organisation,
+    an_automation_kept_without_the_tokens_lock_is_misused,
+    no_automation_is_kept_in_an_organisation_that_is_not_there,
 };
 pub use given::{
     LONG_AGO, actor, address_of, at, at_board, email, keep_automations_token, keep_persons_token,

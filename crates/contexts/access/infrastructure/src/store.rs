@@ -360,7 +360,7 @@ impl Store for PostgresStore {
 /// # Errors
 ///
 /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere; [`Failure::Corrupt`] where the database role is not granted the row.
-async fn was_removed(unit: &mut Transaction, id: &str) -> Result<Option<bool>, Failure> {
+pub(crate) async fn was_removed(unit: &mut Transaction, id: &str) -> Result<Option<bool>, Failure> {
     sqlx::query_scalar!(
         r#"SELECT removed IS NOT NULL AS "removed!" FROM organisations WHERE id = $1::text"#,
         id
