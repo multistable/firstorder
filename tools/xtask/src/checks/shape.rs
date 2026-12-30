@@ -56,7 +56,7 @@ enum Language {
 pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
     let rule = registry::entry(FULL)?;
     let Some(most) = rule.most else {
-        let what = format!("`tools/xtask/rules.toml` gives `{FULL}` no `most`");
+        let what = format!("`{}` gives `{FULL}` no `most`", registry::FILE);
         return Err(Failure::new("xtask", &what, "give it one"));
     };
     let (parted, taken) = (rule.fix, registry::fix("LINTS-001")?);

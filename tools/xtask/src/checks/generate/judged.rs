@@ -10,7 +10,7 @@ use serde::Serialize;
 use crate::finding::Failure;
 use crate::registry::judged::{FLOOR, FOLDER, Scope, names};
 use crate::registry::{self, Entry};
-use crate::tool::unreadable;
+use crate::tool::{CORRECT, malformed, unreadable};
 
 /// The comment that opens each file: its licence, and what writes it.
 const HEAD: &str = "# SPDX-License-Identifier: Apache-2.0\n# Written by `cargo xtask gen` from `tools/xtask/rules.toml`, and never by hand.\n";
@@ -63,13 +63,8 @@ pub(super) fn files(rules: &[(String, Entry)]) -> serde_json::Result<BTreeMap<St
 
 /// Returns each path of the folder under `root` that is not what the judged rules write now, in order, with how it differs. A link is never followed.
 pub(super) fn stale(root: &Path) -> Result<Vec<(String, Stale)>, Failure> {
-    let mut files = registry::rules()
-        .map_err(|error| error.to_string())
-        .and_then(|rules| files(&rules).map_err(|error| error.to_string()))
-        .map_err(|why| {
-            let what = format!("the judged rules cannot be written: {why}");
-            Failure::new("xtask", &what, "correct `tools/xtask/rules.toml`")
-        })?;
+    let rules = registry::rules().map_err(|error| malformed(registry::FILE, &error, CORRECT))?;
+    let mut files = files(&rules).map_err(|error| malformed(registry::FILE, &error, CORRECT))?;
     let mut stale = Vec::new();
     for (path, kind) in entries(root).map_err(|error| unreadable(FOLDER, &error))? {
         if kind.is_dir() {
