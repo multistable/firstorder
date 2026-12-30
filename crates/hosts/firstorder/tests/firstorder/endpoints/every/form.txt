@@ -15,9 +15,9 @@ GET /v1/orgs/{org}/settings
 GET /v1/orgs/{org}/tags
 GET /v1/orgs/{org}/tags/{tag}
 GET /v1/orgs/{org}/policy
-401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool, and nor does an automation's.","next_actions":[]}
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
-401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Make the call with the token of the pool that the address names, as `Authorization: Bearer fo_pool_…`.","next_actions":[]}
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Make the call with the token of the pool that the address names, whose text begins with `fo_pool_`.","next_actions":[]}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
@@ -33,9 +33,9 @@ GET /v1/orgs/{org}/settings
 GET /v1/orgs/{org}/tags
 GET /v1/orgs/{org}/tags/{tag}
 GET /v1/orgs/{org}/policy
-401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool, and nor does an automation's.","next_actions":[]}
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
-401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Make the call with the token of the pool that the address names, as `Authorization: Bearer fo_pool_…`.","next_actions":[]}
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Make the call with the token of the pool that the address names, whose text begins with `fo_pool_`.","next_actions":[]}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
@@ -53,7 +53,7 @@ GET /v1/orgs/{org}/tags/{tag}
 GET /v1/orgs/{org}/policy
 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token has ended.","retryable":false},"fix":"Send the request with a laptop's token that has not ended.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
-401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token has ended.","retryable":false},"fix":"Give the runner a new token of its pool's, and make the call with it.","next_actions":[]}
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token has ended.","retryable":false},"fix":"Ask whoever runs the server for a new token of the pool's, since no request gives one yet, and make the call with it.","next_actions":[]}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
@@ -186,7 +186,7 @@ POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
 
 [a body that holds a NUL character]
-100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"holds_nul","class":"invalid","message":"A text of the body holds a NUL character, which the store keeps in no text.","retryable":false},"fix":"Make the call with no NUL character in any text of its body.","next_actions":[]}
+100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"holds_nul","class":"invalid","message":"A text of the body holds a NUL character, which the store keeps in no text.","retryable":false},"fix":"Send the request with no NUL character in any text of its body.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim

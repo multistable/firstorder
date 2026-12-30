@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What every endpoint answers alike: the envelope that every command answers, with 200 for a result, or the HTTP status of its refusal's class; or lines, for a page of the feed. The refusals here are those that no context words for itself.
+//! What every endpoint answers alike: the envelope that every command answers, with 200 for a result, or the HTTP status of its refusal's class; or lines, for a page of the feed. The refusals here are those that no context words for itself. A request that the program failed is one log line too, which is written here and nowhere before.
 
 use axum::body::Body;
 use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::Response;
 use serde::Serialize;
 use tokio::task::JoinError;
-use wire::endpoints::LINES;
+use wire::access::OrganisationId;
+use wire::endpoints::{Address, LINES};
 use wire::{Code, Envelope, Refusal};
 
 /// The media type of an answer that is one object of JSON.
@@ -18,6 +19,37 @@ pub const REPORT: &str = "Report the refusal, with the request that met it.";
 /// What to do about a token of another organisation than the one that the address names, whichever endpoint it is shown to.
 pub const ELSEWHERE: &str =
     "Name the organisation that the token is of, which the token's own text names after its type.";
+
+/// What a request asks, as its answer names it, and as the log line says it where the program failed it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Asked {
+    /// The command, as the answer's envelope names it.
+    command: String,
+    /// The endpoint, by where it is mounted.
+    at: Address,
+    /// The organisation that the request's path names, by its id; none where that text is no organisation's id.
+    organisation: Option<OrganisationId>,
+}
+
+impl Asked {
+    /// Returns what a request to `uri` asks of the endpoint that is mounted at `at`, which answers it as `command`.
+    #[must_use]
+    pub fn new(command: &str, at: Address, uri: &Uri) -> Self {
+        let mut parts = at.path.split('/').zip(uri.path().split('/'));
+        let named = parts.find(|(part, _)| *part == "{org}");
+        Self {
+            command: command.to_owned(),
+            at,
+            organisation: named.and_then(|(_, text)| text.parse().ok()),
+        }
+    }
+
+    /// Returns where the endpoint is mounted.
+    #[must_use]
+    pub const fn at(&self) -> Address {
+        self.at
+    }
+}
 
 /// Why a request is refused, with what to do about it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -45,20 +77,39 @@ impl Stop {
     }
 }
 
-/// Returns the refusal of a request that the program did not answer by a fault of its own, which `message` words.
+/// Returns the refusal of a request that the program failed, as `code` says: the failure's own code, a word of the program's, which is all that whoever called is told of it. A failure's sentence is never given here, since a store's may hold what a person wrote.
 #[must_use]
-pub fn bug(message: &str) -> Stop {
-    Stop::new(Code::Bug, message, REPORT)
+pub fn bug(code: &str) -> Stop {
+    let message = format!("The request was not answered: it failed as `{code}`.");
+    broken(code, &message)
 }
 
-/// Returns the refusal of a request whose work, in a task of its own, did not end, as `error` says; none stands for a task that is gone. It is a [`bug`], whose sentence says whether the work panicked or was cancelled, and never the panic's own words, which may hold a value from outside.
+/// Returns the refusal of a request whose work, in a task of its own, did not end, as `error` says; none stands for a task that is gone. It is a `bug`, whose sentence says whether the work panicked or was cancelled, and never the panic's own words, which may hold a value from outside.
 #[must_use]
 pub fn unended(error: Option<&JoinError>) -> Stop {
     if error.is_some_and(JoinError::is_panic) {
-        bug("The request's work did not end: it panicked.")
+        broken("panicked", "The request's work did not end: it panicked.")
     } else {
-        bug("The request's work did not end: it was cancelled.")
+        broken(
+            "cancelled",
+            "The request's work did not end: it was cancelled.",
+        )
     }
+}
+
+/// Returns the `bug` of the failure `code`, which `message` words.
+fn broken(code: &str, message: &str) -> Stop {
+    Stop::of(Refusal::new(Code::Bug, message).with_reason(code), REPORT)
+}
+
+/// Returns the refusal of a request whose token could not be looked up, since the store did not answer in time, or the connection to it went: `busy`, and nothing of what the request asks was begun.
+#[must_use]
+pub fn not_looked_up() -> Stop {
+    Stop::new(
+        Code::Busy,
+        "The store did not answer in time, or the connection to it went, before it said whose the request's token is, so nothing that the request asks was done.",
+        "Make the same request again once the store answers.",
+    )
 }
 
 /// Returns the answer to a request of `method` to `uri`, whose path an endpoint holds and has a part that is no text once its percent-encoding is read: `bad_request`, before anything else of the request is read. `parts` names the parts of such a path, and `fix` says how each is named and which endpoints take them, since both are the context's own. The word by which the answer names what was asked is the method and the path as they were sent.
@@ -68,52 +119,72 @@ pub fn unread(method: &Method, uri: &Uri, parts: &str, fix: &str) -> Response {
     let message = format!(
         "No endpoint reads `{asked}`: {parts} of its path is no text of UTF-8 once its percent-encoding is read."
     );
-    refused(&asked, Stop::new(Code::BadRequest, &message, fix))
+    stopped(&asked, Stop::new(Code::BadRequest, &message, fix))
+}
+
+/// Returns the answer to a request of `method` to `uri`, a path or a method that no endpoint holds: `bad_request`, with `fix`, which says the endpoints that there are. It names what was asked as [`unread`] does.
+#[must_use]
+pub fn nowhere(method: &Method, uri: &Uri, fix: &str) -> Response {
+    let asked = format!("{method} {}", uri.path());
+    let message = format!("No endpoint answers `{asked}`.");
+    stopped(&asked, Stop::new(Code::BadRequest, &message, fix))
 }
 
 /// Returns the answer of `command`, which gives `result`: 200, and the envelope.
-pub fn answered<R: Serialize>(command: &str, result: R) -> Response {
-    written(
-        StatusCode::OK,
-        &Envelope::answered(command, result, Vec::new()),
-    )
-}
-
-/// Returns the answer of `command`, which `stop` refused: the status of its class, and the envelope with its fix.
-#[must_use]
-pub fn refused(command: &str, stop: Stop) -> Response {
-    let status =
-        StatusCode::from_u16(stop.refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    written(
-        status,
-        &Envelope::<()>::refused(command, *stop.refusal, &stop.fix, Vec::new()),
-    )
+///
+/// # Errors
+///
+/// `bug` where `result` does not write as JSON.
+pub fn answered<R: Serialize>(command: &str, result: R) -> Result<Response, Stop> {
+    let envelope = Envelope::answered(command, result, Vec::new());
+    let text = serde_json::to_vec(&envelope).map_err(|_| unwritten())?;
+    Ok(response(StatusCode::OK, JSON, text))
 }
 
 /// Returns the answer that is `page`: 200, and each of its lines as one object of JSON, ended by a line feed.
-pub fn lines<L: Serialize>(page: &[L]) -> Response {
+///
+/// # Errors
+///
+/// `bug` where a line does not write as JSON, and then none of the page is answered.
+pub fn lines<L: Serialize>(page: &[L]) -> Result<Response, Stop> {
     let mut text = Vec::new();
     for line in page {
-        if serde_json::to_writer(&mut text, line).is_err() {
-            return unwritten();
-        }
+        serde_json::to_writer(&mut text, line).map_err(|_| unwritten())?;
         text.push(b'\n');
     }
-    response(StatusCode::OK, LINES, text)
+    Ok(response(StatusCode::OK, LINES, text))
 }
 
-/// Returns `envelope` as JSON, with `status`.
-fn written<R: Serialize>(status: StatusCode, envelope: &Envelope<R>) -> Response {
-    match serde_json::to_vec(envelope) {
-        Ok(text) => response(status, JSON, text),
-        Err(_) => unwritten(),
+/// Returns the refusal of a request whose answer did not write as JSON.
+fn unwritten() -> Stop {
+    bug("unwritten")
+}
+
+/// Returns the answer of what was `asked`, which `stop` refused: the status of its class, and the envelope with its fix.
+///
+/// A `bug` is one log line too, at `error`, with the organisation, the endpoint and the failure's code, `bug` where the refusal names none: this is the edge at which the program handles a failure that a request met, and so the one that logs it. A refusal of any other code is the program's right answer to its caller, and is no line.
+#[must_use]
+pub fn refused(asked: &Asked, stop: Stop) -> Response {
+    if stop.refusal.code() == Code::Bug {
+        tracing::error!(
+            event = "http.request",
+            outcome = "failed",
+            org = asked.organisation.as_ref().map(tracing::field::display),
+            endpoint = %asked.at,
+            code = stop.refusal.reason().unwrap_or("bug"),
+        );
     }
+    stopped(&asked.command, stop)
 }
 
-/// Returns the answer that stands for one that did not write as JSON: a `bug`, written here by hand.
-fn unwritten() -> Response {
-    let text = br#"{"ok":false,"command":"","error":{"code":"bug","class":"bug","message":"The answer did not write as JSON.","retryable":false},"next_actions":[]}"#;
-    response(StatusCode::INTERNAL_SERVER_ERROR, JSON, text.to_vec())
+/// Returns the answer of `command`, which `stop` refused, as [`refused`] does, and writes no line.
+fn stopped(command: &str, stop: Stop) -> Response {
+    let status =
+        StatusCode::from_u16(stop.refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
+    let envelope = Envelope::<()>::refused(command, *stop.refusal, &stop.fix, Vec::new());
+    // No envelope of a refusal fails to write, since all that it holds is text; its status says the refusal still.
+    let text = serde_json::to_vec(&envelope).unwrap_or_default();
+    response(status, JSON, text)
 }
 
 /// Returns the answer of `status` whose body is `text`, of the media type `media`.

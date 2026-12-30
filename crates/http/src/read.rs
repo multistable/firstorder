@@ -5,7 +5,7 @@ use axum::body::{Body, Bytes, to_bytes};
 use axum::http::{HeaderMap, header};
 use axum::routing::MethodFilter;
 use wire::Code;
-use wire::endpoints::{LIMIT, Method};
+use wire::endpoints::Method;
 
 use crate::answer::Stop;
 
@@ -29,28 +29,28 @@ pub fn shown(headers: &HeaderMap) -> Option<&str> {
         .strip_prefix("Bearer ")
 }
 
-/// Returns `body`, which `headers` came with, read whole where it holds [`LIMIT`] bytes at most. A body that states a greater length is refused before any of it is read, or asked for, and one that does not is refused at its first byte past the limit.
+/// Returns `body`, which `headers` came with, as its bytes came, read whole where it holds `limit` bytes at most, which the endpoint that asks says. A body that states a greater length is refused before any of it is read, or asked for, and one that does not is refused at its first byte past the limit. What the bytes say is the endpoint's to read.
 ///
 /// # Errors
 ///
 /// `bad_request` where the body is past the limit, or did not arrive whole, with a fix that says the limit.
-pub async fn body(headers: &HeaderMap, body: Body) -> Result<Bytes, Stop> {
+pub async fn body(headers: &HeaderMap, body: Body, limit: usize) -> Result<Bytes, Stop> {
     let stated = headers
         .get(header::CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|text| text.parse::<u64>().ok());
-    if stated.is_some_and(|length| length > LIMIT as u64) {
+    if stated.is_some_and(|length| length > limit as u64) {
         return Err(Stop::new(
             Code::BadRequest,
-            &format!("The body holds more than {LIMIT} bytes, the most that this endpoint reads."),
-            &format!("Send a body of {LIMIT} bytes at most."),
+            &format!("The body holds more than {limit} bytes, the most that this endpoint reads."),
+            &format!("Send a body of {limit} bytes at most."),
         ));
     }
-    to_bytes(body, LIMIT).await.map_err(|_| {
+    to_bytes(body, limit).await.map_err(|_| {
         Stop::new(
             Code::BadRequest,
-            &format!("The body was not read whole: it holds more than {LIMIT} bytes, the most that this endpoint reads, or did not arrive whole."),
-            &format!("Send a body of {LIMIT} bytes at most, whole."),
+            &format!("The body was not read whole: it holds more than {limit} bytes, the most that this endpoint reads, or did not arrive whole."),
+            &format!("Send a body of {limit} bytes at most, whole."),
         )
     })
 }

@@ -3,7 +3,7 @@
 
 use axum::http::{Method, Uri};
 use axum::response::Response;
-use firstorder_http::{ELSEWHERE, Stop, answered, bug};
+use firstorder_http::{ELSEWHERE, Stop, answered, bug, not_looked_up};
 use flow_application::{Failure, NoBearer};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
@@ -28,10 +28,12 @@ pub(crate) fn unread(method: &Method, uri: &Uri) -> Response {
 pub(crate) fn unproven(none: NoBearer) -> Stop {
     let fix = match none {
         NoBearer::Unknown => {
-            "Make the call with the token of the pool that the address names, as `Authorization: Bearer fo_pool_…`."
+            "Make the call with the token of the pool that the address names, whose text begins with `fo_pool_`."
         }
         NoBearer::Elsewhere => ELSEWHERE,
-        NoBearer::Ended => "Give the runner a new token of its pool's, and make the call with it.",
+        NoBearer::Ended => {
+            "Ask whoever runs the server for a new token of the pool's, since no request gives one yet, and make the call with it."
+        }
     };
     Stop::of(none.refusal(), fix)
 }
@@ -83,7 +85,7 @@ pub(crate) fn json(name: &str, body: &[u8], fields: &str) -> Result<Value, Stop>
         return Err(Stop::new(
             Code::HoldsNul,
             "A text of the body holds a NUL character, which the store keeps in no text.",
-            "Make the call with no NUL character in any text of its body.",
+            "Send the request with no NUL character in any text of its body.",
         ));
     }
     Ok(value)
@@ -105,20 +107,20 @@ fn holds_nul(value: &Value) -> bool {
 ///
 /// # Errors
 ///
-/// `no_pool` where it says that there is no such pool, and what [`failed`] refuses for a failure.
+/// `no_pool` where it says that there is no such pool, what [`failed`] refuses for a failure, and `bug` for an answer that does not write as JSON.
 pub(crate) fn said<A: Serialize>(
     name: &str,
     said: Result<Option<A>, Failure>,
 ) -> Result<Response, Stop> {
     match said {
-        Ok(Some(answer)) => Ok(answered(name, answer)),
+        Ok(Some(answer)) => answered(name, answer),
         Ok(None) => Err(no_pool()),
         Err(failure) => Err(failed(&failure)),
     }
 }
 
 /// The refusal of a call that failed as `failure`: `busy` for one that may pass, and `bug` for any other, by its code alone.
-pub(crate) fn failed(failure: &Failure) -> Stop {
+fn failed(failure: &Failure) -> Stop {
     if failure.may_pass() {
         return Stop::new(
             Code::Busy,
@@ -126,10 +128,16 @@ pub(crate) fn failed(failure: &Failure) -> Stop {
             "Make the same call again once the store answers: nothing is kept of it twice.",
         );
     }
-    bug(&format!(
-        "The call was not answered: it failed as `{}`.",
-        failure.code()
-    ))
+    bug(failure.code())
+}
+
+/// The refusal of a request whose token was not looked up, since that failed as `failure`: [`not_looked_up`] for a failure that may pass, and `bug` for any other, by its code alone.
+pub(crate) fn unlooked(failure: &Failure) -> Stop {
+    if failure.may_pass() {
+        not_looked_up()
+    } else {
+        bug(failure.code())
+    }
 }
 
 /// The refusal of a call whose address names no pool of its organisation's, or none that its token is of. It is the same whether the organisation has the pool, another has it, none has it, or the text is no id.

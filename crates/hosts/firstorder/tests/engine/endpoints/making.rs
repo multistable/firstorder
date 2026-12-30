@@ -245,7 +245,7 @@ async fn each_refusal_of_what_is_no_making_says_what_to_do() {
     let expected = [
         (
             "not_signed_in",
-            "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool, and nor does an automation's.",
+            "Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's.",
         ),
         (
             "token_ended",
@@ -265,7 +265,7 @@ async fn each_refusal_of_what_is_no_making_says_what_to_do() {
         ),
         (
             "holds_nul",
-            "Make the call with no NUL character in any text of its body.",
+            "Send the request with no NUL character in any text of its body.",
         ),
         (
             "invalid",
@@ -320,7 +320,7 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         ),
         (
             (503, "busy", true),
-            "Make the same call again once the store answers: nothing is kept of it twice.",
+            "Make the same request again once the store answers.",
         ),
     ];
     for (answer, ((status, code, again), fix)) in answers.iter().zip(expected) {
@@ -328,5 +328,8 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         assert_eq!(answer.1["fix"], fix);
     }
     let bug = &answers[3].1["error"]["message"];
-    assert_eq!(bug, "The call was not answered: it failed as `no_token`.");
+    assert_eq!(
+        bug,
+        "The request was not answered: it failed as `no_token`."
+    );
 }

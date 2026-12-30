@@ -6,14 +6,14 @@
 use axum::Router;
 use axum::extract::Request;
 use axum::response::Response;
-use firstorder_http::{ELSEWHERE, Stop, answered, body, shown};
+use firstorder_http::{ELSEWHERE, Stop, answered, body, bug, shown};
 use flow_application::{Failure, MakingAsked, NoBearer, PoolMaker, laptop_token_at};
 use wire::Code;
 use wire::access::OrganisationId;
-use wire::endpoints::POOL_AT;
+use wire::endpoints::{LIMIT, POOL_AT};
 use wire::object::{Id, PoolSpec};
 
-use crate::http::{failed, json};
+use crate::http::{json, unlooked};
 use crate::{Named, endpoint};
 
 /// The endpoint's name, which its answer's envelope says.
@@ -48,15 +48,15 @@ async fn made<C: PoolMaker>(
     let maker = makers(token.organisation());
     let actor = maker.maker_of(&token).await;
     let actor = actor
-        .map_err(|failure| failed(&failure))?
+        .map_err(|failure| unlooked(&failure))?
         .map_err(unsigned)?;
-    let body = json(MAKE, &body(&head.headers, sent).await?, FIELDS)?;
+    let body = json(MAKE, &body(&head.headers, sent, LIMIT).await?, FIELDS)?;
     let spec = PoolSpec::written(&pool, &body).map_err(|refusal| {
         let fix = "Mend each place that `details` names, as the contract `contracts/pools.json` states it, and send the whole again.";
         Stop::of(*refusal, fix)
     })?;
     match maker.make(actor, &pool, spec).await {
-        Ok(MakingAsked::Made(made)) => Ok(answered(MAKE, made)),
+        Ok(MakingAsked::Made(made)) => answered(MAKE, made),
         Ok(MakingAsked::Kept) => Err(Stop::new(
             Code::AlreadyExists,
             "The organisation has a pool of this id already, which stays as it is, and its token with it.",
@@ -74,7 +74,7 @@ async fn made<C: PoolMaker>(
 fn unsigned(none: NoBearer) -> Stop {
     let fix = match none {
         NoBearer::Unknown => {
-            "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool, and nor does an automation's."
+            "Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's."
         }
         NoBearer::Elsewhere => ELSEWHERE,
         NoBearer::Ended => "Send the request with a laptop's token that has not ended.",
@@ -85,7 +85,7 @@ fn unsigned(none: NoBearer) -> Stop {
 /// The refusal of a making that failed as `failure`: one that may pass says what the pool's maker does where the pool was kept and its answer lost, since no endpoint shows a token twice.
 fn unmade(failure: &Failure) -> Stop {
     if !failure.may_pass() {
-        return failed(failure);
+        return bug(failure.code());
     }
     Stop::new(
         Code::Busy,

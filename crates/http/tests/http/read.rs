@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is read of a request alike at every endpoint: its method, its token, and its body up to the limit.
+//! What is read of a request alike at every endpoint: its method, its token, and its body up to the endpoint's limit.
 
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderValue, header};
@@ -8,8 +8,8 @@ use firstorder_http::{Stop, body, filter, shown};
 use wire::Code;
 use wire::endpoints::Method;
 
-/// The most bytes of a body that an endpoint reads.
-const LIMIT: usize = 262_144;
+/// The most bytes of a body that the endpoint of these tests reads.
+const LIMIT: usize = 1_024;
 
 /// Returns the headers of a request whose header `name` is `value`.
 fn holding(name: header::HeaderName, value: &[u8]) -> HeaderMap {
@@ -60,26 +60,29 @@ fn a_token_is_shown_as_a_bearers_alone() {
     );
 }
 
-/// A body whose length nothing states is read whole up to 262144 bytes, and is refused at the first byte past them.
+/// A body whose length nothing states is read whole up to the endpoint's limit, and is refused at the first byte past it.
 ///
-/// Scenario: a body of 262144 spaces, and one of a space more, come with headers that state no length.
+/// Scenario: an endpoint reads 1024 bytes at the most; a body of 1024 bytes that are no text, and one of a byte more, come with headers that state no length.
 ///
 /// Expected behavior:
-/// - the first is returned whole;
+/// - the first is returned whole, each byte as it came;
 /// - the second is refused `bad_request`, with the sentence and the fix that this test writes out.
 #[tokio::test]
 async fn a_body_that_states_no_length_is_read_up_to_the_limit() {
-    let [most, past] = [LIMIT, LIMIT + 1].map(|bytes| Body::from(" ".repeat(bytes)));
+    let [most, past] = [LIMIT, LIMIT + 1].map(|bytes| Body::from(vec![0xFF; bytes]));
     let headers = HeaderMap::new();
 
-    let read = [body(&headers, most).await, body(&headers, past).await];
+    let read = [
+        body(&headers, most, LIMIT).await,
+        body(&headers, past, LIMIT).await,
+    ];
 
     let refused = Stop::new(
         Code::BadRequest,
-        "The body was not read whole: it holds more than 262144 bytes, the most that this endpoint reads, or did not arrive whole.",
-        "Send a body of 262144 bytes at most, whole.",
+        "The body was not read whole: it holds more than 1024 bytes, the most that this endpoint reads, or did not arrive whole.",
+        "Send a body of 1024 bytes at most, whole.",
     );
-    assert_eq!(read, [Ok(Bytes::from(" ".repeat(LIMIT))), Err(refused)]);
+    assert_eq!(read, [Ok(Bytes::from(vec![0xFF; LIMIT])), Err(refused)]);
 }
 
 /// A body that states a length past the limit is refused for what it states, whatever it holds, so that nothing of it is read; and a length that is within the limit, or that is no number, refuses nothing.
@@ -92,15 +95,15 @@ async fn a_body_that_states_no_length_is_read_up_to_the_limit() {
 #[tokio::test]
 async fn a_body_that_states_a_length_past_the_limit_is_refused_unread() {
     let mut read = Vec::new();
-    for stated in ["262145", "262144", "many"] {
+    for stated in ["1025", "1024", "many"] {
         let headers = holding(header::CONTENT_LENGTH, stated.as_bytes());
-        read.push(body(&headers, Body::from("{}")).await);
+        read.push(body(&headers, Body::from("{}"), LIMIT).await);
     }
 
     let refused = Stop::new(
         Code::BadRequest,
-        "The body holds more than 262144 bytes, the most that this endpoint reads.",
-        "Send a body of 262144 bytes at most.",
+        "The body holds more than 1024 bytes, the most that this endpoint reads.",
+        "Send a body of 1024 bytes at most.",
     );
     let whole = Bytes::from("{}");
     assert_eq!(read, [Err(refused), Ok(whole.clone()), Ok(whole)]);

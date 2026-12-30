@@ -13,6 +13,7 @@ use wire::Sample as _;
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 
 use crate::asking::{WAIT, address, before_its_body, post, sent, stating, token};
+use crate::captured::Captured;
 use standing::{Does, WORDS, ended, shown, stood};
 
 /// The most bytes of a body that an endpoint reads.
@@ -164,12 +165,12 @@ async fn a_call_that_signs_no_pool_in_is_refused_by_one_answer_for_each_reason()
                 "unauthenticated",
                 "The request shows no token of ours that this endpoint takes and the program keeps.",
             ),
-            "Make the call with the token of the pool that the address names, as `Authorization: Bearer fo_pool_…`.",
+            "Make the call with the token of the pool that the address names, whose text begins with `fo_pool_`.",
         );
         let ended = refusing(
             name,
             &error("token_ended", "unauthenticated", "The request's token has ended."),
-            "Give the runner a new token of its pool's, and make the call with it.",
+            "Ask whoever runs the server for a new token of the pool's, since no request gives one yet, and make the call with it.",
         );
         let elsewhere = refusing(
             name,
@@ -365,15 +366,26 @@ async fn a_call_that_breaks_two_steps_is_refused_by_the_first() {
     assert_eq!(asked, 0);
 }
 
-/// A call that fails is answered so that its runner (of a pool) makes it again where the failure may pass, and as the program's own failure otherwise, which says its code and nothing more.
+/// A call that fails is answered so that its runner (of a pool) makes it again where the failure may pass, and as the program's own failure otherwise, which says its code and nothing more; and that one alone is a log line, one for each call.
 ///
 /// Scenario: each of the four calls is made over a stand-in whose store is busy; then over one that could sign no attempt token; then over one whose store is busy as it looks the call's token up.
 ///
 /// Expected behavior:
 /// - over the first and the third, each is 503 `busy`, which may be made again;
-/// - over the second, each is 500 `bug`, which may not, and whose sentence says `no_token`.
+/// - over the second, each is 500 `bug`, which may not, for the reason `no_token`, which its sentence says;
+/// - the sentence of the third says that nothing was done, since no call was made yet;
+/// - the log holds one line for each of the second's, at `error`, with the organisation `local`, the call's address and the code, and none for any other.
 #[tokio::test]
 async fn a_busy_store_is_answered_so_that_the_call_is_made_again() {
+    let logged = Captured::by(|kept| {
+        tracing_subscriber::fmt()
+            .json()
+            .flatten_event(true)
+            .without_time()
+            .with_target(false)
+            .with_writer(kept)
+            .finish()
+    });
     let mut answers = Vec::new();
     for does in [
         Does::Fails(Failure::HeadBusy),
@@ -396,11 +408,24 @@ async fn a_busy_store_is_answered_so_that_the_call_is_made_again() {
         assert_eq!(answers.each_ref().map(refusal), expected);
     }
     for (_, answer) in &answers[1] {
-        assert_eq!(
-            answer["error"]["message"],
-            "The call was not answered: it failed as `no_token`."
-        );
+        let said = "The request was not answered: it failed as `no_token`.";
+        assert_eq!(answer["error"]["message"], said);
+        assert_eq!(answer["error"]["reason"], "no_token");
     }
+    for (_, answer) in &answers[2] {
+        let said = "The store did not answer in time, or the connection to it went, before it said whose the request's token is, so nothing that the request asks was done.";
+        assert_eq!(answer["error"]["message"], said);
+    }
+    let lines = logged.lines();
+    let lines: Vec<Value> = lines
+        .iter()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let failed = calls().map(|(name, _)| {
+        let endpoint = format!("POST {}", address("{org}", "{pool}", name));
+        json!({"level": "ERROR", "event": "http.request", "outcome": "failed", "org": "local", "endpoint": endpoint, "code": "no_token"})
+    });
+    assert_eq!(lines, failed);
 }
 
 /// A call whose work panics is answered as the program's own failure, and nothing of the panic's words, which may hold a value from outside, reaches its caller.

@@ -241,12 +241,12 @@ async fn a_refusal_that_a_person_must_mend_ends_a_runner_with_the_programs_fix()
         (
             (made_up(LOCAL), "runner-1", "1a2b3c4", POOL),
             Code::NotSignedIn,
-            "Make the call with the token of the pool that the address names, as `Authorization: Bearer fo_pool_…`.",
+            "Make the call with the token of the pool that the address names, whose text begins with `fo_pool_`.",
         ),
         (
             (ended, "runner-1", "1a2b3c4", POOL),
             Code::TokenEnded,
-            "Give the runner a new token of its pool's, and make the call with it.",
+            "Ask whoever runs the server for a new token of the pool's, since no request gives one yet, and make the call with it.",
         ),
         (
             (own.clone(), "runner-1", "1a2b3c4", "other"),
@@ -261,7 +261,7 @@ async fn a_refusal_that_a_person_must_mend_ends_a_runner_with_the_programs_fix()
         (
             (own, "runner-1", "1a2b\0c4", POOL),
             Code::HoldsNul,
-            "Make the call with no NUL character in any text of its body.",
+            "Send the request with no NUL character in any text of its body.",
         ),
     ];
 

@@ -5,7 +5,7 @@
 //!
 //! A request's work ends with its caller: a pool whose maker has gone before it is kept is not made. So a `claim` that waits is judged no more once its runner (of a pool) gave it up; and a call that is cut as it is kept is kept whole or not at all, as one whose answer was lost.
 //!
-//! Nothing here writes a line to either stream: no body is printed, at any level.
+//! Nothing here writes a line to either stream: the one line of a call that the program failed is `firstorder_http`'s, and no body is printed, at any level.
 
 mod http;
 mod make;
@@ -18,15 +18,15 @@ use axum::extract::{Path, Request};
 use axum::http::HeaderMap;
 use axum::response::Response;
 use axum::routing::on;
-use firstorder_http::{Stop, body, filter, refused, shown, unended};
+use firstorder_http::{Asked, Stop, body, filter, refused, shown, unended};
 use flow_application::{PoolCalls, pool_token_at};
 use tokio::task::JoinSet;
 use wire::access::OrganisationId;
-use wire::endpoints::{Address, CLAIM_AT, REGISTER_AT, RETIRE_AT, RETURN_AT};
+use wire::endpoints::{Address, CLAIM_AT, LIMIT, REGISTER_AT, RETIRE_AT, RETURN_AT};
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 use wire::object::Id;
 
-use crate::http::{bounded, failed, no_pool, read, said, unproven, unread};
+use crate::http::{bounded, no_pool, read, said, unlooked, unproven, unread};
 
 pub use make::making;
 
@@ -95,7 +95,10 @@ where
 {
     let handler = move |path: Result<Path<Named>, PathRejection>, request: Request| async move {
         match path {
-            Ok(Path(named)) => ended(name, work(named, request)).await,
+            Ok(Path(named)) => {
+                let asked = Asked::new(name, at, request.uri());
+                ended(&asked, work(named, request)).await
+            }
             Err(_) => unread(request.method(), request.uri()),
         }
     };
@@ -111,7 +114,7 @@ async fn taken<C: PoolCalls>(
 ) -> Result<Response, Stop> {
     let (head, sent) = request.into_parts();
     let (calls, pool) = entered(&named, &head.headers, calls).await?;
-    let body = body(&head.headers, sent).await?;
+    let body = body(&head.headers, sent, LIMIT).await?;
     let name = call.name();
     match call {
         Call::Register => {
@@ -141,7 +144,7 @@ async fn taken<C: PoolCalls>(
 ///
 /// # Errors
 ///
-/// What [`unproven`] refuses, where they show no live token of a pool of that organisation; `no_pool` where the path's pool is no id, or is not the token's; and what [`failed`] refuses, where the token could not be looked up.
+/// What [`unproven`] refuses, where they show no live token of a pool of that organisation; `no_pool` where the path's pool is no id, or is not the token's; and what [`unlooked`] refuses, where the token could not be looked up.
 async fn entered<C: PoolCalls>(
     (organisation, pool): &Named,
     headers: &HeaderMap,
@@ -153,16 +156,16 @@ async fn entered<C: PoolCalls>(
     let own = calls
         .pool_of(&token)
         .await
-        .map_err(|failure| failed(&failure))?;
+        .map_err(|failure| unlooked(&failure))?;
     if own.map_err(unproven)? != pool {
         return Err(no_pool());
     }
     Ok((calls, pool))
 }
 
-/// Runs `work`, which the request `name` asks, in a task of its own that ends where this is dropped, as it is once the caller has gone, and returns its answer. Work that did not end is a `bug`, as [`unended`] says.
+/// Runs `work`, which does what was `asked`, in a task of its own that ends where this is dropped, as it is once the caller has gone, and returns its answer. Work that did not end is a `bug`, as [`unended`] says.
 async fn ended(
-    name: &str,
+    asked: &Asked,
     work: impl Future<Output = Result<Response, Stop>> + Send + 'static,
 ) -> Response {
     let mut tasks = JoinSet::new();
@@ -173,5 +176,5 @@ async fn ended(
         Some(Err(error)) => unended(Some(&error)),
         None => unended(None),
     };
-    refused(name, stop)
+    refused(asked, stop)
 }
