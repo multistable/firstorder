@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A pool made, and its runner (of a pool) registered and retired. Each writes in a unit of the board's store that its caller began, and gives it back open, so that what its caller writes beside it is kept or lost with it; an answer with no unit has written nothing. The four calls of a pool, answered whole over them, are in `calls`, and whose token a request shows in `bearer`.
+//! A pool made, and its runner (of a pool) registered and retired. Each of the three writes in a unit of the board's store that its caller began, and gives it back open, so that what its caller writes beside it is kept or lost with it; an answer with no unit has written nothing. A pool that a caller asks for, answered whole over the first, is in `making`; the four calls of a pool, answered whole over them, in `calls`; and whose token a call shows in `bearer`.
 
 mod bearer;
 mod calls;
+mod making;
 
 use board_application::{Store, now};
 use flow_domain::{KeptPool, Pool, Runner};
@@ -14,6 +15,7 @@ use crate::Failure;
 
 pub use bearer::pool_token_at;
 pub use calls::{LONGEST_WAIT_SECONDS, Means, PoolCalls, PoolParts, Waited};
+pub use making::{MakingAsked, PoolMaker, laptop_token_at};
 
 /// What [`make_pool`] did, with its unit, `U`, where it wrote in it.
 #[derive(Debug)]

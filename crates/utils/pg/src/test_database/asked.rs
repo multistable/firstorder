@@ -89,7 +89,8 @@ impl TestDatabase {
             | Failure::Unique { constraint: _ }
             | Failure::OutOfOrder
             | Failure::BoundAgain
-            | Failure::Unbelieved { words: _ } => format!("{failure:?}"),
+            | Failure::Unbelieved { words: _ }
+            | Failure::Declined { words: _ } => format!("{failure:?}"),
         }
     }
 }
