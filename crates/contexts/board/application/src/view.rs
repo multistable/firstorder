@@ -98,11 +98,12 @@ pub async fn card_addressed<S: Store, A: Grants<S::Unit>>(
     Ok(Addressed::Key { key, card })
 }
 
-/// Returns what asks the check of `sender` for a read, under `judging`, as [`Asking`] says.
+/// Returns what asks the check of `sender` for a read, under `judging`: a turn with no board of its own card, so that it reads that card alone.
 const fn asking<'a>(judging: &'a Judging, sender: &Sender<'a>) -> Asking<'a> {
     Asking {
         judging,
         sender: *sender,
+        own: None,
     }
 }
 

@@ -6,6 +6,7 @@ use std::future::{Future, ready};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::Empty;
@@ -26,6 +27,8 @@ pub(crate) const ORGANISATION: &str = "acme";
 pub(crate) struct Granted {
     /// The live grants of each person who holds some.
     live: Mutex<BTreeMap<ActorId, Vec<GrantGiven>>>,
+    /// How many times the grants of a person were read.
+    asked: AtomicUsize,
 }
 
 impl Granted {
@@ -45,6 +48,11 @@ impl Granted {
     pub(crate) fn revoke(&self, member: ActorId) {
         self.live.lock().unwrap().remove(&member);
     }
+
+    /// Returns how many times the grants of a person were read so far, as each asking of the check reads them.
+    pub(crate) fn asked(&self) -> usize {
+        self.asked.load(Ordering::Relaxed)
+    }
 }
 
 impl<Unit: Send> access::Grants<Unit> for Granted {
@@ -57,6 +65,7 @@ impl<Unit: Send> access::Grants<Unit> for Granted {
         unit: Unit,
         member: ActorId,
     ) -> impl Future<Output = Result<(Unit, Vec<GrantGiven>), access::Failure>> + Send {
+        self.asked.fetch_add(1, Ordering::Relaxed);
         let live = self.live.lock().unwrap().get(&member).cloned();
         ready(Ok((unit, live.unwrap_or_default())))
     }
