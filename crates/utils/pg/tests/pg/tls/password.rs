@@ -12,19 +12,20 @@ use firstorder_pg::{
     Address, Database, Failure, Met, NoPassword, Password, PasswordSource, TestAuthority,
     TestServer, Unopened,
 };
-use serde_json::{Value, json};
+use serde_json::json;
 use tokio::sync::mpsc::{self, UnboundedReceiver, UnboundedSender};
 use tokio::time::{self, Instant};
-use tracing::Level;
-use tracing_subscriber::fmt::format::FmtSpan;
 
 use super::{HOST, address, authority, checked, proof};
-use crate::captured::Captured;
+use crate::logged::{lines_of, logging};
 
 /// Why a source of these tests gives no password.
 const NONE: NoPassword = NoPassword {
     code: "no_credentials",
 };
+
+/// The target of the log lines of the asking itself.
+const ASKING: &str = "firstorder_pg::database::password";
 
 /// A source of a test's own, which tells the test of each ask.
 struct Told {
@@ -78,30 +79,6 @@ fn logged_in(password: &str) -> Met {
     Met::LoggedIn(password.to_owned())
 }
 
-/// Begins to keep what this test's thread logs, the driver's lines among it, at every level, each span as it opens and as it closes, without the times.
-fn logging() -> Captured {
-    Captured::by(|kept| {
-        tracing_subscriber::fmt()
-            .json()
-            .flatten_event(true)
-            .without_time()
-            .with_max_level(Level::TRACE)
-            .with_span_events(FmtSpan::NEW | FmtSpan::CLOSE)
-            .with_writer(kept)
-            .finish()
-    })
-}
-
-/// Returns the lines that `logged` holds of the asking itself, in order.
-fn told_of_asks(logged: &Captured) -> Vec<Value> {
-    logged
-        .lines()
-        .iter()
-        .map(|line| serde_json::from_str::<Value>(line).unwrap())
-        .filter(|line| line["target"] == "firstorder_pg::database::password")
-        .collect()
-}
-
 /// A connection sends the password of the last ask before it was opened, and one that is open from before goes on.
 ///
 /// Scenario: a database is opened, by an address that holds a password of its own, with a source that gives `first`, and then `second`; a transaction is begun and held; once the source is asked again, another is begun, which takes a new connection; both are finished.
@@ -144,7 +121,7 @@ async fn an_ask_that_gives_no_password_keeps_the_last_one_and_is_one_line() {
     let line = |code: &str| {
         json!({
             "level": "WARN",
-            "target": "firstorder_pg::database::password",
+            "target": ASKING,
             "event": "database.password",
             "outcome": "failed",
             "code": code,
@@ -164,10 +141,10 @@ async fn an_ask_that_gives_no_password_keeps_the_last_one_and_is_one_line() {
         held.push(database.begin().await.unwrap());
     }
     let met = [server.met().await, server.met().await, server.met().await];
-    let failed_once = told_of_asks(&logged);
+    let failed_once = lines_of(&logged, ASKING);
     next(&mut asked).await.unwrap();
     let after_late = next(&mut asked).await;
-    let failed_twice = told_of_asks(&logged);
+    let failed_twice = lines_of(&logged, ASKING);
 
     assert_eq!(
         met,

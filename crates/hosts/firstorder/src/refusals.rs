@@ -32,7 +32,7 @@ impl OpenedBy {
     }
 }
 
-/// Reads why the database at `address` could not be opened for `command`: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; refused by the program, since the server's certificate was not believed, `usage` too, with a fix that speaks of the certificates and the host; refused by the server's TLS, `usage` too, with a fix that speaks of what that server asks for; a failure of the driver's, for which Postgres gave no code, as where the server asks for a way to sign in that the driver lacks, or speaks no TLS to an address that asks for it, `usage` too, beside the server's own refusals, saying only what is known; anything else, a `bug`.
+/// Reads why the database at `address` could not be opened for `command`: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; refused by the program, since the server's certificate was not believed, `usage` too, with a fix that speaks of the certificates and the host; refused by the server's TLS, `usage` too, with a fix that speaks of what that server asks for and of what the client gives it; a failure of the driver's, for which Postgres gave no code, as where the server asks for a way to sign in that the driver lacks, or speaks no TLS to an address that asks for it, `usage` too, beside the server's own refusals, saying only what is known; anything else, a `bug`.
 pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) -> Box<Refused> {
     let database = ("database", Value::from(address.to_string()));
     let unopened = match failure {
@@ -43,7 +43,7 @@ pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) 
         ),
         pg::Failure::Declined { words: _ } => Refused::usage(
             &format!("The database at `{address}` was not opened. {failure}"),
-            "See that the database's server speaks TLS 1.2 or 1.3; that it serves the host that the address names; and that it asks its clients for a password, and for no certificate of theirs.",
+            "See that the database's server speaks TLS 1.2 or 1.3; that it serves the host that the address names; and that it asks its clients for a password, and for no certificate of theirs. Look too at a client's certificate that the address names by `sslcert`, or the environment by `PGSSLCERT`, which the server may refuse, and at a host that the address gives in numbers, whose name the server may ask for.",
         ),
         pg::Failure::Reported {
             code: None,

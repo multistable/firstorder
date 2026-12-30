@@ -20,7 +20,7 @@ use cli::{Part, Refused, Serve, Serving};
 use flow_application::RENEW_SECONDS;
 use flow_processes::Every;
 use landing_application::Landing;
-use pg::{Address, Database};
+use pg::{Address, Database, Reading};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
@@ -420,12 +420,13 @@ async fn healthz() -> StatusCode {
     StatusCode::OK
 }
 
-/// Answers whether the server can serve: 200 where a transaction of its database begins and ends, else 503.
+/// Answers whether the server can serve: 200 where a transaction of its database begins and ends, else 503. A failure is read as a store reads one, so that a connection that was refused is the same log line here: a front that is asked nothing else, since it is not ready, still says why.
 async fn readyz(State(database): State<Database>) -> StatusCode {
-    let Ok(transaction) = database.begin().await else {
-        return StatusCode::SERVICE_UNAVAILABLE;
+    let ended = match database.begin().await {
+        Ok(transaction) => transaction.finish().await,
+        Err(failure) => Err(failure),
     };
-    match transaction.finish().await {
+    match ended.map_err(Reading::from) {
         Ok(()) => StatusCode::OK,
         Err(_) => StatusCode::SERVICE_UNAVAILABLE,
     }

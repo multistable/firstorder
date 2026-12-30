@@ -24,6 +24,8 @@ mod fits;
 #[cfg(test)]
 mod key;
 #[cfg(test)]
+mod logged;
+#[cfg(test)]
 mod migrate;
 #[cfg(test)]
 mod roles;

@@ -98,7 +98,7 @@ impl TransactionSpan {
         if let Some(code) = code.as_deref() {
             self.span.record("db.response.status_code", code);
         }
-        let kind = code.as_deref().unwrap_or_else(|| uncoded(&failure));
+        let kind = code.as_deref().unwrap_or_else(|| failure.uncoded());
         self.span.record("error.type", kind);
         if self.outcome != Outcome::Unknown || failure != Failure::Lost {
             self.outcome = Outcome::Failed;
@@ -122,20 +122,6 @@ fn server(options: &PgConnectOptions) -> (Option<&str>, Option<u16>) {
     }
     let port = options.get_port();
     (Some(host), (port != PORT).then_some(port))
-}
-
-/// Returns the type of a failure that the server gave no code for: `busy`, no connection was free in time; `lost`, the connection went, or none was made; `unbelieved`, the server's certificate was refused; `declined`, the server refused to speak TLS with this program; and `driver`, any other failure of the driver's own.
-const fn uncoded(failure: &Failure) -> &'static str {
-    match failure {
-        Failure::Busy => "busy",
-        Failure::Lost => "lost",
-        Failure::Unbelieved { words: _ } => "unbelieved",
-        Failure::Declined { words: _ } => "declined",
-        Failure::Unique { constraint: _ }
-        | Failure::OutOfOrder
-        | Failure::BoundAgain
-        | Failure::Reported { code: _, words: _ } => "driver",
-    }
 }
 
 #[cfg(test)]

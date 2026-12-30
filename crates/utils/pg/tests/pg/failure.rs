@@ -6,8 +6,10 @@ use std::time::Duration;
 
 use firstorder_pg::{Database, Failure, Misfit, Reading, TestDatabase, Unfit, Unmigrated};
 use rustls::AlertDescription;
+use serde_json::json;
 use uuid::Uuid;
 
+use crate::logged::{lines_of, logging};
 use crate::{fresh, fresh_with, marks};
 
 /// Runs `statement` in a new transaction of `database`, and returns its failure.
@@ -218,6 +220,68 @@ async fn a_login_refused_since_the_database_was_opened_is_lost() {
     assert_eq!(read, [Reading::Lost, Reading::Lost]);
 }
 
+/// A connection that was refused since the database was opened is one log line, of its code or its case alone, where a store reads it as lost and drops why.
+///
+/// Scenario: a store reads five failures whose words name the user, the host or the database: a login refused as `28000` and as `28P01`, a database that is not there, a server whose certificate was refused, and one that declined to speak TLS; then a connection that broke, one that was not given in time, and a right to connect that the role lost, `42501`.
+///
+/// Expected behavior:
+/// - each of the first five is lost, and is one line, in order: a warning that holds the event, the outcome and the code or the case, and nothing else, so no word of Postgres's or of the TLS library's, no host and no user's name;
+/// - the other three are lost, busy and corrupt, and none of them is a line.
+#[test]
+fn a_refused_connection_is_one_line_of_its_code_or_its_case_alone() {
+    let reported = |code: &str, words: &str| Failure::Reported {
+        code: Some(code.to_owned()),
+        words: words.to_owned(),
+    };
+    let refused = [
+        reported("28000", "role \"keeper\" is not permitted to log in"),
+        reported(
+            "28P01",
+            "password authentication failed for user \"keeper\"",
+        ),
+        reported("3D000", "database \"served\" does not exist"),
+        Failure::Unbelieved {
+            words: "certificate not valid for name \"db.example\"".to_owned(),
+        },
+        Failure::Declined {
+            words: "received fatal alert: UnknownCA".to_owned(),
+        },
+    ];
+    let others = [
+        Failure::Lost,
+        Failure::Busy,
+        reported("42501", "permission denied for database \"served\""),
+    ];
+    let logged = logging();
+
+    let read = refused.map(Reading::from);
+    let read_others = others.map(Reading::from);
+    let lines = lines_of(&logged, "");
+
+    let line = |code: &str| {
+        json!({
+            "level": "WARN",
+            "target": "firstorder_pg::failure",
+            "event": "database.connection",
+            "outcome": "failed",
+            "code": code,
+        })
+    };
+    assert_eq!(
+        lines,
+        ["28000", "28P01", "3D000", "unbelieved", "declined"].map(line)
+    );
+    assert!(read.iter().all(|read| *read == Reading::Lost), "{read:?}");
+    assert_eq!(
+        read_others,
+        [
+            Reading::Lost,
+            Reading::Busy,
+            Reading::Corrupt("Postgres failed with `42501`.".to_owned()),
+        ]
+    );
+}
+
 /// A row whose unique key is kept already fails as unique, under the constraint's name.
 ///
 /// Scenario: a table whose one column is unique holds the row 1, and a transaction writes the row 1 again.
@@ -287,7 +351,7 @@ fn no_connection_in_time_is_busy_and_a_failed_connection_is_lost() {
 
 /// Each alert of TLS by which a server says that it speaks no TLS with this program is a server that declined, and an alert of a connection that broke is a connection that was lost.
 ///
-/// Scenario: the driver's failure of a connection that its server ended with an alert is read, for each alert that says that the two have no terms in common, and for three that a connection may meet once and not again: a record that did not check, one that did not decrypt, and a failure of the server's own.
+/// Scenario: the driver's failure of a connection that its server ended with an alert is read, for each alert that says that the two have no terms in common, that the server does not take the client's certificate, or lack of one, or that the client's hello lacks what the server must have; and for three that a connection may meet once and not again: a record that did not check, a cryptographic step of the handshake that failed, as a signature that did not verify, and a failure of the server's own.
 ///
 /// Expected behavior:
 /// - each of the first is `Failure::Declined`, whose words name the alert;
@@ -307,6 +371,17 @@ fn an_alert_that_a_new_try_meets_again_is_a_server_that_declined() {
         ),
         (AlertDescription::UnrecognisedName, "UnrecognisedName"),
         (AlertDescription::CertificateRequired, "CertificateRequired"),
+        (AlertDescription::UnknownCA, "UnknownCA"),
+        (AlertDescription::BadCertificate, "BadCertificate"),
+        (
+            AlertDescription::UnsupportedCertificate,
+            "UnsupportedCertificate",
+        ),
+        (AlertDescription::CertificateRevoked, "CertificateRevoked"),
+        (AlertDescription::CertificateExpired, "CertificateExpired"),
+        (AlertDescription::CertificateUnknown, "CertificateUnknown"),
+        (AlertDescription::AccessDenied, "AccessDenied"),
+        (AlertDescription::MissingExtension, "MissingExtension"),
     ];
     let broken = [
         AlertDescription::BadRecordMac,

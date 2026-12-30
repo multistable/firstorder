@@ -215,7 +215,7 @@ fn a_server_whose_certificate_was_refused_is_told_as_one() {
 ///
 /// Expected behavior:
 /// - the refusal is `usage`, and says that the server refused to speak TLS with this program;
-/// - its fix says to see that the server speaks TLS 1.2 or 1.3, that it serves the address's host, and that it asks for no client's certificate;
+/// - its fix says to see that the server speaks TLS 1.2 or 1.3, that it serves the address's host, and that it asks for no client's certificate, and then to look at a client's certificate that the address or the environment names, and at a host given in numbers;
 /// - its details give the database alone, by its host and its name;
 /// - no part of it holds the library's words.
 #[test]
@@ -235,7 +235,7 @@ fn a_server_that_refused_to_speak_tls_is_told_as_one_that_was_reached() {
     );
     assert_eq!(
         fix,
-        "See that the database's server speaks TLS 1.2 or 1.3; that it serves the host that the address names; and that it asks its clients for a password, and for no certificate of theirs."
+        "See that the database's server speaks TLS 1.2 or 1.3; that it serves the host that the address names; and that it asks its clients for a password, and for no certificate of theirs. Look too at a client's certificate that the address names by `sslcert`, or the environment by `PGSSLCERT`, which the server may refuse, and at a host that the address gives in numbers, whose name the server may ask for."
     );
     assert_eq!(details, json!({ "database": "db.example/served" }));
 }

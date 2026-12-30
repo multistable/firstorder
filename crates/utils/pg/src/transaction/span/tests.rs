@@ -5,7 +5,7 @@ use std::io;
 
 use sqlx::postgres::PgConnectOptions;
 
-use super::{server, uncoded};
+use super::server;
 use crate::Failure;
 
 /// Returns the options of the host `host` and the port `port`.
@@ -61,7 +61,7 @@ fn a_failure_with_no_code_is_told_by_its_case() {
         sqlx::Error::RowNotFound,
     ];
 
-    let kinds = errors.map(|error| uncoded(&Failure::of(&error)));
+    let kinds = errors.map(|error| Failure::of(&error).uncoded());
 
     assert_eq!(kinds, ["busy", "lost", "unbelieved", "declined", "driver"]);
 }

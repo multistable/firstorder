@@ -31,11 +31,13 @@ const GONE: [&str; 13] = [
     "57P03", "57P04", "57P05",
 ];
 
-/// The code by which Postgres says that the database named is not there (`3D000`, invalid catalog name): no connection to it was made.
-const NO_DATABASE: &str = "3D000";
-
-/// The codes by which Postgres says that it refused a login, its class 28, so that no connection was made: `28000`, invalid authorization specification, as of a role that may not log in; and `28P01`, invalid password, as of one that has ended.
-const NO_LOGIN: [&str; 2] = ["28000", "28P01"];
+/// The codes by which Postgres refuses a new connection, so that none was made, though the program was let in when it opened the database, each with why:
+/// - `28000`, invalid authorization specification: the login is refused, as of a role that may not log in;
+/// - `28P01`, invalid password: the login is refused, as with a password that has ended;
+/// - `3D000`, invalid catalog name: the database is not there.
+///
+/// Left out, since a statement meets it too: `42501`, insufficient privilege, as of a role that lost its right to connect.
+const REFUSED: [&str; 3] = ["28000", "28P01", "3D000"];
 
 /// The code of a row whose unique key is already kept.
 const UNIQUE_VIOLATION: &str = "23505";
@@ -45,15 +47,31 @@ const UNIQUE_VIOLATION: &str = "23505";
 /// - `protocol_version`: the server speaks none of the client's versions;
 /// - `insufficient_security`: the server asks for stronger ciphers than the client's;
 /// - `unrecognized_name`: the server serves no host of the name that the address gives;
-/// - `certificate_required`: the server asks its clients for a certificate, which is no way to sign in that the program takes.
+/// - `certificate_required`: the server asks its clients for a certificate, and was given none, as where neither `PGSSLCERT` nor the address's `sslcert` names one for the driver to present;
+/// - `unknown_ca`: no authority that the server knows signed the client's certificate;
+/// - `bad_certificate`: the client's certificate is corrupt, or a signature of it does not verify;
+/// - `unsupported_certificate`: it is of a type that the server does not take;
+/// - `certificate_revoked`: its signer revoked it;
+/// - `certificate_expired`: it is out of date, or not in force yet;
+/// - `certificate_unknown`: the server does not take it, for a reason that it does not say;
+/// - `access_denied`: the server's own access control goes no further, though the client's certificate is sound; some servers send it where they hold no certificate for the host that the address names;
+/// - `missing_extension`: the client's hello lacks an extension that the server must have, as the server's name, which the TLS library sends for no host that the address gives in numbers.
 ///
-/// Every other alert is a connection that broke.
-const DECLINES: [AlertDescription; 5] = [
+/// Every other alert is read as a connection that broke.
+const DECLINES: [AlertDescription; 13] = [
     AlertDescription::HandshakeFailure,
     AlertDescription::ProtocolVersion,
     AlertDescription::InsufficientSecurity,
     AlertDescription::UnrecognisedName,
     AlertDescription::CertificateRequired,
+    AlertDescription::UnknownCA,
+    AlertDescription::BadCertificate,
+    AlertDescription::UnsupportedCertificate,
+    AlertDescription::CertificateRevoked,
+    AlertDescription::CertificateExpired,
+    AlertDescription::CertificateUnknown,
+    AlertDescription::AccessDenied,
+    AlertDescription::MissingExtension,
 ];
 
 /// Why Postgres did not do what it was asked, why a connection refused its server, or why a transaction refused a step out of order or a second key, from a closed set: each case is one thing that a caller does otherwise. A code is told apart only where a port names it, as the board's store's failure does (`crates/contexts/board/ports/src/failure.rs`); every other failure of Postgres's or the driver's is [`Failure::Reported`], with the server's code where it gave one. No text of it holds the database's address, but that the words of a refused certificate may name its host. Its `Display` gives the case and the code, never the words that a failure keeps, so that a log of it writes no value by chance; its derived `Debug` prints them.
@@ -142,7 +160,7 @@ impl Failure {
             Self::Reported {
                 code: Some(code),
                 words: _,
-            } if code == NO_DATABASE || NO_LOGIN.contains(&code.as_str()) => Self::Lost,
+            } if REFUSED.contains(&code.as_str()) => Self::Lost,
             failure @ (Self::Busy
             | Self::Lost
             | Self::Unique { constraint: _ }
@@ -153,6 +171,37 @@ impl Failure {
             | Self::Reported { code: _, words: _ }) => failure,
         }
     }
+
+    /// Returns what a log line calls a connection that was refused, where a caller that opened its database before meets this failure: Postgres's code, one of [`REFUSED`], or, where TLS was refused and there is none, the word of the case. It is none for every other failure, a connection that broke among them.
+    fn refused(&self) -> Option<&str> {
+        match self {
+            Self::Reported {
+                code: Some(code),
+                words: _,
+            } if REFUSED.contains(&code.as_str()) => Some(code),
+            Self::Unbelieved { words: _ } | Self::Declined { words: _ } => Some(self.uncoded()),
+            Self::Busy
+            | Self::Lost
+            | Self::Unique { constraint: _ }
+            | Self::OutOfOrder
+            | Self::BoundAgain
+            | Self::Reported { code: _, words: _ } => None,
+        }
+    }
+
+    /// Returns the word for a failure that the server gave no code for: `busy`, no connection was free in time; `lost`, the connection went, or none was made; `unbelieved`, the server's certificate was refused; `declined`, the server refused to speak TLS with this program; and `driver`, any other failure of the driver's own.
+    pub(crate) const fn uncoded(&self) -> &'static str {
+        match self {
+            Self::Busy => "busy",
+            Self::Lost => "lost",
+            Self::Unbelieved { words: _ } => "unbelieved",
+            Self::Declined { words: _ } => "declined",
+            Self::Unique { constraint: _ }
+            | Self::OutOfOrder
+            | Self::BoundAgain
+            | Self::Reported { code: _, words: _ } => "driver",
+        }
+    }
 }
 
 /// A failure of Postgres as a store reads it, read once here for every store: each store's own failure has these four cases, and a store that tells a race on a unique key apart reads that key before it reads the rest so.
@@ -160,7 +209,7 @@ impl Failure {
 pub enum Reading {
     /// A lock or a connection was not given in time: [`Failure::Busy`].
     Busy,
-    /// The connection went, or none was made, which says nothing of the store's rows: [`Failure::Lost`]; a database that was dropped, or a login that is refused, since the store opened it, as [`Failure::since_opened`] reads each; and a server that the store's connections believed as it was opened and now refuse, [`Failure::Unbelieved`], or that now refuses them, [`Failure::Declined`], as while its certificate is renewed.
+    /// The connection went, or none was made, which says nothing of the store's rows: [`Failure::Lost`]; a database that was dropped, or a login that is refused, since the store opened it, as [`Failure::since_opened`] reads each; and a server that the store's connections believed as it was opened and now refuse, [`Failure::Unbelieved`], or that now refuses them, [`Failure::Declined`], as while its certificate is renewed. It holds no code: why a connection was refused is said by the one log line of [`Reading::of`].
     Lost,
     /// The caller took a step of a transaction before the last one that it took: [`Failure::OutOfOrder`], said as the step that it is; or bound a transaction that was bound already: [`Failure::BoundAgain`]. A store's call reads a step out of order with its own sentence before any query, so this is the sentence of one that it did not.
     Misused(&'static str),
@@ -173,8 +222,13 @@ impl Reading {
     pub const UNIQUE: &'static str = "The store's rows break a bound of its own shape.";
 
     /// Reads `failure` as [`Reading::from`] does, but says a row of a unique key already kept with `unique`, the store's own sentence of what it means there, in place of [`Reading::UNIQUE`]: for a store whose callers can meet one while its rows are sound, as one that gives an id again.
+    ///
+    /// Each connection that was refused is one log line here, at `warn`, where its cause is dropped, since the store's caller is told no more than that it was lost: with Postgres's code, or, where TLS was refused, the word of the case; and with no word of Postgres's, no address and no user's name. One that broke is none.
     #[must_use]
     pub fn of(failure: Failure, unique: &str) -> Self {
+        if let Some(code) = failure.refused() {
+            tracing::warn!(event = "database.connection", outcome = "failed", code);
+        }
         let failure = failure.since_opened();
         let said = failure.to_string();
         match failure {

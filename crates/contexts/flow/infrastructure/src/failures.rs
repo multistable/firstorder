@@ -4,7 +4,7 @@
 use flow_ports::Failure;
 use pg::{Failure as Postgres, Reading, Unmigrated};
 
-/// Reads `failure` as the store's, as `pg`'s `Reading` reads it for every store: a lock or a connection not given in time is [`Failure::Busy`]; a connection gone, or a new one refused since the program opened the database, as where that was dropped or the login's password has ended, [`Failure::Lost`]; a step out of order [`Failure::Misused`]; and every other failure [`Failure::Corrupt`], with its case in the sentence, and its code where Postgres gave one: a row of a unique key already kept among them, which the store meets only where its rows break its own bounds, since it writes its one row of the fleet by update alone, and an organisation's place and a card's due time each by an insert that updates the row where one is kept.
+/// Reads `failure` as the store's, as `pg`'s `Reading` reads it for every store: a lock or a connection not given in time is [`Failure::Busy`]; a connection gone, or a new one that was not made, since the database that the program opened was dropped, its login is refused, as where the password has ended, or either side refuses the other's TLS, [`Failure::Lost`]; a step out of order [`Failure::Misused`]; and every other failure [`Failure::Corrupt`], with its case in the sentence, and its code where Postgres gave one: a row of a unique key already kept among them, which the store meets only where its rows break its own bounds, since it writes its one row of the fleet by update alone, and an organisation's place and a card's due time each by an insert that updates the row where one is kept.
 pub(crate) fn read(failure: Postgres) -> Failure {
     stored(Reading::from(failure))
 }
