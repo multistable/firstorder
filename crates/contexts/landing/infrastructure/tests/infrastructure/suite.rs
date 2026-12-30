@@ -3,10 +3,11 @@
 
 use firstorder_landing_infrastructure::GitHub;
 use jiff::Timestamp;
-use landing_ports::Forge;
+use landing_domain::Said;
 use landing_ports::suite::{self, Forges, Scripts};
+use landing_ports::{Forge, Unreadable};
 use wire::Time;
-use wire::landing::{ForgeFailure, PullFound, PullRef};
+use wire::landing::{EventName, ForgeFailure, PullFound, PullRef};
 use wiremock::{MockServer, ResponseTemplate};
 
 use crate::stand_in::{answer, answering, open_body};
@@ -25,6 +26,10 @@ impl Forge for Served {
         pulls: &[PullRef],
     ) -> impl Future<Output = Vec<Result<PullFound, ForgeFailure>>> + Send {
         self.forge.read(pulls)
+    }
+
+    fn told(&self, event: &EventName, body: &str) -> Result<Said, Unreadable> {
+        self.forge.told(event, body)
     }
 }
 

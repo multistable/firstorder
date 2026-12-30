@@ -3,10 +3,11 @@
 
 use firstorder_landing_application::testing::{Scripted, found, pull};
 use firstorder_landing_application::{Failed, Landing};
-use landing_ports::Forge;
+use landing_domain::Said;
+use landing_ports::{Forge, Unreadable};
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, Target};
-use wire::landing::{ForgeFailure, PullFound, PullRef, PullState};
+use wire::landing::{EventName, ForgeFailure, PullFound, PullRef, PullState};
 
 /// Returns landing over the stand-in scripted with `answers`, and the stand-in, which keeps its askings.
 fn over(answers: Vec<(PullRef, Result<PullFound, ForgeFailure>)>) -> (Landing, Scripted) {
@@ -24,6 +25,10 @@ impl Forge for PastItsFailure {
             answers.extend(self.0.read(std::slice::from_ref(pull)).await);
         }
         answers
+    }
+
+    fn told(&self, event: &EventName, body: &str) -> Result<Said, Unreadable> {
+        self.0.told(event, body)
     }
 }
 

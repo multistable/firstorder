@@ -13,7 +13,7 @@ use crate::access::{
 };
 use crate::board::plan::Plan;
 use crate::board::{CardView, CardsPage, Command, Committed, Drifted, Receipt, Replayed};
-use crate::landing::ForgeAnswers;
+use crate::landing::{DeliveryArrival, ForgeAnswers};
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, PolicyWhole};
@@ -95,10 +95,7 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/serve.json",
             text: written(served()),
         },
-        Generated {
-            path: "contracts/serve-sayings.json",
-            text: written(sayings()),
-        },
+        Generated::of("contracts/serve-sayings.json", sayings()),
         Generated::of("contracts/up.json", answered::<Up>()),
         Generated::of("contracts/ready.json", schema::<Readiness>()),
         Generated::of("contracts/card-view.json", answered::<CardView>()),
@@ -129,6 +126,10 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/work-order.json", pool::work_order()),
         Generated::of("contracts/pool-runner.json", pool::runner()),
         Generated::of("contracts/attempt-arrivals.json", pool::arrivals()),
+        Generated::of(
+            "contracts/delivery-arrival.json",
+            schema::<DeliveryArrival>(),
+        ),
         Generated {
             path: "contracts/api.json",
             text: format!("{:#}\n", api::api()),

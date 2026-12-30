@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# A database role that logs in by token, and no region for which the program would sign it.
+# Helm says: at '/database': missing property 'region'
+database:
+  roles:
+    engine:
+      login:
+        password: null
+        token: {}

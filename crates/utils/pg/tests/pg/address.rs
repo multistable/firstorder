@@ -3,7 +3,7 @@
 
 use std::net::Ipv6Addr;
 
-use firstorder_pg::{Address, Asker, Database, Failure, TestServer, Unread};
+use firstorder_pg::{Address, Asker, BySocket, Database, Failure, Login, TestServer, Unread};
 use proptest::prelude::*;
 use proptest::test_runner::{Config, TestRunner};
 
@@ -338,5 +338,68 @@ fn an_address_that_names_no_database_is_given_no_other_user() {
         Some(
             "Name the database in the database's address, after its host, as `postgresql://<user>@<host>:<port>/<database>` does."
         )
+    );
+}
+
+/// An address gives its login: its host as a link holds one, its port and its user, each where the driver reads it, and nothing of a password.
+///
+/// Scenario: addresses are asked for their login that name a host, a port, a user and a password; that name no port; that give the host `::1` in its brackets, and by the parameter `host` with none; and that give their user by the parameter `user`.
+///
+/// Expected behavior:
+/// - each login is of the address's own host, port and user, the port 5432 where none is named, and the IPv6 host in its brackets both times;
+/// - what is written of the first for debugging holds nothing of its password.
+#[test]
+fn an_address_gives_its_host_its_port_and_its_user_as_its_login() {
+    let texts = [
+        "postgresql://keeper:s3cret@db.example:5433/served",
+        "postgresql://keeper@127.0.0.1/served",
+        "postgresql://keeper@[::1]:5433/served",
+        "postgresql://?host=::1&port=5433&user=keeper&dbname=served",
+    ];
+
+    let logins = texts.map(|text| Address::read(text).unwrap().login().unwrap());
+
+    let login = |host: &str, port| Login {
+        host: host.to_owned(),
+        port,
+        user: "keeper".to_owned(),
+    };
+    assert_eq!(
+        logins,
+        [
+            login("db.example", 5433),
+            login("127.0.0.1", 5432),
+            login("[::1]", 5433),
+            login("[::1]", 5433),
+        ]
+    );
+    let written = format!("{logins:?}");
+    assert!(!written.contains("s3cret"), "{written}");
+}
+
+/// An address that leads through a socket's folder gives no login, since a login names a host.
+///
+/// Scenario: addresses whose parameter `host` names a folder, and whose host is that folder percent-encoded, are asked for their login.
+///
+/// Expected behavior:
+/// - each is refused as `BySocket`;
+/// - its sentence says that the address leads through a socket's folder, and its fix says to name a host and a port.
+#[test]
+fn an_address_through_a_socket_gives_no_login() {
+    let texts = [
+        "postgres:///served?host=/var/run/postgresql&user=keeper",
+        "postgres://keeper@%2Fvar%2Frun%2Fpostgresql/served",
+    ];
+
+    let refused = texts.map(|text| Address::read(text).unwrap().login().err());
+
+    assert_eq!(refused, [Some(BySocket); 2]);
+    assert_eq!(
+        BySocket.to_string(),
+        "The address leads to its server through a socket's folder, by its own host or by `PGHOST`, which the driver reads where the address names none, and names no host and port to log in at."
+    );
+    assert_eq!(
+        BySocket.fix(),
+        "Name the server's host and its port in the database's address, as `postgresql://<user>@<host>:<port>/<database>` does, and no socket's folder."
     );
 }

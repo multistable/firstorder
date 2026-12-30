@@ -10,6 +10,7 @@ use wire::access::{
 use wire::object::Id;
 use wire::policy::Email;
 
+use crate::database::DatabaseGiven;
 use crate::refused::Refused;
 use crate::words::Written;
 
@@ -87,7 +88,7 @@ pub struct Granted<'a> {
     pub platform: &'a str,
 }
 
-/// The part that the program hands the commands of organisations, which the host fills: it works on the whole of the database whose address is `database`, which the program's reader read, across its organisations.
+/// The part that the program hands the commands of organisations, which the host fills: it works on the whole of the database that `database` names, logged in to as it says, across its organisations.
 pub trait Operate {
     /// Brings the database's tables to the program's shape, with what the database roles of `granted` may do with them, and then makes each organisation of `asked` that the database does not keep, in their order, each whole or not at all; and answers which it made, and which were kept already.
     ///
@@ -96,7 +97,7 @@ pub trait Operate {
     /// Why it stopped, with what to do about it. What it did before stays done, and the same run again does the rest.
     fn migrate(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         granted: Granted<'_>,
         asked: &[Asked],
     ) -> Result<Migrated, Box<Refused>>;
@@ -108,7 +109,7 @@ pub trait Operate {
     /// Why it did not, with what to do about it: `already_exists` where the database keeps the id already, that of an organisation removed among them, or keeps a policy under it and no organisation; and [`Uncreated::Unknown`], of `answer_lost`, where it is not known whether it did and the file of a first token is left.
     fn create(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         asked: &Asked,
         with: &KeptWith,
     ) -> Result<OrgCreated, Uncreated>;
@@ -118,7 +119,11 @@ pub trait Operate {
     /// # Errors
     ///
     /// Why it did not, with what to do about it: they are bound to an identity already, nobody is found, or the file is there already, among others; or its answer was lost, so that it is not known whether it did. No file of its making is then left, but one that could not be removed, which the refusal names.
-    fn invite(&self, database: &str, inviting: &Inviting) -> Result<OrgInvited, Box<Refused>>;
+    fn invite(
+        &self,
+        database: &DatabaseGiven,
+        inviting: &Inviting,
+    ) -> Result<OrgInvited, Box<Refused>>;
 
     /// Makes the automation that `automating` says, with its token, which goes to its file alone; and answers it with its actor.
     ///
@@ -128,7 +133,7 @@ pub trait Operate {
     #[cfg(not(feature = "testing"))]
     fn automate(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         automating: &Automating,
     ) -> Result<AutomationMade, Box<Refused>>;
 
@@ -138,7 +143,7 @@ pub trait Operate {
     ///
     /// `bug`, where a stand-in says nothing of it.
     #[cfg(feature = "testing")]
-    fn automate(&self, _: &str, _: &Automating) -> Result<AutomationMade, Box<Refused>> {
+    fn automate(&self, _: &DatabaseGiven, _: &Automating) -> Result<AutomationMade, Box<Refused>> {
         Err(Refused::bug("No automation is made by this stand-in."))
     }
 
@@ -149,7 +154,7 @@ pub trait Operate {
     /// Why it did not, with what to do about it.
     fn list(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         after: Option<&OrganisationId>,
     ) -> Result<Organisations, Box<Refused>>;
 }

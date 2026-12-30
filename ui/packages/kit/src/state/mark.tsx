@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; unchanged but for this line and the words of its comments.
+// Origin: kinegraph's file of the same path at bf926c90, by The kinegraph Authors; adapted (ORIGIN.md).
 // A mark: a state's shape in its tone, as the boards of a canvas draw it, in a box of 16 by 16. A
 // mark is hidden from assistive technology, since its word stands beside it on every node, chip
-// and row.
+// and row. The tick of a pressed side is drawn as one too, and is the shape of no state.
 import type { ReactElement } from "react";
 
 import type { Shape, Tone } from "./look.ts";
 
 /** How large a mark is drawn: the kit's regular mark, or its small or its tiny one. */
-export type Size = "regular" | "small" | "tiny";
+export type MarkSize = "regular" | "small" | "tiny";
 
 /** The square that most shapes are drawn on. */
 const SQUARE = <rect className="s" x="2" y="2" width="12" height="12" />;
 /** The diamond of what waits for a person. */
 const DIAMOND = <path className="d" d="M8 1.2 L14.8 8 L8 14.8 L1.2 8 Z" />;
+/** The tick of what is pressed. */
+const TICK = <path className="s" d="M2.5 8.5 L6.2 12 L13.5 4" />;
 
 /** The lines and fills of each shape. */
 const GEOMETRY: Readonly<Record<Shape, ReactElement>> = {
@@ -98,7 +100,7 @@ const GEOMETRY: Readonly<Record<Shape, ReactElement>> = {
 };
 
 /** Returns a mark's classes: the mark, its tone, then its size where it is not the regular one. */
-function classes(tone: Tone, size: Size): string {
+function classes(tone: Tone, size: MarkSize): string {
   switch (size) {
     case "regular":
       return `k-mark k-tone-${tone}`;
@@ -109,19 +111,19 @@ function classes(tone: Tone, size: Size): string {
   }
 }
 
-/** A state's mark: its shape in its tone, at a size, hidden from assistive technology. */
+/** A mark: a state's shape, or the tick, in its tone, at a size, hidden from assistive technology. */
 export function Mark({
   shape,
   tone,
   size = "regular",
 }: {
-  readonly shape: Shape;
+  readonly shape: Shape | "tick";
   readonly tone: Tone;
-  readonly size?: Size;
+  readonly size?: MarkSize;
 }): ReactElement {
   return (
     <svg className={classes(tone, size)} viewBox="0 0 16 16" aria-hidden="true">
-      {GEOMETRY[shape]}
+      {shape === "tick" ? TICK : GEOMETRY[shape]}
     </svg>
   );
 }

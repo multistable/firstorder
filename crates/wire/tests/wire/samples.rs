@@ -13,7 +13,7 @@ use firstorder_wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, RegisterCall,
     RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
-use firstorder_wire::landing::ForgeAnswers;
+use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
 use firstorder_wire::object::{BoardSpec, Object, PoolMade, PoolMake, SettingsSpec};
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
@@ -315,20 +315,18 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
         plain::<PolicyWhole>("contracts/policy.json"),
-        (
-            "contracts/boards.json",
-            envelopes(Object::<BoardSpec>::samples(), vec![usage()]),
-        ),
-        (
-            "contracts/settings.json",
-            envelopes(Object::<SettingsSpec>::samples(), vec![usage()]),
-        ),
+        plain::<Object<BoardSpec>>("contracts/boards.json"),
+        plain::<Object<SettingsSpec>>("contracts/settings.json"),
         ("contracts/tags.json", tags()),
         ("contracts/pools.json", pools()),
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
         ("contracts/pool-runner.json", pool_calls()),
         ("contracts/attempt-arrivals.json", arrivals()),
+        (
+            "contracts/delivery-arrival.json",
+            json_of(DeliveryArrival::samples()),
+        ),
         (
             "contracts/refusal.json",
             json_of([usage(), usage().with_details(details)]),

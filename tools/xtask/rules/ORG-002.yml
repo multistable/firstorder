@@ -28,10 +28,8 @@ ignores:
   - "crates/hosts/firstorder/src/serve.rs"
   # The engine's start in the host: opening the cell's side of the stores, for its lease and its look across organisations; and binding to each organisation that it works.
   - "crates/hosts/firstorder/src/serve/engine.rs"
-  # Binding to the one organisation that `up` makes, for `up` itself and for `dev replay`. The host binds here, in `serve.rs`, in `serve/engine.rs` and in `org.rs`, and nowhere else.
+  # The one opening of the database that a command's line or the environment names, for each command but `up`; and binding to the one organisation that `up` makes, for `up` itself and for `dev replay`. The host binds here, in `serve.rs`, in `serve/engine.rs` and in `org.rs`, and nowhere else.
   - "crates/hosts/firstorder/src/database.rs"
-  # An operator's command: it opens the database, reads whether the board's history fits, and binds it, by `database.rs`, to that one organisation.
-  - "crates/hosts/firstorder/src/replay.rs"
   # The database's tables, brought to the program's by each context's migrations, and read for whether they fit.
   - "crates/hosts/firstorder/src/tables.rs"
   # An operator's commands on the whole cell: `migrate`; `org create`, whose organisation is there to be bound to only afterwards; `org invite`, which binds it to the organisation that its line names; and `org list`.

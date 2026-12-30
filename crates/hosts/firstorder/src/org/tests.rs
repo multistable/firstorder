@@ -12,15 +12,16 @@ use board_infrastructure::PostgresStore;
 use board_ports::{KeptPolicy, Store as _};
 use cli::testing::{Named, answered_json, next_lines, program};
 use cli::{
-    AddressRead, Asked, Granted, Inviting, KeptWith, ORG_CREATE, Operate, Program, Refused,
-    Uncreated,
+    AddressRead, Asked, DatabaseGiven, Granted, Inviting, KeptWith, ORG_CREATE, Operate, Program,
+    Refused, Uncreated,
 };
 use pg::{Address, DatabaseRoles, TestDatabase};
 use serde_json::{Value, json};
 use wire::Credentials;
 use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 
-use super::{Operator, created, made};
+use super::{created, made};
+use crate::database::tests::opener;
 use crate::handed::address;
 use crate::lossy::{Ends, Lossy};
 use crate::tables;
@@ -37,13 +38,18 @@ struct Ending {
 }
 
 impl Operate for Ending {
-    fn migrate(&self, _: &str, _: Granted<'_>, _: &[Asked]) -> Result<Migrated, Box<Refused>> {
+    fn migrate(
+        &self,
+        _: &DatabaseGiven,
+        _: Granted<'_>,
+        _: &[Asked],
+    ) -> Result<Migrated, Box<Refused>> {
         Err(Refused::bug("No test here migrates by the command."))
     }
 
     fn create(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         asked: &Asked,
         with: &KeptWith,
     ) -> Result<OrgCreated, Uncreated> {
@@ -51,7 +57,7 @@ impl Operate for Ending {
             policy: self.files.clone(),
             first_token: with.first_token.clone(),
         };
-        Operator::on(database, ORG_CREATE.words, async |database, address| {
+        opener().on(database, ORG_CREATE.words, async |database, address| {
             let ends = self.ends;
             created(&database, address, asked, &with, |bound| Lossy {
                 store: PostgresStore::new(bound),
@@ -61,11 +67,15 @@ impl Operate for Ending {
         })
     }
 
-    fn invite(&self, _: &str, _: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+    fn invite(&self, _: &DatabaseGiven, _: &Inviting) -> Result<OrgInvited, Box<Refused>> {
         Err(Refused::bug("No test here invites by the command."))
     }
 
-    fn list(&self, _: &str, _: Option<&OrganisationId>) -> Result<Organisations, Box<Refused>> {
+    fn list(
+        &self,
+        _: &DatabaseGiven,
+        _: Option<&OrganisationId>,
+    ) -> Result<Organisations, Box<Refused>> {
         Err(Refused::bug("No test here lists by the command."))
     }
 }

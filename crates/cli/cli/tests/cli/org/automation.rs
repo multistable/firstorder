@@ -7,8 +7,8 @@ use firstorder_cli::testing::{
     NoOperate, answered_json, describe_action, next_lines, program, words,
 };
 use firstorder_cli::{
-    Asked, Automating, FirstToken, Granted, Inviting, KeptWith, Operate, Program, Refused,
-    Uncreated,
+    Asked, Automating, DatabaseGiven, FirstToken, Granted, Inviting, KeptWith, Operate, Program,
+    Refused, Uncreated,
 };
 use serde_json::{Value, json};
 use wire::access::{
@@ -32,7 +32,7 @@ struct Notes {
 impl Operate for Notes {
     fn migrate(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         granted: Granted<'_>,
         asked: &[Asked],
     ) -> Result<Migrated, Box<Refused>> {
@@ -41,23 +41,27 @@ impl Operate for Notes {
 
     fn create(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         asked: &Asked,
         with: &KeptWith,
     ) -> Result<OrgCreated, Uncreated> {
         NoOperate.create(database, asked, with)
     }
 
-    fn invite(&self, database: &str, inviting: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+    fn invite(
+        &self,
+        database: &DatabaseGiven,
+        inviting: &Inviting,
+    ) -> Result<OrgInvited, Box<Refused>> {
         NoOperate.invite(database, inviting)
     }
 
     fn automate(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         automating: &Automating,
     ) -> Result<AutomationMade, Box<Refused>> {
-        let asked = (database.to_owned(), automating.clone());
+        let asked = (database.address.clone(), automating.clone());
         self.asked.borrow_mut().push(asked);
         match self.refuses {
             Some(code) => Err(Refused::new(code, "It is not made.", "Look at it.")),
@@ -67,7 +71,7 @@ impl Operate for Notes {
 
     fn list(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         after: Option<&OrganisationId>,
     ) -> Result<Organisations, Box<Refused>> {
         NoOperate.list(database, after)

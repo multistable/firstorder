@@ -44,7 +44,9 @@ pub use automation::create::AUTOMATION_CREATE;
 pub use card::Keys;
 pub use cases::{Ruled, Rules};
 pub use commands::{COMMANDS, Command, DEV_REPLAY, SERVE};
-pub use database::{AddressRead, Addresses, DATABASE_VARIABLE};
+pub use database::{
+    AddressRead, Addresses, DATABASE_VARIABLE, DatabaseGiven, DatabaseLogin, PASSWORD_VARIABLE,
+};
 pub use org::create::ORG_CREATE;
 pub use org::invite::ORG_INVITE;
 pub use org::list::ORG_LIST;

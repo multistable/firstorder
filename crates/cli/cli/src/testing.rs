@@ -13,8 +13,9 @@ use wire::policy::Policy;
 use wire::{Code, Problem, Refusal, Saying, Served, Up};
 
 use crate::{
-    AddressRead, Addresses, Asked, DevRead, DevReplay, Granted, Inviting, Judgements, KeptWith,
-    Keys, Operate, Program, Refused, Ruled, Rules, Serve, Serving, Start, Uncreated, run,
+    AddressRead, Addresses, Asked, DatabaseGiven, DevRead, DevReplay, Granted, Inviting,
+    Judgements, KeptWith, Keys, Operate, Program, Refused, Ruled, Rules, Serve, Serving, Start,
+    Uncreated, run,
 };
 
 /// Rules that know no rule.
@@ -35,7 +36,7 @@ impl Judgements for NoJudgements {
     }
 }
 
-/// A database that `FIRSTORDER_DATABASE` names with the value that it is given, and whose reader finds in every text what `reading` says.
+/// A database that `FIRSTORDER_DATABASE` names with the value that it is given, in an environment that gives no password, and whose reader finds in every text what `reading` says.
 pub struct Named {
     /// The value of `FIRSTORDER_DATABASE`, where it is set.
     pub variable: Option<OsString>,
@@ -46,6 +47,10 @@ pub struct Named {
 impl Addresses for Named {
     fn variable(&self) -> Option<OsString> {
         self.variable.clone()
+    }
+
+    fn gives_password(&self) -> bool {
+        false
     }
 
     fn read(&self, _: &str) -> AddressRead {
@@ -132,7 +137,7 @@ impl Keys for OneKey {
 pub struct NoReplay;
 
 impl DevReplay for NoReplay {
-    fn replay(&self, _: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
+    fn replay(&self, _: &DatabaseGiven) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
         Err(Refused::new(
             Code::Bug,
             "No test of the command line replays.",
@@ -156,19 +161,28 @@ impl NoOperate {
 }
 
 impl Operate for NoOperate {
-    fn migrate(&self, _: &str, _: Granted<'_>, _: &[Asked]) -> Result<Migrated, Box<Refused>> {
+    fn migrate(
+        &self,
+        _: &DatabaseGiven,
+        _: Granted<'_>,
+        _: &[Asked],
+    ) -> Result<Migrated, Box<Refused>> {
         Err(Self::reached())
     }
 
-    fn create(&self, _: &str, _: &Asked, _: &KeptWith) -> Result<OrgCreated, Uncreated> {
+    fn create(&self, _: &DatabaseGiven, _: &Asked, _: &KeptWith) -> Result<OrgCreated, Uncreated> {
         Err(Self::reached().into())
     }
 
-    fn invite(&self, _: &str, _: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+    fn invite(&self, _: &DatabaseGiven, _: &Inviting) -> Result<OrgInvited, Box<Refused>> {
         Err(Self::reached())
     }
 
-    fn list(&self, _: &str, _: Option<&OrganisationId>) -> Result<Organisations, Box<Refused>> {
+    fn list(
+        &self,
+        _: &DatabaseGiven,
+        _: Option<&OrganisationId>,
+    ) -> Result<Organisations, Box<Refused>> {
         Err(Self::reached())
     }
 }

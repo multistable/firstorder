@@ -7,7 +7,7 @@ mod invite;
 use std::cell::RefCell;
 
 use firstorder_cli::{
-    Asked, Granted, Inviting, KeptWith, Operate, Program, Refused, Uncreated, takes,
+    Asked, DatabaseGiven, Granted, Inviting, KeptWith, Operate, Program, Refused, Uncreated, takes,
 };
 use serde_json::{Value, json};
 use wire::Sample;
@@ -32,15 +32,16 @@ struct Notes {
 
 impl Notes {
     /// Notes `what` was asked on `database`.
-    fn note(&self, database: &str, what: &str) {
-        self.asked.borrow_mut().push(format!("{database}: {what}"));
+    fn note(&self, database: &DatabaseGiven, what: &str) {
+        let note = format!("{}: {what}", database.address);
+        self.asked.borrow_mut().push(note);
     }
 }
 
 impl Operate for Notes {
     fn migrate(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         granted: Granted<'_>,
         asked: &[Asked],
     ) -> Result<Migrated, Box<Refused>> {
@@ -56,12 +57,21 @@ impl Operate for Notes {
         })
     }
 
-    fn create(&self, database: &str, asked: &Asked, _: &KeptWith) -> Result<OrgCreated, Uncreated> {
+    fn create(
+        &self,
+        database: &DatabaseGiven,
+        asked: &Asked,
+        _: &KeptWith,
+    ) -> Result<OrgCreated, Uncreated> {
         self.note(database, &format!("{} {}", asked.id, asked.admin));
         Ok(OrgCreated::sample())
     }
 
-    fn invite(&self, database: &str, inviting: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+    fn invite(
+        &self,
+        database: &DatabaseGiven,
+        inviting: &Inviting,
+    ) -> Result<OrgInvited, Box<Refused>> {
         let Inviting {
             organisation,
             member,
@@ -77,7 +87,7 @@ impl Operate for Notes {
 
     fn list(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         after: Option<&OrganisationId>,
     ) -> Result<Organisations, Box<Refused>> {
         self.note(database, &format!("{after:?}"));

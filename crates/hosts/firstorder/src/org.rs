@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the commands of organisations work on a database with: the migrations of each context, the one act that makes an organisation whole, with the policy files and the first token that `org create` may be given, a member invited, by [`invite`], an automation made, by [`automation`], and access's list of the organisations. Each opens the database as the database role that its address names: the migrations', which owns the tables and which no row rule binds; or, for `org invite`, the callers' as well, which may write the same rows already.
+//! What the commands of organisations work on a database with: the migrations of each context, the one act that makes an organisation whole, with the policy files and the first token that `org create` may be given, a member invited, by [`invite`], an automation made, by [`automation`], and access's list of the organisations. Each opens the database by the program's one opener, as the database role that its address names: the migrations', which owns the tables and which no row rule binds; or, for `org invite`, the callers' as well, which may write the same rows already.
 
 use std::path::Path;
 
@@ -7,8 +7,8 @@ use access_application::{Founders, NewOrganisation};
 use board_application::{MadeWhole, Making, Store, access_failed};
 use board_infrastructure::PostgresStore;
 use cli::{
-    AUTOMATION_CREATE, Asked, Automating, FirstToken, Granted, Inviting, KeptWith, MIGRATE,
-    ORG_CREATE, ORG_INVITE, ORG_LIST, Operate, Refused, Uncreated,
+    AUTOMATION_CREATE, Asked, Automating, DatabaseGiven, FirstToken, Granted, Inviting, KeptWith,
+    MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, Operate, Refused, Uncreated,
 };
 use flow_application::{Failure, Unmade};
 use pg::{Address, Bound, Database, DatabaseRoles, Transaction};
@@ -19,8 +19,9 @@ use wire::access::{
 };
 
 use crate::credentials::{self, Held, removed};
+use crate::database::Opener;
 use crate::machine::{drawn, runtime};
-use crate::refusals::{unflowed, unkept, unopened, unstored};
+use crate::refusals::{unflowed, unkept, unstored};
 use crate::tables;
 
 mod automation;
@@ -28,34 +29,29 @@ mod invite;
 #[cfg(test)]
 mod tests;
 
-/// Those who run the program.
-pub(crate) struct Operator;
-
-impl Operator {
-    /// Does `done` on the database whose address is `database`, opened for `command`, in a runtime of its own.
+impl Opener {
+    /// Does `done` on the database that `database` names, opened for `command`, in a runtime of its own.
     ///
     /// # Errors
     ///
-    /// `bug` where the runtime does not start, or the address, which the command line read, does not read again; what [`unopened`] reads of a failure to open the database; and what `done` refuses.
+    /// `bug` where the runtime does not start; what [`Opener::open`] refuses; and what `done` refuses.
     fn on<R, E: From<Box<Refused>>>(
-        database: &str,
+        &self,
+        database: &DatabaseGiven,
         command: &str,
         done: impl AsyncFnOnce(Database, &Address) -> Result<R, E>,
     ) -> Result<R, E> {
         runtime(tokio::runtime::Builder::new_current_thread())?.block_on(async {
-            let address = crate::database::address(database)?;
-            let database = Database::open(&address)
-                .await
-                .map_err(|failure| unopened(&failure, &address, command))?;
+            let (address, database) = self.open(database, command).await?;
             done(database, &address).await
         })
     }
 }
 
-impl Operate for Operator {
+impl Operate for Opener {
     fn migrate(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         granted: Granted<'_>,
         asked: &[Asked],
     ) -> Result<Migrated, Box<Refused>> {
@@ -64,7 +60,7 @@ impl Operate for Operator {
             callers: granted.callers,
             platform: granted.platform,
         };
-        Self::on(database, command, async |database, address| {
+        self.on(database, command, async |database, address| {
             tables::migrated(&database, roles, address, command).await?;
             let mut migrated = Migrated::default();
             let fix = "Take the organisation out of the file of `--organisations`, or list it there by another id; then run `migrate` again.";
@@ -86,18 +82,22 @@ impl Operate for Operator {
 
     fn create(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         asked: &Asked,
         with: &KeptWith,
     ) -> Result<OrgCreated, Uncreated> {
-        Self::on(database, ORG_CREATE.words, async |database, address| {
+        self.on(database, ORG_CREATE.words, async |database, address| {
             created(&database, address, asked, with, PostgresStore::new).await
         })
     }
 
-    fn invite(&self, database: &str, inviting: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+    fn invite(
+        &self,
+        database: &DatabaseGiven,
+        inviting: &Inviting,
+    ) -> Result<OrgInvited, Box<Refused>> {
         let command = ORG_INVITE.words;
-        Self::on(database, command, async |database, address| {
+        self.on(database, command, async |database, address| {
             tables::fitting(&database, address, command).await?;
             let bound = access_infrastructure::bound(database, &inviting.organisation);
             invite::invited(bound, address, inviting, PostgresStore::new).await
@@ -106,11 +106,11 @@ impl Operate for Operator {
 
     fn automate(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         automating: &Automating,
     ) -> Result<AutomationMade, Box<Refused>> {
         let command = AUTOMATION_CREATE.words;
-        Self::on(database, command, async |database, address| {
+        self.on(database, command, async |database, address| {
             tables::fitting(&database, address, command).await?;
             let bound = access_infrastructure::bound(database, &automating.organisation);
             automation::made(bound, address, automating, PostgresStore::new).await
@@ -119,11 +119,11 @@ impl Operate for Operator {
 
     fn list(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         after: Option<&OrganisationId>,
     ) -> Result<Organisations, Box<Refused>> {
         let command = ORG_LIST.words;
-        Self::on(database, command, async |database, address| {
+        self.on(database, command, async |database, address| {
             tables::fitting(&database, address, command).await?;
             // One more than an answer holds, which says whether any is left after it.
             let limit = i64::try_from(Organisations::MOST).map_or(i64::MAX, |most| most + 1);

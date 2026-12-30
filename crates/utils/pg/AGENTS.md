@@ -5,11 +5,11 @@ The crate `pg/`, the package `firstorder-pg`, of the row `utils`, whose [hub](..
 ## Rules
 
 - **A failure of Postgres is told apart only where a port or the host names it, as the board's store's [`Failure`](../../contexts/board/ports/src/failure.rs) does, and every other is `Reported`, with the server's code where it gave one.** A case enters with its first caller and a test that holds it. Held by [`tests/pg/failure.rs`](tests/pg/failure.rs), and by review.
-- **The crate re-exports no name of the driver, and hands on two of its types: the connection that `Transaction::connection` gives, on which a store runs its queries, and the error that `Failure::of` reads,** so that a reader sees all that reaches the database past it. Which crates may name the driver: MAP-006. Held by review, as that rule says: what a crate does with the connection's own methods, which need no name of the driver, and that only `infrastructure` crates and the host, which opens their database, import `pg/`, though the map lets each row that imports `utils` whole do so.
+- **The crate re-exports no name of the driver, and hands on two of its types: the connection that `Transaction::connection` gives, on which a store runs its queries, and the error that `Failure::of` reads,** so that a reader sees all that reaches the database past it. Which crates may name the driver: MAP-006. Held by review: what a crate does with the connection's own methods, which need no name of the driver, and that only `infrastructure` crates and the host, which opens their database, import `pg/`, though the map lets each row that imports `utils` whole do so.
 - **Each transaction is one span, whose field `org` is the key that it is bound to, all that this crate knows of whose work it is,** so that a slow or failed one is found by its organisation; it holds no statement and no user's name. At `debug` an idle engine writes about 35,000 a day, 4 a beat, and a beat with 50 cards due 200 to 450. Held by [`tests/pg/transaction/span.rs`](tests/pg/transaction/span.rs); what opens none: `cargo xtask explain LOG-007`.
 - **An address asks for TLS by `verify-full` with the authority's certificate named, or for none, and any other ask is refused.** Why: [the record](../../../docs/decisions/2026-12-26-a-database-is-reached-over-tls-only-where-its-server-is-checked.md). The system's roots count too, or the environment's instead; a driver that leaves them out is taken with a test that another root's certificate is refused. Held by [`tests/pg/tls.rs`](tests/pg/tls.rs), but for that last. The driver presents a client's certificate that `PGSSLCERT` or `sslcert` names: nothing refuses it, and no test holds that.
 - **A password that is asked again goes only to a server that is checked, and nothing writes it; one that ended reads as lost, not corrupt, and is one log line.** Held by its [tests](tests/pg/tls/password.rs) and [failure's](tests/pg/failure/refused.rs).
-- **The tests' server is read from `FIRSTORDER_TEST_POSTGRES_URL` in one function of the library, and no text of the crate holds its address or its password; `TestDatabase::hand_to` gives a test database's address to a program's environment alone,** so that a failed test's words give away no secret. Held by the test `a_failure_says_neither_the_address_nor_the_password`, by the program's `a_test_databases_address_reaches_the_environment_alone`, and by TEST-002, which keeps the variable out of the tests.
+- **The tests' server is read from `FIRSTORDER_TEST_POSTGRES_URL` in one function of the library, and no text of the crate holds its address or its password; `TestDatabase::hand_to` gives a test database's address to a program's environment alone,** so that a failed test's words give away no secret. Held by the test `a_failure_says_neither_the_address_nor_the_password`, by the program's `a_test_databases_address_reaches_the_environment_alone`, and by TEST-002.
 
 ## Map
 
@@ -26,11 +26,12 @@ The crate `pg/`, the package `firstorder-pg`, of the row `utils`, whose [hub](..
 
 Owns:
 
-- **address (of a database)**: the URL, of the scheme `postgres` or `postgresql`, of a database, read once into `Address`, which is written with no user and no password; `Unread` says why a text is not read, or another user refused.
+- **address (of a database)**: a database's URL, of the scheme `postgres` or `postgresql`, read once into `Address`, which is written with no user and no password; `Unread` says why a text is not read, or another user refused.
+- **login (of an address)**: its host, port and user (`Login`); one by socket has none (`BySocket`).
 - **authority's certificate**: that of the authority that signs a server's, in PEM, in the file that an address's `sslrootcert` names.
 - **source (of a password)**: what gives a database its password, asked as it opens and every five minutes after (`PasswordSource`).
 - **stand-in server**: a test's own server (`TestServer`), which shows a certificate that the test made, and keeps no database.
-- **test database**: an empty database for one test (`TestDatabase`), on the server that `FIRSTORDER_TEST_POSTGRES_URL` names, a Postgres 17, its user a superuser; `cargo xtask verify` starts one where none is named.
+- **test database**: an empty database for one test (`TestDatabase`), on the tests' server, a Postgres 17, its user a superuser; `cargo xtask verify` starts one where none is named.
 - **failure (of Postgres)**: why Postgres, a connection or a transaction did not do as asked (`Failure`).
 - **reading (of a failure)**: a failure of Postgres, or a run of migrations that ended badly, as every store reads it (`Reading`): busy, lost, misused or corrupt, never in Postgres's words.
 - **step (of a transaction)**: a rank and a key (of a step) that a caller takes in a transaction, like a lock, each after the last, so that callers that lock in one order never wait on each other.
@@ -54,5 +55,5 @@ Never says: lane; ledger.
 ## Commands
 
 ```sh
-cargo xtask verify --member crates  # the crate's tests, against the Postgres that `verify` starts
+cargo xtask verify --member crates  # its tests, on a Postgres that it starts
 ```
