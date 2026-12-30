@@ -2,7 +2,7 @@
 // Facts by their names: who owns a piece, who engineers it, what it has spent.
 import type { CSSProperties, ReactElement } from "react";
 
-import { styled } from "../text/index.ts";
+import { styled, type Width } from "../text/index.ts";
 import { TABLE } from "./table.ts";
 
 /** A fact and its name. */
@@ -22,13 +22,13 @@ const STACKED: CSSProperties = { gap: 0 };
 
 /** Facts by their names: at a desk a table, a row for each; on a phone one row, each name over its fact. */
 export function NamedFacts({
-  size,
+  width,
   facts,
 }: {
-  readonly size: "desk" | "phone";
+  readonly width: Width;
   readonly facts: readonly NamedFact[];
 }): ReactElement {
-  return size === "desk" ? (
+  return width === "desk" ? (
     <table className={TABLE}>
       <colgroup>
         <col style={NAMES} />

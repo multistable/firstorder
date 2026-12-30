@@ -32,7 +32,7 @@ What every page shares stands in `ui/app/src/shell/`: the frame and the part of 
 
 ## The page
 
-- **The body is a function of the port, the size and what the page holds,** and uses no hook, so that a test draws any moment of it, and takes any press of it, with no browser.
+- **The body is a function of the port, the page's width and what the page holds,** and uses no hook, so that a test draws any moment of it, and takes any press of it, with no browser.
 - **A press that acts goes through `take`, which `takes` writes in one call, and one that opens something through `turns`.** `take` names the place on the page where the act was taken, and takes no other act until that one ends. An act that is done uses up only what it was sent: words written since the press stay. `RefusedAt` stands in the same place: it draws the server's own words and adds none, until the next act is taken.
 - **What opens or shuts a step says at which place the step takes its act.** The step then stays while that act is under way, and its refusal goes as it is shut, so that a step opened anew shows none.
 - **What a press opens or brings in takes the focus,** by the kit's own part: a second step does as it opens, and gives it back as it goes; a paragraph and a trace do where the page says that they are `broughtIn`.
@@ -45,7 +45,7 @@ What every page shares stands in `ui/app/src/shell/`: the frame and the part of 
 1. Write `invented.ts` from the boards, word for word, with the boards' own made-up names.
 2. Give each state in `states.tsx` its name, `<the page's folder>/<state>`, and its board: the board's file under [`canvases/screens/`](../../ui/design-system/canvases/screens/sign-off.md), less its width and what follows. The check finds the widths that the board was signed at.
 3. Hold the page to each board by its markup, in a test that needs no browser, with `boardAt` and `pageAs` of [`markup.ts`](../../ui/app/tests/helpers/markup.ts), or with `partsAt` and `partsAs` where a board was signed for one part alone, as an open menu. The test reads the board as the list of departures ([`departures.ts`](../../ui/tools/src/screens/departures.ts)) has a page draw it, and the page as it is drawn, so that a link fails where the list owes a button. It says which element or word differs, and `verify` runs it.
-4. Then run `pnpm --dir ui run screens`, which adds what markup cannot say: where each part stands, its colours, the picture, dark, and the accessibility checker. Where the picture alone differs, look first at what the board styles for itself in its own `<style>`: [`layout.css`](../../ui/app/src/shell/layout.css) is where the app says it.
+4. Then run `pnpm --dir ui run screens`, which adds what markup cannot say: where each part stands, its colours, the picture, dark, and the accessibility checker. Where the picture alone differs, look first at what the board styles for itself in its own `<style>`: [`layout.css`](../../ui/packages/kit/src/layout.css) of the kit says it for the kit's parts, and [the app's](../../ui/app/src/shell/layout.css) for what stands round them.
 
 A folder with a `states.tsx` is held, whether its page is built for a reader or not.
 

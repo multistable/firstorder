@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-// The layout that the app's pages share, held to what the signed boards styled for themselves.
+// The layout that the app's pages share, the kit's and the app's own, held to what the signed boards
+// styled for themselves.
 import { readdirSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 
 import { expect, test } from "vitest";
 
-/** The app's layout. */
+/** The app's layout, which imports the kit's. */
 const LAYOUT = new URL("../src/shell/layout.css", import.meta.url);
 
 /** What the app's document adds to it, which the check that holds a page to its boards does not draw. */
@@ -64,6 +66,16 @@ const LEFT_OUT = [
   "li.col > span",
 ];
 
+/** An import of a stylesheet by its name. */
+const IMPORT = /@import "([^"]+)";/gu;
+
+/** Returns the text of a stylesheet, with that of each sheet that it imports in the import's place. */
+function whole(file: string | URL): string {
+  return readFileSync(file, "utf8").replaceAll(IMPORT, (_import, name: string) =>
+    whole(createRequire(import.meta.url).resolve(name)),
+  );
+}
+
 /** Returns each declaration of a stylesheet with each selector that it stands under, in one form. */
 function declared(css: string): string[] {
   const plain = css
@@ -99,10 +111,10 @@ function styledByBoards(): string[] {
 }
 
 /**
- * The app's layout says what the signed boards styled for themselves, and leaves out nothing unsaid.
+ * The layout says what the signed boards styled for themselves, and leaves out nothing unsaid.
  *
- * Scenario: each declaration of the layout, and each of the boards' own styles, is read with its
- * selector.
+ * Scenario: each declaration of the app's layout and of the kit's, which it imports, and each of the
+ * boards' own styles, is read with its selector.
  *
  * Expected behavior:
  * - what the layout says beside the boards is the cut of a run of facts, narrowed, and what draws the
@@ -112,7 +124,7 @@ function styledByBoards(): string[] {
  *   with its reason.
  */
 test("the layout says what the signed boards styled for themselves", () => {
-  const layout = declared(readFileSync(LAYOUT, "utf8"));
+  const layout = declared(whole(LAYOUT));
   const boards = styledByBoards();
   const lacks = boards.filter((one) => !layout.includes(one));
   const selectors = new Set(layout.map((one) => under(one)));

@@ -142,7 +142,7 @@ test("two equal lines have a key each", () => {
   const note = { kind: "note", at: "2026-12-11T10:45:00Z", says: "Running the tests" } as const;
   const port = pausedWith({ activity: [note, note] });
 
-  expect(new Set(keysIn(Body({ port, size: "desk", holding: still() }), "k-trace")).size).toBe(2);
+  expect(new Set(keysIn(Body({ port, width: "desk", holding: still() }), "k-trace")).size).toBe(2);
 });
 
 /**

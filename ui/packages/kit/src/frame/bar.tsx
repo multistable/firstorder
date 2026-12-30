@@ -4,6 +4,7 @@
 import type { ReactElement } from "react";
 
 import { Who } from "../person/index.ts";
+import type { Width } from "../text/index.ts";
 import { type Place, Places } from "./places.tsx";
 import { Search } from "./search.tsx";
 
@@ -14,14 +15,14 @@ export type Addresses = Readonly<Record<Place | "settings", string>>;
 export function Bar({
   organisation,
   initials,
-  size,
+  width,
   at,
   addresses,
   onSearch,
 }: {
   readonly organisation: string;
   readonly initials: string;
-  readonly size: "desk" | "phone";
+  readonly width: Width;
   readonly at: Place;
   readonly addresses: Addresses;
   readonly onSearch: () => void;
@@ -31,7 +32,7 @@ export function Bar({
       <span className="row">
         <span className="k-mono-title">{organisation}</span>
         <span className="cell" />
-        <Search size={size} onPress={onSearch} />
+        <Search width={width} onPress={onSearch} />
         <a className="k-tab" href={addresses.settings}>
           Settings
         </a>
