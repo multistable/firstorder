@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The flow's part of the stores of an engine that stops at a call: the store of one organisation, the cell's, and what gives the engine its parts in one organisation.
 
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU64};
 
 use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::PostgresStore as BoardStore;
@@ -27,7 +27,11 @@ impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
         self.stall.through("take_to", acting).await
     }
 
-    async fn count_failure(&self, unit: S::Unit, arrival: Taken) -> Result<(S::Unit, u32), Flow> {
+    async fn count_failure(
+        &self,
+        unit: S::Unit,
+        arrival: NonZeroU64,
+    ) -> Result<(S::Unit, u32), Flow> {
         let acting = self.store.count_failure(unit, arrival);
         self.stall.through("count_failure", acting).await
     }

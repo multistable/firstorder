@@ -36,18 +36,18 @@ where
     let (unit, Some(next)) = next(board, flow, unit).await? else {
         return Ok(None);
     };
-    let failed = Taken::new(next.number.get());
+    let number = next.number.get();
     let unit = match flow.fence(unit, lease).await {
         Ok(unit) => unit,
         Err(Flow::Superseded) => return Ok(None),
         Err(failure) => return Err(Failure::Flow(failure)),
     };
-    let counted = flow.count_failure(unit, failed).await;
+    let counted = flow.count_failure(unit, number).await;
     let (unit, failures) = counted.map_err(Failure::Flow)?;
     let (unit, aside) = if failures < FAILURES {
         (unit, None)
     } else {
-        let past = flow.take_to(unit, failed).await;
+        let past = flow.take_to(unit, Taken::new(number)).await;
         (past.map_err(Failure::Flow)?, Some(next.number))
     };
     finish(board, unit).await.map_err(Failure::Board)?;

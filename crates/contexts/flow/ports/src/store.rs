@@ -2,7 +2,7 @@
 //! The store's port: the fence for the engine's lease, the engine's place in the feed, and each card's due time with since when its step has failed, in a unit of the board's store, and the cards due by a time, read outside one.
 
 use std::future::Future;
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU64};
 
 use flow_domain::LeaseNumber;
 use wire::Time;
@@ -96,7 +96,7 @@ pub trait Store: Send + Sync {
         last: Taken,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Counts one more failure of the taking of `arrival`, and returns how many are counted of it. The store counts of one arrival at a time in an organisation, the last that failed: the count of another begins at 1. It leaves what is taken as it is.
+    /// Counts one more failure of the taking of the arrival numbered `arrival`, and returns how many are counted of it. The store counts of one arrival at a time in an organisation, the last that failed: the count of another begins at 1. It leaves what is taken as it is.
     ///
     /// # Errors
     ///
@@ -104,7 +104,7 @@ pub trait Store: Send + Sync {
     fn count_failure(
         &self,
         unit: Self::Unit,
-        arrival: Taken,
+        arrival: NonZeroU64,
     ) -> impl Future<Output = Result<(Self::Unit, u32), Failure>> + Send;
 
     /// Makes each of `cards` due at `at`, where it is due at no earlier time, and leaves since when its step has failed as it was. A card named twice is made due once. The engine's place stays where it is.

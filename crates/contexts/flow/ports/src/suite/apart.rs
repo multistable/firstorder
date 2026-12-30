@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of organisations kept apart: a store keeps and reads the engine's place and the cards' due times of its own organisation alone, in units bound to it alone, so that one card's id may be due in each of two organisations and the engine has a place in each.
 
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU64};
 
 use crate::suite::Stores;
 use crate::suite::given::{
@@ -184,7 +184,10 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
         store.taken(reading).await.err(),
         store.place(fenced().await).await.err(),
         store.take_to(fenced().await, taken(1)).await.err(),
-        store.count_failure(fenced().await, taken(1)).await.err(),
+        store
+            .count_failure(fenced().await, NonZeroU64::MIN)
+            .await
+            .err(),
         store
             .mark_due(fenced().await, &[card(1)], at(1, 0), seq(1))
             .await
@@ -211,7 +214,7 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
         store.place(stores.unbound().await).await.err(),
         store.take_to(stores.unbound().await, taken(1)).await.err(),
         store
-            .count_failure(stores.unbound().await, taken(1))
+            .count_failure(stores.unbound().await, NonZeroU64::MIN)
             .await
             .err(),
         store
