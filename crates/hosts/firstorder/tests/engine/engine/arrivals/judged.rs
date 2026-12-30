@@ -15,9 +15,10 @@ use flow_domain::Attempt;
 use flow_infrastructure::{PostgresAttempts, PostgresCell as FlowCell, PostgresStore as FlowStore};
 use pg::TestDatabase;
 use wire::board::{CardMoved, Grounds, Role, Why};
-use wire::flow::Loss;
+use wire::flow::{Ending, Loss};
 use wire::log::Event;
 
+use super::ended::{heard, over};
 use super::kinds::loss;
 use super::{attempt, claim, claimed_body, reference, started, taken};
 use crate::engine::advance::{accepted, elsewhere, platform, unheld};
@@ -37,42 +38,51 @@ impl Both {
 
 /// An arrival of each kind on a card whose board the policy in force does not state is taken: its line is written, by that policy, the card makes no move, and the row of an attempt that is gone is dropped.
 ///
-/// Scenario: the attempt of the card 1 is told to be claimed, that of the card 2 to have vanished, and that of the card 3 is returned, crashed. A second policy, which does not state their board, is kept, and the engine takes four times.
+/// Scenario: the attempt of the card 1 is told to be claimed, that of the card 2 to have vanished, and that of the card 3 is returned, crashed; that of the card 4 is told to have been heard to run, and that of the card 5 to have ended, failed. A second policy, which does not state their board, is kept, and the engine takes six times.
 ///
 /// Expected behavior:
-/// - the first three takings take the arrivals 1, 2 and 3, and the fourth finds nothing;
-/// - each card gains its one line, under the policy 2: the claim, the loss as vanished and the loss as crashed;
-/// - the card 1's attempt is still kept, claimed, and the two others' are not;
-/// - the inbox holds none that was not taken, and the place is at 3.
+/// - the first five takings take the arrivals 1 to 5, and the sixth finds nothing;
+/// - each card gains its one line, under the policy 2: the claim, the loss as vanished, the loss as crashed, the start and the turn's end as failed;
+/// - the attempts of the cards 1 and 4 are still kept, claimed, and the three others' are not;
+/// - the inbox holds none that was not taken, and the place is at 5.
 #[tokio::test]
 async fn an_arrival_of_each_kind_on_a_card_of_a_lost_board_is_taken_and_a_gone_attempts_row_is_dropped()
  {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
-    both.building(lease, 3).await;
+    both.building(lease, 5).await;
     both.arrived(1, 1).await;
     both.goes(2, 1, Some(Loss::Vanished)).await;
     both.returned(3, 1, Loss::Crashed.into()).await;
+    both.starts(4, 1).await;
+    both.ends(5, 1, Ending::Failed).await;
     both.keep(&elsewhere()).await;
 
     let mut took = Vec::new();
-    for seconds in 11..=14 {
+    for seconds in 11..=16 {
         took.push(both.takes(seconds, lease).await.unwrap());
     }
     let (mut wrote, mut kept) = (Vec::new(), Vec::new());
-    for n in 1..=3 {
+    for n in 1..=5 {
         wrote.push(both.since_built(n).await);
         kept.push(both.kept_of(n).await);
     }
     let left = (both.next().await, both.last_taken().await);
     both.remove().await;
 
-    assert_eq!(took, [taken(1), taken(2), taken(3), Taking::Nothing]);
-    let lines = [claim(1), loss(1, Loss::Vanished), loss(1, Loss::Crashed)];
+    let each = [taken(1), taken(2), taken(3), taken(4), taken(5)];
+    assert_eq!(took, [each.as_slice(), &[Taking::Nothing]].concat());
+    let lines = [
+        claim(1),
+        loss(1, Loss::Vanished),
+        loss(1, Loss::Crashed),
+        heard(1),
+        over(1, Ending::Failed, 50, None),
+    ];
     assert_eq!(wrote, lines.map(|event| vec![(event, 2)]));
     let claimed = vec![(attempt(1), Attempt::Claimed)];
-    assert_eq!(kept, [claimed, vec![], vec![]]);
-    assert_eq!(left, (None, 3));
+    assert_eq!(kept, [claimed.clone(), vec![], vec![], claimed, vec![]]);
+    assert_eq!(left, (None, 5));
 }
 
 /// A claim and a loss of one attempt, both told while the policy in force does not state the card's board, are taken in one beat and write both lines; the lines make the card due, and it is left due at no time, so that no later beat works for it.
