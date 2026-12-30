@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What access's check says of a caller beside the permissions that their command asks: whether they read a card, the card that a create grows out of among them, whether they hold one permission, or each of several, on a board or at the organisation, and which boards they see. A read of a door's is judged here, and so is what a command names beside its card, each on the board that [`as_checked`] makes of the policy's, so that a board closed to a command is closed to a read.
+//! What access's check says of a caller beside the permissions that their command asks: whether they read a card, the card that a create grows out of among them, which of a board's cards they read, whether they hold one permission, or each of several, on a board or at the organisation, and which boards they see. A read of a door's is judged here, and so is what a command names beside its card, each on the board that [`as_checked`] makes of the policy's, so that a board closed to a command is closed to a read.
 
 use access_application::{
-    Asker, Board as Judged, Card as Checked, Failure, Grants, Missing, Refused, Resource, Step,
-    Target,
+    Asker, Board as Judged, Card as Checked, Failure, Grants, Missing, Refused, Relation, Resource,
+    Step, Target,
 };
-use board_ports::Read;
+use board_ports::{ListReader, Read};
 use wire::access::Permission;
 use wire::board::{BoardId, CardId};
 use wire::policy::Board;
@@ -67,6 +67,27 @@ impl<'a> Asking<'a> {
         access_application::permitted(access, unit, &asker, permissions, &resource).await
     }
 
+    /// Asks whether the caller holds `permission` on each of `targets`, in their order, on the grants that `unit` reads by `access`, and returns what each target was given with, beside what the check said of it.
+    ///
+    /// # Errors
+    ///
+    /// Access's failure, as its calls say.
+    async fn holds_on_each<Unit, G: Grants<Unit>, T>(
+        &self,
+        access: &G,
+        mut unit: Unit,
+        permission: Permission,
+        targets: Vec<(T, Target)>,
+    ) -> Result<(Unit, Vec<(T, Result<(), Refused>)>), Failure> {
+        let mut each = Vec::with_capacity(targets.len());
+        for (of, target) in targets {
+            let (asked, judged) = self.holds(access, unit, permission, target).await?;
+            unit = asked;
+            each.push((of, judged));
+        }
+        Ok((unit, each))
+    }
+
     /// Asks whether the caller reads the card that the store read as `read`: `card.read` on the card, with who each person is to it. A card that holds a newer program's line says its board alone, so nobody is anyone to it: it is asked of by the id `named`, by which a turn sees its own card, and where it was named by its key, which holds no id, on its board.
     ///
     /// # Errors
@@ -97,6 +118,80 @@ impl<'a> Asking<'a> {
             None => Target::Board(board),
         };
         self.holds(access, unit, Permission::CardRead, target).await
+    }
+
+    /// Asks whether the caller's credential holds `card.read` at all, whatever they are granted and whatever boards the policy states, so that one whose credential reads no card is told so, and not that there is none. The check is asked of the organisation, which is hidden from no caller but a turn, and what it refuses for another reason than its ceiling is no refusal here.
+    ///
+    /// # Errors
+    ///
+    /// Access's failure, as its calls say.
+    pub(crate) async fn within_ceiling<Unit, G: Grants<Unit>>(
+        &self,
+        access: &G,
+        unit: Unit,
+    ) -> Result<(Unit, Result<(), Refused>), Failure> {
+        let (unit, judged) = self
+            .holds(access, unit, Permission::CardRead, Target::Organisation)
+            .await?;
+        let held = judged.or_else(|refused| match refused.step {
+            Step::Ceiling => Err(refused),
+            Step::Organisation | Step::Personal | Step::Given => Ok(()),
+        });
+        Ok((unit, held))
+    }
+
+    /// Returns the caller as the reader of a list, with which cards of each of `boards` they read, as [`Asking::reads`] says it of each card: every one, where the check gives them `card.read` on the board; else those that they reported and those that they own, each where it gives it them on a card there of which they are that and nobody is anything else; and none, asked no more, where the board is hidden from them, or their credential holds no `card.read`, which [`Asking::within_ceiling`] tells apart. A turn, which reads its own card alone, is told that it reads none.
+    ///
+    /// # Errors
+    ///
+    /// Access's failure, as its calls say.
+    pub(crate) async fn reader<Unit, G: Grants<Unit>>(
+        &self,
+        access: &G,
+        unit: Unit,
+        boards: &[&BoardId],
+    ) -> Result<(Unit, ListReader), Failure> {
+        let actor = *self.sender.caller.actor();
+        let read = Permission::CardRead;
+        let whole = boards.iter().map(|&board| {
+            let target = Target::Board(as_checked(board, self.judging));
+            (board, target)
+        });
+        let (unit, whole) = self
+            .holds_on_each(access, unit, read, whole.collect())
+            .await?;
+        let partly = |judged: &Result<(), Refused>| match judged {
+            Ok(()) => false,
+            Err(refused) => match refused.step {
+                Step::Organisation | Step::Ceiling => false,
+                Step::Personal | Step::Given => true,
+            },
+        };
+        let as_their = |relation: Relation| {
+            let boards = whole.iter().filter(|(_, judged)| partly(judged));
+            let cards = boards.map(|&(board, _)| {
+                let card = Target::Card(Checked {
+                    board: as_checked(board, self.judging),
+                    id: CardId::of_bytes([0; 16]),
+                    relations: vec![(actor, relation)],
+                });
+                (board, card)
+            });
+            cards.collect()
+        };
+        let (unit, reported) = self
+            .holds_on_each(access, unit, read, as_their(Relation::Reporter))
+            .await?;
+        let (unit, owned) = self
+            .holds_on_each(access, unit, read, as_their(Relation::Owner))
+            .await?;
+        let reader = ListReader {
+            actor,
+            whole: given(whole),
+            reported: given(reported),
+            owned: given(owned),
+        };
+        Ok((unit, reader))
     }
 
     /// Returns `named`, the card that a create on the board `on` says it grows out of, where the store holds it, as `read`, and the caller reads it; and none else. The check is asked whether or not the store holds the card, and of one that it does not hold as of nobody's card on `on`, were it closed, so that a member and a guest are refused, and the refusal logged, of a card that is not there as of one that is hidden from them.
@@ -138,21 +233,27 @@ impl<'a> Asking<'a> {
     pub(crate) async fn boards<Unit, G: Grants<Unit>>(
         &self,
         access: &G,
-        mut unit: Unit,
+        unit: Unit,
     ) -> Result<(Unit, Vec<&'a Board>), Failure> {
-        let mut seen = Vec::new();
-        for board in &self.judging.boards {
+        let boards = self.judging.boards.iter().map(|board| {
             let target = Target::Board(as_checked(&board.id, self.judging));
-            let (asked, judged) = self
-                .holds(access, unit, Permission::BoardRead, target)
-                .await?;
-            unit = asked;
-            if !judged.is_err_and(|refused| refused.missing == Missing::Resource) {
-                seen.push(board);
-            }
-        }
-        Ok((unit, seen))
+            (board, target)
+        });
+        let (unit, judged) = self
+            .holds_on_each(access, unit, Permission::BoardRead, boards.collect())
+            .await?;
+        let seen = judged.into_iter().filter_map(|(board, judged)| {
+            let hidden = judged.is_err_and(|refused| refused.missing == Missing::Resource);
+            (!hidden).then_some(board)
+        });
+        Ok((unit, seen.collect()))
     }
+}
+
+/// Returns the boards of `judged` on which the check gave what was asked.
+fn given(judged: Vec<(&BoardId, Result<(), Refused>)>) -> Vec<BoardId> {
+    let given = judged.into_iter().filter(|(_, judged)| judged.is_ok());
+    given.map(|(board, _)| board.clone()).collect()
 }
 
 /// Returns whether whoever sent a command to a card that holds a newer program's line is told of that line, by what [`Asking::reads`] said of them, `judged`: where they read the card, or where they are a turn and what stops them is that its attempt has ended. A caller whose credential reads no card, as an automation's does not, is told of no such line.

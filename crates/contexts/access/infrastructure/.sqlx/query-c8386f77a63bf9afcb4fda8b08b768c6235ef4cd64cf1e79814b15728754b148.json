@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sign_in_requests (org, state, secret, nonce, verifier, invitation, asked)\n        SELECT\n            id, $2::bytea, $3::bytea, $4::text, $5::text, $6::bytea,\n            timestamptz 'epoch' + $7::bigint * interval '1 microsecond'\n        FROM organisations WHERE id = $1::text AND removed IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Text",
+        "Text",
+        "Bytea",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c8386f77a63bf9afcb4fda8b08b768c6235ef4cd64cf1e79814b15728754b148"
+}

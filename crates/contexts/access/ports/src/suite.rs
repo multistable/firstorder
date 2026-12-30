@@ -3,11 +3,13 @@
 
 mod actors;
 mod apart;
+mod browsers;
 mod given;
 mod grants;
 mod organisations;
 mod persons;
 mod platform;
+mod requests;
 mod sign_in;
 mod stores;
 mod tokens;
@@ -24,6 +26,14 @@ pub use apart::{
     each_organisation_keeps_a_platform_of_its_own,
     one_organisations_grants_lock_keeps_no_other_waiting,
     one_organisations_tokens_lock_keeps_no_other_waiting,
+};
+pub use browsers::{
+    a_removed_organisations_sign_ins_are_not_found,
+    a_sign_in_ends_when_it_is_signed_out_of_and_no_other_does,
+    a_sign_in_is_not_found_under_another_organisation,
+    a_sign_in_kept_or_every_one_ended_without_the_tokens_lock_is_misused,
+    a_sign_in_of_whoever_is_no_member_is_corrupt, a_sign_in_unused_for_twelve_hours_is_not_found,
+    each_sign_in_of_a_member_ends_at_once, known_as, signed_in,
 };
 pub use given::{
     LONG_AGO, actor, address_of, at, at_board, email, keep_automations_token, keep_persons_token,
@@ -48,6 +58,12 @@ pub use organisations::{
 pub use persons::whoever_is_no_person_is_neither_invited_nor_bound;
 pub use platform::{
     a_token_kept_for_the_platforms_actor_is_corrupt, the_platform_keeps_the_first_id_given_for_it,
+};
+pub use requests::{
+    a_request_is_not_found_under_another_organisation,
+    a_return_without_the_browsers_secret_leaves_the_request_unused, asking,
+    no_request_is_kept_for_an_organisation_that_was_removed_or_never_was,
+    of_two_returns_at_once_one_takes_the_request, requested,
 };
 pub use sign_in::{
     a_binding_is_not_found_under_another_organisation,

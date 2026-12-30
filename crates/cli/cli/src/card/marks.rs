@@ -10,8 +10,8 @@ use wire::board::TagId;
 
 use crate::words::{Flag, Unread, Written};
 
-/// A tag's id, as a word of a line. It is not said where one is found: `card tag` takes the id of a tag that no card and no policy holds yet.
-const TAG: Written = Written {
+/// A tag's id, as a word of a line: the one statement of its form. It is not said where one is found: `card tag` takes the id of a tag that no card and no policy holds yet. `card list`, which finds the cards that carry one, says where beside it.
+pub(crate) const TAG: Written = Written {
     how: "[a-z]([a-z0-9-]{0,61}[a-z0-9])?",
     reads: |word| word.parse::<TagId>().is_ok(),
     found: None,

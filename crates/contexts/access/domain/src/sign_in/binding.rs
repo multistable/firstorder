@@ -122,7 +122,7 @@ pub enum NotAdmitted {
 /// The first case of [`NotAdmitted`] that holds, where no member is bound to the identity.
 pub fn admit(
     proven: &Proven,
-    returned: &Returned<'_>,
+    returned: &Returned,
     members: &[Member],
     at: Time,
 ) -> Result<Admitted, NotAdmitted> {

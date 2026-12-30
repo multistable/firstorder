@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`opened`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool and those of a pool's runner (of a pool), which answer for each organisation of the database, its pages, as [`pages`] says, its one answer to any other path, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`opened`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool and those of a pool's runner (of a pool), which answer for each organisation of the database, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod engine;
+mod metrics;
 mod nowhere;
 mod pages;
 mod part;
@@ -23,6 +24,7 @@ use axum::routing::get;
 use board_infrastructure::PostgresStore;
 use cli::{Part, Refused, Serve, Serving};
 use flow_application::RENEW_SECONDS;
+use flow_infrastructure::PostgresFleet;
 use flow_processes::Every;
 use landing_application::Landing;
 use pg::{Address, Database, Reading};
@@ -85,9 +87,9 @@ impl Serve for Server<'_> {
     }
 }
 
-/// Listens where `serving` says, where its part listens, opens the part's database, by [`opened`], and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
+/// Listens where `serving` says, where its part listens, and at the address of its metrics too, where the line gives one, opens the part's database, by [`opened`], and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
-/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by. It listens before it connects, so that an address that it cannot take is refused before anything connects.
+/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by. It listens before it connects, so that an address that it cannot take is refused before anything connects, by the flag that gave it.
 async fn served<S, F>(
     serving: Serving,
     settings: Settings,
@@ -110,14 +112,24 @@ where
     let listened = match part {
         Part::Front {
             listen,
+            metrics,
             signing_key,
             checking_key,
         } => {
             let keys = Keys::read(&signing_key, checking_key.as_deref())?;
-            let (socket, listened) = bound(listen).await?;
+            let (socket, listened) = bound(listen, unbound).await?;
+            let scraped = match metrics {
+                Some(metrics) => Some(bound(metrics, metrics::unbound).await?.0),
+                None => None,
+            };
             let database = opening(FRONT).await?;
             let line = listening(&listened);
-            let answers = |stop| answering(socket, database, keys, stop, settings.stop);
+            let fleet = PostgresFleet::new(database.clone());
+            let router = metrics::router(fleet, metrics::LIMIT);
+            let answers = |stop| {
+                let front = answering(socket, database, keys, stop, settings.stop);
+                metrics::beside(scraped, router, front)
+            };
             part::front(&line, answers, stops, saying).await?;
             Some(listened)
         }
@@ -132,15 +144,18 @@ where
     Ok(Served { listened })
 }
 
-/// Listens on `listen`, and returns the socket with the address that it listens on, as a line says it: `listen`, or the port that the system chose where that is `0`.
+/// Listens on `listen`, and returns the socket with the address that it listens on, as a line says it: `listen`, or the port that the system chose where that is `0`. `refused` says why it could not be listened on, by the flag that gave it: [`unbound`] of `--listen`, and [`metrics::unbound`] of `--metrics`.
 ///
 /// # Errors
 ///
-/// What [`unbound`] says where it cannot be listened on; and `bug` where the system does not say where the socket listens.
-async fn bound(listen: SocketAddr) -> Result<(TcpListener, String), Box<Refused>> {
+/// What `refused` says; and `bug` where the system does not say where the socket listens.
+async fn bound(
+    listen: SocketAddr,
+    refused: impl FnOnce(&io::Error, SocketAddr) -> Box<Refused>,
+) -> Result<(TcpListener, String), Box<Refused>> {
     let socket = TcpListener::bind(listen)
         .await
-        .map_err(|error| unbound(&error, listen))?;
+        .map_err(|error| refused(&error, listen))?;
     let listened = socket.local_addr().map_err(|error| {
         Refused::bug(&format!("The address listened on is not known: {error}."))
     })?;
@@ -464,7 +479,7 @@ async fn status(database: &Database) -> StatusCode {
     }
 }
 
-/// Reads why `listen` could not be listened on: held by another program, `address_taken`; for any other reason, `usage`, with the system's words, since the address is what is wrong.
+/// Reads why `listen`, the address that `--listen` gives, could not be listened on: held by another program, `address_taken`; for any other reason, `usage`, with the system's words, since the address is what is wrong.
 fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Refused> {
     let unbound = if error.kind() == ErrorKind::AddrInUse {
         Refused::new(

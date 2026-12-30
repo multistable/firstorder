@@ -435,7 +435,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
         .err();
     empty.remove().await.unwrap();
 
-    let said = "Another row already holds that id, that token or that identity, which its caller gave again.";
+    let said = "Another row already holds that id, that token, that identity, that state or that secret, which its caller gave again.";
     assert_eq!(
         id,
         Some(Failure::Corrupt(format!(

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the lookups outside any unit: a card by its board and its number, and the cards that hold a link to an address, with what a replay finds of the links.
+//! The clauses of the lookups outside any unit: a card by its board and its number, and the cards that hold a link to an address, with what a replay finds of the links; and, in `listed`, those of a list of cards.
+
+mod listed;
 
 use std::num::NonZeroU32;
 
@@ -11,6 +13,13 @@ use crate::suite::given::{
 };
 use crate::suite::{ByHand, Stores};
 use crate::{Line, Read, Replay, Store};
+
+pub use listed::{
+    a_list_read_while_cards_are_written_tells_none_twice,
+    a_list_tells_what_a_cards_lines_fold_into_whatever_text_they_hold,
+    a_reader_is_listed_and_counted_the_open_cards_that_they_read_and_no_other,
+    each_filter_narrows_a_list_and_its_counts_but_the_role_its_page_alone,
+};
 
 /// A card is read by its board and its number, as `read_card` reads it, and none is read where the store holds no card of that number on that board.
 ///

@@ -22,9 +22,9 @@ const GRANTED: [(&str, &str, &str); 51] = [
     (CALLERS, "boards", "UPDATE"),
     // `append`, which keeps a card that a line creates.
     (CALLERS, "cards", "INSERT"),
-    // `lock`, `read_card`, `read_numbered`, `facts`, which counts a board's cards, and `append`, which reads a card's revision.
+    // `lock`, `read_card`, `read_numbered`, `listed`, `facts`, which counts a board's cards, and `append`, which reads a card's revision.
     (CALLERS, "cards", "SELECT"),
-    // `lock`, which locks the row, and `append`, which moves its revision on.
+    // `lock`, which locks the row, and `append`, which moves its revision on and writes what a list tells of the card.
     (CALLERS, "cards", "UPDATE"),
     // `append`, of the kinds of the board's own commands, a grant's two and a policy's change, alone.
     (CALLERS, "events", "INSERT"),
@@ -73,7 +73,7 @@ const GRANTED: [(&str, &str, &str); 51] = [
     (PLATFORM, "board_migrations", "SELECT"),
     // `lock`, which locks a card's row, and `append`, which reads its revision and names its board in each line.
     (PLATFORM, "cards", "SELECT"),
-    // `lock`, which locks a card's row, and `append`, which moves its revision on.
+    // `lock`, which locks a card's row, and `append`, which moves its revision on and writes what a list tells of the card.
     (PLATFORM, "cards", "UPDATE"),
     // `append`, of the platform's own commands and the engine's kinds.
     (PLATFORM, "events", "INSERT"),
