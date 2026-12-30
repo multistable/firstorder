@@ -1,0 +1,70 @@
+# A page and its port
+
+A page of the app is drawn from one value, its port: a type that says what the page draws and what it may do. Two things stand behind the port. The signed boards' own data stand there for the check that holds the page to its boards, and an adapter that makes the TypeScript client's calls stands there for a reader. The page is the same code for both, and cannot tell which it was given.
+
+## Without it
+
+A page that calls the server where it draws is seen in a state only where a server is in that state. So its states are held to their boards by eye alone, one after the other. What the server does not answer yet is found late, as a hole in a finished page, or is filled with a value that somebody made up and a reader takes for a fact. And a press does whatever its handler reaches, so no test says that Pause pauses.
+
+## The files of a page
+
+A page stands in a folder of its own, `ui/app/src/pages/<page>/`. The page of a piece is the one to copy.
+
+| File | What it holds |
+|---|---|
+| [`port.ts`](../../ui/app/src/pages/piece/port.ts) | the port: the facts, and the acts |
+| [`invented.ts`](../../ui/app/src/pages/piece/invented.ts) | a port for each state, whose facts are what the state's signed board draws |
+| [`states.tsx`](../../ui/app/src/pages/piece/states.tsx) | the list that the check reads: each state's name, its board, and the page drawn from its port |
+| [`piece.tsx`](../../ui/app/src/pages/piece/piece.tsx) | the page: the frame, the body, and what the page keeps between two presses |
+| [`body.tsx`](../../ui/app/src/pages/piece/body.tsx) and the parts beside it | what is drawn, at a desk and on a phone, with no hook |
+| [`words.ts`](../../ui/app/src/pages/piece/words.ts) | the page's own words for the facts |
+| [`adapter/`](../../ui/app/src/pages/piece/adapter/adapter.ts) | the port by the client's calls, and `lacking.ts`, what the server does not answer |
+| [`page.ts`](../../ui/app/src/pages/piece/page.ts) | what the table of addresses takes: the page, or `UNBUILT` |
+
+What every page shares stands in `ui/app/src/shell/`: the frame and the part of the port that it draws ([`port.ts`](../../ui/app/src/shell/port.ts)), how a page takes an act ([`holding.tsx`](../../ui/app/src/shell/holding.tsx)), how an instant is said ([`when.ts`](../../ui/app/src/shell/when.ts)).
+
+## The port
+
+- **A fact is a value, and the page finds the words for it.** An instant is as the server writes one, and money is a number. What a person or an agent wrote is passed as it was written.
+- **Where a page stands in one of several ways, the port has a closed list of them,** each kind with the facts that it alone has. The page matches the kind with a `switch` that has no `default`, so that a kind added to the list does not compile until the page draws it.
+- **An act is one function, and each press that acts calls one.** It ends as `"done"` or as the refusal that the server gave, and never throws.
+- **An act that the page stands without is optional,** and the page draws its press only where the port gives it.
+
+## The page
+
+- **The body is a function of the port, the size and what the page holds,** and uses no hook, so that a test draws any moment of it, and takes any press of it, with no browser.
+- **A press that acts goes through `take`, which `takes` writes in one call, and one that opens something through `turns`.** `take` names the place on the page where the act was taken, and takes no other act until that one ends. `RefusedAt` stands in the same place: it draws the server's own words and adds none.
+- **A press whose open state no signed board draws opens nothing.** The hand-over of the change names it, and the maintainer signs a board first.
+- **A part that the kit lacks enters the kit first,** held to the markup of a signed board that draws it. A page writes no class of the kit's.
+
+## The states, and the check
+
+1. Write `invented.ts` from the boards, word for word, with the boards' own made-up names.
+2. Give each state in `states.tsx` its name, `<the page's folder>/<state>`, and its board: the board's file under [`canvases/screens/`](../../ui/design-system/canvases/screens/sign-off.md), less its width and what follows. The check finds the widths that the board was signed at.
+3. Hold the page to each board by its markup, in a test that needs no browser, with `boardAt` and `pageAs` of [`markup.ts`](../../ui/app/tests/helpers/markup.ts). It says which element or word differs, and `verify` runs it.
+4. Then run `pnpm --dir ui run screens`, which adds what markup cannot say: where each part stands, its colours, the picture, dark, and the accessibility checker. Where the picture alone differs, look first at what the board styles for itself in its own `<style>`: [`layout.css`](../../ui/app/src/shell/layout.css) is where the app says it.
+
+A folder with a `states.tsx` is held, whether its page is built for a reader or not.
+
+## The adapter
+
+- **It reads, then gives one of three:** the port; the refusal of a call; or that what it read stands as no signed board draws. It never draws the nearest state in place of the one that stands.
+- **`lacking.ts` names in one type what the page needs and the server does not answer,** each field with what is missing. The adapter takes that type from its caller and the app has no value of it, so the page cannot be drawn for a reader with a hole in it. A test gives an invented one.
+- **Each act is one command of the client's,** under a key made for it. A command that nothing answered keeps its key, so that the reader who takes the act again does not do it twice.
+- **What the server's vocabulary may add to is passed as its own word,** and what the page does not know is left out of what happened, never guessed.
+
+## From a signed board to a link
+
+1. The parts that the kit lacks.
+2. The port, with a state's data for each signed board.
+3. The page, until each board's markup is the page's and `screens` finds nothing.
+4. The adapter, and `lacking.ts`.
+5. Once nothing is lacking, `lacking.ts` goes, and `page.ts` gives the page as `Built`, whose type is what lets `addressOf` of [`link.ts`](../../ui/app/src/shell/link.ts) take its address.
+
+## What holds it
+
+- `pnpm --dir ui run screens`: each state of each `states.tsx` against its boards, and that a built page has one.
+- `tests/piece/` of the app: [`page.test.tsx`](../../ui/app/tests/piece/page.test.tsx), that each board's markup is the page's, and that a refusal says the server's words where its act was taken; [`acts.test.tsx`](../../ui/app/tests/piece/acts.test.tsx), that each press is its own act of the port; [`adapter.test.ts`](../../ui/app/tests/piece/adapter.test.ts), that each act is its own command, and each fact the server's.
+- The compiler: a kind of a closed list that the page does not draw, an adapter called without what it lacks, and a link to a page that is not built, by the examples of [`link.test.ts`](../../ui/app/tests/link.test.ts).
+- [`client-bundle.test.ts`](../../ui/app/browser/client-bundle.test.ts), which `screens` runs: in the pinned browser, an answer and a refusal reach the page through the client.
+- That a page draws from its port alone, and that what opens nothing is named: held by review.

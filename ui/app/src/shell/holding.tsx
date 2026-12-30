@@ -26,8 +26,9 @@ export function useHolding<Held, Place extends string>(start: Held): Holding<Hel
     setHeld((before) => ({ ...before, ...part }));
   };
   const end = async (at: Place, act: () => Done, spent: Partial<Held>): Promise<void> => {
-    const ended = await act();
-    busy.current = false;
+    const ended = await act().finally(() => {
+      busy.current = false;
+    });
     if (ended === "done") {
       setRefusal(undefined);
       change(spent);
