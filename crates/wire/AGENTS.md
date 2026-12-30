@@ -13,13 +13,14 @@ The row `wire`: this crate, the package `firstorder-wire`.
 - **A field that a shape may leave out is absent, never null,** in what is written and its schema. Held by `every_published_root_writes_no_null` and `a_field_that_may_be_left_out_is_never_null`.
 - **This crate imports nothing of the workspace,** so that whatever speaks the language needs nothing else. Held by MAP-001.
 - **The rows, contexts and layers that the program answers are the map's, with the map's sentences,** so that it answers no part the map lacks. Held by `the_answer_and_the_map_agree`.
-- **A shape's name and each of its fields enter `## Language` below, and the object's and the log's in their module's hub, before the code says them,** so that a word has one definition. Held by review.
+- **A shape's name and each of its fields enter `## Language` below, and the object's, the log's and those of `src/serve/` in their module's hub, before the code says them,** so that a word has one definition. Held by review.
 
 ## Map
 
 <!-- begin generated map -->
 - [`src/log/`](src/log/AGENTS.md): the log as it leaves the program: its entries, and the feed's lines and page.
 - [`src/object/`](src/object/AGENTS.md): the configured objects of the published language: the shape that every object has, whatever its collection, and a client's write of one.
+- [`src/serve/`](src/serve/AGENTS.md): what `serve` and `up` say and answer, what `/readyz` answers of the program, and the credentials file.
 <!-- end generated map -->
 - [`src/lib.rs`](src/lib.rs): its modules, each saying what it holds; `examples/schemas.rs` writes `contracts/`.
 
@@ -47,7 +48,6 @@ Owns:
 - **description (of the program)**: `describe`'s answer, `Description`: `name`, `version`, `rows`, `contexts`, `layers`, any `command` asked.
 - **command (told whole)**: that `command`, `CommandWhole`: its `words`, what it `says`, what it takes, as the phrase `given`, `places`, `flags` and any `either`, its `effect`, `level`, `reversible`, `external` and `examples`. `CommandPlace`, `CommandFlag`: a `name`, whether `required`, any `valid` and `written`; a place's `what` and whether it is `repeated`, a flag's `takes_value`. `CommandEither`: `one` flag, the `other`, and the `name` that an answer prints either under.
 - **listing (of commands)**: `Listing`: `listed`, each a `Listed` of `words`, `level`, and a command's `says` or a group's `commands`; and `more`, past its `MOST`. Flow's page owns **listed (of a claim)**.
-- **served**: `serve`'s answer, `Served`: any `listened`. **up (its answer)**: `Up`: `listened`, `organisation`, `person`, its admin. **saying**: a line before either, by `said`: `Saying`, `Whom`; first `listening` or `beating`.
 - **migrated**: `migrate`'s answer, `Migrated`: ids `made` and `kept`.
 - **invited**: `org invite`'s answer, `OrgInvited`: the `organisation`, the `member`, their `address`, the `file` that holds their code, which the answer never does, and when the code `ends`.
 - **organisations (listed)**: `org list`'s answer, `Organisations`: `organisations`, each a `KeptOrganisation` of `id`, `made` and any `removed`; and `after`, the last id, past its `MOST`.
@@ -55,9 +55,8 @@ Owns:
 - **permission (published)**: `PublishedPermission`: a `permission`, and whether it is `personal`, of the `configuration` and given `by_relation`.
 - **policy (told whole)**: the policy in force as it was written, `PolicyWhole`: its `number`, and `files`, each policy file's text by its name.
 - **signature (of a message)**: what a key made of it, `Signature`, by which the program knows a message for its own; **unsigned**, where none was made, `Unsigned`. The port `Signatures` signs by one key and checks by each that it knows, named by its **id (of a key)**, `KeyId`. It leaves in no contract.
-- **credentials (file)**: as TOML, `url` and `token`, `Credentials`, and any `others`: `CredentialsFile`.
 
-Reads from others, each in its owner's sense: [`cli/cli/`](../cli/cli/AGENTS.md)'s hub, command, case, rule, flag, choice, written (of a word), either (of a form), group (of commands), and effect, level, reversible and external (of a command); [`board.md`](../../docs/spec/board.md), log, feed, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy); a context's page, its shapes' words and those of each policy file that it judges; [`access.md`](../../docs/spec/access.md), caller, kind (of session), organisation, member (of an organisation), code (of an invitation), token and permission; [`flow.md`](../../docs/spec/flow.md), engine, beat, lease and stand by; [`crates/`](../AGENTS.md)'s hub, row and layer; and [`contexts.md`](../../docs/spec/contexts.md), context.
+Reads from others, each in its owner's sense: [`cli/cli/`](../cli/cli/AGENTS.md)'s hub, command, case, rule, flag, choice, written (of a word), either (of a form), group (of commands), and effect, level, reversible and external (of a command); [`board.md`](../../docs/spec/board.md), log, feed, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy); a context's page, its shapes' words and those of each policy file that it judges; [`access.md`](../../docs/spec/access.md), caller, kind (of session), organisation, member (of an organisation), code (of an invitation), token and permission; [`flow.md`](../../docs/spec/flow.md), engine; [`crates/`](../AGENTS.md)'s hub, row and layer; and [`contexts.md`](../../docs/spec/contexts.md), context.
 
 Never says: lane; ledger.
 
