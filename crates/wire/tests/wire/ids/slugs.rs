@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The ids that are slugs, an object's, a channel's, a tag's and a role's: each is read from text and from JSON as the others are, refused in the same words and held to its published definition; and no contract publishes one that the list here lacks.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 use std::str::FromStr;
 
@@ -157,41 +157,32 @@ fn each_id_that_is_a_slug_is_read_refused_and_published_alike() {
     }
 }
 
-/// Each contract that holds an id that is a slug publishes it as one, the contract of a thing as it is read among them, which a plan's is.
+/// Each contract that holds a tag publishes its id as a slug, the contract of a thing as it is read among them, which a plan's is.
 ///
-/// Scenario: each contract, as the crate writes it, is searched for a definition of each of [`SLUG_IDS`].
+/// Scenario: each contract, as the crate writes it, is searched for the definition of a tag's id.
 ///
 /// Expected behavior:
-/// - each definition found gives the slug's pattern;
-/// - a tag's is found in five contracts, those of a card's view, the commands, the events, a plan and what `policy check` answers.
+/// - five contracts hold it, those of a card's view, the commands, the events, a plan and what `policy check` answers, and each gives it the slug's pattern.
 #[test]
-fn each_contract_that_holds_an_id_that_is_a_slug_publishes_it_as_one() {
-    let mut holding_a_tag = Vec::new();
+fn each_contract_that_holds_a_tag_publishes_its_id_as_a_slug() {
+    let published: BTreeMap<&str, Value> = generated()
+        .iter()
+        .filter_map(|file| {
+            let root = schema(&file.text);
+            let id = root["$defs"].get("TagId")?;
+            Some((file.path, id["pattern"].clone()))
+        })
+        .collect();
 
-    for file in generated() {
-        let root = schema(&file.text);
-        for id in SLUG_IDS {
-            let Some(published) = root["$defs"].get(id.name) else {
-                continue;
-            };
-            assert_eq!(published["pattern"], PATTERN, "{}: {}", file.path, id.name);
-            if id.name == "TagId" {
-                holding_a_tag.push(file.path);
-            }
-        }
-    }
-
-    holding_a_tag.sort_unstable();
-    assert_eq!(
-        holding_a_tag,
-        [
-            "contracts/card-view.json",
-            "contracts/commands.json",
-            "contracts/events.json",
-            "contracts/plan.json",
-            "contracts/policy-check.json",
-        ]
-    );
+    let slug = [
+        "contracts/card-view.json",
+        "contracts/commands.json",
+        "contracts/events.json",
+        "contracts/plan.json",
+        "contracts/policy-check.json",
+    ]
+    .map(|path| (path, json!(PATTERN)));
+    assert_eq!(published, slug.into());
 }
 
 /// The contracts publish as a slug the ids of [`SLUG_IDS`] and nothing else, so that another id that is a slug is held as they are from the change that publishes it.
