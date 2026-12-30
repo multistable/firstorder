@@ -16,7 +16,7 @@ use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
-use crate::policy::Checked;
+use crate::policy::{Checked, PolicyWhole};
 use crate::{
     CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Saying, Served, Up,
 };
@@ -119,6 +119,7 @@ pub fn generated() -> Vec<Generated> {
             "contracts/permission-list.json",
             answered::<Page<PublishedPermission>>(),
         ),
+        Generated::of("contracts/policy.json", answered::<PolicyWhole>()),
     ];
     files.extend(objects::objects());
     files.extend([

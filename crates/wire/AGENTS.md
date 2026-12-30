@@ -31,7 +31,7 @@ Owns:
 - **published language**: the shapes that leave the program, each a **shape**, stated by a type here and by the schema it writes.
 - **contract**: what firstorder publishes and keeps; `contracts/` holds the generated form of each stated here.
 - **address (of an endpoint)**: where a router mounts one: its method and its path, whose parts in braces a caller fills. `Address`.
-- **row (of the endpoints' table)**: one endpoint, `Endpoint`: its **collection (of an endpoint)**, `cards`, `feed`, `settings`, `tags` or `pools`; its **act (of an endpoint)** there, as `read` or `runner-claim`; its address; and what it asks, takes and answers.
+- **row (of the endpoints' table)**: one endpoint, `Endpoint`: its **collection (of an endpoint)**, `cards`, `feed`, `settings`, `tags`, `policy` or `pools`; its **act (of an endpoint)** there, as `read` or `runner-claim`; its address; and what it asks, takes and answers.
 - **envelope**: the one JSON object that every command answers, on one line, `Answered` or `Refused`: `ok`, `command` and `args`; then `result`, or `error` and `fix`; then `next_actions`.
 - **refusal**: an envelope's `error`, where the command did not do as asked: its `code`, `class`, `message`, `retryable`, and any `details` and `reason`.
 - **code**: the one word of a refusal a caller branches on, from a set that may grow; `Code` gives each its sentence.
@@ -53,6 +53,7 @@ Owns:
 - **organisations (listed)**: `org list`'s answer, `Organisations`: `organisations`, each a `KeptOrganisation` of `id`, `made` and any `removed`; and `after`, the last id, past its `MOST`.
 - **page (of a list)**: `Page`: its `items`, their `count`, the `total` there are, whether `truncated`, and, cut or empty, `guidance`, a sentence.
 - **permission (published)**: `PublishedPermission`: a `permission`, and whether it is `personal`, of the `configuration` and given `by_relation`.
+- **policy (told whole)**: the policy in force as it was written, `PolicyWhole`: its `number`, and `files`, each policy file's text by its name.
 - **signature (of a message)**: what a key made of it, `Signature`, by which the program knows a message for its own; **unsigned**, where none was made, `Unsigned`. The port `Signatures` signs by one key and checks by each that it knows, named by its **id (of a key)**, `KeyId`. It leaves in no contract.
 
 Reads from others, each in its owner's sense: [`cli/cli/`](../cli/cli/AGENTS.md)'s hub, command, case, rule, flag, choice, written (of a word), either (of a form), group (of commands), and effect, level, reversible and external (of a command); [`board.md`](../../docs/spec/board.md), log, feed, event, command (to the board), endpoint, policy, policy file, problem (of a policy) and checked (policy); a context's page, its shapes' words and those of each policy file that it judges; [`access.md`](../../docs/spec/access.md), caller, kind (of session), organisation, member (of an organisation), code (of an invitation), token and permission; [`flow.md`](../../docs/spec/flow.md), engine; [`crates/`](../AGENTS.md)'s hub, row and layer; and [`contexts.md`](../../docs/spec/contexts.md), context.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The client, and the calls of the cards and those of a pool's runner, each answered with the type that it asks for or with the refusal whole.
+//! The client, and the calls of the cards, the read of the policy and the calls of a pool's runner, each answered with the type that it asks for or with the refusal whole.
 
 use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU32;
@@ -13,6 +13,7 @@ use wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, RegisterCall, RetireCall, ReturnAnswer, ReturnCall,
 };
 use wire::object::Id;
+use wire::policy::PolicyWhole;
 
 use crate::call::{Call, Response, Stop, Transport};
 
@@ -92,6 +93,15 @@ impl<'a> Client<'a> {
     /// As [`create`](Self::create).
     pub fn card(&self, card: &str) -> Result<Read<CardView>, Box<Stop>> {
         self.called(&Call::Read { card })
+    }
+
+    /// Returns the policy in force of the caller's organisation, whole: its number, and the text of each of its files as it was written.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create); among the server's refusals, `not_permitted` with the first of the permissions of the read that the caller lacks.
+    pub fn policy(&self) -> Result<Read<PolicyWhole>, Box<Stop>> {
+        self.called(&Call::Policy)
     }
 
     /// Makes the call `register` of `pool`, as `call` says, and returns that it was taken.
