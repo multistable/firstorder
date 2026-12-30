@@ -135,8 +135,11 @@ const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this
 /// The fix of `not_yours`.
 const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this token is refused again.";
 
-/// The fix of `not_permitted`.
-const NOT_PERMITTED: &str = "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to a person who holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key, but for an act that is a person's own, which no such listing lets a laptop take. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.";
+/// The fixes of `not_permitted`: where a command is sent, and where the feed is read, whose refusal has no `details`.
+const NOT_PERMITTED: (&str, &str) = (
+    "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to a person who holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key, but for an act that is a person's own, which no such listing lets a laptop take. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.",
+    "Leave it to a person, who reads the feed themselves or by their laptop's token: this caller reads no line of it, whatever it is granted.",
+);
 
 /// The fix of `never_waivable`.
 const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that it is not needed, and it settles as its own runs say.";
@@ -216,7 +219,7 @@ const fn known(code: Code, method: Method) -> &'static str {
         Code::NotSignedIn => NOT_SIGNED_IN,
         Code::TokenEnded => TOKEN_ENDED,
         Code::NotYours => NOT_YOURS,
-        Code::NotPermitted => NOT_PERMITTED,
+        Code::NotPermitted => by_method(method, NOT_PERMITTED.0, NOT_PERMITTED.1),
         Code::NeverWaivable => NEVER_WAIVABLE,
         Code::NotAnEngineer => NOT_AN_ENGINEER,
         Code::NotAnOwner => NOT_AN_OWNER,

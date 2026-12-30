@@ -17,7 +17,7 @@ use crate::serve::{LOCAL, fresh};
 /// Expected behavior:
 /// - the create on `fo`, the comment and the edit are 403 `not_permitted`, each naming its own permission, the step `ceiling` and no role to ask for;
 /// - the create on no board of the policy's is 422 `bad_ref`, the word that an ask was shown 403 `not_yours`, and the comment on a card that is not there 404 `no_card`, as any caller's who sees every board;
-/// - the read of the card 1 is 404 `no_card`, and that of the feed 403 `not_permitted`, with no line of it;
+/// - the read of the card 1 is 404 `no_card`, and that of the feed 403 `not_permitted`, with no line of it, and with a fix that leaves it to a person and asks for no key;
 /// - the settings are read, 200;
 /// - the card 1 stands at its revision 1, and there is no card 2.
 #[tokio::test]
@@ -79,6 +79,10 @@ async fn an_automation_acts_on_no_card() {
     }
     let [_, _, _, (feed, read)] = &judged;
     assert_eq!((*feed, &read["error"]["code"]), (403, &code), "{read}");
+    assert_eq!(
+        read["fix"],
+        "Leave it to a person, who reads the feed themselves or by their laptop's token: this caller reads no line of it, whatever it is granted."
+    );
     assert_eq!(
         told_first.each_ref().map(|(status, answer)| (
             *status,
