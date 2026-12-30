@@ -104,7 +104,7 @@ fn broken(code: &str, message: &str) -> Stop {
     Stop::of(Refusal::new(Code::Bug, message).with_reason(code), REPORT)
 }
 
-/// Returns the refusal of a request whose token could not be looked up, since the store did not answer in time, or the connection to it went: `busy`, and nothing of what the request asks was begun.
+/// Returns the refusal of a request whose token could not be looked up, since the store did not answer in time, or the connection to it went: `busy`, and nothing of what the request asks was begun. It is for a context that has no words of its own there: one whose caller is told what to send again words its own.
 #[must_use]
 pub fn not_looked_up() -> Stop {
     Stop::new(

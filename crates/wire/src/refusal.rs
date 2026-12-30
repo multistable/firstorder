@@ -403,7 +403,7 @@ impl Refusal {
         }
     }
 
-    /// Returns the refusal with `reason`, the finer cause, a word that its code's sentence lists, in place of any that it had.
+    /// Returns the refusal with `reason`, the finer cause, in place of any that it had: a word that its code's sentence lists, or, of a `bug`, the code of the failure that the program met.
     #[must_use]
     pub fn with_reason(self, reason: &str) -> Self {
         Self {
