@@ -136,7 +136,8 @@ fn whom_a_comment_may_be_for_are_the_addressees_of_the_contract() {
 /// Scenario: `card comment ABC-1 --body Secret --private` with no `--to`, and with `--to everyone`, each run against a server that answers nothing; and then with `--to` each other addressee, against one that answers what a command committed.
 ///
 /// Expected behavior:
-/// - the first two are refused `usage`, exit 2, with a fix that names the three whom private words may be for, their arguments but the words, `describe` alone to run next, and no `Secret`; no call is made of them;
+/// - the first two are refused `usage`, exit 2, with their arguments but the words, `describe` alone to run next, and no `Secret`; no call is made of them;
+/// - their fix names the reporter and the engineer, and not the reporters of the card's duplicates, who are shown no private words for being so;
 /// - each other is sent as private, by one call, and prints its arguments, but the words.
 #[test]
 fn private_words_for_everyone_are_refused_before_any_call() {
@@ -144,7 +145,7 @@ fn private_words_for_everyone_are_refused_before_any_call() {
     let refused = RefusedLine::new(
         (2, "usage"),
         "The line gives `--private` to words that are for everyone on the card.",
-        "Give `card comment` `--to` with whom the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
+        "Give `card comment` `--to` with whom the words are for, `reporter` or `engineer`, beside `--private`; or leave `--private` out.",
     );
     let everyone = json!({"card": "ABC-1", "to": "everyone", "private": true});
 

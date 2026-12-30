@@ -226,7 +226,7 @@ fn an_ask_or_an_answer_that_a_line_does_not_make_is_refused_before_any_call() {
             RefusedLine::new(
                 (2, "usage"),
                 "The line gives `--private` to words that are for everyone on the card.",
-                "Give `card ask` `--to` with whom the words are for, `reporter`, `engineer` or `duplicate_reporters`, beside `--private`; or leave `--private` out.",
+                "Give `card ask` `--to` with whom the words are for, `reporter` or `engineer`, beside `--private`; or leave `--private` out.",
             )
             .printing(json!({"card": "ABC-1", "kind": "question", "to": "everyone", "private": true, "need": "findable"})),
         ),
