@@ -3,6 +3,7 @@
 
 use std::num::NonZeroU32;
 
+use board_ports::Store as _;
 use flow_application::{
     Advanced, Attempts as _, Begin, Failure, KeptAttempt, LeaseNumber, PoolCalls as _, Step,
     Taking, Turned, Unable,
@@ -106,7 +107,7 @@ impl Program {
     /// Has the engine advance `card`, and returns what it answered.
     pub(in crate::engine) async fn advances(&mut self, card: CardId) -> Advanced {
         let seconds = self.next();
-        self.both.advance_unread(seconds, self.lease, card).await
+        self.both.advanced(seconds, self.lease, card).await
     }
 
     /// Has the engine take the next arrival, and returns what it answered.
@@ -186,7 +187,10 @@ impl Program {
     pub(super) async fn kept(&self, card: CardId) -> Vec<KeptAttempt> {
         let unit = self.both.locked(0, &[card]).await;
         let read = self.both.attempts().lock_attempts(unit, card).await;
-        read.unwrap().1
+        let (unit, kept) = read.unwrap();
+        // Finished, and not dropped: a dropped unit is rolled back later, by a task of the driver's, and until then an advance passes over the card, and a claim over its offer.
+        self.both.board(0).finish(unit).await.unwrap();
+        kept
     }
 
     /// Pauses the organisation.

@@ -6,6 +6,8 @@
 use firstorder_pg::{Address, Asker, Database, Failure, Met, TestAuthority, TestServer, Unread};
 use rcgen::{BasicConstraints, CertificateParams, CertifiedIssuer, DnType, IsCa, KeyPair};
 
+mod password;
+
 /// The host that each address of these tests names, which no name service is asked for: the address gives the loopback address beside it.
 pub(crate) const HOST: &str = "db.example";
 
@@ -161,6 +163,30 @@ async fn a_connection_that_breaks_once_its_server_was_believed_is_lost() {
 
     assert_eq!(server.met().await, Some(Met::Tls));
     assert_eq!(failure, Some(Failure::Lost));
+}
+
+/// A server that ends the handshake of TLS with an alert was reached and refused the program, so it is told as one that declined, and not as a connection that was lost, which a caller would try again.
+///
+/// Scenario: a stand-in server says that it speaks TLS, and answers the client's first words with the alert of a server that has no terms in common with it; the address asks for `verify-full` and names an authority's certificate.
+///
+/// Expected behavior:
+/// - the database is not opened: `Failure::Declined`, whose words name the alert;
+/// - no connection was opened.
+#[tokio::test]
+async fn a_server_that_ends_the_handshake_with_an_alert_declined() {
+    let file = TestAuthority::write(&authority().pem()).unwrap();
+    let mut server = TestServer::declining().await.unwrap();
+
+    let failure = unopened(&address(&server, &checked(&file))).await;
+
+    assert_eq!(
+        failure,
+        Some(Failure::Declined {
+            words: "error communicating with database: received fatal alert: HandshakeFailure"
+                .to_owned(),
+        })
+    );
+    assert_eq!(server.met().await, Some(Met::Refused));
 }
 
 /// A server that speaks no TLS is refused where the address asks for a server that is checked, and is never spoken to plain in its place.

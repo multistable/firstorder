@@ -1,51 +1,100 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, and in its query the revision that a command expects, or where a page of the feed begins and of which card it is, as `wire::endpoints` publishes them.
 
+use std::sync::OnceLock;
 use std::time::Duration;
 
 use serde_json::{Map, Value};
 use ureq::Agent;
+use ureq::tls::TlsConfig;
+use ureq::unversioned::resolver::DefaultResolver;
 use wire::board::{CardId, CommandKey, Seq};
 use wire::endpoints::{
     AFTER, Address, CARD_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT, KEY, LONGEST_ANSWER,
-    Method, OF_CARD, REGISTER_AT, RETIRE_AT, RETURN_AT, TOKEN,
+    Method, OF_CARD, POLICY_AT, REGISTER_AT, RETIRE_AT, RETURN_AT, TOKEN,
 };
 use wire::object::Id;
 use wire::{Code, Refusal};
 
 use crate::call::{Call, Response, Stop, Transport};
-use crate::credentials::{Server, Source, URL_VARIABLE};
+use crate::credentials::{Server, Source, URL_VARIABLE, addressed, asked_for};
+use crate::tls::{self, Believing, Roots, Unbelieved};
 
-/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`] for the card commands and `feed`. Past it, nothing answered. A pool's runner has a longer one of its own, since a `claim` may wait at the server for as long as this.
+/// The statuses under 500 of an answer that is no envelope by which a gateway asks for the same call later: 408, that it had waited too long, and 429, that it was called too often.
+const LATER: [u16; 2] = [408, 429];
+
+/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`] for the card commands, `feed` and `policy show`. Past it, nothing answered. A pool's runner has a longer one of its own, since a `claim` may wait at the server for as long as this.
 pub const CALL: Duration = Duration::from_secs(30);
 
 /// The transport over HTTP, to the server that was found, or carrying why none was.
 pub struct Http {
     /// The server and the token, or why none was found.
     server: Result<Server, Box<Stop>>,
-    /// The client of HTTP, which follows no answer elsewhere, takes no proxy from the environment, takes any status as an answer and never tries twice.
-    agent: Agent,
+    /// The client of plain HTTP, which is handed no address of TLS.
+    plain: Agent,
+    /// The authorities whose word on the certificate of a server of TLS is taken.
+    roots: Roots,
+    /// The client of HTTP over TLS, made at the first call that needs it, or why it could not be: the authorities are read then, and never again.
+    over_tls: OnceLock<Result<Agent, Box<Stop>>>,
 }
 
 impl Http {
-    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`] for the card commands and `feed`, and a pool's runner a longer one.
+    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection, with the handshake of TLS where there is one, to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`] for the card commands, `feed` and `policy show`, and a pool's runner a longer one. A server of TLS is believed by the authorities that the machine trusts.
     #[must_use]
     pub fn new(server: Result<Server, Box<Stop>>, bound: Duration) -> Self {
-        let agent = Agent::config_builder()
-            .http_status_as_error(false)
-            .max_redirects(0)
-            .proxy(None)
-            .timeout_global(Some(bound))
-            .build()
-            .into();
-        Self { server, agent }
+        Self::by(server, bound, Roots::Machine)
+    }
+
+    /// Returns the transport that [`new`](Self::new) does, which believes a server of TLS by one authority alone, that of a test's own, whose certificate is `root`, as DER.
+    #[cfg(feature = "testing")]
+    #[must_use]
+    pub fn believing(server: Result<Server, Box<Stop>>, bound: Duration, root: &[u8]) -> Self {
+        Self::by(server, bound, Roots::One(root.to_vec()))
+    }
+
+    /// Returns the transport to `server`, as [`new`](Self::new) does, which believes a server of TLS by `roots`.
+    fn by(server: Result<Server, Box<Stop>>, bound: Duration, roots: Roots) -> Self {
+        Self {
+            server,
+            plain: agent(Some(bound), None),
+            roots,
+            over_tls: OnceLock::new(),
+        }
     }
 
     /// Returns the longest that each of its calls may take, as the library of HTTP holds it.
     #[must_use]
     pub fn bound(&self) -> Option<Duration> {
-        self.agent.config().timeouts().global
+        self.plain.config().timeouts().global
     }
+
+    /// Returns the client of HTTP that calls `server`: over TLS where its address is one of TLS, and else plain.
+    fn agent(&self, server: &Server) -> Result<&Agent, Box<Stop>> {
+        if !server.over_tls() {
+            return Ok(&self.plain);
+        }
+        let made = self.over_tls.get_or_init(|| {
+            tls::settings(&self.roots).map(|settings| agent(self.bound(), Some(settings)))
+        });
+        made.as_ref().map_err(Clone::clone)
+    }
+}
+
+/// Returns the client of HTTP each of whose calls takes `bound` at most, over TLS as `settings` says where they are given: it follows no answer elsewhere, takes no proxy from the environment, takes any status as an answer and never tries twice.
+fn agent(bound: Option<Duration>, settings: Option<TlsConfig>) -> Agent {
+    let mut config = Agent::config_builder()
+        .http_status_as_error(false)
+        .max_redirects(0)
+        .proxy(None)
+        .timeout_global(bound);
+    if let Some(settings) = settings {
+        config = config.tls_config(settings);
+    }
+    Agent::with_parts(
+        config.build(),
+        Believing::default(),
+        DefaultResolver::default(),
+    )
 }
 
 impl Transport for Http {
@@ -79,6 +128,7 @@ impl Transport for Http {
                 let path = format!("{}{}", of(server, FEED_AT), asked(after, card));
                 (FEED_AT.method, path, None, Vec::new())
             }
+            Call::Policy => (POLICY_AT.method, of(server, POLICY_AT), None, Vec::new()),
             Call::Register { pool, call } => of_a_pool(server, REGISTER_AT, pool, json(call)?),
             Call::Claim { pool, call } => of_a_pool(server, CLAIM_AT, pool, json(call)?),
             Call::Return { pool, call } => of_a_pool(server, RETURN_AT, pool, json(call)?),
@@ -86,10 +136,10 @@ impl Transport for Http {
         };
         let url = format!("{}{path}", server.url());
         let token = format!("Bearer {}", server.token());
+        let agent = self.agent(server)?;
         let answered = match method {
             Method::Post => {
-                let mut request = self
-                    .agent
+                let mut request = agent
                     .post(&url)
                     .header("content-type", "application/json")
                     .header(TOKEN, &token);
@@ -98,9 +148,15 @@ impl Transport for Http {
                 }
                 request.send(&body[..])
             }
-            Method::Get => self.agent.get(&url).header(TOKEN, &token).call(),
+            Method::Get => agent.get(&url).header(TOKEN, &token).call(),
+            // No call of this client writes an object yet.
+            Method::Put => agent
+                .put(&url)
+                .header("content-type", "application/json")
+                .header(TOKEN, &token)
+                .send(&body[..]),
         };
-        let response = answered.map_err(|error| Box::new(unanswered(&error, call, server)))?;
+        let response = answered.map_err(|error| Box::new(unheard(&error, call, server)))?;
         let status = response.status().as_u16();
         let mut body = response.into_body();
         let body = match body.with_config().limit(LONGEST_ANSWER).read_to_vec() {
@@ -201,6 +257,25 @@ fn whence(server: &Server) -> String {
     }
 }
 
+/// Returns what to do about an answer at `server`'s address that is not the server's: name the server's address, in the words of the place that it came from.
+fn serving(server: &Server) -> String {
+    match server.source() {
+        Source::Variables | Source::File(_) => addressed(&whence(server)),
+        Source::Given(place) => asked_for(place),
+    }
+}
+
+/// Returns what the client says of `call` to `server` where no answer began, as `error` says: `usage` where what answered over TLS was not believed to be the server, as [`Unbelieved`] says, or took no call without a certificate of the caller's own; and else what [`unanswered`] says, `away` for a connection that broke once the handshake was done, since a server that was believed may have heard the call. An answer that began came from one that was believed.
+fn unheard(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
+    if let Some(why) = Unbelieved::told(error) {
+        return why.stop(server.url(), &whence(server));
+    }
+    if tls::asks_for_ours(error) {
+        return tls::uncertified(server.url(), &whence(server));
+    }
+    unanswered(error, call, server)
+}
+
 /// Returns what the client says of `call` to `server` where the library of HTTP gave no answer, as `error` says: `away` alone where another try may mend it, as no connection, a connection that ended or no answer in time, with what [`Call::again`] says; `usage` where something answered that does not speak HTTP as the server does, an address that does not read, or a request that HTTP cannot carry, as a card's name too long for any address; and `bug` for what this transport's own settings rule out, and for what the library may add later, in the library's words.
 fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
     match error {
@@ -219,10 +294,7 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
                 whence(server),
                 server.url()
             ),
-            &format!(
-                "Give {} the server's address, as `http://127.0.0.1:7171`.",
-                whence(server)
-            ),
+            &serving(server),
         ),
         ureq::Error::Protocol(_) | ureq::Error::LargeResponseHeader(_, _) => Stop::new(
             Code::Usage,
@@ -260,18 +332,10 @@ fn unanswered(error: &ureq::Error, call: &Call<'_>, server: &Server) -> Stop {
     }
 }
 
-/// Returns what to do about an answer at `server`'s address that is not the server's: name the server's address.
-fn serving(server: &Server) -> String {
-    format!(
-        "Give {} the server's address, which `up` says once it serves.",
-        whence(server)
-    )
-}
-
-/// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope and no page of the feed: `away` for a status of the 5xx kind, as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
+/// Returns what the client says of an answer of `status` to `call` from `server` whose body is no envelope and no page of the feed: `away` for a status of the 5xx kind or one of [`LATER`], as where a gateway answered for a server that did not, with what [`Call::again`] says; `usage` for any other, since what answers at that address does not answer as the server does, and the call made again meets it again.
 fn unread(status: u16, call: &Call<'_>, server: &Server) -> Stop {
     let details = Map::from_iter([("status".to_owned(), Value::from(status))]);
-    if (500..600).contains(&status) {
+    if (500..600).contains(&status) || LATER.contains(&status) {
         return Stop::of(
             Refusal::new(
                 Code::Away,

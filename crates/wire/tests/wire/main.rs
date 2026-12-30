@@ -37,6 +37,7 @@ mod map;
 mod objects {
     mod board;
     mod fields;
+    mod pool;
     mod settings;
     mod tag;
     mod write;

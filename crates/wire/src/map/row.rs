@@ -25,6 +25,8 @@ pub enum Row {
     Contexts,
     /// Closed languages and their readers, which know no word of the program.
     Mechanisms,
+    /// How a request over HTTP is read and its answer written, the same for every endpoint. It holds the form alone: it names no context, asks no store and judges no permission.
+    Http,
     /// The published language: every shape that leaves the program.
     Wire,
     /// Helpers that decide nothing and know no part of the program. Each crate does one thing.
@@ -39,6 +41,7 @@ impl Row {
         Self::Cli,
         Self::Contexts,
         Self::Mechanisms,
+        Self::Http,
         Self::Wire,
         Self::Utils,
     ];

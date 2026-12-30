@@ -3,7 +3,7 @@
   "info": {
     "title": "firstorder",
     "version": "v1",
-    "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. A shape that another contract of this folder publishes is referred to there, by the contract's file."
+    "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file."
   },
   "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "paths": {
@@ -1837,6 +1837,100 @@
         }
       }
     },
+    "/v1/orgs/{org}/policy": {
+      "get": {
+        "operationId": "policy.read",
+        "description": "Reads the policy in force whole: its number, and the text of each of its files as it was written, comments among it. A file that was never given is absent. After `policy.read` it asks `member.read`, `repository.read` and `settings.read` at the organisation, in this order, and it is refused by the first of the four that its caller lacks, so that it answers every file or none.",
+        "security": [
+          {
+            "token": [
+              "policy.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "policy.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "policy.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/pools/{pool}": {
+      "put": {
+        "operationId": "pools.make",
+        "description": "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
+        "security": [
+          {
+            "token": [
+              "pool.manage"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/pool"
+          }
+        ],
+        "requestBody": {
+          "description": "What the caller writes of the object, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "pools.json#/$defs/PoolMake"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "pools.json#/$defs/MakeAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "pools.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/pools/{pool}/runner/register": {
       "post": {
         "operationId": "pools.runner-register",
@@ -2070,7 +2164,7 @@
         "name": "pool",
         "in": "path",
         "required": true,
-        "description": "The pool, by its id: the one whose token its runner shows.",
+        "description": "The pool, by its id: the one whose token its runner shows, or the one to make.",
         "schema": {
           "type": "string"
         }
@@ -2150,7 +2244,7 @@
       "token": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card."
+        "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it, or, of the read of the whole policy, the first of those that its description names. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card."
       },
       "pool": {
         "type": "http",

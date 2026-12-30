@@ -45,19 +45,20 @@ async fn a_card_survives_an_engine_killed_at_any_call_of_its_follow_and_the_next
 
 /// A card survives an engine killed after any call between its follow and its advance, and the next engine finishes it.
 ///
-/// Scenario: for each call that an engine makes of its stores as it reads which cards are due and looks at an accepted card, such a card of its own is made; an engine claims a lease, beats, and is killed once the store has acted in that call; another engine beats 45 s after, once the lease ran out.
+/// Scenario: for each call that an engine makes of its stores as it reads which cards are due and the policy in force, an accepted card of its own is made; an engine claims a lease, beats, and is killed once the store has acted in that call; another engine beats 45 s after, once the lease ran out.
 ///
 /// Expected behavior:
 /// - after each kill, the card has moved into waiting to start, once: it holds its two lines and one move, and is due at no time;
 /// - its two lines are followed, and the move's line waits for the next beat.
 #[tokio::test]
-async fn a_card_survives_an_engine_killed_at_any_call_of_its_look_and_the_next_finishes_it() {
-    Box::pin(check_survives(Part::Look)).await;
+async fn a_card_survives_an_engine_killed_at_any_call_before_its_advance_and_the_next_finishes_it()
+{
+    Box::pin(check_survives(Part::Due)).await;
 }
 
-/// A card survives an engine killed after any call of the advance that moves it, the one that keeps the move among them, and the next engine finishes it.
+/// A card survives an engine killed after any call of the advance that moves it, the one that keeps the move among them, or after it, and the next engine finishes it.
 ///
-/// Scenario: for each call that an engine makes of its stores as it advances an accepted card, such a card of its own is made; an engine claims a lease, beats, and is killed once the store has acted in that call; another engine beats 45 s after, once the lease ran out.
+/// Scenario: for each call that an engine makes of its stores as it advances an accepted card, and then reads which effects are due, such a card of its own is made; an engine claims a lease, beats, and is killed once the store has acted in that call; another engine beats 45 s after, once the lease ran out.
 ///
 /// Expected behavior:
 /// - after each kill, the card has moved into waiting to start, once: it holds its two lines and one move, and is due at no time;
@@ -157,7 +158,8 @@ async fn a_line_is_followed_once_however_often_engines_are_killed() {
         unfollowed: 0,
     };
     assert!(deaths.contains(&"mark_due"), "{deaths:?}");
-    assert!(deaths.ends_with(&["keep_due", "finish"]), "{deaths:?}");
+    let mut pairs = deaths.windows(2);
+    assert!(pairs.any(|two| two == ["keep_due", "finish"]), "{deaths:?}");
     assert_eq!(after, followed);
     assert_eq!(again, followed);
 }

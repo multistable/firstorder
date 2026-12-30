@@ -11,14 +11,14 @@ use board_infrastructure::testing::bound_to;
 use flow_application::{Means, PoolParts, Waited};
 use flow_infrastructure::PostgresPools;
 use serde_json::{Value, json};
-use wire::access::OrganisationId;
+use wire::access::{KeyId, OrganisationId, Signature, Signatures, Unsigned};
 
 use super::super::super::micros;
-use super::{Both, POOL, begun, claimed, claiming, handing, inbox, offered, order, runner};
+use super::{Both, KEY, POOL, begun, claimed, claiming, handing, inbox, offered, order, runner};
 use crate::asking::{address, post, served, token};
 
-/// Seconds that pass at once, and the same bytes at each draw.
-struct Same;
+/// Seconds that pass at once, no bytes at random, which none of the four calls takes, and the same signature of each message, by the key that it holds the id of.
+struct Same(KeyId);
 
 impl Means for Same {
     fn second(&self) -> impl Future<Output = Waited> + Send {
@@ -26,7 +26,21 @@ impl Means for Same {
     }
 
     fn drawn(&self) -> Option<[u8; 32]> {
-        Some([1; 32])
+        None
+    }
+}
+
+impl Signatures for Same {
+    fn signing_key(&self) -> &KeyId {
+        &self.0
+    }
+
+    fn sign(&self, _: &[u8]) -> impl Future<Output = Result<Signature, Unsigned>> + Send {
+        ready(Ok(Signature::new([1; 64])))
+    }
+
+    fn holds(&self, _: &KeyId, _: &[u8], _: &Signature) -> bool {
+        false
     }
 }
 
@@ -64,6 +78,7 @@ async fn a_pools_runner_is_served_from_its_register_to_its_retire() {
     assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
     let shown = token_of_main(&both).await;
     let database = both.empty.database().clone();
+    let key = || KeyId::read(KEY).unwrap();
     let endpoints = flow_api::endpoints(move |organisation: &OrganisationId| {
         let bound = bound_to(database.clone(), organisation);
         PoolParts {
@@ -71,7 +86,8 @@ async fn a_pools_runner_is_served_from_its_register_to_its_retire() {
             access: AccessStore::new(bound.clone()),
             board: BoardStore::new(bound.clone().fixed(micros(6))),
             pools: PostgresPools::new(bound),
-            means: Same,
+            means: Same(key()),
+            signatures: Same(key()),
         }
     });
     let claim = |id, names| json!(claiming(id, Some(names), 1)).to_string();

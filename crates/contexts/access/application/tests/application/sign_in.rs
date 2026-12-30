@@ -153,7 +153,7 @@ pub(crate) async fn unbinds(
 }
 
 /// Returns where the binding of the member numbered `n` stands.
-async fn standing(empty: &Empty, n: u8) -> Binding {
+pub(crate) async fn standing(empty: &Empty, n: u8) -> Binding {
     let store = empty.store_of(&ours());
     let unit = empty.begin_in(ours(), at(0, 0)).await;
     let unit = store.lock_tokens(unit).await.unwrap();

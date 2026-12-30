@@ -6,12 +6,13 @@ use crate::tree::{Said, Tree, unread};
 mod tests_may_import;
 
 /// Each crate by its folder, with the crates that it imports and what the map says of each import: a reason, or nothing where it is allowed.
-const CRATES: [(&str, &[(&str, &str)]); 23] = [
+const CRATES: [(&str, &[(&str, &str)]); 25] = [
     (
         "crates/hosts/firstorder",
         &[
             ("crates/cli/cli", ""),
             ("crates/contexts/board/infrastructure", ""),
+            ("crates/http", ""),
             ("tools/xtask", "a tool is no part of the program"),
         ],
     ),
@@ -25,6 +26,21 @@ const CRATES: [(&str, &[(&str, &str)]); 23] = [
                 "crates/contexts/flow/application",
                 "the row `cli` may import `cli`, `wire`, `utils` alone",
             ),
+        ],
+    ),
+    (
+        "crates/http",
+        &[
+            ("crates/wire", ""),
+            (
+                "crates/contexts/access/application",
+                "the row `http` may import `wire` alone",
+            ),
+            (
+                "crates/contexts/board/infrastructure",
+                "the row `http` may import `wire` alone",
+            ),
+            ("crates/utils/pg", "the row `http` may import `wire` alone"),
         ],
     ),
     (
@@ -54,6 +70,10 @@ const CRATES: [(&str, &[(&str, &str)]); 23] = [
                 "crates/utils/text",
                 "the layer `application` may import `ports`, `domain`, `mechanisms`, `wire` alone",
             ),
+            (
+                "crates/http",
+                "the layer `application` may import `ports`, `domain`, `mechanisms`, `wire` alone",
+            ),
         ],
     ),
     (
@@ -68,9 +88,10 @@ const CRATES: [(&str, &[(&str, &str)]); 23] = [
         "crates/contexts/flow/api",
         &[
             ("crates/contexts/flow/application", ""),
+            ("crates/http", ""),
             (
                 "crates/contexts/flow/ports",
-                "the layer `api` may import `application`, `domain`, `wire` alone",
+                "the layer `api` may import `application`, `domain`, `http`, `wire` alone",
             ),
             (
                 "crates/contexts/board/application",
@@ -93,6 +114,7 @@ const CRATES: [(&str, &[(&str, &str)]); 23] = [
         )],
     ),
     ("crates/contexts/landing/application/queue", &[]),
+    ("crates/contexts/access/application", &[]),
     (
         "crates/contexts/board/infrastructure",
         &[
@@ -141,6 +163,7 @@ fn name(folder: &str) -> String {
     match folder {
         "crates/hosts/firstorder" => "firstorder".to_owned(),
         "tools/xtask" => "xtask".to_owned(),
+        "crates/http" => "firstorder-http".to_owned(),
         "crates/wire" => "firstorder-wire".to_owned(),
         _ => {
             let words = folder.splitn(3, '/').nth(2).unwrap();

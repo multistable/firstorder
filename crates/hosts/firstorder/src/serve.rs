@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`opened`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints and those of a pool's runner (of a pool), which answer for each organisation of the database, its pages, as [`pages`] says, its one answer to any other path, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`opened`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool and those of a pool's runner (of a pool), which answer for each organisation of the database, its pages, as [`pages`] says, its one answer to any other path, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod engine;
 mod nowhere;
 mod pages;
 mod part;
 mod pools;
+mod signing;
 
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
@@ -22,7 +23,7 @@ use cli::{Part, Refused, Serve, Serving};
 use flow_application::RENEW_SECONDS;
 use flow_processes::Every;
 use landing_application::Landing;
-use pg::{Address, Database};
+use pg::{Address, Database, Reading};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
@@ -34,6 +35,8 @@ use crate::machine::runtime;
 use crate::read::OnGitHub;
 use crate::refusals::{OpenedBy, unasked, unopened, unserved};
 use crate::tables;
+
+use signing::Keys;
 
 /// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
 const HEALTH: &str = "/healthz";
@@ -82,7 +85,7 @@ impl Serve for Server<'_> {
 
 /// Listens where `serving` says, where its part listens, opens the part's database, by [`opened`], and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
-/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first. It listens before it connects, so that an address that it cannot take is refused before anything connects.
+/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by. It listens before it connects, so that an address that it cannot take is refused before anything connects.
 async fn served<S, F>(
     serving: Serving,
     settings: Settings,
@@ -103,11 +106,16 @@ where
         })
     };
     let listened = match part {
-        Part::Front { listen } => {
+        Part::Front {
+            listen,
+            signing_key,
+            checking_key,
+        } => {
+            let keys = Keys::read(&signing_key, checking_key.as_deref())?;
             let (socket, listened) = bound(listen).await?;
             let database = opening(FRONT).await?;
             let line = listening(&listened);
-            let answers = |stop| answering(socket, database, stop, settings.stop);
+            let answers = |stop| answering(socket, database, keys, stop, settings.stop);
             part::front(&line, answers, stops, saying).await?;
             Some(listened)
         }
@@ -186,13 +194,13 @@ pub(crate) struct Ready {
     pub(crate) settings: Settings,
 }
 
-/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
+/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], so that one machine needs none. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
 ///
 /// It calls `stops` only once it serves. For `up` on a database that is named, as for a part that `serve` runs alone, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
 ///
 /// # Errors
 ///
-/// What `stops` refuses; and `bug` where the line did not go out, the server stopped of itself, or the engine's loop ended otherwise than by its stop.
+/// What [`Keys::drawn`] and `stops` refuse; and `bug` where the line did not go out, the server stopped of itself, or the engine's loop ended otherwise than by its stop.
 pub(crate) async fn run<S, F>(
     ready: Ready,
     stops: S,
@@ -211,10 +219,11 @@ where
         settings,
     } = ready;
     let engine = engine::engine(&engine, landing);
+    let keys = Keys::drawn()?;
     let stop = stops()?;
     listens(&line, saying)?;
     beside(
-        answering(socket, front, stop, settings.stop),
+        answering(socket, front, keys, stop, settings.stop),
         |halted, standing| looped(engine, halted, standing),
         saying,
         settings.stop,
@@ -236,7 +245,7 @@ fn listens(line: &Saying, saying: &mut dyn FnMut(&Saying) -> bool) -> Result<(),
     ))
 }
 
-/// Answers the requests that come to `socket`, on the stores that [`stores`] and [`pools::calls`] make of `database` for each, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
+/// Answers the requests that come to `socket`, on the stores that [`stores`] and [`pools::calls`] make of `database` for each, its attempt tokens signed by `keys`, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
 ///
 /// # Errors
 ///
@@ -244,6 +253,7 @@ fn listens(line: &Saying, saying: &mut dyn FnMut(&Saying) -> bool) -> Result<(),
 async fn answering(
     socket: TcpListener,
     database: Database,
+    keys: Keys,
     stop: impl Future<Output = ()> + Send + 'static,
     bound: Duration,
 ) -> Result<(), Box<Refused>> {
@@ -251,7 +261,7 @@ async fn answering(
     let pooled = database.clone();
     let calls = move |organisation: &OrganisationId| {
         let bound = access_infrastructure::bound(pooled.clone(), organisation);
-        pools::calls(organisation, bound, waits.clone())
+        pools::calls(organisation, bound, keys.clone(), waits.clone())
     };
     let endpoints = router(stores(database.clone()), calls).with_state(database);
     let (stopping, begun) = oneshot::channel();
@@ -280,7 +290,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; those of a pool's runner (of a pool), which ask `calls`; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -295,6 +305,7 @@ fn router(
         .route(HEALTH, get(healthz))
         .route(READY, get(readyz))
         .merge(board_api::endpoints(stores).with_state::<Database>(()))
+        .merge(flow_api::making(calls.clone()).with_state::<Database>(()))
         .merge(flow_api::endpoints(calls).with_state::<Database>(()))
         .merge(pages::pages())
         .fallback(nowhere::nowhere)
@@ -434,12 +445,13 @@ async fn healthz() -> StatusCode {
     StatusCode::OK
 }
 
-/// Answers whether the server can serve: 200 where a transaction of its database begins and ends, else 503.
+/// Answers whether the server can serve: 200 where a transaction of its database begins and ends, else 503. A failure is read as a store reads one, so that a connection that was refused is the same log line here: a front that is asked nothing else, since it is not ready, still says why.
 async fn readyz(State(database): State<Database>) -> StatusCode {
-    let Ok(transaction) = database.begin().await else {
-        return StatusCode::SERVICE_UNAVAILABLE;
+    let ended = match database.begin().await {
+        Ok(transaction) => transaction.finish().await,
+        Err(failure) => Err(failure),
     };
-    match transaction.finish().await {
+    match ended.map_err(Reading::from) {
         Ok(()) => StatusCode::OK,
         Err(_) => StatusCode::SERVICE_UNAVAILABLE,
     }

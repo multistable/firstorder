@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a page holds of its own between two ports, and how it takes an act of its port: one at a time,
 // and a refusal stands where the act was taken, in the server's own words.
-import { Refusal, type Refused } from "firstorder-kit/refusal";
+import { Refusal, type RefusalDrawn } from "firstorder-kit/refusal";
 import { type ChangeEventHandler, type ReactNode, useRef, useState } from "react";
 
 import type { Done } from "./port.ts";
@@ -10,7 +10,7 @@ import type { Done } from "./port.ts";
 export interface Holding<Held, Place extends string> {
   readonly held: Held;
   /** The refusal of the last act, where it was refused, and where that act was taken. */
-  readonly refusal: { readonly at: Place; readonly refused: Refused } | undefined;
+  readonly refusal: { readonly at: Place; readonly refused: RefusalDrawn } | undefined;
   /**
    * Changes part of what the page holds. One that opens or shuts a step says at which place the step
    * takes its act: a refusal that stands there goes with it, and while that act is under way the step

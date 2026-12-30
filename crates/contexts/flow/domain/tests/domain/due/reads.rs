@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! When a card's pulls are read again: a pull is due a read until it is merged, as its last pull line (of the log) holds it, and a card's next read is as what the beat read of it says.
+//! When a card's pulls are read again: a pull is due a read until it is merged, as its last pull line (of the log) holds it, and a card's next read is as its last reading says.
 
-use firstorder_flow_domain::{Looked, READ_EVERY_MINUTES, due_a_read, next_read};
-use wire::board::LinkId;
+use firstorder_flow_domain::{
+    EffectId, EffectKind, KeptEffect, Looked, READ_EVERY_MINUTES, due_a_read, next_read,
+};
+use wire::board::{CardId, LinkId};
 
 use crate::fixtures::{Log, at, pull, unlinked};
 
@@ -52,39 +54,38 @@ fn a_pull_is_due_a_read_until_it_is_merged() {
     assert_eq!(due, expected);
 }
 
-/// A card's next read is as what the beat read of it says: the floor once a reading reached every link; at once where it fell short; the later of the floor and the forge's named time where the forge failed it; and when it may be read where it was not.
+/// A card's next read is as its reading says: at the floor once the reading reached every link; at once where it fell short; and, where the forge failed it, after as long as it has been failing, never before the forge's rest ends.
 ///
-/// Scenario: at noon, a reading that reached every link; one that fell short; one that the forge failed naming no time, naming a time before the floor, and naming one after it; a card not read until 70 s past noon; and one not read, with no time.
+/// Scenario: at 100 seconds past noon, the try of a reading that has failed since noon reached every link; fell short; was failed by a forge that rests until 160 seconds past noon; and by one that rests until 2000 seconds past it.
 ///
 /// Expected behavior:
-/// - the floor, 15 minutes after noon; noon; the floor; the floor; the time named; 70 s past noon; noon.
+/// - it is due 15 minutes on, at 1000 seconds past noon, and fails no more; at once, and fails no more; 100 seconds on, at 200, and fails since noon; at the rest's end, and fails since noon.
 #[test]
 fn a_cards_next_read_is_as_its_reading_says() {
-    let noon = at(0);
-    let floor = at(READ_EVERY_MINUTES * 60);
-    let later = at(2_000);
+    let tried = KeptEffect {
+        id: EffectId::numbered(1),
+        card: CardId::numbered(1),
+        kind: EffectKind::ReadPulls,
+        tries: 2,
+        due: at(0),
+        ends: Some(at(200)),
+        failing_since: Some(at(0)),
+    };
     let table = [
-        (Looked::Reached, floor),
-        (Looked::Short, noon),
-        (Looked::Failed { named: None }, floor),
-        (
-            Looked::Failed {
-                named: Some(at(60)),
-            },
-            floor,
-        ),
-        (Looked::Failed { named: Some(later) }, later),
-        (
-            Looked::Unread {
-                until: Some(at(70)),
-            },
-            at(70),
-        ),
-        (Looked::Unread { until: None }, noon),
+        (Looked::Reached, at(1_000), None),
+        (Looked::Short, at(100), None),
+        (Looked::Failed { rests: at(160) }, at(200), Some(at(0))),
+        (Looked::Failed { rests: at(2_000) }, at(2_000), Some(at(0))),
     ];
 
-    for (looked, next) in table {
-        assert_eq!(next_read(looked, noon), next, "{looked:?}");
+    for (looked, due, failing_since) in table {
+        let settled = KeptEffect {
+            due,
+            ends: None,
+            failing_since,
+            ..tried
+        };
+        assert_eq!(next_read(tried, looked, at(100)), settled, "{looked:?}");
     }
     assert_eq!(READ_EVERY_MINUTES, 15);
 }

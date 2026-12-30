@@ -4,7 +4,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::access::{
-    Migrated, OrgCreated, OrganisationId, Organisations, Permission, PublishedPermission,
+    Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
+    PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
@@ -14,8 +15,8 @@ use firstorder_wire::flow::{
 };
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
-use firstorder_wire::object::{BoardSpec, Object, SettingsSpec};
-use firstorder_wire::policy::{self, Checked, Tag};
+use firstorder_wire::object::{BoardSpec, Object, PoolMade, PoolMake, SettingsSpec};
+use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
     Param, Problems, Raised, Refusal, Sample, Saying, Scalar, Served, Up, generated,
@@ -236,6 +237,15 @@ fn tags() -> Vec<Value> {
     .concat()
 }
 
+/// Returns each sample of what the making of a pool takes, and of its whole answer.
+fn pools() -> Vec<Value> {
+    [
+        json_of(PoolMake::samples()),
+        envelopes(PoolMade::samples(), vec![usage()]),
+    ]
+    .concat()
+}
+
 /// Returns each sample of the bodies of an attempt's arrivals.
 fn arrivals() -> Vec<Value> {
     [
@@ -294,6 +304,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ),
         plain::<Migrated>("contracts/migrate.json"),
         plain::<OrgCreated>("contracts/org-create.json"),
+        plain::<OrgInvited>("contracts/org-invite.json"),
         plain::<Organisations>("contracts/org-list.json"),
         (
             "contracts/organisation-id.json",
@@ -301,6 +312,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ),
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
+        plain::<PolicyWhole>("contracts/policy.json"),
         (
             "contracts/boards.json",
             envelopes(Object::<BoardSpec>::samples(), vec![usage()]),
@@ -310,6 +322,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             envelopes(Object::<SettingsSpec>::samples(), vec![usage()]),
         ),
         ("contracts/tags.json", tags()),
+        ("contracts/pools.json", pools()),
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
         ("contracts/pool-runner.json", pool_calls()),

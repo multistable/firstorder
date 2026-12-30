@@ -38,14 +38,14 @@ fn unread(line: u64, since: u32) -> NotAdvanced {
     }
 }
 
-/// Returns what a portion of a beat did that took no arrival, `followed` and then `advanced`.
+/// Returns what a portion of a beat did that took no arrival and performed no effect, `followed` and then `advanced`.
 fn worked(followed: Following, advanced: Vec<(CardId, Result<Advanced, NotAdvanced>)>) -> Worked {
     Worked {
         taken: vec![],
         set_aside: None,
         followed,
         advanced,
-        rested: None,
+        performed: Ok(vec![]),
     }
 }
 
@@ -79,6 +79,8 @@ async fn a_line_that_does_not_read_stops_its_card_alone() {
         }
         let engine = both.engine(seconds, &Scripted::default());
         let beaten = beat(&engine, &mut mine, &mut rest, &mut rotation).await;
+        // The unit that failed the card 1 was dropped, and a later beat looks at the card again.
+        both.until_free().await;
         match beaten.unwrap() {
             Beat::Held {
                 lease: _,

@@ -4,6 +4,8 @@
 //! The signed body, its secret and its signatures are the second test case of RFC 4231, for HMAC-SHA256, and of RFC 2202, for HMAC-SHA1, which share their key and their data. Every body that is read is written by hand, with invented names and an invented number.
 
 #[cfg(test)]
+mod app;
+#[cfg(test)]
 mod bodies;
 #[cfg(test)]
 mod events;

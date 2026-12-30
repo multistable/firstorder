@@ -254,7 +254,7 @@ async fn a_sign_in_ends_thirty_days_after_it_was_made_however_it_is_used() {
 
 /// A database that the release before this one shaped, and kept a member in, takes this release's migration, and the member then signs in from a browser.
 ///
-/// Scenario: access's migrations of the versions before 12 run on an empty database; `acme` and Grace's actor 1, who is its member and is bound to an identity, are kept by hand; access's migrations then all run; the count of the rows of the two new tables is read, and a sign-in is kept for Grace by hand, as the callers' database role in `acme`.
+/// Scenario: access's migrations of the versions before 13 run on an empty database; `acme` and Grace's actor 1, who is its member and is bound to an identity, are kept by hand; access's migrations then all run; the count of the rows of the two new tables is read, and a sign-in is kept for Grace by hand, as the callers' database role in `acme`.
 ///
 /// Expected behavior:
 /// - each of the new tables holds no row, and her binding stands;
@@ -263,7 +263,7 @@ async fn a_sign_in_ends_thirty_days_after_it_was_made_however_it_is_used() {
 async fn a_database_of_the_release_before_takes_the_sign_ins_of_its_members() {
     let made = StoreDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
     let test = made.test();
-    migrated_before(test.database(), 12).await;
+    migrated_before(test.database(), 13).await;
     test.kept(
         "INSERT INTO organisations (id, made) VALUES ('acme', now());
         INSERT INTO actors (org, id, kind, email) VALUES
