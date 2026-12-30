@@ -18,9 +18,22 @@ impl Tag {
     /// Returns each value in force that the tag leaves out, by its field's name, with where it comes from: who besides an engineer may add it or remove it, and what must pass before a stage, each an empty list. Any other field that it leaves out means that it has no such effect, and puts no value in force.
     #[must_use]
     pub fn defaults(&self) -> BTreeMap<String, InForce> {
+        // Taken apart whole, so that a field that the tag gains is asked here what its absence puts in force.
+        let Self {
+            means: _,
+            group: _,
+            set_by,
+            route: _,
+            card_type: _,
+            accept: _,
+            hold: _,
+            runner: _,
+            scope: _,
+            require,
+        } = self;
         let lists = [
-            ("set_by", self.set_by.is_empty()),
-            ("require", self.require.is_empty()),
+            ("set_by", set_by.is_empty()),
+            ("require", require.is_empty()),
         ];
         lists
             .into_iter()
