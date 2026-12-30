@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-// The page of a piece, held to its signed boards by its markup, and what the page adds to them once its
-// reader opens something.
+// The page of a piece, held by its markup to its signed boards, as the list of departures has a page draw
+// them, and what the page adds to them once its reader opens something.
 import { expect, test } from "vitest";
 
 import { Body } from "../../src/pages/piece/body.tsx";
