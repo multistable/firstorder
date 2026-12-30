@@ -12,7 +12,7 @@ use serde_json::{Value, json};
 use wire::Sample as _;
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 
-use crate::asking::{WAIT, address, before_its_body, post, sent, token};
+use crate::asking::{WAIT, address, before_its_body, post, sent, stating, token};
 use standing::{Does, WORDS, ended, shown, stood};
 
 /// The most bytes of a body that an endpoint reads.
@@ -81,7 +81,7 @@ async fn each_call_is_handed_on_whole_and_answered_in_the_envelope() {
 
 /// A pool that is not the token's own is refused in the same words, whether the organisation has it, has it not, has it no longer, or the address's text is no id, so that no answer tells a pool's runner (of a pool) which other pools there are.
 ///
-/// Scenario: each of the four calls is made of `local`'s pool `main` by the token of the pool `other`; by the token of `main`, of a pool `other`, which `local` has not, and at addresses whose pool is no id: a space, a NUL character, and a byte that is no text; and of the pool `gone`, which `local` has no longer, by that pool's own token.
+/// Scenario: each of the four calls is made of `local`'s pool `main` by the token of the pool `other`; by the token of `main`, of a pool `other`, which `local` has not, and at addresses whose pool is no id: a space, and a NUL character; and of the pool `gone`, which `local` has no longer, by that pool's own token.
 ///
 /// Expected behavior:
 /// - each is 404 `no_pool`, with one sentence and one fix;
@@ -93,7 +93,6 @@ async fn a_pool_that_the_organisation_has_not_is_refused_in_the_same_words() {
         ("main", "other"),
         ("main", "%20"),
         ("main", "%00"),
-        ("main", "%FF"),
         ("gone", "gone"),
     ];
     let (answers, asked) = stood(Does::Answers, move |listen, said| {
@@ -116,7 +115,7 @@ async fn a_pool_that_the_organisation_has_not_is_refused_in_the_same_words() {
     let fix = "Call with the id of the pool whose token the call shows.";
     let expected = calls().map(|(name, _)| {
         let answer = refusing(name, &error, fix);
-        [(); 6].map(|()| (404, answer.clone()))
+        [(); 5].map(|()| (404, answer.clone()))
     });
     assert_eq!(answers, expected);
     let handed = calls().map(|(name, body)| json!(["local", "gone", name, body]));
@@ -125,10 +124,10 @@ async fn a_pool_that_the_organisation_has_not_is_refused_in_the_same_words() {
 
 /// A call whose request signs no pool in is refused by one answer for each reason, and is handed on by none: it shows no token of ours, or a laptop's, which no pool's endpoint takes; its token has ended; or its token is of another organisation than the address's, whatever text that is.
 ///
-/// Scenario: each of the four calls is made of `local`'s pool `main` with no token, with a text that is none of ours, with a laptop's token of `local`, and with a pool's that is not kept; with `main`'s token that has ended; and by `main`'s live token at the address of `beta`, and at addresses whose organisation is no id: `No-Id`, a space, and a byte that is no text.
+/// Scenario: each of the four calls is made of `local`'s pool `main` with no token, with a text that is none of ours, with a laptop's token of `local`, and with a pool's that is not kept; with `main`'s token that has ended; and by `main`'s live token at the address of `beta`, and at addresses whose organisation is no id: `No-Id`, and a space.
 ///
 /// Expected behavior:
-/// - each of the first four is 401 `not_signed_in`, the fifth 401 `token_ended`, and each of the last four 404 `no_organisation`, with one sentence and one fix for each code;
+/// - each of the first four is 401 `not_signed_in`, the fifth 401 `token_ended`, and each of the last three 404 `no_organisation`, with one sentence and one fix for each code;
 /// - none is handed on.
 #[tokio::test]
 async fn a_call_that_signs_no_pool_in_is_refused_by_one_answer_for_each_reason() {
@@ -143,8 +142,7 @@ async fn a_call_that_signs_no_pool_in_is_refused_by_one_answer_for_each_reason()
         ("local", Some(ended())),
         ("beta", Some(main.clone())),
         ("No-Id", Some(main.clone())),
-        ("%20", Some(main.clone())),
-        ("%FF", Some(main)),
+        ("%20", Some(main)),
     ];
     let (answers, asked) = stood(Does::Answers, move |listen, said| {
         let answers = calls().map(|(name, body)| {
@@ -184,7 +182,7 @@ async fn a_call_that_signs_no_pool_in_is_refused_by_one_answer_for_each_reason()
         );
         let mut each = vec![(401, unknown); 4];
         each.push((401, ended));
-        each.extend(vec![(404, elsewhere); 4]);
+        each.extend(vec![(404, elsewhere); 3]);
         each
     });
     assert_eq!(answers.map(Vec::from), expected);
@@ -284,9 +282,9 @@ async fn a_body_that_holds_a_nul_is_refused_before_the_call_is_handed_on() {
     assert_eq!(asked, 0);
 }
 
-/// A body that is not the call's is refused before the call is handed on: one that is no JSON, one that lacks what the call takes, and one past the most that an endpoint reads.
+/// A body that is not the call's is refused before the call is handed on: one that is no JSON, one that lacks what the call takes, and one that states a length past the most that an endpoint reads, which is refused before any of it comes.
 ///
-/// Scenario: each of the four calls is made with the words `no JSON`; with an empty object; with a body that it takes and spaces after it up to the limit; and with one space more.
+/// Scenario: each of the four calls is made with the words `no JSON`; with an empty object; with a body that it takes and spaces after it up to the limit; and with a stated length of one byte past the limit, and nothing of the body.
 ///
 /// Expected behavior:
 /// - the third alone is answered and handed on;
@@ -298,16 +296,14 @@ async fn a_body_that_is_not_the_calls_is_refused_before_the_call_is_handed_on() 
         let answers = calls().map(|(name, body)| {
             let body = body.to_string();
             let filled = body.clone() + &" ".repeat(LIMIT - body.len());
+            let asks = format!("POST {}", address("local", "main", name));
             [
-                "no JSON".to_owned(),
-                "{}".to_owned(),
-                filled.clone(),
-                filled + " ",
+                main_pool(listen, name, "no JSON"),
+                main_pool(listen, name, "{}"),
+                main_pool(listen, name, &filled),
+                stating(listen, &asks, Some(&shown("main")), LIMIT + 1),
             ]
-            .map(|body| {
-                let answer = main_pool(listen, name, &body);
-                (refusal(&answer), answer.1["fix"].clone())
-            })
+            .map(|answer| (refusal(&answer), answer.1["fix"].clone()))
         });
         (answers, said.try_iter().count())
     })
@@ -319,7 +315,7 @@ async fn a_body_that_is_not_the_calls_is_refused_before_the_call_is_handed_on() 
         refused(fields),
         refused(fields),
         ((200, Value::Null, Value::Null), Value::Null),
-        refused("Send a body of 262144 bytes at most, whole."),
+        refused("Send a body of 262144 bytes at most."),
     ];
     assert_eq!(answers, [(); 4].map(|()| each.clone()));
     assert_eq!(asked, 4);
@@ -412,7 +408,7 @@ async fn a_busy_store_is_answered_so_that_the_call_is_made_again() {
 /// Scenario: each of the four calls is made over a stand-in that panics with marked words.
 ///
 /// Expected behavior:
-/// - each is 500 `bug`, whose sentence says that the call's work panicked, and the marked words are nowhere in it.
+/// - each is 500 `bug`, whose sentence says that the request's work panicked, and the marked words are nowhere in it.
 #[tokio::test]
 async fn a_call_whose_work_panics_is_answered_a_bug_with_none_of_its_words() {
     let answers = stood(Does::Panics, |listen, _| {
@@ -423,7 +419,7 @@ async fn a_call_whose_work_panics_is_answered_a_bug_with_none_of_its_words() {
     for answer in answers {
         assert_eq!(refusal(&answer), (500, json!("bug"), json!(false)));
         let message = &answer.1["error"]["message"];
-        assert_eq!(message, "The call's work did not end: it panicked.");
+        assert_eq!(message, "The request's work did not end: it panicked.");
         assert!(!answer.1.to_string().contains(WORDS), "{}", answer.1);
     }
 }

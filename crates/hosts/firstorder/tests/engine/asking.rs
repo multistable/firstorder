@@ -75,6 +75,17 @@ pub(crate) fn put(listen: SocketAddr, path: &str, shown: Option<&str>, body: &st
     answered(begun(listen, &asks, shown, &length, body))
 }
 
+/// Sends to `listen`, showing `shown`, the head alone of a request that asks `asks`, its method and its path, and states a body of `length` bytes, and returns the status and the JSON that it answers: none comes, and the test fails, where the server waits for the body.
+pub(crate) fn stating(
+    listen: SocketAddr,
+    asks: &str,
+    shown: Option<&str>,
+    length: usize,
+) -> (u16, Value) {
+    let stated = format!("Content-Length: {length}\r\n");
+    answered(begun(listen, asks, shown, &stated, ""))
+}
+
 /// Returns the status and the JSON of the answer that comes on `stream`.
 fn answered(mut stream: TcpStream) -> (u16, Value) {
     let mut text = String::new();

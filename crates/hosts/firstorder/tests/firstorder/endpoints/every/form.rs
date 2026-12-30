@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every endpoint of the table, asked by requests that each break one thing of what every endpoint reads alike: its token, the text of its path, its query and its body. What each answers, in every byte, is the golden file's to say, `form.txt`, so that an endpoint is held from the change that declares it, and a change of one byte of an answer is a change of that file. A token of another organisation is `every`'s own.
+//! Every endpoint of the table, asked by requests that each break one thing of what every endpoint reads alike: its token, the text of its path, its query and its body. What each answers, in every byte, is the golden file's to say, `form.txt`, so that an endpoint is held from the change that declares it, and a change of one byte of an answer is a change of that file. A token of another organisation is `every`'s own, and what an endpoint answers a request that breaks more than one of these is in `order`.
+
+mod order;
 
 use std::collections::BTreeSet;
 
 use access_ports::suite::LONG_AGO;
+use pg::TestDatabase;
 use serde_json::{Value, json};
 use wire::endpoints::{
     AFTER, Asks, EXPECT, Endpoint, LIMIT, OF_CARD, PAGE_LIMIT, Query, Takes, declared,
@@ -33,6 +36,21 @@ impl Shown {
             Asks::Pool => &self.pool,
         }
     }
+}
+
+/// Makes the pool `main` in `local` on `test`, and returns the live tokens of `local`, of which `laptop` is one and the pool's the other, and then two that have ended.
+async fn shown(test: &TestDatabase, laptop: &str) -> (Shown, Shown) {
+    let bound = local(test);
+    runners::pool(&bound, "main").await;
+    let live = Shown {
+        laptop: laptop.to_owned(),
+        pool: runners::token(&bound, LOCAL, "main", 1).await,
+    };
+    let ended = Shown {
+        laptop: ended_token(test).await,
+        pool: runners::token(&bound.fixed(LONG_AGO), LOCAL, "main", 3).await,
+    };
+    (live, ended)
 }
 
 /// What a request sends that one that breaks a thing may change.
@@ -84,7 +102,7 @@ fn broken(
     for part in parts.filter(|part| part.starts_with('{')) {
         each.push((
             format!("a path whose `{part}` is no text"),
-            at(untold(endpoint, part)),
+            at(filled(endpoint, &[(part, "%FF")])),
         ));
     }
     for (what, query) in queries(endpoint.query) {
@@ -101,12 +119,13 @@ fn broken(
     each
 }
 
-/// Returns the path of `endpoint` whose part `part`, which stands in braces, is a byte that is no text of UTF-8, and whose others are filled as a request's are.
-fn untold(endpoint: &Endpoint, part: &str) -> String {
-    let path = endpoint.address.path.replace(part, "%FF");
-    let path = path.replace("{command}", endpoint.act);
-    let filled = HELD.iter();
-    filled.fold(path, |path, (part, held)| path.replace(part, held))
+/// Returns the path of `endpoint`, each part of it that stands in braces filled as `parts` says, and each other as a request's is.
+fn filled(endpoint: &Endpoint, parts: &[(&str, &str)]) -> String {
+    let act = [("{command}", endpoint.act)];
+    let each = parts.iter().chain(&act).chain(&HELD);
+    each.fold(endpoint.address.path.to_owned(), |path, (part, text)| {
+        path.replace(part, text)
+    })
 }
 
 /// Returns the queries that an endpoint refuses that may hold `names`, each with what is wrong with it: one of another name, where it may hold any, since an endpoint that takes no query reads none; and, of each name, one that gives it twice, and one that gives it no value.
@@ -225,16 +244,7 @@ async fn each_endpoint_refuses_a_request_for_its_form_as_the_golden_file_says() 
     let policy = folder("endpoints form", "OPS", "grace@example.com");
     let server = served(&test, &policy, "form", &[]);
     let listen = server.listen;
-    let bound = local(&test);
-    runners::pool(&bound, "main").await;
-    let live = Shown {
-        laptop: server.token.clone(),
-        pool: runners::token(&bound, LOCAL, "main", 1).await,
-    };
-    let ended = Shown {
-        laptop: ended_token(&test).await,
-        pool: runners::token(&bound.fixed(LONG_AGO), LOCAL, "main", 3).await,
-    };
+    let (live, ended) = shown(&test, &server.token).await;
 
     let mut found = BTreeSet::new();
     for endpoint in declared() {

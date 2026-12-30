@@ -327,7 +327,10 @@ async fn a_program_that_is_busy_or_fails_is_called_again() {
             Code::Busy,
             "Make the same call again once the store answers: nothing is kept of it twice.",
         ),
-        (Code::Bug, "Report the refusal, with the call that met it."),
+        (
+            Code::Bug,
+            "Report the refusal, with the request that met it.",
+        ),
     ];
     for ((stop, ended), (code, fix)) in met.into_iter().zip(expected) {
         assert_eq!(stop.refusal.code(), code, "{stop:?}");

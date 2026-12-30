@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # What each endpoint of the table answers a request that breaks one thing of what every endpoint reads alike, and nothing else.
 #
-# A line in brackets says what the request breaks. Under it, a line that opens with a status is an answer, and the lines after it are the addresses that answer so. An answer is the status and the whole body, with `WORD` for the word by which the endpoint names itself; its head says besides that the connection closes, the media type of JSON and the body's length, and nothing more. It opens with `100 Continue` where the program asked for the body before it answered, since each request that has one says that it waits to be asked. A request that breaks a part of its path is its own word, `POST /v1/orgs/%FF/cards`, at the board's addresses.
+# A line in brackets says what the request breaks. Under it, a line that opens with a status is an answer, and the lines after it are the addresses that answer so. An answer is the status and the whole body, with `WORD` for the word by which the endpoint names itself; its head says besides that the connection closes, the media type of JSON and the body's length, and nothing more. It opens with `100 Continue` where the program asked for the body before it answered, since each request that has one says that it waits to be asked. The word of a request that breaks a part of its path is its method and its path, `POST /v1/orgs/%FF/cards`.
 #
 # The test `each_endpoint_refuses_a_request_for_its_form_as_the_golden_file_says` holds each answer, and that there is no other.
 
@@ -65,7 +65,7 @@ GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/settings
 GET /v1/orgs/{org}/tags
 GET /v1/orgs/{org}/tags/{tag}
-404 Not Found {"ok":false,"command":"WORD","error":{"code":"no_organisation","class":"not_found","message":"The address names no organisation of the caller's.","retryable":false},"fix":"Name the organisation that the token is of, which the token's own text names after its type.","next_actions":[]}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}` or a `{pool}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the pool each by its id, as `PUT /v1/orgs/{org}/pools/{pool}`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire` take them.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
@@ -86,9 +86,8 @@ POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/tags/{tag}
 
 [a path whose `{pool}` is no text]
-422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_ref","class":"invalid","message":"`` is no object's id: an id is a lower-case letter, then lower-case letters, digits and hyphens, the last a letter or a digit, 63 characters at most.","retryable":false},"fix":"Name the pool in the address by an id of its own, of lower-case letters, digits and hyphens.","next_actions":[]}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}` or a `{pool}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the pool each by its id, as `PUT /v1/orgs/{org}/pools/{pool}`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire` take them.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
-404 Not Found {"ok":false,"command":"WORD","error":{"code":"no_pool","class":"not_found","message":"The address names no pool that its organisation has.","retryable":false},"fix":"Call with the id of the pool whose token the call shows.","next_actions":[]}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
@@ -154,7 +153,6 @@ POST /v1/orgs/{org}/pools/{pool}/runner/retire
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body holds more than 262144 bytes, the most that this endpoint reads.","retryable":false},"fix":"Send a body of 262144 bytes at most.","next_actions":[]}
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
-100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body was not read whole: it holds more than 262144 bytes, the most that this endpoint reads, or did not arrive whole.","retryable":false},"fix":"Send a body of 262144 bytes at most, whole.","next_actions":[]}
 PUT /v1/orgs/{org}/pools/{pool}
 POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
