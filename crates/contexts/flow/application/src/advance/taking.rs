@@ -1,30 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine takes what arrived for an attempt: the next arrival of an organisation's inbox, in one unit with the lines that it owes the card's log.
+//! The engine takes the next arrival of an organisation's inbox: here what arrived for an attempt, in one unit with the lines that it owes the card's log; a delivery (of the forge) in `delivery`.
 
 use board_application::{
-    ArrivalKind, ArrivalNumber, Card, Inbox, Judging, KeptArrival, TurnLine, access, begin, finish,
-    lines, next_arrival, now, take_arrival,
+    ArrivalNumber, Card, Inbox, Judging, KeptArrival, TurnLine, access, begin, finish, lines,
+    next_arrival, now, take_arrival,
 };
 use flow_domain::{
-    Afterwards, Attempt, GoneLine, LeaseNumber, Run, Step, Turn, claim_line, fold, gone_line,
-    lost_line, next_step,
+    Afterwards, Attempt, GoneLine, KeptAttempt, LeaseNumber, Run, Step, Turn, claim_line,
+    ended_line, fold, gone_line, heard_line, lost_line, next_step,
 };
-use flow_ports::{Attempts, Failure as Flow, Taken};
+use flow_ports::{Attempts, Effects, Failure as Flow, Taken};
 use wire::Open;
-use wire::board::{ActorId, CardId, PlatformCommand, Why};
-use wire::flow::{AttemptClaimed, AttemptRef, ClaimedArrival, GoneArrival, Loss, ReturnArrival};
+use wire::board::{ActorId, CardId, PlatformCommand, Seq, Why};
+use wire::flow::{Arrived, AttemptArrival, AttemptClaimed, AttemptRef, AttemptStarted};
 
 use super::stepping::{moved, told as line_told};
-use super::{Locked, free, judged, locked, situation};
-use crate::Failure;
+use super::{Dropped, Locked, delivery, free, judged, locked, situation};
+use crate::{EngineParts, Failure};
 
 /// What one taking did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Taking {
     /// The inbox holds no arrival that is not taken.
     Nothing,
-    /// The arrival of this number was taken, and what it owes the card's log is written, or it owes nothing.
+    /// The arrival of this number was taken, and what it owes is kept, or it owes nothing: what is told of an attempt owes the card's log, and a delivery that names a pull the reading of the pulls of each card that holds a link to it, of whatever kind.
     Taken(Taken),
+    /// The next arrival was a delivery that brings no reading forward, for the reason given. It was taken, so that no other waits behind it.
+    Dropped(Dropped),
     /// The next arrival, of this number, is of a kind that this program does not know: it is not taken, and every later one of the organisation waits behind it.
     Unknown(ArrivalNumber),
     /// Another unit holds the lock of the next arrival's card, for which the engine does not wait. Nothing was kept, and the arrival waits for a later look.
@@ -33,35 +35,58 @@ pub enum Taking {
     Newer(ArrivalNumber),
     /// The lease is no longer the engine's: a later one was claimed. Nothing of the unit was kept.
     Superseded,
-    /// A policy was kept after each of the taking's two reads of the policy in force, before its unit read it as the last kept, so it acted by neither. Nothing was kept, and the arrival waits for a later look.
+    /// What the taking read before its unit was no longer so in it, so it acted by none of it: a policy was kept after each of its two reads of the policy in force; or it looked at a delivery, and the next arrival was another; or it looked at what is told of an attempt, and the next arrival was a delivery. Nothing was kept, and the arrival waits for a later look.
     Overtaken,
 }
 
-/// What an arrival tells of an attempt.
-enum Told {
-    /// A pool claimed it, as this line says.
-    Claimed(AttemptClaimed),
-    /// It is gone, taken so, or as its stopping turn asked where this is none.
-    Gone(Option<Open<Loss>>),
-}
-
-/// Takes the next arrival of the organisation's inbox, past the last that the engine took, for the engine whose lease is numbered `lease`, as the platform's actor `platform`. In one unit, fenced for that lease, it locks the arrival's card and the card's attempts, writes the line that the arrival owes the card's log, where it owes one, marks the arrival taken, and moves on what the engine has taken: all of it is kept, or none.
+/// Takes the next arrival of the organisation's inbox, past the last that the engine took, for the engine whose lease is numbered `lease`, on `parts`, those of the organisation, as its platform's actor. A delivery (of the forge) brings forward the reading of the pulls of each card that holds a link, of whatever kind, to the pull that it names, in one unit fenced for that lease, by no policy and with no line. What is told of an attempt is taken so: in one unit, fenced for that lease, it locks the arrival's card and the card's attempts, writes the line that the arrival owes the card's log, where it owes one, marks the arrival taken, and moves on what the engine has taken: all of it is kept, or none.
 ///
-/// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where it writes nothing, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go, and has failed since when it had. What it had spent is not known, since nothing tells the program yet: a loss names none, and a turn's end counts nothing for it.
+/// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that was heard to run writes that once, as [`heard_line`] judges. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, and [`ended_line`] where what ran it says that it has ended, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where one is removed and nothing is written, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go, and has failed since when it had. What it had spent, only what ran it says, as it says that it has ended: a loss that its pool or its runner (of a pool) told names none, and a turn's end counts nothing for it.
 ///
-/// The policy in force judges what the unit writes, read as [`advance`](crate::advance) reads it: before the unit, and once more where a policy was kept between the two, so that the unit never asks the store for a second connection while it holds its first. A look in a unit of its own comes before, and finds whether anything arrived that this program knows: where nothing did, that look is all that the taking does, and no policy is read.
+/// The policy in force judges what the unit writes, read as [`advance`](crate::advance) reads it: before the unit, and once more where a policy was kept between the two, so that the unit never asks the store for a second connection while it holds its first. A look in a unit of its own comes before, and finds whether anything arrived that this program knows, and what: where nothing did, that look is all that the taking does, and no policy is read.
 ///
 /// An arrival whose card is on a board that the policy in force does not state is taken as any other, but that the card makes no move. One that is not taken, for whatever reason, is the next at the next look: this skips none, and one that keeps failing is set aside by [`keep_untaken`](crate::keep_untaken) alone.
 ///
 /// # Errors
 ///
 /// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read, or where the arrival's body does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Taking::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card that the arrival names; and [`Failure::Refused`] where the board refuses the line, or the move that it offered, and it refuses neither. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
-pub async fn take_once<B, F, T, A>(
-    board: &B,
-    flow: &F,
-    attempts: &T,
-    access: &A,
-    platform: ActorId,
+pub async fn take_once<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
+    lease: LeaseNumber,
+) -> Result<Taking, Failure>
+where
+    B: Inbox,
+    F: flow_ports::Store<Unit = B::Unit>,
+    T: Attempts<Unit = B::Unit>,
+    E: Effects<Unit = B::Unit>,
+    A: access::Store,
+{
+    let board = &parts.board;
+    let unit = begin(board).await.map_err(Failure::Board)?;
+    let (unit, Some(next)) = next(board, &parts.flow, unit).await? else {
+        return Ok(Taking::Nothing);
+    };
+    let Some(arrived) = read(&next)? else {
+        return Ok(Taking::Unknown(next.number));
+    };
+    // The look ends here, so that what the taking reads next it reads while it holds no other connection.
+    finish(board, unit).await.map_err(Failure::Board)?;
+    // Each is boxed, so that a beat's future, which holds this one, stays small.
+    match arrived {
+        Arrived::Delivery(delivery) => {
+            Box::pin(delivery::taken(parts, lease, next.number, &delivery)).await
+        }
+        Arrived::Attempt(_) => Box::pin(attempt_taken(parts, lease)).await,
+    }
+}
+
+/// Takes the next arrival, which the look found to tell of an attempt, by the policy in force, as [`take_once`] says.
+///
+/// # Errors
+///
+/// As [`take_once`] fails once its look ended.
+async fn attempt_taken<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     lease: LeaseNumber,
 ) -> Result<Taking, Failure>
 where
@@ -70,24 +95,11 @@ where
     T: Attempts<Unit = B::Unit>,
     A: access::Store,
 {
-    let unit = begin(board).await.map_err(Failure::Board)?;
-    let (unit, Some(next)) = next(board, flow, unit).await? else {
-        return Ok(Taking::Nothing);
-    };
-    if read(&next)?.is_none() {
-        return Ok(Taking::Unknown(next.number));
-    }
-    // The look ends here, so that the policy is read while the taking holds no other connection.
-    finish(board, unit).await.map_err(Failure::Board)?;
-    let judged = judged(board, access).await.map_err(Failure::Board)?;
-    let Some((judging, unit)) = judged else {
+    let judged = judged(&parts.board, &parts.access).await;
+    let Some((judging, unit)) = judged.map_err(Failure::Board)? else {
         return Ok(Taking::Overtaken);
     };
-    // Boxed, so that a beat's future, which holds this one, stays small.
-    Box::pin(taken_by(
-        &judging, board, flow, attempts, platform, lease, unit,
-    ))
-    .await
+    taken_by(parts, &judging, lease, unit).await
 }
 
 /// Takes the next arrival in `unit`, which reads the policy of `judging` as the last kept, as [`take_once`] says. The look found one, which only an engine of a later lease can have taken since.
@@ -95,12 +107,9 @@ where
 /// # Errors
 ///
 /// As [`take_once`] fails in its unit.
-async fn taken_by<B, F, T>(
+async fn taken_by<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     judging: &Judging,
-    board: &B,
-    flow: &F,
-    attempts: &T,
-    platform: ActorId,
     lease: LeaseNumber,
     unit: B::Unit,
 ) -> Result<Taking, Failure>
@@ -109,13 +118,17 @@ where
     F: flow_ports::Store<Unit = B::Unit>,
     T: Attempts<Unit = B::Unit>,
 {
+    let (board, flow, attempts) = (&parts.board, &parts.flow, &parts.attempts);
     let (unit, Some(next)) = next(board, flow, unit).await? else {
         return Ok(Taking::Nothing);
     };
     let (arrival, last) = (next.number, Taken::new(next.number.get()));
-    let Some((attempt, told)) = read(&next)? else {
-        return Ok(Taking::Unknown(arrival));
+    let told = match read(&next)? {
+        Some(Arrived::Attempt(told)) => told,
+        Some(Arrived::Delivery(_)) => return Ok(Taking::Overtaken),
+        None => return Ok(Taking::Unknown(arrival)),
     };
+    let attempt = told.attempt_ref();
     let card = attempt.card;
     let Some((unit, held)) = free(board, unit, card).await.map_err(Failure::Board)? else {
         return Ok(Taking::PassedOver(card));
@@ -137,16 +150,18 @@ where
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let unit = take_arrival(board, unit, arrival).await;
     let mut unit = unit.map_err(Failure::Board)?;
+    let kept = kept.iter().find(|kept| kept.attempt == attempt);
     let gone = match &told {
-        Told::Gone(_) => kept
-            .iter()
-            .any(|kept| kept.attempt == attempt && kept.is != Attempt::Offered),
-        Told::Claimed(_) => false,
+        AttemptArrival::Ended(_) | AttemptArrival::Gone(_) | AttemptArrival::Return(_) => {
+            kept.is_some_and(|kept| kept.is != Attempt::Offered)
+        }
+        AttemptArrival::Claimed(_) | AttemptArrival::Started(_) => false,
     };
-    let line = owed(&run.turn, attempt, told);
+    let last_line = entries.last().map(|entry| entry.seq);
+    let line = owed(&run.turn, told, kept, last_line);
     let unmarked = gone && line.is_none();
     if let Some(line) = line {
-        unit = written(board, unit, judging, platform, &held, run, line).await?;
+        unit = written(board, unit, judging, parts.actor, &held, run, line).await?;
     }
     if gone {
         let removed = attempts.remove_gone(unit, attempt).await;
@@ -195,17 +210,17 @@ fn numbered(taken: Taken) -> Result<ArrivalNumber, Failure> {
     })
 }
 
-/// Reads what `arrival` tells, and of which attempt. None where it is of a kind that this program does not know.
+/// Reads what `arrival` tells, through the published language's shape of its kind. None where it is of a kind that this program does not know.
 ///
 /// # Errors
 ///
 /// [`Failure::Board`] where its body does not read, which the failure says by its number, and quotes nothing of.
-fn read(arrival: &KeptArrival) -> Result<Option<(AttemptRef, Told)>, Failure> {
+fn read(arrival: &KeptArrival) -> Result<Option<Arrived>, Failure> {
     let read = match &arrival.kind {
-        Open::Known(kind) => told(*kind, &arrival.body),
+        Open::Known(kind) => Arrived::read(kind.as_str(), &arrival.body),
         Open::Unknown(_) => return Ok(None),
     };
-    read.map(Some).map_err(|_| {
+    read.map_err(|_| {
         Failure::Board(board_application::Failure::Corrupt(format!(
             "The body of the arrival {} does not read.",
             arrival.number.get()
@@ -213,42 +228,41 @@ fn read(arrival: &KeptArrival) -> Result<Option<(AttemptRef, Told)>, Failure> {
     })
 }
 
-/// Reads `body`, of an arrival of `kind`, through the published language's shape of it.
-///
-/// # Errors
-///
-/// The reader's, where the body is not of that shape.
-fn told(kind: ArrivalKind, body: &str) -> serde_json::Result<(AttemptRef, Told)> {
-    Ok(match kind {
-        ArrivalKind::Claimed => {
-            let claimed: ClaimedArrival = serde_json::from_str(body)?;
-            let attempt = claimed.attempt_ref();
-            let line = AttemptClaimed {
-                turn: claimed.turn,
-                attempt: claimed.attempt,
+/// Returns the line that `told` owes the log of the card whose turn is `turn`, where it owes one: `kept` is the attempt that it tells of, where the store keeps it still, and `last_line` the card's last line (of the log).
+fn owed(
+    turn: &Turn,
+    told: AttemptArrival,
+    kept: Option<&KeptAttempt>,
+    last_line: Option<Seq>,
+) -> Option<TurnLine> {
+    let AttemptRef {
+        card: _,
+        turn: number,
+        attempt,
+    } = told.attempt_ref();
+    let gone = match told {
+        AttemptArrival::Claimed(claimed) => {
+            let claimed = AttemptClaimed {
+                turn: number,
+                attempt,
                 pool: claimed.pool,
                 runner: claimed.runner,
             };
-            (attempt, Told::Claimed(line))
+            return claim_line(turn, claimed).map(TurnLine::Claimed);
         }
-        ArrivalKind::Gone => {
-            let gone: GoneArrival = serde_json::from_str(body)?;
-            (gone.attempt_ref(), Told::Gone(gone.how))
+        AttemptArrival::Started(_) => {
+            let heard = AttemptStarted {
+                turn: number,
+                attempt,
+            };
+            return heard_line(turn, heard).map(TurnLine::Heard);
         }
-        ArrivalKind::Return => {
-            let returned: ReturnArrival = serde_json::from_str(body)?;
-            (returned.attempt_ref(), Told::Gone(Some(returned.how)))
-        }
-    })
-}
-
-/// Returns the line that `told`, of `attempt`, owes the log of the card whose turn is `turn`, where it owes one.
-fn owed(turn: &Turn, attempt: AttemptRef, told: Told) -> Option<TurnLine> {
-    let (number, attempt) = (attempt.turn, attempt.attempt);
-    let gone = match told {
-        Told::Claimed(claimed) => return claim_line(turn, claimed).map(TurnLine::Claimed),
-        Told::Gone(Some(how)) => lost_line(turn, number, attempt, how, None),
-        Told::Gone(None) => gone_line(turn, number, attempt, Afterwards::Stopped, None),
+        AttemptArrival::Ended(ended) => ended_line(turn, &ended, kept, last_line),
+        AttemptArrival::Gone(gone) => match gone.how {
+            Some(how) => lost_line(turn, number, attempt, how, None),
+            None => gone_line(turn, number, attempt, Afterwards::Stopped, None),
+        },
+        AttemptArrival::Return(returned) => lost_line(turn, number, attempt, returned.how, None),
     };
     gone.map(|line| match line {
         GoneLine::Lost(lost) => TurnLine::Lost(lost),

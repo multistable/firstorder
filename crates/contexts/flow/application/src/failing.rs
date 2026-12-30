@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine keeps that a card's step failed: since when it has, and when the card is tried again, so that a card that keeps failing holds back no other.
+//! The engine keeps that a card's step failed, or that no try of an effect (an act owed outside) could begin: since when it has, and when the card, or the effect, is tried again, so that one that keeps failing holds back no other.
 
 use board_application::{Store, begin, finish, now};
-use flow_domain::{LeaseNumber, again_at};
-use flow_ports::Failure as Flow;
+use flow_domain::{EffectId, LeaseNumber, again_at};
+use flow_ports::{Effects, Failure as Flow};
 use wire::Time;
 use wire::board::CardId;
 
-use crate::Failure;
+use crate::{EngineParts, Failure};
 
 /// What keeping a card's failure answered.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,7 +18,7 @@ pub enum Failing {
     Superseded,
 }
 
-/// Keeps that the step of `card`, its look or its advance, failed, for the engine whose lease is numbered `lease`, in one unit of its own fenced for that lease: keeps the unit's time as since when the card has failed, where none is kept, and makes the card due again at what [`again_at`] answers, whenever it was due before. It answers since when the card has failed.
+/// Keeps that the step of `card`, its advance, failed, for the engine whose lease is numbered `lease`, in one unit of its own fenced for that lease: keeps the unit's time as since when the card has failed, where none is kept, and makes the card due again at what [`again_at`] answers, whenever it was due before. It answers since when the card has failed.
 ///
 /// It takes no lock of the card's, so that a failure to take that lock is kept too: only a unit fenced for the lease writes the card's due time, and one is fenced at a time.
 ///
@@ -53,4 +53,37 @@ where
         .map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
     Ok(Failing::Since(since))
+}
+
+/// Keeps on the row `id`, in one unit of its own, that performing its effect on `parts` failed before a try of it began: the effect is due again as [`KeptEffect::untried`](flow_domain::KeptEffect::untried) says, after as long as it has been failing. It keeps nothing where the row is gone, or where a try of the effect runs: the failure then came after that try began, which its own row ends; nor where another call put the effect off meanwhile.
+///
+/// It takes the effect's lock and no lock of the card's, so that a failure to take that lock, or to read the card, is kept too; and it asks for no lease, since the effect's row holds what is kept of it.
+///
+/// # Errors
+///
+/// [`Failure::Board`] where the board's store fails to begin or finish the unit, or to read its time; [`Failure::Flow`] where the flow's store fails. Nothing of the unit is kept then, and the effect stays due as it was; but where the connection went while the unit finished, it is unknown whether the unit was kept, as [`Store::finish`] says.
+pub async fn keep_untried<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
+    id: EffectId,
+) -> Result<(), Failure>
+where
+    B: Store,
+    E: Effects<Unit = B::Unit>,
+{
+    let (board, effects) = (&parts.board, &parts.effects);
+    let unit = begin(board).await.map_err(Failure::Board)?;
+    let (unit, owed) = effects.effect(unit, id).await.map_err(Failure::Flow)?;
+    let Some(owed) = owed else {
+        return Ok(());
+    };
+    let locked = effects.lock_effect(unit, owed.card, owed.kind).await;
+    let (unit, kept) = locked.map_err(Failure::Flow)?;
+    let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
+    let kept = kept.filter(|kept| kept.id == id);
+    let Some(untried) = kept.and_then(|kept| kept.untried(at)) else {
+        return Ok(());
+    };
+    let kept = effects.keep_effect(unit, &untried).await;
+    let unit = kept.map_err(Failure::Flow)?;
+    finish(board, unit).await.map_err(Failure::Board)
 }

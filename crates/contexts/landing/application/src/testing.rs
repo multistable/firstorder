@@ -4,17 +4,20 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use landing_ports::{Failed, Forge};
-use wire::landing::{Account, ForgeFailure, PullFound, PullRef, PullState};
+use landing_domain::Said;
+use landing_ports::{Failed, Forge, Unreadable};
+use wire::landing::{Account, EventName, ForgeFailure, PullFound, PullRef, PullState};
 
 /// The pull `multistable/firstorder#n`, which the suite asks too.
 pub use landing_ports::suite::pull;
 
-/// A stand-in forge, scripted by its test: it answers each pull as scripted, missing where it is not, and keeps each asking, in order; once it answers a pull with a failure of its own, it answers each pull after it in the call as that pull was, as the port says. A clone keeps the same askings.
+/// A stand-in forge, scripted by its test: it answers each pull as scripted, missing where it is not, and keeps each asking, in order; once it answers a pull with a failure of its own, it answers each pull after it in the call as that pull was, as the port says. It reads the body of a delivery as scripted, whatever its event, and no other. A clone keeps the same askings.
 #[derive(Clone, Debug, Default)]
 pub struct Scripted {
     /// What it answers of each pull.
     answers: BTreeMap<PullRef, Result<PullFound, ForgeFailure>>,
+    /// What the delivery of each body says.
+    told: BTreeMap<String, Said>,
     /// The pulls of each asking, in order.
     asked: Arc<Mutex<Vec<Vec<PullRef>>>>,
 }
@@ -27,6 +30,7 @@ impl Scripted {
     ) -> Self {
         Self {
             answers: answers.into_iter().collect(),
+            told: BTreeMap::new(),
             asked: Arc::default(),
         }
     }
@@ -34,6 +38,11 @@ impl Scripted {
     /// Scripts the forge to answer `pull` with `answer`, in place of what it answered.
     pub fn script(&mut self, pull: PullRef, answer: Result<PullFound, ForgeFailure>) {
         self.answers.insert(pull, answer);
+    }
+
+    /// Scripts the forge so that the delivery whose body is `body` says `said`, in place of what it said.
+    pub fn script_delivery(&mut self, body: &str, said: Said) {
+        self.told.insert(body.to_owned(), said);
     }
 
     /// Returns the pulls of each asking, in order.
@@ -76,6 +85,10 @@ impl Forge for Scripted {
             })
             .collect();
         std::future::ready(answers)
+    }
+
+    fn told(&self, _event: &EventName, body: &str) -> Result<Said, Unreadable> {
+        self.told.get(body).cloned().ok_or(Unreadable::NoObject)
     }
 }
 

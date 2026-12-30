@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or access's failed, or the engine has no actor to act by, or a claim no attempt token, a pool no token or an offer's work order no signature, or a card's step or the taking of an arrival panicked.
+//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or access's failed, or the engine has no actor to act by, or a claim no attempt token, a pool no token or an offer's work order no signature, or a card's advance, the taking of an arrival or the try of an effect panicked.
 
 use landing_application::Failed;
 use wire::Refusal;
@@ -13,7 +13,7 @@ mod tests;
 pub enum Failure {
     /// The board's store failed: beginning or finishing the unit, reading its time, the feed or every organisation's head, or keeping the platform's actor.
     Board(board_application::Failure),
-    /// The board's store was busy as the advance of a card came to write its lines: another unit held the head of the organisation's log for longer than the lock is waited for. The card's own lock was given, and every other card of the organisation whose advance writes a line would wait for the same head.
+    /// The board's store was busy as the advance of a card, or the try of an effect that a card owes, came to write its lines: another unit held the head of the organisation's log for longer than the lock is waited for. The card's own lock was given, and every other advance and try of the organisation that writes a line would wait for the same head.
     HeadBusy,
     /// The flow's store failed.
     Flow(flow_ports::Failure),
@@ -29,7 +29,7 @@ pub enum Failure {
     NoToken,
     /// The engine could not have the work order of an offer (of an attempt) signed. The offer stands, as the advance's unit kept it, and no claim finds it until a later advance of its card has the order signed.
     NoSignature,
-    /// A card's step panicked, the look at it, the reading of its pulls or its advance, or the taking of an arrival did. The engine's loop answers it, where it caught the panic; no use case does. The unit that the step or the taking held then keeps nothing, but where the panic came once the database was asked to keep it, which leaves it unknown whether the unit was kept.
+    /// A card's advance panicked, or the taking of an arrival, or the try of an effect that a card owes. The engine's loop answers it, where it caught the panic; no use case does. The unit that the advance, the taking or the try held then keeps nothing, but where the panic came once the database was asked to keep it, which leaves it unknown whether the unit was kept.
     Panicked,
 }
 

@@ -8,7 +8,8 @@ use cli::Refused;
 use tokio::sync::{mpsc, oneshot};
 use wire::{Code, Saying};
 
-use super::super::{beside, ended};
+use super::super::ended;
+use super::super::looped::beside;
 use super::{QUICK, WAIT, parts};
 
 /// A loop that ends by itself ends the program at once, as a fault, though a request is still being answered.

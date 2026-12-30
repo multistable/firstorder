@@ -36,18 +36,20 @@ mod list {
     pub use page::Page;
 }
 
-/// Landing's shapes: a pull as the forge was read; a pull as found, or the failure (of the forge) that says why it was not found, which `dev read` answers; and the names that they are written in.
+/// Landing's shapes: a pull as the forge was read; a pull as found, or the failure (of the forge) that says why it was not found, which `dev read` answers; a delivery (of the forge) as the inbox holds it; and the names that they are written in.
 ///
-/// The forge is the service that holds the repositories and their pull requests. What it says of a pull is read into these types where landing reads it, so that nothing further in speaks the forge's own words. Each word is stated on landing's page, `docs/spec/landing.md`. A schema is written of the one that a line of the log carries, the commit that `pull.merged` names, and of what `dev read` answers. None is written of a pull as read: no line of the log carries one, and the one answer that does is a `dev cases` answer, whose `ok` is the case's own words. Its files stand in `src/landing/`, and it has no file of its own, as the log has none.
+/// The forge is the service that holds the repositories and their pull requests. What it says of a pull is read into these types where landing reads it, so that nothing further in speaks the forge's own words. Each word is stated on landing's page, `docs/spec/landing.md`. A schema is written of the one that a line of the log carries, the commit that `pull.merged` names, of what `dev read` answers, and of a delivery as the inbox holds it. None is written of a pull as read: no line of the log carries one, and the one answer that does is a `dev cases` answer, whose `ok` is the case's own words. Its files stand in `src/landing/`, and it has no file of its own, as the log has none.
 pub mod landing {
+    mod delivery;
     mod found;
     mod names;
     mod read;
 
+    pub use delivery::DeliveryArrival;
     pub use found::{ForgeAnswer, ForgeAnswers, ForgeFailure, PullFound, PullState};
     pub use names::{
-        BranchName, Commit, FilePath, Login, PullNumber, PullRef, RepositoryName, StatusBeginning,
-        StatusName,
+        BranchName, Commit, EventName, FilePath, Login, PullNumber, PullRef, RepositoryName,
+        StatusBeginning, StatusName,
     };
     pub use read::{
         Account, Dismissal, FileEdit, OpenPull, PullFile, PullFiles, PullRead, Review, Rights,
@@ -55,11 +57,13 @@ pub mod landing {
     };
 }
 
-/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the read of the feed, the names that its query may hold and the media type of its lines; where a router mounts the read of an organisation's settings; where one mounts the two reads of its tags, a page of them and one; where one mounts the making of a pool; what each read that lists a collection shares, the name of the query that says how many objects a page holds and the most bytes of an answer; and where one mounts each of the four calls of a pool's runner (of a pool), with the longest id that a runner may give itself. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
+/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the list of the open cards, the names that its query may hold, and how a holder is written there; where a router mounts the read of the feed, the names that its query may hold and the media type of its lines; where a router mounts the read of an organisation's settings; where one mounts the two reads of its tags, a page of them and one; where one mounts the read of its whole policy, with the permissions that it asks; where one mounts the making of a pool; what each read that lists a collection shares, the name of the query that says how many objects a page holds and the most bytes of an answer; and where one mounts each of the four calls of a pool's runner (of a pool), with the longest id that a runner may give itself. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
 pub mod endpoints {
     mod cards;
     mod feed;
+    mod listed;
     mod pages;
+    mod policy;
     mod pools;
     mod runners;
     mod settings;
@@ -71,7 +75,11 @@ pub mod endpoints {
         create, read, revision,
     };
     pub use feed::{AFTER, FEED, FEED_AT, OF_CARD, after};
-    pub use pages::{LONGEST_ANSWER, PAGE_LIMIT, page_limit};
+    pub use listed::{
+        CARDS_AT, OF_BOARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE, holder, written_holder,
+    };
+    pub use pages::{LONGEST_ANSWER, PAGE_LIMIT, number, page_limit};
+    pub use policy::{POLICY_ASKS, POLICY_AT};
     pub use pools::POOL_AT;
     pub use runners::{CLAIM_AT, LONGEST_RUNNER, REGISTER_AT, RETIRE_AT, RETURN_AT};
     pub use settings::{SETTINGS, SETTINGS_AT};
@@ -115,14 +123,16 @@ mod problem {
     pub use sentence::capital;
 }
 
-/// What `serve` and `up` say before their answer, what each answers, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
+/// What `serve` and `up` say before their answer, what each answers, what `/readyz` answers of the program, and the credentials file that `up` and `org create` each write a token to, with the organisation that a token names. Their files stand in `src/serve/`, and it has no file of its own, as the log has none.
 mod serve {
     mod credentials;
+    mod ready;
     mod saying;
     mod served;
     mod up;
 
     pub use credentials::{Credentials, CredentialsFile, organisation_of};
+    pub use ready::Readiness;
     pub use saying::{Saying, Whom};
     pub use served::Served;
     pub use up::Up;
@@ -152,7 +162,9 @@ pub use open::{Grows, Open};
 pub use problem::{Location, Problem, Problems, capital};
 pub use refusal::{Class, Code, Refusal};
 pub use sample::Sample;
-pub use serve::{Credentials, CredentialsFile, Saying, Served, Up, Whom, organisation_of};
+pub use serve::{
+    Credentials, CredentialsFile, Readiness, Saying, Served, Up, Whom, organisation_of,
+};
 pub use time::Time;
 pub use tree::{
     CommandEither, CommandFlag, CommandPlace, CommandWhole, Effect, Level, Listed, Listing,

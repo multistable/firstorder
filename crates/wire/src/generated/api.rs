@@ -5,14 +5,15 @@ use serde_json::{Map, Value, json};
 
 use crate::Page;
 use crate::endpoints::{
-    AFTER, Answers, Asks, EXPECT, Endpoint, KEY, LIMIT, LINES, LONGEST_RUNNER, Method, OF_CARD,
-    PAGE_LIMIT, Query, REFUSED, Shape, Takes, declared,
+    AFTER, Answers, Asks, EXPECT, Endpoint, KEY, LIMIT, LINES, LONGEST_RUNNER, Method, OF_BOARD,
+    OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE, PAGE_LIMIT, Query, REFUSED, Shape,
+    Takes, declared,
 };
 
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
 const VERSION: &str = "v1";
 
-/// The security scheme of a laptop's token and of an automation's, under which each endpoint that takes them lists the permission that it asks.
+/// The security scheme of a laptop's token and of an automation's, under which each endpoint that takes them lists the permission that it asks, or, for the read of the whole policy, the first of those that it asks.
 const SCHEME: &str = "token";
 
 /// The media type of a body, and of an answer, that is one object of JSON.
@@ -42,7 +43,7 @@ pub(super) fn api() -> Value {
         "info": {
             "title": "firstorder",
             "version": VERSION,
-            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
+            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
         },
         "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
         "paths": paths,
@@ -52,7 +53,7 @@ pub(super) fn api() -> Value {
                 SCHEME: {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card.",
+                    "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it, or, of the read of the whole policy, the first of those that its description names. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card.",
                 },
                 POOL: {
                     "type": "http",
@@ -102,6 +103,13 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         Query::OfCard => "of-card",
         Query::Limit => "limit",
         Query::AfterId => "after-id",
+        Query::AfterCard => "after-card",
+        Query::OfBoard => "of-board",
+        Query::OfRole => "of-role",
+        Query::OfOwner => "of-owner",
+        Query::OfHolder => "of-holder",
+        Query::OfTag => "of-tag",
+        Query::OfType => "of-type",
     }));
     let mut operation = Map::from_iter([
         ("operationId".to_owned(), endpoint.name().into()),
@@ -181,7 +189,7 @@ fn content(media: &str, shape: Shape) -> Value {
 
 /// Returns each parameter that an endpoint may take, by the name that its path, or [`operation`], refers to it by.
 fn parameters() -> Value {
-    json!({
+    let mut all = json!({
         "org": {
             "name": "org",
             "in": "path",
@@ -249,8 +257,72 @@ fn parameters() -> Value {
             "name": AFTER,
             "in": "query",
             "required": false,
-            "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: that of the last object of the page before. Without it the page begins at the collection's first object.",
+            "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: the `after` of the page before. Without it the page begins at the collection's first object.",
             "schema": { "type": "string" },
         },
+    });
+    if let Value::Object(all) = &mut all {
+        all.extend(of_a_list_of_cards());
+    }
+    all
+}
+
+/// Returns each parameter that the query of a list of cards alone may hold: what narrows it, and the card after which its page begins.
+fn of_a_list_of_cards() -> Map<String, Value> {
+    [
+        (
+            "of-board",
+            OF_BOARD,
+            "The one board whose cards the list holds, by its id. Without it the list is of every board but those that the policy hides, whose cards are listed only where this names the board.",
+            json!({ "$ref": "cards-page.json#/$defs/BoardId" }),
+        ),
+        (
+            "of-role",
+            OF_ROLE,
+            "The one role whose columns' cards the page holds. It narrows no count: `columns` tells of every role all the same. One that the program does not know is refused.",
+            json!({ "$ref": "commands.json#/$defs/Role" }),
+        ),
+        (
+            "of-owner",
+            OF_OWNER,
+            "The one owner whose cards the list holds, by the id of their actor.",
+            json!({ "$ref": "cards-page.json#/$defs/ActorId" }),
+        ),
+        (
+            "of-holder",
+            OF_HOLDER,
+            "The one holder whose cards the list holds: the program as `program`, no one as `no_one`, or a person by the id of their actor.",
+            json!({ "type": "string" }),
+        ),
+        (
+            "of-tag",
+            OF_TAG,
+            "The one tag that each card of the list carries, by its id.",
+            json!({ "$ref": "cards-page.json#/$defs/TagId" }),
+        ),
+        (
+            "of-type",
+            OF_TYPE,
+            "The one type that each card of the list is of, by its name.",
+            json!({ "$ref": "cards-page.json#/$defs/CardType" }),
+        ),
+        (
+            "after-card",
+            AFTER,
+            "The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest.",
+            json!({ "type": "string" }),
+        ),
+    ]
+    .into_iter()
+    .map(|(key, name, says, schema)| {
+        let parameter = json!({
+            "name": name,
+            "in": "query",
+            "required": false,
+            "description": says,
+            "schema": schema,
+        });
+        (key.to_owned(), parameter)
     })
+    .collect()
 }

@@ -10,18 +10,26 @@ use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::bound_to;
 use board_ports::suite::{Twist, Twisted};
 use board_ports::{Arrival, ArrivalKind, Inbox as _, Store as _};
-use flow_application::{Advanced, Taking, Turned, hold_lease, take_once};
+use flow_application::{Advanced, EngineParts, Taking, Turned, hold_lease, take_once};
 use flow_domain::Attempt;
-use flow_infrastructure::{PostgresAttempts, PostgresCell as FlowCell, PostgresStore as FlowStore};
+use flow_infrastructure::{
+    PostgresAttempts, PostgresCell as FlowCell, PostgresEffects, PostgresStore as FlowStore,
+};
+use landing_application::Landing;
+use landing_application::testing::{Scripted, pull};
+use landing_domain::Said;
 use pg::TestDatabase;
 use wire::board::{CardMoved, Grounds, Role, Why};
-use wire::flow::Loss;
+use wire::flow::{Ending, Loss};
+use wire::landing::{Account, DeliveryArrival};
 use wire::log::Event;
 
+use super::ended::{heard, over};
 use super::kinds::loss;
 use super::{attempt, claim, claimed_body, reference, started, taken};
 use crate::engine::advance::{accepted, elsewhere, platform, unheld};
 use crate::engine::claims::begun;
+use crate::engine::offers::EngineKey;
 use crate::engine::{Both, card, creation, fo, line, micros, offered, order};
 use crate::policy::policy;
 
@@ -37,42 +45,51 @@ impl Both {
 
 /// An arrival of each kind on a card whose board the policy in force does not state is taken: its line is written, by that policy, the card makes no move, and the row of an attempt that is gone is dropped.
 ///
-/// Scenario: the attempt of the card 1 is told to be claimed, that of the card 2 to have vanished, and that of the card 3 is returned, crashed. A second policy, which does not state their board, is kept, and the engine takes four times.
+/// Scenario: the attempt of the card 1 is told to be claimed, that of the card 2 to have vanished, and that of the card 3 is returned, crashed; that of the card 4 is told to have been heard to run, and that of the card 5 to have ended, failed. A second policy, which does not state their board, is kept, and the engine takes six times.
 ///
 /// Expected behavior:
-/// - the first three takings take the arrivals 1, 2 and 3, and the fourth finds nothing;
-/// - each card gains its one line, under the policy 2: the claim, the loss as vanished and the loss as crashed;
-/// - the card 1's attempt is still kept, claimed, and the two others' are not;
-/// - the inbox holds none that was not taken, and the place is at 3.
+/// - the first five takings take the arrivals 1 to 5, and the sixth finds nothing;
+/// - each card gains its one line, under the policy 2: the claim, the loss as vanished, the loss as crashed, the start and the turn's end as failed;
+/// - the attempts of the cards 1 and 4 are still kept, claimed, and the three others' are not;
+/// - the inbox holds none that was not taken, and the place is at 5.
 #[tokio::test]
 async fn an_arrival_of_each_kind_on_a_card_of_a_lost_board_is_taken_and_a_gone_attempts_row_is_dropped()
  {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
-    both.building(lease, 3).await;
+    both.building(lease, 5).await;
     both.arrived(1, 1).await;
     both.goes(2, 1, Some(Loss::Vanished)).await;
     both.returned(3, 1, Loss::Crashed.into()).await;
+    both.starts(4, 1).await;
+    both.ends(5, 1, Ending::Failed).await;
     both.keep(&elsewhere()).await;
 
     let mut took = Vec::new();
-    for seconds in 11..=14 {
+    for seconds in 11..=16 {
         took.push(both.takes(seconds, lease).await.unwrap());
     }
     let (mut wrote, mut kept) = (Vec::new(), Vec::new());
-    for n in 1..=3 {
+    for n in 1..=5 {
         wrote.push(both.since_built(n).await);
         kept.push(both.kept_of(n).await);
     }
     let left = (both.next().await, both.last_taken().await);
     both.remove().await;
 
-    assert_eq!(took, [taken(1), taken(2), taken(3), Taking::Nothing]);
-    let lines = [claim(1), loss(1, Loss::Vanished), loss(1, Loss::Crashed)];
+    let each = [taken(1), taken(2), taken(3), taken(4), taken(5)];
+    assert_eq!(took, [each.as_slice(), &[Taking::Nothing]].concat());
+    let lines = [
+        claim(1),
+        loss(1, Loss::Vanished),
+        loss(1, Loss::Crashed),
+        heard(1),
+        over(1, Ending::Failed, 50, None),
+    ];
     assert_eq!(wrote, lines.map(|event| vec![(event, 2)]));
     let claimed = vec![(attempt(1), Attempt::Claimed)];
-    assert_eq!(kept, [claimed, vec![], vec![]]);
-    assert_eq!(left, (None, 3));
+    assert_eq!(kept, [claimed.clone(), vec![], vec![], claimed, vec![]]);
+    assert_eq!(left, (None, 5));
 }
 
 /// A claim and a loss of one attempt, both told while the policy in force does not state the card's board, are taken in one beat and write both lines; the lines make the card due, and it is left due at no time, so that no later beat works for it.
@@ -192,7 +209,7 @@ async fn a_policy_kept_between_the_takings_read_and_its_unit_judges_the_line() {
     let kept = Mutex::new(VecDeque::from([Some(unheld())]));
     let late = Twisted::new(both.board(11), Twist::KeptAfterThePolicy(kept));
 
-    let took = both.takes_on(&late, lease).await;
+    let took = both.takes_on(late, lease).await;
     let lines = both.entries(card(1)).await;
     both.remove().await;
 
@@ -215,7 +232,7 @@ async fn a_taking_that_finds_nothing_reads_no_policy() {
     let kept = Mutex::new(VecDeque::from([Some(unheld())]));
     let late = Twisted::new(both.board(11), Twist::KeptAfterThePolicy(kept));
 
-    let took = both.takes_on(&late, lease).await;
+    let took = both.takes_on(late, lease).await;
     let next = both.keep(&policy()).await;
     both.remove().await;
 
@@ -253,12 +270,24 @@ async fn told_of_a_claim(board: &BoardStore) {
     board.finish(unit).await.unwrap();
 }
 
+/// Keeps in the inbox of `board`'s organisation a delivery whose body is `comment`.
+async fn delivered(board: &BoardStore) {
+    let delivery = DeliveryArrival {
+        event: "issue_comment".parse().unwrap(),
+        body: "comment".to_owned(),
+    };
+    let arrival = Arrival::of_delivery("delivery-1", delivery, None).unwrap();
+    let unit = board.begin().await.unwrap();
+    let unit = board.keep_arrivals(unit, &[arrival]).await.unwrap();
+    board.finish(unit).await.unwrap();
+}
+
 /// A taking needs one connection of the store and no second: its unit never asks for another while it holds its first, which would leave as many takings at once as the store has connections each waiting for one.
 ///
-/// Scenario: a database whose stores all share one connection. The attempt of a card is told to be claimed, and the engine takes.
+/// Scenario: a database whose stores all share one connection. The attempt of a card is told to be claimed, and a delivery that names a pull is kept after it; the engine takes twice.
 ///
 /// Expected behavior:
-/// - the taking takes the arrival 1, within the test's time, since it waits for no connection.
+/// - the takings take the arrivals 1 and 2, within the test's time, since neither waits for a connection.
 #[tokio::test]
 async fn a_taking_needs_one_connection_of_the_store_and_no_second() {
     let test = TestDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
@@ -270,17 +299,27 @@ async fn a_taking_needs_one_connection_of_the_store_and_no_second() {
     let bound = bound_to(alone, &"local".parse().unwrap());
     let board = BoardStore::new(bound.fixed(micros(10)));
     told_of_a_claim(&board).await;
+    delivered(&board).await;
+    let by = Account::Person("ada".parse().unwrap());
+    let mut forge = Scripted::default();
+    forge.script_delivery("comment", Said::Comment { pull: pull(1), by });
+    let parts = EngineParts {
+        board,
+        flow: FlowStore::new(bound.clone()),
+        attempts: PostgresAttempts::new(bound.clone()),
+        effects: PostgresEffects::new(bound.clone()),
+        access: AccessStore::new(bound),
+        landing: Landing::new(forge).into(),
+        signatures: EngineKey::held(),
+        organisation: "local".parse().unwrap(),
+        actor: platform(),
+    };
 
-    let took = take_once(
-        &board,
-        &FlowStore::new(bound.clone()),
-        &PostgresAttempts::new(bound.clone()),
-        &AccessStore::new(bound),
-        platform(),
-        lease,
-    )
-    .await;
+    let took = [
+        take_once(&parts, lease).await,
+        take_once(&parts, lease).await,
+    ];
     test.remove().await.unwrap();
 
-    assert_eq!(took, Ok(taken(1)));
+    assert_eq!(took, [Ok(taken(1)), Ok(taken(2))]);
 }

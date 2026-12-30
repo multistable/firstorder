@@ -5,10 +5,10 @@
 
 use wire::Open;
 use wire::landing::{
-    Account, BranchName, Commit, PullRef, RepositoryName, StatusName, StatusState,
+    Account, BranchName, Commit, EventName, PullRef, RepositoryName, StatusName, StatusState,
 };
 
-use super::{EnvironmentName, EventName, InstallationId};
+use super::{EnvironmentName, InstallationId};
 
 /// What a delivery says.
 ///
@@ -96,6 +96,57 @@ pub enum Said {
         /// The forge's word for what was done; none where the body has none.
         action: Option<String>,
     },
+}
+
+impl Said {
+    /// Returns the pull that something was done to, by what the delivery says: none where it says none, as of a named status or a push, which name a commit, and of an event that the program does not read.
+    #[must_use]
+    pub const fn pull(&self) -> Option<&PullRef> {
+        match self {
+            Self::Pull {
+                pull,
+                latest: _,
+                act: _,
+            }
+            | Self::Review {
+                pull,
+                by: _,
+                act: _,
+            }
+            | Self::Comment { pull, by: _ }
+            | Self::Thread {
+                pull,
+                by: _,
+                act: _,
+            } => Some(pull),
+            Self::Status {
+                repository: _,
+                commit: _,
+                name: _,
+                state: _,
+            }
+            | Self::Push {
+                repository: _,
+                to: _,
+                act: _,
+                by: _,
+            }
+            | Self::Deployment {
+                repository: _,
+                environment: _,
+                commit: _,
+                state: _,
+            }
+            | Self::Installation {
+                installation: _,
+                act: _,
+            }
+            | Self::Unread {
+                event: _,
+                action: _,
+            } => None,
+        }
+    }
 }
 
 /// What was done to a pull.

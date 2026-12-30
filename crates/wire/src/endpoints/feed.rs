@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint of the feed: its path, where a router mounts it, the names that its query may hold and the reader of the one that is a number, and its row of the table.
 
+use super::pages::number;
 use super::table::{Address, Answers, Asks, Endpoint, Method, Query, Shape, Takes};
 use crate::access::Permission;
 use crate::board::Seq;
@@ -23,10 +24,7 @@ pub const OF_CARD: &str = "card";
 /// Returns the line that `text`, a value of [`AFTER`], names: a whole number from 1 to 2^53 − 1, in decimal digits alone, so that neither a sign nor a space is read. None where it names none.
 #[must_use]
 pub fn after(text: &str) -> Option<Seq> {
-    Some(text)
-        .filter(|text| text.bytes().all(|byte| byte.is_ascii_digit()))
-        .and_then(|text| text.parse().ok())
-        .and_then(Seq::new)
+    number(text).and_then(Seq::new)
 }
 
 /// The rows of the feed's endpoints: the read of a page.

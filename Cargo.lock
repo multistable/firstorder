@@ -1186,6 +1186,7 @@ dependencies = [
  "firstorder-access-domain",
  "firstorder-access-infrastructure",
  "firstorder-access-ports",
+ "firstorder-aws",
  "firstorder-board-api",
  "firstorder-board-application",
  "firstorder-board-domain",
@@ -1203,6 +1204,7 @@ dependencies = [
  "firstorder-landing-application",
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
+ "firstorder-landing-ports",
  "firstorder-pages",
  "firstorder-pg",
  "firstorder-postgres-server",
@@ -1210,6 +1212,7 @@ dependencies = [
  "firstorder-wire",
  "getrandom 0.4.3",
  "hex",
+ "jiff",
  "jsonschema",
  "nix 0.32.0",
  "rcgen",
@@ -1220,6 +1223,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tokio",
+ "tokio-rustls",
  "toml",
  "tracing",
  "tracing-subscriber",
@@ -1256,15 +1260,28 @@ dependencies = [
 name = "firstorder-access-infrastructure"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "base64 0.23.1",
  "firstorder-access-domain",
  "firstorder-access-infrastructure",
  "firstorder-access-ports",
  "firstorder-pg",
  "firstorder-wire",
+ "form_urlencoded",
+ "http",
+ "http-body-util",
+ "hyper-rustls",
+ "hyper-util",
  "jiff",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
  "sqlx",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "uuid",
+ "wiremock",
 ]
 
 [[package]]
@@ -1294,6 +1311,8 @@ dependencies = [
  "ring",
  "serde_json",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "url",
 ]
 
@@ -1304,6 +1323,7 @@ dependencies = [
  "axum",
  "firstorder-board-application",
  "firstorder-wire",
+ "percent-encoding",
  "serde",
  "serde_json",
  "tokio",
@@ -1522,6 +1542,7 @@ dependencies = [
 name = "firstorder-landing-ports"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-landing-domain",
  "firstorder-wire",
 ]
 

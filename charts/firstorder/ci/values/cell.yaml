@@ -1,9 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-# A cell whose front and engine log in by token, through their own service accounts, and whose
-# migrations log in by password, with two organisations to make, in a cluster that publishes
-# its host in its own way, with no Ingress, through its own gateway, which alone reaches the front,
-# and with its database in its own private range. Every name is an example.
+# A cell whose three database roles each log in by token, through the service account of the
+# workload that logs in, signed for the region that the database stands in; with two organisations
+# to make, in a cluster that publishes its host in its own way, with no Ingress, through its own
+# gateway, which alone reaches the front, and with its database in its own private range. Every
+# name is an example.
 host: cell-one.example
+front:
+  signingKey:
+    secret: cell-one-front
+    key: signing.pem
 ingress:
   enabled: false
 network:
@@ -19,13 +24,13 @@ database:
   authority:
     configMap: cell-database-authority
     key: authority.crt
+  region: eu-west-2
   roles:
     migrations:
       name: cell_one_migrations
       login:
-        password:
-          secret: cell-one-migrations
-          key: secret
+        password: null
+        token: {}
     front:
       name: cell_one_front
       login:

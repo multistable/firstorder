@@ -30,6 +30,7 @@ impl flow_application::Organisations for Organisations {
         PostgresStore,
         flow_infrastructure::PostgresStore,
         flow_infrastructure::PostgresAttempts,
+        flow_infrastructure::PostgresEffects,
         access_infrastructure::PostgresStore,
         Keys,
     >;
@@ -46,7 +47,8 @@ impl flow_application::Organisations for Organisations {
         Ok(EngineParts {
             board,
             flow: flow_infrastructure::PostgresStore::new(bound.clone()),
-            attempts: flow_infrastructure::PostgresAttempts::new(bound),
+            attempts: flow_infrastructure::PostgresAttempts::new(bound.clone()),
+            effects: flow_infrastructure::PostgresEffects::new(bound),
             access,
             landing: Arc::clone(&self.landing),
             signatures: self.signatures.clone(),

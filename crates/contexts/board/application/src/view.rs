@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a door answers of a card: the card found by its id or its key, and its view under the policy in force, to whoever may read it; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, whose private words are shown by that one rule.
+//! What a door answers of a card: the card found by its id or its key, and its view under the policy in force, to whoever may read it; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, whose private words are shown by that one rule; and in `listed`, of a list of the open cards, which holds no words but a card's title.
 
 mod feed;
+mod listed;
 
 use std::num::NonZeroU16;
 
@@ -22,6 +23,7 @@ use crate::judging::{Judging, gate};
 use crate::lookups;
 
 pub use feed::feed;
+pub use listed::{CardsAsked, list_cards};
 
 /// Returns the card that `named` names, by its id or its key, as the store reads it outside any unit, under `judging`, for a request that does `doing`; none where no card has it.
 ///

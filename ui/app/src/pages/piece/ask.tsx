@@ -77,14 +77,14 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
 
 /** What waits for the reader, where something does. */
 export function Waits(drawn: Drawn): ReactNode {
-  const { port, size, holding } = drawn;
+  const { port, width, holding } = drawn;
   const waits = waiting(drawn);
   return waits === undefined ? null : (
     <>
       <Asks>
         <Ask wants={waits.wants} waited={between(waits.since, port.now)} says={waits.says}>
           {waits.answers.map(({ word, look, press }) => (
-            <Button key={word} look={look} size={BUTTONS[size]} onPress={press}>
+            <Button key={word} look={look} size={BUTTONS[width]} onPress={press}>
               {word}
             </Button>
           ))}
@@ -96,7 +96,7 @@ export function Waits(drawn: Drawn): ReactNode {
 }
 
 /** The second step of Close, where the reader took the first. */
-export function Closing({ port, size, holding }: Drawn): ReactNode {
+export function Closing({ port, width, holding }: Drawn): ReactNode {
   const { closing, why } = holding.held;
   const close = takes(holding, "closing", () => port.acts.close(why), { closing: false, why: "" });
   const cancel = turns(holding, { closing: false }, "closing");
@@ -110,10 +110,10 @@ export function Closing({ port, size, holding }: Drawn): ReactNode {
       />
       <RefusedAt at="closing" refusal={holding.refusal} />
       <PreviewActs>
-        <Button look="stop" size={BUTTONS[size]} onPress={close}>
+        <Button look="stop" size={BUTTONS[width]} onPress={close}>
           Close
         </Button>
-        <Button look="quiet" size={BUTTONS[size]} onPress={cancel}>
+        <Button look="quiet" size={BUTTONS[width]} onPress={cancel}>
           Cancel
         </Button>
       </PreviewActs>

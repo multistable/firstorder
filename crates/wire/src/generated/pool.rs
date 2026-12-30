@@ -6,8 +6,8 @@ use serde_json::{Map, Value};
 
 use super::{KEPT, bounded, own_bounded, said, schema};
 use crate::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, GoneArrival, RegisterCall, RetireCall,
-    ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
+    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, RegisterCall,
+    RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
 use crate::object::{PoolMade, PoolMake};
 use crate::{Answered, Refused};
@@ -67,9 +67,11 @@ pub(super) fn answered<R: JsonSchema>(name: &str) -> Map<String, Value> {
 pub(super) fn arrivals() -> Map<String, Value> {
     let root = defined(
         "AttemptArrivals",
-        "The bodies of an attempt's arrivals in the inbox, each a definition named for its type. The arrival's kind says which it is: `claimed`, `ClaimedArrival`; `gone`, `GoneArrival`; `return`, `ReturnArrival`.",
+        "The bodies of an attempt's arrivals in the inbox, each a definition named for its type. The arrival's kind says which it is: `claimed`, `ClaimedArrival`; `started`, `StartedArrival`; `ended`, `EndedArrival`; `gone`, `GoneArrival`; `return`, `ReturnArrival`.",
         [
             schema::<ClaimedArrival>(),
+            schema::<StartedArrival>(),
+            schema::<EndedArrival>(),
             schema::<GoneArrival>(),
             schema::<ReturnArrival>(),
         ],

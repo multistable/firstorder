@@ -15,8 +15,8 @@ use wire::log::Event;
 use super::{ALLOW, REFUSE, attempt, claim, reference};
 use crate::engine::{Both, card, line, stopped};
 
-/// Lets a pool tell again what it told, as an arrival of another key.
-const AGAIN: &str = "UPDATE inbox SET key = number::text";
+/// Lets a thing be told again that was told, as an arrival of another key.
+pub(super) const AGAIN: &str = "UPDATE inbox SET key = number::text";
 
 impl Both {
     /// Keeps in the organisation's inbox that the attempt `a` of the card `n` is gone, taken as `how` says, or as its stopping turn asked.
@@ -54,13 +54,14 @@ impl Both {
     }
 
     /// Takes the organisation's next arrival as [`Both::takes`] does, and returns what that wrote on the card `n`.
-    async fn wrote(&self, seconds: u32, lease: LeaseNumber, n: u32) -> Vec<Event> {
+    pub(super) async fn wrote(&self, seconds: u32, lease: LeaseNumber, n: u32) -> Vec<Event> {
         let before = self.entries(card(n)).await.len();
         let taking = self.takes(seconds, lease).await;
         match taking {
             Ok(Taking::Taken(_)) => {}
             Ok(
                 Taking::Nothing
+                | Taking::Dropped(_)
                 | Taking::Unknown(_)
                 | Taking::PassedOver(_)
                 | Taking::Newer(_)
@@ -96,7 +97,7 @@ pub(in crate::engine) fn loss(a: u32, how: impl Into<Open<Loss>>) -> Event {
 }
 
 /// Returns the line that says that the turn 1 of a card is stopping, whose attempt 1 is asked to go.
-fn stopping() -> Event {
+pub(super) fn stopping() -> Event {
     Event::TurnStopping(TurnStopping {
         turn: TurnNumber::FIRST,
         attempt: attempt(1),

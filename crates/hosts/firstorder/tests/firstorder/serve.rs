@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. The key that each of its parts signs with is in `keys`, what its pages answer, and to whom, in `pages`, its two parts beside each other are in `parts`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
+//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. The key that each of its parts signs with is in `keys`, where its front's metrics are in `metrics`, what its pages answer, and to whom, in `pages`, its two parts beside each other are in `parts`, which build it says that it is in `ready`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
 
 mod keys;
+mod metrics;
 mod pages;
 mod parts;
+mod ready;
 mod token;
 mod unfit;
 
@@ -28,8 +30,7 @@ use crate::running::{Running, WAIT, ended, program};
 use crate::schema::admitted;
 use crate::unreached::NOWHERE;
 
-use keys::engine;
-pub(crate) use keys::front;
+pub(crate) use keys::{engine, front};
 
 /// The schema of `serve`, as the repository holds it.
 pub(crate) const SCHEMA: &str = include_str!("../../../../../contracts/serve.json");

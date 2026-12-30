@@ -6,8 +6,31 @@ use std::collections::VecDeque;
 
 use serde_json::{Value, json};
 use wire::Code;
+use wire::board::{CardFilter, Seq};
 
 use crate::{Call, Response, Stop, Transport};
+
+/// Returns the read of the page of a list of cards that `filter` narrows, after the card that the line `after` created and of `limit` cards at the most, as [`Answering::calls`] writes it.
+fn list(filter: &CardFilter, after: Option<Seq>, limit: usize) -> Value {
+    let CardFilter {
+        board,
+        role,
+        owner,
+        holder,
+        tag,
+        r#type,
+    } = filter;
+    json!({"list": {
+        "board": board,
+        "role": role,
+        "owner": owner,
+        "holder": holder,
+        "tag": tag,
+        "type": r#type,
+        "after": after,
+        "limit": limit,
+    }})
+}
 
 /// Returns the answer of a server whose body is `body`, with `usage` as what the client says where that is no envelope.
 #[must_use]
@@ -36,7 +59,7 @@ impl Answering {
         }
     }
 
-    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; for a read of the feed, `feed`, with its `after` and its `card`; and, for a call of a pool, `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`.
+    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; for a read of the list of cards, `list`, with each thing that may narrow it, its `after` and its `limit`; for a read of the feed, `feed`, with its `after` and its `card`; for the read of the policy, which carries nothing, the text `policy` alone; and, for a call of a pool, `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`.
     #[must_use]
     pub fn calls(&self) -> Vec<Value> {
         self.calls.borrow().clone()
@@ -54,7 +77,13 @@ impl Transport for Answering {
                 expect,
             } => json!({"card": card, "command": command, "key": key.as_str(), "expect": expect}),
             Call::Read { card } => json!({"read": card}),
+            Call::List {
+                filter,
+                after,
+                limit,
+            } => list(filter, after, limit),
             Call::Feed { after, card } => json!({"feed": {"after": after, "card": card}}),
+            Call::Policy => json!("policy"),
             Call::Register { pool, call } => json!({"pool": pool, "register": call}),
             Call::Claim { pool, call } => json!({"pool": pool, "claim": call}),
             Call::Return { pool, call } => json!({"pool": pool, "return": call}),

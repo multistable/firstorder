@@ -3,8 +3,8 @@
 
 use pg::TestDatabase;
 
-/// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 42] = [
+/// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and the front's read of the fleet's row, and nothing else.
+pub(crate) const GRANTED: [(&str, &str, &str); 50] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order, and what signed it; and `keep_listed`, which
     // finds each attempt.
@@ -16,6 +16,9 @@ pub(crate) const GRANTED: [(&str, &str, &str); 42] = [
     // `keep_claim`, which names the runner that claimed an attempt; and the locks of
     // `lock_claims` and `lock_offers`, which ask one of the three.
     (TestDatabase::ROLES.callers, "attempts.runner", "UPDATE"),
+    // The front's read of when the engine's lease runs out, `runs_out` of `PostgresFleet`,
+    // which is no call of a port.
+    (TestDatabase::ROLES.callers, "fleet.until", "SELECT"),
     // The program's start, which reads whether the tables fit its migrations.
     (TestDatabase::ROLES.callers, "flow_migrations", "SELECT"),
     // `keep_pool`, `lock_organisation` and `share_organisation`, which make the
@@ -78,6 +81,28 @@ pub(crate) const GRANTED: [(&str, &str, &str); 42] = [
     (
         TestDatabase::ROLES.platform,
         "attempts.stopped_at",
+        "UPDATE",
+    ),
+    // `remove_effect`, which removes an effect that is owed no more.
+    (TestDatabase::ROLES.platform, "effects", "DELETE"),
+    // `owe`, which makes an effect's row.
+    (TestDatabase::ROLES.platform, "effects", "INSERT"),
+    // `effect`, `lock_effect` and `due_effects`, which read it; `keep_effect` and
+    // `remove_effect`, which find it; and the cell's `organisations_due`, which reads every
+    // organisation's.
+    (TestDatabase::ROLES.platform, "effects", "SELECT"),
+    // `keep_effect`, which writes what a try left; and `lock_effect`'s lock, which asks one
+    // of the four.
+    (TestDatabase::ROLES.platform, "effects.due_at", "UPDATE"),
+    (
+        TestDatabase::ROLES.platform,
+        "effects.failing_since",
+        "UPDATE",
+    ),
+    (TestDatabase::ROLES.platform, "effects.tries", "UPDATE"),
+    (
+        TestDatabase::ROLES.platform,
+        "effects.try_ends_at",
         "UPDATE",
     ),
     // The cell's `claim`, `renew` and `give_back`, and `fence`, which read the fleet's row

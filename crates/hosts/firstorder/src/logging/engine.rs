@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or, where a card's failure or an arrival's was not kept, the code of why it was not, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; so is an unread line of an organisation's log that the engine went past, by its number and the card that it names, and never by its kind or a word of it; and each card passed over is one, by its `event`, its organisation and its card, with no code.
+//! The log lines of what the engine's loop tells: each failure is one, by its `event`, its organisation and its card where it has one, and its code, with since when the card has failed where that was kept, or, where a card's failure, an arrival's or an effect's was not kept, the code of why it was not, and never by what a store or the forge said; an arrival of a kind that the program does not know, or whose card holds a newer program's line, is one, by its number, and neither kind is ever written; so is one that the engine set aside; the deliveries (of the forge) that the engine took in a beat and that bring nothing forward are one, by how many of an organisation there were, and where their bodies could not be read by the names of their events, and never by a word of a body or by a repository; so is an unread line of an organisation's log that the engine went past, by its number and the card that it names, and never by its kind or a word of it; and each card passed over, and each effect (an act owed outside) whose try was late, is one, by its `event`, its organisation and its card, with no code.
+
+use std::collections::BTreeSet;
 
 use flow_application::{Failing, Failure, read_code};
-use flow_processes::{NotAdvanced, NotTaken, Told};
+use flow_processes::{NotAdvanced, NotPerformed, NotTaken, Told};
 use tracing::field::display;
 use wire::Saying;
 use wire::access::OrganisationId;
 use wire::board::CardId;
+use wire::landing::EventName;
 
-/// Writes the log line of what the engine's loop told, where it told a failure or a card passed over, and returns what the program says to its caller instead where it told that the engine stands by, which is no log line. Each failure is a log line at `warn`, since the engine tries again, at its next beat or, a card that keeps failing, at a later one; an arrival set aside is one at `error`, since nothing takes it again until a person has it taken, and so is an unread line, since the engine never comes back to it; and a lease that it could not give back runs out by itself. A card passed over is one at `info`, since it is no failure.
+/// Writes the log line of what the engine's loop told, where it told a failure, a card passed over or deliveries that bring nothing forward, and returns what the program says to its caller instead where it told that the engine stands by, which is no log line. Each failure is a log line at `warn`, since the engine tries again, at its next beat or, a card that keeps failing, at a later one; an arrival set aside is one at `error`, since nothing takes it again until a person has it taken, and so is an unread line, since the engine never comes back to it; and a lease that it could not give back runs out by itself. A card passed over is one at `info`, since it is no failure; and the deliveries that name no pull are one at `debug`, since the forge sends many.
 pub(crate) fn told(told: &Told) -> Option<Saying> {
     match told {
         Told::StandsBy => return Some(Saying::StandingBy),
@@ -21,6 +24,26 @@ pub(crate) fn told(told: &Told) -> Option<Saying> {
             outcome = "set_aside",
             org = %organisation,
             arrival = arrival.get().get()
+        ),
+        Told::NoPull {
+            organisation,
+            count,
+        } => tracing::debug!(
+            event = "engine.take",
+            outcome = "no_pull",
+            org = %organisation,
+            count
+        ),
+        Told::UnreadableDeliveries {
+            organisation,
+            count,
+            events,
+        } => tracing::warn!(
+            event = "engine.take",
+            outcome = "unreadable",
+            org = %organisation,
+            count,
+            deliveries = %named(events)
         ),
         Told::Unread {
             organisation,
@@ -58,17 +81,11 @@ pub(crate) fn told(told: &Told) -> Option<Saying> {
             outcome = "failed",
             code = failure.code()
         ),
-        Told::NotRead {
+        Told::NotPerformed {
             organisation,
             card,
-            failed,
-        } => tracing::warn!(
-            event = "engine.read",
-            outcome = "failed",
-            org = %organisation,
-            card = %card,
-            code = read_code(*failed)
-        ),
+            why,
+        } => not_performed(organisation, *card, why),
         Told::NotGivenBack(failure) => tracing::warn!(
             event = "engine.give_back",
             outcome = "failed",
@@ -78,7 +95,13 @@ pub(crate) fn told(told: &Told) -> Option<Saying> {
     None
 }
 
-/// Writes the log line, at `warn`, of `card` of `organisation`, whose look or advance failed, for `why`.
+/// Returns the names of `events`, in their order, with a comma between each two.
+fn named(events: &BTreeSet<EventName>) -> String {
+    let names: Vec<&str> = events.iter().map(EventName::as_str).collect();
+    names.join(", ")
+}
+
+/// Writes the log line, at `warn`, of `card` of `organisation`, whose advance failed, for `why`.
 fn not_advanced(organisation: &OrganisationId, card: CardId, why: &NotAdvanced) {
     let (since, unkept) = match &why.kept {
         Ok(Failing::Since(since)) => (Some(display(since)), None),
@@ -94,6 +117,33 @@ fn not_advanced(organisation: &OrganisationId, card: CardId, why: &NotAdvanced) 
         failing_since = since,
         unkept
     );
+}
+
+/// Writes the log line, at `warn`, of the effect that `card` of `organisation` owes and that was not performed, for `why`: one whose try was late has no code, since nothing failed that has one. A failure that was to be kept and was not is one line too, which holds the code of that second failure as `unkept`.
+fn not_performed(organisation: &OrganisationId, card: CardId, why: &NotPerformed) {
+    match why {
+        NotPerformed::NotRead(failed) => tracing::warn!(
+            event = "engine.read",
+            outcome = "failed",
+            org = %organisation,
+            card = %card,
+            code = read_code(*failed)
+        ),
+        NotPerformed::Failed(failed) => tracing::warn!(
+            event = "engine.perform",
+            outcome = "failed",
+            org = %organisation,
+            card = %card,
+            code = failed.failure.code(),
+            unkept = failed.unkept.as_ref().map(Failure::code)
+        ),
+        NotPerformed::Late => tracing::warn!(
+            event = "engine.perform",
+            outcome = "late",
+            org = %organisation,
+            card = %card
+        ),
+    }
 }
 
 /// Writes the log line, at `warn`, of the next arrival of `organisation` that the engine did not take, for `why`. A failed taking that was not kept is one line too, which holds the code of that second failure as `unkept`.

@@ -8,7 +8,8 @@ use cli::Refused;
 use wire::Saying;
 
 use super::engine::Engine;
-use super::{beside, listens, looped};
+use super::listens;
+use super::looped::{beside, looped};
 
 /// Serves the front alone: says `line`, where it listens, and then runs `answers`, the server, handed what `stops` gives, which ends once it is to stop. It runs no engine, so it takes no lease and advances no card. It calls `stops` before it says its line, as [`run`](super::run) does and for the reason that it gives.
 ///

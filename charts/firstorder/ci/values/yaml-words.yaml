@@ -7,6 +7,12 @@ host: "yes"
 front:
   resources:
     cpu: "1"
+  signingKey:
+    secret: "no"
+    key: "yes"
+  checkingKey:
+    secret: "null"
+    key: "0.5"
   deliverySecret:
     secret: "off"
     key: "on"
@@ -33,6 +39,7 @@ database:
   authority:
     configMap: "1"
     key: "true"
+  region: "null"
   roles:
     migrations:
       login:

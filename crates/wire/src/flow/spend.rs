@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn's spend: what it cost, in millionths of a US dollar.
+//! The spend of a turn, or of one attempt of it: what it cost, in millionths of a US dollar.
 
 use std::num::NonZeroU64;
 
@@ -76,7 +76,7 @@ impl TryFrom<u64> for UsdMicros {
     }
 }
 
-/// What a turn is known to have cost, over all of its attempts.
+/// What a turn, or one attempt of it, is known to have cost. In `turn.ended` it is the whole turn's, over all of its attempts. In `attempt.lost`, and in what an attempt's end tells the program, it is that attempt's alone, and holds nothing of what the attempts before it spent, since the program adds those.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Spend {
     /// The cost, in millionths of a US dollar.

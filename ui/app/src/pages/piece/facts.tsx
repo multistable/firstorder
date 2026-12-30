@@ -23,14 +23,14 @@ function proof({
 }
 
 /** The proof: at a desk under its caption, on a phone under a press that opens it. */
-function Proof({ port, size, holding }: Drawn): ReactNode {
+function Proof({ port, width, holding }: Drawn): ReactNode {
   const open = holding.held.proof;
   const proven = proof(port.piece);
   if (proven === undefined) {
     return null;
   }
   const { name, table } = proven;
-  if (size === "desk") {
+  if (width === "desk") {
     return (
       <section className="col">
         <Caption>{name}</Caption>
@@ -61,13 +61,13 @@ function facts(port: PiecePort): readonly NamedFact[] {
 }
 
 /** What the page says of the piece beside its work. */
-export function PieceFacts({ port, size, holding }: Drawn): ReactElement {
+export function PieceFacts({ port, width, holding }: Drawn): ReactElement {
   const { standing } = port.piece;
   return (
     <>
-      <NamedFacts size={size} facts={facts(port)} />
+      <NamedFacts width={width} facts={facts(port)} />
       {standing.kind === "answered" ? <Paragraph>{standing.answer}</Paragraph> : null}
-      <Proof port={port} size={size} holding={holding} />
+      <Proof port={port} width={width} holding={holding} />
     </>
   );
 }

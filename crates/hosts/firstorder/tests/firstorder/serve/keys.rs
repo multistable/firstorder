@@ -41,7 +41,7 @@ pub(crate) fn front(words: &[&str]) -> Command {
 }
 
 /// Returns `serve` of the built program for its engine, which signs with the key in [`ORDER_SIGNING_KEY`], with no `FIRSTORDER_DATABASE`.
-pub(super) fn engine() -> Command {
+pub(crate) fn engine() -> Command {
     MADE.call_once(made);
     serve(&["--part", "engine", "--order-signing-key", ORDER_SIGNING_KEY])
 }

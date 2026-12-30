@@ -13,7 +13,6 @@ use wire::flow::{AttemptRef, SignedOrder, WorkOrder};
 
 use super::Advanced;
 use super::ordering::STARTS_WITHIN_SECONDS;
-use super::stepping::earliest;
 use crate::{EngineParts, Failure};
 
 /// How long before the last time at which an attempt may be started the work order of its offer is written anew, in seconds: an hour, so that whoever claims the attempt has at least so long to start it.
@@ -36,8 +35,8 @@ pub(super) struct ToSign {
 /// # Errors
 ///
 /// [`Failure::Flow`] where the flow's store fails.
-pub(super) async fn settled<B, F, T, A, S>(
-    parts: &EngineParts<B, F, T, A, S>,
+pub(super) async fn settled<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     unit: B::Unit,
     card: CardId,
     at: Time,
@@ -65,7 +64,8 @@ where
     } else {
         (unit, offer, found)
     };
-    let due = earliest(due, Some(anew_at(&offer)));
+    let anew = anew_at(&offer);
+    let due = Some(due.map_or(anew, |due| due.min(anew)));
     if offer.is_signed {
         let unit = flow.keep_due(unit, card, due).await;
         return Ok((unit.map_err(Failure::Flow)?, None));
@@ -115,8 +115,8 @@ async fn written_anew<U: Send, T: Attempts<Unit = U>>(
 /// # Errors
 ///
 /// [`Failure::NoSignature`] where the order was not signed; and [`Failure::Board`] or [`Failure::Flow`] where a store fails. What the advance kept stands then, and no claim finds the offer until a later advance has it signed.
-pub(super) async fn sign<B, F, T, A, S>(
-    parts: &EngineParts<B, F, T, A, S>,
+pub(super) async fn sign<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     lease: LeaseNumber,
     to_sign: ToSign,
     advanced: Advanced,

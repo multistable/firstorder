@@ -8,7 +8,8 @@ use std::num::NonZeroU64;
 use serde_json::json;
 use wire::Open;
 use wire::board::GREATEST_EXACT;
-use wire::flow::AttemptRef;
+use wire::flow::{Arrived, AttemptArrival, AttemptRef};
+use wire::landing::DeliveryArrival;
 
 use crate::{Failure, Store};
 
@@ -81,28 +82,57 @@ impl From<ArrivalNumber> for i64 {
     }
 }
 
-/// What an arrival tells, from a set that may grow: a reader keeps a kind that a newer program wrote as [`Open::Unknown`]. Its words are flow's, in the sense of flow's page, `docs/spec/flow.md`: a pool, its claim of an attempt, an attempt that is gone, and a return.
+/// What an arrival tells, from a set that may grow: a reader keeps a kind that a newer program wrote as [`Open::Unknown`]. The words of what is told of an attempt are flow's, in the sense of flow's page, `docs/spec/flow.md`: a pool, its claim of an attempt, an attempt that was heard to run, one that has ended, one that is gone, and a return; and those of a delivery (of the forge) are landing's, in the sense of `docs/spec/landing.md`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum ArrivalKind {
     /// A pool claimed an attempt.
     Claimed,
+    /// An attempt was heard to run.
+    Started,
+    /// An attempt has ended, as what ran it says.
+    Ended,
     /// An attempt is gone from the pool that claimed it.
     Gone,
     /// A pool gave an attempt back.
     Return,
+    /// The forge sent a delivery. An engine of a release before this kind takes no such arrival, and none that arrived after it, as it leaves each kind that it does not know. So nothing may keep one before every engine of the cell knows the kind.
+    Delivery,
 }
 
 impl ArrivalKind {
     /// Every kind that this program knows.
-    pub const ALL: [Self; 3] = [Self::Claimed, Self::Gone, Self::Return];
+    pub const ALL: [Self; 6] = [
+        Self::Claimed,
+        Self::Started,
+        Self::Ended,
+        Self::Gone,
+        Self::Return,
+        Self::Delivery,
+    ];
+
+    /// Returns the kind of an arrival that tells `arrived`.
+    #[must_use]
+    pub const fn of(arrived: &Arrived) -> Self {
+        match arrived {
+            Arrived::Attempt(AttemptArrival::Claimed(_)) => Self::Claimed,
+            Arrived::Attempt(AttemptArrival::Started(_)) => Self::Started,
+            Arrived::Attempt(AttemptArrival::Ended(_)) => Self::Ended,
+            Arrived::Attempt(AttemptArrival::Gone(_)) => Self::Gone,
+            Arrived::Attempt(AttemptArrival::Return(_)) => Self::Return,
+            Arrived::Delivery(_) => Self::Delivery,
+        }
+    }
 
     /// Returns the kind's text.
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Claimed => "claimed",
+            Self::Started => "started",
+            Self::Ended => "ended",
             Self::Gone => "gone",
             Self::Return => "return",
+            Self::Delivery => "delivery",
         }
     }
 
@@ -164,7 +194,10 @@ pub struct Arrival {
 }
 
 impl Arrival {
-    /// Returns what a pool's runner tells of `attempt`, whose key is `kind` and the attempt: so one thing of one attempt is told once, whatever body comes with it the second time.
+    /// The most characters that a key holds.
+    const LONGEST_KEY: usize = 255;
+
+    /// Returns what is told of `attempt`, by a pool's runner or by what runs it, whose key is `kind` and the attempt: so one thing of one attempt is told once, whatever body comes with it the second time.
     #[must_use]
     pub fn of_attempt(
         kind: ArrivalKind,
@@ -185,13 +218,34 @@ impl Arrival {
         }
     }
 
+    /// Returns the delivery (of the forge) that the forge names `id`, whose key is its kind and `id`: so one that the forge sends again is told once, whatever comes with it the second time. None where `id` is the empty text, or so long that the key would be past 255 characters.
+    #[must_use]
+    pub fn of_delivery(
+        id: &str,
+        delivery: DeliveryArrival,
+        trace: Option<TraceContext>,
+    ) -> Option<Self> {
+        let arrived = Arrived::Delivery(delivery);
+        let kind = ArrivalKind::of(&arrived);
+        let key = format!("{kind} {id}");
+        if id.is_empty() || key.chars().count() > Self::LONGEST_KEY {
+            return None;
+        }
+        Some(Self {
+            kind,
+            key,
+            body: arrived.body(),
+            trace,
+        })
+    }
+
     /// Returns what it tells.
     #[must_use]
     pub const fn kind(&self) -> ArrivalKind {
         self.kind
     }
 
-    /// Returns its key: at most 255 characters.
+    /// Returns its key, from 1 to 255 characters.
     #[must_use]
     pub fn key(&self) -> &str {
         &self.key

@@ -7,7 +7,7 @@ use pg::TestDatabase;
 use super::{CALLERS, PLATFORM};
 
 /// What the board's migrations grant to anyone but the tables' owner, each a database role, a table, or a column of one, and a privilege, in their order: what the store's calls that each database role is to make use, and nothing else.
-const GRANTED: [(&str, &str, &str); 47] = [
+const GRANTED: [(&str, &str, &str); 51] = [
     // `keep_arrivals`, which makes an organisation's row with its first arrival, locks it, and moves it on.
     (CALLERS, "arrivals", "INSERT"),
     (CALLERS, "arrivals", "SELECT"),
@@ -22,9 +22,9 @@ const GRANTED: [(&str, &str, &str); 47] = [
     (CALLERS, "boards", "UPDATE"),
     // `append`, which keeps a card that a line creates.
     (CALLERS, "cards", "INSERT"),
-    // `lock`, `read_card`, `read_numbered`, `facts`, which counts a board's cards, and `append`, which reads a card's revision.
+    // `lock`, `read_card`, `read_numbered`, `listed`, `facts`, which counts a board's cards, and `append`, which reads a card's revision.
     (CALLERS, "cards", "SELECT"),
-    // `lock`, which locks the row, and `append`, which moves its revision on.
+    // `lock`, which locks the row, and `append`, which moves its revision on and writes what a list tells of the card.
     (CALLERS, "cards", "UPDATE"),
     // `append`, of the kinds of the board's own commands, a grant's two and a policy's change, alone.
     (CALLERS, "events", "INSERT"),
@@ -73,7 +73,7 @@ const GRANTED: [(&str, &str, &str); 47] = [
     (PLATFORM, "board_migrations", "SELECT"),
     // `lock`, which locks a card's row, and `append`, which reads its revision and names its board in each line.
     (PLATFORM, "cards", "SELECT"),
-    // `lock`, which locks a card's row, and `append`, which moves its revision on.
+    // `lock`, which locks a card's row, and `append`, which moves its revision on and writes what a list tells of the card.
     (PLATFORM, "cards", "UPDATE"),
     // `append`, of the platform's own commands and the engine's kinds.
     (PLATFORM, "events", "INSERT"),
@@ -90,6 +90,11 @@ const GRANTED: [(&str, &str, &str); 47] = [
     // `take_arrival`, which empties the body and marks the time, and changes nothing else.
     (PLATFORM, "inbox.body", "UPDATE"),
     (PLATFORM, "inbox.taken_at", "UPDATE"),
+    // `linked`, which finds the cards of an address: of a link, its card and its target, and not its id.
+    (PLATFORM, "links.card", "SELECT"),
+    (PLATFORM, "links.form", "SELECT"),
+    (PLATFORM, "links.locator", "SELECT"),
+    (PLATFORM, "links.org", "SELECT"),
     // `policy`, as the engine reads the policy in force.
     (PLATFORM, "policies", "SELECT"),
 ];

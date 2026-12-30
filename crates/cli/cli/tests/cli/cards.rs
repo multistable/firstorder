@@ -3,6 +3,7 @@
 
 mod asks;
 mod itself;
+mod list;
 mod marks;
 mod refused;
 mod sent;
@@ -352,7 +353,7 @@ fn a_refusal_is_printed_whole_with_the_line_to_run_again() {
     });
     let show = json!({
         "command": "firstorder card show ABC-1",
-        "description": "Give the card named after these words, by its id or its key, as the server answers it.",
+        "description": "Show a card as the server answers it, to look at or to act on: the one named after these words, by its id or its key.",
     });
     let args = json!({"card": "ABC-1", "to": "working", "key": "k1"});
 

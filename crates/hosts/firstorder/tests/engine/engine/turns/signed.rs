@@ -11,7 +11,6 @@ use wire::board::CardId;
 use wire::flow::{HandedClaim, ReturnedLoss, WorkOrder};
 
 use super::whole::{Program, handed, kinds};
-use crate::engine::advance::UNREAD;
 use crate::engine::arrivals::reference;
 use crate::engine::at;
 use crate::engine::claims::begun;
@@ -59,13 +58,14 @@ impl Program {
             board: parts.board,
             flow: parts.flow,
             attempts: parts.attempts,
+            effects: parts.effects,
             access: parts.access,
             landing: parts.landing,
             signatures,
             organisation: parts.organisation,
             actor: parts.actor,
         };
-        advance(&parts, self.lease, card, &UNREAD).await
+        advance(&parts, self.lease, card).await
     }
 
     /// Returns the claims that a call of the runner `one`, which says that its pool holds nothing, is handed.

@@ -107,7 +107,7 @@ impl Program {
     /// Has the engine advance `card`, and returns what it answered.
     pub(in crate::engine) async fn advances(&mut self, card: CardId) -> Advanced {
         let seconds = self.next();
-        self.both.advance_unread(seconds, self.lease, card).await
+        self.both.advanced(seconds, self.lease, card).await
     }
 
     /// Has the engine take the next arrival, and returns what it answered.
@@ -127,7 +127,8 @@ impl Program {
             match self.takes_next().await.unwrap() {
                 Taking::Taken(_) => {}
                 Taking::Nothing => break,
-                taking @ (Taking::Unknown(_)
+                taking @ (Taking::Dropped(_)
+                | Taking::Unknown(_)
                 | Taking::PassedOver(_)
                 | Taking::Newer(_)
                 | Taking::Superseded

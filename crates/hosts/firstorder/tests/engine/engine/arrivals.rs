@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What arrived for an attempt, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival makes is in `kinds`, one that keeps failing in `aside`, and the policy that judges a taking, with one that states no board of an arrival's card, in `judged`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
+//! What arrived, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival that a pool's calls keep makes is in `kinds`, what the word of what runs an attempt makes in `ended`, one that keeps failing in `aside`, and the policy that judges a taking, with one that states no board of an arrival's card, in `judged`; and a delivery (of the forge) in `delivered`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
 
 mod aside;
+mod delivered;
+pub(super) mod ended;
 mod judged;
 pub(super) mod kinds;
 
@@ -20,7 +22,7 @@ use wire::flow::{
 };
 use wire::log::Event;
 
-use super::advance::{accepted, platform, unheld};
+use super::advance::{accepted, unheld};
 use super::{Both, MANY, POOL, card, line, offered, order};
 use crate::policy::policy;
 
@@ -47,7 +49,7 @@ impl Both {
     pub(super) async fn building(&mut self, lease: LeaseNumber, count: u32) {
         for (n, made) in (1..).zip(self.created(5, count).await) {
             self.written(6, &[accepted(made)]).await;
-            self.advance_unread(7, lease, made).await;
+            self.advanced(7, lease, made).await;
             self.written(8, &[line(made, started())]).await;
             self.claimed(9, lease, n, 1).await;
         }
@@ -82,24 +84,16 @@ impl Both {
 
     /// Takes the organisation's next arrival at `seconds` for the lease `lease`.
     pub(super) async fn takes(&self, seconds: u32, lease: LeaseNumber) -> Result<Taking, Failure> {
-        self.takes_on(&self.board(seconds), lease).await
+        self.takes_on(self.board(seconds), lease).await
     }
 
     /// Takes the organisation's next arrival for the lease `lease` on `board`, the board's store as it is or as twisted.
     async fn takes_on<B: Inbox<Unit = Transaction>>(
         &self,
-        board: &B,
+        board: B,
         lease: LeaseNumber,
     ) -> Result<Taking, Failure> {
-        take_once(
-            board,
-            &self.flow(),
-            &self.attempts(),
-            &self.access(),
-            platform(),
-            lease,
-        )
-        .await
+        take_once(&self.parts(board), lease).await
     }
 
     /// Returns how many claims of its attempt 1 the log holds of the card `n`.
@@ -315,7 +309,7 @@ async fn a_taking_overtaken_by_a_kept_policy_keeps_nothing_and_the_next_look_tak
     let kept = Mutex::new([Some(policy()), None, Some(unheld())].into());
     let late = Twisted::new(both.board(11), Twist::KeptAfterThePolicy(kept));
 
-    let overtaken = both.takes_on(&late, lease).await;
+    let overtaken = both.takes_on(late, lease).await;
     let claims = both.claims(1).await;
     let left = (both.next().await, both.last_taken().await);
     let took = both.takes(12, lease).await;
@@ -344,7 +338,7 @@ async fn an_arrival_whose_card_holds_a_newer_programs_line_waits_and_is_answered
     both.arrived(1, 1).await;
     let newer = Twisted::new(both.board(11), Twist::Newer);
 
-    let waits = both.takes_on(&newer, lease).await;
+    let waits = both.takes_on(newer, lease).await;
     let claims = both.claims(1).await;
     let left = (both.next().await, both.last_taken().await);
     both.remove().await;
@@ -376,7 +370,7 @@ async fn an_organisations_arrival_is_found_among_all_and_taken_in_its_own_unit_a
     both.arrived(1, 1).await;
     let forge = Scripted::default();
 
-    let before = both.engine(11, &forge).organisations_with_work().await;
+    let before = both.engine(11, &forge).organisations_with_work(None).await;
     let mut seen = Vec::new();
     for name in ["acme", "beta"] {
         both.within(name);
@@ -384,7 +378,7 @@ async fn an_organisations_arrival_is_found_among_all_and_taken_in_its_own_unit_a
         seen.push((took, both.claims(1).await));
     }
     both.at_rest(12, lease).await;
-    let after = both.engine(13, &forge).organisations_with_work().await;
+    let after = both.engine(13, &forge).organisations_with_work(None).await;
     both.within("acme");
     let place = both.last_taken().await;
     both.remove().await;

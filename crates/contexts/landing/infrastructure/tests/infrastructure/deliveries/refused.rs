@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What is refused of a read event's body, against law 19 of `docs/spec/landing.md`.
 
-use firstorder_landing_infrastructure::deliveries::{Unreadable, said};
+use firstorder_landing_infrastructure::deliveries::said;
+use landing_ports::Unreadable;
 use serde_json::{Value, json};
 
-use super::bodies::{EVENTS, body, event, only, with, without};
+use super::bodies::{body, event, only, read_events, with, without};
 
 /// Returns each field that the event `name` needs, by its path.
 fn needed(name: &str) -> &'static [&'static str] {
@@ -83,7 +84,7 @@ fn assert_refused(name: &str, body: &Value, refused: Unreadable) {
 /// - each event with no sender is refused `Missing`, with the path of the sender's login, a push and a thread as the others.
 #[test]
 fn a_read_event_is_refused_by_the_path_of_the_field_that_it_lacks() {
-    for name in EVENTS {
+    for name in read_events() {
         for path in needed(name) {
             assert_refused(name, &without(name, path), Unreadable::Missing(path));
             assert_refused(
@@ -121,7 +122,7 @@ fn a_read_event_is_refused_by_the_path_of_the_field_that_it_lacks() {
 /// - each says what the whole body says.
 #[test]
 fn a_read_event_needs_no_field_but_those_whose_lack_refuses_it() {
-    for name in EVENTS {
+    for name in read_events() {
         let mut paths = needed(name).to_vec();
         if name == "issue_comment" {
             paths.push("issue.pull_request");
@@ -188,7 +189,7 @@ fn a_refusal_quotes_nothing_and_a_body_that_is_no_object_is_refused() {
         refused.to_string(),
         "The delivery's `sha` is not of the form that the program reads."
     );
-    for name in EVENTS.into_iter().chain(["invented_event"]) {
+    for name in read_events().into_iter().chain(["invented_event"]) {
         let form = format!("payload={}", body("status"));
         for text in ["[]", form.as_str()] {
             assert_eq!(

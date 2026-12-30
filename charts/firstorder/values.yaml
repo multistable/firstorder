@@ -25,6 +25,16 @@ front:
   resources:
     cpu: 100m
     memory: 256Mi
+  # The key that the front signs each attempt's token with, its private half: the `secret` and the
+  # `key` of a Secret that exists, which the front alone is given, and always, since it does not
+  # start without one. No Secret named here exists until a deployment makes it: until then a
+  # front's pod waits for it, and nothing signs.
+  signingKey:
+    secret: firstorder-front
+    key: signing-key.pem
+  # `checkingKey`, where it is given, names the public half alone of one more key, the next or a
+  # former one, by which the front signs nothing and whose tokens it takes: the `secret` and the
+  # `key` of a Secret that exists. Where it is not, the front takes its own key's tokens alone.
   # `deliverySecret`, where it is given, names the secret that the forge's app signs each of its
   # deliveries with, as the `secret` and the `key` of a Secret that exists: the front alone is
   # given it, to check each delivery by. Where it is not, the front is passed none.
@@ -106,6 +116,11 @@ database:
   authority:
     configMap: firstorder-database-authority
     key: ca.pem
+  # `region`, where it is given, names the region of AWS that the database stands in, as
+  # `eu-west-2`, for which the program signs a login by `token`: the front, the engine and the
+  # job before a roll-out are each given it, as `AWS_REGION`. It has no default, and is always
+  # given where a database role below logs in by `token`.
+
   # A login is `password`, from a Secret that exists, or `token`, through the identity of the
   # workload's own service account: one of the two.
   roles:

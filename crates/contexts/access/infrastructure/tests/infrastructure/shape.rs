@@ -68,9 +68,9 @@ async fn the_database_roles_pass_no_row_rule_by() {
     assert_eq!(flaws, Ok(vec![]));
 }
 
-/// Access's migrations keep each organisation's rows apart: every table but the list of organisations and the history carries the organisation's key `org`, under the row rule, first in each of its unique indexes and foreign keys, and no view or function runs with its owner's rights.
+/// Access's migrations keep each organisation's rows apart: every table but the list of organisations, the routes and the history carries the organisation's key `org`, under the row rule, first in each of its unique indexes and foreign keys, and no view or function runs with its owner's rights.
 ///
-/// Scenario: on an empty database of access's shape, the catalogue is read for the key `org`, with `organisations` and the history named as carrying none.
+/// Scenario: on an empty database of access's shape, the catalogue is read for the key `org`, with `organisations`, `routes` and the history named as carrying none.
 ///
 /// Expected behavior:
 /// - the catalogue finds no gap.
@@ -78,7 +78,12 @@ async fn the_database_roles_pass_no_row_rule_by() {
 async fn the_tables_keep_each_organisations_rows_apart() {
     let empty = Empty::create().await.unwrap();
 
-    let gaps = keyed(empty.database(), "org", &["organisations", HISTORY]).await;
+    let gaps = keyed(
+        empty.database(),
+        "org",
+        &["organisations", "routes", HISTORY],
+    )
+    .await;
     empty.remove().await.unwrap();
 
     assert_eq!(gaps, Ok(vec![]));
@@ -430,7 +435,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
         .err();
     empty.remove().await.unwrap();
 
-    let said = "Another row already holds that id, that token or that identity, which its caller gave again.";
+    let said = "Another row already holds that id, that token, that identity, that state or that secret, which its caller gave again.";
     assert_eq!(
         id,
         Some(Failure::Corrupt(format!(

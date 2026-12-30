@@ -13,6 +13,7 @@ use wire::{Code, Saying, Served};
 use super::super::served;
 use super::super::signing::tests::Folder;
 use super::{QUICK, WAIT, engine, fresh, fresh_with, nowhere, parts};
+use crate::database::tests::opener;
 
 /// How long the roles of a test whose stop is to be cut wait for a lock, and leave a transaction idle: longer than the test waits.
 const LONG: Timeouts = Timeouts {
@@ -90,6 +91,7 @@ async fn outcome(
         WAIT,
         served(
             engine(test, folder),
+            &opener(),
             QUICK,
             || Ok(nowhere()),
             || Ok(stop),

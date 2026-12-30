@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stores of an engine that stops at a call: each passes every call to the real one, and the calls of all of them are counted by one stall, which has the engine wait at the call that the test named.
 //!
-//! Four stores are wrapped, the board's, the flow's, that of the attempts and the flow's cell, and so is what gives the engine its parts in one organisation. Access's store and the board's cell are not: a beat calls each once, for a read, and the instants before that read and after it are those of the wrapped calls that come before it and after it.
+//! Five stores are wrapped, the board's, the flow's, those of the attempts and of the effects, and the flow's cell, and so is what gives the engine its parts in one organisation. Access's store and the board's cell are not: a beat calls each once, for a read, and the instants before that read and after it are those of the wrapped calls that come before it and after it.
 
 mod flow;
 
@@ -13,14 +13,16 @@ use std::sync::{Arc, Mutex};
 use board_application::Read;
 use board_ports::{
     Arrival, ArrivalNumber, Chained, Facts, Failure as Board, Followed, KeptArrival, KeptObject,
-    KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, PolicyAndObjects, Replay,
-    Wanted,
+    KeptPolicy, KeptReceipt, Line, ListReader, ListedCards, Locking, Paged, PolicyAndObject,
+    PolicyAndObjects, Replay, Wanted,
 };
 use flow_application::{KeptAttempt, OfferTo};
 use flow_ports::{Failure as Flow, KeptOffer};
 use tokio::sync::Notify;
 use wire::Time;
-use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
+use wire::board::{
+    ActorId, BoardId, CardFilter, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq,
+};
 use wire::flow::{AttemptRef, SignedOrder, TurnNumber, WorkOrder};
 use wire::log::Entry;
 use wire::object::Id;
@@ -259,6 +261,17 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
     async fn linked(&self, address: &str) -> Result<Vec<CardId>, Board> {
         let acting = self.store.linked(address);
         self.stall.through("linked", acting).await
+    }
+
+    async fn listed(
+        &self,
+        reader: &ListReader,
+        filter: &CardFilter,
+        after: Option<Seq>,
+        limit: NonZeroU16,
+    ) -> Result<ListedCards, Board> {
+        let acting = self.store.listed(reader, filter, after, limit);
+        self.stall.through("listed", acting).await
     }
 
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Board> {

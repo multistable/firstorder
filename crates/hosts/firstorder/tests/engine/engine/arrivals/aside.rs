@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An arrival that the engine keeps failing to take, set aside at its third failure: what is counted as one, what a claim, a return and a word that an attempt is gone each cost their turn once set aside, and how a person has an arrival taken again.
+//! An arrival that the engine keeps failing to take, set aside at its third failure: what is counted as one, what a claim, a return, a word that an attempt has ended and one that it is gone each cost their turn once set aside, and how a person has an arrival taken again.
 
 use flow_application::{
-    Advanced, ArrivalNumber, Attempt, Begin, Failure, LeaseNumber, Step, Taking, Turned, Unable,
-    keep_untaken,
+    Advanced, ArrivalNumber, Attempt, Begin, Dropped, Failure, LeaseNumber, Step, Taking, Turned,
+    Unable, keep_untaken,
 };
 use wire::Sample;
 use wire::access::Kind;
@@ -11,12 +11,12 @@ use wire::board::CommentAdded;
 use wire::flow::{Ending, Loss, Occasion, ReturnedLoss, SessionNumber, TurnNumber};
 use wire::log::Event;
 
-use super::kinds::{counted, loss};
+use super::kinds::{counted, end, loss, stopping};
 use super::{AS_IT_CAME, attempt, reference, taken};
 use crate::engine::advance::accepted;
 use crate::engine::claims::begun;
 use crate::engine::offers::LAPSES_AFTER;
-use crate::engine::{Both, MANY, at};
+use crate::engine::{Both, MANY, at, card, line, stopped};
 use crate::policy::policy;
 
 /// A day, in seconds.
@@ -24,6 +24,10 @@ const DAY: u32 = 86_400;
 
 /// Moves what the engine has taken in the organisation `local` back to none, as a person does by hand.
 const BACK: &str = "UPDATE places SET taken = 0 WHERE org = 'local'";
+
+/// Keeps a policy that does not read as the one in force, which nothing but a hand does.
+const TORN: &str = r#"INSERT INTO policies (org, number, files)
+    SELECT org, max(number) + 1, '{"tags.toml": "= no policy"}' FROM policies GROUP BY org"#;
 
 impl Both {
     /// Fails to take the organisation's next arrival at `seconds` for the lease `lease`, and has the engine keep that it did; returns the number of the arrival that this set aside, or none.
@@ -114,7 +118,7 @@ async fn an_arrival_for_a_card_that_holds_an_unread_line_is_set_aside_at_its_thi
     assert_eq!((next, claims), (Ok(taken(2)), 1));
 }
 
-/// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, by which every arrival fails alike.
+/// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, by which what is told of an attempt fails for the policy and not for itself.
 ///
 /// Scenario: the attempt of a card is told to be claimed, and the arrival's body is written by hand as `{}`. The engine fails to take it twice, and keeps each failure; it keeps one more for a lease that another engine's followed; then, for that later lease, one while the last policy kept, which is written by hand, does not read. One that reads is then kept, and the engine fails once more.
 ///
@@ -132,9 +136,7 @@ async fn a_failure_that_is_not_the_arrivals_own_is_not_counted() {
     let mut aside = vec![both.fails(11, lease).await, both.fails(12, lease).await];
     let later = both.hold(60, None).await.unwrap().number;
     let superseded = both.untaken(61, lease).await;
-    let torn = r#"INSERT INTO policies (org, number, files)
-        SELECT org, max(number) + 1, '{"tags.toml": "= no policy"}' FROM policies GROUP BY org"#;
-    both.empty.kept(torn).await.unwrap();
+    both.empty.kept(TORN).await.unwrap();
     aside.push(both.fails(62, later).await);
     let before = both.last_taken().await;
     both.keep(&policy()).await;
@@ -158,10 +160,10 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     let (mut both, lease) = begun(1).await;
     let made = both.created(5, 1).await.remove(0);
     both.written(6, &[accepted(made)]).await;
-    both.advance_unread(7, lease, made).await;
-    both.advance_unread(8, lease, made).await;
+    both.advanced(7, lease, made).await;
+    both.advanced(8, lease, made).await;
     both.follow(9, lease, MANY).await;
-    let waits = both.advance_unread(10, lease, made).await;
+    let waits = both.advanced(10, lease, made).await;
 
     both.claimed_by_hand().await;
     both.arrived(1, 1).await;
@@ -172,7 +174,7 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     let due = [both.due(82_807).await, both.due(82_808).await];
 
     // The claim was last heard of as the attempt was offered, at 8 s.
-    let lapsed = both.advance_unread(8 + LAPSES_AFTER, lease, made).await;
+    let lapsed = both.advanced(8 + LAPSES_AFTER, lease, made).await;
     let (kept, after) = (both.kept_of(1).await, both.due(DAY).await);
     let entries = both.entries(made).await;
     let kinds: Vec<_> = entries.iter().map(|entry| entry.event.kind()).collect();
@@ -231,6 +233,48 @@ async fn a_return_set_aside_is_made_good_by_its_pools_next_call_and_counts_as_va
     assert_eq!((before, after), (0, 1));
     assert_eq!(next, Advanced::Turned(Turned::Offered(reference(1, 2))));
     assert_eq!(kept, [(attempt(2), Attempt::Offered)]);
+}
+
+/// A word that an attempt has ended, set aside, is made good by the first call of its pool that names the attempt no more, which is not its next where the runner (of a pool) had yet to name it: the attempt of a going turn is lost, vanished, which counts, and its turn goes on with the next; and a stopping turn ends, stopped. How either ended and what it had spent are written nowhere.
+///
+/// Scenario: the attempts of two cards are claimed, and the second's turn is stopping, its attempt leaving. What ran each says that it ended, completed, and the body of each arrival is written by hand as `{}`: the engine fails to take each three times. The pool claims, naming the two, and the engine takes; the pool claims, naming none, and the engine takes what arrived and advances the first card.
+///
+/// Expected behavior:
+/// - each third failure sets its arrival aside, 1 and 2;
+/// - the call that names the two is handed nothing, and tells nothing that the engine takes;
+/// - what the next call tells writes the first card's loss, vanished, which counts, and the second's `turn.ended`, stopped, each with no spend;
+/// - the first card's attempt 2 is offered, and no attempt of the second is kept.
+#[tokio::test]
+async fn an_end_set_aside_is_made_good_by_the_first_call_that_names_its_attempt_no_more() {
+    let (mut both, lease) = begun(2).await;
+    both.building(lease, 2).await;
+    both.written(10, &[line(card(2), stopping())]).await;
+    stopped(&both, 10, lease, 2).await;
+    let mut aside = Vec::new();
+    for (n, seconds) in [(1, 11), (2, 14)] {
+        both.ends(n, 1, Ending::Completed).await;
+        both.unread().await;
+        aside.push(both.fails_thrice(seconds, lease).await);
+    }
+    let before = both.entries(card(2)).await.len();
+
+    let mut program = both.driven(lease, 16);
+    let held = [reference(1, 1), reference(2, 1)];
+    let named = (program.hands(&held).await, program.takes_next().await);
+    program.hands(&[]).await;
+    let first = program.takes(card(1)).await;
+    let entries = program.both.entries(card(2)).await.into_iter().skip(before);
+    let second: Vec<Event> = entries.map(|entry| entry.event).collect();
+    let counts = counted(&program.both, 1).await;
+    let next = program.advances(card(1)).await;
+    let kept = program.both.kept_of(2).await;
+    program.both.remove().await;
+
+    assert_eq!(aside, [set_aside(1), set_aside(2)]);
+    assert_eq!(named, (vec![], Ok(Taking::Nothing)));
+    assert_eq!((first, counts), (vec![loss(1, Loss::Vanished)], 1));
+    assert_eq!((second, kept), (vec![end(1, Ending::Stopped)], vec![]));
+    assert_eq!(next, Advanced::Turned(Turned::Offered(reference(1, 2))));
 }
 
 /// An arrival set aside that says that an attempt is gone is not told again: the attempt keeps its row and its pool's slot, its turn goes on with no next attempt and ends at its limit, and after that end too the slot stays taken, and the card begins no other turn.
@@ -329,4 +373,35 @@ async fn an_arrival_set_aside_is_taken_once_a_person_moves_the_place_back() {
     assert_eq!(failed, (Some(1), 1));
     assert_eq!((again, after), (Ok(taken(1)), Ok(Taking::Nothing)));
     assert_eq!((claims, left), ([1, 1], None));
+}
+
+/// A delivery whose arrival's body, which the program wrote, does not read is set aside as any other arrival that keeps failing is, once a policy that reads is in force, and one after it is taken; one whose own body, which the forge wrote, does not read is taken and dropped.
+///
+/// Scenario: two deliveries are kept, and the body of the first's arrival, which holds the name of the delivery's event and the delivery's own body, is written by hand as `{}`. A policy that does not read is kept by hand, and the engine fails to take the first three times, and keeps each failure; one that reads is kept, and it does so three times more. It then takes once, over a forge that reads nothing of the second's body.
+///
+/// Expected behavior:
+/// - the three failures under the policy that does not read set nothing aside, and the place stays at none, so that the second waits;
+/// - of the three after them, the first two set nothing aside, and the third sets the arrival 1 aside;
+/// - the second is taken, and dropped as unreadable, by its event's name;
+/// - the arrival 1 is the first that the inbox holds and none took.
+#[tokio::test]
+async fn a_delivery_whose_arrivals_body_does_not_read_is_set_aside() {
+    let both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    both.delivered(1, "push", "{}").await;
+    both.unread().await;
+    both.delivered(2, "push", "{}").await;
+
+    both.empty.kept(TORN).await.unwrap();
+    let uncounted = both.fails_thrice(11, lease).await;
+    both.keep(&policy()).await;
+    let failed = both.fails_thrice(14, lease).await;
+    let next = both.takes(17, lease).await;
+    let left = both.next().await;
+    both.remove().await;
+
+    let unreadable = Dropped::Unreadable("push".parse().unwrap());
+    assert_eq!(uncounted, [(None, 0); 3]);
+    assert_eq!(failed, set_aside(1));
+    assert_eq!((next, left), (Ok(Taking::Dropped(unreadable)), Some(1)));
 }

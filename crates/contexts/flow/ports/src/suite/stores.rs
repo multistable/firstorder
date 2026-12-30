@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a store's tests hand the suite: the store of an organisation over a fresh database, that of its pools, that of its attempts, the cell's side over it, the units that the board's store of that organisation would begin, one bound to none, a claim of the lease that is not kept yet, a place kept by another writer, a pool and a pause made, an attempt offered and one claimed, and the few things that only they can do.
+//! What a store's tests hand the suite: the store of an organisation over a fresh database, that of its pools, that of its attempts, that of its effects, the cell's side over it, the units that the board's store of that organisation would begin, one bound to none, a claim of the lease that is not kept yet, a place kept by another writer, a pool and a pause made, an attempt offered and one claimed, and the few things that only they can do.
 
 use std::future::Future;
 
@@ -10,9 +10,9 @@ use wire::board::{CardId, Seq};
 use wire::flow::{TurnNumber, WorkOrder};
 
 use crate::suite::given::{ORGANISATION, organisation};
-use crate::{Attempts, Cell, Pools, Store};
+use crate::{Attempts, Cell, Effects, Pools, Store};
 
-/// What a store's tests hand each clause: a fresh database with the flow's shape, in which no lease was claimed, the store of each organisation, that of its pools and that of its attempts over it, the cell's side over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
+/// What a store's tests hand each clause: a fresh database with the flow's shape, in which no lease was claimed, the store of each organisation, that of its pools, that of its attempts and that of its effects over it, the cell's side over it, and units of the board's store of each. A clause takes the suite's organisation, `acme`, unless it names another.
 pub trait Stores {
     /// The store under test, over the fresh database.
     type Store: Store;
@@ -25,6 +25,9 @@ pub trait Stores {
 
     /// The attempts' side of the store under test, over the same database, in the same units.
     type Attempts: Attempts<Unit = <Self::Store as Store>::Unit>;
+
+    /// The effects' side of the store under test, over the same database, in the same units.
+    type Effects: Effects<Unit = <Self::Store as Store>::Unit>;
 
     /// Returns a handle on the store of the organisation `id`: each call another handle, over the same database, whose reads outside a unit are in that organisation.
     fn store_of(&self, id: &OrganisationId) -> Self::Store;
@@ -47,6 +50,9 @@ pub trait Stores {
     fn attempts(&self) -> Self::Attempts {
         self.attempts_of(&organisation(ORGANISATION))
     }
+
+    /// Returns a handle on the store of the effects of the organisation `id`, over the same database.
+    fn effects_of(&self, id: &OrganisationId) -> Self::Effects;
 
     /// Returns a handle on the store of the suite's organisation, as [`Stores::store_of`] does.
     fn store(&self) -> Self::Store {
