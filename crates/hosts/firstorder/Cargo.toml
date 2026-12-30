@@ -36,8 +36,7 @@ flow-infrastructure.workspace = true
 flow-ports.workspace = true
 flow-processes.workspace = true
 # The random bytes of a first token, of an invitation's code, of each id that the program draws
-# for an actor or a grant, of a card command's key, of a pool's token, and of the attempt token
-# that a claim is handed with.
+# for an actor or a grant, of a card command's key, and of a pool's token.
 getrandom = { version = "0.4.3", default-features = false }
 # The digits of a repository's digest, which name the folders of its Postgres.
 hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
@@ -45,14 +44,23 @@ hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
 landing-application.workspace = true
 landing-domain.workspace = true
 landing-infrastructure.workspace = true
+# `user`: who runs the program, whom the file of a key that the front signs with has to be of.
+nix = { version = "0.32.0", default-features = false, features = ["user"] }
 # The built files of the program's pages, which `serve` answers.
 pages.workspace = true
 pg.workspace = true
 # The Postgres that `up` runs itself, where no database is named. It is taken by its path,
 # since no other crate's code imports it.
 postgres-server = { package = "firstorder-postgres-server", path = "../../utils/postgres-server" }
+# The signatures of the tokens that the front hands out, over the one crypto library of the
+# build. No feature: `std`, whose errors say nothing that the program tells, and the features
+# of other machines.
+ring = { version = "0.17.14", default-features = false }
 # The supervisor of an attempt, which `main` runs where the program is started under its name.
 runner.workspace = true
+# The reader of PEM, of the files of the keys that the front signs with and checks by:
+# `alloc`, a key read into memory.
+rustls-pki-types = { version = "1.16.0", default-features = false, features = ["alloc"] }
 # The board's rules read a case's arguments into types of their own.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 serde_json.workspace = true

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // What the port of every page shares: the facts of the frame round it, and how an act of it ends.
-import type { Refused } from "firstorder-kit/refusal";
+import type { RefusalDrawn } from "firstorder-kit/refusal";
 
 /** What every page's port gives its frame. */
 export interface FramePort {
@@ -12,7 +12,7 @@ export interface FramePort {
   /** The instant that the port's facts were read at, by which a day is today and a wait has its length. */
   readonly now: string;
   /** Finds pieces by their key and their title. */
-  readonly search: (words: string) => Promise<readonly Found[] | Refused>;
+  readonly search: (words: string) => Promise<readonly Found[] | RefusalDrawn>;
 }
 
 /** A piece that a search found. */
@@ -22,4 +22,4 @@ export interface Found {
 }
 
 /** How an act of a port ends: done, or refused, as the server wrote it. It never throws. */
-export type Done = Promise<"done" | Refused>;
+export type Done = Promise<"done" | RefusalDrawn>;

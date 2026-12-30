@@ -155,25 +155,34 @@ fn no_two_arguments_of_a_command_are_printed_under_one_name() {
     assert_eq!(shared(&planted), ["card"]);
 }
 
-/// A command that opens a database prints and offers to run again all that its line gave, each word one of a shell, but the database's address, which has a placeholder in its place and is printed nowhere.
+/// A command that opens a database prints and offers to run again all that its line gave, each word one of a shell, but the database's address and what names the file of a key, each of which has a placeholder in its place and is printed nowhere.
 ///
 /// Scenario: `serve` with each of its flags, the database's first and the part, `front`, last; `org create` with a first token's file `it's`, which a shell would part, and its database in the middle; and `dev replay` with its database; each read by its form.
 ///
 /// Expected behavior:
-/// - `serve` prints its part and its address to listen on, and its line to run again gives the two as they were typed, and then `--database <database>`;
+/// - `serve` prints its part and its address to listen on, and its line to run again gives the two as they were typed, and then `--signing-key <signing_key> --checking-key <checking_key> --database <database>`;
 /// - `org create` prints its id, its first admin's address, the first token's file and the server's address; its line to run again gives the four as they were typed, the file between quotes, and then `--database <database>`;
 /// - `dev replay` prints nothing, and its line gives `--database <database>`;
-/// - each line says what running it does, and that `database` is the one that was given before.
+/// - each line says what running it does, and that each placeholder is what was given before.
 #[test]
-fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_its_address() {
+fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_what_is_withheld() {
     let address = "--database postgresql://db.example/firstorder";
-    let params = json!({"database": {"description": "The database that was given before."}});
+    let placeholders = |names: &[&str]| {
+        let held = names.iter().map(|name| {
+            let description = format!("The {name} that was given before.");
+            ((*name).to_owned(), json!({ "description": description }))
+        });
+        Value::Object(held.collect())
+    };
     let lines = [
         (
             SERVE,
-            format!("{address} --listen 127.0.0.1:0 --part front"),
+            format!(
+                "{address} --listen 127.0.0.1:0 --checking-key last.pem --signing-key key.pem --part front"
+            ),
             json!({"part": "front", "listen": "127.0.0.1:0"}),
-            "firstorder serve --part front --listen 127.0.0.1:0 --database <database>",
+            "firstorder serve --part front --listen 127.0.0.1:0 --signing-key <signing_key> --checking-key <checking_key> --database <database>",
+            placeholders(&["signing_key", "checking_key", "database"]),
         ),
         (
             ORG_CREATE,
@@ -182,16 +191,18 @@ fn the_line_to_run_again_of_a_command_that_opens_a_database_holds_all_but_its_ad
             ),
             json!({"id": "acme", "admin": "ada@example.com", "first_token": "it's", "server": "http://127.0.0.1:7171"}),
             r"firstorder org create acme --admin ada@example.com --first-token 'it'\''s' --server http://127.0.0.1:7171 --database <database>",
+            placeholders(&["database"]),
         ),
         (
             DEV_REPLAY,
             address.to_owned(),
             json!({}),
             "firstorder dev replay --database <database>",
+            placeholders(&["database"]),
         ),
     ];
 
-    for (command, line, args, again) in lines {
+    for (command, line, args, again, params) in lines {
         let line = words(&line);
         let given = reading(&command.form, &line).unwrap();
 
