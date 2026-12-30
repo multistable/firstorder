@@ -35,8 +35,8 @@ impl Location {
     /// use firstorder_wire::Location;
     ///
     /// assert_eq!(
-    ///     Location::value(&["tag", "a~b/c", "route", "lead"]),
-    ///     Location::Value { pointer: "/tag/a~0b~1c/route/lead".to_owned() },
+    ///     Location::value(&["board", "0", "types", "a~b/c"]),
+    ///     Location::Value { pointer: "/board/0/types/a~0b~1c".to_owned() },
     /// );
     /// ```
     #[must_use]
