@@ -83,7 +83,7 @@ pub enum Method {
     Post,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and of the reads a card's, and the feed's, line by line; the settings' is not yet: access's page says what else judges who may act. Each endpoint takes the types of token that it names and no other: a pool's own alone where a pool's runner (of a pool) alone calls it, and a laptop's or an automation's everywhere else.
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and of the reads a card's, and the feed's, line by line; the settings' is not yet: access's page says what else judges who may act. Which types of token an endpoint takes is no word of its row: the board's endpoints take one list, a laptop's and an automation's, and those of a pool's runner (of a pool) another, a pool's alone; and each refuses every other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.

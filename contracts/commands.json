@@ -112,7 +112,7 @@
     "ActorId": {
       "type": "string",
       "format": "uuid",
-      "description": "An actor's id: a person's, an agent's or the platform's."
+      "description": "An actor's id: a person's, an agent's, an automation's or the platform's."
     },
     "Addressee": {
       "description": "Whom words or an ask are for: who, never where, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.",
