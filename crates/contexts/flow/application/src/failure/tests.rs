@@ -29,6 +29,7 @@ fn a_store_that_was_busy_or_lost_alone_may_pass() {
         Failure::Access(Access::Lost),
         Failure::Board(Board::Raced),
         Failure::Board(Board::Misused("out of order")),
+        Failure::Board(Board::Unread("does not read".to_owned())),
         Failure::Board(Board::Corrupt("does not read".to_owned())),
         Failure::Flow(Flow::Superseded),
         Failure::Flow(Flow::Misused("out of order")),

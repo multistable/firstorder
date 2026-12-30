@@ -9,8 +9,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
-/// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the folders where it looks for its credentials file, those where `up` keeps a Postgres of its own, the user's name, which `up` reads, and the proxies that the client is built to take none of.
-pub(crate) const READ: [&str; 14] = [
+/// The variables of a caller's environment that the program reads, which no program that a test starts inherits: a test sets those that it asks for. They are each variable that the program names, the folders where it looks for its credentials file, those where `up` keeps a Postgres of its own, the user's name, which `up` reads, the proxies that the client is built to take none of, and the file and the folder of the authorities that it believes in place of the machine's.
+pub(crate) const READ: [&str; 16] = [
     cli::LOG_VARIABLE,
     cli::DATABASE_VARIABLE,
     cli::FORGE_TOKEN_VARIABLE,
@@ -25,6 +25,8 @@ pub(crate) const READ: [&str; 14] = [
     "LOGNAME",
     "NO_PROXY",
     "no_proxy",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
 ];
 
 /// Returns the built program with `words`, reading none of [`READ`] from the caller, its input closed and its output and its errors kept. Every test of the built program makes it here.

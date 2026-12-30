@@ -43,14 +43,15 @@ async fn a_beat_holds_then_follows_then_advances_each_card_due_in_order() {
                     set_aside: None,
                     followed: Following::Followed {
                         lines: 0,
-                        more: false
+                        more: false,
+                        unread: vec![],
                     },
                     advanced: vec![
                         (card(1), Ok(Advanced::Retired)),
                         (card(2), Ok(Advanced::Retired)),
                         (card(3), Ok(Advanced::Retired)),
                     ],
-                    rested: None,
+                    performed: Ok(vec![]),
                 })
             )],
             unrenewed: None,

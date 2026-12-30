@@ -32,7 +32,7 @@ impl OpenedBy {
     }
 }
 
-/// Reads why the database at `address` could not be opened for `command`: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; refused by the program, since the server's certificate was not believed, `usage` too, with a fix that speaks of the certificates and the host; a failure of the driver's, for which Postgres gave no code, as where the server asks for a way to sign in that the driver lacks, `usage` too, beside the server's own refusals, saying only what is known; anything else, a `bug`.
+/// Reads why the database at `address` could not be opened for `command`: not reached, `away`; refused by the server with a code, as for a password that fails or a database that it does not hold, `usage`, since the address is what is wrong; refused by the program, since the server's certificate was not believed, `usage` too, with a fix that speaks of the certificates and the host; refused by the server's TLS, `usage` too, with a fix that speaks of what that server asks for and of what the client gives it; a failure of the driver's, for which Postgres gave no code, as where the server asks for a way to sign in that the driver lacks, or speaks no TLS to an address that asks for it, `usage` too, beside the server's own refusals, saying only what is known; anything else, a `bug`.
 pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) -> Box<Refused> {
     let database = ("database", Value::from(address.to_string()));
     let unopened = match failure {
@@ -41,12 +41,16 @@ pub(crate) fn unopened(failure: &pg::Failure, address: &Address, command: &str) 
             &format!("The database at `{address}` was not opened. {failure}"),
             "See that `sslrootcert`, in the database's address, names the certificate of the authority that signed the server's; that the address names the server by a host that the server's certificate names; and that the server's certificate is in date.",
         ),
+        pg::Failure::Declined { words: _ } => Refused::usage(
+            &format!("The database at `{address}` was not opened. {failure}"),
+            "See that the database's server speaks TLS 1.2 or 1.3; that it serves the host that the address names; and that it asks its clients for a password, and for no certificate of theirs. Look too at a client's certificate that the address names by `sslcert`, or the environment by `PGSSLCERT`, which the server may refuse, and at a host that the address gives in numbers, whose name the server may ask for.",
+        ),
         pg::Failure::Reported {
             code: None,
             words: _,
         } => Refused::usage(
             &format!("The database at `{address}` was not opened. {failure}"),
-            "See that the database asks its clients for a password, plain or SCRAM, which is the way to sign in that this program speaks. If it does, report the refusal, with the line that ran it.",
+            "See that the database asks its clients for a password, plain or SCRAM, which is the way to sign in that this program speaks, and that its server speaks TLS where the address asks for it. If it does, report the refusal, with the line that ran it.",
         ),
         pg::Failure::Reported {
             code: Some(code),
@@ -323,7 +327,7 @@ pub(crate) fn unstored(
         Failure::Misused(sentence) => Refused::bug(&format!(
             "{doing} on the database at `{address}` did not run: {sentence}"
         )),
-        Failure::Corrupt(sentence) => Refused::bug(&format!(
+        Failure::Unread(sentence) | Failure::Corrupt(sentence) => Refused::bug(&format!(
             "{doing} on the database at `{address}` did not run: {sentence}"
         )),
     };

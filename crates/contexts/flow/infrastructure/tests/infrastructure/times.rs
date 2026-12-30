@@ -52,7 +52,7 @@ async fn a_time_before_the_least_that_postgres_keeps_is_refused_where_it_is_give
     let ten = NonZeroU16::new(10).unwrap();
     let read = store.due(before, ten).await.err();
     let read_by_the_least = store.due(Time::from(Timestamp::MIN), ten).await.err();
-    let across = empty.cell(before).organisations_due().await.err();
+    let across = empty.cell(before).organisations_due(None).await.err();
     let unit = store
         .fence(empty.begin(at(1, 0)).await, number)
         .await

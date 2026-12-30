@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of organisations kept apart: the platform's database role reaches an organisation's places and due times in that organisation's transactions alone, and reads every organisation's, and writes none, in a transaction bound to none; it reaches an organisation's attempts in that organisation's transactions alone; and the engine's place and the cards' due times that a release before this one kept are the organisation `local`'s, and that release keeps no due time on a database that this one migrated.
+//! What only Postgres shows of organisations kept apart: the platform's database role reaches an organisation's places, due times and effects in that organisation's transactions alone, and reads every organisation's, and writes none, in a transaction bound to none; it reaches an organisation's attempts in that organisation's transactions alone; and the engine's place and the cards' due times that a release before this one kept are the organisation `local`'s, and that release keeps no due time on a database that this one migrated.
 
 use firstorder_flow_infrastructure::HISTORY;
 use flow_ports::suite::{Stores, at, card};
@@ -16,12 +16,12 @@ fn id(text: &str) -> OrganisationId {
     text.parse().unwrap()
 }
 
-/// The engine's places and the cards' due times are reached, by the platform's database role, in their organisation's transactions alone; in a transaction bound to none, it reads every organisation's, and writes none.
+/// The engine's places, the cards' due times and the effects are reached, by the platform's database role, in their organisation's transactions alone; in a transaction bound to none, it reads every organisation's, and writes none.
 ///
-/// Scenario: as the platform's database role, a transaction bound to `acme` keeps its place at the line 1 and its card 1 due, and one bound to `beta` its place at the line 2 and its card 1 due. The platform's database role then reads every place and every due time by hand, in a transaction bound to `acme`, in one bound to `beta` and in one bound to none. Last, in a transaction bound to none and in one bound to `acme`, it moves `beta`'s place and its due times, and keeps a place of `beta`'s.
+/// Scenario: as the platform's database role, a transaction bound to `acme` keeps its place at the line 1, its card 1 due and an effect that the card owes, and one bound to `beta` its place at the line 2 and as much. The platform's database role then reads every place, every due time and every effect by hand, in a transaction bound to `acme`, in one bound to `beta` and in one bound to none. Last, in a transaction bound to none and in one bound to `acme`, it moves `beta`'s place, its due times and its effects, and keeps a place of `beta`'s.
 ///
 /// Expected behavior:
-/// - bound to `acme`, it reads `acme`'s place and card alone; bound to `beta`, `beta`'s alone; bound to none, both organisations';
+/// - bound to `acme`, it reads `acme`'s place, card and effect alone; bound to `beta`, `beta`'s alone; bound to none, both organisations';
 /// - in either of the last two, each move reaches no row, and the keeping is refused by the row rule, with the code of a right not held, `42501`.
 #[tokio::test]
 async fn the_platform_reaches_an_organisations_rows_in_its_transactions_alone_and_reads_all_bound_to_none()
@@ -31,18 +31,21 @@ async fn the_platform_reaches_an_organisations_rows_in_its_transactions_alone_an
         (
             "acme",
             "INSERT INTO places (org, followed) VALUES ('acme', 1);
-            INSERT INTO runs (org, card, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', now())",
+            INSERT INTO runs (org, card, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', now());
+            INSERT INTO effects (org, id, card, kind, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000001', 1, now())",
         ),
         (
             "beta",
             "INSERT INTO places (org, followed) VALUES ('beta', 2);
-            INSERT INTO runs (org, card, due_at) VALUES ('beta', '00000000-0000-0000-0000-000000000001', now())",
+            INSERT INTO runs (org, card, due_at) VALUES ('beta', '00000000-0000-0000-0000-000000000001', now());
+            INSERT INTO effects (org, id, card, kind, due_at) VALUES ('beta', '00000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000001', 1, now())",
         ),
     ] {
         empty.kept_in(org, kept).await.unwrap();
     }
     let read = "SELECT org, followed::text FROM places
-        UNION ALL SELECT org, card::text FROM runs ORDER BY 1, 2";
+        UNION ALL SELECT org, card::text FROM runs
+        UNION ALL SELECT org, id::text FROM effects ORDER BY 1, 2";
     let mut rows = Vec::new();
     for key in [Some("acme"), Some("beta"), None] {
         let mut reading = match key {
@@ -61,21 +64,24 @@ async fn the_platform_reaches_an_organisations_rows_in_its_transactions_alone_an
 
     let row = |org: &str, value: &str| (org.to_owned(), value.to_owned());
     let first = "00000000-0000-0000-0000-000000000001";
-    let (acme, beta) = (
-        vec![row("acme", first), row("acme", "1")],
-        vec![row("beta", first), row("beta", "2")],
-    );
+    let owed = "00000000-0000-0000-0000-00000000001";
+    let rows_of = |org, n| {
+        let owed = format!("{owed}{n}");
+        vec![row(org, first), row(org, &owed), row(org, n)]
+    };
+    let (acme, beta) = (rows_of("acme", "1"), rows_of("beta", "2"));
     assert_eq!(rows, [acme.clone(), beta.clone(), [acme, beta].concat()]);
-    let refused = (0, 0, Some("42501".to_owned()));
+    let refused = (vec![0; 3], Some("42501".to_owned()));
     assert_eq!((unbound, in_acme), (refused.clone(), refused));
 }
 
-/// In `writing`, moves `beta`'s place and its cards' due times, then keeps a place of `beta`'s at the line 3, and returns how many rows each move reached and the code with which the keeping was refused, where it was.
-async fn written(mut writing: Transaction) -> (u64, u64, Option<String>) {
+/// In `writing`, moves `beta`'s place, its cards' due times and its effects, then keeps a place of `beta`'s at the line 3, and returns how many rows each move reached and the code with which the keeping was refused, where it was.
+async fn written(mut writing: Transaction) -> (Vec<u64>, Option<String>) {
     let mut moved = Vec::new();
     for statement in [
         "UPDATE places SET followed = 9 WHERE org = 'beta'",
         "UPDATE runs SET due_at = NULL WHERE org = 'beta'",
+        "UPDATE effects SET tries = 9 WHERE org = 'beta'",
     ] {
         let done = sqlx::query(statement)
             .execute(writing.connection())
@@ -88,7 +94,7 @@ async fn written(mut writing: Transaction) -> (u64, u64, Option<String>) {
         .await
         .err()
         .map(|error| TestDatabase::code(&Postgres::of(&error)));
-    (moved[0], moved[1], kept)
+    (moved, kept)
 }
 
 /// The attempts are reached, by the platform's database role, in their organisation's transactions alone, bound to none among them: no statement of its reads, stops or removes another organisation's, and none makes one.

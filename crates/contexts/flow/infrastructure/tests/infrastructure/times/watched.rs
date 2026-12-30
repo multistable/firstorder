@@ -62,16 +62,16 @@ async fn the_fleets_row_missing_is_corrupt_for_the_read_of_when_the_lease_runs_o
 
 /// The migration that grants the callers' database role the read of when the lease runs out is refused, on a database that ran those before it, where its run is not told that role's name; and it keeps nothing, so that a later run told it grants that read, and no other of the fleet's row.
 ///
-/// Scenario: an empty database runs the flow's migrations before the eleventh, told both names; then every migration, told only the platform's; then the versions that ran are read; then every migration is run, told both, after which the callers' database role reads when the lease runs out, and by hand the lease's number.
+/// Scenario: an empty database runs the flow's migrations before the twelfth, told both names; then every migration, told only the platform's; then the versions that ran are read; then every migration is run, told both, after which the callers' database role reads when the lease runs out, and by hand the lease's number.
 ///
 /// Expected behavior:
-/// - the second run is refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds the first ten;
+/// - the second run is refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds the first eleven;
 /// - the third runs; the callers' database role reads that no engine ever had the lease, and the read of its number is refused, with the code of a right not held, `42501`.
 #[tokio::test]
 async fn a_run_that_grants_the_callers_when_the_lease_runs_out_untold_is_refused_and_keeps_nothing()
 {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
-    empty.migrated_below(11).await.unwrap();
+    empty.migrated_below(12).await.unwrap();
     let platforms = &TestDatabase::ROLES.told()[1..];
     let untold = pg::migrate(empty.database(), HISTORY, sqlx::migrate!(), platforms).await;
     let versions = empty.versions().await.unwrap();
@@ -92,7 +92,7 @@ async fn a_run_that_grants_the_callers_when_the_lease_runs_out_untold_is_refused
         code: Some("P0001".to_owned()),
         words: "The flow's migrations grant the callers' database role the read of when the engine's lease runs out, and were not told its name: tell the run each, as the settings `firstorder.callers` and `firstorder.platform`, which the flow's `migrate` sets from its `DatabaseRoles`.".to_owned(),
     })));
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     assert_eq!(runs_out, Ok(None));
     assert_eq!(number, Err("42501".to_owned()));
 }

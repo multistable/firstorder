@@ -2,11 +2,12 @@
 //! `--metrics` of `serve`, by the built program: the metrics are answered at the address that it gives and at no other, end with the front, an address that cannot be taken is refused by that flag's name before anything connects, and one that the front answers requests at before anything is opened. What they answer is held beside the router, in `src/serve/tests/metrics.rs`.
 
 use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::process::Command;
 
 use pg::TestDatabase;
 use serde_json::{Value, json};
 
-use super::{LOOPBACK, SCHEMA, VARIABLE, asked, fresh, front_of, serve, stopped};
+use super::{LOOPBACK, SCHEMA, VARIABLE, asked, fresh, front, front_of, serve, stopped};
 use crate::organisations::migrated;
 use crate::running::{Running, ended};
 use crate::schema::admitted;
@@ -71,10 +72,8 @@ async fn the_front_answers_its_metrics_at_their_own_address_and_never_where_it_l
     assert!(TcpStream::connect(metrics).is_err());
 }
 
-/// Runs `serve` of the built program for its front, given `flags` too, on a database at an address that cannot be reached, and returns the status that it exits with and its answer, which the committed schema admits.
-fn refused(flags: &[&str]) -> (Option<i32>, Value) {
-    let mut command = serve(&["--part", "front"]);
-    command.args(flags);
+/// Runs `command`, which runs `serve` for its front, on a database at an address that cannot be reached, and returns the status that it exits with and its answer, which the committed schema admits.
+fn refused(mut command: Command) -> (Option<i32>, Value) {
     command.env(VARIABLE, NOWHERE);
     let (exit, answer) = ended(&mut command);
     assert!(admitted(SCHEMA, &answer), "{answer}");
@@ -93,7 +92,7 @@ fn an_address_of_the_metrics_that_is_held_is_refused_by_its_flag_before_anything
     let held = TcpListener::bind(LOOPBACK).unwrap();
     let taken = held.local_addr().unwrap().to_string();
 
-    let (exit, answer) = refused(&["--listen", LOOPBACK, "--metrics", &taken]);
+    let (exit, answer) = refused(front(&["--listen", LOOPBACK, "--metrics", &taken]));
 
     let refusal = json!({
         "code": "address_taken",
@@ -108,9 +107,9 @@ fn an_address_of_the_metrics_that_is_held_is_refused_by_its_flag_before_anything
     assert_eq!((&answer["error"], &answer["fix"]), (&refusal, &json!(fix)));
 }
 
-/// One address and port both for the requests and for the metrics is refused as what the line gets wrong, before anything is opened, whether the line gives `--listen` or leaves it to its default: each needs a port of its own.
+/// One address and port both for the requests and for the metrics is refused as what the line gets wrong, before anything is opened and before the want of a key is told, whether the line gives `--listen` or leaves it to its default: each needs a port of its own.
 ///
-/// Scenario: the test holds an address of the loopback, and the program is told it both to listen on and for its metrics; then the program is told, for its metrics alone, the address that it listens on where no line says; its database is named each time by an address that cannot be reached.
+/// Scenario: the test holds an address of the loopback, and the program is told it both to listen on and for its metrics; then the program, given no key to sign with, is told, for its metrics alone, the address that it listens on where no line says; its database is named each time by an address that cannot be reached.
 ///
 /// Expected behavior:
 /// - each exits 2 with one line, the refusal `usage`: not `address_taken`, though the test holds the first address, and not `away`;
@@ -121,8 +120,8 @@ fn one_address_for_the_requests_and_the_metrics_is_refused_before_anything_is_op
     let taken = held.local_addr().unwrap().to_string();
     let default = "127.0.0.1:7171";
 
-    let given = refused(&["--listen", &taken, "--metrics", &taken]);
-    let left = refused(&["--metrics", default]);
+    let given = refused(front(&["--listen", &taken, "--metrics", &taken]));
+    let left = refused(serve(&["--part", "front", "--metrics", default]));
 
     for (address, (exit, answer)) in [(taken.as_str(), given), (default, left)] {
         let refusal = json!({
@@ -149,7 +148,12 @@ fn one_address_for_the_requests_and_the_metrics_is_refused_before_anything_is_op
 /// - its fix names `--metrics`, and its details give the address, under `metrics`.
 #[test]
 fn an_address_of_the_metrics_that_is_not_this_machines_is_usage() {
-    let (exit, answer) = refused(&["--listen", LOOPBACK, "--metrics", "192.0.2.1:7172"]);
+    let (exit, answer) = refused(front(&[
+        "--listen",
+        LOOPBACK,
+        "--metrics",
+        "192.0.2.1:7172",
+    ]));
 
     assert_eq!(exit, Some(2), "{answer}");
     assert_eq!(answer["error"]["code"], "usage");

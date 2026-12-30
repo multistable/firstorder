@@ -16,14 +16,19 @@ use crate::engine::{Both, at, card, each, line};
 
 impl Both {
     /// Keeps, for the lease numbered `lease`, in a unit at `seconds`, that the step of `card` failed.
-    pub(super) async fn failed(&self, seconds: u32, lease: LeaseNumber, card: CardId) -> Failing {
+    pub(in crate::engine) async fn failed(
+        &self,
+        seconds: u32,
+        lease: LeaseNumber,
+        card: CardId,
+    ) -> Failing {
         keep_failure(&self.board(seconds), &self.flow(), lease, card)
             .await
             .unwrap()
     }
 
     /// Returns since when `card` has failed and when it is next due, as a unit fenced for the lease numbered `lease` reads them.
-    pub(super) async fn failing(
+    pub(in crate::engine) async fn failing(
         &self,
         lease: LeaseNumber,
         card: CardId,
@@ -124,7 +129,7 @@ async fn an_advance_that_succeeds_clears_since_when_the_card_failed() {
 
     both.failed(10, lease, created).await;
     let (failing, _) = both.failing(lease, created).await;
-    let advanced = both.advance_unread(20, lease, created).await;
+    let advanced = both.advanced(20, lease, created).await;
     let (cleared, _) = both.failing(lease, created).await;
     both.failed(600, lease, created).await;
     let again = both.failing(lease, created).await;

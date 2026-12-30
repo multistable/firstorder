@@ -11,7 +11,7 @@ use wire::board::{CardId, Seq};
 use crate::Failure;
 
 /// What one following of the log did.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Following {
     /// The engine followed `lines` lines (of the log), each of which made its card due where it names one, and its place is past the last of them; `more` where the log held a line past that one when they were read.
     Followed {
@@ -19,12 +19,29 @@ pub enum Following {
         lines: usize,
         /// Whether the log held a line past the last that it followed.
         more: bool,
+        /// Each of those lines that is unread, by its number in the log's order, with the card that it names, where it names one. No later follow meets it, since the place is past it.
+        unread: Vec<(Seq, Option<CardId>)>,
     },
     /// The lease is no longer the engine's: a later one was claimed. Nothing of the unit was kept.
     Superseded,
 }
 
-/// Follows the log once for the engine whose lease is numbered `lease`, in one unit fenced for that lease: reads the engine's place, reads at most `limit` lines after it through the board's feed, makes the card of each line that names one due at the unit's time, whatever the line's kind, one that this program does not know among them, and moves the place past the last line read, one that names no card among them. A unit of no line keeps nothing.
+impl Following {
+    /// Returns the unread lines that the follow went past, as [`Following::Followed`] holds them: none where the lease was another's.
+    #[must_use]
+    pub fn unread(self) -> Vec<(Seq, Option<CardId>)> {
+        match self {
+            Self::Followed {
+                lines: _,
+                more: _,
+                unread,
+            } => unread,
+            Self::Superseded => Vec::new(),
+        }
+    }
+}
+
+/// Follows the log once for the engine whose lease is numbered `lease`, in one unit fenced for that lease: reads the engine's place, reads at most `limit` lines after it through the board's feed, makes the card of each line that names one due at the unit's time, whatever the line's kind, one that this program does not know and one that is unread among them, and moves the place past the last line read, one that names no card among them. An unread line so stops its own card alone, whose advance then fails. A unit of no line keeps nothing.
 ///
 /// The unit stays open over the board's read, which runs on another connection: for that read, it holds the fleet's lock, so that no engine claims a lease or follows meanwhile, and the read of at most `limit` lines bounds how long. Run again once it followed some lines, it follows none of them: the place is past them. A card that a line makes due again stays due at the earlier time.
 ///
@@ -64,6 +81,7 @@ where
     Ok(Following::Followed {
         lines: followed.lines.len(),
         more: followed.head > last,
+        unread: unread(&followed.lines),
     })
 }
 
@@ -79,12 +97,30 @@ fn owed(lines: &[Fed]) -> (Vec<CardId>, Option<Seq>) {
                 card,
                 kind: _,
                 v: _,
-            } => (*seq, *card),
+            }
+            | Fed::Unread { seq, card, kind: _ } => (*seq, *card),
         };
         cards.extend(card);
         through = Some(seq);
     }
     (cards, through)
+}
+
+/// Returns each of `lines` that is unread, by its number, with the card that it names, where it names one.
+fn unread(lines: &[Fed]) -> Vec<(Seq, Option<CardId>)> {
+    lines
+        .iter()
+        .filter_map(|line| match line {
+            Fed::Unread { seq, card, kind: _ } => Some((*seq, *card)),
+            Fed::Line(_)
+            | Fed::Newer {
+                seq: _,
+                card: _,
+                kind: _,
+                v: _,
+            } => None,
+        })
+        .collect()
 }
 
 #[cfg(test)]

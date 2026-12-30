@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE effects\n            SET tries = $3,\n                due_at = timestamptz 'epoch' + $4::bigint * interval '1 second' + $5::bigint * interval '1 microsecond',\n                try_ends_at = timestamptz 'epoch' + $6::bigint * interval '1 second' + $7::bigint * interval '1 microsecond',\n                failing_since = timestamptz 'epoch' + $8::bigint * interval '1 second' + $9::bigint * interval '1 microsecond'\n            WHERE org = $1 AND id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int4",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "82309f57704e4ced1f2682bf78a4b8fcb5565c936061190cb8962f6c11f70635"
+}

@@ -39,7 +39,7 @@ pub(crate) const OTHER: &str = "00000000-0000-4000-8000-000000000002";
 pub(crate) const BETA: &str = "beta";
 
 /// The fix of a path or a method that no endpoint holds: the address of each endpoint, every command on a card under one.
-pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire`.";
+pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}`, `GET /v1/orgs/{org}/policy`, `PUT /v1/orgs/{org}/pools/{pool}`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire`.";
 
 /// A program that serves, with where it listens and a token to call it by.
 pub(crate) struct Served {
@@ -187,6 +187,12 @@ pub(crate) fn place(name: &str) -> PathBuf {
     place
 }
 
+/// Reads the tags of the organisation that `org` gives in the address, by `token`, at what `rest` adds to the address of their list, a tag or a query, and returns what it answers.
+pub(crate) fn tags_of(org: &str, listen: SocketAddr, token: &str, rest: &str) -> (u16, Value) {
+    let path = format!("/v1/orgs/{org}/tags{rest}");
+    http(listen, "GET", &path, &pairs(&by(token, None)), "")
+}
+
 /// Reads the settings of the organisation that `org` gives in the address, by `token`, and returns what it answers.
 pub(crate) fn settings_of(org: &str, listen: SocketAddr, token: &str) -> (u16, Value) {
     http(
@@ -196,6 +202,12 @@ pub(crate) fn settings_of(org: &str, listen: SocketAddr, token: &str) -> (u16, V
         &pairs(&by(token, None)),
         "",
     )
+}
+
+/// Reads the whole policy of the organisation that `org` gives in the address, by `token`, and returns what it answers.
+pub(crate) fn policy_of(org: &str, listen: SocketAddr, token: &str) -> (u16, Value) {
+    let path = format!("/v1/orgs/{org}/policy");
+    http(listen, "GET", &path, &pairs(&by(token, None)), "")
 }
 
 /// Reads the page of the feed that `query` asks for, written with its `?`, of the organisation that `org` gives in the address, by `token`, and returns what it answers.

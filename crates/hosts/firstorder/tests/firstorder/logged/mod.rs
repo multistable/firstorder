@@ -20,17 +20,29 @@ use crate::served_engine::due_long_ago;
 #[path = "../../shared/logged.rs"]
 mod shared;
 
-pub(crate) use shared::{engine, logged, ours};
+pub(crate) use shared::{ENGINE, engine, logged, ours};
 
-/// Whether `line` of the program's standard error is the engine's log line of a beat that met its store lost, of the portion of one in the organisation `local`, of the taking of what arrived there, or of a lease that it could not give back: the board's store's, or the flow's.
+/// Returns the log line, as [`logged`] reads it, of a new connection to a database that is not there now, though the program opened it: at `warn`, with Postgres's code for that, `3D000`, and no name of the database's, its host's or its user's.
+pub(crate) fn no_database() -> Value {
+    json!({
+        "level": "WARN",
+        "event": "database.connection",
+        "outcome": "failed",
+        "code": "3D000",
+        "target": "firstorder_pg::failure",
+    })
+}
+
+/// Whether `line` of the program's standard error is one that its engine leaves once its database is gone: the engine's log line of a beat that met its store lost, of the portion of one in the organisation `local`, of the taking of what arrived there, or of a lease that it could not give back, the board's store's or the flow's; or that of the connection that was not made, [`no_database`].
 pub(crate) fn lost(line: &str) -> bool {
     let line = logged(line);
-    ["board_lost", "flow_lost"].iter().any(|code| {
-        line == engine("engine.beat", None, None, code)
-            || line == engine("engine.portion", Some(LOCAL), None, code)
-            || line == engine("engine.take", Some(LOCAL), None, code)
-            || line == engine("engine.give_back", None, None, code)
-    })
+    line == no_database()
+        || ["board_lost", "flow_lost"].iter().any(|code| {
+            line == engine("engine.beat", None, None, code)
+                || line == engine("engine.portion", Some(LOCAL), None, code)
+                || line == engine("engine.take", Some(LOCAL), None, code)
+                || line == engine("engine.give_back", None, None, code)
+        })
 }
 
 /// Returns `line`, the engine's log line of a card that it failed to advance, without since when the card has failed, which the store's clock gives, once that reads as a time.

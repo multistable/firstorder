@@ -2,7 +2,9 @@
 //! The first admin of an organisation that a command made, while the program serves: they own the cards there, by their grant alone, and act there no more once it is revoked.
 
 use access_application::{Place, Store as _, revoke};
-use board_application::{Addressed, Judging, Sender, Sent, Store, commit, judging, read_card};
+use board_application::{
+    Addressed, Doing, Judging, Sender, Sent, Store, commit, judging, read_card,
+};
 use board_infrastructure::PostgresStore;
 use serde_json::json;
 use wire::Refusal;
@@ -102,7 +104,7 @@ async fn a_first_admin_whose_grant_is_revoked_creates_no_card() {
         role: Role::Owner,
         surface: Surface::Page,
     };
-    let judging = judging(&store, &access).await.unwrap();
+    let judging = judging(&store, &access, Doing::Sending).await.unwrap();
     let stores = (&store, &access);
 
     let first = taken(stores, &judging, &caller, CARD).await;

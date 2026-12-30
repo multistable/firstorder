@@ -14,7 +14,7 @@ pub const FEED_AT: Address = Address {
     path: FEED,
 };
 
-/// The name of [`FEED`]'s query that says after which line the page begins, by its number, as [`after`] reads it. Without it the page begins at the log's first line.
+/// The name of [`FEED`]'s query that says after which line the page begins, by its number, as [`after`] reads it. Without it the page begins at the log's first line. A list of a collection's objects takes an object's id under the same name.
 pub const AFTER: &str = "after";
 
 /// The name of [`FEED`]'s query that says of which card the lines are, by its id. Without it they are the whole log's.

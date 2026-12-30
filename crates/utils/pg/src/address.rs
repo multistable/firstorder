@@ -75,6 +75,14 @@ impl Address {
     pub(crate) const fn options(&self) -> &PgConnectOptions {
         &self.options
     }
+
+    /// Returns whether each connection to it is made over TLS, to a server that is checked: whether it was read with `verify-full`, the one mode of TLS that is taken. That holds through a socket too, where the driver asks its server for TLS as it asks a host's.
+    pub(crate) fn checks_its_server(&self) -> bool {
+        matches!(
+            self.options.get_ssl_mode(),
+            sqlx::postgres::PgSslMode::VerifyFull
+        )
+    }
 }
 
 /// Returns whether `character` is one that a host's name, a socket's folder or a database's name may hold: a letter or a digit of ASCII, `.`, `-` or `_`.

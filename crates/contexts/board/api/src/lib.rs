@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, a page of the feed read, and an organisation's settings read.
+//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, a page of the feed read, an organisation's settings read, its tags read, a page of them or one, and the policy in force read whole.
 //!
 //! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
 //!
@@ -10,6 +10,7 @@
 mod answer;
 mod feed;
 mod objects;
+mod policy;
 mod read;
 
 use std::future::Future;
@@ -22,12 +23,14 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::{MethodFilter, on};
 use board_application::{
-    Addressed, Sender, Sent, SignedIn, Store, access, bearer, caller, card_addressed, commit,
-    judging, token_at, view,
+    Addressed, Doing, Sender, Sent, SignedIn, Store, access, bearer, caller, card_addressed,
+    commit, judging, token_at, view,
 };
 use wire::access::OrganisationId;
 use wire::board::Command;
-use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT, commands};
+use wire::endpoints::{
+    CARD_AT, COMMAND_AT, CREATE_AT, FEED_AT, POLICY_AT, SETTINGS_AT, TAG_AT, TAGS_AT, commands,
+};
 use wire::{Code, Refusal};
 
 pub use crate::answer::fix;
@@ -42,7 +45,7 @@ pub struct Stores<S, A> {
     pub access: A,
 }
 
-/// Returns the board's endpoints, those that `wire::endpoints` names of the cards, of the feed and of the settings, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its token both name, and drops what it made as it ends, so making them must ask the database nothing.
+/// Returns the board's endpoints, those that `wire::endpoints` names of the cards, of the feed, of the settings, of the tags and of the policy, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its token both name, and drops what it made as it ends, so making them must ask the database nothing.
 pub fn endpoints<S, A, M>(stores: M) -> Router
 where
     S: Store + Send + Sync + 'static,
@@ -119,7 +122,8 @@ where
             ),
         )
         .merge(feed::endpoints(stores.clone()))
-        .merge(objects::endpoints(stores))
+        .merge(objects::endpoints(stores.clone()))
+        .merge(policy::endpoints(stores))
 }
 
 /// Returns what the router matches a request's method by, for a `method` that the table of the endpoints declares.
@@ -127,10 +131,11 @@ fn filter(method: wire::endpoints::Method) -> MethodFilter {
     match method {
         wire::endpoints::Method::Get => MethodFilter::GET,
         wire::endpoints::Method::Post => MethodFilter::POST,
+        wire::endpoints::Method::Put => MethodFilter::PUT,
     }
 }
 
-/// Returns whose token `headers` show, and the stores of the token's organisation, which `stores` makes. The token is held to `org`, the text of the path's `{org}`, before any store is made, and is the one thing that the stores are asked here.
+/// Returns whose token `headers` show, the token's organisation, and that organisation's stores, which `stores` makes, for a request that does `doing`. The token is held to `org`, the text of the path's `{org}`, before any store is made, and is the one thing that the stores are asked here.
 ///
 /// # Errors
 ///
@@ -139,20 +144,13 @@ async fn entered<S: Store, A: access::Store>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
     org: &str,
     headers: &HeaderMap,
-) -> Result<(SignedIn, Stores<S, A>), Stop> {
+    doing: Doing,
+) -> Result<(SignedIn, OrganisationId, Stores<S, A>), Stop> {
     let token = token_at(org, token(headers))?;
-    let stores = stores(token.organisation());
-    let signed_in = bearer(&stores.access, &token).await?;
-    Ok((signed_in, stores))
-}
-
-/// Returns the organisation that `org`, a path's `{org}`, names, which the caller's token was held to by [`entered`].
-///
-/// # Errors
-///
-/// The refusal of a text that is no organisation's id, which no token is held to.
-fn its(org: &str) -> Result<OrganisationId, Box<Refusal>> {
-    org.parse().map_err(Box::new)
+    let organisation = token.organisation().clone();
+    let stores = stores(&organisation);
+    let signed_in = bearer(&stores.access, &token, doing).await?;
+    Ok((signed_in, organisation, stores))
 }
 
 /// Runs `work` to its end in a task of its own, so that it ends though its caller goes, and returns its answer, as the command `command` answers it at an endpoint of `method`. Work that did not end is a `bug`, whose sentence says whether it panicked or was cancelled and never writes `error`, whose own text holds the panic's message, which may hold a value from outside.
@@ -185,14 +183,15 @@ async fn created<S: Store, A: access::Store<Unit = S::Unit>>(
     args: Body,
 ) -> Response {
     let work = async {
-        let (signed_in, stores) = entered(stores, &org, &headers).await?;
+        let (signed_in, organisation, stores) =
+            entered(stores, &org, &headers, Doing::Sending).await?;
         let key = key(&headers)?;
         let args = body(&headers, args).await?;
         let create =
             wire::endpoints::create(&args).map_err(|why| not_the_arguments("create", &why))?;
-        let judging = judging(&stores.board, &stores.access).await?;
+        let judging = judging(&stores.board, &stores.access, Doing::Sending).await?;
         let sender = Sender {
-            organisation: &its(&org)?,
+            organisation: &organisation,
             caller: &caller(signed_in, &judging),
         };
         let sent = Sent {
@@ -219,7 +218,8 @@ async fn sent<S: Store, A: access::Store<Unit = S::Unit>>(
     args: Body,
 ) -> Response {
     let work = async {
-        let (signed_in, stores) = entered(stores, &org, &headers).await?;
+        let (signed_in, organisation, stores) =
+            entered(stores, &org, &headers, Doing::Sending).await?;
         if !commands().contains(&name.as_str()) {
             return Err(unknown(&name));
         }
@@ -228,9 +228,9 @@ async fn sent<S: Store, A: access::Store<Unit = S::Unit>>(
         let args = body(&headers, args).await?;
         let command =
             wire::endpoints::read(&name, &args).map_err(|why| not_the_arguments(&name, &why))?;
-        let judging = judging(&stores.board, &stores.access).await?;
+        let judging = judging(&stores.board, &stores.access, Doing::Sending).await?;
         let sender = Sender {
-            organisation: &its(&org)?,
+            organisation: &organisation,
             caller: &caller(signed_in, &judging),
         };
         let sent = Sent {
@@ -255,10 +255,11 @@ async fn shown<S: Store, A: access::Store<Unit = S::Unit>>(
     headers: HeaderMap,
 ) -> Response {
     let work = async {
-        let (signed_in, stores) = entered(stores, &org, &headers).await?;
-        let judging = judging(&stores.board, &stores.access).await?;
+        let (signed_in, organisation, stores) =
+            entered(stores, &org, &headers, Doing::Reading).await?;
+        let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
         let sender = Sender {
-            organisation: &its(&org)?,
+            organisation: &organisation,
             caller: &caller(signed_in, &judging),
         };
         Ok::<_, Stop>(view(&stores.board, &stores.access, &judging, &sender, &card).await?)
@@ -269,7 +270,7 @@ async fn shown<S: Store, A: access::Store<Unit = S::Unit>>(
     }
 }
 
-/// Answers a path that an endpoint holds, whose `{org}`, `{card}` or command is no text once its percent-encoding is read: `bad_request`, before anything else is read.
+/// Answers a path that an endpoint holds, whose `{org}`, `{card}`, `{tag}` or command is no text once its percent-encoding is read: `bad_request`, before anything else is read.
 fn unread(method: &Method, uri: &Uri) -> Response {
     let asked = format!("{method} {}", uri.path());
     refused(
@@ -277,10 +278,10 @@ fn unread(method: &Method, uri: &Uri) -> Response {
         CARD_AT.method,
         bad_request(
             &format!(
-                "No endpoint reads `{asked}`: an `{{org}}`, a `{{card}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
+                "No endpoint reads `{asked}`: an `{{org}}`, a `{{card}}`, a `{{tag}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
             ),
             &format!(
-                "Name the organisation by its id, the card by its id or its key, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{FEED_AT}` and `{SETTINGS_AT}` take them."
+                "Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{TAGS_AT}`, `{TAG_AT}` and `{POLICY_AT}` take them."
             ),
         ),
     )

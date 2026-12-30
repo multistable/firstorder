@@ -154,6 +154,9 @@ fn check_ended_with_its_loop(ended: Result<(), Box<Refused>>) {
         message,
         "The engine's loop ended, and not by the program's stop, so the program ended with it."
     );
-    assert_eq!(fix, "Report the refusal, with the line that ran it.");
+    assert_eq!(
+        fix,
+        "Report the refusal, with the line that ran the program."
+    );
     assert!(details.is_null(), "{details}");
 }

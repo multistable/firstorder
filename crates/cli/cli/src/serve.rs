@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: one of the program's two parts, the front, which serves the API, or the engine, run on a database until a signal stops it. A line names one address, which logs in as one database role, and each part runs as its own, so a line names one part; `up` runs both.
 //!
-//! This crate reads which part to run, the address to listen on, that of the front's metrics and the database's address, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of the front's keys and the database's address, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file and says no name of one back, and knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use serde_json::Value;
 use wire::{Envelope, Saying, Served};
@@ -49,8 +50,21 @@ const PARTS: Choice = Choice {
 pub(crate) const PART: Flag =
     Flag::one_of("--part", PARTS).required_or("run `up`, which runs both parts on one machine");
 
-/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, or two.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The flag that names the file of the key that the front signs its tokens with, which every line that runs the front gives. Its value is never said back, since it may be the key's own text, given in its file's place.
+pub(crate) const SIGNING_KEY: Flag = Flag::valued("--signing-key")
+    .withheld()
+    .not_with("--part", ENGINE);
+
+/// The flag that names the file of the public half of one more key, whose signatures the front takes and which signs nothing. Its value is never said back either, since the private half may be given to it.
+pub(crate) const CHECKING_KEY: Flag = Flag::valued("--checking-key")
+    .withheld()
+    .not_with("--part", ENGINE);
+
+/// The command that makes a key for the front to sign with, whole, as each fix that asks for a key gives it: it writes the key to a new file that its maker alone may read, and prints nothing of it. The shell opens that file, and where one of its name stands already it refuses and runs nothing, so that no key is lost; what it sets for that is set in a shell of its own, and not in its reader's. It asks for the curve by its name, since the `openssl` of macOS writes the curve's numbers where it is not asked, and a key written so is not read.
+pub const MAKES_SIGNING_KEY: &str = "(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > signing-key.pem)";
+
+/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, or two, and only the front signs. It is never printed, since what names the file of a key may be the key's own text.
+#[derive(Clone)]
 pub enum Part {
     /// The front, which answers requests.
     Front {
@@ -58,6 +72,10 @@ pub enum Part {
         listen: SocketAddr,
         /// The address at which its metrics are answered, apart from the API, or none where the line gives none: it has no default, so a front that is not told serves no metrics.
         metrics: Option<SocketAddr>,
+        /// The file of the private key that it signs its tokens with, which is not opened here.
+        signing_key: PathBuf,
+        /// The file of the public half of one more key, whose signatures it takes, where the line names one.
+        checking_key: Option<PathBuf>,
     },
     /// The engine, which listens nowhere.
     Engine,
@@ -85,7 +103,7 @@ pub trait Serve {
     ) -> Result<Served, Box<Refused>>;
 }
 
-/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address is wrong, or that gives the front one address for two, as [`apart`] says, is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens, and that of the metrics only where the line gives one; and none of the engine.
+/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address is wrong, or that gives the front one address for two, as [`apart`] says, or that names no key for the front to sign with, is refused before anything connects, by the first of these that is so. It prints the address to listen on where the line gives none too, since that is where it listens, and that of the metrics only where the line gives one; and none of the engine.
 pub(crate) fn answer(
     named: &dyn Addresses,
     serve: &dyn Serve,
@@ -99,21 +117,28 @@ pub(crate) fn answer(
     let Ok(metrics) = given.value("--metrics").map(str::parse).transpose() else {
         return misread(&SERVE, &METRICS.unread("--metrics"));
     };
+    let mut args = SERVE.args(given);
     let part = match given.value(PART.name) {
         None => return misread(&SERVE, &PART.left_out()),
-        Some(FRONT) => Part::Front { listen, metrics },
+        Some(FRONT) => {
+            args.insert("listen".to_owned(), Value::from(listening));
+            let signing = apart(listen, metrics)
+                .and_then(|()| given.value(SIGNING_KEY.name).ok_or_else(keyless));
+            let signing_key = match signing {
+                Ok(signing) => signing.into(),
+                Err(refused) => return refused.envelope(&SERVE, args, None),
+            };
+            Part::Front {
+                listen,
+                metrics,
+                signing_key,
+                checking_key: given.value(CHECKING_KEY.name).map(PathBuf::from),
+            }
+        }
         Some(ENGINE) => Part::Engine,
         Some(_) => return misread(&SERVE, &PARTS.unread(PART.name)),
     };
-    let mut args = SERVE.args(given);
-    let apart = match part {
-        Part::Front { listen, metrics } => {
-            args.insert("listen".to_owned(), Value::from(listening));
-            apart(listen, metrics)
-        }
-        Part::Engine => Ok(()),
-    };
-    let database = match apart.and_then(|()| database(given.value("--database"), named)) {
+    let database = match database(given.value("--database"), named) {
         Ok(database) => database,
         Err(refused) => return refused.envelope(&SERVE, args, None),
     };
@@ -141,4 +166,16 @@ fn apart(listen: SocketAddr, metrics: Option<SocketAddr>) -> Result<(), Box<Refu
         ),
     );
     Err(refused.told([("argument", Value::from("--metrics"))]))
+}
+
+/// Refuses a line that runs the front and names no key for it to sign with. The front draws none of its own: what one front signed, no other would take, nor would the same one once it started again.
+fn keyless() -> Box<Refused> {
+    let fix = format!(
+        "Give `serve` `--signing-key` and the file of a private key of P-256 in PEM, as `{MAKES_SIGNING_KEY}` makes one, or run `up`, which draws one and runs both parts on one machine."
+    );
+    Refused::usage(
+        "This line gives `serve` `--part front` and no `--signing-key`, which the front always takes.",
+        &fix,
+    )
+    .told([("argument", Value::from(SIGNING_KEY.name))])
 }

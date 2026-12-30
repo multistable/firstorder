@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, what its pages answer in `pages`, and what its metrics do in `metrics`. How the program ends with its engine's loop is in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, and what the start check refuses in `unready`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, what its pages answer in `pages`, and what its metrics do in `metrics`. A claim that its calls answer and its keys sign is in `claimed`. How the program ends with its engine's loop is in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, and what the start check refuses in `unready`.
 
 mod alone;
+mod claimed;
 mod forge;
 mod looped;
 mod metrics;
@@ -29,6 +30,7 @@ use serde_json::json;
 use tokio::sync::oneshot;
 use wire::{Code, Saying};
 
+use super::signing::tests::Folder;
 use super::{Ready, SETTINGS, Settings, bound, listening, run, served, unbound};
 use crate::handed::address_as;
 use crate::refusals::{unopened, unstored};
@@ -68,13 +70,16 @@ async fn fresh_with(timeouts: Timeouts) -> TestDatabase {
 /// The address that a test's server is asked to listen on: a port of the loopback that the system chooses, which the server says.
 const LOOPBACK: &str = "127.0.0.1:0";
 
-/// Returns what `serve` is asked to serve: its front on the test database, as the callers' database role, listening on [`LOOPBACK`], and told no address for its metrics.
-fn front(test: &TestDatabase) -> Serving {
+/// Returns what `serve` is asked to serve: its front on the test database, as the callers' database role, listening on [`LOOPBACK`], told no address for its metrics, with a key drawn for the test, which `folder` holds.
+fn front(test: &TestDatabase, folder: &Folder) -> Serving {
+    let [signing_key, _] = folder.key("front");
     Serving {
         database: address_as(test, TestDatabase::ROLES.callers),
         part: Part::Front {
             listen: LOOPBACK.parse().unwrap(),
             metrics: None,
+            signing_key,
+            checking_key: None,
         },
     }
 }
@@ -149,7 +154,7 @@ fn asked(listen: SocketAddr, path: &str) -> Option<u16> {
 ///
 /// Expected behavior:
 /// - the refusal is `usage`, and says that the driver failed and Postgres gave no code, and neither that Postgres had not answered nor that it refused;
-/// - its fix says, first, to see that the database asks for a password, plain or SCRAM, and then, if it does, to report the refusal.
+/// - its fix says, first, to see that the database asks for a password, plain or SCRAM, and that its server speaks TLS where the address asks for it, which the driver reports so too, and then, if it does, to report the refusal.
 #[test]
 fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
     let address = Address::read("postgresql://keeper@db.example/served").unwrap();
@@ -171,6 +176,10 @@ fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
     let (first, then) = fix.split_once(". ").unwrap();
     assert!(
         first.starts_with("See that the database asks its clients for a password, plain or SCRAM"),
+        "{fix}"
+    );
+    assert!(
+        first.ends_with("and that its server speaks TLS where the address asks for it"),
         "{fix}"
     );
     assert!(then.starts_with("If it does, report the refusal"), "{fix}");
@@ -203,6 +212,37 @@ fn a_server_whose_certificate_was_refused_is_told_as_one() {
     assert_eq!(
         fix,
         "See that `sslrootcert`, in the database's address, names the certificate of the authority that signed the server's; that the address names the server by a host that the server's certificate names; and that the server's certificate is in date."
+    );
+    assert_eq!(details, json!({ "database": "db.example/served" }));
+}
+
+/// A server that refused to speak TLS with the program is told as one that was reached, and never as one to try again.
+///
+/// Scenario: the database at an address fails to open since its server ended the handshake of TLS with an alert, with the TLS library's words for one with no terms in common.
+///
+/// Expected behavior:
+/// - the refusal is `usage`, and says that the server refused to speak TLS with this program;
+/// - its fix says to see that the server speaks TLS 1.2 or 1.3, that it serves the address's host, and that it asks for no client's certificate, and then to look at a client's certificate that the address or the environment names, and at a host given in numbers;
+/// - its details give the database alone, by its host and its name;
+/// - no part of it holds the library's words.
+#[test]
+fn a_server_that_refused_to_speak_tls_is_told_as_one_that_was_reached() {
+    let address = Address::read("postgresql://keeper@db.example/served").unwrap();
+    let failure = pg::Failure::Declined {
+        words: "received fatal alert: HandshakeFailure".to_owned(),
+    };
+
+    let refused = unopened(&failure, &address, "serve");
+
+    let (code, message, fix, details) = parts(&refused);
+    assert_eq!(code, Code::Usage);
+    assert_eq!(
+        message,
+        "The database at `db.example/served` was not opened. The server refused to speak TLS with this program, so no connection was made."
+    );
+    assert_eq!(
+        fix,
+        "See that the database's server speaks TLS 1.2 or 1.3; that it serves the host that the address names; and that it asks its clients for a password, and for no certificate of theirs. Look too at a client's certificate that the address names by `sslcert`, or the environment by `PGSSLCERT`, which the server may refuse, and at a host that the address gives in numbers, whose name the server may ask for."
     );
     assert_eq!(details, json!({ "database": "db.example/served" }));
 }
@@ -254,7 +294,7 @@ async fn a_stop_ends_within_its_bound_whatever_a_client_holds_open() {
     assert!(ended.is_ok());
 }
 
-/// The program's own settings are those that `serve`'s description says, and the limit of a scrape's read is the one that flow's law 58 says, so that a change to one is a change to a test too.
+/// The program's own settings are those that `serve`'s description says, and the limit of a scrape's read is the one that flow's law 70 says, so that a change to one is a change to a test too.
 ///
 /// Scenario: the settings that the composition gives `serve` are read, and the limit that it gives the metrics.
 ///
@@ -361,12 +401,12 @@ fn a_policys_number_that_another_writer_kept_first_is_busy_and_said_so() {
 /// - it answers that it listened on that address.
 #[tokio::test]
 async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
-    let test = fresh().await;
+    let (test, folder) = (fresh().await, Folder::new("port"));
     let listen: SocketAddr = LOOPBACK.parse().unwrap();
 
     let mut said = Vec::new();
     let ended = served(
-        front(&test),
+        front(&test, &folder),
         QUICK,
         || Ok(nowhere()),
         || Ok(async {}),
@@ -393,7 +433,7 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
 /// - each answers.
 #[tokio::test]
 async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
-    let test = fresh().await;
+    let (test, folder) = (fresh().await, Folder::new("signals"));
     let taken = Cell::new(false);
     let stops = || {
         taken.set(true);
@@ -405,7 +445,8 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
         said.push(taken.replace(false));
         true
     };
-    let alone = served(front(&test), QUICK, || Ok(nowhere()), stops, &mut saying).await;
+    let alone = front(&test, &folder);
+    let alone = served(alone, QUICK, || Ok(nowhere()), stops, &mut saying).await;
     let together = both(&test, QUICK, stops, &mut saying).await;
     test.remove().await.unwrap();
 
@@ -422,7 +463,7 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
 /// - each ends within the test's wait, refusing, and nothing is served at the address that it said.
 #[tokio::test]
 async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
-    let test = fresh().await;
+    let (test, folder) = (fresh().await, Folder::new("unsaid"));
 
     let stops = || Ok(std::future::pending::<()>());
     let mut said = Vec::new();
@@ -430,7 +471,8 @@ async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
         said.push(heard(line));
         false
     };
-    let alone = served(front(&test), QUICK, || Ok(nowhere()), stops, &mut saying);
+    let alone = front(&test, &folder);
+    let alone = served(alone, QUICK, || Ok(nowhere()), stops, &mut saying);
     let alone = tokio::time::timeout(WAIT, alone).await;
     let together = tokio::time::timeout(WAIT, both(&test, QUICK, stops, &mut saying)).await;
     test.remove().await.unwrap();

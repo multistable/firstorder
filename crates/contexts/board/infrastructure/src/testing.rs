@@ -232,6 +232,10 @@ impl Empty {
         let ours = |sql| sqlx::query(sql).bind(id.as_str().to_owned());
         match row {
             ByHand::Head(seq) => ours(HEAD).bind(bigint(seq)).execute(connection),
+            ByHand::Seq(seq, to) => ours(SEQ)
+                .bind(bigint(seq))
+                .bind(bigint(to))
+                .execute(connection),
             ByHand::Payload(seq, body) => ours(PAYLOAD)
                 .bind(bigint(seq))
                 .bind(body)
@@ -377,6 +381,9 @@ const HEAD: &str = "WITH last AS (UPDATE events SET seq = $2,
         WHERE org = $1 AND seq = (SELECT seq FROM head WHERE org = $1))
     INSERT INTO head (org, seq) VALUES ($1, $2)
     ON CONFLICT (org) DO UPDATE SET seq = EXCLUDED.seq";
+
+/// Moves the line `$2` to the number `$3`, and nothing else with it.
+const SEQ: &str = "UPDATE events SET seq = $3 WHERE org = $1 AND seq = $2";
 
 /// Changes the payload of the line `$2` to `$3`, and nothing else of it, its digest among what it leaves.
 const PAYLOAD: &str = "UPDATE events SET body = $3 WHERE org = $1 AND seq = $2";

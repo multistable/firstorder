@@ -48,6 +48,7 @@ where
             failure @ (Failure::Busy(_)
             | Failure::Raced
             | Failure::Misused(_)
+            | Failure::Unread(_)
             | Failure::Corrupt(_)),
         ) => Err(Unkept::Failed(failure)),
     }
