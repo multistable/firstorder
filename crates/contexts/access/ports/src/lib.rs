@@ -2,8 +2,11 @@
 //! Access's store, as a port, of one organisation: its actors, each person by their address and the platform by none, its tokens of ours, each by its hash alone, its grants, each by its id, live or revoked, where the binding of each member stands, each request to sign in and each browser's sign-in, written in a unit of the board's store; the organisation and its members, made in a unit bound to none; what an organisation is made from; and, as a port of the cell's, the routes (of an installation), read before any organisation is known.
 //!
 //! A database meets [`Store`], and its part [`SignIns`], in an `infrastructure`; the application above calls them: a check, which needs a member's grants alone, names [`Grants`], and what signs a member in names [`SignIns`]. The same database, bound to no organisation, meets [`Routes`]. Nothing here knows a database, and the suite that every store is held to is the feature `suite`.
+//!
+//! Beside these stands a third port, [`Issuer`]: whom a cell trusts to say who a person is, asked where to send a person's browser, and for what an identity token says. An `infrastructure` meets it too, and the suite holds each issuer.
 
 mod failure;
+mod issuer;
 mod routes;
 mod sign_in;
 mod store;
@@ -11,6 +14,9 @@ mod store;
 pub mod suite;
 
 pub use failure::Failure;
+pub use issuer::{
+    Away, Issuer, IssuerCode, NotACode, NotExchanged, Refused, SignInAddress, Untrusted,
+};
 pub use routes::{App, Installation, Routes};
 pub use sign_in::{SignIns, Taken};
 pub use store::{
