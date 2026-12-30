@@ -97,8 +97,9 @@ async fn a_claims_token_is_known_by_the_key_that_the_program_signed_it_by() {
     test.remove().await.unwrap();
 
     assert!(registered.is_some());
-    let Some(ClaimAnswer::Claims(handed)) = answer else {
-        panic!("the runner that claimed is the pool's active one")
+    let handed = match answer {
+        Some(ClaimAnswer::Claims(handed)) => handed,
+        answer @ (Some(ClaimAnswer::NotActive(_)) | None) => panic!("no claims: {answer:?}"),
     };
     assert_eq!(handed.claims.len(), 1);
     let token = json!(handed.claims[0].attempt_token);
