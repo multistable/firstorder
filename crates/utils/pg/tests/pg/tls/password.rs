@@ -73,9 +73,9 @@ async fn asking() -> (TestServer, TestAuthority) {
     (server, file)
 }
 
-/// Returns that the stand-in server let in a client that sent `password`.
-fn logged_in(password: &str) -> Option<Met> {
-    Some(Met::LoggedIn(password.to_owned()))
+/// Returns how a connection went whose client sent `password` and was let in.
+fn logged_in(password: &str) -> Met {
+    Met::LoggedIn(password.to_owned())
 }
 
 /// Begins to keep what this test's thread logs, the driver's lines among it, at every level, each span as it opens and as it closes, without the times.
@@ -127,7 +127,7 @@ async fn a_connection_sends_the_last_password_that_was_asked_and_one_open_from_b
     assert_eq!(opening, Some(()));
     let five_minutes = Duration::from_secs(290)..Duration::from_secs(301);
     assert!(five_minutes.contains(&waited), "{waited:?}");
-    assert_eq!(met, [logged_in("first"), logged_in("second")]);
+    assert_eq!(met, [Some(logged_in("first")), Some(logged_in("second"))]);
     assert_eq!(finished, [Ok(()), Ok(())]);
 }
 
@@ -171,7 +171,11 @@ async fn an_ask_that_gives_no_password_keeps_the_last_one_and_is_one_line() {
 
     assert_eq!(
         met,
-        [logged_in("first"), logged_in("first"), logged_in("third")]
+        [
+            Some(logged_in("first")),
+            Some(logged_in("first")),
+            Some(logged_in("third")),
+        ]
     );
     assert_eq!(failed_once, [line("no_credentials")]);
     assert_eq!(failed_twice, [line("no_credentials"), line("late")]);
@@ -210,7 +214,7 @@ async fn a_source_that_gives_no_first_password_fails_the_opening() {
         Some(Unopened::NoPassword(NoPassword { code: "late" }))
     );
     assert!(opened.is_ok());
-    assert_eq!(server.met().await, logged_in("first"));
+    assert_eq!(server.met().await, Some(logged_in("first")));
 }
 
 /// A database with such a source is not opened at an address that asks for no server that is checked, and neither its source nor its server is asked anything.
@@ -241,7 +245,7 @@ async fn an_address_that_checks_no_server_is_refused_before_anything_is_asked() 
     let (source, _asked) = source([Ok("last")]);
     let opened = Database::open_asking(&address(&server, &checked(&file)), source).await;
     assert!(opened.is_ok());
-    assert_eq!(server.met().await, logged_in("last"));
+    assert_eq!(server.met().await, Some(logged_in("last")));
     assert_eq!(
         Unopened::Unchecked.to_string(),
         "The database's address does not ask for a server that is checked, by an `sslmode` of `verify-full` and an `sslrootcert`, and a password that is asked again is sent to no other."
