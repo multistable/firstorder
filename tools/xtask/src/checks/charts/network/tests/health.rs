@@ -9,7 +9,7 @@ use super::super::manifests;
 const SERVE: &str = include_str!("../../../../../../../crates/hosts/firstorder/src/serve.rs");
 
 /// The chart's rendered copies, by name.
-const RENDERED: [(&str, &str); 4] = [
+pub(super) const RENDERED: [(&str, &str); 4] = [
     (
         "cell.yaml",
         include_str!("../../../../../../../charts/firstorder/ci/rendered/cell.yaml"),

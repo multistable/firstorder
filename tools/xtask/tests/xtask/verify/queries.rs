@@ -258,17 +258,17 @@ fn ran(tree: &Tree, address: &str, container: Option<&str>) -> (Said, [Vec<Strin
 /// - inside the container, `psql` is given the user, the option's or the address's own once read, and the run's database by its name.
 #[test]
 fn a_password_given_as_an_option_reaches_psql_by_its_variable_alone() {
+    const OPTION: &str = "password";
     let tree = stored("queries-options");
     tree.write("crates/store/.sqlx/query-stale.json", "{\"a\": 2}\n");
     tree.run("rm crates/store/.sqlx/query-left.json");
     tree.write("crates/store/.sqlx/query-new.json", "{\"a\": 1}\n");
     let host = format!(
-        "postgresql://firstorder@127.0.0.1:49153/postgres?sslmode=disable&{SEARCHED}&password={WORD}"
+        "postgresql://firstorder@127.0.0.1:49153/postgres?sslmode=disable&{SEARCHED}&{OPTION}={WORD}"
     );
     let socket = format!(
-        "postgresql:///?dbname=postgres&host=%2Fvar%2Frun%2Fpostgresql&user=firstorder&options=-c+search_path%3Dpublic&password={WORD}"
+        "postgresql:///?dbname=postgres&host=%2Fvar%2Frun%2Fpostgresql&user=firstorder&options=-c+search_path%3Dpublic&{OPTION}={WORD}"
     );
-
     let runs = [(&host, "sslmode=disable"), (&socket, "user=firstorder")]
         .map(|(address, option)| (ran(&tree, address, None), option));
     let encoded = format!("postgresql://fir%40st:{WORD}@127.0.0.1:49153/postgres");

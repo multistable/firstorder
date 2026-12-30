@@ -196,7 +196,7 @@ fn password() -> Result<String, Failure> {
     let mut bytes = [0_u8; 16];
     let read = File::open("/dev/urandom").and_then(|mut random| random.read_exact(&mut bytes));
     read.map_err(|error| {
-        let what = format!("`/dev/urandom` cannot be read, for a password: {error}");
+        let what = format!("`/dev/urandom` cannot be read for a password, since {error}");
         Failure::new(
             "xtask",
             &what,
