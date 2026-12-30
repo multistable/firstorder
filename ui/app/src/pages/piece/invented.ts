@@ -162,7 +162,11 @@ export const paused: PiecePort = port("Jun Hale", "2026-12-11T14:20:00Z", {
   engineer: "Jun Hale",
   spend: 110,
   limit: 120,
-  standing: { kind: "paused", by: "Jun Hale", at: "2026-12-11T11:34:00Z" },
+  standing: {
+    kind: "paused",
+    by: { name: "Jun Hale", you: true },
+    at: "2026-12-11T11:34:00Z",
+  },
   activity: [
     { kind: "note", at: "2026-12-10T16:10:00Z", says: "Running the migration on the replica" },
     {
@@ -275,11 +279,17 @@ export const answered: PiecePort = port("Tomás Reyes", "2026-12-10T15:20:00Z", 
   },
   activity: [
     COUNTING,
-    { kind: "asked", at: "2026-12-10T14:05:00Z", to: "Tomás Reyes", says: QUESTION },
+    {
+      kind: "asked",
+      at: "2026-12-10T14:05:00Z",
+      by: { kind: "agent" },
+      to: "Tomás Reyes",
+      says: QUESTION,
+    },
     {
       kind: "answered",
       at: "2026-12-10T15:03:00Z",
-      by: "Tomás Reyes",
+      by: { kind: "person", name: "Tomás Reyes" },
       says: "By the day they settled",
       reached: "2026-12-10T15:03:00Z",
     },

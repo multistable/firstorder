@@ -12,7 +12,8 @@ import {
   takenOver,
   waiting,
 } from "../../src/pages/piece/invented.ts";
-import { boardAt, pageAs, wordsOf } from "../helpers/markup.ts";
+import type { Piece, PiecePort } from "../../src/pages/piece/port.ts";
+import { boardAt, pageAs, partsAs, wordsOf } from "../helpers/markup.ts";
 import { framed, still } from "../helpers/piece.tsx";
 
 /** Each state that was signed at both widths, by its board. */
@@ -85,6 +86,73 @@ test("an unfolded brief is one text", () => {
     '"Move the billing service\'s writes from its Postgres 15 primary to billing-17, the 17 replica that already follows it. The boards draw no more of this brief."',
   );
   expect(page).not.toContain('"more"');
+});
+
+/** Returns the paused piece's port, with other facts in the place of its own. */
+function pausedWith(facts: Partial<Piece>): PiecePort {
+  return { ...paused, piece: { ...paused.piece, ...facts } };
+}
+
+/**
+ * What someone wrote is drawn as a person's words or as an agent's.
+ *
+ * Scenario: the paused piece is drawn with a person's comment that has not reached the agent, one that
+ * has, their question for one person, and a comment and a question for everyone from the piece's agent
+ * and from the agent on Jun Hale's laptop.
+ *
+ * Expected behavior:
+ * - a person's words stand under their initials and their name, and their comment says whether it
+ *   reached the agent, and their question whom it asks;
+ * - an agent's stand under no initials, are said to be the agent's or a person's agent's, and say
+ *   nothing of reaching the agent.
+ */
+test("what someone wrote is drawn as theirs", () => {
+  const at = "2026-12-11T12:00:00Z";
+  const says = "Mind the lag.";
+  const tomas = { kind: "person", name: "Tomás Reyes" } as const;
+  const agent = { kind: "agent" } as const;
+  const juns = { kind: "agent", of: "Jun Hale" } as const;
+  const port = pausedWith({
+    activity: [
+      { kind: "comment", at, by: tomas, says },
+      { kind: "comment", at, by: tomas, says, reached: "2026-12-11T12:30:00Z" },
+      { kind: "asked", at, by: tomas, to: "Mira Okafor", says },
+      { kind: "comment", at, by: agent, says },
+      { kind: "asked", at, by: juns, to: undefined, says },
+    ],
+  });
+  const words = partsAs(framed(port, "desk"), "k-comment").map((lines) =>
+    lines.filter((one) => one.startsWith('"')).map((one) => one.slice(1, -1)),
+  );
+
+  expect(words).toEqual([
+    ["TR", "Tomás Reyes", "12:00", says, "not yet reached"],
+    ["TR", "Tomás Reyes", "12:00", says, "reached the agent at 12:30"],
+    ["TR", "Tomás Reyes asked Mira Okafor", "12:00", says],
+    ["The agent", "12:00", says],
+    ["Jun Hale's agent asked", "12:00", says],
+  ]);
+});
+
+/**
+ * A page says "you" of its reader, and of nobody else who has their name.
+ *
+ * Scenario: the paused piece is drawn for Jun Hale, paused by them, then by another Jun Hale.
+ *
+ * Expected behavior:
+ * - the first says that you paused it, and the second that Jun Hale did.
+ */
+test("another person of the reader's name is not you", () => {
+  const says = [true, false].map((you) => {
+    const at = "2026-12-11T11:34:00Z";
+    const port = pausedWith({ standing: { kind: "paused", by: { name: "Jun Hale", you }, at } });
+    return wordsOf(framed(port, "desk"));
+  });
+
+  expect(says.map((words) => /Paused by (?:you|Jun Hale)/u.exec(words)?.[0])).toEqual([
+    "Paused by you",
+    "Paused by Jun Hale",
+  ]);
 });
 
 /**

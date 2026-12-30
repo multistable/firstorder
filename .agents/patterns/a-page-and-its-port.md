@@ -50,8 +50,9 @@ A folder with a `states.tsx` is held, whether its page is built for a reader or 
 
 - **It reads, then gives one of three:** the port; the refusal of a call; or that what it read stands as no signed board draws. It never draws the nearest state in place of the one that stands.
 - **`lacking.ts` names in one type what the page needs and the server does not answer,** each field with what is missing. The adapter takes that type from its caller and the app has no value of it, so the page cannot be drawn for a reader with a hole in it. A test gives an invented one.
-- **Each act is one command of the client's,** under a key made for it. A command that nothing answered keeps its key, so that the reader who takes the act again does not do it twice.
+- **Each act is one command of the client's,** under a key made for it. A command that nothing answered keeps its key, and so does one whose refusal is `retryable`, since either may have been written: the reader who takes the act again does not do it twice. Any other answer ends the key. Whatever goes wrong ends as a refusal, never as a rejection.
 - **What the server's vocabulary may add to is passed as its own word,** and what the page does not know is left out of what happened, never guessed.
+- **Who someone is, the adapter says:** whether a person is the reader, by their id and never by their name, and whether words are a person's or an agent's, by the door that they came through.
 
 ## From a signed board to a link
 
@@ -64,7 +65,7 @@ A folder with a `states.tsx` is held, whether its page is built for a reader or 
 ## What holds it
 
 - `pnpm --dir ui run screens`: each state of each `states.tsx` against its boards, and that a built page has one.
-- `tests/piece/` of the app: [`page.test.tsx`](../../ui/app/tests/piece/page.test.tsx), that each board's markup is the page's, and that a refusal says the server's words where its act was taken; [`acts.test.tsx`](../../ui/app/tests/piece/acts.test.tsx), that each press is its own act of the port; [`adapter.test.ts`](../../ui/app/tests/piece/adapter.test.ts), that each act is its own command, and each fact the server's.
+- `tests/piece/` of the app: [`page.test.tsx`](../../ui/app/tests/piece/page.test.tsx), that each board's markup is the page's, and that a refusal says the server's words where its act was taken; [`acts.test.tsx`](../../ui/app/tests/piece/acts.test.tsx), that each press is its own act of the port; [`adapter.test.ts`](../../ui/app/tests/piece/adapter.test.ts) and [`told.test.ts`](../../ui/app/tests/piece/told.test.ts), that each fact is the server's; [`commands.test.ts`](../../ui/app/tests/piece/commands.test.ts), that each act is its own command, and which keep their key.
 - The compiler: a kind of a closed list that the page does not draw, an adapter called without what it lacks, and a link to a page that is not built, by the examples of [`link.test.ts`](../../ui/app/tests/link.test.ts).
 - [`client-bundle.test.ts`](../../ui/app/browser/client-bundle.test.ts), which `screens` runs: in the pinned browser, an answer and a refusal reach the page through the client.
 - That a page draws from its port alone, and that what opens nothing is named: held by review.

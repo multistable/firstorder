@@ -83,6 +83,13 @@ export function pageAs(page: ReactNode): string[] {
   return root(elements(parseFragment(renderToStaticMarkup(page))));
 }
 
+/** Returns the outline of each part of a class that a page draws, in their order. */
+export function partsAs(page: ReactNode, name: string): string[][] {
+  return elements(parseFragment(renderToStaticMarkup(page)))
+    .filter((element) => classList(element).includes(name))
+    .map((element) => outline(element));
+}
+
 /** Returns the words of a part, in their order. */
 export function wordsOf(part: ReactNode): string {
   return elements(parseFragment(renderToStaticMarkup(part)))

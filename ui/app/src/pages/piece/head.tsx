@@ -122,7 +122,7 @@ function HeadActs({ port, size, holding }: Drawn): ReactNode {
 
 /** How the piece stands, where nothing waits for the reader: what waits for them says it otherwise. */
 function Stands({ port }: { readonly port: PiecePort }): ReactNode {
-  const { piece, reader, now, zone } = port;
+  const { piece, now, zone } = port;
   const { standing } = piece;
   switch (standing.kind) {
     case "question":
@@ -135,7 +135,7 @@ function Stands({ port }: { readonly port: PiecePort }): ReactNode {
       return (
         <Paragraph>
           <Facts>
-            <Fact>{`Paused by ${named(standing.by, reader)}`}</Fact>
+            <Fact>{`Paused by ${named(standing.by)}`}</Fact>
             <Fact>{listed([standing.at], now, zone)[0]}</Fact>
           </Facts>
         </Paragraph>

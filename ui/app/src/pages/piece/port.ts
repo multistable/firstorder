@@ -41,20 +41,26 @@ export interface Brief {
   readonly rest?: string;
 }
 
+/** A person: their name, and whether they are the one who reads the page, which their name does not tell. */
+export interface Person {
+  readonly name: string;
+  readonly you: boolean;
+}
+
 /** Where a piece stands, with what the page says of that. Each has a signed board. */
 export type Standing =
-  /** The agent asked the reader something. */
+  /** The reader was asked something, and the piece rests on their answer. */
   | {
       readonly kind: "question";
       readonly asked: string;
       readonly question: string;
       readonly options: readonly Option[];
     }
-  /** No agent has started it. */
+  /** It waits for its work to begin. */
   | { readonly kind: "waiting" }
   /** Its brief waits for the reader to accept it, for the reason given. */
   | { readonly kind: "brief"; readonly asked: string; readonly why: string }
-  | { readonly kind: "paused"; readonly by: string; readonly at: string }
+  | { readonly kind: "paused"; readonly by: Person; readonly at: string }
   /** The reader took it over. */
   | { readonly kind: "taken-over" }
   /** The platform stopped it, for the reason given, and it waits for the reader's word. */
@@ -71,9 +77,14 @@ export type Standing =
 export interface Option {
   readonly option: string;
   readonly says: string;
-  /** Whether the agent recommends it. */
+  /** Whether whoever asked recommends it. */
   readonly recommended: boolean;
 }
+
+/** Who wrote words: a person, by their name, or an agent, which is the piece's own but where it is `of` a person, on whose laptop it ran. */
+export type Author =
+  | { readonly kind: "person"; readonly name: string }
+  | { readonly kind: "agent"; readonly of?: string };
 
 /** One thing that happened to a piece. An instant is as the server writes one. */
 export type Entry =
@@ -87,15 +98,21 @@ export type Entry =
   /** Where the agent's last work is saved. */
   | { readonly kind: "saved"; readonly branch: string }
   | { readonly kind: "quarantined"; readonly at: string }
-  /** The agent asked a person something. */
-  | { readonly kind: "asked"; readonly at: string; readonly to: string; readonly says: string }
+  /** Someone asked something, of a person where it was for one alone. */
+  | {
+      readonly kind: "asked";
+      readonly at: string;
+      readonly by: Author;
+      readonly to: string | undefined;
+      readonly says: string;
+    }
   | ({ readonly kind: "answered" } & Written)
   | ({ readonly kind: "comment" } & Written);
 
-/** What a person wrote to the agent, and when it reached it, where it has. */
+/** What someone wrote to a piece, and when a person's words reached its agent, where they have. */
 interface Written {
   readonly at: string;
-  readonly by: string;
+  readonly by: Author;
   readonly says: string;
   readonly reached?: string;
 }
@@ -122,7 +139,7 @@ export interface Acts {
   readonly clear: () => Done;
   /** Starts its work again. The page offers it only where it is given. */
   readonly restart?: () => Done;
-  /** Closes it, saying why where the words are not empty. */
+  /** Closes it, saying why where the words are not empty. One that waits for a yes is told no, which the server refuses without a reason. */
   readonly close: (why: string) => Done;
   /** Opens it again, for the reason given. */
   readonly reopen: (why: string) => Done;

@@ -10,7 +10,7 @@ import { RefusedAt, takes, turns, writes } from "../../shell/holding.tsx";
 import { listed } from "../../shell/when.ts";
 import { BUTTONS, type Drawn, waits } from "./drawn.ts";
 import type { Entry } from "./port.ts";
-import { help, line, reached } from "./words.ts";
+import { heading, help, line, reached, type Words } from "./words.ts";
 
 /** How many of the last entries a phone draws at first. */
 const LAST = 3;
@@ -20,35 +20,36 @@ function stay(): void {
   // each board draws Activity, pressed
 }
 
-/** An entry: a line, or what someone wrote. `at` is its instant as the page says it. */
-function Entered({
-  entry,
-  at,
-  zone,
-}: {
-  readonly entry: Entry;
+/** An entry, with its instant as the page says it. */
+interface Dated<One extends Entry> {
+  readonly entry: One;
   readonly at: string | undefined;
   readonly zone: string;
-}): ReactElement {
+}
+
+/** What someone wrote: a person's words under their initials, and an agent's under none. */
+function Wrote({ entry, at, zone }: Dated<Words>): ReactElement {
+  const { by, says } = entry;
+  const reaches = reached(entry, zone);
+  return (
+    <Comment
+      {...(by.kind === "person" ? { initials: initials(by.name) } : {})}
+      head={heading(entry)}
+      at={at ?? ""}
+      {...(reaches === undefined ? {} : { reached: reaches })}
+    >
+      {says}
+    </Comment>
+  );
+}
+
+/** An entry: a line, or what someone wrote. */
+function Entered({ entry, at, zone }: Dated<Entry>): ReactElement {
   switch (entry.kind) {
     case "asked":
-      return (
-        <Comment head={`The agent asked ${entry.to}`} at={at ?? ""}>
-          {entry.says}
-        </Comment>
-      );
     case "answered":
     case "comment":
-      return (
-        <Comment
-          initials={initials(entry.by)}
-          head={entry.kind === "answered" ? `${entry.by} answered` : entry.by}
-          at={at ?? ""}
-          reached={reached(entry.reached, zone)}
-        >
-          {entry.says}
-        </Comment>
-      );
+      return <Wrote entry={entry} at={at} zone={zone} />;
     case "note":
     case "created":
     case "unstarted":

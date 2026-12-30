@@ -1,20 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 // A card as the server answers it, its lines, and what the piece's adapter lacks, all invented: for the
 // tests of the adapter, with a browser and without.
-import type { AskView, CardView, CommentView } from "firstorder/contracts/card-view";
+import type { AskPut, AskView, CardView, CommentView } from "firstorder/contracts/card-view";
 import type { FeedItem } from "firstorder/contracts/feed";
 import type { SettingsSpec } from "firstorder/contracts/settings";
 
 import type { Lacking } from "../../src/pages/piece/adapter/lacking.ts";
 
-/** The people of the card, each by their actor's id. */
-export const PEOPLE = { mira: "a-mira", jun: "a-jun", tomas: "a-tomas", agent: "a-agent" };
+/** The card's people and its agent, each by their actor's id. Two of the people have one name. */
+export const PEOPLE = {
+  mira: "a-mira",
+  jun: "a-jun",
+  namesake: "a-jun-2",
+  tomas: "a-tomas",
+  agent: "a-agent",
+};
 
 const NAMES: Readonly<Record<string, string>> = {
   [PEOPLE.mira]: "Mira Okafor",
   [PEOPLE.jun]: "Jun Hale",
+  [PEOPLE.namesake]: "Jun Hale",
   [PEOPLE.tomas]: "Tomás Reyes",
 };
+
+/** Returns the door that an actor's acts come through: a turn for the agent, and the page for a person. */
+function door(actor: string): string {
+  return actor === PEOPLE.agent ? "turn" : "page";
+}
 
 /** Returns a comment on the card, for everyone. */
 export function comment(
@@ -25,7 +37,8 @@ export function comment(
 ): CommentView {
   const at = "2026-12-10T09:00:00Z";
   const to = "everyone";
-  return { comment: id, author, via: "page", at, to, private: false, body, revision: 1, standing };
+  const via = door(author);
+  return { comment: id, author, via, at, to, private: false, body, revision: 1, standing };
 }
 
 /** A card that waits for its work to begin, with its brief handed in and nothing else. */
@@ -71,30 +84,37 @@ export function line(
   payload: FeedItem["payload"] = {},
 ): FeedItem {
   const at = `2026-12-10T09:${String(seq).padStart(2, "0")}:00Z`;
-  return { seq, card: "c-28", revision: seq, at, actor, via: "page", kind, payload };
+  return { seq, card: "c-28", revision: seq, at, actor, via: door(actor), kind, payload };
 }
 
-/** Returns an ask of the agent's for the card's engineer. */
-export function ask(id: string, kind: string, question: string, settled?: string): AskView {
-  return {
+/** Returns an ask for the card's engineer that the card waits on, but for what is given of it. */
+export function ask(
+  id: string,
+  kind: string,
+  question: string,
+  { settled, ...given }: Partial<AskPut> & Pick<AskView, "settled"> = {},
+): AskView {
+  const put: AskPut = {
     ask: id,
+    kind,
     to: "engineer",
     private: false,
-    put: {
-      ask: id,
-      kind,
-      to: "engineer",
-      private: false,
-      question,
-      options: [
-        { key: "night", text: "At night" },
-        { key: "day", text: "By day" },
-      ],
-      recommend: "night",
-      reversible: true,
-      blocking: true,
-      need: "product_decision",
-    },
+    question,
+    options: [
+      { key: "night", text: "At night" },
+      { key: "day", text: "By day" },
+    ],
+    recommend: "night",
+    reversible: true,
+    blocking: true,
+    need: "product_decision",
+    ...given,
+  };
+  return {
+    ask: id,
+    to: put.to,
+    private: false,
+    put,
     asker: PEOPLE.agent,
     ...(settled === undefined ? {} : { settled }),
   };
@@ -115,7 +135,8 @@ export function lacking(called: string[] = []): Lacking {
     stopped: "It opened a connection that its brief does not name.",
     saved: "saved/PLT-28",
     evidence: ["queries/refunds.sql"],
-    reached: (words) => (words === "k-1" ? "2026-12-10T09:30:00Z" : undefined),
+    // the ask `k-1` and the comment `m-5` reached the agent, and nothing else did
+    reached: (words) => (["k-1", "m-5"].includes(words) ? "2026-12-10T09:30:00Z" : undefined),
     search: () => Promise.resolve([]),
     pause: act("pause"),
     resume: act("resume"),
@@ -144,6 +165,20 @@ export const REFUSED = {
     retryable: false,
   },
   fix: "Clear the hold first.",
+  next_actions: [],
+};
+
+/** What the server answers where its store went as a command was being kept: nobody knows whether it was. */
+export const BUSY = {
+  ok: false,
+  command: "comment",
+  error: {
+    code: "busy",
+    class: "transient",
+    message: "The connection to the store went. Send the same command again under its key.",
+    retryable: true,
+  },
+  fix: "Send the same request again, under the same key, once the store answers.",
   next_actions: [],
 };
 

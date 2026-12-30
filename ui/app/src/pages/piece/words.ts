@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 // The words that a piece's page says of its port's facts, each as the signed boards write it.
 import { clock, joined } from "../../shell/when.ts";
-import type { Entry, PiecePort, Standing } from "./port.ts";
+import type { Author, Entry, Person, PiecePort, Standing } from "./port.ts";
 
 /** Returns who a person is to the reader: `you`, or their name. */
-export function named(person: string, reader: string): string {
-  return person === reader ? "you" : person;
+export function named({ name, you }: Person): string {
+  return you ? "you" : name;
 }
 
 /** Returns what a piece has spent of what it may, as `$6 of $30`. */
@@ -35,8 +35,32 @@ export function help({ kind }: Standing): string {
   }
 }
 
+/** An entry that holds what someone wrote. */
+export type Words = Extract<Entry, { readonly kind: "asked" | "answered" | "comment" }>;
+
+/** Returns who wrote words: a person's name, or whose agent it was. */
+function writer(by: Author): string {
+  if (by.kind === "person") {
+    return by.name;
+  }
+  return by.of === undefined ? "The agent" : `${by.of}'s agent`;
+}
+
+/** Returns what stands over what someone wrote: who wrote it, and whether they asked or answered. */
+export function heading(entry: Words): string {
+  const who = writer(entry.by);
+  switch (entry.kind) {
+    case "asked":
+      return entry.to === undefined ? `${who} asked` : `${who} asked ${entry.to}`;
+    case "answered":
+      return `${who} answered`;
+    case "comment":
+      return who;
+  }
+}
+
 /** An entry that one line says. */
-export type Line = Exclude<Entry, { readonly kind: "asked" | "answered" | "comment" }>;
+export type Line = Exclude<Entry, Words>;
 
 /** Returns what an entry's line says, and as which kind of line the kit draws it. */
 export function line(entry: Line): {
@@ -61,7 +85,12 @@ export function line(entry: Line): {
   }
 }
 
-/** Returns whether what a person wrote reached the agent, and when. */
-export function reached(at: string | undefined, zone: string): string {
-  return at === undefined ? "not yet reached" : `reached the agent at ${clock(at, zone)}`;
+/** Returns whether what a person wrote reached the agent, and when; nothing of a question, nor of an agent's own words. */
+export function reached(entry: Words, zone: string): string | undefined {
+  if (entry.kind === "asked" || entry.by.kind === "agent") {
+    return undefined;
+  }
+  return entry.reached === undefined
+    ? "not yet reached"
+    : `reached the agent at ${clock(entry.reached, zone)}`;
 }

@@ -3,12 +3,12 @@
 // not answer yet the caller gives, as `lacking.ts` names it, and the app has none to give: so nothing in
 // the app draws the page by it, and no link leads there.
 import type { CardView } from "firstorder/contracts/card-view";
-import type { Credentials } from "firstorder/send";
+import { type Credentials, Unanswered } from "firstorder/send";
 import type { Refused } from "firstorder-kit/refusal";
 
 import type { Brief, Piece, PiecePort, Standing } from "../port.ts";
 import { activityOf } from "./activity.ts";
-import { actsOf, unanswered } from "./acts.ts";
+import { actsOf } from "./acts.ts";
 import type { Lacking } from "./lacking.ts";
 import { type PieceRead, readPiece } from "./read.ts";
 import { standingOf } from "./standing.ts";
@@ -47,13 +47,21 @@ function pieceFrom(read: PieceRead, standing: Standing, lacking: Lacking): Piece
     spend,
     limit,
     standing,
-    ...activityOf(read, standing, lacking),
+    ...activityOf({ read, standing, lacking }),
     traced: false,
     checks: card.checks.map(({ set }) => ({
       check: set.check,
       stands: set.state.replaceAll("_", " "),
     })),
   };
+}
+
+/** Returns what a call that has no answer is refused with, in the client's own words; any other fault is thrown on. */
+function unanswered(error: unknown): Refused {
+  if (error instanceof Unanswered) {
+    return { message: error.message };
+  }
+  throw error;
 }
 
 /** Reads a piece, and gives its port. */
