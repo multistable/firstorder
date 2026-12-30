@@ -139,17 +139,19 @@ async fn entered<S: Store, A: access::Store>(
     Ok((signed_in, organisation, stores))
 }
 
-/// Runs `work`, which does what was `asked`, to its end in a task of its own, so that it ends, and what it answers is written, though its caller goes; and returns that answer, or, for work that did not end, the `bug` that [`unended`] says.
+/// Runs `work`, which does what was `asked`, to its end, though its caller goes, and returns its answer, or, for work that did not end, the `bug` that [`unended`] says. The work is a task of its own, which a second task waits for: that one writes the answer, so that the log line of a request that failed, by a panic too, is written whether or not its caller is still there.
 async fn whole<F>(asked: Asked, work: F) -> Response
 where
     F: Future<Output = Result<Response, Stop>> + Send + 'static,
 {
     let answering = asked.clone();
-    let answer = async move { work.await.unwrap_or_else(|stop| refused(&answering, stop)) };
-    match tokio::spawn(answer).await {
-        Ok(response) => response,
-        Err(error) => refused(&asked, unended(Some(&error)).into()),
-    }
+    let answer = async move {
+        let ended = tokio::spawn(work).await;
+        let done = ended.unwrap_or_else(|error| Err(unended(Some(&error)).into()));
+        done.unwrap_or_else(|stop| refused(&answering, stop))
+    };
+    let written = tokio::spawn(answer).await;
+    written.unwrap_or_else(|error| refused(&asked, unended(Some(&error)).into()))
 }
 
 /// Creates, in the organisation that `org` names, the card that the body's arguments of `create` name.

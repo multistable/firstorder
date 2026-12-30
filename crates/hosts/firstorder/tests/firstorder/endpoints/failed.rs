@@ -23,7 +23,7 @@ fn failed(command: &str, code: &str) -> Value {
 }
 
 /// Returns the log line of a request to `endpoint`, for `local`, that failed as `code`.
-fn line(endpoint: &str, code: &str) -> Value {
+pub(super) fn line(endpoint: &str, code: &str) -> Value {
     json!({
         "level": "ERROR",
         "event": "http.request",
