@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // A signed board and a page of the app, each as an outline of what it draws, so that a test says where
-// the two differ without a browser: a line for each element and for each text, in their order. The
-// command `screens` holds what this cannot see: where each part stands, its colours and the picture.
+// the two differ without a browser: a line for each element and for each text, in their order. A board is
+// read as the list of departures has a page draw it, and a page as it is drawn. The command `screens`
+// holds what this cannot see: where each part stands, its colours and the picture.
 import { readFileSync } from "node:fs";
 
 import { classList, elements, parse, parseFragment } from "firstorder-ui-tools/boards";
+import { expected } from "firstorder-ui-tools/departures";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
@@ -24,31 +26,19 @@ function styled(style: string): string {
     .join("; ");
 }
 
-/**
- * Returns an element's line. A press that a board draws as a link is a button on a page, and the place
- * where the reader stands is the current page: the app's list of departures says both.
- */
+/** Returns an element's line. */
 function lineOf(element: Element): string {
   const attributes = new Map(element.attrs.map(({ name, value }) => [name, value]));
-  const classes = classList(element);
-  const press =
-    classes.includes("k-link") &&
-    (attributes.has("aria-expanded") || attributes.get("href") === "#earlier");
-  if (press) {
-    attributes.set("type", "button");
-  }
-  if (attributes.get("aria-selected") === "true") {
-    attributes.set("aria-current", "page");
-  }
-  attributes.delete("aria-selected");
   const said = [...attributes]
     .filter(([name]) => SAID.test(name))
     .map(([name, value]) => `${name}=${value}`)
     .toSorted();
   const style = attributes.get("style");
   return [
-    press ? "button" : element.tagName,
-    ...classes.toSorted().map((name) => `.${name}`),
+    element.tagName,
+    ...classList(element)
+      .toSorted()
+      .map((name) => `.${name}`),
     ...said,
     ...(style === undefined ? [] : [styled(style)]),
   ].join(" ");
@@ -79,10 +69,23 @@ function parts(all: readonly Element[], name: string): string[][] {
     .map((element) => outline(element));
 }
 
-/** Returns every element of a signed board, by its file's name up to its width, and that width. */
+/**
+ * Returns every element of a signed board, by its file's name up to its width, and that width: each as a
+ * page is to draw it, by the list of departures. The list is asked of a board alone.
+ */
 function signed(name: string, width: 390 | 1440): readonly Element[] {
   const text = readFileSync(new URL(`${name}-${String(width)}-light.dc.html`, BOARDS), "utf8");
-  return elements(parse(text));
+  const all = elements(parse(text));
+  for (const element of all) {
+    const page = expected({
+      element: element.tagName,
+      classes: classList(element),
+      attributes: Object.fromEntries(element.attrs.map((said) => [said.name, said.value])),
+    });
+    element.tagName = page.element;
+    element.attrs = Object.entries(page.attributes).map(([said, value]) => ({ name: said, value }));
+  }
+  return all;
 }
 
 /** Returns the outline of a signed board, by its file's name up to its width, and that width. */
@@ -95,7 +98,7 @@ export function partsAt(name: string, width: 390 | 1440, part: string): string[]
   return parts(signed(name, width), part);
 }
 
-/** Returns the outline of a page as React writes it. */
+/** Returns the outline of a page as React writes it, which no departure excuses. */
 export function pageAs(page: ReactNode): string[] {
   return root(elements(parseFragment(renderToStaticMarkup(page))));
 }

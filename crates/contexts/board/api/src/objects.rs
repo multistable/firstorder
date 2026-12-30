@@ -66,8 +66,8 @@ where
     }))
 }
 
-/// Returns the read at `at` alone, which answers as the command `command`: `work` is given the parts of the path that a caller fills, the request's address, which holds its query, and its headers, and runs to its end.
-fn mounted<P, R, F, W>(at: Address, command: &'static str, work: W) -> Router
+/// Returns the read at `at` alone, of an object, of a page of a collection or of the whole policy, which answers as the command `command`: `work` is given the parts of the path that a caller fills, the request's address, which holds its query, and its headers, and runs to its end.
+pub(crate) fn mounted<P, R, F, W>(at: Address, command: &'static str, work: W) -> Router
 where
     P: DeserializeOwned + Send + 'static,
     R: Serialize + 'static,

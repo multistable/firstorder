@@ -20,13 +20,15 @@ use runner::{
 use serde_json::{Value, json};
 use wire::board::Seconds;
 use wire::flow::{
-    AttemptRef, ClaimedArrival, GoneArrival, Loss, RegisterCall, ReturnArrival, WorkOrder,
+    Acknowledged, AttemptRef, ClaimedArrival, GoneArrival, Loss, RegisterCall, ReturnArrival,
+    WorkOrder,
 };
 use wire::{Code, Envelope, Open, Refusal, Sample as _};
 
 use super::pool::OnThisMachine;
 use crate::calls::{made_up, served};
 use crate::cards::http::{Canned, answer, nowhere};
+use crate::cards::tls::vouched_for;
 use crate::endpoints::runners::{pool, token};
 use crate::policy::folder;
 use crate::serve::{LOCAL, beating, engine_of, fresh, local};
@@ -102,7 +104,7 @@ fn run(runner: &Runner, program: &ProgramOverHttp) -> (Finished, Vec<Went>) {
 }
 
 /// Offers `order`'s attempt on `test`, in a unit fenced for the lease of the engine that runs there, as that engine does.
-async fn offered(test: &TestDatabase, order: &WorkOrder) {
+pub(crate) async fn offered(test: &TestDatabase, order: &WorkOrder) {
     held(test).await;
     let board = PostgresStore::new(local(test));
     let attempts = PostgresAttempts::new(local(test));
@@ -341,11 +343,11 @@ async fn a_program_that_is_busy_or_fails_is_called_again() {
 
 /// What no program that serves answers a runner is met by its kind: a gateway's page and no answer at all are met by the same call after a rest; a refusal by the organisation, which a runner's own token always names, and a page that does not read each end it.
 ///
-/// Scenario: a runner runs against a listener that answers its first call with a gateway's page at 502 and then listens no more; against an address where nothing listens; against a listener that answers `no_organisation`, with a fix; and against one that answers a page at 200. It is had to retire once it has asked twice what to do next.
+/// Scenario: a runner runs against three listeners that each answer its first call with a gateway's page, at 502, at 408 and at 429, and then listen no more; against an address where nothing listens; against a listener that answers `no_organisation`, with a fix; and against one that answers a page at 200. It is had to retire once it has asked twice what to do next.
 ///
 /// Expected behavior:
-/// - the first two went amiss twice, and ended as retired and unheard;
-/// - the third ended with the refusal and its fix as they were written, and the last as `usage`, with the fix to give the place of the address the server's, each at the first call.
+/// - the first four went amiss twice, and ended as retired and unheard;
+/// - the fifth ended with the refusal and its fix as they were written, and the last as `usage`, with the fix to give the place of the address the server's, each at the first call.
 #[test]
 fn what_no_program_answers_is_met_by_its_kind() {
     let token = made_up(LOCAL);
@@ -358,15 +360,22 @@ fn what_no_program_answers_is_met_by_its_kind() {
     let written = Envelope::<()>::refused("register", refusal.clone(), "Mend it.", Vec::new());
     let written = serde_json::to_string(&written).unwrap();
 
-    let gateway = Canned::answering(answer("502 Bad Gateway", "<html>Bad gateway</html>"));
+    let gateways = [
+        "502 Bad Gateway",
+        "408 Request Timeout",
+        "429 Too Many Requests",
+    ]
+    .map(|status| Canned::answering(answer(status, "<html>A gateway</html>")));
     let elsewhere = Canned::answering(answer("404 Not Found", &written));
     let page = Canned::answering(answer("200 OK", "<html>Welcome</html>"));
-    let unheard = [runs(&gateway.address), runs(&nowhere())];
+    let mut unheard: Vec<_> = gateways.iter().map(|one| runs(&one.address)).collect();
+    unheard.push(runs(&nowhere()));
     let ended = [runs(&elsewhere.address), runs(&page.address)];
 
-    for met in unheard {
-        assert_eq!(met, (Finished::RetiredUnheard, vec![Went::Amiss; 2]));
-    }
+    assert_eq!(
+        unheard,
+        vec![(Finished::RetiredUnheard, vec![Went::Amiss; 2]); 4]
+    );
     let [by_the_program, by_the_client] = ended.map(|(ended, went)| {
         assert_eq!(went, []);
         ending(ended)
@@ -375,15 +384,47 @@ fn what_no_program_answers_is_met_by_its_kind() {
     assert_eq!(by_the_client.refusal.code(), Code::Usage);
     assert_eq!(
         by_the_client.fix.as_deref(),
-        Some("Give the pool's file the server's address, which `up` says once it serves.")
+        Some(
+            "Give the pool's file the server's address, as `https://<host>`, or, where it runs on this machine, as `http://127.0.0.1:7171`: ask whoever runs the server for it."
+        )
     );
-    for listener in [gateway, elsewhere, page] {
+    for listener in gateways.into_iter().chain([elsewhere, page]) {
         let asked = listener.asked();
         assert!(
             asked.starts_with("post /v1/orgs/local/pools/main/runner/register http/1.1\r\n"),
             "{asked}"
         );
     }
+}
+
+/// A server over TLS that is not believed ends a runner at its first call, since a person must mend it, and is sent nothing.
+///
+/// Scenario: a runner runs against a server over TLS whose certificate is signed by an authority that the test made, which the machine does not trust, and which would answer that the call was taken.
+///
+/// Expected behavior:
+/// - the server hears nothing;
+/// - the runner ended, before it asked what to do next, with a refusal, `usage`, for the certificate that was shown, and not for a machine where no authority is found.
+#[test]
+fn a_server_that_is_not_believed_ends_a_runner() {
+    let taken = Envelope::answered("register", Acknowledged::default(), Vec::new());
+    let taken = serde_json::to_string(&taken).unwrap();
+    let (server, _) = vouched_for(answer("200 OK", &taken));
+    let runner = runner_of("runner-1", "1a2b3c4", POOL);
+    let address = server.address.clone();
+
+    let (ended, went) = run(&runner, &program(&address, &made_up(LOCAL), POOL));
+
+    assert_eq!(server.heard(), "");
+    assert_eq!(went, []);
+    assert_eq!(
+        *ending(ended).refusal,
+        Refusal::new(
+            Code::Usage,
+            &format!(
+                "What answered at `{address}`, the address that the pool's file holds, showed a certificate that no authority trusted by this machine vouches for, so nothing was sent to it."
+            ),
+        )
+    );
 }
 
 /// A runner gives a call up later than the program lets a `claim` wait, so that one that waits for all of its time is heard.

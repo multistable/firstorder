@@ -19,6 +19,8 @@ use runner::{Launcher as _, Program};
 
 use self::pool::{BRIEF, GIVEN, NEVER, OnThisMachine, STAND_INS};
 
+pub(crate) use called::offered;
+
 /// An attempt is started from its claim's work order as it came, and from its claim's token.
 ///
 /// Scenario: the suite's clause of that name, on the launcher for a machine.

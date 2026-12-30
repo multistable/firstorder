@@ -51,7 +51,7 @@ export const DEPARTURES: readonly Departure[] = [
   },
 ];
 
-/** What a departure's markup reads as: its element, its classes and its attributes. */
+/** What the list reads of an element, its own or a board's: what it is called, its classes and its attributes. */
 interface Markup {
   readonly element: string;
   readonly classes: readonly string[];
@@ -84,7 +84,7 @@ function read(text: string): Markup {
 const READ = DEPARTURES.map(({ board, page }) => ({ board: read(board), page: read(page) }));
 
 /** Returns the place in the list of the departure that a board's part makes, or -1 where it makes none. */
-export function departs({ element, classes, attributes }: Part): number {
+export function departs({ element, classes, attributes }: Markup | Part): number {
   return READ.findIndex(
     ({ board }) =>
       board.element === element &&
@@ -95,8 +95,12 @@ export function departs({ element, classes, attributes }: Part): number {
   );
 }
 
-/** Returns a board's part as a page is to draw it: the part itself, but where it makes a departure. */
-export function expected(part: Part): Part {
+/**
+ * Returns a board's part as a page is to draw it: the part itself, but where it makes a departure. It is
+ * asked of a board alone, never of a page, which is held as it is drawn. A part is what the browser drew,
+ * or an element that was parsed: whatever else it says of itself stays.
+ */
+export function expected<Drawn extends Markup>(part: Drawn): Drawn {
   const departure = READ[departs(part)];
   if (departure === undefined) {
     return part;

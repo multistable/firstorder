@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `migrate`, `org create` and `org list` as the command line reads their words, the file of `migrate`'s organisations and the database's address, and what they answer. The work itself is held by the built program's tests, in `crates/hosts/firstorder/`, which reach a database.
+//! `migrate`, `org create`, `org invite` and `org list` as the command line reads their words, the file of `migrate`'s organisations and the database's address, and what they answer. The work itself is held by the built program's tests, in `crates/hosts/firstorder/`, which reach a database.
+
+mod invite;
 
 use std::cell::RefCell;
 
-use firstorder_cli::{Asked, Granted, KeptWith, Operate, Program, Refused, Uncreated, takes};
+use firstorder_cli::{
+    Asked, Granted, Inviting, KeptWith, Operate, Program, Refused, Uncreated, takes,
+};
 use serde_json::{Value, json};
 use wire::Sample;
-use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
+use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 
 use firstorder_cli::testing::{
     answered_json, describe_action, next_lines, program, shell_words, words,
@@ -18,7 +22,7 @@ const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
 /// The two roles of a line of `migrate`.
 const ROLES: &str = "--callers-role front --platform-role engine";
 
-/// A part that notes what it was asked, a line each, and answers a value made up: `migrate`, that it made each organisation; `org create`, that it made `acme`; and `org list`, one organisation, `acme`, that others follow.
+/// A part that notes what it was asked, a line each, and answers a value made up: `migrate`, that it made each organisation; `org create`, that it made `acme`; `org invite`, that it invited Ada there, by a code in the file `code`; and `org list`, one organisation, `acme`, that others follow.
 #[derive(Default)]
 struct Notes {
     /// What it was asked, in order.
@@ -54,6 +58,20 @@ impl Operate for Notes {
     fn create(&self, database: &str, asked: &Asked, _: &KeptWith) -> Result<OrgCreated, Uncreated> {
         self.note(database, &format!("{} {}", asked.id, asked.admin));
         Ok(OrgCreated::sample())
+    }
+
+    fn invite(&self, database: &str, inviting: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+        let Inviting {
+            organisation,
+            member,
+            file,
+        } = inviting;
+        let member = member.as_ref().map(ToString::to_string);
+        self.note(
+            database,
+            &format!("{organisation} {member:?} {}", file.display()),
+        );
+        Ok(OrgInvited::sample())
     }
 
     fn list(

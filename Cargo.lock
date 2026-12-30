@@ -1203,6 +1203,7 @@ dependencies = [
  "firstorder-landing-application",
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
+ "firstorder-landing-ports",
  "firstorder-pages",
  "firstorder-pg",
  "firstorder-postgres-server",
@@ -1212,6 +1213,10 @@ dependencies = [
  "hex",
  "jsonschema",
  "nix 0.32.0",
+ "rcgen",
+ "ring",
+ "rustls",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -1380,6 +1385,8 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-client",
  "firstorder-wire",
+ "rustls",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -1410,12 +1417,14 @@ dependencies = [
 name = "firstorder-flow-application"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "base64 0.23.1",
  "firstorder-access-application",
  "firstorder-board-application",
  "firstorder-flow-domain",
  "firstorder-flow-ports",
  "firstorder-landing-application",
  "firstorder-wire",
+ "serde",
  "serde_json",
  "tracing",
 ]

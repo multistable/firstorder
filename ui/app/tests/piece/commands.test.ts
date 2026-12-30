@@ -3,6 +3,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 
 import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
+import { sender } from "../../src/shell/calls.ts";
 import {
   ask,
   BUSY,
@@ -130,8 +131,8 @@ test("a refusal is the server's own, and a call with no answer keeps its key", a
     await port.acts.takeOver(),
     await port.acts.takeOver(),
     await port.acts.takeOver(),
-    await pieceOf(CREDENTIALS, AT, lacking()),
-    await pieceOf(CREDENTIALS, AT, lacking()),
+    await pieceOf(CREDENTIALS, AT, sender(), lacking()),
+    await pieceOf(CREDENTIALS, AT, sender(), lacking()),
   ];
 
   const refused = {
@@ -179,6 +180,73 @@ test("a command that may be tried again keeps its key", async () => {
   expect(second).toEqual(first);
   expect(third?.key).not.toBe(first?.key);
   expect(third?.body).toEqual({ comment: third?.key, body: "Mind the lag" });
+});
+
+/**
+ * A command that nothing answered keeps its key for as long as the page lives.
+ *
+ * Scenario: a comment is sent and nothing answers it; the piece is read again, with the sender that the
+ * page had from the first; and the reader sends the same words once more, which is done.
+ *
+ * Expected behavior:
+ * - the second goes under the key and the comment's id of the first, so that it is written once.
+ */
+test("a comment that nothing answered keeps its key when the piece is read again", async () => {
+  const send = sender();
+  const before = await read(CARD, [CREATED], { send });
+  const lost = serve(inTurn("nothing"));
+  const silent = await before.port.acts.comment("Mind the lag");
+  const { port, asked } = await read(CARD, [CREATED], { send });
+  asked.length = 0;
+  const done = await port.acts.comment("Mind the lag");
+
+  expect([silent, done]).toEqual([{ message: "Nothing answered the call." }, "done"]);
+  const key = lost[0]?.key;
+  expect(lost).toEqual([
+    { to: `${COMMANDS}/comment`, body: { comment: key, body: "Mind the lag" }, key },
+  ]);
+  expect(asked).toEqual(lost);
+});
+
+/**
+ * A kept key is that of one command: to one card, with all that was sent.
+ *
+ * Scenario: one page's sender sends an answer, a yes to the brief and a take-over, and nothing answers
+ * any of them. The piece is read four times more, and the three are taken on each: as it was, then as
+ * another card, with another question, and with another revision of its brief.
+ *
+ * Expected behavior:
+ * - on the piece as it was, each goes under the key that it kept;
+ * - on another card, none of them does;
+ * - the answer to another question, and the yes to another revision, each has a key of its own.
+ */
+test("an act on another card, question or revision never goes under a kept key", async () => {
+  const send = sender();
+  const keysOn = async ({ card = "c-28", question = "k-1", revision = 3 }) => {
+    const brief = { comment: "m-brief", revision, at: "2026-12-10T09:00:00Z" };
+    const asks = [ask(question, "question", "When?")];
+    const { port } = await read(
+      { ...CARD, id: card, role: "needs_person", brief, asks },
+      [line(8, PEOPLE.agent, "ask.put", { ask: question })],
+      { send },
+    );
+    const asked = serve(() => "nothing");
+    await port.acts.answer("night");
+    await port.acts.accept();
+    await port.acts.takeOver();
+    const [answer, accept, take] = asked.map(({ key }) => key);
+    return { answer, accept, take };
+  };
+  const kept = await keysOn({});
+  const same = await keysOn({});
+  const card = await keysOn({ card: "c-29" });
+  const question = await keysOn({ question: "k-2" });
+  const revision = await keysOn({ revision: 4 });
+
+  expect(same).toEqual(kept);
+  expect(new Set([kept.take, card.take]).size).toBe(2);
+  expect(new Set([kept.answer, card.answer, question.answer]).size).toBe(3);
+  expect(new Set([kept.accept, card.accept, revision.accept]).size).toBe(3);
 });
 
 /**
