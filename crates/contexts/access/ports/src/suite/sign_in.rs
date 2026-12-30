@@ -8,7 +8,7 @@ use wire::board::ActorId;
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, actor, address_of, at, case, members, organisation, sure,
+    ORGANISATION, OTHER, actor, address_of, at, case, email, members, organisation, sure,
 };
 use crate::{Failure, SignIns, Store};
 
@@ -64,14 +64,25 @@ pub async fn bound<S: Stores>(
     assert_eq!(refused, None, "the binding is kept");
 }
 
-/// Keeps `binding` as that of `member` in the organisation `id`, in a unit of its own that has locked the tokens, and which is kept; or returns why the store did not keep it.
+/// Keeps `binding` as that of `member` in the organisation `id`, in a unit of its own, a second after the suite's first instant, that has locked the tokens, and which is kept; or returns why the store did not keep it.
 async fn kept<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     member: ActorId,
     binding: &Binding,
 ) -> Option<Failure> {
-    let unit = locked(stores, id).await;
+    kept_at(stores, id, 1, member, binding).await
+}
+
+/// Keeps `binding` as [`kept`] does, `seconds` after the suite's first instant.
+async fn kept_at<S: Stores>(
+    stores: &S,
+    id: &OrganisationId,
+    seconds: i64,
+    member: ActorId,
+    binding: &Binding,
+) -> Option<Failure> {
+    let unit = locked(stores, id, seconds).await;
     match stores
         .store_of(id)
         .keep_binding(unit, member, binding)
@@ -85,9 +96,13 @@ async fn kept<S: Stores>(
     }
 }
 
-/// Returns a unit of the organisation `id` that has locked the tokens.
-async fn locked<S: Stores>(stores: &S, id: &OrganisationId) -> <S::Store as Store>::Unit {
-    let unit = stores.begin_in(id.clone(), at(1, 0)).await;
+/// Returns a unit of the organisation `id`, `seconds` after the suite's first instant, that has locked the tokens.
+async fn locked<S: Stores>(
+    stores: &S,
+    id: &OrganisationId,
+    seconds: i64,
+) -> <S::Store as Store>::Unit {
+    let unit = stores.begin_in(id.clone(), at(seconds, 0)).await;
     sure(stores.store_of(id).lock_tokens(unit).await, "lock_tokens")
 }
 
@@ -97,7 +112,7 @@ async fn read<S: Stores>(
     id: &OrganisationId,
     n: u8,
 ) -> Result<Option<Member>, Failure> {
-    let unit = locked(stores, id).await;
+    let unit = locked(stores, id, 1).await;
     let read = stores.store_of(id).of_member(unit, actor(n)).await;
     read.map(|(_, member)| member)
 }
@@ -109,7 +124,7 @@ async fn found<S: Stores>(
     identity: &Identity,
     address: Option<&Email>,
 ) -> Result<Vec<Member>, Failure> {
-    let unit = locked(stores, id).await;
+    let unit = locked(stores, id, 1).await;
     let found = stores
         .store_of(id)
         .signing_in(unit, identity, address)
@@ -128,7 +143,7 @@ fn member(n: u8, binding: Binding) -> Member {
 
 /// A binding takes the place of the invitation that it was made by: the member is read as bound, and holds no invitation any more.
 ///
-/// Scenario: Grace, a member, is invited, and read; then she is kept as bound to an identity, and read.
+/// Scenario: Grace, a member, is invited, and read; then, in a unit a second later, so that the two have two times, she is kept as bound to an identity, and read.
 ///
 /// Expected behavior:
 /// - she is first read as invited, by the invitation as it was made, its end to the microsecond;
@@ -143,7 +158,8 @@ pub async fn a_binding_takes_the_place_of_the_invitation<S: Stores>(stores: &S) 
     invited(stores, &acme, actor(1), &invitation(1)).await;
 
     let before = read(stores, &acme, 1).await;
-    let refused = kept(stores, &acme, actor(1), &Binding::Bound(identity("grace"))).await;
+    let binding = Binding::Bound(identity("grace"));
+    let refused = kept_at(stores, &acme, 2, actor(1), &binding).await;
     let after = read(stores, &acme, 1).await;
 
     assert_eq!(before, Ok(Some(member(1, Binding::Invited(invitation(1))))));
@@ -319,28 +335,45 @@ pub async fn a_binding_read_or_kept_without_the_tokens_lock_is_misused<S: Stores
 
 /// A binding of one organisation is not found under another, nor is a member: what is kept of an actor in one says nothing of the actor of the same id in another, and one identity is bound in each apart.
 ///
-/// Scenario: the actor 1 is a member of `acme` and of `beta`, and the actor 2 of `acme` alone; in `acme`, the first is bound to an identity, and in `beta` invited; in `beta`, whoever signs in is looked for by that identity with no address, and the two actors are read; the actor 1 of `beta` is then kept as bound to the same identity, and read in both.
+/// Scenario: the actor 1 is a member of `acme` and of `beta`, the actor 2 of `acme` alone, and the actor 3 of both, by another address in each; in `acme`, the first is bound to an identity, and in `beta` invited; in `beta`, whoever signs in is looked for by that identity with no address, then by an identity that nobody is bound to with the address that the actor 3 has in `acme`, then with the one that they have in `beta`, and the first two actors are read; the actor 1 of `beta` is then kept as bound to the identity that the one of `acme` is bound to, and read in both.
 ///
 /// Expected behavior:
-/// - in `beta`, nobody is found by the identity, the actor 1 is invited, and the actor 2 is no member;
-/// - the binding in `beta` is kept, and the actor 1 is then bound to the identity in each.
+/// - in `beta`, nobody is found by the identity, nor by the address of `acme`, and the actor 3 is found by that of `beta`; the actor 1 is invited, and the actor 2 is no member;
+/// - the binding in `beta` is kept, and the actor 1 is then bound to that identity in each.
 ///
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
 pub async fn a_binding_is_not_found_under_another_organisation<S: Stores>(stores: &S) {
     let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
-    members(stores, &acme, &[actor(1), actor(2)]).await;
+    members(stores, &acme, &[actor(1), actor(2), actor(3)]).await;
     members(stores, &beta, &[actor(1)]).await;
+    let (theirs_in_acme, theirs_in_beta) = (address_of(actor(3)), email("alan@example.com"));
+    let (store, unit) = (
+        stores.store_of(&beta),
+        stores.begin_in(beta.clone(), at(0, 0)).await,
+    );
+    let (unit, _) = sure(store.actor(unit, &theirs_in_beta, actor(3)).await, "actor");
+    stores.finish(unit).await;
+    stores.members_in(&beta, &[actor(3)]).await;
     bound(stores, &acme, actor(1), &identity("grace")).await;
     invited(stores, &beta, actor(1), &invitation(1)).await;
 
     let by_identity = found(stores, &beta, &identity("grace"), None).await;
+    let mut by_address = Vec::new();
+    for address in [&theirs_in_acme, &theirs_in_beta] {
+        by_address.push(found(stores, &beta, &identity("alan"), Some(address)).await);
+    }
     let theirs = [read(stores, &beta, 1).await, read(stores, &beta, 2).await];
     let refused = kept(stores, &beta, actor(1), &Binding::Bound(identity("grace"))).await;
     let each = [read(stores, &acme, 1).await, read(stores, &beta, 1).await];
 
     assert_eq!(by_identity, Ok(vec![]));
+    let alan = Member {
+        address: theirs_in_beta,
+        ..member(3, Binding::Uninvited)
+    };
+    assert_eq!(by_address, [vec![], vec![alan]].map(Ok));
     let waiting = member(1, Binding::Invited(invitation(1)));
     assert_eq!(theirs, [Some(waiting), None].map(Ok));
     assert_eq!(refused, None);

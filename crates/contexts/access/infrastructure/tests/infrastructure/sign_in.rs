@@ -15,7 +15,7 @@ use crate::apart::id;
 ///
 /// Expected behavior:
 /// - each outcome that the clause's doc lists;
-/// - there is one row: the member's, with the issuer and the subject of the identity, no code and no end, since the time of the unit that kept the binding.
+/// - there is one row: the member's, with the issuer and the subject of the identity, no code and no end, since the time of the unit that kept the binding, a second after that of the one that kept the invitation.
 #[tokio::test]
 async fn a_binding_takes_the_place_of_the_invitation() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
@@ -35,7 +35,7 @@ async fn a_binding_takes_the_place_of_the_invitation() {
     assert_eq!(
         rows,
         [
-            "acme 00000000-0000-0000-0000-000000000001 https://issuer.example grace no code no end 2026-12-20 10:00:01"
+            "acme 00000000-0000-0000-0000-000000000001 https://issuer.example grace no code no end 2026-12-20 10:00:02"
         ]
     );
 }
