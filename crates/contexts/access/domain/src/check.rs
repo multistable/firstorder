@@ -15,7 +15,7 @@ pub use permit::{Allowed, Denied, Missing, Permit, Step};
 pub use resource::{Board, Card, Resource, Target};
 pub use wire::access::At;
 
-use crate::{DefaultRole, Relation};
+use crate::{DefaultRole, Relation, automation_holds};
 
 /// The acts for which a caller that cites a person's words is checked as that person.
 const CITABLE: &[Permission] = &[
@@ -30,7 +30,7 @@ const ON_ITS_BOARD: &[Permission] = &[Permission::CardCreate, Permission::BoardR
 /// Returns whether `asker` may do `permission` on `resource`: a permit, or the refusal of the first of the four steps that refuses.
 ///
 /// 1. Organisation: the caller and the resource are of one organisation, and the resource is not hidden from the caller. What has no board is seen by every caller of its organisation; a board, where a grant of the caller gives something there, at that board or at the organisation, so by an admin and by a guest whom a connector admitted at a desk of that board, and a closed one by nobody through the role `member` or a guest's at the organisation; a card, where a grant or a relation that counts gives the caller `card.read` on it, or such a relation the very permission that is asked, so that whom an ask is put to answers it and reads nothing. A turn sees its own card and its card's board. Anything else is refused as an unknown resource is, but a turn's command to another card of its own board, which is refused as not its own.
-/// 2. Ceiling: the credential holds the permission. A person's, at a page, a connector or their own token, holds all; a laptop's, none that is personal or of the configuration, but the organisation's first pool; a turn's, what its kind declares while its attempt is live, and none once it has ended; an extension's, what it declares; the platform's, none, since what it does is the program's own.
+/// 2. Ceiling: the credential holds the permission. A person's, at a page, a connector or their own token, holds all; a laptop's, none that is personal or of the configuration, but the organisation's first pool; a turn's, what its kind declares while its attempt is live, and none once it has ended; an extension's, what it declares; an automation's, what [`automation_holds`] says; the platform's, none, since what it does is the program's own.
 /// 3. Personal: where the permission is personal, the act is a person's own: theirs, at a page, a connector or their own token; or a turn's that cites a person's words, for an acceptance, a waiver or a withdrawal alone.
 /// 4. Given: a grant, at the organisation or at the resource's board, of a role that holds the permission there; or a relation to the card that gives it, which counts while its person reads the card's board through a grant, or is a guest there; or, for a turn, its kind: on its own card, and on its card's board a create and the board's search, and `card.tag` where the kind declares a create too. A turn that cites a person's words is given what that person is given.
 ///
@@ -161,6 +161,7 @@ const fn turn(caller: &Caller) -> bool {
         }
         | Caller::Laptop { actor: _, role: _ }
         | Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ }
         | Caller::Connector {
             connector: _,
             actor: _,
@@ -186,6 +187,7 @@ const fn ended(caller: &Caller) -> bool {
         }
         | Caller::Laptop { actor: _, role: _ }
         | Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ }
         | Caller::Connector {
             connector: _,
             actor: _,
@@ -239,6 +241,7 @@ fn sees(asker: &CallerGrants, permission: Permission, resource: &Resource) -> Re
         }
         | Caller::Laptop { actor: _, role: _ }
         | Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ }
         | Caller::Connector {
             connector: _,
             actor: _,
@@ -279,6 +282,7 @@ fn ceiling(asker: &CallerGrants, permission: Permission, resource: &Resource) ->
             !(permission.personal() || permission.configuration()) || first_pool
         }
         Caller::Turn(_) | Caller::Extension { actor: _ } => asker.declared.contains(&permission),
+        Caller::Automation { actor: _ } => automation_holds(permission),
         Caller::Platform { actor: _ } => false,
     }
 }
@@ -299,6 +303,7 @@ const fn own(caller: &Caller, cited: Option<&Cited>) -> bool {
         Caller::Turn(_) => cited.is_some(),
         Caller::Laptop { actor: _, role: _ }
         | Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ }
         | Caller::Platform { actor: _ } => false,
     }
 }

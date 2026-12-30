@@ -96,7 +96,7 @@ async fn a_turn_drops_a_card_on_its_reporters_words_through_the_page_and_not_the
 ///
 /// Expected behavior:
 /// - through the page, the command line, Linear and Slack, the person is a person in their role, an engineer, and the other a guest;
-/// - through a laptop, a turn and the door that this program does not know, an agent;
+/// - through a laptop, a turn, an automation and the door that this program does not know, an agent;
 /// - through an extension, an extension, and through the engine, the platform.
 #[test]
 fn each_door_says_the_sort_of_the_author_of_its_words() {
@@ -113,6 +113,7 @@ fn each_door_says_the_sort_of_the_author_of_its_words() {
     let agents = [
         Open::Known(Via::Laptop),
         Open::Known(Via::Turn),
+        Open::Known(Via::Automation),
         Open::Unknown(Value::from("fax")),
     ]
     .map(|via| judged(person(), via));
@@ -123,7 +124,7 @@ fn each_door_says_the_sort_of_the_author_of_its_words() {
         Author::Person(PersonRole::Guest),
     );
     assert_eq!(people, [person_and_guest; 4]);
-    assert_eq!(agents, [Author::Agent; 3]);
+    assert_eq!(agents, [Author::Agent; 4]);
     assert_eq!(others, [Author::Extension, Author::Platform]);
 }
 

@@ -427,7 +427,7 @@ async fn a_newer_programs_line_is_told_by_its_kind_and_its_place_alone() {
 
 /// A person reads the feed, themselves or through their laptop, and every other caller is refused it.
 ///
-/// Scenario: a card is created on `main`. The feed is asked for by a person through their laptop, by a live turn, by a connector that speaks for that person, by an extension and by the platform.
+/// Scenario: a card is created on `main`. The feed is asked for by a person through their laptop, by a live turn, by a connector that speaks for that person, by an extension, by an automation and by the platform.
 ///
 /// Expected behavior:
 /// - the laptop reads the card's line;
@@ -458,6 +458,7 @@ async fn only_a_person_reads_the_feed() {
             role: Role::Engineer,
         },
         Caller::Extension { actor: WRITER },
+        Caller::Automation { actor: WRITER },
         Caller::Platform { actor: WRITER },
     ] {
         let page = read(&store, (&nobody, &judging), &caller, None, None).await;

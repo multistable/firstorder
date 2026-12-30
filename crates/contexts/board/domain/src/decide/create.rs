@@ -124,9 +124,12 @@ fn holder(command: &Create, caller: &Caller) -> Result<Holder, Refused> {
 fn creator_accepts(tags: &[TagAdded], caller: &Caller, given: &Given) -> bool {
     let says_yes = match Who::of(caller) {
         Who::Engineer | Who::Reporter | Who::Extension => true,
-        Who::Laptop | Who::ReportersLaptop | Who::Build | Who::Investigation | Who::Platform => {
-            false
-        }
+        Who::Laptop
+        | Who::ReportersLaptop
+        | Who::Build
+        | Who::Investigation
+        | Who::Automation
+        | Who::Platform => false,
     };
     says_yes
         && in_effect(tags, &given.tags).any(|(_, declared)| match &declared.acceptance {
