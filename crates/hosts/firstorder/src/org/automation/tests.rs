@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `automation create` where its unit ends otherwise than kept, and the same line after it: held here since no caller can show it, as the program cannot be handed a store whose unit's end the test chooses.
 
-use std::fs;
+use std::fs::{self, Permissions};
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
 use access_application::{Bearer, Store as _, Token};
 use access_ports::Found;
+use board_application::Failure;
 use board_infrastructure::PostgresStore;
 use cli::{Asked, Automating, FirstToken, Refused};
 use pg::{Address, Bound, DatabaseRoles, TestDatabase};
@@ -13,12 +15,25 @@ use serde_json::{Value, json};
 use wire::access::AutomationMade;
 use wire::{Code, Credentials, Open};
 
+use super::unfinished;
 use crate::lossy::{Ends, Lossy};
 use crate::refused::parts;
 use crate::{org, tables};
 
 /// The address of the server that each line names.
 const SERVER: &str = "http://127.0.0.1:7171";
+
+/// Returns the making of the automation `id` of `acme`, whose token goes to `file`.
+fn automating(id: &str, file: &Path) -> Automating {
+    Automating {
+        organisation: "acme".parse().unwrap(),
+        id: id.parse().unwrap(),
+        first_token: FirstToken {
+            file: file.to_owned(),
+            server: SERVER.to_owned(),
+        },
+    }
+}
 
 /// A database of the program's tables that keeps `acme`, and a folder of its own, where the token of each automation goes to a file of the automation's id.
 struct Place {
@@ -79,14 +94,7 @@ impl Place {
         file: &Path,
         ends: Option<Ends>,
     ) -> Result<AutomationMade, Box<Refused>> {
-        let automating = Automating {
-            organisation: "acme".parse().unwrap(),
-            id: id.parse().unwrap(),
-            first_token: FirstToken {
-                file: file.to_owned(),
-                server: SERVER.to_owned(),
-            },
-        };
+        let automating = automating(id, file);
         let (bound, shown) = (self.bound(), &self.shown);
         match ends {
             None => super::made(bound, shown, &automating, PostgresStore::new).await,
@@ -297,4 +305,41 @@ async fn an_automation_that_the_store_refused_to_keep_leaves_no_file() {
     assert!(!is_left, "a file is left");
     let made = made.unwrap();
     assert_eq!(found, Found::Live(Bearer::Automation(made.actor)));
+}
+
+/// Where the database refused to keep the unit, and the file cannot be removed, the refusal names the file and says that it holds what was not kept, so that nobody takes its token for a good one.
+///
+/// Scenario: the file of `deploys` is there, in a folder that is then shut to writes; and its unit ends with the database's refusal to keep it.
+///
+/// Expected behavior:
+/// - it is refused `bug`, saying that the file, which it names, holds what was not kept and was not removed;
+/// - the file is left.
+#[test]
+fn a_file_that_cannot_be_removed_is_told_as_what_was_not_kept() {
+    let place = std::env::temp_dir().join(format!("firstorder-automation-{}", std::process::id()));
+    fs::create_dir_all(&place).unwrap();
+    let file = place.join("deploys");
+    fs::write(&file, "").unwrap();
+    let shown = Address::read("postgresql://firstorder@localhost/firstorder").unwrap();
+    let corrupt = Failure::Corrupt("The database refused to keep the unit.".to_owned());
+
+    fs::set_permissions(&place, Permissions::from_mode(0o500)).unwrap();
+    let is_shut = fs::write(place.join("other"), "").is_err();
+    let refused = unfinished(corrupt, &automating("deploys", &file), &shown);
+    let is_left = file.exists();
+    fs::set_permissions(&place, Permissions::from_mode(0o700)).unwrap();
+    fs::remove_dir_all(&place).unwrap();
+
+    assert!(
+        is_shut,
+        "this test's user writes in a folder of mode 0500, so the test cannot show a file that cannot be removed: run it as a user that the folder's mode binds"
+    );
+    let (code, message, _, _) = parts(&refused);
+    assert_eq!(code, Open::Known(Code::Bug));
+    let begins = format!(
+        "The file `{}`, which holds what was not kept, was not removed: ",
+        file.display()
+    );
+    assert!(message.starts_with(&begins), "{message}");
+    assert!(is_left, "the file is gone");
 }

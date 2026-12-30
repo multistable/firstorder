@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `automation create`: an automation of an organisation that is there, with its token, written to its new file alone; and what is refused, in order, with no file made. What the token opens over HTTP is in `endpoints/automations.rs`.
 
-use std::fs;
+use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -13,7 +13,7 @@ use pg::TestDatabase;
 use serde_json::{Value, json};
 use wire::Credentials;
 
-use super::first_token::{SERVER, file};
+use super::first_token::{SERVER, file, keeps_no_token};
 use super::{ACME, AUTOMATION_CREATE, ORG_CREATE, acme, answered, migrate};
 use crate::running::{Running, program};
 use crate::schema::admitted;
@@ -206,4 +206,51 @@ async fn a_file_that_exists_is_refused_and_no_automation_is_made() {
         token.starts_with("fo_auto_acme_"),
         "a token of another kind"
     );
+}
+
+/// A token goes to a folder that can be synced alone: where it cannot, the file is removed and nothing is kept, so that no automation has a token whose file a machine that stops may lose.
+///
+/// Scenario: `automation create acme deploys` is run with a new file in a folder of mode 0300, which its user may write in and not read; the test first sees that it cannot read that folder, and fails in words where it can, since the case could not then be shown; and it is run again with a new file in a folder that its user may read.
+///
+/// Expected behavior:
+/// - the first run exits 2, refused `usage`, saying that the file is removed and that no token is kept, with a fix that names `--first-token`;
+/// - the folder is left empty, and the database keeps no token;
+/// - the second exits 0, and its file holds a token, so the id was not given.
+#[tokio::test]
+async fn a_folder_that_cannot_be_synced_takes_no_token_and_no_automation_is_made() {
+    let (test, folder) = created("automation unread").await;
+    // A folder of this run's own, since one that a run which was ended left shut cannot be
+    // removed by the next.
+    let shut = std::env::temp_dir().join(format!("firstorder-automation-create-{}", test.name()));
+    fs::create_dir(&shut).unwrap();
+
+    fs::set_permissions(&shut, Permissions::from_mode(0o300)).unwrap();
+    let is_shut = fs::read_dir(&shut).is_err();
+    let met = makes(&test, "acme", &shut.join("token"));
+    fs::set_permissions(&shut, Permissions::from_mode(0o700)).unwrap();
+    let left = fs::read_dir(&shut).unwrap().count();
+    fs::remove_dir_all(&shut).unwrap();
+    let no_token = keeps_no_token(&test).await;
+    let (again, _) = makes(&test, "acme", &folder.join("token"));
+    test.remove().await.unwrap();
+
+    assert!(
+        is_shut,
+        "this test's user reads a folder of mode 0300, so the test cannot show a folder that cannot be read: run it as a user that the folder's mode binds"
+    );
+    assert_eq!(refused(&met), (Some(2), "usage"), "{met:?}");
+    let (_, answer) = met;
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(
+        message.ends_with("The file is removed, and no token is kept."),
+        "{message}"
+    );
+    assert_eq!(
+        answer["fix"],
+        "Give `--first-token` a new file in a folder that this user may read and write in."
+    );
+    assert_eq!(left, 0, "the folder is not left empty");
+    assert!(no_token, "a token was kept");
+    assert_eq!(again, Some(0));
+    assert!(folder.join("token").exists(), "no file is written");
 }
