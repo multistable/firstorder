@@ -2,21 +2,26 @@
 -- What a list of cards tells of each card, and is narrowed and ordered by, kept in the
 -- card's row, so that a list folds no card.
 
--- Each column is what the card's lines fold into, and the unit that writes a line writes
--- the columns of its card with it; a replay folds each card's from its lines and compares
--- them with these. `created` is the number of the line that created the card, `since` the
--- time of its last line that gave it another role than it had, and `open` whether it is
--- neither done nor dropped. The title, the type, the role and the holder are kept as the
--- text of their JSON, as a line writes them, as a link's locator is: so a null character,
--- which a text cannot hold, is kept as its escape, and a role or a holder of a newer
--- program is kept whole. A tag's id is a slug, which its text holds.
+-- Each column is what the card's lines fold into. The unit that writes a line writes the
+-- columns of its card with it, but where the card holds a line that the program cannot
+-- read, as a newer program's: then they stay as they are. A replay compares the columns of
+-- each card that it folds with what the card's lines say. `created` is the number of the
+-- line that created the card, `since` the time of its last line that gave it another role
+-- than it had, or that created it, and `open` whether it is neither done nor dropped. The
+-- title, the type, the role and the holder are kept as the text of their JSON, as a line
+-- writes them, as a link's locator is: so a null character, which a text cannot hold, is
+-- kept as its escape, and a role or a holder of a newer program is kept whole. A tag's id
+-- is a slug, which its text holds.
 --
 -- A row holds none of them where no unit has written them yet. The program that brings
--- this migration fills the rows that it finds, each from its card's lines, as it ends its
--- run of the migrations. A card that the release before writes after that keeps its
--- columns as they were, or none where it created the card, until its next line: a list
--- tells it so, or not at all, and a replay names it. Only a release that runs beside this
--- one meets it, and none after.
+-- this migration fills the rows that it finds so, each from its card's lines, once the
+-- migrations of its run are kept, and leaves the row of a card that holds a line that it
+-- cannot read; and so does each run after it. A card that the release before writes on
+-- after its row was filled keeps its columns as they were until this release writes the
+-- card's next line: a list tells it so, and a replay names it where its lines say
+-- otherwise. A card that the release before creates has none until this release writes the
+-- card's next line, or a later run fills its row: no list tells it, and a replay names it.
+-- Only a release before this one writes so, as it may while the two run beside each other.
 ALTER TABLE cards
     ADD COLUMN created bigint,
     ADD COLUMN title text,
@@ -33,10 +38,10 @@ ALTER TABLE cards
 -- The orders in which a list reads the open cards of an organisation, the newest first:
 -- every one, those of a board's column, those of an owner and those that one holds. The
 -- second holds `since` too, so that it alone can answer how many cards stand in each
--- column and since when the oldest does. What no index holds, a type, a tag and a guest's
--- own cards, is judged of each card that another gives: an index over the tags would serve
--- no caller, since the operator that asks whether an array holds a value is not one that
--- Postgres runs before it has applied the row rule.
+-- column and since when the oldest does. What none of them gives, the cards of a type,
+-- those with a tag and a guest's own, is judged of each card that one of them gives: an
+-- index over the tags would serve no caller, since the operator that asks whether an array
+-- holds a value is not one that Postgres runs before it has applied the row rule.
 CREATE INDEX cards_listed ON cards (org, created DESC) WHERE open;
 CREATE INDEX cards_listed_by_column ON cards (org, board, role, created DESC)
     INCLUDE (since) WHERE open;
