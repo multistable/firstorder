@@ -6,7 +6,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
     Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
-    NOT_ITS_ORGANISATIONS, Paged, PolicyAndObject, Read, Replay, Store, Wanted,
+    NOT_ITS_ORGANISATIONS, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay, Store, Wanted,
 };
 use pg::{Bound, Transaction};
 use wire::Time;
@@ -301,6 +301,15 @@ impl Store for PostgresStore {
     ) -> Result<(Transaction, Option<PolicyAndObject>), Failure> {
         let org = self.ours(&unit)?;
         policies::last_with(unit, org, collection, id).await
+    }
+
+    async fn policy_and_objects(
+        &self,
+        unit: Transaction,
+        collection: &str,
+    ) -> Result<(Transaction, Option<PolicyAndObjects>), Failure> {
+        let org = self.ours(&unit)?;
+        policies::last_with_all(unit, org, collection).await
     }
 
     async fn keep_object(

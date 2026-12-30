@@ -39,6 +39,7 @@ mod objects {
     mod fields;
     mod pool;
     mod settings;
+    mod tag;
     mod write;
 }
 #[cfg(test)]

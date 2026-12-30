@@ -54,7 +54,7 @@ cargo xtask gen [--check [--format text|json|github]]
     --check    writes nothing, and prints each generated file that its source would write otherwise; a stale hub is `cargo xtask guides`' to name (GUIDE-003)
     exit 0: done, or none is stale; 1: at least one is; 2: a generator failed, or a file cannot be read or written
 cargo xtask ci plan --event <event> [--between <base> <head>] [--base <file>]
-    prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, `whole=` whether `verify` runs whole, and where it does not, beside every check that runs no test, `members=` the members whose tests it runs, and `crates=` the crates whose tests those run, or `*` for every crate's
+    prints what a run of `.github/workflows/ci.yml` owes: `due=` its jobs, with `tests` among them where a pull request owes a test, `whole=` whether it owes every check, and where it does not, beside every check that runs no test, `members=` the members whose tests it owes, and `crates=` the crates whose tests those run, or `*` for every crate's
     --between  the commits of a pull request's change
     --base     the file that holds what the base's planner printed: the run owes what either owes, and everything where it holds no plan
     exit 0: planned; 2: the event is not one the workflow answers, or the change, or what `ci owed` reads of the checkout, cannot be read

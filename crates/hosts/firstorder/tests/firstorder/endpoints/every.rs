@@ -18,17 +18,23 @@ use crate::policy::folder;
 use crate::serve::{LOCAL, fresh};
 
 /// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks.
-const HELD: [(&str, &str); 3] = [("{org}", LOCAL), ("{card}", CARD), ("{pool}", "main")];
+const HELD: [(&str, &str); 4] = [
+    ("{org}", LOCAL),
+    ("{card}", CARD),
+    ("{pool}", "main"),
+    ("{tag}", "paused"),
+];
 
 /// The body of the one refusal that a token of another organisation gets, with `WORD` for the word by which its endpoint names itself.
 const REFUSED: &str = r#"{"ok":false,"command":"WORD","error":{"code":"no_organisation","class":"not_found","message":"The address names no organisation of the caller's.","retryable":false},"fix":"Name the organisation that the token is of, which the token's own text names after its type.","next_actions":[]}"#;
 
-/// The codes that refuse a request, whatever it takes, for its own form, its token or the pool of its address, before what it asks is judged. [`unread`] adds the one that does so for a write alone.
-const UNREAD: [&str; 8] = [
+/// The codes that refuse a request, whatever it takes, for its own form, its token, or the pool or the object of its address, before what it asks is judged. [`unread`] adds the one that does so for a write alone.
+const UNREAD: [&str; 9] = [
     "bad_key",
     "bad_request",
     "holds_nul",
     "invalid",
+    "no_object",
     "no_organisation",
     "no_pool",
     "not_signed_in",
@@ -251,15 +257,8 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
     let test = fresh().await;
     let policy = folder("endpoints every", "OPS", "grace@example.com");
     let server = served(&test, &policy, "every", &[]);
-    let listen = server.listen;
-    create(
-        listen,
-        &server.token,
-        "create-1",
-        CARD,
-        "fo",
-        "Export the log",
-    );
+    let (listen, token) = (server.listen, &server.token);
+    create(listen, token, "create-1", CARD, "fo", "Export the log");
     let ours = Tokens::made(&test, LOCAL, server.token.clone(), 1).await;
     let laptop = beta(&test, &policy).await;
     let theirs = Tokens::made(&test, BETA, laptop, 2).await;
@@ -416,7 +415,7 @@ fn an_id_that_is_none_says_that_a_write_alone_was_not_read() {
 
 /// An endpoint that answers another organisation's token by anything but the one refusal is found, and so is one whose request was never read.
 ///
-/// Scenario: the answers of an endpoint that names itself `edit` are written out: the one refusal, twice, and for its own organisation a result, as an envelope and as lines, and the refusal of a store that is gone; then each is planted with one fault at a time: the refusal with another status, with a header more, with another sentence and with another endpoint's word; the refusal of a store that is gone, once it is; and, for its own organisation, each refusal of a request for its form, its token or its pool.
+/// Scenario: the answers of an endpoint that names itself `edit` are written out: the one refusal, twice, and for its own organisation a result, as an envelope and as lines, and the refusal of a store that is gone; then each is planted with one fault at a time: the refusal with another status, with a header more, with another sentence and with another endpoint's word; the refusal of a store that is gone, once it is; and, for its own organisation, each refusal of a request for its form, its token, its pool or its object.
 ///
 /// Expected behavior:
 /// - the answers as they stand have no fault, whether the result is an envelope or lines;
@@ -482,6 +481,7 @@ fn an_endpoint_that_answers_anothers_token_otherwise_is_found() {
         "bad_request",
         "holds_nul",
         "invalid",
+        "no_object",
         "no_organisation",
         "no_pool",
         "not_signed_in",

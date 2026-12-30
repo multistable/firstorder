@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT actor FROM members WHERE org = $1::text AND actor IN (\n                SELECT member FROM member_bindings\n                WHERE org = $1::text AND issuer = $2 AND subject = $3\n                UNION SELECT id FROM actors WHERE org = $1::text AND email = $4\n            ) ORDER BY actor",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "actor",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "members",
+            "name": "actor"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3dcc8fa68a87c19b455ccc4aee2ba3e234a21c45bf15b915af7410eaeedfb333"
+}

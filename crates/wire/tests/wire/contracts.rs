@@ -75,6 +75,9 @@ pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json"
 /// The schema of what `GET /v1/orgs/{org}/settings` answers, as the repository holds it.
 pub(crate) const SETTINGS: &str = include_str!("../../../../contracts/settings.json");
 
+/// The definitions of what the reads of the tags answer, as the repository holds them.
+pub(crate) const TAGS: &str = include_str!("../../../../contracts/tags.json");
+
 /// The definitions of a pool as an object, as the repository holds them.
 pub(crate) const POOLS: &str = include_str!("../../../../contracts/pools.json");
 

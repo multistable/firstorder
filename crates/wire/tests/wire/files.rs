@@ -10,7 +10,7 @@ use crate::contracts::{
     API, ATTEMPT_ARRIVALS, BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ,
     DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_LIST, ORGANISATION_ID,
     PERMISSION_LIST, PERMISSIONS, PLAN, POLICY_CHECK, POOL_RUNNER, POOLS, RECEIPT, REFUSAL, SERVE,
-    SERVE_SAYINGS, SETTINGS, UP, WORK_ORDER, admits, schema,
+    SERVE_SAYINGS, SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -58,7 +58,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the thirty-one contracts, at their paths;
+/// - the crate generates the thirty-two contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -87,6 +87,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/permission-list.json", PERMISSION_LIST),
         ("contracts/boards.json", BOARDS),
         ("contracts/settings.json", SETTINGS),
+        ("contracts/tags.json", TAGS),
         ("contracts/pools.json", POOLS),
         ("contracts/plan.json", PLAN),
         ("contracts/work-order.json", WORK_ORDER),
@@ -268,18 +269,16 @@ fn line_at(field: &str, n: u64) -> Value {
     line
 }
 
-/// Each whole number in a contract is bounded as its type reads it, never past 2^53 − 1, but for the scalar's, which `describe` and `dev cases` published unbounded and the other envelopes hold as they do.
+/// Each whole number in a contract is bounded, never past 2^53 − 1, but for the scalar's, which `describe` and `dev cases` published unbounded and the other envelopes hold as they do.
 ///
-/// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest, and one with the greatest of a 64-bit number; then a line's card revision and its seq are each given at their greatest and past it.
+/// Scenario: every whole number's schema in each committed contract is asked for its bounds; then one is planted without its greatest, and one with the greatest of a 64-bit number.
 ///
 /// Expected behavior:
 /// - in the events', the commands', the receipt's, `serve`'s sayings', the plan's, a work order's, an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a board's as an object, a pool's calls', a pool's as an object, `dev replay`, the listing, `permission list` and `feed`, only the scalar's number has neither;
-/// - each planted number is found;
-/// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296;
-/// - they each read a line whose seq is 9007199254740991, and each refuses 9007199254740992.
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a board's as an object, the settings', the tags', a pool's calls', a pool's as an object, `dev replay`, the listing, `permission list` and `feed`, only the scalar's number has neither;
+/// - each planted number is found.
 #[test]
-fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
+fn each_whole_number_in_a_contract_is_bounded() {
     let contracts = [
         DESCRIBE,
         DEV_CASES,
@@ -306,12 +305,12 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         FEED,
         PERMISSION_LIST,
         FEED_PAGE,
+        TAGS,
     ]
     .map(schema);
     let planted = without_a_greatest();
     let mut wide = schema(EVENTS);
     wide["$defs"]["Seq"]["maximum"] = json!(u64::MAX);
-    let (line, seq) = (|n| line_at("revision", n), |n| line_at("seq", n));
 
     assert_eq!(
         contracts.iter().map(unbounded).collect::<Vec<_>>(),
@@ -352,12 +351,26 @@ fn each_whole_number_in_a_contract_is_bounded_as_its_type_reads_it() {
         ["/$defs/accept/properties/brief_revision"]
     );
     assert_eq!(past_exact(&wide), ["/$defs/Seq"]);
-    assert!(admits(&contracts[3], &line(4_294_967_295)));
+}
+
+/// The type of a line reads the whole numbers that its contract admits, and no greater one.
+///
+/// Scenario: a line's card revision and its seq are each given at their greatest and past it.
+///
+/// Expected behavior:
+/// - the events' contract and the type each read a line at the card's revision 4294967295, and each refuses 4294967296;
+/// - they each read a line whose seq is 9007199254740991, and each refuses 9007199254740992.
+#[test]
+fn a_lines_whole_numbers_are_read_as_its_contract_bounds_them() {
+    let events = schema(EVENTS);
+    let (line, seq) = (|n| line_at("revision", n), |n| line_at("seq", n));
+
+    assert!(admits(&events, &line(4_294_967_295)));
     assert!(serde_json::from_value::<Entry>(line(4_294_967_295)).is_ok());
-    assert!(!admits(&contracts[3], &line(4_294_967_296)));
+    assert!(!admits(&events, &line(4_294_967_296)));
     assert!(serde_json::from_value::<Entry>(line(4_294_967_296)).is_err());
-    assert!(admits(&contracts[3], &seq(GREATEST_EXACT)));
+    assert!(admits(&events, &seq(GREATEST_EXACT)));
     assert!(serde_json::from_value::<Entry>(seq(GREATEST_EXACT)).is_ok());
-    assert!(!admits(&contracts[3], &seq(GREATEST_EXACT + 1)));
+    assert!(!admits(&events, &seq(GREATEST_EXACT + 1)));
     assert!(serde_json::from_value::<Entry>(seq(GREATEST_EXACT + 1)).is_err());
 }

@@ -18,11 +18,12 @@ use crate::running::{Running, line};
 use crate::serve::{LOCAL, fresh, local};
 
 /// The client's code that no type of this crate knows, named so that a change to it owes these tests.
-const _: [&str; 6] = [
+const _: [&str; 7] = [
     include_str!("../../../../../../typescript/firstorder/src/api/cards.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/feed.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/pools.ts"),
     include_str!("../../../../../../typescript/firstorder/src/api/settings.ts"),
+    include_str!("../../../../../../typescript/firstorder/src/api/tags.ts"),
     include_str!("../../../../../../typescript/firstorder/src/send.ts"),
     include_str!("../../../../../../typescript/firstorder/tests/call.ts"),
 ];
@@ -107,7 +108,7 @@ fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
 
 /// The client has a call for each endpoint of the table, which reaches that endpoint and no other, and brings back what it answers.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, with a pool `main` and a token of its own; for each endpoint that the table declares, and each sample of its command's arguments, the client's call is made under a key of its own, at a card that is not there, or as the runner of the pool, by the pool's token; then the same request of each is written byte by byte, in the same order.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, with a pool `main` and a token of its own; for each endpoint that the table declares, and each sample of its command's arguments, the client's call is made under a key of its own, at a card that is not there, or of the tag `paused`, or as the runner of the pool, by the pool's token; then the same request of each is written byte by byte, in the same order.
 ///
 /// Expected behavior:
 /// - every endpoint of the table is called;
@@ -137,7 +138,7 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
                     json!({
                         "collection": endpoint.collection,
                         "act": endpoint.act,
-                        "at": { "org": LOCAL, "card": OTHER, "pool": "main", "key": key },
+                        "at": { "org": LOCAL, "card": OTHER, "pool": "main", "tag": "paused", "key": key },
                         "body": body,
                     })
                 })
@@ -158,7 +159,8 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
                 .path()
                 .replace("{org}", LOCAL)
                 .replace("{card}", OTHER)
-                .replace("{pool}", "main");
+                .replace("{pool}", "main")
+                .replace("{tag}", "paused");
             let body = body.as_ref().map_or_else(String::new, Value::to_string);
             let signed = by(shown(endpoint), key);
             http(server.listen, method, &path, &pairs(&signed), &body).1

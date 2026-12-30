@@ -54,7 +54,7 @@
       "type": "object",
       "properties": {
         "pool": {
-          "$ref": "#/$defs/Object",
+          "$ref": "#/$defs/Pool",
           "description": "The pool, which never holds its token."
         },
         "token": {
@@ -68,7 +68,7 @@
       ],
       "description": "What the making of a pool answers: the pool as it now stands, and its token, which no later answer holds."
     },
-    "Object": {
+    "Pool": {
       "type": "object",
       "properties": {
         "id": {

@@ -10,7 +10,7 @@ use firstorder_wire::endpoints::{Asks, Endpoint, Method, Query, Shape, Takes, de
 use serde_json::{Value, json};
 
 /// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the one permission that it asks, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 35] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 37] = [
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
     ("cards.move", "POST", "/{card}/move", Some("card.move")),
@@ -101,6 +101,8 @@ const ROWS: [(&str, &str, &str, Option<&str>); 35] = [
     ("cards.read", "GET", "/{card}", Some("card.read")),
     ("feed.read", "GET", "", Some("board.read")),
     ("settings.read", "GET", "", Some("settings.read")),
+    ("tags.list", "GET", "", Some("policy.read")),
+    ("tags.read", "GET", "/{tag}", Some("policy.read")),
     ("pools.make", "PUT", "/{pool}", Some("pool.manage")),
     (
         "pools.runner-register",
@@ -118,7 +120,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 35] = [
 /// Scenario: each row of the table is read beside the list of this file.
 ///
 /// Expected behavior:
-/// - the rows are the 35 of the list, in its order, each with its name, its method, its path and its permission.
+/// - the rows are the 37 of the list, in its order, each with its name, its method, its path and its permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()

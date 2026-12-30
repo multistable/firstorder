@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints, as `serve` answers them, the board's but where it is said: asked over HTTP of the built program, on a test database of its own, by the first admin of the organisation `local`, whose token `org create` wrote. What they answer by the organisation that the address names is in `organisations`, and what each endpoint of the table answers a live token of another in `every`; what the read of an organisation's settings answers in `settings`, what a page of the feed answers in `feed`, what a board that the policy closes tells by any of them in `closed`, what they answer an automation in `automations`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, what those of a pool's runner answer in `runners`, and what the router mounts, against the table that declares it, in `mounted`.
+//! The endpoints, as `serve` answers them, the board's but where it is said: asked over HTTP of the built program, on a test database of its own, by the first admin of the organisation `local`, whose token `org create` wrote. What they answer by the organisation that the address names is in `organisations`, and what each endpoint of the table answers a live token of another in `every`; what the read of an organisation's settings answers in `settings`, what the reads of its tags answer in `tags`, what a page of the feed answers in `feed`, what a board that the policy closes tells by any of them in `closed`, what they answer an automation in `automations`, what they answer the TypeScript client in `typescript`, what they answer a request whose work panics in `panicked`, what those of a pool's runner answer in `runners`, and what the router mounts, against the table that declares it, in `mounted`.
 
 mod automations;
 mod closed;
@@ -11,6 +11,7 @@ mod panicked;
 mod pools;
 pub(crate) mod runners;
 mod settings;
+mod tags;
 mod typescript;
 
 use std::io::Write;
@@ -381,7 +382,7 @@ fn chunked(listen: SocketAddr, token: &str) -> (u16, Value) {
 ///
 /// Expected behavior:
 /// - the four are answered 503 `busy`, of the class `transient`, worth trying again, in an envelope that the contract admits;
-/// - each read's fix says to send it again, and the create's to send it again under the same key;
+/// - each read's sentence says to ask again and its fix to send it again, and the create's sentence and its fix say to send it again under the same key;
 /// - the program stops on a request to end, with exit 0, its one line and nothing on standard error.
 #[tokio::test]
 async fn a_store_that_went_away_answers_busy() {
@@ -413,6 +414,17 @@ async fn a_store_that_went_away_answers_busy() {
         );
         assert!(admitted(COMMITTED, answer), "{answer}");
     }
+    let asked_again = answers.each_ref().map(|(_, answer)| {
+        let sentence = answer["error"]["message"].as_str().unwrap_or_default();
+        (
+            sentence.ends_with("Ask for it again."),
+            sentence.ends_with("Send the same command again under its key."),
+        )
+    });
+    assert_eq!(
+        asked_again,
+        [(true, false), (false, true), (true, false), (true, false)]
+    );
     assert_eq!(
         answers.map(|(_, answer)| answer["fix"].as_str().unwrap_or_default().to_owned()),
         [

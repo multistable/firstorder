@@ -54,7 +54,7 @@ export interface PoolMade {
   /**
    * The pool, which never holds its token.
    */
-  pool: Object;
+  pool: Pool;
   /**
    * The pool's token, shown here once: the program keeps its hash alone, and cannot show it again.
    */
@@ -64,7 +64,7 @@ export interface PoolMade {
 /**
  * An object of a collection: its id, which state of it this is, who manages it, what a client wrote of it, the values in force beside that, and what the server observed of it.
  */
-export interface Object {
+export interface Pool {
   /**
    * Its id, which its maker chose.
    */
