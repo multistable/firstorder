@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the TypeScript client does with a call that no envelope of the server's answers, over a
-// listener of the loopback that answers what no server of ours would. What the server itself answers
-// is held against the built program, by the tests of `crates/hosts/firstorder`, which run `call.ts`.
+// What the TypeScript client sends of its caller, and what it does with a call that no envelope of
+// the server's answers, over a listener of the loopback that answers what no server of ours would.
+// What the server itself answers is held against the built program, by the tests of
+// `crates/hosts/firstorder`, which run `call.ts`.
 import { createServer, type IncomingMessage, type RequestListener, type Server } from "node:http";
 
 import { expect, onTestFinished, test } from "vitest";
 
 import { read } from "../src/api/cards.ts";
 import { read as readFeed } from "../src/api/feed.ts";
-import { type Credentials, send, Unanswered } from "../src/send.ts";
+import { type Credentials, lines, send, Unanswered } from "../src/send.ts";
 
 const TOKEN = "fo_laptop_made-up";
 
@@ -402,4 +403,60 @@ test("a refusal of a call for lines is an answer", async () => {
   expect(answer).toEqual(refusal);
   expect(refusing.heard.map(({ url }) => url)).toEqual(["/v1/orgs/local/feed?after=4&card=c1"]);
   expect(failed.status).toBe(502);
+});
+
+/**
+ * A caller that gives no token is answered as any other, and its request has no `authorization` header, whether an envelope or lines answer it.
+ *
+ * Scenario: by credentials that hold an address and no token, a card is read from a listener that answers an envelope, and a page of the feed from one that answers its lines.
+ *
+ * Expected behavior:
+ * - the envelope is returned, and the page's three lines are given;
+ * - each listener heard one request, which has no `authorization` header.
+ */
+test("a caller with no token sends no authorization", async () => {
+  const card = await listening(200, {}, JSON.stringify(ENVELOPE));
+  const feed = await streaming([written(PAGE)], false);
+
+  const answer = await read({ url: card.credentials.url }, { org: "local", card: "FO-1" });
+  const page = await gathered({ url: feed.credentials.url });
+
+  expect(answer).toEqual(ENVELOPE);
+  expect(page).toEqual({ given: PAGE, failed: undefined });
+  const heard = [card.heard, feed.heard].map((requests) =>
+    requests.map(({ headers }) => headers.authorization),
+  );
+  expect(heard).toEqual([[undefined], [undefined]]);
+});
+
+/**
+ * An `authorization` that a call names among its own headers is never sent, since the credentials alone say who calls.
+ *
+ * Scenario: three calls, whose own headers name `authorization` in small letters, with a capital and in capitals, are each made for an envelope and for lines, by credentials with no token to one listener, and by credentials with one to another.
+ *
+ * Expected behavior:
+ * - none of the six requests with no token has an `authorization` header;
+ * - each of the six with a token has the token's alone.
+ */
+test("a call's own authorization is never sent", async () => {
+  const bare = await listening(200, {}, JSON.stringify(ENVELOPE));
+  const signed = await listening(200, {}, JSON.stringify(ENVELOPE));
+  const calls = ["authorization", "Authorization", "AUTHORIZATION"].map((name) => ({
+    method: "GET",
+    path: "/v1",
+    parts: {},
+    headers: { [name]: "Bearer its-own" },
+  }));
+
+  await Promise.all(
+    [{ url: bare.credentials.url }, signed.credentials].flatMap((credentials) =>
+      calls.flatMap((call) => [send(credentials, call), lines(credentials, call)]),
+    ),
+  );
+
+  const [without, by] = [bare, signed].map(({ heard }) =>
+    heard.map(({ headers }) => headers.authorization),
+  );
+  expect(without).toEqual([undefined, undefined, undefined, undefined, undefined, undefined]);
+  expect(by).toEqual(Array.from({ length: 6 }, () => "Bearer fo_laptop_made-up"));
 });

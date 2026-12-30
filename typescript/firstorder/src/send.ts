@@ -3,12 +3,16 @@
 // nothing twice, follows no answer elsewhere and keeps nothing: what to do about a refusal, or
 // about a call that has no answer, is the caller's to decide.
 
-/** Where the server is, and the token that it knows the caller by, as `up` writes them. */
+/**
+ * Where the server is, and the token that it knows the caller by, as `up` writes them. A caller that
+ * has no token to give leaves it out, as a page in a browser does whose sign-in is a cookie that no
+ * script can read.
+ */
 export interface Credentials {
   /** The server's address, as `http://127.0.0.1:7171`. */
   url: string;
-  /** The caller's token, which goes to that address alone. */
-  token: string;
+  /** The caller's token, which goes to that address alone. Where it is left out, a call is sent with no `authorization` header. */
+  token?: string;
 }
 
 /** One call of an endpoint, as its function in `src/api/` makes it. */
@@ -19,7 +23,7 @@ export interface Call {
   path: string;
   /** What fills each part of the path, by its name there. */
   parts: Record<string, string>;
-  /** What the call sends in its headers beside the token, by the header's name. */
+  /** What the call sends in its headers, by the header's name. One named `authorization`, in any case of letters, is not sent: the credentials alone say who calls. */
   headers?: Record<string, string>;
   /** What the query holds, by its name there. One that the caller left out is not sent. */
   query?: Record<string, number | string | undefined>;
@@ -60,10 +64,16 @@ function requested({ url, token }: Credentials, call: Call): Request {
       at.searchParams.set(name, String(value));
     }
   }
-  const headers = new Headers({ ...call.headers, authorization: `Bearer ${token}` });
+  const headers = new Headers(call.headers);
+  if (token === undefined) {
+    headers.delete("authorization");
+  } else {
+    headers.set("authorization", `Bearer ${token}`);
+  }
   if (call.body !== undefined) {
     headers.set("content-type", "application/json");
   }
+  // It sets no `credentials`, since a browser's default sends a cookie to the page's own origin and to no other.
   return new Request(at, {
     method: call.method,
     headers,
