@@ -87,6 +87,16 @@ impl Store for PostgresStore {
         places::count_failure(unit, org, arrival).await
     }
 
+    async fn make_due(
+        &self,
+        unit: Transaction,
+        cards: &[CardId],
+        at: Time,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        runs::make_due(unit, org, cards, at).await
+    }
+
     async fn mark_due(
         &self,
         unit: Transaction,

@@ -46,6 +46,11 @@ impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
         self.stall.through("place", self.store.place(unit)).await
     }
 
+    async fn make_due(&self, unit: S::Unit, cards: &[CardId], at: Time) -> Result<S::Unit, Flow> {
+        let acting = self.store.make_due(unit, cards, at);
+        self.stall.through("make_due", acting).await
+    }
+
     async fn mark_due(
         &self,
         unit: S::Unit,

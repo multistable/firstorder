@@ -107,7 +107,19 @@ pub trait Store: Send + Sync {
         arrival: Taken,
     ) -> impl Future<Output = Result<(Self::Unit, u32), Failure>> + Send;
 
-    /// Makes each of `cards` due at `at`, where it is due at no earlier time, whether or not its step has failed, and moves the engine's place on to `through`, in the one unit, so that a line (of the log) that the engine followed has made its card due by the time that its place is past the line. A card named twice is made due once.
+    /// Makes each of `cards` due at `at`, where it is due at no earlier time, and leaves since when its step has failed as it was. A card named twice is made due once. The engine's place stays where it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before `fence`, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn make_due(
+        &self,
+        unit: Self::Unit,
+        cards: &[CardId],
+        at: Time,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Makes each of `cards` due at `at`, as [`Store::make_due`] does, and moves the engine's place on to `through`, in the one unit, so that a line (of the log) that the engine followed has made its card due by the time that its place is past the line.
     ///
     /// # Errors
     ///
@@ -154,7 +166,7 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Time>), Failure>> + Send;
 
-    /// Keeps `since` as when the step of `card` began to fail, and `due` as when the card is next due, each to the microsecond and whatever it was before. [`Store::mark_due`] leaves `since` as it is, and [`Store::keep_due`] clears it.
+    /// Keeps `since` as when the step of `card` began to fail, and `due` as when the card is next due, each to the microsecond and whatever it was before. [`Store::make_due`] and [`Store::mark_due`] leave `since` as it is, and [`Store::keep_due`] clears it.
     ///
     /// # Errors
     ///
