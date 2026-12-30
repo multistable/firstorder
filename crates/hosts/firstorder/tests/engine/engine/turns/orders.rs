@@ -88,12 +88,12 @@ async fn walked(order: [Happens; 4]) -> Vec<String> {
 /// Scenario: the text of this file is read, for the name of each test that plays an order and for the order that it is given.
 ///
 /// Expected behavior:
-/// - each of the orders that [`Both::orders`] gives is played by a test of its own name;
-/// - there are as many tests as orders, 24, so that none plays an order again.
+/// - each of the orders that [`Both::orders`] gives is played by a test of its own name, and no test plays another;
+/// - it gives 24, and the 24 differ, so that as many tests play them, and none plays an order again.
 #[test]
 fn each_order_of_a_claim_a_return_a_lapse_and_a_stop_is_played_by_one_test_named_for_it() {
     let tests = include_str!("orders.rs").split("\nasync fn ");
-    let played: Vec<_> = tests
+    let played: BTreeSet<_> = tests
         .filter_map(|test| {
             let (name, body) = test.split_once("() {\n")?;
             let order = body.trim_start().strip_prefix("assert_eq!(walked(")?;
@@ -108,8 +108,8 @@ fn each_order_of_a_claim_a_return_a_lapse_and_a_stop_is_played_by_one_test_named
         Lapses => "lapse",
         Stops => "stop",
     };
-    let every = Both::orders(&[], &[Claims, Returns, Lapses, Stops]);
-    let named = every.iter().map(|order| {
+    let orders = Both::orders(&[], &[Claims, Returns, Lapses, Stops]);
+    let named = orders.iter().map(|order| {
         let words: Vec<_> = order.iter().map(word).collect();
         let words = words.join("_a_");
         let (before, last) = words.rsplit_once("_a_").unwrap();
@@ -117,9 +117,9 @@ fn each_order_of_a_claim_a_return_a_lapse_and_a_stop_is_played_by_one_test_named
             format!("two_attempts_of_a_card_are_never_at_work_where_a_{before}_and_a_{last}_come");
         (name, format!("{order:?}"))
     });
-    let missing: Vec<_> = named.filter(|one| !played.contains(one)).collect();
-    assert_eq!(missing, []);
-    assert_eq!((played.len(), every.len()), (24, 24));
+    let given: BTreeSet<_> = named.collect();
+    assert_eq!((orders.len(), given.len()), (24, 24));
+    assert_eq!(&played ^ &given, BTreeSet::new());
 }
 
 /// Two attempts of a card are never at work at once where a claim, a return, a lapse and a stop come, in that order; and one is at work within three more claims.
