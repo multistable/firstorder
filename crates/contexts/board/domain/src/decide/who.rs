@@ -121,7 +121,7 @@ pub(crate) fn may(who: Who, may: &[Who], command: &str) -> Result<(), Refused> {
     ))
 }
 
-/// Refuses an automation, to which the command table of `docs/spec/board.md` gives nothing, whatever it sends to a card: a command that the table gives to every caller, as a comment is, among them. Every other caller passes, and is judged by its command's row.
+/// Refuses an automation, whatever it sends to a card: no row of the command table of `docs/spec/board.md` is an automation's, whatever the row says of every caller, as a comment's does, or of anyone, as a create's does. Every other caller passes, and is judged by its command's row.
 ///
 /// # Errors
 ///

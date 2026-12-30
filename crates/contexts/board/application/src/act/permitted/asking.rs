@@ -140,13 +140,14 @@ impl<'a> Asking<'a> {
     }
 }
 
-/// Returns whether whoever sent a command to a card that holds a newer program's line is told of that line, by what [`Asking::reads`] said of them, `judged`: where they read the card, or where it is their credential alone that stops them, as a turn's does once its attempt has ended.
+/// Returns whether whoever sent a command to a card that holds a newer program's line is told of that line, by what [`Asking::reads`] said of them, `judged`: where they read the card, or where they are a turn and what stops them is that its attempt has ended. A caller whose credential reads no card, as an automation's does not, is told of no such line.
 pub(crate) fn told_newer(judged: &Result<(), Refused>) -> bool {
     match judged {
         Ok(()) => true,
         Err(refused) => match refused.step {
             Step::Organisation | Step::Given => false,
-            Step::Ceiling | Step::Personal => true,
+            Step::Ceiling => refused.missing == Missing::NotLive,
+            Step::Personal => true,
         },
     }
 }
