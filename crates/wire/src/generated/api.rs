@@ -3,15 +3,16 @@
 
 use serde_json::{Map, Value, json};
 
+use crate::Page;
 use crate::endpoints::{
     AFTER, Answers, Asks, EXPECT, Endpoint, KEY, LIMIT, LINES, LONGEST_RUNNER, Method, OF_CARD,
-    Query, REFUSED, Shape, Takes, declared,
+    PAGE_LIMIT, Query, REFUSED, Shape, Takes, declared,
 };
 
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
 const VERSION: &str = "v1";
 
-/// The security scheme of a laptop's token, under which each endpoint that takes one lists the permission that it asks.
+/// The security scheme of a laptop's token and of an automation's, under which each endpoint that takes them lists the permission that it asks.
 const SCHEME: &str = "token";
 
 /// The media type of a body, and of an answer, that is one object of JSON.
@@ -50,7 +51,7 @@ pub(super) fn api() -> Value {
                 SCHEME: {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "The caller's token, a laptop's: no other type of token is taken under this scheme. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and of the reads a card's, and the feed's, line by line; the settings' is not yet: `docs/spec/access.md` says what else judges who may act on a card.",
+                    "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card.",
                 },
                 POOL: {
                     "type": "http",
@@ -110,6 +111,8 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         Query::Expect => "expect",
         Query::After => "after",
         Query::OfCard => "of-card",
+        Query::Limit => "limit",
+        Query::AfterId => "after-id",
     }));
     let mut operation = Map::from_iter([
         ("operationId".to_owned(), endpoint.name().into()),
@@ -192,6 +195,13 @@ fn parameters() -> Value {
             "description": "The pool, by its id: the one whose token its runner shows.",
             "schema": { "type": "string" },
         },
+        "tag": {
+            "name": "tag",
+            "in": "path",
+            "required": true,
+            "description": "The tag, by its id.",
+            "schema": { "type": "string" },
+        },
         "key": {
             "name": KEY,
             "in": "header",
@@ -219,6 +229,20 @@ fn parameters() -> Value {
             "required": false,
             "description": "The one card whose lines the page holds, by its id. Without it the page is of the whole log.",
             "schema": { "$ref": "feed.json#/$defs/CardId" },
+        },
+        "limit": {
+            "name": PAGE_LIMIT,
+            "in": "query",
+            "required": false,
+            "description": "The most objects that the page holds. Without it the page holds 100 at the most. A page may hold fewer than it is asked for, where more would pass the bytes that a client reads: its `truncated` says whether more follow.",
+            "schema": { "type": "integer", "minimum": 1, "maximum": Page::<()>::MOST },
+        },
+        "after-id": {
+            "name": AFTER,
+            "in": "query",
+            "required": false,
+            "description": "The id after which the page begins, in the order of the ids, whether an object has it or not: that of the last object of the page before. Without it the page begins at the collection's first object.",
+            "schema": { "type": "string" },
         },
     })
 }

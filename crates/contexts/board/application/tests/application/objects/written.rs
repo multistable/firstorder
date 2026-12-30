@@ -6,16 +6,18 @@ use std::num::NonZeroU16;
 use board_infrastructure::testing::{Empty, keep_main};
 use board_ports::{KeptObject, Store};
 use firstorder_board_application::{
-    Fed, Judging, Sender, SentWrite, Then, follow, replay, settings, write_settings,
+    Fed, Judging, Sender, SentWrite, Then, follow, replay, write_settings,
 };
 use serde_json::{Value, json};
 use wire::access::{Caller, OrganisationId, Role, Surface};
+use wire::board::ActorId;
 use wire::log::{Entry, Event};
 use wire::object::{Etag, Expect, Generation, Id, ManagedBy, Object, SettingsSpec};
 use wire::policy::PolicyChanged;
 use wire::{Code, Open, Refusal};
 
 use crate::given::{Granted, ORGANISATION, first_owner, judging};
+use crate::objects::reading::settings_of;
 
 /// Returns an empty database whose store keeps the default policy, which holds and lists nobody, as its first.
 pub(crate) async fn holding() -> Empty {
@@ -63,7 +65,7 @@ pub(crate) async fn held(empty: &Empty) -> Held {
     let most = NonZeroU16::new(100).unwrap();
     let fed = follow(&store, None, most).await.unwrap().lines;
     Held {
-        settings: settings(&store, &organisation()).await.unwrap(),
+        settings: settings_of(&store).await.unwrap(),
         number: policy.unwrap().number.get().get(),
         lines: fed
             .into_iter()
@@ -192,6 +194,48 @@ async fn a_write_of_the_settings_makes_the_policys_next_number_with_its_line() {
         ]
     );
     assert_eq!(drifted, []);
+}
+
+/// An automation writes the settings, by the one grant that it holds by being one, and the line says that it was an automation that wrote.
+///
+/// Scenario: an automation, whom the policy does not list and to whom no grant is kept, writes a name at the etag that was read.
+///
+/// Expected behavior:
+/// - it is answered with the settings as a read gives them after it, so named, at generation 2;
+/// - the log holds one line, `policy.changed`, by the automation's own actor, through `automation`.
+#[tokio::test]
+async fn an_automation_writes_the_settings_and_its_line_says_so() {
+    let empty = holding().await;
+    let before = held(&empty).await;
+    let actor = ActorId::numbered(0xa001);
+    let sent = SentWrite {
+        body: &json!({"spec": {"name": "Acme"}}),
+        expect: &Expect::At(before.settings.etag),
+        writer: None,
+        then: Then::Keep,
+    };
+
+    let automation = Caller::Automation { actor };
+    let written = write_as(&empty.store(), &judging(&["main"]), &automation, &sent).await;
+    let after = held(&empty).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(written.as_ref(), Ok(&after.settings));
+    let settings = serde_json::to_value(&after.settings).unwrap();
+    assert_eq!(
+        [&settings["spec"], &settings["generation"]],
+        [&json!({"name": "Acme"}), &json!(2)]
+    );
+    assert_eq!(after.lines.len(), 1);
+    let line = serde_json::to_value(&after.lines[0]).unwrap();
+    assert_eq!(
+        [&line["kind"], &line["actor"], &line["via"]],
+        [
+            &json!("policy.changed"),
+            &json!(actor),
+            &json!("automation")
+        ]
+    );
 }
 
 /// The first write by a manager makes it the settings' manager, and that manager may hand them to another; each is a change of the policy that its line tells, though the spec stays, and raises no generation.

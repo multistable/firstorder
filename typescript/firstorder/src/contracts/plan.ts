@@ -234,7 +234,7 @@ export interface Milestone {
 export type Signer = "owner" | ActorId;
 
 /**
- * An actor's id: a person's, an agent's or the platform's.
+ * An actor's id: a person's, an agent's, an automation's or the platform's.
  */
 export type ActorId = string;
 

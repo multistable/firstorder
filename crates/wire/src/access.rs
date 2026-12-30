@@ -100,6 +100,11 @@ pub enum Caller {
         /// The extension.
         actor: ActorId,
     },
+    /// An automation, a program of the organisation's own, such as its CI, acting on its own account.
+    Automation {
+        /// The automation.
+        actor: ActorId,
+    },
     /// A connector, acting for a person whom it identified in its outside place.
     Connector {
         /// Which connector.
@@ -128,6 +133,7 @@ impl Caller {
             }
             | Self::Laptop { actor, role: _ }
             | Self::Extension { actor }
+            | Self::Automation { actor }
             | Self::Connector {
                 connector: _,
                 actor,
@@ -160,6 +166,7 @@ impl Caller {
             Self::Laptop { actor: _, role: _ } => Via::Laptop,
             Self::Turn(_) => Via::Turn,
             Self::Extension { actor: _ } => Via::Extension,
+            Self::Automation { actor: _ } => Via::Automation,
             Self::Connector {
                 connector: Connector::Linear,
                 actor: _,

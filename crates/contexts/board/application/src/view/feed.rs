@@ -17,7 +17,7 @@ use wire::{Code, Refusal};
 use super::{Reader, Said, Words, asking};
 use crate::act::permitted::as_checked;
 use crate::commit::Sender;
-use crate::failed::before_finish;
+use crate::failed::{Doing, met};
 use crate::in_force::access_failed;
 use crate::judging::Judging;
 
@@ -31,7 +31,7 @@ const READS: usize = 10;
 ///
 /// # Errors
 ///
-/// `not_permitted` for a turn, which is told its own card's lines as news, and for a caller of a sort that no rule gives any line yet; and `busy` or `bug` where a store failed, as a read before a unit's end answers.
+/// `not_permitted` for a turn, which is told its own card's lines as news, for an automation, whose credential holds no read of a board, and for a caller of a sort that no rule gives any line yet; and `busy` or `bug` where a store failed, as a read is answered.
 pub async fn feed<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
@@ -49,7 +49,7 @@ pub async fn feed<S: Store, A: Grants<S::Unit>>(
     };
     let (items, end) = page(store, access, judging, sender, &mut facts, (after, card))
         .await
-        .map_err(|failure| Box::new(before_finish(failure)))?;
+        .map_err(|failure| met(failure, Doing::Reading))?;
     let items = items.into_iter().map(|item| FeedLine::Item(Box::new(item)));
     Ok(items.chain([FeedLine::End(end)]).collect())
 }
@@ -69,6 +69,9 @@ fn reader(caller: &Caller) -> Result<(ActorId, Role), Box<Refusal>> {
         | Caller::Laptop { actor, role } => return Ok((*actor, *role)),
         Caller::Turn(_) => {
             "A turn never reads the feed: it is told the lines of its own card as news."
+        }
+        Caller::Automation { actor: _ } => {
+            "An automation never reads the feed: its credential holds no read of a board, nor of the audit."
         }
         Caller::Connector {
             connector: _,

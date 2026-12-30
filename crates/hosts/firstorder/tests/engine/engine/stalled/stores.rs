@@ -13,7 +13,8 @@ use std::sync::{Arc, Mutex};
 use board_application::Read;
 use board_ports::{
     Arrival, ArrivalNumber, Chained, Facts, Failure as Board, Followed, KeptArrival, KeptObject,
-    KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, Replay, Wanted,
+    KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, PolicyAndObjects, Replay,
+    Wanted,
 };
 use flow_application::{KeptAttempt, OfferTo};
 use flow_ports::Failure as Flow;
@@ -219,6 +220,15 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
     ) -> Result<(S::Unit, Option<PolicyAndObject>), Board> {
         let acting = self.store.policy_and_object(unit, collection, id);
         self.stall.through("policy_and_object", acting).await
+    }
+
+    async fn policy_and_objects(
+        &self,
+        unit: S::Unit,
+        collection: &str,
+    ) -> Result<(S::Unit, Option<PolicyAndObjects>), Board> {
+        let acting = self.store.policy_and_objects(unit, collection);
+        self.stall.through("policy_and_objects", acting).await
     }
 
     async fn keep_object(

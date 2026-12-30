@@ -5,16 +5,17 @@ use std::collections::BTreeSet;
 
 use board_infrastructure::testing::Empty;
 use board_ports::{KeptObject, Store};
-use firstorder_board_application::{keep_policy_files, settings};
+use firstorder_board_application::keep_policy_files;
 use serde_json::{Value, json};
 use wire::Refusal;
 use wire::object::{Generation, SettingsSpec};
 
 use crate::given::{files, kept};
+use crate::objects::reading::settings_of;
 
-/// Returns the settings of the organisation `acme` from the store of `empty`, as JSON writes them, or the refusal.
+/// Returns the settings of the organisation `acme` from the store of `empty`, as JSON writes them and the policy's first owner reads them, or the refusal.
 async fn read(empty: &Empty) -> Result<Value, Box<Refusal>> {
-    settings(&empty.store(), &"acme".parse().unwrap())
+    settings_of(&empty.store())
         .await
         .map(|object| serde_json::to_value(object).unwrap())
 }

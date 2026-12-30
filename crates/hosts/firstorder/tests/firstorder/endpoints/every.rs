@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every endpoint of the table, asked by the live tokens of another organisation than the one that its address names, a laptop's and a pool's: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`.
+//! Every endpoint of the table, asked by the live tokens of another organisation than the one that its address names, one of each type: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`.
 
-use pg::Bound;
+use pg::TestDatabase;
 use wire::Sample as _;
 use wire::access::Permission;
 use wire::board::Command;
@@ -9,56 +9,82 @@ use wire::endpoints::{Asks, Endpoint, Shape, Takes, declared};
 
 use super::runners;
 use crate::calls::{
-    BETA, CARD, answer_text, beta, by, create, http, pairs, parsed, read, served, settings_of,
+    BETA, CARD, answer_text, automations_token, beta, by, create, http, pairs, parsed, read,
+    served, settings_of,
 };
 use crate::policy::folder;
-use crate::serve::{LOCAL, fresh, local};
+use crate::serve::{LOCAL, fresh};
 
 /// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks.
-const HELD: [(&str, &str); 3] = [("{org}", LOCAL), ("{card}", CARD), ("{pool}", "main")];
+const HELD: [(&str, &str); 4] = [
+    ("{org}", LOCAL),
+    ("{card}", CARD),
+    ("{pool}", "main"),
+    ("{tag}", "paused"),
+];
 
 /// The body of the one refusal that a token of another organisation gets, with `WORD` for the word by which its endpoint names itself.
 const REFUSED: &str = r#"{"ok":false,"command":"WORD","error":{"code":"no_organisation","class":"not_found","message":"The address names no organisation of the caller's.","retryable":false},"fix":"Name the organisation that the token is of, which the token's own text names after its type.","next_actions":[]}"#;
 
-/// The codes that refuse a request for its own form, its token or the pool of its address, before what it asks is judged.
-const UNREAD: [&str; 6] = [
+/// The codes that refuse a request for its own form, its token, or the pool or the object of its address, before what it asks is judged.
+const UNREAD: [&str; 7] = [
     "bad_key",
     "bad_request",
+    "no_object",
     "no_organisation",
     "no_pool",
     "not_signed_in",
     "token_ended",
 ];
 
-/// The live tokens of one organisation, one of each type.
+/// The live tokens of one organisation, one of each type. A type that is added later is one field here: [`Self::made`] then keeps its token, and [`Self::apart`] says which endpoints take it, and neither compiles until it does.
 struct Tokens {
     /// Its first admin's, a laptop's.
     laptop: String,
     /// Its pool `main`'s.
     pool: String,
+    /// An automation's.
+    automation: String,
+}
+
+/// Of an organisation's tokens, those that one endpoint takes and those that it does not.
+struct Apart<'a> {
+    /// Those that it takes.
+    taken: Vec<&'a str>,
+    /// Every other.
+    untaken: Vec<&'a str>,
 }
 
 impl Tokens {
-    /// Returns `laptop` beside the token of a pool `main` that it makes in the organisation `org`, to which `bound` is bound: that token's random bytes are each `byte`.
-    async fn made(bound: &Bound, org: &str, laptop: String, byte: u8) -> Self {
-        runners::pool(bound, "main").await;
-        let pool = runners::token(bound, org, "main", byte).await;
-        Self { laptop, pool }
-    }
-
-    /// Returns the two, each in the other's place, so that [`Self::taken`] gives the one that an endpoint does not take.
-    fn exchanged(&self) -> Self {
+    /// Returns `laptop` beside the token of a pool `main` and that of an automation that it makes in the organisation `org` on `test`: the random bytes of each are each `byte`.
+    async fn made(test: &TestDatabase, org: &str, laptop: String, byte: u8) -> Self {
+        let bound = access_infrastructure::bound(test.database().clone(), &org.parse().unwrap());
+        runners::pool(&bound, "main").await;
+        let pool = runners::token(&bound, org, "main", byte).await;
+        let automation = automations_token(test, org, byte).await;
         Self {
-            laptop: self.pool.clone(),
-            pool: self.laptop.clone(),
+            laptop,
+            pool,
+            automation,
         }
     }
 
-    /// Returns the one that an endpoint takes that asks `asks` of its caller.
-    fn taken(&self, asks: Asks) -> &str {
+    /// Returns them as an endpoint tells them apart that asks `asks` of its caller.
+    fn apart(&self, asks: Asks) -> Apart<'_> {
+        let Self {
+            laptop,
+            pool,
+            automation,
+        } = self;
         match asks {
-            Asks::Permission(_) | Asks::Connector => &self.laptop,
-            Asks::Pool => &self.pool,
+            Asks::Permission(_) | Asks::Connector => Apart {
+                taken: vec![laptop, automation],
+                untaken: vec![pool],
+            },
+            Asks::Pool => Apart {
+                taken: vec![pool],
+                untaken: vec![laptop, automation],
+            },
         }
     }
 }
@@ -136,7 +162,7 @@ fn sample(shape: Shape) -> Option<String> {
     }
 }
 
-/// What an endpoint answered one request, each time the whole text but the time at which it was sent.
+/// What an endpoint answered one request, shown one type of token that it takes, each time the whole text but the time at which it was sent.
 struct Answers {
     /// To a live token of another organisation.
     theirs: String,
@@ -178,17 +204,16 @@ fn faults(name: &str, answers: &Answers) -> Vec<String> {
     faults
 }
 
-/// Returns what is wrong with `answers`, which `requests` got, in turn and over again, by another organisation's live token of the type that an endpoint does not take, each fault as a sentence: each is to be `not_signed_in`, whatever the token's organisation is.
-fn mistyped(requests: &[Asked], answers: &[String]) -> Vec<String> {
-    let each = requests.iter().cycle().zip(answers);
+/// Returns what is wrong with `answers`, each beside the name of the endpoint that gave it to another organisation's live token of a type that it does not take, each fault as a sentence: each is to be `not_signed_in`, whatever the token's organisation is.
+fn mistyped(answers: &[(String, String)]) -> Vec<String> {
+    let each = answers.iter();
     each.filter(|(_, answer)| {
         let (status, answer) = parsed(answer);
         status != 401 || answer["error"]["code"] != "not_signed_in"
     })
-    .map(|(request, answer)| {
+    .map(|(name, answer)| {
         format!(
-            "`{}`: a live token of the type that the endpoint does not take is not refused as none is: {answer}",
-            request.name
+            "`{name}`: a live token of a type that the endpoint does not take is not refused as none is: {answer}"
         )
     })
     .collect()
@@ -201,14 +226,14 @@ fn lines(answer: &str) -> Vec<&str> {
     lines
 }
 
-/// A live token of another organisation is refused at every endpoint that the table declares, before the database is asked anything: one of the type that the endpoint takes in the same bytes at each, and one of the other type as no token is.
+/// A live token of another organisation is refused at every endpoint that the table declares, before the database is asked anything: one of each type that the endpoint takes in the same bytes at each, and one of any other type as no token is.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created there; the organisation `beta` is made, with a laptop's live token of its own, which reads `beta`'s settings; a pool `main` is made in each of the two, with a live token of its own, and `beta`'s registers a runner in `beta`; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, at the address of `local` and of what it holds; `beta`'s token of the type that the endpoint takes, a laptop's or a pool's, sends each, and then its token of the other type does, and the card 1 is read; then `local`'s of the type that the endpoint takes sends each; last, the test database is removed, and `beta`'s send each again, and then `local`'s.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created there; the organisation `beta` is made, with a laptop's live token of its own, which reads `beta`'s settings; a pool `main` and an automation are made in each of the two, each with a live token of its own, and in `beta` the pool's registers a runner and the automation's reads the settings; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, at the address of `local` and of what it holds; `beta`'s token of each type that the endpoint takes, a laptop's and an automation's or a pool's, sends each, and then its token of each other type does, and the card 1 is read; then `local`'s of each type that the endpoint takes sends each; last, the test database is removed, and `beta`'s send each again, and then `local`'s.
 ///
 /// Expected behavior:
 /// - a request is made for every row of the table, and there is one row at least;
-/// - `beta`'s two tokens are live: the one reads `beta`'s settings, and the other registers its runner, each 200;
-/// - each endpoint of `local` answers the one that it takes, with the database and without it, by one refusal, 404 `no_organisation`, in every byte but the time and the word by which the endpoint names itself, and the other by 401 `not_signed_in`;
+/// - `beta`'s three tokens are live: the laptop's and the automation's read `beta`'s settings, and the pool's registers its runner, each 200;
+/// - each endpoint of `local` answers each that it takes, with the database and without it, by one refusal, 404 `no_organisation`, in every byte but the time and the word by which the endpoint names itself, and each other by 401 `not_signed_in`;
 /// - no request of `beta`'s tokens changed the card 1, which is at its revision 1;
 /// - `local`'s own tokens are refused by no endpoint for the form of the request, so each was refused to `beta`'s for its token alone.
 #[tokio::test]
@@ -225,14 +250,13 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
         "fo",
         "Export the log",
     );
-    let ours = Tokens::made(&local(&test), LOCAL, server.token.clone(), 1).await;
+    let ours = Tokens::made(&test, LOCAL, server.token.clone(), 1).await;
     let laptop = beta(&test, &policy).await;
-    let bound = access_infrastructure::bound(test.database().clone(), &BETA.parse().unwrap());
-    let theirs = Tokens::made(&bound, BETA, laptop, 2).await;
-    let exchanged = theirs.exchanged();
+    let theirs = Tokens::made(&test, BETA, laptop, 2).await;
     let [(register, body), ..] = runners::calls();
     let live = [
         settings_of(BETA, listen, &theirs.laptop),
+        settings_of(BETA, listen, &theirs.automation),
         http(
             listen,
             "POST",
@@ -248,49 +272,45 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
             Err(missing) => found.push(missing),
         }
     }
-    let sent = |tokens: &Tokens| -> Vec<String> {
-        requests
-            .iter()
-            .map(|request| {
-                let headers = by(tokens.taken(request.asks), request.key.as_deref());
-                answer_text(
-                    listen,
-                    &request.method,
-                    &request.path,
-                    &pairs(&headers),
-                    &request.body,
-                )
-            })
-            .collect()
+    let sent = |tokens: &Tokens, shown: fn(Apart<'_>) -> Vec<&str>| {
+        let mut answers = Vec::new();
+        for request in &requests {
+            for token in shown(tokens.apart(request.asks)) {
+                let headers = by(token, request.key.as_deref());
+                let (method, path) = (&request.method, &request.path);
+                let answer = answer_text(listen, method, path, &pairs(&headers), &request.body);
+                answers.push((request.name.clone(), answer));
+            }
+        }
+        answers
     };
 
-    let refused = sent(&theirs);
-    let mut others = sent(&exchanged);
+    let refused = sent(&theirs, |apart| apart.taken);
+    let mut others = sent(&theirs, |apart| apart.untaken);
     let (_, card) = read(listen, &ours.laptop, CARD);
-    let own = sent(&ours);
+    let own = sent(&ours, |apart| apart.taken);
     test.remove().await.unwrap();
-    let gone = sent(&theirs);
-    others.extend(sent(&exchanged));
-    let own_gone = sent(&ours);
+    let gone = sent(&theirs, |apart| apart.taken);
+    others.extend(sent(&theirs, |apart| apart.untaken));
+    let own_gone = sent(&ours, |apart| apart.taken);
     drop(server);
 
-    found.extend(mistyped(&requests, &others));
+    found.extend(mistyped(&others));
     let to_theirs = refused.into_iter().zip(gone);
     let to_ours = own.into_iter().zip(own_gone);
-    for (request, ((theirs, gone), (own, own_gone))) in requests.iter().zip(to_theirs.zip(to_ours))
-    {
+    for (((name, theirs), (_, gone)), ((_, own), (_, own_gone))) in to_theirs.zip(to_ours) {
         let answers = Answers {
             theirs,
             gone,
             own,
             own_gone,
         };
-        found.extend(faults(&request.name, &answers));
+        found.extend(faults(&name, &answers));
     }
     assert_ne!(requests, Vec::<Asked>::new());
     assert_eq!(
         live.each_ref().map(|(status, _)| *status),
-        [200; 2],
+        [200; 3],
         "{live:?}"
     );
     assert_eq!(found, Vec::<String>::new());
@@ -366,7 +386,7 @@ fn a_row_that_no_request_is_made_from_is_said() {
 
 /// An endpoint that answers another organisation's token by anything but the one refusal is found, and so is one whose request was never read.
 ///
-/// Scenario: the answers of an endpoint that names itself `edit` are written out: the one refusal, twice, and for its own organisation a result, as an envelope and as lines, and the refusal of a store that is gone; then each is planted with one fault at a time: the refusal with another status, with a header more, with another sentence and with another endpoint's word; the refusal of a store that is gone, once it is; and, for its own organisation, each refusal of a request for its form, its token or its pool.
+/// Scenario: the answers of an endpoint that names itself `edit` are written out: the one refusal, twice, and for its own organisation a result, as an envelope and as lines, and the refusal of a store that is gone; then each is planted with one fault at a time: the refusal with another status, with a header more, with another sentence and with another endpoint's word; the refusal of a store that is gone, once it is; and, for its own organisation, each refusal of a request for its form, its token, its pool or its object.
 ///
 /// Expected behavior:
 /// - the answers as they stand have no fault, whether the result is an envelope or lines;
@@ -429,6 +449,7 @@ fn an_endpoint_that_answers_anothers_token_otherwise_is_found() {
     for code in [
         "bad_key",
         "bad_request",
+        "no_object",
         "no_organisation",
         "no_pool",
         "not_signed_in",
