@@ -101,12 +101,9 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
         let root = schema(&file.text);
         let open = told(&root);
         let named = CLOSED.iter().find(|(path, _)| *path == name);
+        let named = named.map_or(&[][..], |(_, names)| *names);
 
-        assert_eq!(
-            closed(&root),
-            named.map_or(&[][..], |(_, names)| *names),
-            "{name}"
-        );
+        assert_eq!(closed(&root), named, "{name}");
         for set in &open {
             assert_eq!(set["type"], "string", "{name}: {set}");
             for listing in ["enum", "oneOf", "anyOf", "const"] {
