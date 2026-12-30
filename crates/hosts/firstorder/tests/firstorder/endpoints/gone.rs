@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What is logged of a request of the board's that fails once its caller is gone: its work runs to its end, and whoever runs the program is told that it failed, though nobody is answered. The endpoints are served in the test's own process, so that the caller is gone before the server reads a byte. Flow's endpoints are not asked: the work of theirs ends with its caller, and leaves nothing to tell.
 
+use std::future::ready;
 use std::io::Write as _;
 use std::net::TcpStream;
 
 use access_infrastructure::PostgresStore as AccessStore;
 use axum::Router;
+use axum::extract::Request;
+use axum::http::StatusCode;
+use axum::middleware::{Next, from_fn};
 use board_api::Stores;
 use board_infrastructure::PostgresStore as BoardStore;
 use serde_json::Value;
@@ -67,9 +71,18 @@ async fn a_request_that_the_store_fails_once_its_caller_is_gone_is_one_log_line(
     assert_eq!(lines, [line(CARD_READ, "board_corrupt")]);
 }
 
+/// Lets a request go once its work is begun, and before that work runs, as the server lets one go whose caller it finds gone. The server finds that only while the work waits for something, and work that panics at once waits for nothing.
+async fn let_go(asked: Request, next: Next) -> StatusCode {
+    tokio::select! {
+        biased;
+        answer = next.run(asked) => answer.status(),
+        () = ready(()) => StatusCode::NO_CONTENT,
+    }
+}
+
 /// A request whose work panics once its caller is gone is one log line, as one whose caller waits is.
 ///
-/// Scenario: the endpoints are served over stores whose making panics; a card is asked for on a connection that is shut before the server takes it.
+/// Scenario: the endpoints are served over stores whose making panics; a card is asked for on a connection that is shut before the server takes it, and the request is let go once its work is begun, so that nobody waits for its answer as the work panics.
 ///
 /// Expected behavior:
 /// - there is one line, at `error`, with the organisation, the endpoint and the code `panicked`.
@@ -77,7 +90,7 @@ async fn a_request_that_the_store_fails_once_its_caller_is_gone_is_one_log_line(
 async fn a_request_that_panics_once_its_caller_is_gone_is_one_log_line() {
     let endpoints = endpoints_over(|| -> ! { panic!("A store was asked for, which none makes.") });
 
-    let lines = logged_of_one_gone(endpoints).await;
+    let lines = logged_of_one_gone(endpoints.layer(from_fn(let_go))).await;
 
     assert_eq!(lines, [line(CARD_READ, "panicked")]);
 }
