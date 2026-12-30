@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "The bodies of an attempt's arrivals in the inbox, each a definition named for its type. The arrival's kind says which it is: `claimed`, `ClaimedArrival`; `gone`, `GoneArrival`; `return`, `ReturnArrival`.",
+  "description": "The bodies of an attempt's arrivals in the inbox, each a definition named for its type. The arrival's kind says which it is: `claimed`, `ClaimedArrival`; `started`, `StartedArrival`; `ended`, `EndedArrival`; `gone`, `GoneArrival`; `return`, `ReturnArrival`.",
   "title": "AttemptArrivals",
   "$defs": {
     "CardId": {
@@ -65,8 +65,117 @@
       ],
       "description": "The body of an arrival of the kind `claimed`: a pool claimed an attempt, by one of its runners (of a pool)."
     },
+    "StartedArrival": {
+      "type": "object",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "The attempt's card."
+        },
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "Its turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt."
+        }
+      },
+      "required": [
+        "card",
+        "turn",
+        "attempt"
+      ],
+      "description": "The body of an arrival of the kind `started`: an attempt was heard to run."
+    },
+    "Ending": {
+      "description": "How a turn ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `stopped`: The program asked it to stop, and its attempt is gone. `lost`: Its attempts were lost past what a turn survives. `completed`: It did its work, and ended by itself. `over_deadline`: It ran past its limit, counted from when a pool first claimed one of its attempts, whatever became of them. `failed`: It could not go on with its work, as where its model refused it. `out_of_steps`: It took every step that it may take. `out_of_money`: It spent all that it may spend.",
+      "type": "string",
+      "examples": [
+        "stopped",
+        "lost",
+        "completed",
+        "over_deadline",
+        "failed",
+        "out_of_steps",
+        "out_of_money"
+      ],
+      "x-known-values": {
+        "stopped": "The program asked it to stop, and its attempt is gone.",
+        "lost": "Its attempts were lost past what a turn survives.",
+        "completed": "It did its work, and ended by itself.",
+        "over_deadline": "It ran past its limit, counted from when a pool first claimed one of its attempts, whatever became of them.",
+        "failed": "It could not go on with its work, as where its model refused it.",
+        "out_of_steps": "It took every step that it may take.",
+        "out_of_money": "It spent all that it may spend."
+      }
+    },
+    "Spend": {
+      "type": "object",
+      "properties": {
+        "usd_micros": {
+          "$ref": "#/$defs/UsdMicros",
+          "description": "The cost, in millionths of a US dollar."
+        }
+      },
+      "required": [
+        "usd_micros"
+      ],
+      "description": "What a turn is known to have cost, over all of its attempts."
+    },
+    "UsdMicros": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "An amount of money, in whole millionths of a US dollar, from 0 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly."
+    },
+    "Seq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later."
+    },
+    "EndedArrival": {
+      "type": "object",
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "The attempt's card."
+        },
+        "turn": {
+          "$ref": "#/$defs/TurnNumber",
+          "description": "Its turn."
+        },
+        "attempt": {
+          "$ref": "#/$defs/AttemptNumber",
+          "description": "The attempt."
+        },
+        "how": {
+          "$ref": "#/$defs/Ending",
+          "description": "How it ended, as what ran it says. What that makes of its turn is the engine's to judge."
+        },
+        "spend": {
+          "$ref": "#/$defs/Spend",
+          "description": "What the attempt had spent, and none of what the attempts before it had."
+        },
+        "read_through": {
+          "$ref": "#/$defs/Seq",
+          "description": "The last line (of the log) about the card that its session read, by its `seq`. Absent where it does not say."
+        }
+      },
+      "required": [
+        "card",
+        "turn",
+        "attempt",
+        "how",
+        "spend"
+      ],
+      "description": "The body of an arrival of the kind `ended`: what ran the attempt says that it has ended, so that nothing of it runs."
+    },
     "Loss": {
-      "description": "What took an attempt, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `crashed`: Where it ran crashed: the attempt counts against its turn. `preempted`: Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn. `never_started`: It was handed out to run, and never began to: the attempt counts against its turn. `vanished`: It went with no word of what took it: the attempt counts against its turn. `unreachable`: It gave up, since it could not reach the program: the attempt counts nothing against its turn. `lapsed`: Nothing was heard of it for as long as a claim lasts, and it was then removed: the attempt counts nothing against its turn.",
+      "description": "What took an attempt, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `crashed`: Where it ran crashed, or it stopped with nothing asking it to: the attempt counts against its turn. `preempted`: Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn. `never_started`: It was handed out to run, and never began to: the attempt counts against its turn. `vanished`: It went with no word of what took it: the attempt counts against its turn. `unreachable`: It gave up, since it could not reach the program: the attempt counts nothing against its turn. `lapsed`: Nothing was heard of it for as long as a claim lasts, and it was then removed: the attempt counts nothing against its turn.",
       "type": "string",
       "examples": [
         "crashed",
@@ -77,7 +186,7 @@
         "lapsed"
       ],
       "x-known-values": {
-        "crashed": "Where it ran crashed: the attempt counts against its turn.",
+        "crashed": "Where it ran crashed, or it stopped with nothing asking it to: the attempt counts against its turn.",
         "preempted": "Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn.",
         "never_started": "It was handed out to run, and never began to: the attempt counts against its turn.",
         "vanished": "It went with no word of what took it: the attempt counts against its turn.",

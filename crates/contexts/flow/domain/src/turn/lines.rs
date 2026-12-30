@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Which turn's line (of the log) each thing that happens to a card's turn writes, and what the line carries, as the flow's page's table of a turn's lines says.
 //!
-//! Each function says the line and writes nothing: its caller hands the line to the board, in the unit that acts on what happened. Two things that a turn's lines say are given by none of them, since the turn's own calls to the program bring them: that an attempt was heard to run, and that a turn did its work.
+//! Each function says the line and writes nothing: its caller hands the line to the board, in the unit that acts on what happened.
 
 use wire::Open;
+use wire::board::Seq;
 use wire::flow::{
-    AttemptClaimed, AttemptLost, AttemptNumber, Ending, Loss, Spend, TurnEnded, TurnNumber,
-    TurnStarted, TurnStopping, UsdMicros,
+    AttemptClaimed, AttemptLost, AttemptNumber, AttemptStarted, EndedArrival, Ending, Loss, Spend,
+    TurnEnded, TurnNumber, TurnStarted, TurnStopping, UsdMicros,
 };
 
 use crate::attempt::{Afterwards, Attempt, ClaimLine, KeptAttempt, LoggedAttempt};
@@ -57,6 +58,67 @@ pub fn claim_line(turn: &Turn, claimed: AttemptClaimed) -> Option<AttemptClaimed
     }
 }
 
+/// Returns the line that says that an attempt was heard to run, as `heard` names it, where `turn` runs that attempt and has it as offered or claimed: so it is written once. Of an attempt that was heard before, of one that was asked to go, and of one that does not run, it writes none.
+#[must_use]
+pub fn heard_line(turn: &Turn, heard: AttemptStarted) -> Option<AttemptStarted> {
+    let running = runs(turn, heard.turn, heard.attempt)?;
+    match running.is {
+        LoggedAttempt::Offered | LoggedAttempt::Claimed => Some(heard),
+        LoggedAttempt::Started(_) | LoggedAttempt::Leaving(_) => None,
+    }
+}
+
+/// Returns the line that `told`, the word of what ran an attempt that it has ended, writes, where `turn` runs that attempt; `kept` is the card's attempt as the store keeps it, where it keeps that one, and `last` is the card's last line (of the log).
+///
+/// A turn whose work is done ends `completed`, stopping or not, and names what its session read, which is never past `last`: a session that had read further would hear no news of the lines between. A stopping turn ends `stopped` in every other way. A going one ends as `told` says, in a way that the program does not know too, but where the attempt stopped and its turn was not asked to: it is then lost, and its turn goes on or ends as [`lost_line`] says. An attempt whose claim lapsed was asked to go by that, so it is lost `lapsed`; one that nothing asked is lost `crashed`, which counts, since a turn that ends `stopped` is owed again at once, and one that stops of itself would be begun without end.
+#[must_use]
+pub fn ended_line(
+    turn: &Turn,
+    told: &EndedArrival,
+    kept: Option<&KeptAttempt>,
+    last: Option<Seq>,
+) -> Option<GoneLine> {
+    let running = runs(turn, told.turn, told.attempt)?;
+    let spend = Some(told.spend.clone());
+    let (how, read_through) = match &told.how {
+        // None where `told` names no line, since none is the least.
+        Open::Known(Ending::Completed) => (told.how.clone(), told.read_through.min(last)),
+        Open::Known(Ending::Stopped) => match running.phase {
+            Phase::Going => {
+                let how = Open::Known(unasked(kept));
+                return lost_line(turn, told.turn, told.attempt, how, spend);
+            }
+            Phase::Stopping => (told.how.clone(), None),
+        },
+        Open::Known(
+            Ending::Lost
+            | Ending::OverDeadline
+            | Ending::Failed
+            | Ending::OutOfSteps
+            | Ending::OutOfMoney,
+        )
+        | Open::Unknown(_) => match running.phase {
+            Phase::Going => (told.how.clone(), None),
+            Phase::Stopping => (Open::Known(Ending::Stopped), None),
+        },
+    };
+    Some(GoneLine::Ended(TurnEnded {
+        read_through,
+        ..end(running, how, spend)
+    }))
+}
+
+/// Returns what took an attempt that stopped while its turn was going, by where the store has it, `kept`: only the lapse of its claim asks a going turn's attempt to go.
+const fn unasked(kept: Option<&KeptAttempt>) -> Loss {
+    match kept {
+        Some(kept) => match kept.is {
+            Attempt::Leaving => Loss::Lapsed,
+            Attempt::Offered | Attempt::Claimed | Attempt::Started => Loss::Crashed,
+        },
+        None => Loss::Crashed,
+    }
+}
+
 /// Returns the line that `afterwards`, what the program learned of the attempt `attempt` of the turn `number`, writes, where `turn` runs that attempt; `spend` is what the attempt had spent when it was last heard of, where that is known. An attempt that is not gone writes none, and one that is handed out again none, since its turn goes on with the same attempt. One that is withdrawn (of an offer) writes none here: the stop that withdrew it writes its turn's end, as [`stop_line`] says.
 #[must_use]
 pub fn gone_line(
@@ -69,7 +131,10 @@ pub fn gone_line(
     let running = runs(turn, number, attempt)?;
     match afterwards {
         Afterwards::Is(_) | Afterwards::HandedAgain | Afterwards::Withdrawn => None,
-        Afterwards::Stopped => Some(GoneLine::Ended(end(running, Ending::Stopped, spend))),
+        Afterwards::Stopped => {
+            let how = Open::Known(Ending::Stopped);
+            Some(GoneLine::Ended(end(running, how, spend)))
+        }
         Afterwards::Gone(how) => lost_line(turn, number, attempt, Open::Known(how), spend),
     }
 }
@@ -91,7 +156,7 @@ pub fn lost_line(
             how,
             spend,
         }),
-        AfterLoss::Ends(ending) => GoneLine::Ended(end(running, ending, spend)),
+        AfterLoss::Ends(ending) => GoneLine::Ended(end(running, Open::Known(ending), spend)),
     })
 }
 
@@ -102,7 +167,10 @@ pub fn stop_line(running: &Running, kept: &KeptAttempt) -> Option<StopLine> {
         return None;
     }
     match kept.is {
-        Attempt::Offered => Some(StopLine::Ended(end(running, Ending::Stopped, None))),
+        Attempt::Offered => {
+            let how = Open::Known(Ending::Stopped);
+            Some(StopLine::Ended(end(running, how, None)))
+        }
         Attempt::Claimed | Attempt::Started | Attempt::Leaving => match running.phase {
             Phase::Going => Some(StopLine::Stopping(TurnStopping {
                 turn: running.turn,
@@ -116,7 +184,7 @@ pub fn stop_line(running: &Running, kept: &KeptAttempt) -> Option<StopLine> {
 /// Returns the line that ends `running` at its limit (of a turn), whatever became of its attempts; `spend` is what its attempt that runs had spent when it was last heard of, where that is known.
 #[must_use]
 pub fn limit_line(running: &Running, spend: Option<Spend>) -> TurnEnded {
-    end(running, Ending::OverDeadline, spend)
+    end(running, Open::Known(Ending::OverDeadline), spend)
 }
 
 /// Returns what holds of `turn` where it runs the attempt `attempt` of the turn `number`, and none where it does not.
@@ -127,13 +195,13 @@ fn runs(turn: &Turn, number: TurnNumber, attempt: AttemptNumber) -> Option<&Runn
     }
 }
 
-/// Returns the end of `running`, ended as `how` says by its attempt that runs, which had spent `spend`, where that is known. Its spend is the whole turn's, over all of its attempts, and it names no line (of the log) that its session read through, since it brings no result.
-fn end(running: &Running, how: Ending, spend: Option<Spend>) -> TurnEnded {
+/// Returns the end of `running`, ended as `how` says by its attempt that runs, which had spent `spend`, where that is known. Its spend is the whole turn's, over all of its attempts, and it names no line (of the log) that its session read through, which [`ended_line`] alone adds.
+fn end(running: &Running, how: Open<Ending>, spend: Option<Spend>) -> TurnEnded {
     let last = spend.map_or(UsdMicros::default(), |spend| spend.usd_micros);
     TurnEnded {
         turn: running.turn,
         attempt: running.attempt,
-        how: Open::Known(how),
+        how,
         spend: Spend {
             usd_micros: running.spent.saturating_add(last),
         },

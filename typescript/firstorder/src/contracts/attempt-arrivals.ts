@@ -3,7 +3,7 @@
 //     pnpm --dir typescript/firstorder run generate
 
 /**
- * The bodies of an attempt's arrivals in the inbox, each a definition named for its type. The arrival's kind says which it is: `claimed`, `ClaimedArrival`; `gone`, `GoneArrival`; `return`, `ReturnArrival`.
+ * The bodies of an attempt's arrivals in the inbox, each a definition named for its type. The arrival's kind says which it is: `claimed`, `ClaimedArrival`; `started`, `StartedArrival`; `ended`, `EndedArrival`; `gone`, `GoneArrival`; `return`, `ReturnArrival`.
  */
 export interface AttemptArrivals {
   [k: string]: unknown;
@@ -61,7 +61,80 @@ export interface ClaimedArrival {
 }
 
 /**
- * What took an attempt, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `crashed`: Where it ran crashed: the attempt counts against its turn. `preempted`: Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn. `never_started`: It was handed out to run, and never began to: the attempt counts against its turn. `vanished`: It went with no word of what took it: the attempt counts against its turn. `unreachable`: It gave up, since it could not reach the program: the attempt counts nothing against its turn. `lapsed`: Nothing was heard of it for as long as a claim lasts, and it was then removed: the attempt counts nothing against its turn.
+ * The body of an arrival of the kind `started`: an attempt was heard to run.
+ */
+export interface StartedArrival {
+  /**
+   * The attempt's card.
+   */
+  card: CardId;
+  /**
+   * Its turn.
+   */
+  turn: TurnNumber;
+  /**
+   * The attempt.
+   */
+  attempt: AttemptNumber;
+}
+
+/**
+ * How a turn ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `stopped`: The program asked it to stop, and its attempt is gone. `lost`: Its attempts were lost past what a turn survives. `completed`: It did its work, and ended by itself. `over_deadline`: It ran past its limit, counted from when a pool first claimed one of its attempts, whatever became of them. `failed`: It could not go on with its work, as where its model refused it. `out_of_steps`: It took every step that it may take. `out_of_money`: It spent all that it may spend.
+ */
+export type Ending = string;
+
+/**
+ * What a turn is known to have cost, over all of its attempts.
+ */
+export interface Spend {
+  /**
+   * The cost, in millionths of a US dollar.
+   */
+  usd_micros: UsdMicros;
+}
+
+/**
+ * An amount of money, in whole millionths of a US dollar, from 0 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly.
+ */
+export type UsdMicros = number;
+
+/**
+ * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
+ */
+export type Seq = number;
+
+/**
+ * The body of an arrival of the kind `ended`: what ran the attempt says that it has ended, so that nothing of it runs.
+ */
+export interface EndedArrival {
+  /**
+   * The attempt's card.
+   */
+  card: CardId;
+  /**
+   * Its turn.
+   */
+  turn: TurnNumber;
+  /**
+   * The attempt.
+   */
+  attempt: AttemptNumber;
+  /**
+   * How it ended, as what ran it says. What that makes of its turn is the engine's to judge.
+   */
+  how: Ending;
+  /**
+   * What the attempt had spent, and none of what the attempts before it had.
+   */
+  spend: Spend;
+  /**
+   * The last line (of the log) about the card that its session read, by its `seq`. Absent where it does not say.
+   */
+  read_through?: Seq;
+}
+
+/**
+ * What took an attempt, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `crashed`: Where it ran crashed, or it stopped with nothing asking it to: the attempt counts against its turn. `preempted`: Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn. `never_started`: It was handed out to run, and never began to: the attempt counts against its turn. `vanished`: It went with no word of what took it: the attempt counts against its turn. `unreachable`: It gave up, since it could not reach the program: the attempt counts nothing against its turn. `lapsed`: Nothing was heard of it for as long as a claim lasts, and it was then removed: the attempt counts nothing against its turn.
  */
 export type Loss = string;
 

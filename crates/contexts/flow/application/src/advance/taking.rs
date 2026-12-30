@@ -2,17 +2,17 @@
 //! The engine takes what arrived for an attempt: the next arrival of an organisation's inbox, in one unit with the lines that it owes the card's log.
 
 use board_application::{
-    ArrivalKind, ArrivalNumber, Card, Inbox, Judging, KeptArrival, TurnLine, access, begin, finish,
-    lines, next_arrival, now, take_arrival,
+    ArrivalNumber, Card, Inbox, Judging, KeptArrival, TurnLine, access, begin, finish, lines,
+    next_arrival, now, take_arrival,
 };
 use flow_domain::{
-    Afterwards, Attempt, GoneLine, LeaseNumber, Run, Step, Turn, claim_line, fold, gone_line,
-    lost_line, next_step,
+    Afterwards, Attempt, GoneLine, KeptAttempt, LeaseNumber, Run, Step, Turn, claim_line,
+    ended_line, fold, gone_line, heard_line, lost_line, next_step,
 };
 use flow_ports::{Attempts, Failure as Flow, Taken};
 use wire::Open;
-use wire::board::{ActorId, CardId, PlatformCommand, Why};
-use wire::flow::{AttemptClaimed, AttemptRef, ClaimedArrival, GoneArrival, Loss, ReturnArrival};
+use wire::board::{ActorId, CardId, PlatformCommand, Seq, Why};
+use wire::flow::{AttemptArrival, AttemptClaimed, AttemptRef, AttemptStarted};
 
 use super::stepping::{moved, told as line_told};
 use super::{Locked, free, judged, locked, situation};
@@ -37,17 +37,9 @@ pub enum Taking {
     Overtaken,
 }
 
-/// What an arrival tells of an attempt.
-enum Told {
-    /// A pool claimed it, as this line says.
-    Claimed(AttemptClaimed),
-    /// It is gone, taken so, or as its stopping turn asked where this is none.
-    Gone(Option<Open<Loss>>),
-}
-
 /// Takes the next arrival of the organisation's inbox, past the last that the engine took, for the engine whose lease is numbered `lease`, as the platform's actor `platform`. In one unit, fenced for that lease, it locks the arrival's card and the card's attempts, writes the line that the arrival owes the card's log, where it owes one, marks the arrival taken, and moves on what the engine has taken: all of it is kept, or none.
 ///
-/// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where it writes nothing, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go, and has failed since when it had. What it had spent is not known, since nothing tells the program yet: a loss names none, and a turn's end counts nothing for it.
+/// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that was heard to run writes that once, as [`heard_line`] judges. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, and [`ended_line`] where what ran it says that it has ended, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where it writes nothing, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go, and has failed since when it had. What it had spent, only what ran it says, as it says that it has ended: a loss that its pool or its runner (of a pool) told names none, and a turn's end counts nothing for it.
 ///
 /// The policy in force judges what the unit writes, read as [`advance`](crate::advance) reads it: before the unit, and once more where a policy was kept between the two, so that the unit never asks the store for a second connection while it holds its first. A look in a unit of its own comes before, and finds whether anything arrived that this program knows: where nothing did, that look is all that the taking does, and no policy is read.
 ///
@@ -113,9 +105,10 @@ where
         return Ok(Taking::Nothing);
     };
     let (arrival, last) = (next.number, Taken::new(next.number.get()));
-    let Some((attempt, told)) = read(&next)? else {
+    let Some(told) = read(&next)? else {
         return Ok(Taking::Unknown(arrival));
     };
+    let attempt = told.attempt_ref();
     let card = attempt.card;
     let Some((unit, held)) = free(board, unit, card).await.map_err(Failure::Board)? else {
         return Ok(Taking::PassedOver(card));
@@ -137,13 +130,15 @@ where
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let unit = take_arrival(board, unit, arrival).await;
     let mut unit = unit.map_err(Failure::Board)?;
+    let kept = kept.iter().find(|kept| kept.attempt == attempt);
     let gone = match &told {
-        Told::Gone(_) => kept
-            .iter()
-            .any(|kept| kept.attempt == attempt && kept.is != Attempt::Offered),
-        Told::Claimed(_) => false,
+        AttemptArrival::Ended(_) | AttemptArrival::Gone(_) | AttemptArrival::Return(_) => {
+            kept.is_some_and(|kept| kept.is != Attempt::Offered)
+        }
+        AttemptArrival::Claimed(_) | AttemptArrival::Started(_) => false,
     };
-    let line = owed(&run.turn, attempt, told);
+    let last_line = entries.last().map(|entry| entry.seq);
+    let line = owed(&run.turn, told, kept, last_line);
     let unmarked = gone && line.is_none();
     if let Some(line) = line {
         unit = written(board, unit, judging, platform, &held, run, line).await?;
@@ -195,17 +190,17 @@ fn numbered(taken: Taken) -> Result<ArrivalNumber, Failure> {
     })
 }
 
-/// Reads what `arrival` tells, and of which attempt. None where it is of a kind that this program does not know.
+/// Reads what `arrival` tells of an attempt, through the published language's shape of its kind. None where it is of a kind that this program does not know.
 ///
 /// # Errors
 ///
 /// [`Failure::Board`] where its body does not read, which the failure says by its number, and quotes nothing of.
-fn read(arrival: &KeptArrival) -> Result<Option<(AttemptRef, Told)>, Failure> {
+fn read(arrival: &KeptArrival) -> Result<Option<AttemptArrival>, Failure> {
     let read = match &arrival.kind {
-        Open::Known(kind) => told(*kind, &arrival.body),
+        Open::Known(kind) => AttemptArrival::read(kind.as_str(), &arrival.body),
         Open::Unknown(_) => return Ok(None),
     };
-    read.map(Some).map_err(|_| {
+    read.map_err(|_| {
         Failure::Board(board_application::Failure::Corrupt(format!(
             "The body of the arrival {} does not read.",
             arrival.number.get()
@@ -213,42 +208,41 @@ fn read(arrival: &KeptArrival) -> Result<Option<(AttemptRef, Told)>, Failure> {
     })
 }
 
-/// Reads `body`, of an arrival of `kind`, through the published language's shape of it.
-///
-/// # Errors
-///
-/// The reader's, where the body is not of that shape.
-fn told(kind: ArrivalKind, body: &str) -> serde_json::Result<(AttemptRef, Told)> {
-    Ok(match kind {
-        ArrivalKind::Claimed => {
-            let claimed: ClaimedArrival = serde_json::from_str(body)?;
-            let attempt = claimed.attempt_ref();
-            let line = AttemptClaimed {
-                turn: claimed.turn,
-                attempt: claimed.attempt,
+/// Returns the line that `told` owes the log of the card whose turn is `turn`, where it owes one: `kept` is the attempt that it tells of, where the store keeps it still, and `last_line` the card's last line (of the log).
+fn owed(
+    turn: &Turn,
+    told: AttemptArrival,
+    kept: Option<&KeptAttempt>,
+    last_line: Option<Seq>,
+) -> Option<TurnLine> {
+    let AttemptRef {
+        card: _,
+        turn: number,
+        attempt,
+    } = told.attempt_ref();
+    let gone = match told {
+        AttemptArrival::Claimed(claimed) => {
+            let claimed = AttemptClaimed {
+                turn: number,
+                attempt,
                 pool: claimed.pool,
                 runner: claimed.runner,
             };
-            (attempt, Told::Claimed(line))
+            return claim_line(turn, claimed).map(TurnLine::Claimed);
         }
-        ArrivalKind::Gone => {
-            let gone: GoneArrival = serde_json::from_str(body)?;
-            (gone.attempt_ref(), Told::Gone(gone.how))
+        AttemptArrival::Started(_) => {
+            let heard = AttemptStarted {
+                turn: number,
+                attempt,
+            };
+            return heard_line(turn, heard).map(TurnLine::Heard);
         }
-        ArrivalKind::Return => {
-            let returned: ReturnArrival = serde_json::from_str(body)?;
-            (returned.attempt_ref(), Told::Gone(Some(returned.how)))
-        }
-    })
-}
-
-/// Returns the line that `told`, of `attempt`, owes the log of the card whose turn is `turn`, where it owes one.
-fn owed(turn: &Turn, attempt: AttemptRef, told: Told) -> Option<TurnLine> {
-    let (number, attempt) = (attempt.turn, attempt.attempt);
-    let gone = match told {
-        Told::Claimed(claimed) => return claim_line(turn, claimed).map(TurnLine::Claimed),
-        Told::Gone(Some(how)) => lost_line(turn, number, attempt, how, None),
-        Told::Gone(None) => gone_line(turn, number, attempt, Afterwards::Stopped, None),
+        AttemptArrival::Ended(ended) => ended_line(turn, &ended, kept, last_line),
+        AttemptArrival::Gone(gone) => match gone.how {
+            Some(how) => lost_line(turn, number, attempt, how, None),
+            None => gone_line(turn, number, attempt, Afterwards::Stopped, None),
+        },
+        AttemptArrival::Return(returned) => lost_line(turn, number, attempt, returned.how, None),
     };
     gone.map(|line| match line {
         GoneLine::Lost(lost) => TurnLine::Lost(lost),

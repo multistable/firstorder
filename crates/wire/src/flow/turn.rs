@@ -36,7 +36,7 @@ impl Grows for Occasion {}
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Loss {
-    /// Where it ran crashed: the attempt counts against its turn.
+    /// Where it ran crashed, or it stopped with nothing asking it to: the attempt counts against its turn.
     Crashed,
     /// Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn.
     Preempted,
