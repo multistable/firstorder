@@ -10,19 +10,10 @@ use wire::Time;
 
 use super::request::{Nonce, Returned};
 use crate::Email;
+use crate::people::Hidden;
 
 /// How many seconds ahead of the program's time an identity token may say that it was issued, since two clocks differ.
 const AHEAD: u32 = 60;
-
-/// What a `Debug` writes in place of a value that an issuer gave of a person, so that no line of a log and no error tells it.
-struct Hidden;
-
-impl Debug for Hidden {
-    /// Writes that there is something, and never what.
-    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
-        formatter.write_str("…")
-    }
-}
 
 /// An issuer: whom a cell trusts to say who a person is, by its name. Two names are one issuer only where each character is the same: neither is folded, trimmed or read as an address.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

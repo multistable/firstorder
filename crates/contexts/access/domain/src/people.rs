@@ -2,15 +2,28 @@
 //! A person as access knows them from the policy: their email address, its ASCII case folded; the owners, in the order that `people.toml` lists them; and the role of each actor, a guest's where the policy does not list them.
 
 use std::collections::BTreeMap;
+use std::fmt::{self, Debug, Formatter};
 
 use wire::access::Role;
 use wire::board::ActorId;
 use wire::policy::{self, People};
 
+/// What a `Debug` writes in place of a value that an issuer may have given of a person, so that no line of a log and no error tells it.
+pub(crate) struct Hidden;
+
+impl Debug for Hidden {
+    /// Writes that there is something, and never what.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str("…")
+    }
+}
+
 /// A person's email address as access keeps it: the policy's, its capitals `A` to `Z` in lower case, so that an address that two files, or two policies, write in two cases is one person. The policy's own type folds it, by [`policy::Email::folded`], as it does to refuse a policy that lists one address twice, and a store keeps it as this type writes it.
 ///
 /// An address that differs only by the case of a letter outside ASCII is another. Nothing is taken off either: a text with white space, or with a control character, is no address, and the policy's own type refuses it where it is read, so only case is left to fold.
-#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+///
+/// Its `Debug` writes the type alone, since an address may be what an issuer says of a person; the policy's own type writes its own whole, since that is what the policy says.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Email(String);
 
 impl Email {
@@ -24,6 +37,13 @@ impl Email {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+}
+
+impl Debug for Email {
+    /// Writes the type, and never the address.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.debug_tuple("Email").field(&Hidden).finish()
     }
 }
 

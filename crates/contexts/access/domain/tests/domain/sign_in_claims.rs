@@ -320,7 +320,7 @@ fn an_issuer_and_a_client_with_no_name_are_none() {
 
 /// No `Debug` of what an identity token says of a person writes it, so that no line of a log and no error tells it.
 ///
-/// Scenario: the right claims, which name the subject `Person-1`, the address `someone@example.com`, two groups and a region, are written by `Debug`; and so are their subject and their address alone, what they prove, and the identity of it.
+/// Scenario: the right claims, which name the subject `Person-1`, the address `someone@example.com`, two groups and a region, are written by `Debug`; and so are their subject and what they claim of the address alone, what they prove, the identity and the verified address of it, and that address by itself.
 ///
 /// Expected behavior:
 /// - each is written with `…` in place of the subject, of the address and of what is stated further, and with the rest as it is;
@@ -334,6 +334,8 @@ fn no_debug_writes_what_an_issuer_says_of_a_person() {
 
     assert_eq!(format!("{:?}", right().subject), "Subject(…)");
     assert_eq!(format!("{:?}", right().address), "Verified(…)");
+    assert_eq!(format!("{:?}", address("someone@example.com")), "Email(…)");
+    assert_eq!(format!("{:?}", proven.verified()), "Some(Email(…))");
     assert_eq!(
         format!("{:?}", proven.identity()),
         format!("Identity {{ {identity} }}")
