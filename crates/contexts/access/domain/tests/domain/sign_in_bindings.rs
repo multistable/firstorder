@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Which member whoever proved an identity is: the invitation by which a member first signs in, the binding that ties them to one identity from then on, what a first time is refused for, in order, and a member's unbinding.
+//! Which member whoever proved an identity is: the invitation by which a member first signs in, the binding that ties them to one identity from then on, what a first time is refused for, in order, and a member's unbinding. In `browsers`, the sign-in of the browser of whoever is signed in.
+
+#[cfg(test)]
+mod browsers;
 
 use firstorder_access_domain::sign_in::{
     Binding, ClaimedAddress, Claims, Digest, Identity, Invitation, InvitationCode, Issuer, Linked,

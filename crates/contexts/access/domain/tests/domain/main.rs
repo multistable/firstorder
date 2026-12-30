@@ -22,8 +22,6 @@ mod roles;
 #[cfg(test)]
 mod sign_in_bindings;
 #[cfg(test)]
-mod sign_in_browsers;
-#[cfg(test)]
 mod sign_in_claims;
 #[cfg(test)]
 mod sign_in_requests;
