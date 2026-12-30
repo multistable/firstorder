@@ -161,10 +161,10 @@ pub struct Create {
     pub priority: Option<Priority>,
     /// Its tags.
     pub tags: Vec<TagName>,
-    /// The board to create it on. Absent where the install has one board.
+    /// The board to create it on. Absent where its caller sees one board alone, to which it then goes: where they see none, or several, a create that names none is refused.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub board: Option<BoardId>,
-    /// The card that it grows out of, which passes its reporter and its place to it. Absent where it grows out of none.
+    /// The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub from: Option<CardId>,
     /// Whether the caller takes it at once, so that no agent starts on it. Absent where they do not.
