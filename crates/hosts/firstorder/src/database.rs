@@ -7,6 +7,8 @@ use cli::{AddressRead, Addresses, Refused};
 use pg::{Address, Bound, Database};
 use wire::access::OrganisationId;
 
+use crate::refusals::unopened;
+
 /// The id of the organisation that `up` makes: the one whose rows a release before this one kept, as access names it.
 const LOCAL: &str = access_infrastructure::LOCAL;
 
@@ -30,6 +32,19 @@ pub(crate) fn local_id() -> Result<OrganisationId, Box<Refused>> {
 /// `bug` where [`LOCAL`] does not read as an organisation's id, which no caller meets.
 pub(crate) fn local(database: &Database) -> Result<Bound, Box<Refused>> {
     Ok(access_infrastructure::bound(database.clone(), &local_id()?))
+}
+
+/// Opens for `command` the database whose address is `text`, as the command line hands it on, and returns it with that address. It is the one way that a command opens the database that its line or the environment names; `up`, which makes a database ready, opens its own.
+///
+/// # Errors
+///
+/// What [`address`] refuses, and what [`unopened`] reads of a failure to open the database.
+pub(crate) async fn open(text: &str, command: &str) -> Result<(Address, Database), Box<Refused>> {
+    let address = address(text)?;
+    let database = Database::open(&address)
+        .await
+        .map_err(|failure| unopened(&failure, &address, command))?;
+    Ok((address, database))
 }
 
 /// Returns the address of `text`, which this reader read as one before the command was answered, as the command line hands it on: the same reader reads it to the same address, so a text that does not read here is a `bug`, and no caller meets it.

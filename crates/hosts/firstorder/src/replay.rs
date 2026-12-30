@@ -4,12 +4,13 @@
 use board_application::Replay;
 use board_infrastructure::PostgresStore;
 use cli::{DevReplay, Refused};
-use pg::{Address, Database, Fit};
+use pg::{Address, Fit};
 use serde_json::Value;
 use wire::board::{CardId, Replayed};
 
+use crate::database::open;
 use crate::machine::runtime;
-use crate::refusals::{unopened, unstored};
+use crate::refusals::unstored;
 
 /// The command, as a refusal's fix names it: its words, as the command line lists it.
 const COMMAND: &str = cli::DEV_REPLAY.words;
@@ -27,12 +28,9 @@ impl DevReplay for Replayer {
 ///
 /// # Errors
 ///
-/// `bug` where the address, which the command line read, does not read again; `usage` where the database's history lacks a migration of the board's, saying which; and what [`unopened`] and [`unstored`] read of a failure to open it, to read its history or to replay.
+/// What [`open`] refuses; `usage` where the database's history lacks a migration of the board's, saying which; and what [`unstored`] reads of a failure to read its history or to replay.
 pub(crate) async fn replayed(database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
-    let address = crate::database::address(database)?;
-    let database = Database::open(&address)
-        .await
-        .map_err(|failure| unopened(&failure, &address, COMMAND))?;
+    let (address, database) = open(database, COMMAND).await?;
     let fit = board_infrastructure::fits(&database)
         .await
         .map_err(|failure| {

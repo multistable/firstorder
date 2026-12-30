@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`opened`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool and those of a pool's runner (of a pool), which answer for each organisation of the database, its pages, as [`pages`] says, its one answer to any other path, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool and those of a pool's runner (of a pool), which answer for each organisation of the database, its pages, as [`pages`] says, its one answer to any other path, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod engine;
 mod nowhere;
@@ -31,9 +31,10 @@ use tokio::sync::{mpsc, oneshot, watch};
 use wire::access::OrganisationId;
 use wire::{Code, Saying, Served};
 
+use crate::database::open;
 use crate::machine::runtime;
 use crate::read::OnGitHub;
-use crate::refusals::{OpenedBy, unasked, unopened, unserved};
+use crate::refusals::{OpenedBy, unasked, unserved};
 use crate::tables;
 
 use signing::Keys;
@@ -83,7 +84,7 @@ impl Serve for Server<'_> {
     }
 }
 
-/// Listens where `serving` says, where its part listens, opens the part's database, by [`opened`], and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
+/// Listens where `serving` says, where its part listens, opens the part's database, by [`open`], reads by [`standing`] whether the part may run on it, and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
 /// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by. It listens before it connects, so that an address that it cannot take is refused before anything connects.
 async fn served<S, F>(
@@ -98,12 +99,11 @@ where
     F: Future<Output = ()> + Send + 'static,
 {
     let Serving { database, part } = serving;
-    let address = crate::database::address(&database)?;
     let by = OpenedBy::Serve;
-    let opening = |part| {
-        opened(&address, part, by, |failure| {
-            unopened(failure, &address, by.command())
-        })
+    let opening = async |part| {
+        let (address, database) = open(&database, by.command()).await?;
+        standing(&database, &address, part, by).await?;
+        Ok::<_, Box<Refused>>(database)
     };
     let listened = match part {
         Part::Front {
@@ -153,11 +153,11 @@ fn listening(listened: &str) -> Saying {
     }
 }
 
-/// Opens for the command of `by` the database that the part `part` is to run on, at `address`, whose user is the part's own database role; reads by [`pg::unready`] whether the row rule binds that role and its waits end; and asks [`tables::fitting`] whether the tables are the program's. It is the one way that a part gets a database, for `serve` and for `up` alike, so that no part runs unread. `refused` says why a database could not be opened.
+/// Opens for the command of `by` the database that the part `part` is to run on, at `address`, whose user is the part's own database role, and reads by [`standing`] whether it may. `refused` says why a database could not be opened.
 ///
 /// # Errors
 ///
-/// What `refused`, [`unasked`], [`unserved`] and [`tables::fitting`] refuse.
+/// What `refused` and [`standing`] refuse.
 pub(crate) async fn opened(
     address: &Address,
     part: &str,
@@ -167,15 +167,29 @@ pub(crate) async fn opened(
     let database = Database::open(address)
         .await
         .map_err(|failure| refused(&failure))?;
-    let reasons = pg::unready(&database).await.map_err(|failure| {
+    standing(&database, address, part, by).await?;
+    Ok(database)
+}
+
+/// Reads whether the part `part` may run on `database`, which the command of `by` opened at `address` as the part's own database role: by [`pg::unready`], whether the row rule binds that role and its waits end; and by [`tables::fitting`], whether the tables are the program's. No part gets a database that this did not read, for `serve` and for `up` alike.
+///
+/// # Errors
+///
+/// What [`unasked`], [`unserved`] and [`tables::fitting`] refuse.
+async fn standing(
+    database: &Database,
+    address: &Address,
+    part: &str,
+    by: OpenedBy,
+) -> Result<(), Box<Refused>> {
+    let reasons = pg::unready(database).await.map_err(|failure| {
         let doing = "The reading of the database role's standing";
         unasked(failure, address, doing, by.command())
     })?;
     if !reasons.is_empty() {
         return Err(unserved(&reasons, part, &database.role(), address, by));
     }
-    tables::fitting(&database, address, by.command()).await?;
-    Ok(database)
+    tables::fitting(database, address, by.command()).await
 }
 
 /// What a command that serves both parts has made ready before it does.

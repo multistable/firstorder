@@ -17,8 +17,9 @@ use wire::Code;
 use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 
 use crate::credentials::{self, Held, removed};
+use crate::database::open;
 use crate::machine::{drawn, runtime};
-use crate::refusals::{unflowed, unkept, unopened, unstored};
+use crate::refusals::{unflowed, unkept, unstored};
 use crate::tables;
 
 mod invite;
@@ -33,17 +34,14 @@ impl Operator {
     ///
     /// # Errors
     ///
-    /// `bug` where the runtime does not start, or the address, which the command line read, does not read again; what [`unopened`] reads of a failure to open the database; and what `done` refuses.
+    /// `bug` where the runtime does not start; what [`open`] refuses; and what `done` refuses.
     fn on<R, E: From<Box<Refused>>>(
         database: &str,
         command: &str,
         done: impl AsyncFnOnce(Database, &Address) -> Result<R, E>,
     ) -> Result<R, E> {
         runtime(tokio::runtime::Builder::new_current_thread())?.block_on(async {
-            let address = crate::database::address(database)?;
-            let database = Database::open(&address)
-                .await
-                .map_err(|failure| unopened(&failure, &address, command))?;
+            let (address, database) = open(database, command).await?;
             done(database, &address).await
         })
     }
