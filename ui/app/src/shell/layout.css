@@ -62,6 +62,12 @@ body {
   text-wrap-style: balance;
 }
 
+/* a run of facts is cut at its own edge, as the boards cut it. The sheet's cut stands further out, so that
+   a link's focus ring is drawn, and a run that holds something to press keeps it */
+[data-facts]:not(:has(a, button)) {
+  overflow: hidden;
+}
+
 /* what opens over the page, under its press: at the press's start edge or at its end edge */
 .floats {
   position: relative;
