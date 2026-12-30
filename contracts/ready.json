@@ -1,0 +1,22 @@
+{
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "string",
+      "description": "The program's version: of a merge's build, the merge's version, as `0.1.0-alpha.1.17`, under which its image is published; of any other, the version that its source states, as `0.1.0-alpha.1`.",
+      "minLength": 1
+    },
+    "build": {
+      "type": "string",
+      "description": "The commit that a merge's program was built from, by its id, forty lowercase hexadecimal digits; or `unreleased`, which no commit's id can be, of any other build, as one made on a person's machine.",
+      "pattern": "^([0-9a-f]{40}|unreleased)$"
+    }
+  },
+  "required": [
+    "version",
+    "build"
+  ],
+  "description": "Which build the program is, which `/readyz` answers whether or not the program is ready: the answer's status alone says whether it is. It holds nothing else, since anyone may ask.",
+  "title": "Readiness",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

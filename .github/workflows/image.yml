@@ -56,13 +56,22 @@ defaults:
     shell: bash --noprofile --norc -euo pipefail {0}
 
 jobs:
-  # The Linux wheels, and the image of their programs with its sums.
+  # The Linux wheels, and the image of their programs with its sums. A merge's
+  # program is told the version that `publish` pushes its image under, and the
+  # commit of this run, so that a program that runs says which build it is. A dry
+  # run's is told neither: it is no merge's build, and its version may be one that
+  # a merge has.
   build:
     name: build
+    needs: version
+    # A dry run is told no version, so it builds though none could be read.
+    if: ${{ !cancelled() && (github.event_name != 'push' || needs.version.result == 'success') }}
     permissions: {} # none: every job of build.yml runs code, and holds nothing
     uses: $/.github/workflows/build.yml
     with:
       platforms: linux
+      version: ${{ github.event_name == 'push' && needs.version.outputs.version || '' }}
+      commit: ${{ github.event_name == 'push' && github.sha || '' }}
 
   # The merge's version: the workspace's version and the commits since the
   # first commit that set it (`package.py merge-version`). It orders the image
