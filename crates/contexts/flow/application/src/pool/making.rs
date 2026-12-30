@@ -11,7 +11,7 @@ use board_application::{Busy, Judging, SignedIn, Store, caller, etag, finish, un
 use flow_domain::{Pool, Proof, Slots};
 use flow_ports::Pools;
 use wire::Refusal;
-use wire::access::{Caller, Permission};
+use wire::access::{Caller, Permission, Signatures};
 use wire::board::ActorId;
 use wire::object::{Generation, Id, Object, PoolMade, PoolSlots, PoolSpec, PoolToken};
 
@@ -64,12 +64,13 @@ pub fn laptop_token_at(org: &str, shown: Option<&str>) -> Result<Token, NoBearer
     token_at(org, shown, &[TokenType::Laptop])
 }
 
-impl<A, B, P, M> PoolMaker for PoolParts<A, B, P, M>
+impl<A, B, P, M, S> PoolMaker for PoolParts<A, B, P, M, S>
 where
     A: Access<Unit = B::Unit>,
     B: Store,
     P: Pools<Unit = B::Unit>,
     M: Means,
+    S: Signatures,
 {
     async fn maker_of(&self, token: &Token) -> Result<Result<ActorId, NoBearer>, Failure> {
         actor_of(&self.access, token).await.map_err(Failure::Access)
@@ -81,12 +82,13 @@ where
     }
 }
 
-impl<A, B, P, M> PoolParts<A, B, P, M>
+impl<A, B, P, M, S> PoolParts<A, B, P, M, S>
 where
     A: Access<Unit = B::Unit>,
     B: Store,
     P: Pools<Unit = B::Unit>,
     M: Means,
+    S: Signatures,
 {
     /// Makes the pool `id` as `spec` writes it, with one slot of each kind of session where it states none, and a token by which the pool proves itself, for the caller that `asking` gives under the policy in force, where they may make it.
     ///
