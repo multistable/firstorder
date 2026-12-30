@@ -4,6 +4,8 @@ This Helm chart is for the cluster in which an organisation's sessions run. A [p
 
 firstorder is not ready for use, and no release of this chart is published: what is published is [the chart of each merge](#the-published-chart). The chart is written ahead of the program, and holds the pool's runner and the namespace of its sessions: [what it cannot do yet](#what-it-cannot-do-yet) comes first.
 
+From a checkout of the repository, this prints what the chart renders with the values of `pool.yaml`; for [the published chart](#the-published-chart), its address and `--version <version>` stand in place of the folder:
+
 ```sh
 helm template pool charts/firstorder-pool --values pool.yaml
 ```
@@ -88,7 +90,7 @@ A Role, `<release>-runner`, in the sessions' namespace and no other, is bound to
 `identity` takes one of two forms, and never both:
 
 - **`workload: {}`**, a token that the cluster issues to the service account of the pool's runner. It lasts an hour, the cluster renews it, and its audience is `firstorder:<organisation>/pool/<pool>`, so that it proves this one pool and nothing else. The control plane checks it against the keys that the cluster's issuer publishes, so it must be able to reach that issuer. Nothing secret is given to the pool.
-- **`token`**, a pool token, from one key of a Secret that exists, for a cluster whose issuer the control plane cannot reach. Since a file of values is laid over `values.yaml`, whose form is `workload`, a file of values that takes `token` also sets `workload` to null, as `ci/values/example.yaml` does.
+- **`token`**, a pool token, from one key of a Secret that exists, for a cluster whose issuer the control plane cannot reach. Since a file of values is laid over `values.yaml`, whose form is `workload`, a file of values that takes `token` also sets `workload` to null, as [`ci/values/example.yaml`](ci/values/example.yaml) of the repository does.
 
 The key that the pool's runner checks each work order's signature against, `orderKey`, comes from a ConfigMap that exists. The deployment puts it there, and the control plane never hands it out, so that a front that was taken over cannot change which orders the pool takes.
 
@@ -121,12 +123,12 @@ The policy selects every pod of the sessions' namespace, by no label, so that a 
 
 ## The values
 
-`values.schema.json` refuses any other key, and `ci/refused/` keeps values that it refuses. Whoever deploys the pool sets each value but the image's digest.
+`values.schema.json` refuses any other key, and [`ci/refused/`](ci/refused/) of the repository keeps values that it refuses. Whoever deploys the pool sets each value but the image's digest.
 
 | Value | What it is | In `values.yaml` |
 |---|---|---|
 | `image.repository` | The registry and path that the cluster pulls the image from, with no tag. | where the program's image is published |
-| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. The packaging sets it, in [the published chart](#the-published-chart). | 64 zeros, which name no image |
+| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. The packaging sets it, in [the published chart](#the-published-chart). | the image that the same merge built, in the published chart; in the tree, 64 zeros, which name no image |
 | `controlPlane` | The control plane's address, `https://<host>[:<port>]`, over TLS alone. | a host in `.invalid` |
 | `organisation` | The id of the organisation whose pool it is. | `example` |
 | `pool` | The pool's id. | `example` |
@@ -144,7 +146,7 @@ The policy selects every pod of the sessions' namespace, by no label, so that a 
 
 ## What it assumes
 
-What the chart passes to the program, and whether `main` has it:
+What the chart passes to the program, and whether the program of the same commit takes it:
 
 | The chart passes | Built |
 |---|---|
