@@ -105,7 +105,7 @@ async fn a_page_answers_every_caller_alike_and_asks_no_database() {
 
 /// A page, a file and the program's health are each read by `GET`, and asked for by another method each is refused as an address that no endpoint holds is, with the endpoints to use, and never by an answer with no envelope.
 ///
-/// Scenario: the program serves on a test database of its tables that holds no organisation; the path of the first page of [`PAGES`], that of an embedded file and that of the program's health are each asked for by `GET`, and then sent a `POST`, all with no token.
+/// Scenario: the program serves on a test database of its tables that holds no organisation; the path of the first page of [`PAGES`], that of the program's health and that of each embedded file but the index, of which a build with no bundle holds none, are each asked for by `GET`, and then sent a `POST`, all with no token.
 ///
 /// Expected behavior:
 /// - each is answered 200 by `GET`;
@@ -115,17 +115,24 @@ async fn a_page_a_file_and_the_health_refuse_another_method_as_an_endpoint_does(
     let test = fresh().await;
     migrated(&test);
     let (running, listen) = serving(&test, &[]);
-    let file = FILES.iter().find(|file| file.path != "index.html").unwrap();
-    let paths = [
-        PAGES[0].to_owned(),
-        format!("/{}", file.path),
-        "/healthz".to_owned(),
-    ];
+    let files = FILES
+        .iter()
+        .filter(|file| file.path != "index.html")
+        .map(|file| format!("/{}", file.path));
+    let paths: Vec<String> = [PAGES[0], "/healthz"]
+        .map(str::to_owned)
+        .into_iter()
+        .chain(files)
+        .collect();
 
-    let read = paths.each_ref().map(|path| fetched(listen, path, None).0);
-    let sent = paths
-        .each_ref()
-        .map(|path| http(listen, "POST", path, &[], ""));
+    let read: Vec<String> = paths
+        .iter()
+        .map(|path| fetched(listen, path, None).0)
+        .collect();
+    let sent: Vec<_> = paths
+        .iter()
+        .map(|path| http(listen, "POST", path, &[], ""))
+        .collect();
     drop(running);
     test.remove().await.unwrap();
 
