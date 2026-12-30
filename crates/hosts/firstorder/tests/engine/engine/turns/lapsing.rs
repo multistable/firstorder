@@ -9,9 +9,7 @@ use super::whole::{LIMIT, Program, handed, kinds};
 use crate::engine::arrivals::kinds::loss;
 use crate::engine::arrivals::reference;
 use crate::engine::at;
-
-/// How long after a claim was last heard of it lapses, in seconds: fifteen minutes.
-const LAPSE: u32 = 900;
+use crate::engine::offers::LAPSES_AFTER;
 
 /// Returns the wait of a card until `seconds`.
 fn until(seconds: u32) -> Advanced {
@@ -20,12 +18,12 @@ fn until(seconds: u32) -> Advanced {
     }
 }
 
-/// A claim that is heard of does not lapse: the engine looks at its card when it would, and waits on, until 900 s after it was last heard of.
+/// A claim that is heard of does not lapse: the engine looks at its card when it would, and waits on, until [`LAPSES_AFTER`] seconds after it was last heard of.
 ///
 /// Scenario: a card's turn is begun and claimed, the claim taken, and the card advanced. The pool claims 600 s later, naming the attempt. The engine advances the card at the second at which the claim would have lapsed, unheard; a second before the claim lapses now; and at the second at which it does.
 ///
 /// Expected behavior:
-/// - the card waits until 900 s after the claim, and, once the pool named the attempt, twice until 900 s after that;
+/// - the card waits until [`LAPSES_AFTER`] seconds after the claim, and, once the pool named the attempt, twice until as long after that;
 /// - the last look answers that the claim lapsed.
 #[tokio::test]
 async fn a_claim_that_is_heard_of_waits_on_until_it_is_heard_of_no_more() {
@@ -41,21 +39,24 @@ async fn a_claim_that_is_heard_of_waits_on_until_it_is_heard_of_no_more() {
     program.seconds = claimed + 600;
     program.claims(&[one]).await;
     let heard = program.seconds;
-    for seconds in [claimed + LAPSE, heard + LAPSE - 1] {
+    for seconds in [claimed + LAPSES_AFTER, heard + LAPSES_AFTER - 1] {
         program.seconds = seconds - 1;
         waits.push(program.advances(card).await);
     }
     let lapsed = program.advances(card).await;
     program.both.remove().await;
 
-    let second = until(heard + LAPSE);
-    assert_eq!(waits, [until(claimed + LAPSE), second.clone(), second]);
+    let second = until(heard + LAPSES_AFTER);
+    assert_eq!(
+        waits,
+        [until(claimed + LAPSES_AFTER), second.clone(), second]
+    );
     assert_eq!(lapsed, Advanced::Turned(Turned::Lapsed(one)));
 }
 
 /// A claim that is not heard of for fifteen minutes lapses at the first look from then on, which writes no line; its pool is told to remove the attempt, and once it is gone, it is lost, and the turn's next is offered.
 ///
-/// Scenario: a card's turn is begun and claimed, and the claim taken. The engine advances the card 900 s after the claim, and once more. The pool then claims, naming the attempt, and once more, naming none; the engine takes what arrived, and advances the card.
+/// Scenario: a card's turn is begun and claimed, and the claim taken. The engine advances the card [`LAPSES_AFTER`] seconds after the claim, and once more. The pool then claims, naming the attempt, and once more, naming none; the engine takes what arrived, and advances the card.
 ///
 /// Expected behavior:
 /// - the first look answers that the claim lapsed: the attempt is kept, leaving and stopped at no time, no line is written, and the card is not due; the look after it waits until the turn's limit;
@@ -71,7 +72,7 @@ async fn a_claim_that_is_not_heard_of_lapses_and_its_attempt_is_asked_to_go() {
     let claimed = program.seconds;
     program.takes_all().await;
 
-    program.seconds = claimed + LAPSE - 1;
+    program.seconds = claimed + LAPSES_AFTER - 1;
     let before = program.both.entries(card).await.len();
     let lapsed = program.advances(card).await;
     let kept = program.kept(card).await;
@@ -112,7 +113,7 @@ async fn a_lapse_counts_no_loss_and_the_turns_next_attempt_follows_it() {
     for _ in 0..4 {
         program.claims(&[]).await;
         program.takes_all().await;
-        program.seconds += LAPSE;
+        program.seconds += LAPSES_AFTER;
         let lapsed = program.advances(card).await;
         program.claims(&[]).await;
         program.takes_all().await;

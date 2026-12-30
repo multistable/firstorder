@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-// How each of the app's two documents starts: what it draws is put in its element `root`.
+// How each of the app's two documents starts: it takes the design system's sheet and the layout that the
+// pages share, in that order, and what it draws is put in its element `root`.
+import "firstorder-design-system/page.css";
+import "./layout.css";
 import type { ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 

@@ -3,14 +3,13 @@
 
 use std::num::NonZeroU32;
 
-use board_ports::Store as _;
 use flow_application::{
-    Advanced, Attempts as _, Begin, KeptAttempt, LeaseNumber, Pausing, PoolCalls as _, Resuming,
-    Step, Taking, Turned, Unable, pause, resume,
+    Advanced, Attempts as _, Begin, Failure, KeptAttempt, LeaseNumber, PoolCalls as _, Step,
+    Taking, Turned, Unable,
 };
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{ActorId, CardId, Role, TagAdded, TagName, TagRemoved};
+use wire::board::{CardId, Role, TagAdded, TagName, TagRemoved};
 use wire::flow::{
     AttemptNumber, AttemptRef, ClaimAnswer, Claims, ConversationStart, HandedClaim, Occasion,
     OrderLimits, OrderSession, OrderVersion, ReturnCall, ReturnedLoss, SessionNumber, TagRunner,
@@ -22,6 +21,7 @@ use crate::engine::advance::accepted;
 use crate::engine::arrivals::reference;
 use crate::engine::claims::answered::{Given, calls, claiming};
 use crate::engine::claims::begun;
+use crate::engine::offers::LAPSES_AFTER;
 use crate::engine::pools::runner;
 use crate::engine::{Both, POOL, at, line};
 use crate::policy::policy;
@@ -29,25 +29,32 @@ use crate::policy::policy;
 /// How long a turn may take from its first claim, in seconds: four hours.
 pub(super) const LIMIT: u32 = 14_400;
 
-/// A program with the pool [`POOL`], of two slots of a build and one of an investigation, whose engine and whose runner `one` a test drives by hand, each unit a second after the one before.
-pub(super) struct Program {
+/// A program with the pool [`POOL`], whose engine and whose runner `one` a test drives by hand, each unit a second after the one before.
+pub(in crate::engine) struct Program {
     /// Its database.
-    pub(super) both: Both,
+    pub(in crate::engine) both: Both,
     /// The engine's lease.
     lease: LeaseNumber,
     /// The second of the last unit.
-    pub(super) seconds: u32,
+    pub(in crate::engine) seconds: u32,
+}
+
+impl Both {
+    /// Returns the program whose engine has the lease `lease`, driven by hand from the second after `seconds`: `Both`'s, so that the tests of what arrived, to which this file is private, reach it.
+    pub(in crate::engine) fn driven(self, lease: LeaseNumber, seconds: u32) -> Program {
+        Program {
+            both: self,
+            lease,
+            seconds,
+        }
+    }
 }
 
 impl Program {
-    /// Makes the program.
+    /// Makes the program, whose pool has two slots of a build and one of an investigation.
     pub(super) async fn begun() -> Self {
         let (both, lease) = begun(2).await;
-        Self {
-            both,
-            lease,
-            seconds: 1,
-        }
+        both.driven(lease, 1)
     }
 
     /// Returns the second of a unit after every one before.
@@ -57,7 +64,7 @@ impl Program {
     }
 
     /// Creates a card in intake, which the program holds.
-    pub(super) async fn created(&mut self) -> CardId {
+    pub(in crate::engine) async fn created(&mut self) -> CardId {
         let seconds = self.next();
         match self.both.created(seconds, 1).await[..] {
             [made] => made,
@@ -74,7 +81,7 @@ impl Program {
     }
 
     /// Writes `event` on `card`, by a person.
-    pub(super) async fn writes(&mut self, event: Event, card: CardId) {
+    pub(in crate::engine) async fn writes(&mut self, event: Event, card: CardId) {
         let seconds = self.next();
         self.both.written(seconds, &[line(card, event)]).await;
     }
@@ -97,16 +104,26 @@ impl Program {
     }
 
     /// Has the engine advance `card`, and returns what it answered.
-    pub(super) async fn advances(&mut self, card: CardId) -> Advanced {
+    pub(in crate::engine) async fn advances(&mut self, card: CardId) -> Advanced {
         let seconds = self.next();
         self.both.advance_unread(seconds, self.lease, card).await
+    }
+
+    /// Has the engine take the next arrival, and returns what it answered.
+    pub(in crate::engine) async fn takes_next(&mut self) -> Result<Taking, Failure> {
+        let seconds = self.next();
+        self.both.takes(seconds, self.lease).await
+    }
+
+    /// Lets as long pass as a turn may take.
+    pub(in crate::engine) const fn waits_out_the_limit(&mut self) {
+        self.seconds += LIMIT;
     }
 
     /// Has the engine take each arrival that waits, and reads no log.
     pub(super) async fn takes_all(&mut self) {
         loop {
-            let seconds = self.next();
-            match self.both.takes(seconds, self.lease).await.unwrap() {
+            match self.takes_next().await.unwrap() {
                 Taking::Taken(_) => {}
                 Taking::Nothing => break,
                 taking @ (Taking::Unknown(_)
@@ -119,7 +136,7 @@ impl Program {
     }
 
     /// Has the engine take each arrival that waits, and returns the lines that this wrote on `card`.
-    pub(super) async fn takes(&mut self, card: CardId) -> Vec<Event> {
+    pub(in crate::engine) async fn takes(&mut self, card: CardId) -> Vec<Event> {
         let before = self.both.entries(card).await.len();
         self.takes_all().await;
         let entries = self.both.entries(card).await.into_iter().skip(before);
@@ -140,8 +157,13 @@ impl Program {
         }
     }
 
+    /// Answers a `claim` as [`Program::claims`] does, and returns the attempts that it hands.
+    pub(in crate::engine) async fn hands(&mut self, names: &[AttemptRef]) -> Vec<AttemptRef> {
+        handed(&self.claims(names).await)
+    }
+
     /// Answers the `return` of `attempt` by the runner `one`, taken as `how` says.
-    pub(super) async fn returns(&mut self, attempt: AttemptRef, how: ReturnedLoss) {
+    pub(in crate::engine) async fn returns(&mut self, attempt: AttemptRef, how: ReturnedLoss) {
         let seconds = self.next();
         let given = Given::new(&self.both, self.lease);
         let by = runner("one");
@@ -170,33 +192,13 @@ impl Program {
     /// Pauses the organisation.
     async fn paused(&mut self) {
         let seconds = self.next();
-        let board = self.both.board(seconds);
-        let unit = board.begin().await.unwrap();
-        let by = ActorId::numbered(1);
-        match pause(
-            &board,
-            &self.both.pools(),
-            unit,
-            by,
-            "The bill is being read.",
-        )
-        .await
-        .unwrap()
-        {
-            Pausing::Paused(unit, _) => board.finish(unit).await.unwrap(),
-            Pausing::Already(pause) => panic!("paused already: {pause:?}"),
-        }
+        self.both.paused(seconds).await;
     }
 
     /// Resumes the organisation.
     async fn resumed(&mut self) {
         let seconds = self.next();
-        let board = self.both.board(seconds);
-        let unit = board.begin().await.unwrap();
-        match resume(&self.both.pools(), unit).await.unwrap() {
-            Resuming::Resumed(unit, _) => board.finish(unit).await.unwrap(),
-            Resuming::NotPaused => panic!("not paused"),
-        }
+        self.both.resumed(seconds).await;
     }
 }
 
@@ -287,7 +289,7 @@ fn heavy() -> std::collections::BTreeMap<String, String> {
 ///
 /// Expected behavior:
 /// - the first order says all of that, 240 minutes, and that it may be started for a day from its offer;
-/// - with the attempt claimed, the card waits until the claim would lapse, 900 s after the pool made it;
+/// - with the attempt claimed, the card waits until the claim would lapse, [`LAPSES_AFTER`] seconds after the pool made it;
 /// - the second order is of the attempt 2, with 139 minutes and a day from its own offer, and is else as the first.
 #[tokio::test]
 async fn each_attempts_work_order_says_its_turn_and_what_is_left_of_the_limit() {
@@ -342,7 +344,7 @@ async fn each_attempts_work_order_says_its_turn_and_what_is_left_of_the_limit() 
     };
     assert_eq!(first.read().unwrap(), order);
     // The pool claimed a second before the claim was taken.
-    let until = Some(at(claimed - 1 + 900));
+    let until = Some(at(claimed - 1 + LAPSES_AFTER));
     assert_eq!(waits, Advanced::Waits { until });
     assert_eq!(next, Advanced::Turned(Turned::Offered(reference(1, 2))));
     let again = WorkOrder {

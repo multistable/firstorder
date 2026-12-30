@@ -24,9 +24,13 @@ use super::advance::{accepted, platform, unheld};
 use super::{Both, MANY, POOL, card, line, offered, order};
 use crate::policy::policy;
 
-/// Claims every attempt that is offered, as the runner (of a pool) `one`, at the time of its offer.
-const CLAIM: &str =
-    "UPDATE attempts SET runner = 'one', heard_at = offered_at WHERE runner IS NULL";
+/// Writes `{}` as the body of the last arrival of each organisation, and keeps what came beside it.
+const UNREAD: &str = "ALTER TABLE inbox ADD COLUMN IF NOT EXISTS came text;
+    UPDATE inbox SET came = body, body = '{}'
+        WHERE number = (SELECT max(number) FROM inbox AS each WHERE each.org = inbox.org)";
+
+/// Writes the body of each arrival that [`UNREAD`] wrote over as it came.
+const AS_IT_CAME: &str = "UPDATE inbox SET body = came WHERE came IS NOT NULL";
 
 /// Refuses each line (of the log) as its unit is finished, once every statement of the unit has run.
 const REFUSE: &str = "CREATE FUNCTION refused() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
@@ -44,13 +48,7 @@ impl Both {
         for (n, made) in (1..).zip(self.created(5, count).await) {
             self.written(6, &[accepted(made)]).await;
             self.advance_unread(7, lease, made).await;
-            let started = Event::TurnStarted(TurnStarted {
-                turn: TurnNumber::FIRST,
-                session: SessionNumber::FIRST,
-                kind: Kind::Build.into(),
-                occasion: Occasion::First.into(),
-            });
-            self.written(8, &[line(made, started)]).await;
+            self.written(8, &[line(made, started())]).await;
             self.claimed(9, lease, n, 1).await;
         }
     }
@@ -59,25 +57,13 @@ impl Both {
     async fn claimed(&self, seconds: u32, lease: LeaseNumber, n: u32, a: u32) {
         let order = order(self, n, a);
         assert!(offered(self, &self.attempts(), seconds, lease, &order).await);
-        self.empty.kept(CLAIM).await.unwrap();
+        self.claimed_by_hand().await;
     }
 
     /// Keeps in the organisation's inbox that the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`, as that pool's `claim` does.
     async fn arrived(&self, n: u32, a: u32) {
-        let AttemptRef {
-            card,
-            turn,
-            attempt,
-        } = reference(n, a);
-        let body = ClaimedArrival {
-            card,
-            turn,
-            attempt,
-            pool: POOL.parse().unwrap(),
-            runner: "one".parse().unwrap(),
-        };
-        let body = serde_json::to_string(&body).unwrap();
-        self.arrives(ArrivalKind::Claimed, n, a, body).await;
+        self.arrives(ArrivalKind::Claimed, n, a, claimed_body(n, a))
+            .await;
     }
 
     /// Keeps in the organisation's inbox an arrival of `kind` and `body` of the attempt `a` of the card `n`.
@@ -87,6 +73,11 @@ impl Both {
         let unit = board.begin().await.unwrap();
         let unit = board.keep_arrivals(unit, &[arrival]).await.unwrap();
         board.finish(unit).await.unwrap();
+    }
+
+    /// Writes the body of the organisation's last arrival by hand as `{}`, which does not read, until [`AS_IT_CAME`] writes it back.
+    async fn unread(&self) {
+        self.empty.kept(UNREAD).await.unwrap();
     }
 
     /// Takes the organisation's next arrival at `seconds` for the lease `lease`.
@@ -161,6 +152,33 @@ pub(super) fn reference(n: u32, a: u32) -> AttemptRef {
 /// Returns that the arrival `n` was taken.
 pub(super) fn taken(n: u64) -> Taking {
     Taking::Taken(Taken::new(NonZeroU64::new(n).unwrap()))
+}
+
+/// Returns the event that starts the turn 1 of a card, a build.
+fn started() -> Event {
+    Event::TurnStarted(TurnStarted {
+        turn: TurnNumber::FIRST,
+        session: SessionNumber::FIRST,
+        kind: Kind::Build.into(),
+        occasion: Occasion::First.into(),
+    })
+}
+
+/// Returns the body of the arrival that says that the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`.
+fn claimed_body(n: u32, a: u32) -> String {
+    let AttemptRef {
+        card,
+        turn,
+        attempt,
+    } = reference(n, a);
+    let body = ClaimedArrival {
+        card,
+        turn,
+        attempt,
+        pool: POOL.parse().unwrap(),
+        runner: "one".parse().unwrap(),
+    };
+    serde_json::to_string(&body).unwrap()
 }
 
 /// Returns the line of the claim of the attempt `a`, as [`Both::arrived`] tells it.
@@ -434,18 +452,12 @@ async fn an_arrival_that_cannot_be_taken_is_left_for_a_later_look() {
     both.board(11).finish(holding).await.unwrap();
     let later = both.hold(60, None).await.unwrap().number;
     seen.push((both.takes(61, lease).await, both.next().await));
-    for body in [
-        "ALTER TABLE inbox ADD COLUMN came text;
-        UPDATE inbox SET came = body, body = '{}'",
-        "UPDATE inbox SET body = replace(came, '-000000000001\"', '-000000000009\"')",
-    ] {
-        both.empty.kept(body).await.unwrap();
-        seen.push((both.takes(62, later).await, both.next().await));
-    }
-    both.empty
-        .kept("UPDATE inbox SET body = came")
-        .await
-        .unwrap();
+    both.unread().await;
+    seen.push((both.takes(62, later).await, both.next().await));
+    let elsewhere = "UPDATE inbox SET body = replace(came, '-000000000001\"', '-000000000009\"')";
+    both.empty.kept(elsewhere).await.unwrap();
+    seen.push((both.takes(62, later).await, both.next().await));
+    both.empty.kept(AS_IT_CAME).await.unwrap();
     let place = both.last_taken().await;
     let last = both.takes(63, later).await;
     both.remove().await;

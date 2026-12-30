@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The work orders that the engine's tests offer, and an attempt's offer and its stop, each in a unit of its own, as the engine is to make one.
+//! The work orders that the engine's tests offer; an attempt's offer and its stop, each in a unit of its own, as the engine makes one, and its claim by hand; and the organisation's pause.
 
 use board_ports::Store as _;
-use flow_application::{AfterStop, Attempts, LeaseNumber, Offering, Store as _, offer, stop};
+use flow_application::{
+    AfterStop, Attempts, LeaseNumber, Offering, Pausing, Resuming, Store as _, offer, pause,
+    resume, stop,
+};
 use pg::Transaction;
 use wire::access::Kind;
+use wire::board::ActorId;
 use wire::flow::WorkOrder;
 use wire::{Sample, Time};
 
@@ -12,6 +16,43 @@ use super::{Both, card};
 
 /// The pool that every order of [`order`] is for.
 pub(super) const POOL: &str = "main";
+
+/// How long after a claim was last heard of it lapses, in seconds: fifteen minutes, as the flow page (`docs/spec/flow.md`) states. The tests write it out, and read it from no constant of the program, so that they hold the program to it.
+pub(super) const LAPSES_AFTER: u32 = 900;
+
+/// Claims every attempt that is offered, as the runner (of a pool) `one`, at the time of its offer.
+const CLAIM: &str =
+    "UPDATE attempts SET runner = 'one', heard_at = offered_at WHERE runner IS NULL";
+
+impl Both {
+    /// Claims by hand every attempt that is offered, as [`CLAIM`] says, and tells the inbox nothing.
+    pub(super) async fn claimed_by_hand(&self) {
+        self.empty.kept(CLAIM).await.unwrap();
+    }
+
+    /// Pauses the organisation, in a unit at `seconds`; fails the test where it was paused already.
+    pub(super) async fn paused(&self, seconds: u32) {
+        let (board, by) = (self.board(seconds), ActorId::numbered(1));
+        let unit = board.begin().await.unwrap();
+        match pause(&board, &self.pools(), unit, by, "A bill.")
+            .await
+            .unwrap()
+        {
+            Pausing::Paused(unit, _) => board.finish(unit).await.unwrap(),
+            Pausing::Already(pause) => panic!("the organisation was paused already: {pause:?}"),
+        }
+    }
+
+    /// Resumes the organisation, in a unit at `seconds`; fails the test where it was not paused.
+    pub(super) async fn resumed(&self, seconds: u32) {
+        let board = self.board(seconds);
+        let unit = board.begin().await.unwrap();
+        match resume(&self.pools(), unit).await.unwrap() {
+            Resuming::Resumed(unit, _) => board.finish(unit).await.unwrap(),
+            Resuming::NotPaused => panic!("the organisation was not paused"),
+        }
+    }
+}
 
 /// Returns the work order of the attempt `a` of the turn 1 of the card `n`, in the organisation of `both`, a build for the pool [`POOL`].
 pub(super) fn order(both: &Both, n: u32, a: u32) -> WorkOrder {
@@ -26,7 +67,7 @@ pub(super) fn order(both: &Both, n: u32, a: u32) -> WorkOrder {
     order
 }
 
-/// Offers `order`'s attempt by the store `attempts`, in a unit at `seconds`, as the engine is to, keeps the unit where it is offered, and returns whether it was.
+/// Offers `order`'s attempt by the store `attempts`, in a unit at `seconds`, as the engine does, keeps the unit where it is offered, and returns whether it was.
 pub(super) async fn offered(
     both: &Both,
     attempts: &impl Attempts<Unit = Transaction>,
@@ -47,7 +88,7 @@ pub(super) async fn offered(
     }
 }
 
-/// Stops the one attempt of the card `n` in a unit at `seconds`, as the engine is to, keeps the unit, and returns since when the attempt is leaving, or none where it was withdrawn (of an offer).
+/// Stops the one attempt of the card `n` in a unit at `seconds`, as the engine does, keeps the unit, and returns since when the attempt is leaving, or none where it was withdrawn (of an offer).
 pub(super) async fn stopped(both: &Both, seconds: u32, lease: LeaseNumber, n: u32) -> Option<Time> {
     let (board, attempts) = (both.board(seconds), both.attempts());
     let unit = both.locked(seconds, &[card(n)]).await;
