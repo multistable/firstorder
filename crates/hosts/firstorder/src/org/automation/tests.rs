@@ -9,16 +9,16 @@ use access_application::{Bearer, Store as _, Token};
 use access_ports::Found;
 use board_application::Failure;
 use board_infrastructure::PostgresStore;
-use cli::{Asked, Automating, FirstToken, Refused};
-use pg::{Address, Bound, DatabaseRoles, TestDatabase};
+use cli::{Automating, FirstToken, Refused};
+use pg::{Address, Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::AutomationMade;
 use wire::{Code, Credentials, Open};
 
 use super::unfinished;
 use crate::lossy::{Ends, Lossy};
+use crate::org::tests::acme_kept;
 use crate::refused::parts;
-use crate::{org, tables};
 
 /// The address of the server that each line names.
 const SERVER: &str = "http://127.0.0.1:7171";
@@ -48,21 +48,7 @@ struct Place {
 impl Place {
     /// Makes the database, `acme` on it, whose first admin is Ada, and the folder, which is empty.
     async fn made() -> Self {
-        let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
-        let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
-            .await
-            .unwrap();
-        let shown = Address::read("postgresql://firstorder@localhost/firstorder").unwrap();
-        tables::migrated(test.database(), TestDatabase::ROLES, &shown, "migrate")
-            .await
-            .unwrap();
-        let asked = Asked {
-            id: "acme".parse().unwrap(),
-            admin: "ada@example.com".parse().unwrap(),
-        };
-        org::made(test.database(), &asked, &shown, "org create")
-            .await
-            .unwrap();
+        let (test, shown) = acme_kept().await;
         let folder = std::env::temp_dir().join(format!("firstorder-automation-{}", test.name()));
         fs::create_dir_all(&folder).unwrap();
         Self {

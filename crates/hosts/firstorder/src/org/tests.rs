@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use wire::Credentials;
 use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 
-use super::{Operator, created};
+use super::{Operator, created, made};
 use crate::handed::address;
 use crate::lossy::{Ends, Lossy};
 use crate::tables;
@@ -106,8 +106,8 @@ enum Asks {
     Nothing,
 }
 
-/// Runs `org create acme`, with Ada's address and what `asks` says, through the command line, on a database that is brought to the program's tables, named by the environment, where the board's store ends the unit as `ends` says and the making is given `files`; and returns what it found.
-async fn ran(ends: Ends, asks: Asks, files: Option<BTreeMap<String, String>>) -> Ran {
+/// Makes a database of the program's tables, which keeps no organisation, and returns it, with the address that a refusal shows of it.
+async fn tabled() -> (TestDatabase, Address) {
     let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
     let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
         .await
@@ -117,6 +117,24 @@ async fn ran(ends: Ends, asks: Asks, files: Option<BTreeMap<String, String>>) ->
         .await
         .ok()
         .unwrap();
+    (test, shown)
+}
+
+/// Makes a database of the program's tables that keeps `acme`, whose first admin is Ada, and returns it, with the address that a refusal shows of it: what the tests of `org invite`'s unit and of `automation create`'s begin from.
+pub(super) async fn acme_kept() -> (TestDatabase, Address) {
+    let (test, shown) = tabled().await;
+    let asked = Asked {
+        id: "acme".parse().unwrap(),
+        admin: "ada@example.com".parse().unwrap(),
+    };
+    let making = made(test.database(), &asked, &shown, "org create").await;
+    making.ok().unwrap();
+    (test, shown)
+}
+
+/// Runs `org create acme`, with Ada's address and what `asks` says, through the command line, on a database that is brought to the program's tables, named by the environment, where the board's store ends the unit as `ends` says and the making is given `files`; and returns what it found.
+async fn ran(ends: Ends, asks: Asks, files: Option<BTreeMap<String, String>>) -> Ran {
+    let (test, _) = tabled().await;
     let place = std::env::temp_dir().join(format!("firstorder-org-create-{}", test.name()));
     fs::create_dir_all(&place).unwrap();
     let path = place.join("credentials.toml");

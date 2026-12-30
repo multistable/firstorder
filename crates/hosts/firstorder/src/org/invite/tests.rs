@@ -10,36 +10,15 @@ use access_domain::sign_in::{Binding, Digest, InvitationCode};
 use board_application::Failure;
 use board_infrastructure::PostgresStore;
 use board_ports::Store as _;
-use cli::{Asked, Inviting};
-use pg::{Address, Bound, DatabaseRoles, TestDatabase};
+use cli::Inviting;
+use pg::{Address, Bound};
 use serde_json::{Value, json};
 use wire::{Code, Open};
 
 use super::{invited, unfinished};
 use crate::lossy::{Ends, Lossy};
-use crate::org::made;
+use crate::org::tests::acme_kept;
 use crate::refused::{parts, reason};
-use crate::tables;
-
-/// Makes a database of the program's tables that keeps `acme`, whose first admin is Ada, and returns it, with the address that a refusal shows of it.
-async fn kept() -> (TestDatabase, Address) {
-    let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
-    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
-        .await
-        .unwrap();
-    let shown = Address::read("postgresql://firstorder@localhost/firstorder").unwrap();
-    tables::migrated(test.database(), TestDatabase::ROLES, &shown, "migrate")
-        .await
-        .ok()
-        .unwrap();
-    let asked = Asked {
-        id: "acme".parse().unwrap(),
-        admin: "ada@example.com".parse().unwrap(),
-    };
-    let making = made(test.database(), &asked, &shown, "org create").await;
-    making.ok().unwrap();
-    (test, shown)
-}
 
 /// Returns the invitation of `acme`'s first admin, whose code goes to the file at `path`.
 fn inviting(path: &Path) -> Inviting {
@@ -131,7 +110,7 @@ fn is_told_as_what_it_may_hold(place: &Path, asked: &Inviting, shown: &Address) 
 /// - the last two are refused `bug`: the first says that the answer was lost and that the code in the file may be good, with a fix that asks for another file; and the second says that the file holds what was not kept.
 #[tokio::test]
 async fn an_invitation_that_is_not_known_to_be_kept_leaves_no_file() {
-    let (test, shown) = kept().await;
+    let (test, shown) = acme_kept().await;
     let place = std::env::temp_dir().join(format!("firstorder-org-invite-{}", test.name()));
     fs::create_dir_all(&place).unwrap();
     let [before, path] = ["before", "code"].map(|name| place.join(name));
