@@ -111,7 +111,7 @@ fn a_quarantined_that_names_who_sets_it_is_a_problem_at_its_set_by() {
 
 /// A tag `quarantined` that declares a group, or an effect but its hold, is a problem at the pointer of each such key, in the order of the keys in `tags.toml`; its meaning is none, and a `paused` that holds is none beside it.
 ///
-/// Scenario: the default policy, given the sample's people, has its `quarantined` become a copy of the sample's `channel:night`, which declares every key, with a hold of writes.
+/// Scenario: the default policy, given the sample's people, has its `quarantined` become a copy of the sample's `channel-night`, which declares every key, with a hold of writes.
 ///
 /// Expected behavior:
 /// - it is a problem at its `group`, its `set_by`, its `route`, `type` and `accept`, its `hold`, and its `runner`, `scope` and `require`, in that order, each naming `quarantined`, the key and why: of a group, a route, a type, an acceptance and a runner, so that an engineer can put the tag on every card; of a scope and a requirement, since a quarantine is its hold and nothing else;
@@ -121,7 +121,7 @@ fn a_quarantined_that_declares_a_group_or_an_effect_but_its_hold_is_a_problem_at
     let sample = Policy::samples().remove(0);
     let mut policy = carried();
     policy.people = sample.people.clone();
-    *quarantined(&mut policy) = sample.tags.tag[&tag("channel:night")].clone();
+    *quarantined(&mut policy) = sample.tags.tag[&tag("channel-night")].clone();
 
     let found = problems(&policy);
 

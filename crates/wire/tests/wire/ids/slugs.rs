@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The ids that are slugs, an object's, a channel's and a role's: each is read from text and from JSON as the others are, refused in the same words and held to its published definition; and no contract publishes one that the list here lacks.
+//! The ids that are slugs, an object's, a channel's, a tag's and a role's: each is read from text and from JSON as the others are, refused in the same words and held to its published definition; and no contract publishes one that the list here lacks.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 use std::str::FromStr;
 
 use firstorder_wire::access::RoleId;
-use firstorder_wire::board::ChannelId;
+use firstorder_wire::board::{ChannelId, TagId};
 use firstorder_wire::object::Id;
 use firstorder_wire::{Code, Refusal, generated};
 use serde::Serialize;
@@ -57,7 +57,7 @@ struct SlugId {
 }
 
 /// Each id that is a slug and that a contract publishes.
-const SLUG_IDS: [SlugId; 3] = [
+const SLUG_IDS: [SlugId; 4] = [
     SlugId {
         name: "Id",
         contract: BOARDS,
@@ -71,6 +71,13 @@ const SLUG_IDS: [SlugId; 3] = [
         sort: "channel",
         parsed: parsed::<ChannelId>,
         read: read::<ChannelId>,
+    },
+    SlugId {
+        name: "TagId",
+        contract: COMMANDS,
+        sort: "tag",
+        parsed: parsed::<TagId>,
+        read: read::<TagId>,
     },
     SlugId {
         name: "RoleId",
@@ -148,6 +155,34 @@ fn each_id_that_is_a_slug_is_read_refused_and_published_alike() {
             assert!(!admits(&published, &json!(text)), "{case}");
         }
     }
+}
+
+/// Each contract that holds a tag publishes its id as a slug, the contract of a thing as it is read among them, which a plan's is.
+///
+/// Scenario: each contract, as the crate writes it, is searched for the definition of a tag's id.
+///
+/// Expected behavior:
+/// - five contracts hold it, those of a card's view, the commands, the events, a plan and what `policy check` answers, and each gives it the slug's pattern.
+#[test]
+fn each_contract_that_holds_a_tag_publishes_its_id_as_a_slug() {
+    let published: BTreeMap<&str, Value> = generated()
+        .iter()
+        .filter_map(|file| {
+            let root = schema(&file.text);
+            let id = root["$defs"].get("TagId")?;
+            Some((file.path, id["pattern"].clone()))
+        })
+        .collect();
+
+    let slug = [
+        "contracts/card-view.json",
+        "contracts/commands.json",
+        "contracts/events.json",
+        "contracts/plan.json",
+        "contracts/policy-check.json",
+    ]
+    .map(|path| (path, json!(PATTERN)));
+    assert_eq!(published, slug.into());
 }
 
 /// The contracts publish as a slug the ids of [`SLUG_IDS`] and nothing else, so that another id that is a slug is held as they are from the change that publishes it.
