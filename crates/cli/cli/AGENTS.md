@@ -43,7 +43,7 @@ Owns:
 - **details (of a usage refusal)**: its facts by key: `places`, the count of words by place; `flag`, the flag wrong or missing, by its name alone; `flags`, an either, a pair, or a barred flag with the other; `closest`, the commands or flags nearest what was given; `group`, the group given for a command; `argument`, the place, by what it names, or the flag whose value is wrong; `valid`, the choice's values; `written`, how the value is written.
 - **effect (of a command)**: what it does to what it reaches: `wire::Effect`. Board owns **effect (of a tag)**, and flow **effect (an act owed outside)**.
 - **level (of a command)**: who meets it first, 0 to 3: `wire::Level`. In this row level alone means this one; flow owns **level (of a budget)**.
-- **group (of commands)**: the commands whose words open with one word and then one that is no flag, read from `COMMANDS`. Board owns **group (of tags)**.
+- **group (of commands)**: the commands whose words open with one word and go on with another, read from `COMMANDS`. Board owns **group (of tags)**.
 - **external (of a command)**: whether it reaches outside the program's own: `Command::external`.
 - **reversible (of a command)**: whether what it does can be undone: `Command::reversible`. Board owns **reversible (of an ask)**.
 
