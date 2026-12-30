@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Two pictures set side by side, in the browser that took them: how many of their pixels differ, by
 // how much at most, and where. No picture is written to the disk.
+import { type Camera, take } from "../browser/camera.ts";
 import type { Page } from "../browser.ts";
 
 /**
@@ -65,9 +66,13 @@ async function compared([one, other]: readonly [string, string]): Promise<Differ
   return { pixels, most, box };
 }
 
-/** Takes the picture of a drawn page, whole. */
-export async function pictured(page: Page): Promise<Buffer> {
-  const taken = await page.screenshot({ fullPage: true, animations: "disabled", caret: "hide" });
+/** Takes the picture of a drawn page, whole. The address that it was opened at names it where the browser refuses twice. */
+export async function pictured(page: Camera, address: string): Promise<Buffer> {
+  const taken = await take(
+    page,
+    { kind: "page", name: address, program: "check" },
+    { fullPage: true, animations: "disabled", caret: "hide" },
+  );
   return taken;
 }
 

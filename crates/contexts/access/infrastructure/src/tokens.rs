@@ -1,0 +1,195 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The statements of the tokens, which the store runs in a unit that it has seen is its organisation's: the tokens' lock, with whether an owner holds a live one, and a token kept for its bearer, an actor or a pool; and a token's row, which it reads outside any unit.
+
+use access_domain::{Bearer, Email, Hash, TokenType};
+use access_ports::{Failure, Found};
+use pg::Transaction;
+use uuid::Uuid;
+use wire::board::ActorId;
+
+use crate::failures::{of, read};
+
+/// The rank of the tokens' lock among a unit's steps: after the grants' lock and before the unit's time, as the board's store leaves room for. It has no key: the unit's organisation names it.
+const TOKENS: u16 = 700;
+
+/// Locks the tokens of the organisation `key` until `unit` ends, and returns whether any actor there whose address is among `owners` holds one that has not ended by the unit's time.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where `unit` has taken a lock that comes after the tokens'; and the failure of a statement.
+pub(crate) async fn live(
+    unit: &mut Transaction,
+    key: &str,
+    owners: &[Email],
+) -> Result<bool, Failure> {
+    unit.take(TOKENS, &[])
+        .map_err(|_| Failure::Misused("`live` came after a lock that comes after the tokens'."))?;
+    // The lock is the organisation's, so that one organisation's first token waits for no
+    // other's.
+    sqlx::query!(
+        "SELECT FROM pg_advisory_xact_lock(hashtextextended('access tokens ' || $1::text, 0))",
+        key
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    // The time is read after the lock, so that a unit that waited for it reads its time
+    // after the unit before it ended.
+    let now = unit.time().await.map_err(read)?;
+    let owners: Vec<String> = owners
+        .iter()
+        .map(|owner| owner.as_str().to_owned())
+        .collect();
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+            SELECT FROM tokens
+            JOIN actors ON actors.org = tokens.org AND actors.id = tokens.actor
+            WHERE tokens.org = $1::text AND actors.email = ANY($2)
+            AND tokens.ends > timestamptz 'epoch' + $3::bigint * interval '1 microsecond'
+        ) AS "live!""#,
+        key,
+        &owners,
+        now
+    )
+    .fetch_one(unit.connection())
+    .await
+    .map_err(|error| of(&error))
+}
+
+/// Keeps the token of `hash` for `bearer` in the organisation `key`, at the unit's time, as long as its type lasts.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where `unit` has not locked the tokens by [`live`]; [`Failure::Corrupt`] where `bearer` is the platform's actor; and the failure of a statement, which refuses an actor that the organisation does not keep, and a token that it keeps already.
+pub(crate) async fn keep(
+    unit: &mut Transaction,
+    key: &str,
+    hash: &Hash,
+    bearer: &Bearer,
+) -> Result<(), Failure> {
+    if !unit.taken(TOKENS, &[]) {
+        return Err(Failure::Misused(
+            "`keep_token` came in a unit that has not locked the tokens by `live`.",
+        ));
+    }
+    let (actor, pool) = match bearer {
+        Bearer::Laptop(actor) => {
+            of_a_person(unit, key, *actor).await?;
+            (Some(actor.as_uuid()), None)
+        }
+        Bearer::Pool(pool) => (None, Some(pool.as_str())),
+    };
+    let r#type = bearer.r#type();
+    let made = unit.time().await.map_err(read)?;
+    sqlx::query!(
+        "INSERT INTO tokens (org, hash, actor, pool, kind, made, ends) VALUES (
+            $1::text, $2, $3, $4, $5,
+            timestamptz 'epoch' + $6::bigint * interval '1 microsecond',
+            timestamptz 'epoch' + $6::bigint * interval '1 microsecond'
+                + $7::bigint * interval '1 second'
+        )",
+        key,
+        &hash.bytes()[..],
+        actor,
+        pool,
+        r#type.word(),
+        made,
+        i64::from(r#type.lasts())
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    Ok(())
+}
+
+/// Reads that `actor` is not the platform's in the organisation `key`, since the platform holds no token; an actor that the organisation does not keep is left to the reference to refuse.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where `actor` is the platform's; and the failure of the statement.
+async fn of_a_person(unit: &mut Transaction, key: &str, actor: ActorId) -> Result<(), Failure> {
+    let platform = sqlx::query_scalar!(
+        r#"SELECT kind = 'platform' AS "platform!" FROM actors WHERE org = $1::text AND id = $2"#,
+        key,
+        actor.as_uuid()
+    )
+    .fetch_optional(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    if platform == Some(true) {
+        return Err(Failure::Corrupt(format!(
+            "A token was to be kept for the platform's actor, {actor}, which holds none."
+        )));
+    }
+    Ok(())
+}
+
+/// A token's row, as its reading finds it.
+pub(crate) struct Row {
+    /// The actor whose token it is, where it is an actor's.
+    actor: Option<Uuid>,
+    /// The pool whose token it is, by its id, where it is a pool's.
+    pool: Option<String>,
+    /// The word of its type, in the column that keeps its first name.
+    kind: String,
+    /// Whether it has not ended, by the database's clock.
+    live: bool,
+}
+
+/// Returns the row of the token of `hash` in the organisation `key`, as `reading` reads it; none where the organisation keeps no such token.
+///
+/// # Errors
+///
+/// The failure of the statement.
+pub(crate) async fn row(
+    reading: &mut Transaction,
+    key: &str,
+    hash: &Hash,
+) -> Result<Option<Row>, Failure> {
+    sqlx::query_as!(
+        Row,
+        r#"SELECT actor, pool, kind, ends > clock_timestamp() AS "live!"
+        FROM tokens WHERE org = $1::text AND hash = $2"#,
+        key,
+        &hash.bytes()[..]
+    )
+    .fetch_optional(reading.connection())
+    .await
+    .map_err(|error| of(&error))
+}
+
+impl Row {
+    /// Returns what the store finds of the token.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where a live token's type is no type's word, its pool's id does not read, or it is not of its type's bearer alone, which the table's checks keep out.
+    pub(crate) fn found(self) -> Result<Found, Failure> {
+        if !self.live {
+            return Ok(Found::Ended);
+        }
+        let r#type = TokenType::read(&self.kind).ok_or_else(|| {
+            Failure::Corrupt(format!(
+                "A token's type, `{}`, is no type's word.",
+                self.kind
+            ))
+        })?;
+        match (r#type, self.actor, self.pool) {
+            (TokenType::Laptop, Some(actor), None) => {
+                Ok(Found::Live(Bearer::Laptop(ActorId::from_uuid(actor))))
+            }
+            (TokenType::Pool, None, Some(pool)) => pool
+                .parse()
+                .map(|pool| Found::Live(Bearer::Pool(pool)))
+                .map_err(|_| {
+                    Failure::Corrupt(format!(
+                        "A token's pool, `{pool}`, does not read as a pool's id."
+                    ))
+                }),
+            (TokenType::Laptop | TokenType::Pool, _, _) => Err(Failure::Corrupt(format!(
+                "A token of the type `{}` is not of its type's bearer alone: a laptop's is an actor's, and a pool's a pool's.",
+                r#type.word()
+            ))),
+        }
+    }
+}

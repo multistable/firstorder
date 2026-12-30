@@ -48,6 +48,12 @@ impl SettingsSpec {
         Id::named(Self::COLLECTION)
     }
 
+    /// Returns the text of `settings.toml` that says this spec, each field on a line of its own, and empty where the spec gives none: read as the policy's file, it is this spec again. None where TOML has no text for it, which no settings meet, since each value is a text, a list of names or a whole number.
+    #[must_use]
+    pub fn text(&self) -> Option<String> {
+        toml::to_string(self).ok()
+    }
+
     /// Returns the settings in force of the organisation whose spec this is, where `default` is what the program gives it, and each value that the spec leaves out, by its field's name, with where it comes from.
     ///
     /// A value that the spec gives is in force as it is, and is no default, though it be the program's own.

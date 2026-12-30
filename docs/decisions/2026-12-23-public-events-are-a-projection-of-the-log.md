@@ -4,7 +4,7 @@ Status: accepted
 
 ## Context
 
-- **What the log is.** The record of what happened, in the order it happened. Each line has its `seq` in the whole log, the card and the card's revision where it is about one, and an event of a kind that may grow: [`docs/spec/board.md`](../spec/board.md), and the word **entry** of [`crates/wire/AGENTS.md`](../../crates/wire/AGENTS.md). The schema of a line is published, in [`contracts/events.json`](../../contracts/events.json).
+- **What the log is.** The record of what happened, in the order it happened. Each line has its `seq` in the whole log, the card and the card's revision where it is about one, and an event of a kind that may grow: [`docs/spec/board.md`](../spec/board.md), and the word **entry** of [`crates/wire/src/log/AGENTS.md`](../../crates/wire/src/log/AGENTS.md). The schema of a line is published, in [`contracts/events.json`](../../contracts/events.json).
 - **Two words are the board's already.** An **event** is what happened on a card, and an **endpoint** is a method and a path of the program's own API: the board's page. This widens board's *event*, which today is what happened on a card: a public event may also be what happened on a board or in the organisation, and board's page says so with the catalogue's first code.
 - **A team that builds on the program needs to be told what happened,** without following the whole feed and without being given words that it may not read: a deployment pipeline, a chat bot, a report.
 - **A message sent over the network can be lost, repeated or late,** and a receiver that is down for a day must not lose a day of events.

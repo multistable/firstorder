@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-board-application"
-description = "The board's use cases: a command committed under its key, the first token kept in a unit of its own, and what a context above does inside a unit of the board's store."
+description = "The board's use cases: a command committed under its key, the first token kept in a unit of its own, a write of the settings judged and kept, and what a context above does inside a unit of the board's store."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -17,6 +17,7 @@ access-application.workspace = true
 board-domain.workspace = true
 board-ports.workspace = true
 hidden-text.workspace = true
+serde_json.workspace = true
 # The id under which a command's key holds that a card's key names no card for its caller.
 sha2 = { version = "0.11.3", default-features = false }
 wire.workspace = true
@@ -26,6 +27,4 @@ wire.workspace = true
 board-ports = { workspace = true, features = ["suite"] }
 board-infrastructure = { workspace = true, features = ["testing"] }
 proptest.workspace = true
-# A kept command that a newer program wrote, as the tests twist a key's receipt.
-serde_json.workspace = true
 tokio.workspace = true

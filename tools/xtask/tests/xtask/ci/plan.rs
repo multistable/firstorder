@@ -5,7 +5,8 @@ use super::{commit, repository};
 use crate::tree::Tree;
 
 /// What a run that owes everything prints.
-const EVERYTHING: &str = "due=verify program render advisories\nwhole=yes\nmembers=\ncrates=\n";
+const EVERYTHING: &str =
+    "due=verify bundle program render advisories\nwhole=yes\nmembers=\ncrates=\n";
 
 /// Returns what the plan of a pull request prints, whose change `change` makes in the repository, with the base's answer `base` where there is one.
 fn planned_by(name: &str, change: impl Fn(&Tree), base: Option<&str>) -> String {
@@ -41,19 +42,19 @@ fn planned(name: &str, file: &str, base: Option<&str>) -> String {
 /// - the move owes both the place it left and the place it went to.
 #[test]
 fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes() {
-    let none = "due=verify program\nwhole=no\nmembers=\ncrates=\n";
+    let none = "due=verify bundle program\nwhole=no\nmembers=\ncrates=\n";
     assert_eq!(
         planned("ci-docs", "docs/a.md", None),
-        "due=verify program\nwhole=no\nmembers=docs\ncrates=\n"
+        "due=verify bundle program\nwhole=no\nmembers=docs\ncrates=\n"
     );
     assert_eq!(
         planned("ci-published", "docs/api/a.md", None),
-        "due=verify program\nwhole=no\nmembers=docs site\ncrates=\n"
+        "due=verify bundle program\nwhole=no\nmembers=docs site\ncrates=\n"
     );
     for file in ["Cargo.toml", "Cargo.lock", "deny.toml"] {
         let said = planned(&format!("ci-{file}"), &format!("crates/{file}"), None);
         assert_eq!(
-            said, "due=verify program advisories\nwhole=no\nmembers=crates\ncrates=\n",
+            said, "due=verify bundle program advisories\nwhole=no\nmembers=crates\ncrates=\n",
             "{file}"
         );
     }
@@ -64,7 +65,7 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
     ] {
         assert_eq!(
             planned(name, file, None),
-            "due=verify program advisories\nwhole=no\nmembers=\ncrates=\n",
+            "due=verify bundle program advisories\nwhole=no\nmembers=\ncrates=\n",
             "{file}"
         );
     }
@@ -79,7 +80,7 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
     }
     assert_eq!(
         planned("ci-crate", "lib/k/src/lib.rs", None),
-        "due=verify program\nwhole=no\nmembers=lib\ncrates=k\n"
+        "due=verify bundle program\nwhole=no\nmembers=lib\ncrates=k\n"
     );
     let moved = planned_by(
         "ci-moved",
@@ -90,7 +91,7 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
     );
     assert_eq!(
         moved,
-        "due=verify program\nwhole=no\nmembers=crates docs\ncrates=\n"
+        "due=verify bundle program\nwhole=no\nmembers=crates docs\ncrates=\n"
     );
 }
 
@@ -107,11 +108,11 @@ fn a_change_owes_its_members_tests_and_those_of_the_readers_of_what_it_publishes
 fn a_change_to_what_the_boards_are_drawn_from_owes_the_render() {
     assert_eq!(
         planned("ci-ui", "ui/pnpm-lock.yaml", None),
-        "due=verify program render advisories\nwhole=no\nmembers=\ncrates=\n"
+        "due=verify bundle program render advisories\nwhole=no\nmembers=\ncrates=\n"
     );
     assert_eq!(
         planned("ci-ui-board", "ui/design-system/a.dc.html", None),
-        "due=verify program render\nwhole=no\nmembers=\ncrates=\n"
+        "due=verify bundle program render\nwhole=no\nmembers=\ncrates=\n"
     );
     let both = planned_by(
         "ci-ui-and-docs",
@@ -123,23 +124,23 @@ fn a_change_to_what_the_boards_are_drawn_from_owes_the_render() {
     );
     assert_eq!(
         both,
-        "due=verify program render\nwhole=no\nmembers=docs\ncrates=\n"
+        "due=verify bundle program render\nwhole=no\nmembers=docs\ncrates=\n"
     );
     assert_eq!(
         planned("ci-ui-prefix", "uix/a.md", None),
-        "due=verify program\nwhole=no\nmembers=\ncrates=\n"
+        "due=verify bundle program\nwhole=no\nmembers=\ncrates=\n"
     );
     assert_eq!(
         planned("ci-ui-within", "docs/ui/a.md", None),
-        "due=verify program\nwhole=no\nmembers=docs\ncrates=\n"
+        "due=verify bundle program\nwhole=no\nmembers=docs\ncrates=\n"
     );
     assert_eq!(
         planned("ci-client", "typescript/firstorder/src/a.ts", None),
-        "due=verify program render\nwhole=no\nmembers=\ncrates=\n"
+        "due=verify bundle program render\nwhole=no\nmembers=\ncrates=\n"
     );
     assert_eq!(
         planned("ci-client-test", "typescript/firstorder/tests/a.ts", None),
-        "due=verify program\nwhole=no\nmembers=\ncrates=\n"
+        "due=verify bundle program\nwhole=no\nmembers=\ncrates=\n"
     );
 }
 
@@ -163,7 +164,7 @@ fn a_crate_s_manifest_owes_every_crate_s_tests() {
     );
     assert_eq!(
         said,
-        "due=verify program advisories\nwhole=no\nmembers=lib\ncrates=*\n"
+        "due=verify bundle program advisories\nwhole=no\nmembers=lib\ncrates=*\n"
     );
 }
 
@@ -213,7 +214,7 @@ fn a_change_is_read_from_where_it_leaves_its_base() {
         "ci plan --event pull_request --between {base} {head}"
     ));
     assert_eq!(
-        said.out, "due=verify program\nwhole=no\nmembers=docs\ncrates=\n",
+        said.out, "due=verify bundle program\nwhole=no\nmembers=docs\ncrates=\n",
         "{}",
         said.err
     );
@@ -237,7 +238,7 @@ fn a_change_cannot_narrow_its_own_plan() {
     );
     assert_eq!(
         said,
-        "due=verify program advisories\nwhole=no\nmembers=crates docs\ncrates=*\n"
+        "due=verify bundle program advisories\nwhole=no\nmembers=crates docs\ncrates=*\n"
     );
     let crate_of_base = planned(
         "ci-wide-crate",
@@ -246,7 +247,7 @@ fn a_change_cannot_narrow_its_own_plan() {
     );
     assert_eq!(
         crate_of_base,
-        "due=verify program\nwhole=no\nmembers=docs lib\ncrates=j\n"
+        "due=verify bundle program\nwhole=no\nmembers=docs lib\ncrates=j\n"
     );
     let lints_of_base = planned(
         "ci-wide-lints",
@@ -255,7 +256,7 @@ fn a_change_cannot_narrow_its_own_plan() {
     );
     assert_eq!(
         lints_of_base,
-        "due=verify program\nwhole=no\nmembers=docs\ncrates=\n"
+        "due=verify bundle program\nwhole=no\nmembers=docs\ncrates=\n"
     );
     for (name, base) in [
         ("ci-whole", EVERYTHING),
@@ -316,11 +317,11 @@ fn a_change_to_every_member_and_every_crate_runs_whole() {
     };
     assert_eq!(
         planned_by("ci-every", every(&["j", "k"]), None),
-        "due=verify program\nwhole=yes\nmembers=\ncrates=\n"
+        "due=verify bundle program\nwhole=yes\nmembers=\ncrates=\n"
     );
     assert_eq!(
         planned_by("ci-every-member", every(&["k"]), None),
-        "due=verify program\nwhole=no\nmembers=book crates docs lib site\ncrates=k\n"
+        "due=verify bundle program\nwhole=no\nmembers=book crates docs lib site\ncrates=k\n"
     );
 }
 
@@ -339,8 +340,9 @@ fn every_other_run_owes_everything() {
         ("schedule", " rules"),
         ("workflow_dispatch", " rules"),
     ] {
-        let owed =
-            format!("due=verify program render advisories{rules}\nwhole=yes\nmembers=\ncrates=\n");
+        let owed = format!(
+            "due=verify bundle program render advisories{rules}\nwhole=yes\nmembers=\ncrates=\n"
+        );
         assert_eq!(
             tree.xtask(&format!("ci plan --event {event}")).out,
             owed,

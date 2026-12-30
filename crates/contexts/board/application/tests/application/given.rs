@@ -124,6 +124,7 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
     let policy = Policy::read(&files(boards)).unwrap();
     Judging {
         policy: PolicyNumber::new(NonZeroU32::MIN),
+        people: policy.people,
         boards: policy.boards.board,
         tags: BTreeMap::new(),
         engineers: Vec::new(),

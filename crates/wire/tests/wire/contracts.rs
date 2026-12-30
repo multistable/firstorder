@@ -57,13 +57,19 @@ pub(crate) const COMMITTED: &str = include_str!("../../../../contracts/committed
 /// The schema of what a request for the feed is answered, as the repository holds it.
 pub(crate) const FEED: &str = include_str!("../../../../contracts/feed.json");
 
+/// The schema of `feed`, a page of the feed as one object, as the repository holds it.
+pub(crate) const FEED_PAGE: &str = include_str!("../../../../contracts/feed-page.json");
+
 /// The schema of an organisation's id, as the repository holds it.
 pub(crate) const ORGANISATION_ID: &str = include_str!("../../../../contracts/organisation-id.json");
 
 /// The schema of a permission, with what each known one is, as the repository holds it.
 pub(crate) const PERMISSIONS: &str = include_str!("../../../../contracts/permissions.json");
 
-/// The schema of a board as an object, as the repository holds it.
+/// The schema of `permission list`, as the repository holds it.
+pub(crate) const PERMISSION_LIST: &str = include_str!("../../../../contracts/permission-list.json");
+
+/// The schema of an answer that holds a board as an object, as the repository holds it.
 pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json");
 
 /// The schema of what `GET /v1/orgs/{org}/settings` answers, as the repository holds it.
@@ -107,11 +113,13 @@ pub(crate) fn admits(schema: &Value, value: &Value) -> bool {
     validator(schema).is_valid(value)
 }
 
-/// Returns the validator of `schema`, each format checked, which reads [`REFUSAL`] where `schema` refers to it.
+/// Returns the validator of `schema`, each format checked, which reads [`REFUSAL`] and [`FEED`] where `schema` refers to them.
 pub(crate) fn validator(schema: &Value) -> jsonschema::Validator {
-    let shared = jsonschema::Resource::from_contents(self::schema(REFUSAL));
+    let shared = |text| jsonschema::Resource::from_contents(self::schema(text));
     let registry = jsonschema::Registry::new()
-        .add("json-schema:///refusal.json", shared)
+        .add("json-schema:///refusal.json", shared(REFUSAL))
+        .unwrap()
+        .add("json-schema:///feed.json", shared(FEED))
         .unwrap()
         .prepare()
         .unwrap();

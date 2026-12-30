@@ -5,7 +5,7 @@
 //!
 //! [`first_token`] keeps the first token whole in one unit of the board's store, asking access's use case inside it, and answers what became of it, or [`Unkept`]. [`platform`] keeps the platform's actor so, in a unit of its own, asking access's store inside it, and answers the actor that access keeps. [`make_organisation`] makes an organisation, as [`Making`] says it, with its log, its policy and, where its maker gives one, its first admin's first token, in a unit that its caller began and finishes, asking access's use cases inside it, and answers what became of it, [`MadeWhole`].
 //!
-//! [`keep_policy_files`] keeps a folder's policy files as the next policy, where they differ from the last kept. [`Judging`] is the policy that judges a command, its people by their ids, and [`judging`] reads the one in force for each request, with each person by the actor that access keeps for them; [`read_judging`] reads it so for a caller that answers the store's failure, not a refusal, as the engine does. [`still_in_force`] says whether a policy read so is still the last kept in a unit, which a caller asks of the unit that it acts in, as [`commit`] does, so that a policy kept between the read and the unit is the one that judges what the unit writes, and the earlier judges nothing. [`token_at`] holds the token that a request shows to the organisation that its address names, before any store is asked, [`bearer`] reads that token's bearer before the board is touched, and [`caller`] is who they are under that policy. [`card_addressed`] finds by its id or its key the card that a command is sent to, which [`commit`] takes whether a card has the key or not, and [`view`] is what a door answers of the card that is named so, to whoever access's check lets read it; [`settings`] is what a door answers of an organisation's settings, as an object; and [`feed`] is a page of the log's lines, each as its reader may see it. A door reaches access's store through [`access`], since it reaches no other context. The card is the domain's fold of its lines, [`Card`], whose role, holder, decision, links and tags a context above reads, with [`gate`] and [`in_effect`]; [`platform_moves_open`] gives the platform's moves that the board would make of a card now, each whole.
+//! [`keep_policy_files`] keeps a folder's policy files as the next policy, where they differ from the last kept. [`Judging`] is the policy that judges a command, its people by their ids, and [`judging`] reads the one in force for each request, with each person by the actor that access keeps for them; [`read_judging`] reads it so for a caller that answers the store's failure, not a refusal, as the engine does. [`still_in_force`] says whether a policy read so is still the last kept in a unit, which a caller asks of the unit that it acts in, as [`commit`] does, so that a policy kept between the read and the unit is the one that judges what the unit writes, and the earlier judges nothing. [`token_at`] holds the laptop's token that a request shows to the organisation that its address names, before any store is asked, [`bearer`] reads the actor whose token it is before the board is touched, and [`caller`] is who they are under that policy. [`card_addressed`] finds by its id or its key the card that a command is sent to, which [`commit`] takes whether a card has the key or not, and [`view`] is what a door answers of the card that is named so, to whoever access's check lets read it; [`settings`] is what a door answers of an organisation's settings, as an object, and [`write_settings`] judges and keeps a write of them, a [`SentWrite`], or keeps nothing of it, as its [`Then`] says; and [`feed`] is a page of the log's lines, each as its reader may see it. A door reaches access's store through [`access`], since it reaches no other context. The card is the domain's fold of its lines, [`Card`], whose role, holder, decision, links and tags a context above reads, with [`gate`] and [`in_effect`]; [`platform_moves_open`] gives the platform's moves that the board would make of a card now, each whole.
 
 mod act;
 mod caller;
@@ -22,11 +22,11 @@ mod policy;
 mod unit;
 mod view;
 
-/// Access's store, as a door hands it to [`bearer`], [`judging`] and [`commit`]: its port, the part of it that reads a member's grants in a unit, and its failure; and the token that [`token_at`] returns, with its bearer. The file of [`make_organisation`] stands in `src/access/`, since this folder holds as many files as a folder may.
+/// Access's store, as a door hands it to [`bearer`], [`judging`] and [`commit`]: its port, the part of it that reads a member's grants in a unit, and its failure; and the token that [`token_at`] returns. The file of [`make_organisation`] stands in `src/access/`, since this folder holds as many files as a folder may.
 pub mod access {
     pub(crate) mod organisation;
 
-    pub use access_application::{Bearer, Failure, Grants, Store, Token, TokenType};
+    pub use access_application::{Failure, Grants, Store, Token};
 }
 
 pub use access::organisation::{MadeWhole, Making, make_organisation};
@@ -44,7 +44,7 @@ pub use first_token::{Unkept, first_token};
 pub use in_force::{access_failed, judging, read_judging, still_in_force};
 pub use judging::{Judging, gate};
 pub use lookups::{card, linked};
-pub use objects::settings;
+pub use objects::{SentWrite, Then, settings, write_settings};
 pub use platform::platform;
 pub use policy::keep_policy_files;
 pub use unit::{
