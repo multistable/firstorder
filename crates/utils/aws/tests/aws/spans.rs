@@ -1,50 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The ask for a workload's credentials, a call outward, is one span that says how it went and nothing of what was asked or found: read as the lines that a logger like the program's writes.
 
-use std::io::{self, Write};
-use std::sync::{Arc, Mutex};
-
 use firstorder_aws::{Chain, Credentials};
 use serde_json::{Value, json};
-use tracing::Level;
-use tracing::subscriber::set_default;
-use tracing_subscriber::fmt::format::FmtSpan;
 
-/// What a logger wrote.
-#[derive(Clone, Default)]
-struct Kept(Arc<Mutex<Vec<u8>>>);
+use crate::given::Logger;
 
-impl Write for Kept {
-    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
-        self.0.lock().unwrap().extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> io::Result<()> {
-        Ok(())
-    }
-}
-
-/// Asks `chain` for its credentials, and returns whether it gave some, and each line that was written meanwhile, at every level: one for each span as it closes, without its times.
+/// Asks `chain` for its credentials, and returns whether it gave some, and each line that was written meanwhile.
 async fn asked(chain: &Chain) -> (bool, Vec<Value>) {
-    let kept = Kept::default();
-    let writer = kept.clone();
-    let logger = tracing_subscriber::fmt()
-        .json()
-        .flatten_event(true)
-        .without_time()
-        .with_target(false)
-        .with_max_level(Level::TRACE)
-        .with_span_events(FmtSpan::CLOSE)
-        .with_span_list(false)
-        .with_writer(move || writer.clone())
-        .finish();
-    let guard = set_default(logger);
+    let logger = Logger::start();
     let given = chain.credentials().await.is_ok();
-    drop(guard);
-    let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
-    let lines = written.lines().map(serde_json::from_str);
-    (given, lines.collect::<Result<_, _>>().unwrap())
+    (given, logger.lines())
 }
 
 /// Each ask of a chain for its credentials is one span, at `debug`, that says why none came by a word of the crate's own, and holds nothing else.

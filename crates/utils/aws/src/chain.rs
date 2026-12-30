@@ -11,8 +11,8 @@ use aws_credential_types::credential_fn::provide_credentials_fn;
 use aws_credential_types::provider::error::CredentialsError;
 use aws_credential_types::provider::{ProvideCredentials, SharedCredentialsProvider};
 use aws_smithy_async::rt::sleep::TokioSleep;
-use tracing::Instrument as _;
 use tracing::field::Empty;
+use tracing::{Instrument as _, Span};
 
 use crate::credentials::Credentials;
 use crate::https::Https;
@@ -64,23 +64,24 @@ impl Chain {
 
     /// Returns the credentials that the chain finds now, as a database's login token is signed with.
     ///
-    /// The ask is one span, `credentials`, wherever the chain looks: a call outward, opened at `debug`, since it is detail that an operator asks for. OpenTelemetry's semantic conventions name no such call, and the span takes one field of theirs, `error.type`, which says why no credentials came by [`NoCredentials`]'s own word, and nothing of what was asked, found or answered.
+    /// The ask is one span, `credentials`, wherever the chain looks: a call outward, opened at `debug`, since it is detail that an operator asks for. OpenTelemetry's semantic conventions name no such call, and the span takes one field of theirs, `error.type`, which says why no credentials came by [`NoCredentials`]'s own word, and nothing of what was asked, found or answered. An ask that its caller drops before it is answered, as one that waited as long as it would, is one that failed.
     ///
     /// # Errors
     ///
     /// [`NoCredentials::Missing`] where it finds none, and [`NoCredentials::Failed`] where what it asked did not give them.
     pub async fn credentials(&self) -> Result<Credentials, NoCredentials> {
-        let span = tracing::debug_span!("credentials", "error.type" = Empty);
+        let mut ask = Ask {
+            span: tracing::debug_span!("credentials", "error.type" = Empty),
+            gave_none: Some(NoCredentials::Failed),
+        };
         let found = self
             .provider
             .provide_credentials()
-            .instrument(span.clone())
+            .instrument(ask.span.clone())
             .await
-            .map_err(|error| {
-                let why = NoCredentials::of(&error);
-                span.record("error.type", why.word());
-                why
-            })?;
+            .map_err(|error| NoCredentials::of(&error));
+        ask.gave_none = found.as_ref().err().copied();
+        let found = found?;
         let credentials = Credentials::new(
             found.access_key_id().to_owned(),
             found.secret_access_key().to_owned(),
@@ -101,6 +102,22 @@ impl Debug for Chain {
     /// Writes that it is a chain, and nothing of what it finds.
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         formatter.write_str("Chain { .. }")
+    }
+}
+
+/// One ask of a chain for its credentials, whose span says why it gave none as the ask ends: once it is answered, or where its caller drops it before, when no other line of the ask runs.
+struct Ask {
+    /// Its span.
+    span: Span,
+    /// Why it gives no credentials, as far as is known: [`NoCredentials::Failed`] until it is answered.
+    gave_none: Option<NoCredentials>,
+}
+
+impl Drop for Ask {
+    fn drop(&mut self) {
+        if let Some(why) = self.gave_none {
+            self.span.record("error.type", why.word());
+        }
     }
 }
 

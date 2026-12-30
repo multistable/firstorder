@@ -1,11 +1,70 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests are given: bytes written in hexadecimal; the published values of a key of P-256 and of its signatures; and the key service, answered in its place by the SDK's replay client.
+//! What the tests are given: bytes written in hexadecimal; the published values of a key of P-256 and of its signatures; the key service, answered in its place by the SDK's replay client; and a logger like the program's.
+
+use std::io::{self, Write};
+use std::sync::{Arc, Mutex};
 
 use aws_smithy_http_client::test_util::{ReplayEvent, StaticReplayClient};
 use aws_smithy_types::body::SdkBody;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use firstorder_aws::{Chain, Credentials, Https, Key, Keys, Region};
+use serde_json::Value;
+use tracing::Level;
+use tracing::subscriber::{DefaultGuard, set_default};
+use tracing_subscriber::fmt::format::FmtSpan;
+
+/// What a logger wrote.
+#[derive(Clone, Default)]
+struct Kept(Arc<Mutex<Vec<u8>>>);
+
+impl Write for Kept {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.lock().unwrap().write(bytes)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A logger like the program's, of the thread that starts it until its lines are taken: it writes each line of every crate, at every level, and one for each span as it closes, without their times.
+pub(crate) struct Logger {
+    /// What it wrote.
+    kept: Kept,
+    /// What ends it.
+    guard: DefaultGuard,
+}
+
+impl Logger {
+    /// Starts one.
+    pub(crate) fn start() -> Self {
+        let kept = Kept::default();
+        let writer = kept.clone();
+        let logger = tracing_subscriber::fmt()
+            .json()
+            .flatten_event(true)
+            .without_time()
+            .with_target(false)
+            .with_max_level(Level::TRACE)
+            .with_span_events(FmtSpan::CLOSE)
+            .with_span_list(false)
+            .with_writer(move || writer.clone())
+            .finish();
+        Self {
+            kept,
+            guard: set_default(logger),
+        }
+    }
+
+    /// Ends it, and returns each line that it wrote.
+    pub(crate) fn lines(self) -> Vec<Value> {
+        drop(self.guard);
+        let written = String::from_utf8(self.kept.0.lock().unwrap().clone()).unwrap();
+        let lines = written.lines().map(serde_json::from_str);
+        lines.collect::<Result<_, _>>().unwrap()
+    }
+}
 
 /// Returns made-up credentials, which say that they are.
 pub(crate) fn made_up_credentials() -> Credentials {
