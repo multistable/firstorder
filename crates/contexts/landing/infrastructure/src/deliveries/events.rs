@@ -28,6 +28,7 @@ type Read = Result<Option<Said>, Unreadable>;
 /// [`Unreadable`], where `body` is no JSON object, or where it leaves out a field that what it says needs, or holds one in another form.
 pub fn said(event: &EventName, body: &[u8]) -> Result<Said, Unreadable> {
     let fields = Fields::parse(body)?;
+    // An event that is added here is added to the tests' `EVENTS` too, in `deliveries/bodies.rs`: by that list the app is held to ask for it.
     let read = match event.as_str() {
         "pull_request" => pull(&fields),
         "pull_request_review" => review(&fields),
