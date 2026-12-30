@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The page that a list is answered in: what it lists, how many there are, and whether it was cut.
 //!
-//! A reader who is given ten of a hundred things and is not told so takes the ten for all. So a page says how many there are beside how many it lists. Its fields are its own, and [`Page::of`] alone makes one, so that no two of them disagree.
+//! A reader who is given ten of a hundred things and is not told so takes the ten for all. So a page says how many there are beside how many it lists. Its fields are its own, and [`Page::of`] and [`Page::within`] alone make one, so that no two of them disagree.
 
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -11,7 +11,7 @@ use crate::Sample;
 /// One page of a list, 100 of its things at the most: what it lists, how many that is, how many there are in all, whether it was cut and, where it was cut or lists nothing, what to know of the rest.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Page<T> {
-    /// What it lists: the first of the list's things, in the list's own order.
+    /// What it lists, in the list's own order: the list's first things, or those after the one that its caller named.
     items: Vec<T>,
     /// How many it lists.
     count: u32,
@@ -30,17 +30,55 @@ impl<T> Page<T> {
 
     /// Returns the page of `all`, every thing of a list in the list's order: the first `limit` of them, and never more than [`Page::MOST`]. Where that cuts the list, or the list is empty, `guidance` is given how many there are in all, and returns the sentence that the page says of it.
     #[must_use]
-    pub fn of(mut all: Vec<T>, limit: usize, guidance: impl FnOnce(u32) -> String) -> Self {
+    pub fn of(all: Vec<T>, limit: usize, guidance: impl FnOnce(u32) -> String) -> Self {
         let total = counted(&all);
-        all.truncate(limit.min(Self::MOST));
-        let count = counted(&all);
-        let truncated = count < total;
+        Self::cut(all, limit.min(Self::MOST), total, |total, _| {
+            guidance(total)
+        })
+    }
+
+    /// Returns the page of `all`, every thing of a list in the list's order, that begins at the thing numbered `start`, from 0: `limit` of them, and never more than [`Page::MOST`], and fewer where more would take it past `bytes` as JSON writes them, the answer about them counted in, as 4096. It lists one at the least where any stands there, so that a reader who goes on from the last that it lists always goes on; a thing that is past `bytes` alone is so listed alone, whatever it holds. Where more follow, or it lists nothing, `guidance` is given how many there are in all and the last that it lists, none where it lists nothing, and returns the sentence that the page says of it.
+    #[must_use]
+    pub fn within(
+        all: Vec<T>,
+        start: usize,
+        limit: usize,
+        bytes: u64,
+        guidance: impl FnOnce(u32, Option<&T>) -> String,
+    ) -> Self
+    where
+        T: Serialize,
+    {
+        let total = counted(&all);
+        let following: Vec<T> = all.into_iter().skip(start).collect();
+        let mut held = AROUND;
+        let fits = following
+            .iter()
+            .take(limit.min(Self::MOST))
+            .take_while(|thing| {
+                held = held.saturating_add(written(thing));
+                held <= bytes
+            })
+            .count();
+        Self::cut(following, fits.max(1), total, guidance)
+    }
+
+    /// Returns the page of the first `most` of `following`, of a list of `total` things, as [`Page::within`] says it.
+    fn cut(
+        mut following: Vec<T>,
+        most: usize,
+        total: u32,
+        guidance: impl FnOnce(u32, Option<&T>) -> String,
+    ) -> Self {
+        let truncated = most < following.len();
+        following.truncate(most);
+        let told = truncated || following.is_empty();
         Self {
-            items: all,
-            count,
+            count: counted(&following),
             total,
             truncated,
-            guidance: (truncated || count == 0).then(|| guidance(total)),
+            guidance: told.then(|| guidance(total, following.last())),
+            items: following,
         }
     }
 
@@ -55,6 +93,17 @@ impl<T> Page<T> {
     pub const fn truncated(&self) -> bool {
         self.truncated
     }
+}
+
+/// The bytes that [`Page::within`] keeps for what an answer writes about a page's things: the envelope, the page's counts and its sentence.
+const AROUND: u64 = 4096;
+
+/// Returns how many bytes JSON writes `thing` in among a page's things, with the comma after it. One that is not written counts as the most that there are.
+fn written<T: Serialize>(thing: &T) -> u64 {
+    serde_json::to_vec(thing)
+        .ok()
+        .and_then(|text| u64::try_from(text.len()).ok())
+        .map_or(u64::MAX, |bytes| bytes.saturating_add(1))
 }
 
 /// Returns how many `things` there are, as a page says it: a list of more than its number holds is said to have as many as it holds.

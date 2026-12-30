@@ -38,6 +38,7 @@ mod objects {
     mod board;
     mod fields;
     mod settings;
+    mod tag;
     mod write;
 }
 #[cfg(test)]
