@@ -48,7 +48,7 @@ Owns:
 - **look (of a state)**: how the kit draws a state: the shape of its mark, its tone and its word.
 - **look (of a button)**: how a button is drawn: filled, amber for a recommended answer, quiet, or red for an act that stops or closes. Another sense than a state's look.
 - **place (of the app)**: one of the two that stand under the bar of every page, Overview and Projects. Another sense than the board that a screen calls a project, than access's, where a role is given, and than the engine's.
-- **width (of a page)**: a desk's or a phone's, by which it is laid out: `Width`, and `data-size` on its ground. A control has a size.
+- **width (of a page)**: a desk's or a phone's, by which it is laid out; its ground says it as `data-size`. A control has a size.
 - **shape (of a mark)**: one of the forms that a mark takes, each unlike every other in form or fill, so that a state reads without colour. Never a published shape, which is the wire's.
 - **tone**: the colour that the kit draws a state in, one of the five that its classes `k-tone-` give.
 - **mark (of a state)**: a state's shape in its tone, unread by assistive technology, since its word stands beside it. Another sense than landing's mark, a status that the program sets on a commit.
