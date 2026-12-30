@@ -10,7 +10,9 @@ use serde_json::{Value, json};
 use wire::Open;
 use wire::landing::{Account, StatusState};
 
-use super::bodies::{COMMIT, EVENTS, OTHER, REPOSITORY, body, commit, event, pull, sender, with};
+use super::bodies::{
+    COMMIT, OTHER, REPOSITORY, body, commit, event, pull, read_events, sender, with,
+};
 
 /// Returns what the delivery of the event `name` whose body is `body` says.
 fn read(name: &str, body: &Value) -> Said {
@@ -406,7 +408,7 @@ fn what_the_program_does_not_read_is_a_value_and_no_failure() {
         event: event(name),
         action: action.map(str::to_owned),
     };
-    let mut cases: Vec<(&str, &str)> = EVENTS
+    let mut cases: Vec<(&str, &str)> = read_events()
         .into_iter()
         .filter(|name| !["status", "push"].contains(name))
         .map(|name| (name, "invented"))
@@ -428,7 +430,7 @@ fn what_the_program_does_not_read_is_a_value_and_no_failure() {
             unread(name, Some(action)),
             "{name}, {action}"
         );
-        if EVENTS.contains(&name) {
+        if read_events().contains(&name) {
             assert_eq!(
                 read(name, &with(name, &[("action", json!(action))])),
                 unread(name, Some(action)),
@@ -458,7 +460,7 @@ fn what_the_program_does_not_read_is_a_value_and_no_failure() {
 /// - both times it says the same, and it is read: no body of a read event says that it is unread.
 #[test]
 fn a_delivery_read_twice_says_the_same() {
-    for name in EVENTS {
+    for name in read_events() {
         let body = body(name);
         let first = read(name, &body);
 

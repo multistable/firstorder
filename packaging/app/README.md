@@ -6,7 +6,7 @@
 
 Every team that installs an app approves its whole list of rights, and is asked again when a right is added, so the list stands in this one file. **The list may still grow before the first release,** and an app that was registered by then would have to ask for the new right too.
 
-A test holds each field of the file to a value written by hand. It holds the events to a list, also by hand, of those that [the program reads](../../crates/contexts/landing/infrastructure/src/deliveries/events.rs): one that the program comes to read, and that nobody adds to that list, is not seen.
+A test holds the events of the file to those that [the program reads](../../crates/contexts/landing/infrastructure/src/deliveries/events.rs), and each other field to a value written by hand. So an event that the program comes to read, and that the file does not ask for, fails that test.
 
 ## Registering one
 

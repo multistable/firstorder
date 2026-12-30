@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head and the newest number of its inbox, where its transaction is bound to none; each database role is refused what it is not granted, a change of the history of migrations among it; the callers' keep the kinds of the board's own commands, a grant's two, the two of a member's binding and a policy's change, alone; a run of the migrations not told both of their names is refused and keeps nothing; and the store's manifest and its migrations say the keys that a run is told; and, in `grants`, each database role is granted what its calls need and nothing else.
+//! What only Postgres shows of the row rule and the grants: the board's two database roles pass no row rule by; every table of the board's keeps each organisation's rows apart, and the platform's database role alone reads every organisation's head and the newest number of its inbox, where its transaction is bound to none; each database role is refused what it is not granted, a change of the history of migrations among it; the callers' keep the kinds of the board's own commands, a grant's two, the two of a member's binding and a policy's change, alone; the platform's finds the cards that link an address; a run of the migrations not told both of their names is refused and keeps nothing; and the store's manifest and its migrations say the keys that a run is told; and, in `grants`, each database role is granted what its calls need and nothing else.
 
 mod grants;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use board_ports::suite::{board, organisation};
+use board_ports::suite::{Stores, board, card, created_on, organisation};
 use board_ports::{Failure, Store};
-use firstorder_board_infrastructure::testing::{DatabaseRole, Empty, bound_to};
+use firstorder_board_infrastructure::testing::{DatabaseRole, Empty, bound_to, keep_main};
 use firstorder_board_infrastructure::{HISTORY, PostgresStore, migrate};
 use pg::{
     Across, Bound, Failure as Postgres, TestDatabase, Transaction, Unmigrated, catalogue,
     keyed_across,
 };
 use sqlx::AssertSqlSafe;
+use wire::board::{LinkAdded, LinkId, LinkKind, Target};
 use wire::log::Event;
 
 /// The callers' database role, as the test database names it.
@@ -34,8 +35,10 @@ const TABLES: [&str; 10] = [
     "policies",
 ];
 
-/// The tables that the platform's database role reads, in their order: no board, receipt, link or object, which none of its calls reads.
-const THE_PLATFORMS: [&str; 6] = ["arrivals", "cards", "events", "head", "inbox", "policies"];
+/// The tables that the platform's database role reads, in their order: no board, receipt or object, which none of its calls reads.
+const THE_PLATFORMS: [&str; 7] = [
+    "arrivals", "cards", "events", "head", "inbox", "links", "policies",
+];
 
 /// The tables that hold one row for each organisation, whose number the platform's database role reads of every one, bound to none.
 const ACROSS: [&str; 2] = ["arrivals", "head"];
@@ -114,7 +117,7 @@ async fn the_tables_keep_each_organisations_rows_apart_and_the_platform_alone_re
 
 /// A row of every table of the board's is reached by either database role, of the tables that it reads, in its organisation's transactions alone: a transaction bound to another organisation, or to none, reaches none of it, and none writes a row of another organisation; but that the platform's, bound to none, reads every organisation's head and newest arrival's number.
 ///
-/// Scenario: on an empty database of the board's shape, which keeps the head of `local` as the board's first migration made it, a row of `acme` is kept by hand in each of the board's tables, and `beta`'s head and its newest arrival's number; each database role counts the rows of each table that it reads, every table for the callers' and all but boards, receipts, links and objects for the platform's, in a transaction bound to `acme`, in one bound to `beta` and in one bound to none; then each keeps a head of `acme` in a transaction bound to `beta`.
+/// Scenario: on an empty database of the board's shape, which keeps the head of `local` as the board's first migration made it, a row of `acme` is kept by hand in each of the board's tables, and `beta`'s head and its newest arrival's number; each database role counts the rows of each table that it reads, every table for the callers' and all but boards, receipts and objects for the platform's, in a transaction bound to `acme`, in one bound to `beta` and in one bound to none; then each keeps a head of `acme` in a transaction bound to `beta`.
 ///
 /// Expected behavior:
 /// - bound to `acme`, each reads one row of each table that it reads, and `acme`'s head alone;
@@ -191,6 +194,44 @@ async fn a_row_is_reached_in_its_organisations_transactions_alone() {
     assert_eq!(refused, ["42501", "42501"]);
 }
 
+/// The platform's database role finds the cards of its organisation that link an address, and no card of another organisation's.
+///
+/// Scenario: on an empty database of the board's shape, `acme` creates the card 1 and `beta` the card 2, each as the callers' database role and each with a link to one address; then the store of each, and that of `gamma`, which holds no card, finds the cards of that address as the platform's database role.
+///
+/// Expected behavior:
+/// - `acme`'s finds the card 1, `beta`'s the card 2, and `gamma`'s none.
+#[tokio::test]
+async fn the_platform_finds_the_cards_of_its_organisation_that_link_an_address() {
+    let empty = Empty::create().await.unwrap();
+    let address = "invented-owner/invented-repository#7";
+    let link = Event::LinkAdded(LinkAdded {
+        link: LinkId::numbered(1),
+        kind: LinkKind::try_from("pull".to_owned()).unwrap(),
+        target: Target::Address(address.to_owned()).into(),
+    });
+    for (id, linking) in [("acme", card(1)), ("beta", card(2))] {
+        let store = empty.store_of(&organisation(id));
+        keep_main(&store).await.unwrap();
+        created_on(
+            &store,
+            &board("main"),
+            linking,
+            1,
+            std::slice::from_ref(&link),
+        )
+        .await;
+    }
+    let mut found = Vec::new();
+
+    for id in ["acme", "beta", "gamma"] {
+        let store = empty.taking_of(&organisation(id));
+        found.push(store.linked(address).await);
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(found, [Ok(vec![card(1)]), Ok(vec![card(2)]), Ok(vec![])]);
+}
+
 /// The callers' database role keeps a line of a kind of the board's own commands, a grant's two, the two of a member's binding or a policy's change, alone: a line of a kind that only the engine writes, or of a kind that the program does not know, is refused it by the row rule; the platform's keeps a line of every kind.
 ///
 /// Scenario: for each kind that the program writes, and the kind `org.unknown`, each database role keeps a line of it that names no card, in a transaction of its own bound to `acme`.
@@ -241,9 +282,9 @@ async fn the_callers_keep_the_kinds_of_the_boards_own_commands_alone() {
     assert_eq!(refused.get(PLATFORM), None);
 }
 
-/// Each of the board's database roles is refused, as a right not held, what it is not granted: the platform's, a board's lock, a read of the boards, the receipts, the links or the objects, and a policy's keeping, an object's, a receipt's and a card's, which its calls never make; and either, a change of the history of migrations, which the migrations' database role alone writes, and a card's deletion, which no call makes.
+/// Each of the board's database roles is refused, as a right not held, what it is not granted: the platform's, a board's lock, a read of the boards, the receipts, the links' ids or the objects, and a policy's keeping, an object's, a receipt's and a card's, which its calls never make; and either, a change of the history of migrations, which the migrations' database role alone writes, and a card's deletion, which no call makes.
 ///
-/// Scenario: on an empty database of the board's shape, the store of `test` as the platform's database role locks the board `main`; in transactions bound to `test`, the platform's reads the boards, the receipts, the links and the objects, and keeps a policy, an object, a receipt and a card by hand; then each database role deletes the history's rows, and the cards.
+/// Scenario: on an empty database of the board's shape, the store of `test` as the platform's database role locks the board `main`; in transactions bound to `test`, the platform's reads the boards, the receipts, the links' ids and the objects, and keeps a policy, an object, a receipt and a card by hand; then each database role deletes the history's rows, and the cards.
 ///
 /// Expected behavior:
 /// - the board's lock is `Corrupt`, with the code of a right not held, `42501`;
@@ -260,7 +301,7 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
     for statement in [
         "SELECT FROM boards",
         "SELECT FROM keys",
-        "SELECT FROM links",
+        "SELECT link FROM links",
         "SELECT FROM objects",
         "INSERT INTO objects (org, collection, id, generation)
         VALUES ('test', 'settings', 'settings', 1)",

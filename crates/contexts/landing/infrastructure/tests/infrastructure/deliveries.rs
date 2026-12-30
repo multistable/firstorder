@@ -11,12 +11,15 @@ mod bodies;
 mod events;
 #[cfg(test)]
 mod refused;
+#[cfg(test)]
+mod told;
 
 use firstorder_landing_infrastructure::deliveries::{
-    Secret, UnfitSecret, Unreadable, Unverified, envelope, verify,
+    Secret, UnfitSecret, Unverified, envelope, verify,
 };
 use http::{HeaderMap, HeaderValue};
-use landing_domain::{DeliveryId, Envelope, EventName, Heading, InstallationId};
+use landing_domain::{DeliveryId, Envelope, Heading, InstallationId};
+use landing_ports::Unreadable;
 use serde_json::{Value, json};
 
 /// The key of the test case, as the secret.
@@ -62,7 +65,7 @@ fn secret(text: &str) -> Secret {
 fn heading() -> Heading {
     Heading {
         id: DeliveryId::read("delivery-1").unwrap(),
-        event: EventName::read("push").unwrap(),
+        event: "push".parse().unwrap(),
     }
 }
 
