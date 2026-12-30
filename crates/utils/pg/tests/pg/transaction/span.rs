@@ -9,8 +9,7 @@ use firstorder_pg::{
 };
 use serde_json::{Value, json};
 
-use crate::captured::Captured;
-use crate::logged::{lines_of, logging};
+use crate::logged::{Captured, lines_of, logging};
 use crate::tls::{HOST, address, authority, checked, opened, proof};
 use crate::{fresh, fresh_with};
 

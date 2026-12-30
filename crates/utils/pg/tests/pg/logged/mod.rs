@@ -5,7 +5,11 @@ use serde_json::Value;
 use tracing::Level;
 use tracing_subscriber::fmt::format::FmtSpan;
 
-use crate::captured::Captured;
+/// What a logger writes, kept in a test's memory: one file, which every test that reads log lines reaches.
+#[path = "../../shared/captured.rs"]
+mod captured;
+
+pub(crate) use captured::Captured;
 
 /// Begins to keep what this test's thread logs, the driver's lines among it, at every level: each log line, and each span once as it opens and once as it closes, one line of JSON each, without the times.
 pub(crate) fn logging() -> Captured {
