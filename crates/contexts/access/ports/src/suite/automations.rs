@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of an automation's making: each kept once by its id, in its own organisation, with an actor of its own kind, in an organisation that is there and was not removed, and only under the tokens' lock.
+//! The clauses of an automation's making: each kept once by its id, in its own organisation, with an actor of its own, and of its own kind, in an organisation that is there and was not removed, and only under the tokens' lock.
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, actor, at, automation, case, far_ahead, keep_automations_token,
+    ORGANISATION, OTHER, actor, at, automation, case, far_ahead, keep_automations_token, members,
     organisation, sure, token,
 };
 use crate::{Automation, Automations, Failure, Store};
@@ -76,6 +76,37 @@ pub async fn no_automation_is_kept_in_an_organisation_that_is_not_there<S: Store
 
     let none = Automation::NoOrganisation;
     assert_eq!(met, [none, Automation::New, none, none]);
+}
+
+/// An automation asked for as an actor that the store keeps already, a person's or another automation's, is corrupt, and is not kept, so that an actor is one automation.
+///
+/// Scenario: `acme` is kept, with a person, the actor 1, as its member, and `deploys` as the actor 2; `checks` is asked for as the actor 1, and as the actor 2, each in a unit of its own that has locked the tokens; and then as the actor 3.
+///
+/// Expected behavior:
+/// - each of the first two is `Corrupt`;
+/// - the third is new.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn an_automation_of_an_actor_that_is_kept_already_is_corrupt<S: Stores>(stores: &S) {
+    members(stores, &organisation(ORGANISATION), &[actor(1)]).await;
+    let deploys = asked(stores, ORGANISATION, "deploys", 2).await;
+
+    let store = stores.store();
+    let mut refused = Vec::new();
+    for n in [1, 2] {
+        let unit = stores.begin(at(0, 0)).await;
+        let unit = sure(store.lock_tokens(unit).await, "lock_tokens");
+        let kept = store
+            .automation(unit, &automation("checks"), actor(n))
+            .await;
+        refused.push(case(kept.err().as_ref()));
+    }
+    let checks = asked(stores, ORGANISATION, "checks", 3).await;
+
+    assert_eq!(refused, [Some("Corrupt"); 2]);
+    assert_eq!([deploys, checks], [Automation::New; 2]);
 }
 
 /// An automation kept in a unit that has not locked the tokens is misused, by a sentence that names the call that locks them, and is not kept.

@@ -31,6 +31,7 @@ pub use apart::{
 pub use automations::{
     an_automation_is_kept_once_by_its_id_in_each_organisation,
     an_automation_kept_without_the_tokens_lock_is_misused,
+    an_automation_of_an_actor_that_is_kept_already_is_corrupt,
     no_automation_is_kept_in_an_organisation_that_is_not_there,
 };
 pub use browsers::{
