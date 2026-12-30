@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a command logs in to its database, as the command line reads `--database-login`: which commands take it, what each hands its part, and that a password beside it is refused. The login itself is held by the program's own tests, in `crates/hosts/firstorder/`.
+//! How a command logs in to its database, as the command line reads `--database-login`: which commands take it, that each declares that it reaches outside, what each hands its part, and that a password beside it is refused. The login itself is held by the program's own tests, in `crates/hosts/firstorder/`.
 
 use std::cell::RefCell;
 use std::ffi::OsString;
@@ -184,6 +184,34 @@ fn every_command_that_opens_the_database_that_it_is_given_takes_a_login() {
             "serve"
         ]
     );
+}
+
+/// Each command that takes `--database-login` declares that it reaches outside the program's own: a login by a token asks the cloud for the workload's credentials, and what a command declares is said of the most that it can do.
+///
+/// Scenario: each command of the list is described, and those whose flags hold `--database-login` are kept.
+///
+/// Expected behavior:
+/// - `dev replay` is among them;
+/// - none of them is described as one that does not reach outside.
+#[test]
+fn each_command_that_takes_a_login_declares_that_it_reaches_outside() {
+    let mut taking = Vec::new();
+    let mut undeclared = Vec::new();
+
+    for command in COMMANDS {
+        let (_, said, _) = answered(&format!("describe {}", command.words), &NO_PASSWORD);
+        let described = &said["result"]["command"];
+        let flags = described["flags"].as_array().unwrap();
+        if flags.iter().any(|flag| flag["name"] == "--database-login") {
+            taking.push(command.words);
+            if described["external"] != json!(true) {
+                undeclared.push(command.words);
+            }
+        }
+    }
+
+    assert!(taking.contains(&"dev replay"), "{taking:?}");
+    assert_eq!(undeclared, [""; 0]);
 }
 
 /// Each command hands its part the login that its line names, and one by a password where the line names none; and a line that is offered again holds the login as it was given, since it is no secret.

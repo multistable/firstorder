@@ -16,7 +16,7 @@ pub const ORG_LIST: Command = Command {
     says: "List the organisations that the database that `--database` or `FIRSTORDER_DATABASE` names keeps, by ascending id, at most 100, those after the id of `--after` where it is given, writing nothing: each with when it was made and, where it was, removed; and, where more are left, the last id listed. With `--database-login token` it logs in there by a token in the place of a password, which it signs with the identity that the cloud gives its workload.",
     effect: Effect::Reads,
     reversible: true,
-    external: false,
+    external: true,
     level: Level::Three,
     examples: &["org list", "org list --after example"],
     given: "and at most `--after` with an id, `--database` with its address and `--database-login` with `token`",

@@ -24,7 +24,7 @@ pub const MIGRATE: Command = Command {
     says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, granting what each may do to the two database roles that `--callers-role` and `--platform-role` name; then make each organisation of the file of `--organisations`, a list of JSON, each with its `id` and its first admin's address, `admin`, that the database does not keep; and say which it made and which were kept already. With `--database-login token` it logs in there by a token in the place of a password, which it signs with the identity that the cloud gives its workload.",
     effect: Effect::Writes,
     reversible: false,
-    external: false,
+    external: true,
     level: Level::Three,
     examples: &[
         "migrate --callers-role front --platform-role engine",

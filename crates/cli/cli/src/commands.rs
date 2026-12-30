@@ -300,7 +300,7 @@ pub const DEV_REPLAY: Command = Command {
     says: "Fold every card of the board from its lines, on the database that `--database` or `FIRSTORDER_DATABASE` names, and compare each with the card as kept, writing nothing; say how many cards it folded, how many lines it read and how many hold a line of a newer program, or refuse naming by id each card as kept that differs. With `--database-login token` it logs in there by a token in the place of a password, which it signs with the identity that the cloud gives its workload.",
     effect: Effect::Reads,
     reversible: true,
-    external: false,
+    external: true,
     level: Level::Three,
     examples: &[
         "dev replay",

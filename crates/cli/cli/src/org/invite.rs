@@ -19,7 +19,7 @@ pub const ORG_INVITE: Command = Command {
     says: "Invite the first admin of the organisation whose id is named after these words, or, with `--member`, the member at that address, to sign in for the first time, on the database that `--database` or `FIRSTORDER_DATABASE` names: make a code, write it to the new file of `--code`, which this user alone may read, and nowhere else, and give whom it invited, that file, and when the code ends, 7 days later. Hand them the file by a way of your own. Where it is lost, run it again with a new one: that makes a new code, and the one before it is refused from then on. A member who signs in already is refused, and left as they were. With `--database-login token` it logs in there by a token in the place of a password, which it signs with the identity that the cloud gives its workload.",
     effect: Effect::Writes,
     reversible: false,
-    external: false,
+    external: true,
     level: Level::Three,
     examples: &[
         "org invite example --code code",

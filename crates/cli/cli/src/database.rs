@@ -112,7 +112,7 @@ pub(crate) fn database(
     Ok(DatabaseGiven { address, login })
 }
 
-/// Refuses a login by a token to the database at `address` where a password is given beside it, by the address or by `PGPASSWORD`: which of the two is meant is not known, and a password that nothing uses is a secret that is kept for nothing. An argument's address holds none by now, since [`named`] refuses one that does, so an address that holds one is the variable's.
+/// Refuses a login by a token to the database at `address` where a password is given beside it, by the address or by `PGPASSWORD`: which of the two is meant is not known, and a password that nothing uses is a secret that is kept for nothing. One that a `.pgpass` file gives is passed over, and nothing says so, since the driver alone reads that file. An argument's address holds none by now, since [`named`] refuses one that does, so an address that holds one is the variable's.
 ///
 /// # Errors
 ///
