@@ -248,6 +248,15 @@ fn lasting(number: LeaseNumber, seconds: u32) -> Lease {
     }
 }
 
+/// Returns the answer of a follow that followed the last `lines` lines of the log, each of which read.
+fn following(lines: usize) -> Following {
+    Following::Followed {
+        lines,
+        more: false,
+        unread: Vec::new(),
+    }
+}
+
 /// Returns the board `fo`, the policy's one board.
 fn fo() -> BoardId {
     BoardId::from_str("fo").unwrap()
@@ -368,17 +377,8 @@ async fn each_line_followed_makes_its_card_due_at_the_units_time_and_moves_the_p
     let by = both.due(20).await;
     let again = both.follow(21, lease, MANY).await;
 
-    let none = Following::Followed {
-        lines: 0,
-        more: false,
-    };
-    assert_eq!(
-        followed,
-        Following::Followed {
-            lines: 2,
-            more: false
-        }
-    );
+    let none = following(0);
+    assert_eq!(followed, following(2));
     assert_eq!(before, []);
     assert_eq!(by, cards);
     assert_eq!(again, none);
@@ -408,23 +408,12 @@ async fn a_limit_leaves_more_and_the_next_call_follows_the_rest() {
         first,
         Following::Followed {
             lines: 3,
-            more: true
+            more: true,
+            unread: vec![],
         }
     );
-    assert_eq!(
-        rest,
-        Following::Followed {
-            lines: 1,
-            more: false
-        }
-    );
-    assert_eq!(
-        after,
-        Following::Followed {
-            lines: 0,
-            more: false
-        }
-    );
+    assert_eq!(rest, following(1));
+    assert_eq!(after, following(0));
     assert_eq!(both.due(10).await, cards[..3]);
     assert_eq!(both.due(11).await, cards);
     both.remove().await;
@@ -450,13 +439,7 @@ async fn a_superseded_engine_follows_nothing_and_keeps_nothing() {
 
     assert_eq!(superseded, Following::Superseded);
     assert_eq!(due, []);
-    assert_eq!(
-        followed,
-        Following::Followed {
-            lines: 2,
-            more: false
-        }
-    );
+    assert_eq!(followed, following(2));
     assert_eq!(both.due(52).await, cards);
     both.remove().await;
 }
@@ -480,21 +463,9 @@ async fn following_the_same_lines_again_leaves_what_once_leaves() {
     both.noted(30, cards[0]).await;
     let noted = both.follow(40, lease, MANY).await;
 
-    assert_eq!(
-        again,
-        Following::Followed {
-            lines: 0,
-            more: false
-        }
-    );
+    assert_eq!(again, following(0));
     assert_eq!(after_again, cards);
-    assert_eq!(
-        noted,
-        Following::Followed {
-            lines: 1,
-            more: false
-        }
-    );
+    assert_eq!(noted, following(1));
     assert_eq!(both.due(20).await, cards);
     both.remove().await;
 }
