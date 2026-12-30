@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The keys that a front signs with and checks by: the values that RFC 6979 publishes, a key replaced by another, the files that a key is read from and those that it is not, and what is said of a key.
+//! The keys that a front signs with and checks by: the values that RFC 6979 publishes, a key replaced by another, the files that a key is read from and those that it is not, and what is said of a key. What flow's check makes of a token that they signed is in `attempts`.
+
+mod attempts;
 
 use std::ffi::OsString;
 use std::fs::{self, Permissions};
