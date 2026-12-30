@@ -6,6 +6,11 @@ mod nowhere;
 mod pages;
 mod part;
 mod pools;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "nothing that the front answers is signed yet")
+)]
+mod signing;
 
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};

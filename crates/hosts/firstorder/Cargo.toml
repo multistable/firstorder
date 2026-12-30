@@ -50,8 +50,15 @@ pg.workspace = true
 # The Postgres that `up` runs itself, where no database is named. It is taken by its path,
 # since no other crate's code imports it.
 postgres-server = { package = "firstorder-postgres-server", path = "../../utils/postgres-server" }
+# The signatures of the tokens that the front hands out, over the one crypto library of the
+# build. No feature: `std`, whose errors say nothing that the program tells, and the features
+# of other machines.
+ring = { version = "0.17.14", default-features = false }
 # The supervisor of an attempt, which `main` runs where the program is started under its name.
 runner.workspace = true
+# The reader of PEM, of the files of the keys that the front signs with and checks by:
+# `alloc`, a key read into memory.
+rustls-pki-types = { version = "1.16.0", default-features = false, features = ["alloc"] }
 # The board's rules read a case's arguments into types of their own.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
 serde_json.workspace = true

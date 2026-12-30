@@ -1212,6 +1212,8 @@ dependencies = [
  "hex",
  "jsonschema",
  "nix 0.32.0",
+ "ring",
+ "rustls-pki-types",
  "serde",
  "serde_json",
  "sha2 0.11.3",
