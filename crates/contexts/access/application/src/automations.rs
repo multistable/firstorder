@@ -18,7 +18,7 @@ pub enum Unmakeable {
 
 /// Makes the automation `id` of `organisation`, the organisation of `store`, in `unit`, a unit of the board's store that its caller began, and which its caller finishes: under the tokens' lock it keeps the automation, whose actor is `actor`, an id that its caller drew, and then a token for it, which lasts from the unit's time; and returns the token, written from `random`, 32 bytes that its caller drew at random, this once, since the store keeps its hash alone. Of an organisation that is not there and an id that is taken, the first is told.
 ///
-/// It is asked by no caller of the organisation's, and so nobody is judged here: whoever holds the address of the migrations' database role asks, who may write the same rows already. Only the program's own command calls it.
+/// It is asked by no caller of the organisation's, and so nobody is judged here: whoever logs in as the migrations' database role asks, who may write the same rows already. Only the program's own command calls it.
 ///
 /// # Errors
 ///
