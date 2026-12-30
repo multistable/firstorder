@@ -141,6 +141,17 @@ async fn every_relation(store: &PostgresStore) {
     written(store, "side", &on_side).await;
 }
 
+/// Returns the list that the reader is answered, and the ids of the cards 8 to 1 that a read of each by its id answers them, on the grants and under the policy of `by`.
+async fn both_ways(store: &PostgresStore, by: (&Granted, &Judging)) -> (CardsPage, Vec<CardId>) {
+    let page = listed(store, by, &reader(), &CardsAsked::default()).await;
+    let mut read = Vec::new();
+    for n in (1..=8).rev() {
+        let view = given::viewed(store, by, &card(n).to_string(), &reader()).await;
+        read.extend(view.ok().map(|view| view.id));
+    }
+    (page.unwrap(), read)
+}
+
 /// A list never hides a card that a read of it by its id answers the same caller, and never tells of one that it does not, whoever they are; and it counts the cards that it lists and no other.
 ///
 /// Scenario: two boards hold eight open cards, to which the reader is nobody, the reporter, the owner, the engineer, the holder and the addressee of an ask. The reader is given nothing, and then each role at each place that access's golden file of who reads a card names, 22 callers in all, whose board is `main` there and `side` is another. While both boards are open to the organisation, and while both are closed, each is answered the list, and each of the eight cards by its id.
@@ -173,23 +184,19 @@ async fn a_list_holds_exactly_the_cards_that_a_read_of_each_by_its_id_gives() {
         if let Some(at) = at {
             access.give(READER, caller[0], at);
         }
-        for boards in [Boards::Open, Boards::Closed] {
-            let by = (&access, &standing(boards));
-            let page = listed(&store, by, &reader(), &CardsAsked::default()).await;
-            let mut read = Vec::new();
-            for n in (1..=8).rev() {
-                let view = given::viewed(&store, by, &card(n).to_string(), &reader()).await;
-                read.extend(view.ok().map(|view| view.id));
-            }
-            met.push((format!("{} {boards:?}", caller.join(" ")), page, read));
-        }
+        let (open, closed) = (standing(Boards::Open), standing(Boards::Closed));
+        let (open, closed) = tokio::join!(
+            both_ways(&store, (&access, &open)),
+            both_ways(&store, (&access, &closed))
+        );
+        met.push((format!("{}, open", caller.join(" ")), open));
+        met.push((format!("{}, closed", caller.join(" ")), closed));
     }
     empty.remove().await.unwrap();
 
     assert_eq!(met.len(), 44);
     let mut sizes = Vec::new();
-    for (caller, page, read) in met {
-        let page = page.unwrap();
+    for (caller, (page, read)) in met {
         assert_eq!(ids(&page), read, "{caller}");
         let told = u32::try_from(read.len()).unwrap();
         assert_eq!(
@@ -418,10 +425,10 @@ async fn a_page_tells_of_each_card_what_finds_it_and_where_the_next_begins() {
 
 /// A page ends before its answer is longer than a client reads, and the next goes on from its last card.
 ///
-/// Scenario: eleven cards stand on `main`, each with a title of 1 MiB, given to its row by hand, which alone a list reads. An engineer reads the list, and then the page after its last card.
+/// Scenario: eleven cards stand on `main`, each with a title of 174763 characters that JSON writes in six bytes each, so 1 MiB of them, given to its row by hand, which alone a list reads. An engineer reads the list, and then the page after its last card.
 ///
 /// Expected behavior:
-/// - the first page holds the nine newest, whose titles are 9 MiB, says that it was cut, and is no longer than 10 MiB as JSON;
+/// - the first page holds the nine newest, whose titles are 9 MiB as JSON, says that it was cut, and is no longer than 10 MiB as JSON;
 /// - the second holds the two others.
 #[tokio::test]
 async fn a_page_ends_before_its_answer_is_longer_than_a_client_reads() {
@@ -429,7 +436,7 @@ async fn a_page_ends_before_its_answer_is_longer_than_a_client_reads() {
     let store = empty.store();
     let lines: Vec<Line> = (1..=11).map(|n| made(n, "main", |_| {})).collect();
     written(&store, "main", &lines).await;
-    let titled = r#"UPDATE cards SET title = '"' || repeat('a', 1048576) || '"'"#;
+    let titled = r#"UPDATE cards SET title = '"' || repeat('\u0001', 174763) || '"'"#;
     empty.kept(titled).await.unwrap();
 
     let (access, judging) = (Granted::default(), judging(&["main"]));
