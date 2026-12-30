@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The read of the whole policy, as `serve` answers it: the files as they were given, which pass `policy check` in a folder of their own; and to whom it is answered, its own organisation's caller alone, where they hold each of the four permissions that it asks.
+//! The read of the whole policy, as `serve` answers it: the files as they were given, which pass `policy check` in a folder of their own; and to whom it is answered, its own organisation's caller alone, where they hold each of the four permissions that it asks; and the command that prints it, `policy show`.
 
 use std::fs;
 
 use serde_json::{Value, json};
 
 use crate::calls::{beta, kept_token, place, policy_of, served};
+use crate::cards::served::commanded;
 use crate::organisations::{files, policy_kept};
 use crate::policy::folder;
 use crate::running::{ended, program};
@@ -102,5 +103,59 @@ async fn whoever_lacks_a_permission_of_the_four_is_told_nothing_of_the_policy() 
             (403, &json!("not_permitted"), &json!("policy.read")),
             (404, &json!("no_organisation"), &Value::Null),
         ]
+    );
+}
+
+/// `policy show` prints the whole policy of its token's organisation as the server answers it, and nothing of it to whoever the endpoint refuses.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token and a policy whose `people.toml` ends in a comment, and which lists `alan@example.com` as a reporter; the built program runs `policy show` by the first token, and then by a laptop's live token of `alan@example.com`.
+///
+/// Expected behavior:
+/// - the first exits 0 with one line, admitted by the contract, which holds the policy 2, kept after the default one, with the files of the folder, and offers nothing to run next;
+/// - the second exits 4 with one line, admitted by the contract: the refusal `not_permitted`, whose details name `policy.read`, with no policy in it.
+#[tokio::test]
+async fn policy_show_prints_the_whole_policy_as_the_server_answers_it() {
+    let test = fresh().await;
+    let policy = folder("policy show", "OPS", "grace@example.com");
+    let people = fs::read_to_string(policy.join("people.toml")).unwrap();
+    let people = format!("{people}\n# Alan reports, and builds nothing yet.\n");
+    fs::write(policy.join("people.toml"), people).unwrap();
+    let mut server = served(&test, &policy, "policy show", &[]);
+    let reporter = kept_token(&local(&test), LOCAL, "alan@example.com").await;
+
+    let (exit, shown) = commanded(&server, &["policy", "show"]);
+    server.token = reporter;
+    let (status, refused) = commanded(&server, &["policy", "show"]);
+    drop(server);
+    test.remove().await.unwrap();
+
+    assert!(admitted(POLICY, &shown), "{shown}");
+    assert_eq!(
+        (exit, &shown),
+        (
+            Some(0),
+            &json!({
+                "ok": true,
+                "command": "firstorder policy show",
+                "result": {"number": 2, "files": files(&policy)},
+                "next_actions": [],
+            })
+        )
+    );
+    assert!(admitted(POLICY, &refused), "{refused}");
+    assert_eq!(
+        (
+            status,
+            &refused["error"]["code"],
+            &refused["error"]["details"]["permission"],
+            refused.get("result"),
+        ),
+        (
+            Some(4),
+            &json!("not_permitted"),
+            &json!("policy.read"),
+            None
+        ),
+        "{refused}"
     );
 }

@@ -23,6 +23,8 @@ mod permission;
 #[cfg(test)]
 mod policy;
 #[cfg(test)]
+mod policy_show;
+#[cfg(test)]
 mod read;
 #[cfg(test)]
 mod refused;
