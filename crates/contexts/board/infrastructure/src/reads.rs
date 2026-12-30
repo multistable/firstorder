@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row, what a list tells of the card among it (`listed`), and with its links, in `chain`, a run of lines for the check of the log's chain, and, in `page`, a page of lines, each with its board. Each folds a card's lines as a unit's lock does, by one function.
+//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row, what a list tells of the card among it (`listed`), and with its links, in `chain`, a run of lines for the check of the log's chain, in `page`, a page of lines, each with its board, and, in `listed`, a page of a list of cards, which folds none. Each that folds a card's lines folds them as a unit's lock does, by one function.
 
 mod chain;
 mod listed;
@@ -20,7 +20,7 @@ use crate::links::{self, KeptLink};
 use listed::Columns;
 
 pub(crate) use chain::chained;
-pub(crate) use listed::{Folded, folded};
+pub(crate) use listed::{Folded, folded, listed};
 pub(crate) use page::page;
 
 /// A card as the store keeps it beside its lines.

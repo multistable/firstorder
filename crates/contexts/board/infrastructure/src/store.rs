@@ -5,12 +5,15 @@ use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use board_ports::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Locking,
-    NOT_ITS_ORGANISATIONS, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay, Store, Wanted,
+    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, ListReader,
+    ListedCards, Locking, NOT_ITS_ORGANISATIONS, Paged, PolicyAndObject, PolicyAndObjects, Read,
+    Replay, Store, Wanted,
 };
 use pg::{Bound, Transaction};
 use wire::Time;
-use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
+use wire::board::{
+    ActorId, BoardId, CardFilter, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq,
+};
 use wire::log::Entry;
 use wire::object::Id;
 
@@ -337,6 +340,16 @@ impl Store for PostgresStore {
 
     async fn linked(&self, address: &str) -> Result<Vec<CardId>, Failure> {
         links::linked(&self.database, address).await
+    }
+
+    async fn listed(
+        &self,
+        reader: &ListReader,
+        filter: &CardFilter,
+        after: Option<Seq>,
+        limit: NonZeroU16,
+    ) -> Result<ListedCards, Failure> {
+        reads::listed(&self.database, reader, filter, (after, limit)).await
     }
 
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Failure> {

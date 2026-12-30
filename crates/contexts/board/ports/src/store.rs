@@ -6,13 +6,15 @@ use std::future::Future;
 use std::num::{NonZeroU16, NonZeroU32};
 
 use wire::Time;
-use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
+use wire::board::{
+    ActorId, BoardId, CardFilter, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq,
+};
 use wire::log::Entry;
 use wire::object::Id;
 
 use crate::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, Paged,
-    PolicyAndObject, PolicyAndObjects, Read, Replay, Wanted,
+    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, ListReader,
+    ListedCards, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay, Wanted,
 };
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
@@ -24,7 +26,7 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`]. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, its order among them, and writes nothing.
 ///
-/// The reads that need no unit, [`Store::read_card`], [`Store::read_numbered`], [`Store::linked`], [`Store::follow`], [`Store::page`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
+/// The reads that need no unit, [`Store::read_card`], [`Store::read_numbered`], [`Store::linked`], [`Store::listed`], [`Store::follow`], [`Store::page`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
 pub trait Store: Send + Sync {
     /// A unit of the store. Another context's store that names the same unit writes in it, so that what it keeps is kept or lost with the board's lines. Dropped before [`Store::finish`], it writes nothing.
     type Unit: Send;
@@ -238,6 +240,19 @@ pub trait Store: Send + Sync {
     ///
     /// [`Failure::Corrupt`] where what the store keeps of a link does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn linked(&self, address: &str) -> impl Future<Output = Result<Vec<CardId>, Failure>> + Send;
+
+    /// Returns the open cards that `reader` reads and that `filter` leaves, the newest first by the line that created each, at most `limit` of them and none but those that a line before `after` created, from the newest where it is absent; and beside them, for each role that a card stands in of all those that `reader` reads and that the rest of `filter` leaves, whatever its role and whatever `after`, how many stand there and since when the oldest does. The two are read at one moment and narrowed by one rule, so that no count tells of a card that its reader is not listed. It reads only what a unit kept of each card for a list, and folds none: a card that holds a line that this program cannot read is told as the store keeps it, and one of which nothing is kept for a list, as an earlier program leaves it, is not told.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where what the store keeps of a card for a list does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn listed(
+        &self,
+        reader: &ListReader,
+        filter: &CardFilter,
+        after: Option<Seq>,
+        limit: NonZeroU16,
+    ) -> impl Future<Output = Result<ListedCards, Failure>> + Send;
 
     /// Returns the lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, with the head, outside any unit. It answers only lines whose unit was kept, so a follower never passes a line that is kept later. A line that does not read is answered as [`Fed::Unread`](crate::Fed::Unread), and the lines after it follow. A follower keeps its own place, and asks again for more.
     ///

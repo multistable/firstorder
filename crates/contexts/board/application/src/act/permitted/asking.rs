@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What access's check says of a caller beside the permissions that their command asks: whether they read a card, the card that a create grows out of among them, whether they hold one permission on a board or at the organisation, and which boards they see. A read of a door's is judged here, and so is what a command names beside its card, each on the board that [`as_checked`] makes of the policy's, so that a board closed to a command is closed to a read.
+//! What access's check says of a caller beside the permissions that their command asks: whether they read a card, the card that a create grows out of among them, which of a board's cards they read, whether they hold one permission on a board or at the organisation, and which boards they see. A read of a door's is judged here, and so is what a command names beside its card, each on the board that [`as_checked`] makes of the policy's, so that a board closed to a command is closed to a read.
 
 use access_application::{
-    Asker, Board as Judged, Card as Checked, Failure, Grants, Missing, Refused, Resource, Step,
-    Target,
+    Asker, Board as Judged, Card as Checked, Failure, Grants, Missing, Refused, Relation, Resource,
+    Step, Target,
 };
 use board_ports::Read;
 use wire::access::Permission;
@@ -23,6 +23,28 @@ pub(crate) struct Asking<'a> {
     pub(crate) sender: Sender<'a>,
     /// The board of a turn's own card, where it was read. None for any other caller; and for a turn of which it was not read, who is then given nothing on any board, and its own card alone.
     pub(crate) own: Option<BoardId>,
+}
+
+/// Which cards of a board a caller reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Share {
+    /// Every card.
+    Whole,
+    /// No card but their own: those that they reported, and those that they own, each where it says so.
+    Theirs {
+        /// Whether they read the cards that they reported.
+        reported: bool,
+        /// Whether they read the cards that they own.
+        owned: bool,
+    },
+}
+
+impl Share {
+    /// No card.
+    const NONE: Self = Self::Theirs {
+        reported: false,
+        owned: false,
+    };
 }
 
 impl<'a> Asking<'a> {
@@ -82,6 +104,45 @@ impl<'a> Asking<'a> {
             None => Target::Board(board),
         };
         self.holds(access, unit, Permission::CardRead, target).await
+    }
+
+    /// Returns which cards of the board `board` the caller reads, as [`Asking::reads`] says it of each: every one, where the check gives them `card.read` on the board; else those that they reported and those that they own, each where it gives it them on a card there of which they are that and nobody is anything else; and none, asked no more, where the board is hidden from them. A turn, which reads its own card alone, is told that it reads none.
+    ///
+    /// # Errors
+    ///
+    /// Access's failure, as its calls say; and inside, the refusal of a caller whose credential holds no `card.read`, whatever they are granted, so that no list says of them that there is nothing to read.
+    pub(crate) async fn share<Unit, G: Grants<Unit>>(
+        &self,
+        access: &G,
+        unit: Unit,
+        board: &BoardId,
+    ) -> Result<(Unit, Result<Share, Refused>), Failure> {
+        let board = as_checked(board, self.judging);
+        let whole = Target::Board(board.clone());
+        let (mut unit, judged) = self
+            .holds(access, unit, Permission::CardRead, whole)
+            .await?;
+        let Err(refused) = judged else {
+            return Ok((unit, Ok(Share::Whole)));
+        };
+        match refused.step {
+            Step::Organisation => return Ok((unit, Ok(Share::NONE))),
+            Step::Ceiling => return Ok((unit, Err(refused))),
+            Step::Personal | Step::Given => {}
+        }
+        let mut reads = [false; 2];
+        for (reads, relation) in reads.iter_mut().zip([Relation::Reporter, Relation::Owner]) {
+            let card = Target::Card(Checked {
+                board: board.clone(),
+                id: CardId::of_bytes([0; 16]),
+                relations: vec![(*self.sender.caller.actor(), relation)],
+            });
+            let (asked, judged) = self.holds(access, unit, Permission::CardRead, card).await?;
+            unit = asked;
+            *reads = judged.is_ok();
+        }
+        let [reported, owned] = reads;
+        Ok((unit, Ok(Share::Theirs { reported, owned })))
     }
 
     /// Returns `named`, the card that a create on the board `on` says it grows out of, where the store holds it, as `read`, and the caller reads it; and none else. The check is asked whether or not the store holds the card, and of one that it does not hold as of nobody's card on `on`, were it closed, so that a member and a guest are refused, and the refusal logged, of a card that is not there as of one that is hidden from them.

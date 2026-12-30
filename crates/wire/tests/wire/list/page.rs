@@ -81,6 +81,38 @@ fn a_page_that_begins_later_counts_the_whole_list() {
     );
 }
 
+/// A page of a list that its store cut says the total that it is given, not how many things its store read, and reads back as it was written.
+///
+/// Scenario: of a list of 240 texts, the store read `c`, `d` and `e`, one more than the 2 that the page holds. The page is made of them, and one of nothing; each is written and read again.
+///
+/// Expected behavior:
+/// - the first lists `c` and `d`, 2 of 240, was cut, and says that the next begins after `d`;
+/// - the second lists none of 240, was not cut, and has no `after`;
+/// - each reads back as the page that was written.
+#[test]
+fn a_page_of_a_list_that_its_store_cut_says_the_total_that_it_is_given() {
+    let made = ["c", "d", "e"].map(str::to_owned).to_vec();
+    let pages = [made, Vec::new()].map(|following| {
+        Page::following(following, 240, 2, u64::MAX, String::clone, |total, last| {
+            format!("Of {total}, after {last:?}.")
+        })
+    });
+
+    let written = pages
+        .each_ref()
+        .map(|page| serde_json::to_value(page).unwrap());
+    assert_eq!(
+        written,
+        [
+            json!({"items": ["c", "d"], "count": 2, "total": 240, "truncated": true, "after": "d", "guidance": "Of 240, after Some(\"d\")."}),
+            json!({"items": [], "count": 0, "total": 240, "truncated": false, "guidance": "Of 240, after None."}),
+        ]
+    );
+    assert_eq!(pages.each_ref().map(Page::after), [Some("d"), None]);
+    let read = written.map(|page| serde_json::from_value::<Page<String>>(page).unwrap());
+    assert_eq!(read, pages);
+}
+
 /// A page lists as many things as fit in the bytes that its caller names, and ends before what it holds passes them, but lists one at the least, so that a reader who goes on from its last reaches the end of the list.
 ///
 /// Scenario: of twenty texts, the eighth of 20000 characters and each other of 1000, the pages of 10000 bytes at the most, and of a hundred at the most, are made one after another, each from the one after the last before it, until one was not cut. JSON writes a text of 1000 in 1002 bytes, its two quotes counted, and a comma after it, so 1003. A page keeps 4096 bytes for the answer about its things, so five fill it to 9111, and a sixth would to 10114.

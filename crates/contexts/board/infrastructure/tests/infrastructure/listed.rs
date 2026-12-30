@@ -1,15 +1,69 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What only Postgres shows of what a card's row keeps for a list of cards: that a replay holds each of its columns to the card's lines, that a run of the migrations gives them to the cards that a release before kept, and what becomes of them where a card holds a line that this program does not read.
+//! The list of cards on Postgres, held to each clause of its port's suite that lists them, as the callers' database role; and what only Postgres shows of what a card's row keeps for a list: that a replay holds each of its columns to the card's lines, that a run of the migrations gives them to the cards that a release before kept, and what becomes of them where a card holds a line that this program does not read; and, in `plans`, by which index a long list is read.
+
+mod plans;
 
 use std::num::NonZeroU16;
 
-use board_ports::suite::{ByHand, Stores, board, card, created, created_on, organisation};
-use board_ports::{Failure, Line, Replay, Store};
+use board_ports::suite::{self, ByHand, Stores, board, card, created, created_on, organisation};
+use board_ports::{Failure, Line, ListReader, Replay, Store};
 use firstorder_board_infrastructure::testing::{Empty, keep_main};
 use firstorder_board_infrastructure::{PostgresStore, migrate};
 use pg::TestDatabase;
-use wire::board::CardEdited;
+use wire::board::{ActorId, CardEdited, CardFilter, CardId};
 use wire::log::Event;
+
+/// A reader is listed each open card that they read, the newest first, and each role is counted over those cards alone.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_reader_is_listed_and_counted_the_open_cards_that_they_read_and_no_other() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_reader_is_listed_and_counted_the_open_cards_that_they_read_and_no_other(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// Each filter narrows a list to the cards that it names, and the counts with it, but for the role, which narrows the page alone.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn each_filter_narrows_a_list_and_its_counts_but_the_role_its_page_alone() {
+    let empty = Empty::create().await.unwrap();
+    suite::each_filter_narrows_a_list_and_its_counts_but_the_role_its_page_alone(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A list that is read a page at a time while cards are written tells each card once at the most.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_list_read_while_cards_are_written_tells_none_twice() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_list_read_while_cards_are_written_tells_none_twice(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A list tells of a card what its lines fold into, whatever text they hold.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_list_tells_what_a_cards_lines_fold_into_whatever_text_they_hold() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_list_tells_what_a_cards_lines_fold_into_whatever_text_they_hold(&empty).await;
+    empty.remove().await.unwrap();
+}
 
 /// Creates the cards 1 to `last` on `main`, which `store` keeps here too, each numbered as its id, by a line each in one unit.
 async fn created_to(store: &PostgresStore, last: u8) {
@@ -83,6 +137,49 @@ async fn a_replay_finds_each_column_that_a_list_reads_and_that_was_moved_off_its
     };
     assert_eq!(kept, replayed(Vec::new()));
     assert_eq!(moved, replayed((1..=13).map(card).collect()));
+}
+
+/// An instant that microseconds do not count, in the log or in a card's row, keeps its own card from a list at the most, and fails no list and no run of the migrations.
+///
+/// Scenario: the cards 1 to 4 are created on `main`. By hand, the lines of the cards 1 and 4 are given the time `infinity`, and so is the time since when the card 2 stands in its role; and the row of the card 1 and that of the card 3 are emptied of what a list tells. The migrations are run, and `main` is listed whole.
+///
+/// Expected behavior:
+/// - the run keeps what it gives, and is no failure;
+/// - the list holds the card 4, whose row was written before its line was changed, and the card 3, which the run filled, and counts two;
+/// - neither the card 1, whose line this program does not read, nor the card 2 is in it.
+#[tokio::test]
+async fn an_instant_past_what_microseconds_count_keeps_its_own_card_alone_from_a_list() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    created_to(&store, 4).await;
+    empty
+        .kept(
+            "UPDATE events SET at = 'infinity' WHERE seq IN (1, 4);
+            UPDATE cards SET since = 'infinity' WHERE number = 2;
+            UPDATE cards SET created = NULL, title = NULL, type = NULL, role = NULL,
+                since = NULL, holder = NULL, owner = NULL, reporter = NULL, engineer = NULL,
+                tags = NULL, open = NULL WHERE number IN (1, 3);",
+        )
+        .await
+        .unwrap();
+
+    let filled = migrate(empty.database(), TestDatabase::ROLES).await;
+    let reader = ListReader {
+        actor: ActorId::numbered(1),
+        whole: vec![board("main")],
+        reported: Vec::new(),
+        owned: Vec::new(),
+    };
+    let every = CardFilter::default();
+    let listed = store.listed(&reader, &every, None, NonZeroU16::MAX).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(filled, Ok(()));
+    let listed = listed.unwrap();
+    let ids: Vec<CardId> = listed.cards.iter().map(|kept| kept.id).collect();
+    assert_eq!(ids, [card(4), card(3)]);
+    let counts: Vec<u64> = listed.counts.iter().map(|counted| counted.cards).collect();
+    assert_eq!(counts, [2]);
 }
 
 /// A run of the board's migrations gives each card that a release before kept what a list tells of it, of every organisation and past the cards that one transaction takes, and leaves a card that holds a line that this program does not read.

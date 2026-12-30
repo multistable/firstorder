@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The page that a list is answered in: what it lists, how many there are, whether it was cut, and where the next one begins.
 //!
-//! A reader who is given ten of a hundred things and is not told so takes the ten for all. So a page says how many there are beside how many it lists, and a list that is read a page at a time says in a field, not in a sentence alone, what its reader asks the next one by. Its fields are its own, and [`Page::of`] and [`Page::within`] alone make one, so that no two of them disagree.
+//! A reader who is given ten of a hundred things and is not told so takes the ten for all. So a page says how many there are beside how many it lists, and a list that is read a page at a time says in a field, not in a sentence alone, what its reader asks the next one by. Its fields are its own, and [`Page::of`], [`Page::within`] and [`Page::following`] alone make one, so that no two of them disagree; a program that calls the one that answered it reads it back as it was written.
 
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::Sample;
 
 /// One page of a list, 100 of its things at the most: what it lists, how many that is, how many there are in all, whether it was cut, where the next one begins and, where it was cut or lists nothing, what to know of the rest.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Page<T> {
     /// What it lists, in the list's own order: the list's first things, or those after the one that its caller named.
     items: Vec<T>,
@@ -53,7 +53,23 @@ impl<T> Page<T> {
         T: Serialize,
     {
         let total = counted(&all);
-        let following: Vec<T> = all.into_iter().skip(start).collect();
+        let following = all.into_iter().skip(start).collect();
+        Self::following(following, total, limit, bytes, after, guidance)
+    }
+
+    /// Returns the page that begins `following`, the things of a list of `total` that stand after the one that its reader named, in the list's order, as [`Page::within`] returns it: for a list that its store cuts, which reads one more than `limit` of them, so that the page says whether more follow.
+    #[must_use]
+    pub fn following(
+        following: Vec<T>,
+        total: u32,
+        limit: usize,
+        bytes: u64,
+        after: impl FnOnce(&T) -> String,
+        guidance: impl FnOnce(u32, Option<&T>) -> String,
+    ) -> Self
+    where
+        T: Serialize,
+    {
         let mut held = AROUND;
         let fits = following
             .iter()
@@ -104,9 +120,15 @@ impl<T> Page<T> {
     pub const fn truncated(&self) -> bool {
         self.truncated
     }
+
+    /// Returns what the next page is asked by, where more stand after the last that it lists.
+    #[must_use]
+    pub fn after(&self) -> Option<&str> {
+        self.after.as_deref()
+    }
 }
 
-/// The bytes that [`Page::within`] keeps for what an answer writes about a page's things: the envelope, the page's counts and its sentence.
+/// The bytes that [`Page::following`] keeps for what an answer writes about a page's things: the envelope, the page's counts and its sentence.
 const AROUND: u64 = 4096;
 
 /// Returns how many bytes JSON writes `thing` in among a page's things, with the comma after it. One that is not written counts as the most that there are.
