@@ -30,9 +30,9 @@ fn manifest() -> Value {
     serde_json::from_str(MANIFEST).unwrap()
 }
 
-/// Asserts that `those` holds each of `these`, and says of any that it lacks what `mend` says.
-fn assert_each_is_in(these: &BTreeSet<String>, those: &BTreeSet<String>, mend: &str) {
-    let lacking: Vec<&String> = these.difference(those).collect();
+/// Asserts that `among` holds each of `named`, and says of any that it lacks what `mend` says.
+fn assert_each_is_in(named: &BTreeSet<String>, among: &BTreeSet<String>, mend: &str) {
+    let lacking: Vec<&String> = named.difference(among).collect();
     assert!(lacking.is_empty(), "{lacking:?}: {mend}");
 }
 
