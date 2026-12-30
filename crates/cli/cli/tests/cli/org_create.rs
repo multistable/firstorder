@@ -7,10 +7,11 @@ use firstorder_cli::testing::{
     Named, NoOperate, answered_json, describe_action, next_lines, program, words,
 };
 use firstorder_cli::{
-    AddressRead, Asked, FirstToken, Granted, KeptWith, Operate, Program, Refused, Uncreated, takes,
+    AddressRead, Asked, FirstToken, Granted, Inviting, KeptWith, Operate, Program, Refused,
+    Uncreated, takes,
 };
 use serde_json::{Value, json};
-use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
+use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 use wire::{Code, Sample};
 
 /// The words that every line here opens with.
@@ -25,7 +26,7 @@ enum Answers {
     Unknown,
 }
 
-/// A part that notes what `org create` is to keep with the organisation, and answers as `answers` says; `migrate` and `org list`, which no line here runs, it refuses.
+/// A part that notes what `org create` is to keep with the organisation, and answers as `answers` says; `migrate`, `org invite` and `org list`, which no line here runs, it refuses.
 struct Notes {
     /// What each making was to keep with the organisation, in order.
     with: RefCell<Vec<KeptWith>>,
@@ -53,6 +54,10 @@ impl Operate for Notes {
                 "Look for it.",
             ))),
         }
+    }
+
+    fn invite(&self, database: &str, inviting: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+        NoOperate.invite(database, inviting)
     }
 
     fn list(

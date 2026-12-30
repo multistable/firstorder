@@ -24,6 +24,9 @@ pub(crate) const MIGRATE: &str = include_str!("../../../../contracts/migrate.jso
 /// The schema of `org create`, as the repository holds it.
 pub(crate) const ORG_CREATE: &str = include_str!("../../../../contracts/org-create.json");
 
+/// The schema of `org invite`, as the repository holds it.
+pub(crate) const ORG_INVITE: &str = include_str!("../../../../contracts/org-invite.json");
+
 /// The schema of `org list`, as the repository holds it.
 pub(crate) const ORG_LIST: &str = include_str!("../../../../contracts/org-list.json");
 
