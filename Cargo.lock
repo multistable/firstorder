@@ -1257,15 +1257,28 @@ dependencies = [
 name = "firstorder-access-infrastructure"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "base64 0.23.1",
  "firstorder-access-domain",
  "firstorder-access-infrastructure",
  "firstorder-access-ports",
  "firstorder-pg",
  "firstorder-wire",
+ "form_urlencoded",
+ "http",
+ "http-body-util",
+ "hyper-rustls",
+ "hyper-util",
  "jiff",
+ "ring",
+ "rustls",
+ "serde",
+ "serde_json",
  "sqlx",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "uuid",
+ "wiremock",
 ]
 
 [[package]]
