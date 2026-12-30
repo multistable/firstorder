@@ -43,7 +43,7 @@ pub enum Told {
         /// The arrival, by its number.
         arrival: ArrivalNumber,
     },
-    /// The engine followed the organisation's log past an unread line: told once at most, as the engine goes past it, since a connection lost as the follow's unit finishes may leave it passed and untold. Its card, where it names one, is due from then on, and each advance of it fails and is told so; one that names no card stops nothing. No later line mends it, so a person is to look at it.
+    /// The engine followed the organisation's log past an unread line: told once at most, after the beat in which the engine goes past it, since a connection lost as the follow's unit finishes, or a beat that is cut after that unit at the program's stop or ended by a panic elsewhere in it, may leave it passed and untold. Its card, where it names one, is due from then on, and each advance of it fails and is told so; one that names no card stops nothing. No later line mends it, so a person is to look at it.
     Unread {
         /// The organisation.
         organisation: OrganisationId,
