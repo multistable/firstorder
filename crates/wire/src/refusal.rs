@@ -37,6 +37,8 @@ pub enum Code {
     NoOrganisation,
     /// The address names no pool that its organisation has: it is another's, none has that id, or the text is no id; or the request's token is of another pool of the organisation. Which it was is never said.
     NoPool,
+    /// The address names no object of its collection that the caller may see: none has that id, it is hidden, or the text is no id. Which it was is never said.
+    NoObject,
     /// The tag cannot stand beside a tag that the card already has.
     TagConflict,
     /// A hold on the card stops what was asked.
@@ -184,6 +186,7 @@ impl Code {
         Self::NoTag,
         Self::NoOrganisation,
         Self::NoPool,
+        Self::NoObject,
         Self::TagConflict,
         Self::Held,
         Self::AlreadySettled,
@@ -264,7 +267,8 @@ impl Code {
             | Self::NoCheck
             | Self::NoTag
             | Self::NoOrganisation
-            | Self::NoPool => Class::NotFound,
+            | Self::NoPool
+            | Self::NoObject => Class::NotFound,
             Self::TagConflict
             | Self::Held
             | Self::AlreadySettled
