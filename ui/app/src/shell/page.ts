@@ -5,10 +5,14 @@ import type { ReactNode } from "react";
 /** The words that an address holds, by their names in the table: a project's name, a piece's key. */
 export type Held = Readonly<Record<string, string>>;
 
-/** A page: not built yet, or how it is drawn from the words that its address holds. */
-export type Page =
-  | { readonly kind: "unbuilt" }
-  | { readonly kind: "built"; readonly draw: (held: Held) => ReactNode };
+/** A page that is built: how it is drawn from the words that its address holds. A folder that gives its page as this, and not as `Page`, lets a link lead to it. */
+export interface Built {
+  readonly kind: "built";
+  readonly draw: (held: Held) => ReactNode;
+}
+
+/** A page: not built yet, or built. */
+export type Page = { readonly kind: "unbuilt" } | Built;
 
 /** A page that is not built yet. It draws nothing, and no link leads to it. */
 export const UNBUILT: Page = { kind: "unbuilt" };

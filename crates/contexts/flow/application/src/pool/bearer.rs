@@ -6,13 +6,13 @@ use wire::object::Id;
 
 use crate::failure::Failure;
 
-/// Returns the token of a pool's that a request shows as `shown`, where the organisation that its text names is `org`, the text that the request's address gives for its organisation; or why it signs no pool in. A laptop's token is as unknown here as one that is none of ours. It asks no store.
+/// Returns the token of a pool's that a request shows as `shown`, where the organisation that its text names is `org`, the text that the request's address gives for its organisation; or why it signs no pool in. A laptop's token, or an automation's, is as unknown here as one that is none of ours. It asks no store.
 ///
 /// # Errors
 ///
 /// [`NoBearer::Unknown`] and [`NoBearer::Elsewhere`], as access's `token_at` says.
 pub fn pool_token_at(org: &str, shown: Option<&str>) -> Result<Token, NoBearer> {
-    token_at(org, shown, TokenType::Pool)
+    token_at(org, shown, &[TokenType::Pool])
 }
 
 /// Returns the pool whose live token `token` is, as `access` keeps it, or why it signs no pool in, as access's `pool_of` says.

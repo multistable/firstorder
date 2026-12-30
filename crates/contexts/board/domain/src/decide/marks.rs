@@ -160,6 +160,7 @@ pub(crate) fn may_set_by(
         | Who::Build
         | Who::Investigation
         | Who::Extension
+        | Who::Automation
         | Who::Platform => false,
     };
     if laptop {

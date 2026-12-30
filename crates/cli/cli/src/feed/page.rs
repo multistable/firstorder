@@ -11,22 +11,7 @@ use wire::{Effect, Envelope, Level, NextAction, Open};
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
 use crate::describe::offered;
-use crate::permission::limited;
-use crate::words::{Flag, Form, Given, Places, Written};
-
-/// The line of the log after which a page begins, as a word of a line, read as the endpoint reads it: [`wire::endpoints::after`].
-const AFTER: Written = Written {
-    how: "a line's number, from 1",
-    reads: |word| wire::endpoints::after(word).is_some(),
-    found: Some("as an earlier page's `end` gives it under `after`"),
-};
-
-/// How many items a page of the feed holds at the most, as a word of a line, which [`limited`] reads.
-const LIMIT: Written = Written {
-    how: "a whole number from 1 to 100",
-    reads: |word| limited(word, FeedPage::MOST).is_some(),
-    found: None,
-};
+use crate::words::{Flag, Form, Given, LIMIT, Places, Written, limit_of};
 
 /// A page of the feed.
 pub(crate) const FEED: Command = Command {
@@ -43,11 +28,18 @@ pub(crate) const FEED: Command = Command {
         flags: &[
             Flag::written("--after", AFTER),
             Flag::valued("--card"),
-            Flag::written("--limit", LIMIT),
+            LIMIT,
         ],
         either: None,
     },
     run: |program, given, _, _| Answer::of(&answer(program, given)),
+};
+
+/// The line of the log after which a page begins, as a word of a line, read as the endpoint reads it: [`wire::endpoints::after`].
+const AFTER: Written = Written {
+    how: "a line's number, from 1",
+    reads: |word| wire::endpoints::after(word).is_some(),
+    found: Some("as an earlier page's `end` gives it under `after`"),
 };
 
 /// Answers `feed` with what its form read of the words after its own: a page of the feed, each item and its end as the server wrote them, with the line that reads the next page; or the refusal whole, of the read of the card that `--card` names by its key or of the feed's.
@@ -55,11 +47,9 @@ fn answer(
     program: &Program<'_>,
     given: &Given<'_>,
 ) -> Envelope<FeedPage<Read<Seq>, Read<FeedEnd>>> {
-    let limit = given
-        .value("--limit")
-        .map_or(Some(FeedPage::MOST), |word| limited(word, FeedPage::MOST));
-    let Some(limit) = limit else {
-        return misread(&FEED, &LIMIT.unread("--limit"));
+    let limit = match limit_of(given) {
+        Ok(limit) => limit,
+        Err(unread) => return misread(&FEED, &unread),
     };
     let after = given.value("--after").map(wire::endpoints::after);
     if after == Some(None) {
