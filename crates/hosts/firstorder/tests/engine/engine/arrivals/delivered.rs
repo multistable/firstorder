@@ -98,7 +98,8 @@ impl Both {
         let count = pulls.len().try_into().unwrap();
         let cards = self.created(5, count).await;
         for ((card, pull), n) in cards.iter().zip(pulls).zip(1..) {
-            self.written(6, &[to_pull(*card, n, *pull)]).await;
+            let linked = to_pull(*card, n, LinkKind::pull(), *pull);
+            self.written(6, &[linked]).await;
             self.advanced(8, lease, *card).await;
         }
         let open = pulls.iter().map(|n| (*n, Ok(found(*n, PullState::Open))));
@@ -124,11 +125,11 @@ impl Both {
     }
 }
 
-/// Returns a person's link numbered `n` on `card`, of the kind `pull`, to the pull numbered `to`.
-fn to_pull(card: CardId, n: u32, to: u32) -> board_ports::Line {
+/// Returns a person's link numbered `n` on `card`, of the kind `kind`, to the pull numbered `to`.
+fn to_pull(card: CardId, n: u32, kind: LinkKind, to: u32) -> board_ports::Line {
     let added = LinkAdded {
         link: link(n),
-        kind: LinkKind::pull(),
+        kind,
         target: Open::Known(Target::Address(pull(to).to_string())),
     };
     line(card, Event::LinkAdded(added))
@@ -163,23 +164,25 @@ fn commented() -> Scripted {
     forge
 }
 
-/// A delivery brings forward the reading of each card of its organisation that holds a link to the pull that it names, and of no other card, there or in another organisation, though the two organisations' cards share their ids and are linked to the same pull.
+/// A delivery brings forward the reading of each card of its organisation that holds a link to the pull that it names, of whatever kind, and of no other card, there or in another organisation, though the two organisations' cards share their ids and are linked to the same pull.
 ///
-/// Scenario: in `acme` cards 1 and 3 are linked to pull 1 and card 2 to pull 2, and in `beta` cards 1 and 2 are linked to pull 1; each one's pull was read at 10 s, open. A delivery that names pull 1 is kept in `acme`'s inbox, and the engine takes at 20 s in `acme`, and then in `beta`.
+/// Scenario: in `acme` cards 1 and 3 are linked to pull 1 and cards 2 and 4 to pull 2, and in `beta` cards 1 and 2 are linked to pull 1; each one's pull was read at 10 s, open. Card 4 of `acme` is then linked to pull 1 too, by a link of the kind `related`, which makes it no pull of the card. A delivery that names pull 1 is kept in `acme`'s inbox, and the engine takes at 20 s in `acme`, and then in `beta`.
 ///
 /// Expected behavior:
 /// - the engine takes the arrival 1 in `acme`, and finds nothing in `beta`;
-/// - in `acme` the readings of cards 1 and 3 are due at 20 s, and card 2's at 910 s, as it was;
+/// - in `acme` the readings of cards 1, 3 and 4 are due at 20 s, and card 2's at 910 s, as it was;
 /// - in `beta` those of cards 1 and 2 are due at 910 s, as they were.
 #[tokio::test]
 async fn a_delivery_brings_forward_the_reading_of_its_own_organisations_linked_cards_alone() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
-    for (name, pulls) in [("beta", &[1, 1][..]), ("acme", &[1, 2, 1])] {
+    for (name, pulls) in [("beta", &[1, 1][..]), ("acme", &[1, 2, 1, 2])] {
         both.within(name);
         both.keep(&policy()).await;
         both.reading(lease, pulls).await;
     }
+    let related = to_pull(card(4), 9, "related".parse().unwrap(), 1);
+    both.written(11, &[related]).await;
     both.delivered(1, "issue_comment", "comment").await;
 
     let mut seen = Vec::new();
@@ -190,8 +193,9 @@ async fn a_delivery_brings_forward_the_reading_of_its_own_organisations_linked_c
     }
     both.remove().await;
 
-    let acme = vec![(card(1), at(20)), (card(2), at(910)), (card(3), at(20))];
-    let beta = vec![(card(1), at(910)), (card(2), at(910))];
+    let due = |n, seconds| (card(n), at(seconds));
+    let acme = vec![due(1, 20), due(2, 910), due(3, 20), due(4, 20)];
+    let beta = vec![due(1, 910), due(2, 910)];
     assert_eq!(seen, [(Ok(taken(1)), acme), (Ok(Taking::Nothing), beta)]);
 }
 
@@ -314,7 +318,8 @@ async fn a_delivery_is_taken_though_it_brings_no_reading_forward() {
             both.reading(lease, &[2]).await;
         } else {
             let made = both.created(5, 1).await[0];
-            both.written(6, &[to_pull(made, 1, 1)]).await;
+            let linked = to_pull(made, 1, LinkKind::pull(), 1);
+            both.written(6, &[linked]).await;
             if name != "epsilon" {
                 both.advanced(8, lease, made).await;
             }

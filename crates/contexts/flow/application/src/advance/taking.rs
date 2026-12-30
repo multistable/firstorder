@@ -23,7 +23,7 @@ use crate::{EngineParts, Failure};
 pub enum Taking {
     /// The inbox holds no arrival that is not taken.
     Nothing,
-    /// The arrival of this number was taken, and what it owes is kept, or it owes nothing: what is told of an attempt owes the card's log, and a delivery that names a pull the reading of that pull, on each card that holds a link to it.
+    /// The arrival of this number was taken, and what it owes is kept, or it owes nothing: what is told of an attempt owes the card's log, and a delivery that names a pull the reading of the pulls of each card that holds a link to it, of whatever kind.
     Taken(Taken),
     /// The next arrival was a delivery that brings no reading forward, for the reason given. It was taken, so that no other waits behind it.
     Dropped(Dropped),
@@ -39,7 +39,7 @@ pub enum Taking {
     Overtaken,
 }
 
-/// Takes the next arrival of the organisation's inbox, past the last that the engine took, for the engine whose lease is numbered `lease`, on `parts`, those of the organisation, as its platform's actor. A delivery (of the forge) brings forward the reading of the pull that it names on each card that holds a link to it, in one unit fenced for that lease, by no policy and with no line. What is told of an attempt is taken so: in one unit, fenced for that lease, it locks the arrival's card and the card's attempts, writes the line that the arrival owes the card's log, where it owes one, marks the arrival taken, and moves on what the engine has taken: all of it is kept, or none.
+/// Takes the next arrival of the organisation's inbox, past the last that the engine took, for the engine whose lease is numbered `lease`, on `parts`, those of the organisation, as its platform's actor. A delivery (of the forge) brings forward the reading of the pulls of each card that holds a link, of whatever kind, to the pull that it names, in one unit fenced for that lease, by no policy and with no line. What is told of an attempt is taken so: in one unit, fenced for that lease, it locks the arrival's card and the card's attempts, writes the line that the arrival owes the card's log, where it owes one, marks the arrival taken, and moves on what the engine has taken: all of it is kept, or none.
 ///
 /// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that was heard to run writes that once, as [`heard_line`] judges. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, and [`ended_line`] where what ran it says that it has ended, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where one is removed and nothing is written, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go, and has failed since when it had. What it had spent, only what ran it says, as it says that it has ended: a loss that its pool or its runner (of a pool) told names none, and a turn's end counts nothing for it.
 ///
