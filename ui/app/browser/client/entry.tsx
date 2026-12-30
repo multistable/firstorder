@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+// The page of a piece as its adapter reads it, put in the document of the built app by the test beside
+// this folder: the bundle draws no page yet, since the adapter lacks what is invented here. Restart,
+// which the adapter leaves out, is added too, so that the page's menu holds two acts.
+import { createRoot } from "react-dom/client";
+
+import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
+import { PiecePage } from "../../src/pages/piece/piece.tsx";
+import type { PiecePort } from "../../src/pages/piece/port.ts";
+import { lacking } from "../../tests/helpers/card.ts";
+
+/** Returns the port with Restart, which does what the invented Pause does. */
+function restarts(port: PiecePort): PiecePort {
+  return { ...port, acts: { ...port.acts, restart: port.acts.pause } };
+}
+
+const at = { org: "quillmoor", piece: "PLT-28", now: "2026-12-10T14:20:00Z" };
+const given = await pieceOf({ url: location.origin, token: "invented" }, at, lacking());
+if (given.kind === "drawn") {
+  const root = document.createElement("div");
+  document.body.append(root);
+  createRoot(root).render(<PiecePage port={restarts(given.port)} />);
+}
