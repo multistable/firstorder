@@ -4,6 +4,7 @@
 mod claim;
 mod pause;
 
+use wire::access::Kind;
 use wire::flow::{RunnerBuild, RunnerId, RunnerVersion};
 use wire::object::Id;
 
@@ -20,6 +21,24 @@ pub struct Slots {
     pub build: u16,
     /// How many investigations.
     pub investigate: u16,
+}
+
+impl Slots {
+    /// Returns each kind of session that this program knows, once, with how many of its turns the pool runs at once: the one list from which whatever counts slots, or finds an offer (of an attempt) for them, takes its kinds. A kind that the program gains, and that is not here, does not compile.
+    #[must_use]
+    pub const fn by_kind(self) -> [(Kind, u16); 2] {
+        // The slots are named in full, so that a count that they gain is given here too.
+        let Self { build, investigate } = self;
+        [(Kind::Build, build), (Kind::Investigate, investigate)]
+    }
+
+    /// Returns the place of how many turns of `kind` the pool runs at once.
+    const fn of_mut(&mut self, kind: Kind) -> &mut u16 {
+        match kind {
+            Kind::Build => &mut self.build,
+            Kind::Investigate => &mut self.investigate,
+        }
+    }
 }
 
 /// How a pool proves itself: what its runner (of a pool) shows when it calls the program. Whoever makes the pool answers for the texts, which nothing here judges.
