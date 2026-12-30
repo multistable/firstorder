@@ -34,6 +34,7 @@ Owns:
 - **port (of a page)**: the type that says what a page draws and what it may do, in the page's own `port.ts`. Another sense than a context's port, which its `infrastructure` implements, and than a port that a program listens on.
 - **act (of a page)**: one of the calls that a page's port has, which ends as done or as the server's refusal.
 - **adapter (of a page)**: what gives a page's port by the TypeScript client's calls. Another sense than a context's.
+- **sender (of a page)**: what sends a page's commands, one for as long as the page lives: it makes the key of each, and keeps the key of one that may have been written though no answer says so. Another sense than board's `Sender`, who sends a command to it, and than a delivery's.
 - **signed board**: a board of `ui/design-system/canvases/screens/`, which the maintainer signed off as a screen. Its record is `sign-off.md` beside it.
 - **departure (from a board)**: markup that a page draws otherwise than its board, since a rule asks for it, and that is drawn alike.
 - **bundle**: `ui/bundle/files/`, the built app, which git does not hold.
