@@ -4,7 +4,7 @@
 use pg::TestDatabase;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 23] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 24] = [
     // The program's start, which reads whether the tables fit its migrations.
     (TestDatabase::ROLES.callers, "access_migrations", "SELECT"),
     // `actor`, as the first token keeps its person's actor.
@@ -48,13 +48,15 @@ pub(crate) const GRANTED: [(&str, &str, &str); 23] = [
     ),
     // `signing_in` and `of_member`, which find members alone.
     (TestDatabase::ROLES.callers, "members", "SELECT"),
-    // `token`, which reads whether the request's organisation was removed, and `signing_in`
+    // `token` and `route`, which read whether the organisation was removed, and `signing_in`
     // and `of_member`, which find no member of one that was.
     (TestDatabase::ROLES.callers, "organisations", "SELECT"),
     // `revoke_grant`, as a grant is revoked.
     (TestDatabase::ROLES.callers, "revocations", "INSERT"),
     // `grants` and `grant`, which read whether a grant is revoked.
     (TestDatabase::ROLES.callers, "revocations", "SELECT"),
+    // `route`, as what an outside service sends is read for whose it is.
+    (TestDatabase::ROLES.callers, "routes", "SELECT"),
     // `keep_token`, as the first token is kept, and a pool's as the pool is made.
     (TestDatabase::ROLES.callers, "tokens", "INSERT"),
     // `token`, as a request's token is read; and `live`, as the first token asks whether
