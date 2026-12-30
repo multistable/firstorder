@@ -3,10 +3,41 @@
 //     pnpm --dir typescript/firstorder run generate
 
 import type * as cardView from "../contracts/card-view.ts";
+import type * as cardsPage from "../contracts/cards-page.ts";
 import type * as commands from "../contracts/commands.ts";
 import type * as committed from "../contracts/committed.ts";
 import { type Credentials, send } from "../send.ts";
 import type * as parameters from "./parameters.ts";
+
+/** Lists a page of the open cards that the caller may read, the newest first, and beside it how many stand in the columns of each role and since when the oldest does, over every page. Each name of the query that is given narrows both further, but `role`, which narrows the page alone. A card that the read of a card would not show the caller is in no page and in no count, and nothing in the answer says so; one on a board that the policy hides is listed only where `board` names that board. Where more follow, the page's `after` says after which card the next begins: ask again with it, and with the rest of the query as it was. It asks the permission `card.read`. */
+export function list(
+  credentials: Credentials,
+  at: parameters.Org &
+    parameters.OfBoard &
+    parameters.OfRole &
+    parameters.OfOwner &
+    parameters.OfHolder &
+    parameters.OfTag &
+    parameters.OfType &
+    parameters.Limit &
+    parameters.AfterCard,
+): Promise<cardsPage.Answered | cardsPage.Refused> {
+  return send(credentials, {
+    method: "GET",
+    path: "/v1/orgs/{org}/cards",
+    parts: { org: at.org },
+    query: {
+      board: at.ofBoard,
+      role: at.ofRole,
+      owner: at.ofOwner,
+      holder: at.ofHolder,
+      tag: at.ofTag,
+      type: at.ofType,
+      limit: at.limit,
+      after: at.afterCard,
+    },
+  });
+}
 
 /** Creates a new card. It asks `card.take` too where it takes the card, and for each tag that it names what adding that tag asks. It asks the permission `card.create`. */
 export function create(

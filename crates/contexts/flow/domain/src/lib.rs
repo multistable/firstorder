@@ -37,6 +37,6 @@ pub use share::{Balance, Balances, Level, Share, allowance, share};
 pub use situation::{Decided, Gate, Situation};
 pub use step::{Step, next_step};
 pub use turn::{
-    Ended, GoneLine, Phase, Running, StopLine, TURN_MINUTES, Turn, claim_line, gone_line,
-    limit_line, lost_line, start_line, stop_line,
+    Ended, GoneLine, Phase, Running, StopLine, TURN_MINUTES, Turn, claim_line, ended_line,
+    gone_line, heard_line, limit_line, lost_line, start_line, stop_line,
 };

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel and its owner, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Which of its texts hide something is in `hidden`, and the feed's pages, as each caller reads them, in `feed`.
+//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel and its owner, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Which of its texts hide something is in `hidden`, the feed's pages, as each caller reads them, in `feed`, and the list of the open cards in `listed`.
 
 mod closed;
 mod feed;
 mod hidden;
+mod listed;
 
 use firstorder_board_application::{Engineer, Judging, Presence, Store};
 use wire::Sample;

@@ -6,11 +6,12 @@
 use std::fmt::{self, Display, Formatter};
 
 use super::cards::CARDS;
-use super::{feed, policy, pools, runners, settings, tags};
+use super::{feed, listed, policy, pools, runners, settings, tags};
 use crate::access::Permission;
 
-/// The rows of the table, by the collection that they are of.
+/// The rows of the table, by the collection that they are of. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
 const TABLE: &[&[Endpoint]] = &[
+    listed::ROWS,
     CARDS,
     feed::ROWS,
     settings::ROWS,
@@ -118,6 +119,20 @@ pub enum Query {
     Limit,
     /// [`AFTER`](super::AFTER): the id after which a page of a collection begins.
     AfterId,
+    /// [`AFTER`](super::AFTER): the card after which a page of a list of cards begins, by the number of the line that created it.
+    AfterCard,
+    /// [`OF_BOARD`](super::OF_BOARD): the board whose cards alone a list holds.
+    OfBoard,
+    /// [`OF_ROLE`](super::OF_ROLE): the role whose columns' cards alone a page of a list holds.
+    OfRole,
+    /// [`OF_OWNER`](super::OF_OWNER): the person whose cards alone, by their owner, a list holds.
+    OfOwner,
+    /// [`OF_HOLDER`](super::OF_HOLDER): the holder whose cards alone a list holds.
+    OfHolder,
+    /// [`OF_TAG`](super::OF_TAG): the tag whose cards alone a list holds.
+    OfTag,
+    /// [`OF_TYPE`](super::OF_TYPE): the type whose cards alone a list holds.
+    OfType,
 }
 
 /// What an endpoint takes beside its path and its query.

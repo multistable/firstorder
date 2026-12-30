@@ -13,14 +13,16 @@ use std::sync::{Arc, Mutex};
 use board_application::Read;
 use board_ports::{
     Arrival, ArrivalNumber, Chained, Facts, Failure as Board, Followed, KeptArrival, KeptObject,
-    KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, PolicyAndObjects, Replay,
-    Wanted,
+    KeptPolicy, KeptReceipt, Line, ListReader, ListedCards, Locking, Paged, PolicyAndObject,
+    PolicyAndObjects, Replay, Wanted,
 };
 use flow_application::{KeptAttempt, OfferTo};
 use flow_ports::Failure as Flow;
 use tokio::sync::Notify;
 use wire::Time;
-use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
+use wire::board::{
+    ActorId, BoardId, CardFilter, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq,
+};
 use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
 use wire::log::Entry;
 use wire::object::Id;
@@ -268,6 +270,17 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
     async fn linked(&self, address: &str) -> Result<Vec<CardId>, Board> {
         let acting = self.store.linked(address);
         self.stall.through("linked", acting).await
+    }
+
+    async fn listed(
+        &self,
+        reader: &ListReader,
+        filter: &CardFilter,
+        after: Option<Seq>,
+        limit: NonZeroU16,
+    ) -> Result<ListedCards, Board> {
+        let acting = self.store.listed(reader, filter, after, limit);
+        self.stall.through("listed", acting).await
     }
 
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Board> {

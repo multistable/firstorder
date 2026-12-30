@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Which member whoever proved an identity is: the invitation by which a member first signs in, the binding that ties them to one identity from then on, what a first time is refused for, in order, and a member's unbinding.
+//! Which member whoever proved an identity is: the invitation by which a member first signs in, the binding that ties them to one identity from then on, what a first time is refused for, in order, and a member's unbinding. In `browsers`, the sign-in of the browser of whoever is signed in.
+
+#[cfg(test)]
+mod browsers;
 
 use firstorder_access_domain::sign_in::{
     Binding, ClaimedAddress, Claims, Digest, Identity, Invitation, InvitationCode, Issuer, Linked,
@@ -161,12 +164,18 @@ fn an_identity_signs_in_its_own_member_whatever_comes_with_it() {
         [invited.clone(), bound.clone()],
     ];
 
-    for said in [
-        ClaimedAddress::Verified(address(HERS)),
-        ClaimedAddress::Verified(address("other@example.com")),
-        ClaimedAddress::Verified(address("nobody@example.com")),
-        ClaimedAddress::Unverified,
-        ClaimedAddress::Unsaid,
+    for (case, said) in [
+        ("hers", ClaimedAddress::Verified(address(HERS))),
+        (
+            "the other member's",
+            ClaimedAddress::Verified(address("other@example.com")),
+        ),
+        (
+            "nobody's",
+            ClaimedAddress::Verified(address("nobody@example.com")),
+        ),
+        ("not verified", ClaimedAddress::Unverified),
+        ("nothing said", ClaimedAddress::Unsaid),
     ] {
         for shown in [None, Some(COUNTED)] {
             for members in &orders {
@@ -177,7 +186,7 @@ fn an_identity_signs_in_its_own_member_whatever_comes_with_it() {
                 assert_eq!(
                     admitted_as(claims, shown, members, 60),
                     Ok(known(2)),
-                    "{said:?}, {shown:?}, {members:?}"
+                    "{case}, {shown:?}, {members:?}"
                 );
             }
         }

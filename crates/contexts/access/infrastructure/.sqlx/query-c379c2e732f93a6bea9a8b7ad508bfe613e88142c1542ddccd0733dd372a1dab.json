@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT sign_ins.member FROM sign_ins\n        JOIN organisations ON organisations.id = sign_ins.org\n        WHERE sign_ins.org = $1::text AND sign_ins.secret = $2\n        AND organisations.removed IS NULL\n        AND sign_ins.used > clock_timestamp() - $3::bigint * interval '1 second'\n        AND sign_ins.made > clock_timestamp() - $4::bigint * interval '1 second'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "member",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sign_ins",
+            "name": "member"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c379c2e732f93a6bea9a8b7ad508bfe613e88142c1542ddccd0733dd372a1dab"
+}

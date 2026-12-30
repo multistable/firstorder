@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The query of a read of the feed, as the transport writes it. Held here since a test of this row opens no socket, so no caller can show the path that a call is made to.
+//! The query of a read of the feed and of one of the list of cards, as the transport writes each. Held here since a test of this row opens no socket, so no caller can show the path that a call is made to.
 
-use wire::board::{CardId, Seq};
+use wire::board::{ActorId, CardFilter, CardId, Holder, Role, Seq};
 
-use super::asked;
+use super::{asked, narrowed};
 
 /// A read of the feed asks for where its page begins and for its card under the names that the endpoint reads, and for neither where neither is given.
 ///
@@ -30,6 +30,52 @@ fn a_read_of_the_feed_asks_for_its_line_and_its_card() {
             "?after=120".to_owned(),
             format!("?card={card}"),
             String::new(),
+        ]
+    );
+}
+
+/// A read of the list of cards asks for each of what narrows it, under the name that the endpoint reads, and for nothing that is not given; and a value holds no character that a query sets apart.
+///
+/// Scenario: the query is written for a page of 20 after the line 120 of a list narrowed in every way, by the board `a&b`, whose name a query would end at its `&`; for one of a list that nothing narrows, from the newest; and for one of each of the types `bug fix`, `bug+fix`, `bug%2Bfix` and `défaut`.
+///
+/// Expected behavior:
+/// - the first holds each name once, with its value, the holder as the endpoint reads one, and then the page's `after` and `limit`;
+/// - the second holds `limit` alone;
+/// - each type's value is written in letters, digits, `-`, `.`, `_` and `~`, and any other byte as `%` and its two hex digits: a space as `%20`, a plus as `%2B`, and a percent sign as `%25`.
+#[test]
+fn a_read_of_the_list_asks_for_what_narrows_it_in_what_a_query_may_hold() {
+    let actor = ActorId::numbered(5);
+    let whole = CardFilter {
+        board: Some("a&b".parse().unwrap()),
+        role: Some(Role::NeedsPerson),
+        owner: Some(actor),
+        holder: Some(Holder::NoOne),
+        tag: Some("needs-word".parse().unwrap()),
+        r#type: Some("bug".parse().unwrap()),
+    };
+    let of_type = |named: &str| CardFilter {
+        r#type: Some(named.parse().unwrap()),
+        ..CardFilter::default()
+    };
+
+    assert_eq!(
+        narrowed(&whole, Seq::new(120), 20),
+        format!(
+            "?board=a%26b&role=needs_person&owner={actor}&holder=no_one&tag=needs-word&type=bug&after=120&limit=20"
+        )
+    );
+    assert_eq!(narrowed(&CardFilter::default(), None, 100), "?limit=100");
+    assert_eq!(
+        ["bug fix", "bug+fix", "bug%2Bfix", "d\u{e9}faut"].map(|named| narrowed(
+            &of_type(named),
+            None,
+            1
+        )),
+        [
+            "?type=bug%20fix&limit=1",
+            "?type=bug%2Bfix&limit=1",
+            "?type=bug%252Bfix&limit=1",
+            "?type=d%C3%A9faut&limit=1",
         ]
     );
 }
