@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
 """The cases of the commands of `package.py`, as a person or a workflow runs them."""
 
+import hashlib
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -10,12 +12,16 @@ import tomllib
 from pathlib import Path
 
 from producer.binaries import stand_in_binary
+from producer.cases.charts import IMAGE, PAGE, VERSION, chart_checkout, laid, read
 from producer.cases.image import wheels
+from producer.cases.merges import commit
 from producer.cases.outcomes import Cases, command
 from producer.cases.planted import laid_out, of_system, recorded, stand_in_notices
 from producer.cases.stand_ins import stand_in_cargo, stand_in_checkout
-from producer.files import write_zip
+from producer.charts import NAME
+from producer.files import write_bytes, write_zip
 from producer.image import linux
+from producer.merges import alone, git
 from producer.notices import WRITTEN_FROM, keep
 from producer.release import PROGRAM, ROOT, Release
 
@@ -186,6 +192,76 @@ def workflow_cases(release: Release) -> Cases:
             )
         )
     return results
+
+
+def commit_case(release: Release) -> Cases:
+    """The case of the commit that `charts` gives the links: that of its own
+    checkout, here a stand-in, of one commit, with a chart. A program that
+    makes a tar of the folder that it is given stands where the pinned helm
+    does, and is pinned there by its hash."""
+    script = f"""#!/bin/sh
+# As `helm package <chart> --destination <folder>` runs.
+tar -czf "$4/some-{VERSION}.tgz" -C "$2/.." some
+"""
+    pinned = hashlib.sha256(script.encode()).hexdigest()
+    tools = f'[[tool]]\nname = "helm"\nversion = "0.0.0"\nprogram_sha256 = "{pinned}"\n'
+    with tempfile.TemporaryDirectory() as folder:
+        checkout = chart_checkout(Path(folder) / "checkout")
+        some = laid(checkout / "charts")
+        write_bytes(checkout / "tools" / "xtask" / "tools.toml", tools.encode())
+        write_bytes(checkout / "target" / "tools" / "bin" / "helm", script.encode(), 0o755)
+        line = ["git", "init", "--quiet", "-b", "main", str(checkout)]
+        subprocess.run(line, check=True, env=alone())
+        commit(checkout, {}, "a chart")
+        head = git(checkout, "rev-parse", "HEAD").strip()
+        out = Path(folder) / "out"
+        given = ("--version", VERSION, "--image", IMAGE, "--out", str(out))
+        ran = command("charts", *given, str(some), root=checkout)
+        whole = f"{release.repository}/blob/{head}/charts/some/Chart.yaml"
+        return [
+            (
+                "`charts` gives each link of a page the commit that its checkout stands at",
+                ran.returncode == 0
+                and read(out / f"some-{VERSION}.tgz", "README.md")
+                == PAGE.replace("Chart.yaml", whole),
+            )
+        ]
+
+
+def published_cases() -> Cases:
+    """The cases of the charts of `image.yml`: the job that packs them takes the
+    list of `chart-matrix` alone, and hands that same list on as the matrix of
+    the job that pushes them, so that no chart is packed and not pushed; and
+    the job that pushes takes the names that the packing takes, and no other.
+    They read each line of the workflow that sets the list, hands it on or
+    takes it, each that packs a chart, and the one that judges a name, and run
+    none."""
+    workflow = (ROOT / ".github" / "workflows" / "image.yml").read_text(encoding="utf-8")
+    lines = [line.strip() for line in workflow.splitlines()]
+    pack = "python3 -I packaging/package.py"
+    listed = re.compile(r"matrix:|[^#]*(?:matrix=|\bfolders\b|package\.py charts\b)")
+    return [
+        (
+            "`image.yml` packs each chart that `chart-matrix` names, and pushes each that it packs",
+            [line for line in lines if listed.match(line)]
+            == [
+                "matrix: ${{ steps.pack.outputs.matrix }}",
+                f"matrix=$({pack} chart-matrix)",
+                'mapfile -t folders < <(jq -r \'"charts/" + .include[].chart\' <<< "$matrix")',
+                (
+                    f'{pack} charts --version "$VERSION" --image "$image" '
+                    '--out packages "${folders[@]}"'
+                ),
+                'echo "matrix=$matrix" | tee -a "$GITHUB_OUTPUT"',
+                "matrix: ${{ fromJSON(needs.charts.outputs.matrix) }}",
+            ],
+        ),
+        (
+            "`image.yml` pushes a chart under a name of the form that the packing holds it to",
+            [line.partition(" || refuse ")[0] for line in lines if "$CHART =~" in line]
+            == [f"[[ $CHART =~ ^{NAME.pattern}$ ]]"],
+        ),
+    ]
 
 
 def door_case(release: Release) -> Cases:
