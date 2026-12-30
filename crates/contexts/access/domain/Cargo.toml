@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-domain"
-description = "Access's rules: a token of ours, its type and its hash; a person's address as access keeps it; the owners, for the first of whom a first token can be kept, though no command asks for that, since `org create` has one kept for its first admin and `up` for the person who runs it; the default roles and what each relation gives; a request to sign in, with what its return and its identity token are judged by; and a member's invitation and binding, by which they sign in."
+description = "Access's rules: a token of ours, its type and its hash; a person's address as access keeps it; the owners, for the first of whom a first token can be kept, though no command asks for that, since `org create` has one kept for its first admin and `up` for the person who runs it; the default roles and what each relation gives; a request to sign in, with what its return and its identity token are judged by; a member's invitation and binding, by which they sign in; and a browser's sign-in."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,11 +14,12 @@ workspace = true
 
 [dependencies]
 # A token's 43 characters and its checksum's 6: its 32 random bytes and the checksum's 4,
-# in the URL-safe alphabet; and the 43 of each value of a request to sign in and of an
-# invitation's code.
+# in the URL-safe alphabet; and the 43 of each value of a request to sign in, of an
+# invitation's code and of the secret of a browser's sign-in.
 base64.workspace = true
 # A token's hash, the one thing of it that is kept, and its checksum; the digests and the
-# challenge of a request to sign in; and the digest of an invitation's code.
+# challenge of a request to sign in; and the digests of an invitation's code and of the
+# secret of a browser's sign-in.
 sha2 = { version = "0.11.3", default-features = false }
 wire.workspace = true
 

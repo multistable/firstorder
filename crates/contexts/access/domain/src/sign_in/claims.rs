@@ -301,7 +301,7 @@ impl Debug for Proven {
 pub fn judge(
     claims: Claims,
     expected: &Expected,
-    returned: &Returned<'_>,
+    returned: &Returned,
     at: Time,
 ) -> Result<Proven, NotProven> {
     if claims.issuer != expected.issuer {

@@ -75,7 +75,7 @@ pub async fn admit<S: SignIns>(
     store: &S,
     unit: S::Unit,
     proven: &Proven,
-    returned: &Returned<'_>,
+    returned: &Returned,
 ) -> Result<Result<(S::Unit, Admitted), NotAdmitted>, Failure> {
     if !store.is_of(&returned.request().organisation) {
         return Err(Failure::Misused(
