@@ -63,6 +63,8 @@ impl From<NoAttempt> for NoBearer {
 ///
 /// A token is judged once, as its call arrives: a call that waits, for 30 seconds at the most, is answered though its token ends meanwhile.
 ///
+/// A token has more than one text that says its attempt: beside a signature (r, s), (r, n − s) holds too, where n is the order of the curve, and whoever holds the one can write the other. So no caller of this may know a token again, or bar one, by its text or by a hash of it.
+///
 /// # Errors
 ///
 /// [`NoAttempt`], whose `NoBearer` is the refusal. Nothing that a text says is read before its signature holds, but the organisation and the key that it names.

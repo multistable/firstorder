@@ -3,6 +3,7 @@
 
 use access_application::{Token, TokenType};
 use base64::Engine;
+use base64::alphabet::URL_SAFE;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use flow_application::{AttemptBearer, NoAttempt, NoBearer, attempt_of};
 use serde_json::{Value, json};
@@ -27,6 +28,14 @@ async fn token(org: &str, says: &str, named: &Keys, keys: &Keys) -> String {
     format!("{signed}.{}", URL_SAFE_NO_PAD.encode(signature.bytes()))
 }
 
+/// Returns `shown` with its last character moved by one in the alphabet: of its six bits the last two are of no byte, and one of them is then set.
+fn moved(shown: &str) -> String {
+    let last = shown.chars().next_back().unwrap();
+    let mut from_last = URL_SAFE.as_str().chars().skip_while(|next| *next != last);
+    let next = from_last.nth(1).unwrap();
+    format!("{}{next}", shown.strip_suffix(last).unwrap())
+}
+
 /// Judges `shown` as a request at the address of `acme` shows it, at a minute before the end that [`SAYS`] says, by `keys`.
 fn judged(shown: &str, keys: &Keys) -> Result<AttemptBearer, NoAttempt> {
     attempt_of("acme", Some(shown), time("2027-01-01T00:29:00Z"), keys)
@@ -34,13 +43,13 @@ fn judged(shown: &str, keys: &Keys) -> Result<AttemptBearer, NoAttempt> {
 
 /// A token says its attempt until it ends, at its own organisation's address alone, and each text that says none is told by the first reason for it.
 ///
-/// Scenario: a token of `acme` that ends at 00:30:00 is checked at a second before, and at that time; at `beta`'s address, once it ended too; with one character of what it says changed; where another key signed it under its own key's name, once it ended too; and with a key's name that no key has. Then: no token; the empty text; the token with no signature; with a second one; and a signed one that says no attempt.
+/// Scenario: a token of `acme` that ends at 00:30:00 is checked at a second before, and at that time; at `beta`'s address, once it ended too; with one character of what it says changed; where another key signed it under its own key's name, once it ended too; and with a key's name that no key has. Then: no token; the empty text; the token with no signature; with a second one; with one `=` after it, and with two, as a text in base64 may be filled up; with its last character moved by one, which another reader takes for the same bytes; and a signed one that says no attempt.
 ///
 /// Expected behavior:
 /// - at a second before its end, the token says its card, its turn, its number, its session's kind and its end; at its end it has ended;
 /// - at another organisation's address it is of elsewhere, ended or not;
 /// - what was changed, what another key signed and what an unknown key is named for is not signed, ended or not;
-/// - each of the others is no token of ours.
+/// - each of the others is no token of ours, so a signature is written in one way alone.
 #[tokio::test]
 async fn a_token_says_its_attempt_or_the_first_reason_why_not() {
     let folder = Folder::new("judged");
@@ -56,6 +65,8 @@ async fn a_token_says_its_attempt_or_the_first_reason_why_not() {
     let unknown = token("acme", SAYS, &other, &other).await;
     let unsigned = good.rsplit_once('.').unwrap().0;
     let twice = format!("{good}.{}", good.rsplit_once('.').unwrap().1);
+    let [filled, filled_twice] = ["=", "=="].map(|more| format!("{good}{more}"));
+    let moved = moved(&good);
     let empty = token("acme", "{}", &own, &own).await;
 
     assert_eq!(bearer, serde_json::from_str::<Value>(SAYS).unwrap());
@@ -77,13 +88,20 @@ async fn a_token_says_its_attempt_or_the_first_reason_why_not() {
             "{shown}"
         );
     }
-    for shown in ["", unsigned, &twice, &empty] {
-        assert_eq!(
-            judged("acme", shown, before),
-            Err(NoAttempt::NotOurs),
-            "{shown}"
-        );
-    }
+    let none = [
+        ("no text", ""),
+        ("no signature", unsigned),
+        ("two signatures", &twice),
+        ("one `=`", &filled),
+        ("two `=`", &filled_twice),
+        ("a bit of no byte", &moved),
+        ("no attempt", &empty),
+    ];
+    let ours = none
+        .into_iter()
+        .filter(|(_, shown)| judged("acme", shown, before) != Err(NoAttempt::NotOurs))
+        .map(|(what, _)| what);
+    assert_eq!(ours.collect::<Vec<_>>(), [""; 0]);
     assert_eq!(
         attempt_of("acme", None, before, &own),
         Err(NoAttempt::NotOurs)

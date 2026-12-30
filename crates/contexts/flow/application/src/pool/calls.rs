@@ -57,7 +57,7 @@ pub trait PoolCalls: Send + Sync {
     ///
     /// # Errors
     ///
-    /// As every call fails, and [`Failure::NoToken`] where an attempt token could not be signed. The judging was kept by then, since each token is signed once the unit is, so that nothing outside the store is asked while a unit is open. It costs the pool nothing: no call listed what it claimed, so its next call is handed each attempt again, under a new token.
+    /// As every call fails, and [`Failure::NoToken`] where an attempt token could not be signed. The judging was kept by then, since each token is signed once the unit is, so that nothing outside the store is asked while a unit is open. What the pool claimed by it stays the pool's, and no call has listed it, so its next call that says what the pool holds is handed each of those attempts again, under a new token.
     fn claim(
         &self,
         id: &Id,

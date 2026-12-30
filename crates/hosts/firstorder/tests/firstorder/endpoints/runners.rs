@@ -58,7 +58,7 @@ pub(crate) async fn token(bound: &Bound, org: &str, pool: &str, byte: u8) -> Str
 }
 
 /// Returns the path of the call `name` of `local`'s pool `main`.
-fn path(name: &str) -> String {
+pub(crate) fn path(name: &str) -> String {
     format!("/v1/orgs/{LOCAL}/pools/main/runner/{name}")
 }
 

@@ -102,7 +102,7 @@ fn run(runner: &Runner, program: &ProgramOverHttp) -> (Finished, Vec<Went>) {
 }
 
 /// Offers `order`'s attempt on `test`, in a unit fenced for the lease of the engine that runs there, as that engine does.
-async fn offered(test: &TestDatabase, order: &WorkOrder) {
+pub(crate) async fn offered(test: &TestDatabase, order: &WorkOrder) {
     held(test).await;
     let board = PostgresStore::new(local(test));
     let attempts = PostgresAttempts::new(local(test));
