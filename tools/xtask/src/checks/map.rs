@@ -17,6 +17,9 @@ use crate::tool::{malformed, unreadable};
 /// The map's file, from the root.
 pub(crate) const FILE: &str = "crates/map.toml";
 
+/// What to do about a map that is not of its form. Each check that reads the map says it, so that one which does not parse is one failed tool to `verify`.
+pub(crate) const CORRECT: &str = "correct the file, whose comments say its form";
+
 /// The workspace's manifest, from the root.
 const MANIFEST: &str = "Cargo.toml";
 
@@ -113,8 +116,7 @@ pub(crate) fn check(root: &Path) -> Result<Vec<Finding>, Failure> {
         }
     };
     let text = std::fs::read_to_string(root.join(FILE)).map_err(unread)?;
-    let fix = "correct the file, whose comments say its form";
-    let map: Map = toml::from_str(&text).map_err(|error| malformed(FILE, &error, fix))?;
+    let map: Map = toml::from_str(&text).map_err(|error| malformed(FILE, &error, CORRECT))?;
     let wrong = |what: &str| {
         let fix = format!("correct `{FILE}`, whose comments say its form");
         finding(FILE, 1, "map", what, &fix)
