@@ -3,32 +3,26 @@
 //!
 //! Four stores are wrapped, the board's, the flow's, that of the attempts and the flow's cell, and so is what gives the engine its parts in one organisation. Access's store and the board's cell are not: a beat calls each once, for a read, and the instants before that read and after it are those of the wrapped calls that come before it and after it.
 
+mod flow;
+
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::{Arc, Mutex};
 
-use access_infrastructure::PostgresStore as AccessStore;
 use board_application::Read;
-use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{
     Arrival, ArrivalNumber, Chained, Facts, Failure as Board, Followed, KeptArrival, KeptObject,
     KeptPolicy, KeptReceipt, Line, Locking, Paged, PolicyAndObject, Replay, Wanted,
 };
-use flow_application::{
-    EngineParts, Failure, KeptAttempt, Lease, LeaseNumber, OfferTo, Organisations, Place, Taken,
-};
-use flow_infrastructure::{PostgresAttempts, PostgresStore as FlowStore};
+use flow_application::{KeptAttempt, OfferTo};
 use flow_ports::Failure as Flow;
 use tokio::sync::Notify;
 use wire::Time;
-use wire::access::OrganisationId;
 use wire::board::{ActorId, BoardId, CardId, Command, CommandKey, PolicyNumber, Receipt, Seq};
 use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
 use wire::log::Entry;
 use wire::object::Id;
-
-use super::Within;
 
 /// Where an engine stops, among the calls that it makes of its stores in one beat, counted across them all.
 #[derive(Clone, Copy, Debug)]
@@ -365,135 +359,5 @@ impl<S: flow_ports::Attempts> flow_ports::Attempts for Stalled<S> {
     ) -> Result<S::Unit, Flow> {
         let acting = self.store.keep_lapsed(unit, card, turn, since);
         self.stall.through("keep_lapsed", acting).await
-    }
-}
-
-impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
-    type Unit = S::Unit;
-
-    async fn taken(&self, unit: S::Unit) -> Result<(S::Unit, Option<Taken>), Flow> {
-        self.stall.through("taken", self.store.taken(unit)).await
-    }
-
-    async fn take_to(&self, unit: S::Unit, last: Taken) -> Result<S::Unit, Flow> {
-        let acting = self.store.take_to(unit, last);
-        self.stall.through("take_to", acting).await
-    }
-
-    async fn count_failure(&self, unit: S::Unit, arrival: Taken) -> Result<(S::Unit, u32), Flow> {
-        let acting = self.store.count_failure(unit, arrival);
-        self.stall.through("count_failure", acting).await
-    }
-
-    async fn fence(&self, unit: S::Unit, number: LeaseNumber) -> Result<S::Unit, Flow> {
-        let acting = self.store.fence(unit, number);
-        self.stall.through("fence", acting).await
-    }
-
-    async fn make_place(&self, unit: S::Unit) -> Result<S::Unit, Flow> {
-        let acting = self.store.make_place(unit);
-        self.stall.through("make_place", acting).await
-    }
-
-    async fn place(&self, unit: S::Unit) -> Result<(S::Unit, Option<Seq>), Flow> {
-        self.stall.through("place", self.store.place(unit)).await
-    }
-
-    async fn mark_due(
-        &self,
-        unit: S::Unit,
-        cards: &[CardId],
-        at: Time,
-        through: Seq,
-    ) -> Result<S::Unit, Flow> {
-        let acting = self.store.mark_due(unit, cards, at, through);
-        self.stall.through("mark_due", acting).await
-    }
-
-    async fn due_at(&self, unit: S::Unit, card: CardId) -> Result<(S::Unit, Option<Time>), Flow> {
-        let acting = self.store.due_at(unit, card);
-        self.stall.through("due_at", acting).await
-    }
-
-    async fn keep_due(
-        &self,
-        unit: S::Unit,
-        card: CardId,
-        due: Option<Time>,
-    ) -> Result<S::Unit, Flow> {
-        let acting = self.store.keep_due(unit, card, due);
-        self.stall.through("keep_due", acting).await
-    }
-
-    async fn failing_since(
-        &self,
-        unit: S::Unit,
-        card: CardId,
-    ) -> Result<(S::Unit, Option<Time>), Flow> {
-        let acting = self.store.failing_since(unit, card);
-        self.stall.through("failing_since", acting).await
-    }
-
-    async fn keep_failing(
-        &self,
-        unit: S::Unit,
-        card: CardId,
-        since: Time,
-        due: Time,
-    ) -> Result<S::Unit, Flow> {
-        let acting = self.store.keep_failing(unit, card, since, due);
-        self.stall.through("keep_failing", acting).await
-    }
-
-    async fn due(&self, at: Time, limit: NonZeroU16) -> Result<Vec<CardId>, Flow> {
-        self.stall.through("due", self.store.due(at, limit)).await
-    }
-}
-
-impl<S: flow_ports::Cell> flow_ports::Cell for Stalled<S> {
-    async fn claim(&self) -> Result<Option<Lease>, Flow> {
-        self.stall.through("claim", self.store.claim()).await
-    }
-
-    async fn renew(&self, number: LeaseNumber) -> Result<Option<Time>, Flow> {
-        self.stall.through("renew", self.store.renew(number)).await
-    }
-
-    async fn give_back(&self, number: LeaseNumber) -> Result<(), Flow> {
-        let acting = self.store.give_back(number);
-        self.stall.through("give_back", acting).await
-    }
-
-    async fn places(&self) -> Result<Vec<(OrganisationId, Place)>, Flow> {
-        self.stall.through("places", self.store.places()).await
-    }
-
-    async fn organisations_due(&self) -> Result<Vec<OrganisationId>, Flow> {
-        let acting = self.store.organisations_due();
-        self.stall.through("organisations_due", acting).await
-    }
-}
-
-impl Organisations for Stalled<Within<'_>> {
-    type Parts = EngineParts<
-        Stalled<BoardStore>,
-        Stalled<FlowStore>,
-        Stalled<PostgresAttempts>,
-        AccessStore,
-    >;
-
-    /// The parts are given by one call of the stall, `parts`, whatever they read and keep of the platform's actor; the board's store, the flow's and that of the attempts among them are wrapped.
-    async fn parts(&self, organisation: &OrganisationId) -> Result<Self::Parts, Failure> {
-        let acting = self.store.parts(organisation);
-        let parts = self.stall.through("parts", acting).await?;
-        Ok(EngineParts {
-            board: self.stall.over(parts.board),
-            flow: self.stall.over(parts.flow),
-            attempts: self.stall.over(parts.attempts),
-            access: parts.access,
-            landing: parts.landing,
-            organisation: parts.organisation,
-            actor: parts.actor,
-        })
     }
 }

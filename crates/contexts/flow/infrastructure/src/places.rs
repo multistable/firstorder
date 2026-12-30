@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The engine's place in an organisation: how far it followed the log, read under its row's lock, and moved on, or made, by one statement; how far it took the arrivals, moved on by another, and how often it failed to take the next, counted by a third; and every organisation's place, read bound to none.
 
+use std::num::NonZeroU64;
+
 use flow_ports::{Failure, Place, Taken};
 use pg::Transaction;
 use wire::access::OrganisationId;
@@ -126,8 +128,8 @@ pub(crate) async fn take_to(
     last: Taken,
 ) -> Result<Transaction, Failure> {
     fenced(&unit, "`take_to` came in a unit that was not fenced.")?;
-    let last = number(
-        last,
+    let last = column(
+        last.get(),
         "`take_to` came with a number past those that the store keeps.",
     )?;
     let moved = sqlx::query_scalar!(
@@ -146,7 +148,7 @@ pub(crate) async fn take_to(
     ))
 }
 
-/// Counts one more failure of the taking of `arrival` in the organisation `org`, as the port's `count_failure` says, and makes the row where there is none, at no line followed; returns the count.
+/// Counts one more failure of the taking of the arrival numbered `arrival` in the organisation `org`, as the port's `count_failure` says, and makes the row where there is none, at no line followed; returns the count.
 ///
 /// # Errors
 ///
@@ -154,10 +156,10 @@ pub(crate) async fn take_to(
 pub(crate) async fn count_failure(
     mut unit: Transaction,
     org: &str,
-    arrival: Taken,
+    arrival: NonZeroU64,
 ) -> Result<(Transaction, u32), Failure> {
     fenced(&unit, "`count_failure` came in a unit that was not fenced.")?;
-    let arrival = number(
+    let arrival = column(
         arrival,
         "`count_failure` came with a number past those that the store keeps.",
     )?;
@@ -180,7 +182,7 @@ pub(crate) async fn count_failure(
     Ok((unit, failures))
 }
 
-/// Returns the number of `arrival` as a column keeps it, and [`Failure::Misused`] with `misused` where it is past what one keeps.
-fn number(arrival: Taken, misused: &'static str) -> Result<i64, Failure> {
-    i64::try_from(arrival.get().get()).map_err(|_| Failure::Misused(misused))
+/// Returns `number`, an arrival's, as a column keeps it, and [`Failure::Misused`] with `misused` where it is past what one keeps.
+fn column(number: NonZeroU64, misused: &'static str) -> Result<i64, Failure> {
+    i64::try_from(number.get()).map_err(|_| Failure::Misused(misused))
 }
