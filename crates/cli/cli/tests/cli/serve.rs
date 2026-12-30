@@ -456,8 +456,8 @@ fn the_program_takes_each_line_that_its_chart_passes_it() {
         &["serve", "front", "--metrics"],
         &["migrate"],
     ];
-    assert_eq!(told, parts);
     assert_eq!(taken(&lines), [true; 3], "{lines:?}");
+    assert_eq!(told, parts);
     assert_eq!(taken(&renamed), [true, false, true], "{renamed:?}");
 }
 

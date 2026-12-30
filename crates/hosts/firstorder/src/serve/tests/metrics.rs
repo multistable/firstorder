@@ -4,7 +4,6 @@
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::pin::pin;
 use std::time::Duration;
 
 use flow_application::hold_lease;
@@ -13,7 +12,7 @@ use pg::{TestDatabase, Timeouts};
 use tokio::net::TcpListener;
 
 use super::mounts::mounted;
-use super::{LOOPBACK, connected, fresh, fresh_with};
+use super::{LOOPBACK, WAIT, connected, fresh, fresh_with};
 use crate::serve::metrics::{beside, router};
 
 /// What the metrics say before the number of the gauge, with a space after the gauge's name.
@@ -131,7 +130,7 @@ async fn the_metrics_answer_503_and_no_number_once_the_database_is_gone() {
 
 /// Where the database is slow and not gone, since another session holds the fleet's table, the metrics answer 503 and no number once the database role's own wait for a lock ends, and not when the table is let go.
 ///
-/// Scenario: on a test database whose roles wait 300 ms for a lock, the migrations' database role takes the fleet's table for itself alone, and holds it for 30 s; the metrics are asked for, again and again, until an answer is no 200, each within the test's wait of 2 s.
+/// Scenario: on a test database whose roles wait 300 ms for a lock, the migrations' database role takes the fleet's table for itself alone, and holds it for 30 s; the metrics are asked for, again and again, until an answer is no 200, for the test's wait of 2 s at most.
 ///
 /// Expected behavior:
 /// - that answer comes while the table is still held;
@@ -145,23 +144,25 @@ async fn the_metrics_answer_503_once_the_wait_for_a_held_table_ends() {
     .await;
 
     let stalled = scraped(fleet(&test), async |listen| {
-        let mut holding =
-            pin!(test.kept("LOCK TABLE fleet IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(30)"));
-        loop {
-            let answered = tokio::select! {
-                biased;
-                ended = &mut holding => panic!("the table is held no longer: {ended:?}"),
-                answered = answer(listen, "/metrics") => answered,
-            };
-            if answered.0 != 200 {
-                break answered;
+        let holding = test.kept("LOCK TABLE fleet IN ACCESS EXCLUSIVE MODE; SELECT pg_sleep(30)");
+        let failing = async {
+            loop {
+                let answered = answer(listen, "/metrics").await;
+                if answered.0 != 200 {
+                    break answered;
+                }
             }
+        };
+        tokio::select! {
+            biased;
+            ended = holding => panic!("the table is held no longer: {ended:?}"),
+            answered = tokio::time::timeout(WAIT, failing) => answered,
         }
     })
     .await;
     test.remove().await.unwrap();
 
-    assert_eq!(stalled, bare(503));
+    assert_eq!(stalled, Ok(bare(503)));
 }
 
 /// The address of the metrics answers `/metrics` alone, and nothing of the API, of the server's health or of its pages, and it ends with the front.

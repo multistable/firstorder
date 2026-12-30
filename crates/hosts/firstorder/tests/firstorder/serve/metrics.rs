@@ -80,8 +80,8 @@ fn refused(listen: &str, metrics: &str) -> (Option<i32>, Value) {
     (exit, answer)
 }
 
-/// Fails the test where `run`, how a run of [`refused`] ended, is not the refusal of `address` as one of the metrics that is held already, whole.
-fn is_held(address: &str, run: &(Option<i32>, Value)) {
+/// Asserts that `run`, how a run of [`refused`] ended, is the refusal of `address` as one of the metrics that is held already, whole.
+fn assert_held(address: &str, run: &(Option<i32>, Value)) {
     let (exit, answer) = run;
     let refusal = json!({
         "code": "address_taken",
@@ -107,7 +107,7 @@ fn is_held(address: &str, run: &(Option<i32>, Value)) {
 fn an_address_of_the_metrics_that_is_held_is_refused_by_its_flag_before_anything_connects() {
     let held = TcpListener::bind(LOOPBACK).unwrap();
     let taken = held.local_addr().unwrap().to_string();
-    is_held(&taken, &refused(LOOPBACK, &taken));
+    assert_held(&taken, &refused(LOOPBACK, &taken));
 
     let twice = (0..TRIES).map(|_| {
         let one = let_go().to_string();
@@ -119,7 +119,7 @@ fn an_address_of_the_metrics_that_is_held_is_refused_by_its_flag_before_anything
         .into_iter()
         .find(|(_, (_, answer))| answer["error"]["details"]["listen"].is_null())
         .expect("the program takes the address to listen on, and then finds it held");
-    is_held(&one, &run);
+    assert_held(&one, &run);
 }
 
 /// An address of the metrics that is not this machine's is refused `usage` before anything connects, with the system's own words and a fix that names `--metrics`.
