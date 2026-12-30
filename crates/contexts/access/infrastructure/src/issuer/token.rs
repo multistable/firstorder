@@ -83,8 +83,14 @@ impl<'text> Token<'text> {
 
     /// Whether the token may be taken by the keys that the issuer publishes later than those by which it was refused for `why`: none of these is known to be its own. It names one that is not among them; or it names none, and none serves, several could, or the one that serves did not sign it. An issuer that names no key may show two for a while as it changes them, and one alone after. A token that names a key which is among them is refused by that key, and by no later one.
     pub(super) fn may_be_of_a_later_key(&self, why: Untrusted) -> bool {
-        let unsettled = matches!(why, Untrusted::SeveralKeys | Untrusted::Signature);
-        why == Untrusted::UnknownKey || (unsettled && self.key.is_none())
+        match why {
+            Untrusted::UnknownKey => true,
+            Untrusted::SeveralKeys | Untrusted::Signature => self.key.is_none(),
+            Untrusted::Unread
+            | Untrusted::Unsigned
+            | Untrusted::Method
+            | Untrusted::NotIdentity => false,
+        }
     }
 }
 
