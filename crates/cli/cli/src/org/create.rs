@@ -10,7 +10,7 @@ use super::list::ORG_LIST;
 use super::operate::{ADDRESS, Asked, FirstToken, ID, KeptWith, SERVER, Uncreated};
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
-use crate::database::database;
+use crate::database::{DATABASE_LOGIN, database, same_database};
 use crate::describe::describe;
 use crate::policy;
 use crate::words::{Flag, Form, Given, Place, Places, Unread};
@@ -18,10 +18,10 @@ use crate::words::{Flag, Form, Given, Place, Places, Unread};
 /// An organisation made on a database, with its first admin.
 pub const ORG_CREATE: Command = Command {
     words: "org create",
-    says: "Make an organisation with its first admin, under the id named after these words, on the database that `--database` or `FIRSTORDER_DATABASE` names, whole or not at all: its log, the default policy, and the person at the address of `--admin`, who is given the role `admin` in it, and with it an owner's part on every card of its boards; with `--policy`, the policy in that folder after the default; with `--first-token` and `--server`, which a line gives together or not at all, that admin's first token, written with that address of the server to that new file, and nowhere else; and give its id and that admin's.",
+    says: "Make an organisation with its first admin, under the id named after these words, on the database that `--database` or `FIRSTORDER_DATABASE` names, whole or not at all: its log, the default policy, and the person at the address of `--admin`, who is given the role `admin` in it, and with it an owner's part on every card of its boards; with `--policy`, the policy in that folder after the default; with `--first-token` and `--server`, which a line gives together or not at all, that admin's first token, written with that address of the server to that new file, and nowhere else; and give its id and that admin's. With `--database-login token` it logs in there by a token in the place of a password, which it signs with the identity that the cloud gives its workload.",
     effect: Effect::Writes,
     reversible: false,
-    external: false,
+    external: true,
     level: Level::Three,
     examples: &[
         "org create example --admin ada@example.com",
@@ -37,6 +37,7 @@ pub const ORG_CREATE: Command = Command {
             Flag::valued("--first-token").together_with("--server"),
             Flag::written("--server", SERVER).together_with("--first-token"),
             Flag::valued("--database").withheld(),
+            DATABASE_LOGIN,
         ],
         either: None,
     },
@@ -62,7 +63,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<OrgCreated> {
         Err(unread) => return misread(&ORG_CREATE, &unread),
     };
     let args = ORG_CREATE.args(given);
-    let database = match database(given.value("--database"), program.database) {
+    let database = match database(given, program.database) {
         Ok(database) => database,
         Err(refused) => return refused.envelope(&ORG_CREATE, args, None),
     };
@@ -88,11 +89,8 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<OrgCreated> {
             refused.envelope(&ORG_CREATE, args, Some(ORG_CREATE.again(given)))
         }
         Err(Uncreated::Unknown(refused)) => {
-            let there = match given.value("--database") {
-                Some(database) => Given::default().with("--database", database),
-                None => Given::default(),
-            };
-            refused.offering(&ORG_CREATE, args, vec![ORG_LIST.again(&there), describe()])
+            let list = ORG_LIST.again(&same_database(given));
+            refused.offering(&ORG_CREATE, args, vec![list, describe()])
         }
     }
 }

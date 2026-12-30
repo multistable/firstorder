@@ -22,6 +22,11 @@ impl Addresses for Asked {
         None
     }
 
+    fn gives_password(&self) -> bool {
+        self.asked.set(true);
+        false
+    }
+
     fn read(&self, _: &str) -> AddressRead {
         self.asked.set(true);
         AddressRead::Address

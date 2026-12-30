@@ -40,19 +40,19 @@ fn barred(opening: &str) -> Option<u64> {
 }
 
 /// Returns the pod of each workload of `copy`, or none where `copy` does not read as YAML.
-fn pods(copy: &str) -> Option<Vec<Value>> {
+pub(super) fn pods(copy: &str) -> Option<Vec<Value>> {
     let read = manifests(copy).ok()?;
     let pod = |manifest: &Value| manifest.pointer("/spec/template/spec").cloned();
     Some(read.iter().filter_map(|one| pod(&one.value)).collect())
 }
 
 /// Returns what the list `name` of `of` holds, and nothing where it has none.
-fn listed<'a>(of: &'a Value, name: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
+pub(super) fn listed<'a>(of: &'a Value, name: &str) -> impl Iterator<Item = &'a Value> + use<'a> {
     of.get(name).and_then(Value::as_array).into_iter().flatten()
 }
 
 /// Returns the containers of `pod`, those that run before the others among them.
-fn containers(pod: &Value) -> impl Iterator<Item = &Value> {
+pub(super) fn containers(pod: &Value) -> impl Iterator<Item = &Value> {
     listed(pod, "containers").chain(listed(pod, "initContainers"))
 }
 
@@ -65,7 +65,7 @@ fn takes(pod: &Value, flag: &str) -> bool {
 }
 
 /// Returns what a container of `pod` is passed as the word after `flag`.
-fn passed<'a>(pod: &'a Value, flag: &str) -> Option<&'a str> {
+pub(super) fn passed<'a>(pod: &'a Value, flag: &str) -> Option<&'a str> {
     let words = containers(pod).flat_map(|container| listed(container, "args"));
     words
         .skip_while(|word| word.as_str() != Some(flag))
