@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What only Postgres shows of what a card's row keeps for a list of cards: that a replay holds each of its columns to the card's lines, that a run of the migrations gives them to the cards that a release before kept, and what becomes of them where a card holds a line that this program does not read.
+
+use std::num::NonZeroU16;
+
+use board_ports::suite::{ByHand, Stores, board, card, created, created_on, organisation};
+use board_ports::{Failure, Line, Replay, Store};
+use firstorder_board_infrastructure::testing::{Empty, keep_main};
+use firstorder_board_infrastructure::{PostgresStore, migrate};
+use pg::TestDatabase;
+use wire::board::CardEdited;
+use wire::log::Event;
+
+/// Creates the cards 1 to `last` on `main`, which `store` keeps here too, each numbered as its id, by a line each in one unit.
+async fn created_to(store: &PostgresStore, last: u8) {
+    keep_main(store).await.unwrap();
+    let main = board("main");
+    let unit = store.begin().await.unwrap();
+    let (mut unit, _) = store.lock_board(unit, &main).await.unwrap();
+    let mut lines = Vec::new();
+    for n in 1..=last {
+        unit = store.lock(unit, card(n)).await.unwrap().0;
+        lines.push(created(card(n), &main, n.into()));
+    }
+    let (unit, _) = store.now(unit).await.unwrap();
+    let (unit, _) = store.append(unit, &lines).await.unwrap();
+    store.finish(unit).await.unwrap();
+}
+
+/// Returns each card's row whole, as the text of its JSON, by its organisation and its number.
+async fn rows(empty: &Empty) -> Vec<String> {
+    let mut reading = empty.database().begin().await.unwrap();
+    sqlx::query_scalar("SELECT to_jsonb(cards)::text FROM cards ORDER BY org, number")
+        .fetch_all(reading.connection())
+        .await
+        .unwrap()
+}
+
+/// A replay names each card of which one column that a list reads was moved off its lines, whichever the column, and one whose columns are all gone.
+///
+/// Scenario: fourteen cards are created on `main`, and the log is replayed. Then, by hand, one column that a list reads is moved on each of the first eleven, another on each: which line created it, its title, its type, its role, since when it stands there, its holder, its owner, its reporter, its engineer, its tags and whether it is open; every one of them is emptied on the card 12; and on the card 13 the time since when it stands in its role is made one that microseconds do not count. The log is replayed again.
+///
+/// Expected behavior:
+/// - the first replay finds no drift;
+/// - the second names the cards 1 to 13, and not the card 14.
+#[tokio::test]
+async fn a_replay_finds_each_column_that_a_list_reads_and_that_was_moved_off_its_cards_lines() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    created_to(&store, 14).await;
+
+    let kept = store.replay().await;
+    empty
+        .kept(
+            "UPDATE cards SET created = 99 WHERE number = 1;
+            UPDATE cards SET title = '\"Another title\"' WHERE number = 2;
+            UPDATE cards SET type = '\"another\"' WHERE number = 3;
+            UPDATE cards SET role = '\"another\"' WHERE number = 4;
+            UPDATE cards SET since = since + interval '1 microsecond' WHERE number = 5;
+            UPDATE cards SET holder = '{\"who\":\"another\"}' WHERE number = 6;
+            UPDATE cards SET owner = '00000000-0000-0000-0000-0000000000ff' WHERE number = 7;
+            UPDATE cards SET reporter = '00000000-0000-0000-0000-0000000000ff' WHERE number = 8;
+            UPDATE cards SET engineer = '00000000-0000-0000-0000-0000000000ff' WHERE number = 9;
+            UPDATE cards SET tags = tags || 'another'::text WHERE number = 10;
+            UPDATE cards SET open = NOT open WHERE number = 11;
+            UPDATE cards SET created = NULL, title = NULL, type = NULL, role = NULL,
+                since = NULL, holder = NULL, owner = NULL, reporter = NULL, engineer = NULL,
+                tags = NULL, open = NULL WHERE number = 12;
+            UPDATE cards SET since = 'infinity' WHERE number = 13;",
+        )
+        .await
+        .unwrap();
+    let moved = store.replay().await;
+    empty.remove().await.unwrap();
+
+    let replayed = |drifted| {
+        Ok(Replay {
+            cards: 14,
+            newer: 0,
+            lines: 14,
+            drifted,
+        })
+    };
+    assert_eq!(kept, replayed(Vec::new()));
+    assert_eq!(moved, replayed((1..=13).map(card).collect()));
+}
+
+/// A run of the board's migrations gives each card that a release before kept what a list tells of it, of every organisation and past the cards that one transaction takes, and leaves a card that holds a line that this program does not read.
+///
+/// Scenario: 203 cards are created on `main`, in the organisation of the tests, and one in `beta`; by hand, the card 202 is given a line of a kind that this program does not know, and the payload of the card 203's line is spoilt; each card's row is read. Then the database is brought back to the shape before the columns that a list reads: they are dropped, and their migration is taken out of the history. The board's migrations are run, each card's row is read, and they are run again.
+///
+/// Expected behavior:
+/// - both runs end well;
+/// - after the first, the rows of `beta`'s card and of the cards 1 to 201 are as they were, each column among them;
+/// - the cards 202 and 203 alone hold no number of the line that created them;
+/// - the second run changes no row.
+#[tokio::test]
+async fn a_run_of_the_migrations_gives_the_cards_kept_before_what_a_list_tells_of_them() {
+    let empty = Empty::create().await.unwrap();
+    created_to(&empty.store(), 203).await;
+    created_to(&empty.store_of(&organisation("beta")), 1).await;
+    empty
+        .write_by_hand(ByHand::Line {
+            card: Some(card(202)),
+            kind: "card.unknown".to_owned(),
+            v: NonZeroU16::MIN,
+        })
+        .await;
+    empty
+        .write_by_hand(ByHand::Payload(203, "{}".to_owned()))
+        .await;
+    let before = rows(&empty).await;
+    empty
+        .kept(
+            "ALTER TABLE cards DROP COLUMN created, DROP COLUMN title, DROP COLUMN type,
+                DROP COLUMN role, DROP COLUMN since, DROP COLUMN holder, DROP COLUMN owner,
+                DROP COLUMN reporter, DROP COLUMN engineer, DROP COLUMN tags, DROP COLUMN open",
+        )
+        .await
+        .unwrap();
+    empty.take_out_the_migration(13).await.unwrap();
+
+    let first = migrate(empty.database(), TestDatabase::ROLES).await;
+    let after = rows(&empty).await;
+    let mut reading = empty.database().begin().await.unwrap();
+    let left: Vec<(String, i64)> =
+        sqlx::query_as("SELECT org, number FROM cards WHERE created IS NULL ORDER BY number")
+            .fetch_all(reading.connection())
+            .await
+            .unwrap();
+    drop(reading);
+    let second = migrate(empty.database(), TestDatabase::ROLES).await;
+    let again = rows(&empty).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!((first, second), (Ok(()), Ok(())));
+    assert_eq!(before.len(), 204);
+    assert_eq!(after[..202], before[..202]);
+    assert_eq!(left, [("test".to_owned(), 202), ("test".to_owned(), 203)]);
+    assert_eq!(again, after);
+}
+
+/// A line that is kept on a card that holds a line of a newer program moves the card's revision, and leaves what a list tells of it as it was.
+///
+/// Scenario: the card 1 is created on `main`, and by hand it is given a line of a kind that this program does not know. A unit then writes a line on it that gives it another title. The card's row is read before that unit and after it.
+///
+/// Expected behavior:
+/// - the unit is kept;
+/// - the row after it is the row before it, but that its revision went from 2 to 3.
+#[tokio::test]
+async fn a_line_beside_a_newer_programs_moves_the_revision_alone() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    keep_main(&store).await.unwrap();
+    created_on(&store, &board("main"), card(1), 1, &[]).await;
+    empty
+        .write_by_hand(ByHand::Line {
+            card: Some(card(1)),
+            kind: "card.unknown".to_owned(),
+            v: NonZeroU16::MIN,
+        })
+        .await;
+    let before = rows(&empty).await;
+
+    let kept = retitled(&store).await;
+    let after = rows(&empty).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(kept, Ok(()));
+    let [before, after] = [before, after].map(|rows| rows.concat());
+    assert!(before.contains(r#""revision": 2"#), "{before}");
+    assert_eq!(
+        after,
+        before.replace(r#""revision": 2"#, r#""revision": 3"#)
+    );
+}
+
+/// Writes a line on the card 1 that gives it another title, in a unit of its own.
+async fn retitled(store: &PostgresStore) -> Result<(), Failure> {
+    let edited = Line {
+        event: Event::CardEdited(CardEdited {
+            title: Some("Another title".to_owned()),
+            body: None,
+            r#type: None,
+            priority: None,
+        }),
+        ..created(card(1), &board("main"), 1)
+    };
+    let unit = store.begin().await?;
+    let (unit, _) = store.lock(unit, card(1)).await?;
+    let (unit, _) = store.now(unit).await?;
+    let (unit, _) = store.append(unit, &[edited]).await?;
+    store.finish(unit).await
+}

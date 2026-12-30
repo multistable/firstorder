@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row and its links, in `chain`, a run of lines for the check of the log's chain, and, in `page`, a page of lines, each with its board. Each folds a card's lines as a unit's lock does, by one function.
+//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row, what a list tells of the card among it (`listed`), and with its links, in `chain`, a run of lines for the check of the log's chain, and, in `page`, a page of lines, each with its board. Each folds a card's lines as a unit's lock does, by one function.
 
 mod chain;
+mod listed;
 mod page;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -13,10 +14,13 @@ use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{Folded, Readable, Row, fold, folded, head, of_card, parsed, readable, seq};
+use crate::lines::{Readable, Row, fold, head, of_card, parsed, readable, seq};
 use crate::links::{self, KeptLink};
 
+use listed::Columns;
+
 pub(crate) use chain::chained;
+pub(crate) use listed::{Folded, folded};
 pub(crate) use page::page;
 
 /// A card as the store keeps it beside its lines.
@@ -160,6 +164,7 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     .fetch_all(reading.connection())
     .await
     .map_err(|error| of(&error))?;
+    let mut kept_columns = listed::kept(&mut reading, org).await?;
     let rows = sqlx::query_as!(
         Row,
         "SELECT seq, card, revision,
@@ -208,23 +213,26 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     let every: BTreeSet<Uuid> = kept.keys().chain(lines.keys()).copied().collect();
     for id in every {
         let rows = lines.remove(&id).unwrap_or_default();
-        let held = kept_links.remove(&id).unwrap_or_default();
+        let held = (
+            kept_links.remove(&id).unwrap_or_default(),
+            kept_columns.remove(&id),
+        );
         let kept = kept.remove(&id);
         compare(&mut replayed, id, kept.as_ref(), &held, folded(rows)?)?;
     }
     Ok(replayed)
 }
 
-/// Counts `read`, the fold of the lines of the card `id`, in `replayed`: a card folded, which drifted where the store keeps no row of it, `kept` none, or where it differs from `kept` in its id, its board, its number or its revision, or from `held`, the rows of its links, in its links; a card left unfolded, since it holds a line that a newer program wrote, which drifted where the store keeps no row of it; or no card, which drifted.
+/// Counts `read`, the fold of the lines of the card `id`, in `replayed`: a card folded, which drifted where the store keeps no row of it, `kept` none, or where it differs from `kept` in its id, its board, its number or its revision, or from `held`, the rows of its links and what its row keeps for a list, in either; a card left unfolded, since it holds a line that a newer program wrote, which drifted where the store keeps no row of it; or no card, which drifted.
 fn compare(
     replayed: &mut Replay,
     id: Uuid,
     kept: Option<&Kept>,
-    held: &BTreeSet<KeptLink>,
+    (links, columns): &(BTreeSet<KeptLink>, Option<Columns>),
     read: Option<Folded>,
 ) -> Result<(), Failure> {
     let same = match read {
-        Some(Folded::Card(card)) => {
+        Some(Folded::Card(card, folded)) => {
             replayed.cards = replayed.cards.saturating_add(1);
             match kept {
                 Some(kept) => {
@@ -232,12 +240,13 @@ fn compare(
                         && card.board.as_str() == kept.board
                         && i64::from(card.number.get()) == kept.number
                         && i64::from(card.revision.get()) == kept.revision
-                        && links::rows(card.links.values())? == *held
+                        && links::rows(card.links.values())? == *links
+                        && columns.as_ref() == Some(&*folded)
                 }
                 None => false,
             }
         }
-        Some(Folded::Newer { kind: _, v: _ }) => {
+        Some(Folded::Newer) => {
             replayed.newer = replayed.newer.saturating_add(1);
             kept.is_some()
         }

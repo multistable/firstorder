@@ -4,7 +4,10 @@
 use board_ports::Failure;
 use pg::{Database, DatabaseRoles, Failure as Postgres, Fit, Unmigrated};
 
+use uuid::Uuid;
+
 use crate::failures::{of, read, unmigrated};
+use crate::log;
 
 /// The table that keeps which of the board's migrations a database has run: the board's own, so that it numbers its migrations from 1, and named so since its first migration. A run of the migrations takes the lock of this name first, which the tests' empty database holds by it.
 pub const HISTORY: &str = "board_migrations";
@@ -56,13 +59,48 @@ pub async fn migratable(database: &Database) -> Result<(), NotMigrated> {
 
 /// Runs each migration of the board, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again. The migrations put the row rule on each of the board's tables, and grant the database roles of `roles`, the callers' and the platform's, what each may do of them, as the board's page states it. A server that runs as one role, as the migrations' database role, names that role for both, as the role that its database names.
 ///
+/// Once they are kept, it gives each card whose row lacks what a list tells of a card, as one that a release before kept, what its lines say, a few cards at a time, each few kept as they end: so a run that did not end is taken on by the next, and a run that finds none does nothing. A card that holds a line that this program cannot read is left as it is, and stops nothing.
+///
 /// # Errors
 ///
 /// [`NotMigrated::Undigested`] where the log holds a line that was kept without a digest. Else [`NotMigrated::Failed`]: [`Failure::Busy`] where the lock or a connection was not given in time, and [`Failure::Lost`] as anywhere; [`Failure::Corrupt`] where a migration fails, with Postgres's code, as one that grants does where `roles` names an empty name, or where the history that the database keeps does not fit the board's migrations, as one that was run and has since changed.
 pub async fn migrate(database: &Database, roles: DatabaseRoles<'_>) -> Result<(), NotMigrated> {
     pg::migrate(database, HISTORY, sqlx::migrate!(), &roles.told())
         .await
-        .map_err(refused)
+        .map_err(refused)?;
+    listed(database).await.map_err(NotMigrated::Failed)
+}
+
+/// Gives each card of `database` whose row lacks what a list tells of it what its lines say, as [`migrate`] says, each organisation's by their ids, at most 200 in one transaction: so few that a unit that waits for one of them waits for a moment.
+async fn listed(database: &Database) -> Result<(), Failure> {
+    let mut reading = database.begin().await.map_err(read)?;
+    let organisations =
+        sqlx::query_scalar!("SELECT DISTINCT org FROM cards WHERE created IS NULL ORDER BY org")
+            .fetch_all(reading.connection())
+            .await
+            .map_err(|error| of(&error))?;
+    reading.finish().await.map_err(read)?;
+    for org in organisations {
+        let mut after: Option<Uuid> = None;
+        loop {
+            let mut unit = database.begin().await.map_err(read)?;
+            let cards = sqlx::query_scalar!(
+                "SELECT id FROM cards
+                WHERE org = $1 AND created IS NULL AND ($2::uuid IS NULL OR id > $2)
+                ORDER BY id LIMIT 200 FOR UPDATE",
+                org,
+                after
+            )
+            .fetch_all(unit.connection())
+            .await
+            .map_err(|error| of(&error))?;
+            log::list(&mut unit, &org, &cards).await?;
+            unit.finish().await.map_err(read)?;
+            let Some(last) = cards.last() else { break };
+            after = Some(*last);
+        }
+    }
+    Ok(())
 }
 
 /// Reads why a run of the board's migrations did not end well, the refusal of the migration [`DIGESTS`] told apart by its code.
