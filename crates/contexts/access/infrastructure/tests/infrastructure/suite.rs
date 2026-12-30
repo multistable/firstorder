@@ -382,3 +382,16 @@ async fn one_organisations_tokens_lock_keeps_no_other_waiting() {
     suite::one_organisations_tokens_lock_keeps_no_other_waiting(&empty).await;
     empty.remove().await.unwrap();
 }
+
+/// A token is kept for an actor of the kind that its type is for, and for one of any other kind it is `Corrupt`, and keeps nothing.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_token_is_kept_for_an_actor_of_its_own_kind() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::a_token_is_kept_for_an_actor_of_its_own_kind(&empty).await;
+    empty.remove().await.unwrap();
+}

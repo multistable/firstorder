@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the tokens: read by their hash and the database's clock, and not kept once their organisation was removed, live by a unit's time until their type has lasted and for any owner asked, kept only under the tokens' lock, once, for an actor kept or for a pool, and one unit after another.
+//! The clauses of the tokens: read by their hash and the database's clock, and not kept once their organisation was removed, live by a unit's time until their type has lasted and for any owner asked, kept only under the tokens' lock, once, for an actor kept, of the kind that its type is for, or for a pool, and one unit after another.
 
 use std::slice;
 
@@ -7,8 +7,8 @@ use access_domain::{Bearer, TokenType};
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, actor, asked, at, case, email, far_ahead, keep_persons_token, kept,
-    kept_for_pool, long_ago, organisation, pool, sure, token,
+    ORGANISATION, OTHER, actor, asked, at, case, email, far_ahead, keep_automations_token,
+    keep_persons_token, kept, kept_for_pool, long_ago, organisation, pool, sure, token,
 };
 use crate::{Failure, Found, Store};
 
@@ -70,6 +70,50 @@ pub async fn a_pools_token_is_its_pools_until_it_ends_and_no_persons<S: Stores>(
     assert_eq!(ended, Found::Ended);
     assert_eq!(live, Found::Live(Bearer::Pool(pool("main"))));
     assert!(!grace, "a pool's token is no person's");
+}
+
+/// A token is kept for an actor of the kind that its type is for, a person for a laptop's and an automation for an automation's, whose it then is; for an actor of any other kind it is `Corrupt`, and keeps nothing.
+///
+/// Scenario: a unit keeps Grace's actor 1 and the platform's actor 2, and the automation's actor 3 is kept by hand; then, each in a unit of 1 January 2999, the token 1 is kept as a laptop's for the automation, the token 2 as an automation's for Grace, the token 3 as an automation's for the platform, and the token 4 as an automation's for the automation; and each is read by its hash.
+///
+/// Expected behavior:
+/// - each of the first three is `Corrupt`, and is not kept;
+/// - the token 4 is live, the automation's.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_token_is_kept_for_an_actor_of_its_own_kind<S: Stores>(stores: &S) {
+    let store = stores.store();
+    let unit = stores.begin(at(0, 0)).await;
+    let address = email("grace@example.com");
+    let (unit, grace) = sure(store.actor(unit, &address, actor(1)).await, "actor");
+    let (unit, platform) = sure(store.platform(unit, actor(2)).await, "platform");
+    stores.finish(unit).await;
+    let automation = actor(3);
+    stores
+        .automation_in(&organisation(ORGANISATION), automation)
+        .await;
+
+    let mut refused = Vec::new();
+    for (n, bearer) in [
+        (1, Bearer::Laptop(automation)),
+        (2, Bearer::Automation(grace)),
+        (3, Bearer::Automation(platform)),
+    ] {
+        let unit = stores.begin(far_ahead()).await;
+        let unit = sure(store.lock_tokens(unit).await, "lock_tokens");
+        let kept = store.keep_token(unit, &token(n).hash(), &bearer).await;
+        let found = sure(store.token(&token(n).hash()).await, "token");
+        refused.push((case(kept.err().as_ref()), found));
+    }
+    let unit = stores.begin(far_ahead()).await;
+    let made = keep_automations_token(&store, unit, automation, &token(4)).await;
+    stores.finish(sure(made, "keep_automations_token")).await;
+    let own = sure(store.token(&token(4).hash()).await, "token");
+
+    assert_eq!(refused, vec![(Some("Corrupt"), Found::NotKept); 3]);
+    assert_eq!(own, Found::Live(Bearer::Automation(automation)));
 }
 
 /// Returns what `store` finds of the tokens 1, 2 and 3, each read by its hash.

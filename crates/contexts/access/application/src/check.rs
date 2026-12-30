@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use access_domain::check::{
     self, CallerGrants, Cited, Denied, Grant, Missing, Permit, Resource, Step,
 };
-use access_domain::{DefaultRole, declares, role};
+use access_domain::{DefaultRole, automations_grant, declares, role};
 use access_ports::{Failure, Grants};
 use wire::access::{At, Caller, OrganisationId, Permission, Role, To, Turn};
 use wire::board::{ActorId, BoardId};
@@ -91,7 +91,7 @@ pub struct Asker<'a> {
     pub board: Option<BoardId>,
 }
 
-/// Returns whether `asker` may do every one of `permissions` on `resource`, or the check's refusal of the first that it may not: judged on the grants of the caller's person, and of the person whom a turn cites, that are not revoked as `unit` reads them, each beside the grant that the policy's people file implies: at the organisation, the default role of the name of their role there, and a guest's for whoever it does not list. The grants are read without their lock, so that no command waits for a grant's giving: one revoked by a unit that ends after this read still counts for the command. A turn declares what its kind does, and an extension nothing, since none says yet what it declares.
+/// Returns whether `asker` may do every one of `permissions` on `resource`, or the check's refusal of the first that it may not: judged on the grants of the caller's person, and of the person whom a turn cites, that are not revoked as `unit` reads them, each beside the grant that the policy's people file implies: at the organisation, the default role of the name of their role there, and a guest's for whoever it does not list. The grants are read without their lock, so that no command waits for a grant's giving: one revoked by a unit that ends after this read still counts for the command. An automation is judged on the one grant that it holds by being one, and the store is asked for none of its own. A turn declares what its kind does, and an extension nothing, since none says yet what it declares.
 ///
 /// # Errors
 ///
@@ -131,11 +131,12 @@ pub async fn permitted<Unit, G: Grants<Unit>>(
             card: _,
             live: _,
         }) => (None, declares(*kind), asker.cites),
-        Caller::Extension { actor: _ } | Caller::Platform { actor: _ } => {
-            (None, BTreeSet::new(), None)
-        }
+        Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ }
+        | Caller::Platform { actor: _ } => (None, BTreeSet::new(), None),
     };
-    let (unit, grants) = held(store, unit, asker.listed, person).await?;
+    let (unit, mut grants) = held(store, unit, asker.listed, person).await?;
+    grants.extend(by_being_one(asker.caller));
     let (unit, cited) = held(store, unit, asker.listed, by_words_of).await?;
     let asking = CallerGrants {
         caller: asker.caller.clone(),
@@ -152,6 +153,27 @@ pub async fn permitted<Unit, G: Grants<Unit>>(
         .iter()
         .find_map(|permission| check(&asking, Asked::Permission(*permission), resource).err());
     Ok((unit, refused.map_or(Ok(()), Err)))
+}
+
+/// Returns the grant that `caller` holds by being what it is, and by no row: an automation's. Every other caller's grants are a person's, which [`held`] reads, or none.
+pub(crate) const fn by_being_one(caller: &Caller) -> Option<Grant> {
+    match caller {
+        Caller::Automation { actor: _ } => Some(automations_grant()),
+        Caller::Person {
+            actor: _,
+            role: _,
+            surface: _,
+        }
+        | Caller::Laptop { actor: _, role: _ }
+        | Caller::Turn(_)
+        | Caller::Extension { actor: _ }
+        | Caller::Connector {
+            connector: _,
+            actor: _,
+            role: _,
+        }
+        | Caller::Platform { actor: _ } => None,
+    }
 }
 
 /// Returns the grants of `person`, where there is one: the one that `listed` implies, and beside it those that are not revoked as `unit` reads them, since a grant adds to what the policy gives and never takes from it.

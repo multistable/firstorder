@@ -11,7 +11,7 @@ use crate::endpoints::{
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
 const VERSION: &str = "v1";
 
-/// The security scheme of a laptop's token, under which each endpoint that takes one lists the permission that it asks.
+/// The security scheme of a laptop's token and of an automation's, under which each endpoint that takes them lists the permission that it asks.
 const SCHEME: &str = "token";
 
 /// The media type of a body, and of an answer, that is one object of JSON.
@@ -50,7 +50,7 @@ pub(super) fn api() -> Value {
                 SCHEME: {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "The caller's token, a laptop's: no other type of token is taken under this scheme. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and of the reads a card's, and the feed's, line by line; the settings' is not yet: `docs/spec/access.md` says what else judges who may act on a card.",
+                    "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and of the reads a card's, and the feed's, line by line; the settings' is not yet: `docs/spec/access.md` says what else judges who may act on a card.",
                 },
                 POOL: {
                     "type": "http",

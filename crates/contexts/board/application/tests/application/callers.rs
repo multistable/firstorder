@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Who a token's bearer is under the policy in force.
 
-use firstorder_board_application::caller;
+use firstorder_board_application::{SignedIn, caller};
 use wire::access::{Caller, Role};
 use wire::board::ActorId;
 
@@ -19,7 +19,7 @@ fn a_laptops_token_is_its_person_with_the_policys_role() {
     let judging = judging(&["main"]);
     let stranger = ActorId::numbered(0xe0ff);
 
-    let callers = [caller(person(), &judging), caller(stranger, &judging)];
+    let callers = [person(), stranger].map(|actor| caller(SignedIn::Laptop(actor), &judging));
 
     assert_eq!(
         callers,
@@ -33,5 +33,24 @@ fn a_laptops_token_is_its_person_with_the_policys_role() {
                 role: Role::Guest
             },
         ]
+    );
+}
+
+/// An automation's token is the automation itself, whatever the policy in force says of its actor: it is no person's, and has no role.
+///
+/// Scenario: under a policy whose one person is an engineer, an automation's token of an actor that the policy does not list is read, and one of that person's actor, which the store never keeps.
+///
+/// Expected behavior:
+/// - each is an automation, by the token's own actor.
+#[test]
+fn an_automations_token_is_itself_whatever_the_policy_lists() {
+    let judging = judging(&["main"]);
+    let itself = ActorId::numbered(0xe0ff);
+
+    let callers = [itself, person()].map(|actor| caller(SignedIn::Automation(actor), &judging));
+
+    assert_eq!(
+        callers,
+        [itself, person()].map(|actor| Caller::Automation { actor })
     );
 }
