@@ -45,7 +45,7 @@ pub trait ProgramCalls {
 pub enum Unanswered {
     /// Nothing answered, or a gateway did for a program that did not, so that it is not known whether the call took effect.
     Away,
-    /// The program refused the call, or answered what does not read: the refusal, and what to do about it, as the program wrote both, or as the client says them where the program wrote none.
+    /// The program refused the call, or answered what does not read, or what answered over TLS was not believed to be the program, or asked for a certificate of the runner's own: the refusal, and what to do about it, as the program wrote both, or as the client says them where the program wrote none.
     Refused(Box<Stop>),
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The contracts of a pool: the work order that a claim hands its runner (of a pool), the four calls that the runner makes, and the bodies of the arrivals that the inbox holds of its attempts.
+//! The contracts of a pool: the work order that a claim hands its runner (of a pool), the four calls that the runner makes, what the making of a pool takes and answers, and the bodies of the arrivals that the inbox holds of its attempts.
 
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
@@ -9,6 +9,7 @@ use crate::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, GoneArrival, RegisterCall, RetireCall,
     ReturnAnswer, ReturnArrival, ReturnCall, WorkOrder,
 };
+use crate::object::{PoolMade, PoolMake};
 use crate::{Answered, Refused};
 
 /// Returns the schema of a work order: every whole number bounded, and each set that may grow kept as the log's are.
@@ -41,8 +42,22 @@ pub(super) fn runner() -> Map<String, Value> {
     said(root, KEPT)
 }
 
+/// Returns the definitions of a pool as an object: what its making takes, what it answers, in the envelope that its endpoint writes, and a refusal of it.
+pub(super) fn pools() -> Map<String, Value> {
+    let root = defined(
+        "Pools",
+        "What the endpoints of a pool as an object take and answer, each a definition: `PoolMake`, what the making of a pool takes, and `MakeAnswered`, the whole answer that it writes, beside `Refused`, that of a call that was refused.",
+        [
+            schema::<PoolMake>(),
+            answered::<PoolMade>("MakeAnswered"),
+            schema::<Refused>(),
+        ],
+    );
+    said(root, KEPT)
+}
+
 /// Returns the schema of the envelope of an answer `R`, titled `name`, so that a contract may hold more than one.
-fn answered<R: JsonSchema>(name: &str) -> Map<String, Value> {
+pub(super) fn answered<R: JsonSchema>(name: &str) -> Map<String, Value> {
     let mut root = schema::<Answered<R>>();
     root.insert("title".to_owned(), name.into());
     root
@@ -63,7 +78,7 @@ pub(super) fn arrivals() -> Map<String, Value> {
 }
 
 /// Returns a contract titled `title` that `says` what it holds: the definition of each of `shapes`, named for its type, beside every definition that they refer to, every whole number bounded but the envelope's scalar, as [`own_bounded`] says.
-fn defined<const N: usize>(
+pub(super) fn defined<const N: usize>(
     title: &str,
     says: &str,
     shapes: [Map<String, Value>; N],

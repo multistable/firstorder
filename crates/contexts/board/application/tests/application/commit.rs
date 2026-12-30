@@ -7,6 +7,8 @@ mod apart;
 mod owners;
 #[cfg(test)]
 mod permitted;
+#[cfg(test)]
+mod unread;
 
 use board_infrastructure::PostgresStore;
 use board_ports::KeptReceipt;

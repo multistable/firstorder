@@ -9,10 +9,6 @@ use firstorder_pg::{Database, Failure, NotMade, TestDatabase, Timeouts, Transact
 mod address;
 #[cfg(test)]
 mod bound;
-/// What a logger writes, kept in a test's memory: one file, which every test that reads log lines reaches.
-#[cfg(test)]
-#[path = "../shared/captured.rs"]
-mod captured;
 #[cfg(test)]
 mod catalogue;
 #[cfg(test)]
@@ -23,6 +19,8 @@ mod failure;
 mod fits;
 #[cfg(test)]
 mod key;
+#[cfg(test)]
+mod logged;
 #[cfg(test)]
 mod migrate;
 #[cfg(test)]

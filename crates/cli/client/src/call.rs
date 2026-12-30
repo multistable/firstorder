@@ -101,7 +101,7 @@ impl Call<'_> {
 }
 
 /// What to do about a refusal `bug`, a fault that the program met in itself, wherever the program words it: the client and the host alike.
-pub const REPORT: &str = "Report the refusal, with the line that ran it.";
+pub const REPORT: &str = "Report the refusal, with the line that ran the program.";
 
 /// Why a caller, the command line or a pool's runner, did not get what it asked: a refusal and what to do about it, as the server wrote them, or as the client says them where the server wrote none.
 #[derive(Clone, Debug, PartialEq, Eq)]

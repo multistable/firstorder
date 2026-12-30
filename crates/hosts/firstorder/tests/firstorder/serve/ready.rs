@@ -4,10 +4,11 @@
 use std::collections::BTreeMap;
 use std::process::Command;
 
-use serde_json::json;
+use serde_json::{Value, json};
 
-use super::{fresh, front_of, started, stopped};
+use super::{fresh, front_of, started, stopped_with_errors};
 use crate::calls::{answer_text, parsed};
+use crate::logged::{logged, no_database};
 use crate::organisations::migrated;
 use crate::schema::admitted;
 
@@ -56,7 +57,8 @@ fn headers(answer: &str) -> Vec<&str> {
 /// - `/readyz` answers 200 and then 503, each time with the same body: the workspace's version, `unreleased` in the place of a commit, since this build was told of no merge, and no other field;
 /// - the headers of both answers are the connection's, the body's length and its type, beside the time at which each was sent, and no other;
 /// - the committed schema admits that body;
-/// - `/healthz` answers 200 with no body.
+/// - `/healthz` answers 200 with no body;
+/// - the front's standard error holds one line, of the connection that was not made to the database that was gone, and none of its build.
 #[tokio::test]
 async fn readyz_says_which_build_the_program_is_ready_or_not() {
     let test = fresh().await;
@@ -67,7 +69,7 @@ async fn readyz_says_which_build_the_program_is_ready_or_not() {
     test.remove().await.unwrap();
     let away = answer_text(listen, "GET", "/readyz", &[], "");
     let health = answer_text(listen, "GET", "/healthz", &[], "");
-    let (exit, answer) = stopped(running, "TERM");
+    let (exit, answer, told) = stopped_with_errors(running, "TERM");
 
     let body = json!({ "version": env!("CARGO_PKG_VERSION"), "build": "unreleased" });
     assert_eq!(parsed(&ready), (200, body.clone()));
@@ -80,6 +82,8 @@ async fn readyz_says_which_build_the_program_is_ready_or_not() {
     assert!(health.starts_with("HTTP/1.1 200 "), "{health}");
     assert!(health.ends_with("\r\n\r\n"), "{health}");
     assert_eq!(exit, Some(0), "{answer}");
+    let told: Vec<Value> = told.iter().map(|line| logged(line)).collect();
+    assert_eq!(told, [no_database()]);
 }
 
 /// The contract takes a whole commit or `unreleased` as the build, and nothing between them, so that no reader takes an empty build for one.

@@ -44,7 +44,7 @@ export interface Answered {
  */
 export interface Page {
   /**
-   * What it lists: the first of the list's things, in the list's own order.
+   * What it lists, in the list's own order: the list's first things, or those after the one that its caller named.
    */
   items: PublishedPermission[];
   /**

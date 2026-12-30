@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of a pool's runner (of a pool), as `serve` answers them: whose token opens them and what that token opens besides; a `claim` that waits as the program stops; and the one answer to a path near them that no endpoint holds. No command makes a pool or a token of one yet, so each test keeps its own on the program's database. What each endpoint reads and refuses, step by step, is in the test target `engine`, in `endpoints.rs`.
+//! The endpoints of a pool's runner (of a pool), as `serve` answers them: whose token opens them and what that token opens besides; a `claim` that waits as the program stops; and the one answer to a path near them that no endpoint holds. A pool and its token are made over HTTP in `pools`; here each test keeps its own on the program's database, as a laptop makes the first pool alone. What each endpoint reads and refuses, step by step, is in the test target `engine`, in `endpoints.rs`.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
@@ -13,7 +13,7 @@ use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 
 use crate::calls::{
     BETA, CARD, ENDPOINTS, beta, by, cards_of, create, feed_of, http, kept_for_a_pool, pairs,
-    parsed, read, served, settings_of,
+    parsed, read, served, settings_of, tags_of,
 };
 use crate::policy::folder;
 use crate::running::WAIT;
@@ -58,7 +58,7 @@ pub(crate) async fn token(bound: &Bound, org: &str, pool: &str, byte: u8) -> Str
 }
 
 /// Returns the path of the call `name` of `local`'s pool `main`.
-fn path(name: &str) -> String {
+pub(crate) fn path(name: &str) -> String {
     format!("/v1/orgs/{LOCAL}/pools/main/runner/{name}")
 }
 
@@ -79,25 +79,25 @@ pub(super) fn calls() -> [(&'static str, String); 4] {
 }
 
 /// Makes each of the four calls of `local`'s pool `main` at `listen`, showing `shown`, and returns the status and the JSON that each answers.
-fn at_each(listen: SocketAddr, shown: Option<&str>) -> [(u16, Value); 4] {
+pub(super) fn at_each(listen: SocketAddr, shown: Option<&str>) -> [(u16, Value); 4] {
     let headers = shown.map_or_else(Vec::new, |shown| by(shown, None));
     calls().map(|(name, body)| http(listen, "POST", &path(name), &pairs(&headers), &body))
 }
 
-/// Returns the status and the code of a refusal.
-fn refused((status, answer): &(u16, Value)) -> (u16, &str) {
+/// Returns the status of an answer, and its code where it is a refusal.
+pub(super) fn refused((status, answer): &(u16, Value)) -> (u16, &str) {
     let code = answer["error"]["code"].as_str().unwrap_or_default();
     (*status, code)
 }
 
 /// The endpoints of a pool's runner are opened by a live token of that pool alone, and such a token opens no other endpoint.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created; the pools `main` and `other` are made there, each with a live token, and `main` with one that has ended; the organisation `beta` is made, with a pool `main` and a live token of it. The four calls of `local`'s pool `main` are made with no token, by the first token of `local`, which is a laptop's, by `main`'s that has ended, by `other`'s, by that of `beta`'s `main`, and by `main`'s own. Then `main`'s own token creates a card, comments on the card 1, reads it, reads the feed, and reads the settings. Last, `local` is marked removed by hand, and the four calls are made by `main`'s own token again.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created; the pools `main` and `other` are made there, each with a live token, and `main` with one that has ended; the organisation `beta` is made, with a pool `main` and a live token of it. The four calls of `local`'s pool `main` are made with no token, by the first token of `local`, which is a laptop's, by `main`'s that has ended, by `other`'s, by that of `beta`'s `main`, and by `main`'s own. Then `main`'s own token creates a card, comments on the card 1, reads it, and reads the feed, the settings, the tags and the tag `paused`. Last, `local` is marked removed by hand, and the four calls are made by `main`'s own token again.
 ///
 /// Expected behavior:
 /// - the calls of the first two are 401 `not_signed_in`, of the third 401 `token_ended`, of the fourth 404 `no_pool`, and of the fifth 404 `no_organisation`, each a refusal that the calls' contract admits;
 /// - `main`'s own are answered 200, each as the contract defines its call's answer;
-/// - `main`'s token is 401 `not_signed_in` at each of the five other addresses, and at its own once `local` is removed.
+/// - `main`'s token is 401 `not_signed_in` at each of the seven other addresses, and at its own once `local` is removed.
 #[tokio::test]
 async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
     let test = fresh().await;
@@ -138,6 +138,8 @@ async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
         read(listen, &own, CARD),
         feed_of(LOCAL, listen, &own, ""),
         settings_of(LOCAL, listen, &own),
+        tags_of(LOCAL, listen, &own, ""),
+        tags_of(LOCAL, listen, &own, "/paused"),
     ];
     test.kept("UPDATE organisations SET removed = made WHERE id = 'local'")
         .await
@@ -170,7 +172,7 @@ async fn a_pools_own_token_alone_opens_its_endpoints_and_opens_no_other() {
         assert!(defined(POOL_RUNNER, name, answer), "{name}: {answer}");
     }
     let signed_out = (401, "not_signed_in");
-    assert_eq!(elsewhere.each_ref().map(refused), [signed_out; 5]);
+    assert_eq!(elsewhere.each_ref().map(refused), [signed_out; 7]);
     assert_eq!(removed.each_ref().map(refused), [signed_out; 4]);
 }
 

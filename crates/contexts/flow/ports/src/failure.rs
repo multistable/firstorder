@@ -3,7 +3,7 @@
 
 /// Why the flow's store did not do what it was asked, from a closed set: each case says what its caller does next. A unit that met one wrote nothing, unless the unit is finished after it, which a caller never does: it drops the unit. A connection lost while a unit finishes leaves it unknown whether the unit was kept, and a call that finishes a unit of its own, as each of [`Cell`](crate::Cell)'s does, may meet that.
 ///
-/// A failure that the database itself reports is read into the case that it is: a lock or a connection not given in time is [`Failure::Busy`], a connection that went is [`Failure::Lost`], and every other failure that the database reports is [`Failure::Corrupt`], with its code.
+/// A failure that the database itself reports is read into the case that it is: a lock or a connection not given in time is [`Failure::Busy`], a connection that went, or a new one whose login the database refuses, or to a database that is no longer there, is [`Failure::Lost`], and every other failure that the database reports is [`Failure::Corrupt`], with its code.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
     /// A lock or a connection was not given in time. The caller may try again, in a new unit, where it may pass.

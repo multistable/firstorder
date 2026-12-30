@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `migrate`, `org create` and `org list` are answered with: the part that the host fills, an organisation as each is asked to make it, and how the words of the three are written.
+//! What `migrate`, `org create`, `org invite` and `org list` are answered with: the part that the host fills, an organisation as the first two are asked to make it, a member as the third is asked to invite them, and how the words of the four are written.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
+use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 use wire::policy::Email;
 
 use crate::refused::Refused;
@@ -33,7 +33,7 @@ pub struct KeptWith {
 pub struct FirstToken {
     /// The new file that it is written to, from `--first-token`, readable by the user that it belongs to alone.
     pub file: PathBuf,
-    /// The address of the server that it calls, from `--server`, written to the file beside it: `http://<host>:<port>`, with no `/` after it.
+    /// The address of the server that it calls, from `--server`, written to the file beside it, as the client reads an address: one of TLS, `https://`, or one of plain HTTP at a loopback address, `http://`, with no `/` after it.
     pub server: String,
 }
 
@@ -53,6 +53,17 @@ impl From<Box<Refused>> for Uncreated {
     }
 }
 
+/// Whom `org invite` is asked to invite, and where their code goes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Inviting {
+    /// The organisation's id.
+    pub organisation: OrganisationId,
+    /// The address of the member, from `--member`; none for the organisation's first admin.
+    pub member: Option<Email>,
+    /// The new file that the code is written to, from `--code`, readable by the user that it belongs to alone.
+    pub file: PathBuf,
+}
+
 /// The two database roles that `migrate` grants what each may do with the tables, by their names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Granted<'a> {
@@ -62,7 +73,7 @@ pub struct Granted<'a> {
     pub platform: &'a str,
 }
 
-/// The part that the program hands `migrate`, `org create` and `org list`, which the host fills: it works on the whole of the database whose address is `database`, which the program's reader read, across its organisations.
+/// The part that the program hands `migrate`, `org create`, `org invite` and `org list`, which the host fills: it works on the whole of the database whose address is `database`, which the program's reader read, across its organisations.
 pub trait Operate {
     /// Brings the database's tables to the program's shape, with what the database roles of `granted` may do with them, and then makes each organisation of `asked` that the database does not keep, in their order, each whole or not at all; and answers which it made, and which were kept already.
     ///
@@ -87,6 +98,13 @@ pub trait Operate {
         asked: &Asked,
         with: &KeptWith,
     ) -> Result<OrgCreated, Uncreated>;
+
+    /// Invites whom `inviting` says to sign in for the first time, by a code that it makes and writes to that new file alone, in place of any invitation that they held; and answers whom it invited, where the code is and when it ends.
+    ///
+    /// # Errors
+    ///
+    /// Why it did not, with what to do about it: they are bound to an identity already, nobody is found, or the file is there already, among others; or its answer was lost, so that it is not known whether it did. No file of its making is then left, but one that could not be removed, which the refusal names.
+    fn invite(&self, database: &str, inviting: &Inviting) -> Result<OrgInvited, Box<Refused>>;
 
     /// Answers the organisations that the database keeps whose ids come after `after`, or from the first where it is absent, and writes nothing.
     ///
@@ -116,7 +134,7 @@ pub(super) const ADDRESS: Written = Written {
 
 /// A server's address, as a word of a line, which the client reads as it reads the address that it calls.
 pub(super) const SERVER: Written = Written {
-    how: "http://<host>:<port>",
+    how: "https://<host>[:<port>] or http://<loopback address>:<port>",
     reads: |word| client::address(word).is_some(),
     found: None,
 };

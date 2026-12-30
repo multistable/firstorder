@@ -225,6 +225,19 @@ async fn a_follower_beside_writers_reads_every_line_once_in_seq_order() {
     empty.remove().await.unwrap();
 }
 
+/// A line whose number is no line's fails each read that meets it, since nobody could then say which line was passed.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_line_without_a_number_fails_the_read() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_line_without_a_number_fails_the_read(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// The log holds each line as `append` returned it, each card reads as the fold of the lines that `append` returned for it, and a replay finds no drift until a card as kept is moved off its lines.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the board's shape, with the store run as the migrations' database role: the clause writes a line of every kind, and the callers' may write none of an engine's.

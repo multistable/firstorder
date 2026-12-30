@@ -97,6 +97,7 @@ async fn write<S: Store, A: Grants<S::Unit>>(
     let unit = may_write(access, unit, judging, sender, &policy).await?;
     let held = object(
         sender.organisation,
+        id.clone(),
         policy.settings.clone(),
         kept.object.clone(),
     )?;
@@ -114,7 +115,7 @@ async fn write<S: Store, A: Grants<S::Unit>>(
         },
         manager,
     };
-    let answer = object(sender.organisation, write.spec, next.clone())?;
+    let answer = object(sender.organisation, id, write.spec, next.clone())?;
     if sent.then == Then::KeepNothing || next == kept.object {
         // The unit wrote nothing, and is dropped.
         return Ok(answer);
