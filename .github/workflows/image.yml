@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-# The container image of each merge to `main`. `build.yml` builds it from the
-# Linux wheels' programs of the commit, the same bytes twice on a runner of each
-# Linux platform. It is then pushed to the repository's own package on GitHub's
-# container registry, by its digest, under the merge's version, and attested
-# there with this workflow's identity. A chart or a cluster pins the image by its
-# digest, which the run's summary gives. Whoever checks an image names this
-# workflow, `refs/heads/main` and the commit: `packaging/README.md` says how.
+# The container image of each merge to `main`, and the Helm charts that name it.
+# `build.yml` builds the image from the Linux wheels' programs of the commit, the
+# same bytes twice on a runner of each Linux platform. It is then pushed to the
+# repository's own package on GitHub's container registry, by its digest, under
+# the merge's version, and attested there with this workflow's identity. A chart
+# or a cluster pins the image by its digest, which the run's summary gives. Each
+# chart is pushed after it, to a package of its own, under the same version, and
+# names that image by its digest, so that one version names one build whole.
+# Whoever checks an image or a chart names this workflow, `refs/heads/main` and
+# the commit: `packaging/README.md` says how.
 #
 # Started by a push to `main`, or by hand as a dry run, from any ref: a dry run
-# builds the image and pushes nothing, so a change to the build is tried before
-# it merges.
+# builds the image, packs the charts, says what a merge would push and pushes
+# nothing, so a change to either is tried before it merges.
 #
 # The jobs that build hold nothing (`build.yml`), and neither does `version`,
 # which reads the merge's version from the whole history. `publish` builds
@@ -17,6 +20,22 @@
 # image's files to their sums, refuses a merge's version that the registry holds
 # already as another image, pushes the files byte for byte, refuses unless the
 # registry holds the index of those bytes, and attests that digest.
+#
+# The charts are split alike. `charts` holds nothing, and packs them, in the
+# repository whose image they name and in no other. It takes the image's digest
+# without waiting for the image's push: the digest is the sum of the index that
+# `build` hands on, and `publish` pushes no other. `publish-charts` checks out
+# nothing and runs no code of the repository's. It waits for `publish`, so that no
+# chart is pushed before its image, and pushes a chart only where its values name
+# the image that `publish` pushed, and name an image once.
+#
+# A run that fails half-way takes nothing back. The image may stand with no
+# chart, or with one of the two, and what was pushed last may lack its
+# attestation. Run again within the day that its artifacts are kept, its failed
+# jobs push and attest what is missing. A chart that the registry holds as the same
+# bytes is not pushed again; the image, where its own job is among them, is copied
+# again, byte for byte. Where they are not run again, the next merge pushes the
+# image and both charts under a version of its own.
 name: image
 
 on:
@@ -64,6 +83,53 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "The image of $GITHUB_SHA is $version."
 
+  # The charts, each packed by the pinned helm with the merge's version and the
+  # digest of this run's image written over its placeholders, and handed on with
+  # their sums (`package.py charts`). A dry run runs this job too, and its summary
+  # says what a merge would push.
+  charts:
+    name: pack the charts
+    needs: [build, version]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions: {} # none: it runs a compiler and the repository's code, and reads the public repository as anyone can
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the toolchain that rust-toolchain.toml names
+        run: |
+          rustup toolchain install
+          rustc --version
+      - name: Install the tools that tools/xtask/tools.toml pins, each by its hash
+        run: cargo xtask doctor --install
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: image
+          path: image
+      - name: Pack each chart with the merge's version and the digest of this run's image
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          (cd image && sha256sum --check --strict SHA256SUMS)
+          index=(image/*-image-index.json)
+          sum=$(sha256sum "${index[@]}" | cut -d' ' -f1)
+          image="ghcr.io/${GITHUB_REPOSITORY,,}@sha256:$sum"
+          python3 -I packaging/package.py charts --version "$VERSION" --image "$image" --out packages charts/firstorder charts/firstorder-pool
+          (cd packages && sha256sum -- *) > SHA256SUMS
+          mv SHA256SUMS packages/
+          {
+            echo "The charts that a merge pushes to \`ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/\`, and a dry run does not, each of the version \`$VERSION\` and with the image \`$image\`:"
+            echo
+            sed 's/^/    /' packages/SHA256SUMS
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: charts
+          path: packages
+          if-no-files-found: error
+          retention-days: 1
+
   # The push, of the bytes that `build.yml` handed on, under the merge's version
   # alone. A merge's version names one image: a tag that the registry holds as
   # another image is never moved. The push is refused unless the registry holds
@@ -78,6 +144,9 @@ jobs:
       packages: write # to push the image to the repository's own package
       id-token: write # to sign the attestation with the run's identity
       attestations: write # to store it with the repository
+    outputs:
+      name: ${{ steps.push.outputs.name }}
+      digest: ${{ steps.push.outputs.digest }}
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -125,6 +194,89 @@ jobs:
           } >> "$GITHUB_OUTPUT"
           echo "The image \`$name:$VERSION\` is \`$name@$digest\`: pin that digest." | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Attest the image's provenance with this workflow's identity
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ steps.push.outputs.name }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+
+  # The push of each chart, of the package that `charts` handed on. Each has a job
+  # of its own, so that where one fails the other is still pushed. `publish` has
+  # held the merge's version to its form. A version names one package: where the
+  # registry holds it already as these bytes, nothing is pushed, and where it
+  # holds others, the job is refused. The registry holds the package as the one
+  # layer of the chart's manifest, and the manifest's digest is the chart's: that
+  # digest is attested.
+  publish-charts:
+    name: push and attest the chart ${{ matrix.chart }}
+    if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    needs: [version, charts, publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      packages: write # to push the chart to the organisation's packages
+      id-token: write # to sign the attestation with the run's identity
+      attestations: write # to store it with the repository
+    strategy:
+      fail-fast: false
+      matrix:
+        chart: [firstorder, firstorder-pool]
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: charts
+          path: packages
+      # One login, in Docker's own file, as `publish` has it. The helm is the
+      # runner's own, and packs nothing: what it pushed is read back and held to
+      # the package's sum.
+      - id: push
+        name: Hold the chart to its sum, its version and the image that was pushed, push it unless the registry holds it, and refuse unless the registry holds these bytes
+        env:
+          TOKEN: ${{ github.token }}
+          ACTOR: ${{ github.actor }}
+          CHART: ${{ matrix.chart }}
+          VERSION: ${{ needs.version.outputs.version }}
+          IMAGE: ${{ needs.publish.outputs.name }}
+          DIGEST: ${{ needs.publish.outputs.digest }}
+        run: |
+          refuse() {
+            echo "::error::$1"
+            exit 1
+          }
+          (cd packages && sha256sum --check --strict SHA256SUMS)
+          diff <(cd packages && ls -1 | grep -vx SHA256SUMS | LC_ALL=C sort) <(sed 's/^[0-9a-f]*  //' packages/SHA256SUMS | LC_ALL=C sort)
+          package="packages/$CHART-$VERSION.tgz"
+          tar -xzOf "$package" "$CHART/Chart.yaml" > chart.yaml
+          tar -xzOf "$package" "$CHART/values.yaml" > values.yaml
+          grep -Fqx "name: $CHART" chart.yaml && grep -Fqx "version: $VERSION" chart.yaml || refuse "The package $package does not say that it is the chart $CHART of the version $VERSION, and nothing is pushed."
+          [ "$(grep -c '^image:' values.yaml)" = 1 ] || refuse "The values of the chart $CHART do not hold one line that opens with \`image:\`, and helm takes the last of more than one, so nothing is pushed."
+          grep -Fqx "  repository: $IMAGE" values.yaml && grep -Fqx "  digest: \"$DIGEST\"" values.yaml || refuse "The chart $CHART does not name the image that this run pushed, $IMAGE@$DIGEST, and nothing is pushed."
+          sum="sha256:$(sha256sum "$package" | cut -d' ' -f1)"
+          name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/$CHART"
+          auth="$HOME/.docker/config.json"
+          printf '%s' "$TOKEN" | skopeo login --authfile "$auth" ghcr.io --username "$ACTOR" --password-stdin
+          if skopeo inspect --raw --authfile "$auth" "docker://$name:$VERSION" > held.json 2> held.err; then
+            held=$(jq -r '[.layers[]?.digest] | join(" and ")' held.json)
+            [ "$held" = "$sum" ] || refuse "The registry holds $name:$VERSION already, as the package $held, and this run's package is $sum. A version names one package, so nothing is pushed over it."
+            echo "The registry holds $name:$VERSION already, as this same package, $sum, and nothing is pushed."
+          elif grep -Eqi 'manifest unknown|name unknown' held.err; then
+            helm version --short
+            helm push "$package" "oci://${name%/*}" --registry-config "$auth"
+            skopeo inspect --raw --authfile "$auth" "docker://$name:$VERSION" > held.json
+            held=$(jq -r '[.layers[]?.digest] | join(" and ")' held.json)
+            [ "$held" = "$sum" ] || refuse "The registry holds $name:$VERSION as the package $held, and this run pushed $sum."
+          else
+            cat held.err >&2
+            refuse "The registry did not say whether it holds $name:$VERSION, and nothing is pushed under a version that may name another package."
+          fi
+          digest="sha256:$(sha256sum held.json | cut -d' ' -f1)"
+          [[ $digest =~ ^sha256:[0-9a-f]{64}$ ]] || refuse "The sum of the chart's manifest is \`$digest\`, which is no SHA-256, and nothing is attested."
+          {
+            echo "name=$name"
+            echo "digest=$digest"
+          } >> "$GITHUB_OUTPUT"
+          echo "The chart \`$name:$VERSION\` is \`$name@$digest\`, and its image is \`$IMAGE@$DIGEST\`." | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Attest the chart's provenance with this workflow's identity
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
         with:
           subject-name: ${{ steps.push.outputs.name }}
