@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a try of an effect meets another unit: the unit that settles it waits for the card's lock and for the effect's where another holds them; an older try that comes back while a newer one still runs is told from it by its number; and none begins after a lost one where a policy was kept after each read of it, or where another began and was lost as the engine read the row.
+//! How a try of an effect meets another unit: the unit that settles it waits for the card's lock and for the effect's where another holds them; an older try that comes back while a newer one still runs is told from it by its number; none begins where a policy was kept after each read of it; and one that begins goes by the row as its lock gives it, where another began and was lost since the row was first read.
 
 use std::collections::VecDeque;
 use std::sync::Mutex;
@@ -142,15 +142,16 @@ async fn no_try_begins_after_a_lost_one_where_a_policy_is_kept_after_each_read_o
     assert_eq!((later, forge.asked().len()), (Ok(again(1_101)), 1));
 }
 
-/// No try begins where another began and was lost between the two reads of the row by which it was to begin, since the first read found no lost try, so that the unit does not hold the policy by which it would tell of one: the effect stays as that try left it, and a later call begins the next.
+/// A try begins by the row as the effect's lock gives it, and not as it was first read: one that another began and lost between the two reads is counted, and failed at its end.
 ///
-/// Scenario: a card owes the reading of pull 1 from 8 s. An engine beats at 200 s, over a forge that answers that the pull is open, and freezes once it has read the effect's row, with no try; meanwhile a try of the effect begins at 10 s, and is lost; then the engine wakes, and its beat ends. The effect is performed at 201 s.
+/// Scenario: a card owes the reading of pull 1 from 8 s. An engine beats at 200 s, over a forge that answers that the pull is open, and freezes once it has read the effect's row, with no try; meanwhile a try of the effect begins at 10 s, and is lost; then the engine wakes, and its beat ends.
 ///
 /// Expected behavior:
-/// - the engine that froze asks the forge nothing, and the row is as the lost try left it;
-/// - at 201 s the next try begins and is settled, and the effect is due again at the floor, 900 s after it.
+/// - the lost try is the first, and ends at 190 s;
+/// - the engine that froze asks the forge once, as the second try, which is settled, and the effect is due again at the floor, 900 s after it.
 #[tokio::test]
-async fn no_try_begins_where_another_was_lost_between_the_two_reads_of_the_row() {
+async fn a_try_begins_by_the_row_as_its_lock_gives_it_where_another_was_lost_since_the_first_read()
+{
     let mut both = Both::create().await;
     let (_, _, effect) = both.owing_a_reading(&[1]).await;
     let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
@@ -159,14 +160,15 @@ async fn no_try_begins_where_another_was_lost_between_the_two_reads_of_the_row()
     let lost = both
         .frozen_over(200, None, read, &forge, both.lost(effect))
         .await;
-    let (asked, left) = (forge.asked().len(), both.owing().await);
-    // The unit that began no try was dropped, and may hold the card that the next locks.
-    both.until_free().await;
-    let later = both.performs(201, effect, &forge).await;
+    let left = both.owing().await;
     both.remove().await;
 
     assert_eq!((lost.tries, lost.ends), (1, Some(at(190))));
-    assert_eq!(asked, 0);
-    assert_eq!(left, lost);
-    assert_eq!((later, forge.asked().len()), (Ok(again(1_101)), 1));
+    assert_eq!(forge.asked().len(), 1);
+    let settled = KeptEffect {
+        tries: 2,
+        due: at(1_100),
+        ..effect
+    };
+    assert_eq!(left, settled);
 }

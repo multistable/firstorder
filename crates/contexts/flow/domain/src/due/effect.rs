@@ -31,7 +31,9 @@ impl EffectId {
     }
 }
 
-/// What an effect does outside. Each kind says what makes a repeat of it safe, since a try whose answer was lost is made again; and what makes an ask that comes late safe, since a program that froze once it kept that a try began, and before it asked, asks when it wakes, though a newer try was settled by then or the card owes the act no more. Nor is what a try answered enough to know what it did: one that its caller cut at its end is answered as late, though the act was done outside, and though the unit that settled it may have been kept just before. The effect's row and the card's log say what was kept, and the outside alone says what was done.
+/// What an effect does outside. Each kind says what makes a repeat of it safe, since a try whose answer was lost is made again; and what makes an ask that comes late safe, since a program that froze once it kept that a try began, and before it asked, asks when it wakes, though a newer try still runs or was settled by then, or the card owes the act no more. So two asks of one effect may be outside at once, and a look outside before the act does not tell either of the other. Nor is what a try answered enough to know what it did: one that its caller cut at its end is answered as late, though the act was done outside, and though the unit that settled it may have been kept just before. The effect's row and the card's log say what was kept, and the outside alone says what was done.
+///
+/// Whether its card owes the act is one judgement of the kind's, asked by the unit that begins a try, before the outside is, and by the unit that settles the try. That of the reading leaves a card that is closed owing it until the advance that retires the card's run: a kind that writes outside adds to its own what its act asks of the card, as that it is open, since a try may begin before that advance comes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EffectKind {
     /// It reads the card's pulls from the forge. A repeat is safe, and so is an ask that comes late, since a read changes nothing there, and only a state that the log does not hold is written.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clause of an ask that comes later than its try allows, for an effect of every kind: an engine that froze once it kept that a try began, and before it asked the outside, asks when it wakes. Nothing looks at the row between the two, so what makes such an ask safe is its kind's to say; and what holds of every kind is that nothing of its answer is kept.
+//! The clause of an ask that comes later than its try allows, for an effect of every kind: an engine that froze once it kept that a try began, and before it asked the outside, asks when it wakes. A newer try was settled by then, as here, or still runs, so that two asks are outside at once. Nothing looks at the row between the two, so what makes such an ask safe is its kind's to say; and what holds of every kind is that nothing of its answer is kept.
 
 use flow_application::EffectKind;
 use wire::board::CardId;

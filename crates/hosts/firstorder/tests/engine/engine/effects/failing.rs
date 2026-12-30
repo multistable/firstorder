@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An effect of which no try can begin, since the unit that is to begin one fails: it is put off as a card that fails is, and holds back no other. And an effect whose tries have failed for an hour: its card's log says so, once for each time from which they fail, whether the outside failed them or nothing settled them.
+//! An effect of which no try can begin, since the unit that is to begin one fails: it is put off as a card that fails is, and holds back no other. And an effect whose tries have failed for an hour: its card's log says so, once for each time from which they fail, whether the outside failed them or nothing settled them, and where the head of the log is busy as the line is to be written, the effect is put off without it.
 
 use std::collections::BTreeMap;
+use std::time::Duration;
 
-use flow_processes::{Rotation, Tried, beat};
+use board_ports::Store as _;
+use flow_application::{Failure, KeptEffect};
+use flow_processes::{FailedTry, Rotation, Tried, beat};
 use landing_application::testing::{found, pull};
+use pg::Timeouts;
 use wire::Open;
 use wire::board::CardId;
 use wire::flow::{EffectFailed, OwedAct};
 use wire::landing::{ForgeFailure, PullState};
 use wire::log::Event;
 
+use super::super::advance::accepted;
 use super::super::{Both, at, each};
 use super::{Held, again, linked, scripted};
 
@@ -167,6 +172,70 @@ async fn a_try_that_nothing_settled_is_told_by_the_unit_that_begins_the_next() {
 
     let line = vec![fails_since(190)];
     assert_eq!(told, [vec![], vec![], line.clone(), line]);
+}
+
+/// Where another unit holds the head of the organisation's log as the effect's line is to be written, the unit that was to write it keeps nothing: the one that settles a failed try leaves the try to its end, and the one that begins the next begins none, so that the effect is put off, and asks nobody. The line is written, once, by the next that can.
+///
+/// Scenario: a lock is waited for 200 ms. A card owes the reading of pull 1 from 8 s, and the effect is performed at 10 s over a forge that does not answer. Another unit accepts another card at 3 690 s, and stays open while the effect is performed at 3 700 s over the same forge, and while an engine beats at 4 800 s over one that answers. The unit ends, and an engine beats at 5 700 s.
+///
+/// Expected behavior:
+/// - the performing at 3 700 s fails as the head is busy, and leaves the row with its second try, which ends at 3 880 s, and due 900 s after that;
+/// - the beat at 4 800 s tells the same failure, asks its forge nothing, and leaves the row with its two tries, due again 900 s later;
+/// - the card's log says nothing of the failing until then, and once after the last beat, whose try is the third and is settled.
+#[tokio::test]
+async fn a_head_busy_as_the_line_is_to_be_written_puts_the_effect_off_without_a_try() {
+    let mut both = Both::create_with(Timeouts {
+        lock: Duration::from_millis(200),
+        idle: Duration::from_secs(10),
+    })
+    .await;
+    let (_, made, effect) = both.owing_a_reading(&[1]).await;
+    let other = both.created(9, 1).await[0];
+    let failing = scripted(vec![(1, Err(ForgeFailure::Unreachable))]);
+    let answers = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
+
+    both.tries(10, effect, &failing).await.0.unwrap();
+    let held = both.writing(3_690, &[accepted(other)]).await;
+    let unsettled = both.tries(3_700, effect, &failing).await.0;
+    let after_the_try = both.owing().await;
+    let engine = both.engine(4_800, &answers);
+    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+    let [(_, worked)] = <[_; 1]>::try_from(each(beaten)).unwrap();
+    let (after_the_beat, asked) = (both.owing().await, answers.asked().len());
+    let untold = both.told(made).await;
+    both.board(3_690).finish(held).await.unwrap();
+    both.works_over(None, &[5_700], &answers).await;
+    let (told, last) = (both.told(made).await, both.owing().await);
+    both.remove().await;
+
+    let stands = KeptEffect {
+        tries: 2,
+        due: at(4_780),
+        ends: Some(at(3_880)),
+        failing_since: Some(at(10)),
+        ..effect
+    };
+    assert_eq!((unsettled, after_the_try), (Err(Failure::HeadBusy), stands));
+    let busy = Tried {
+        card: made,
+        became: Err(FailedTry {
+            failure: Failure::HeadBusy,
+            unkept: None,
+        }),
+        rest: None,
+    };
+    assert_eq!((worked.performed.unwrap(), asked), (vec![busy], 0));
+    let put_off = KeptEffect {
+        due: at(5_700),
+        ..stands
+    };
+    assert_eq!((after_the_beat, untold), (put_off, vec![]));
+    let settled = KeptEffect {
+        tries: 3,
+        due: at(6_600),
+        ..effect
+    };
+    assert_eq!((told, last), (vec![fails_since(10)], settled));
 }
 
 /// The card's log is read for the line only once the effect's tries have failed for an hour, so that a failure before it costs no read more than any try.

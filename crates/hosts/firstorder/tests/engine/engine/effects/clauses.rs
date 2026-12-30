@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses that an effect (an act owed outside) keeps, whatever it does: each test takes the effect's kind, goes through every kind that the program performs, and holds it to one promise against the engine's own loop, over the stores on Postgres.
+//! The clauses that an effect (an act owed outside) keeps, whatever it does: each test takes the effect's kind, and goes through every kind that the program performs. The first holds that what an act brought back can be seen; and each of the others holds the kind to one promise against the engine's own loop, over the stores on Postgres.
 //!
-//! What a clause asks of a kind is stated once, in the five functions that match over every kind: how a card comes to owe the act, how it comes to owe it no more, what the outside answers, what the record of an answer writes, and which lines (of the log) such a record is. So a new kind is held to every clause once it has its arm in each, which the compiler asks for, and stands in [`EffectKind::ALL`], to which the domain's tests hold the acts that a line can say. An ask that comes later than its try allows is in `asked_late`. The clauses speak of an effect, its row and its outcome, and of nothing that drives it: the engine's loop is the one driver that there is, and a second one brings it as an argument of these tests.
+//! What a clause asks of a kind is stated once, in the five functions that match over every kind: how a card comes to owe the act, how it comes to owe it no more, what the outside answers, what the record of an answer writes, and which lines (of the log) such a record is. So a new kind is held to every clause once it has its arm in each, which the compiler asks for, and stands in [`EffectKind::ALL`], to which the domain's tests hold the acts that a line can say. One thing more is asked of a kind whose settled try removes its row, as of an act that is done once. Two tests wait for the `keep_effect` that ends the settling of a try, `an_act_settles_though_an_engine_dies_at_any_call_that_settles_its_try` and `an_outcome_reaches_the_log_once_with_the_try_that_it_settles`, and such a kind removes the row there instead: so they fail until each takes either call. An ask that comes later than its try allows is in `asked_late`, and an act that its card owes no more before any try of it began in `dropped`. The clauses speak of an effect, its row and its outcome, and of nothing that drives it: the engine's loop is the one driver that there is, and a second one brings it as an argument of these tests.
 
 mod asked_late;
+mod dropped;
 
 use flow_application::{EffectKind, KeptEffect};
 use landing_application::testing::{Scripted, found};
@@ -15,9 +16,6 @@ use wire::log::Event;
 use super::super::stalled::Stop;
 use super::super::{Both, at};
 use super::{FAR, link, linked, pull_line, scripted, unlinked};
-
-/// An engine that read which effects are due, and took up none yet.
-const DUE_READ: Stop = Stop::Since("due_effects", 0);
 
 /// An engine whose try began and was answered by the outside, and which settled nothing yet: it finished the unit that began the try, called the outside, and began the next unit, in which it reads the policy.
 const ANSWERED: Stop = Stop::Since("keep_effect", 2);
@@ -156,7 +154,7 @@ fn an_act_of_each_kind_leaves_a_record_that_tells_its_answers_apart() {
     }
 }
 
-/// An owed act settles, and is recorded once, whichever call of the unit that begins its try an engine dies at.
+/// An owed act settles, and is recorded once, whichever call an engine dies at as it begins the act's try.
 ///
 /// Scenario: for each kind, a card comes to owe the act at 6 s. One engine after another beats from 100 s, each once the last one's lease ran out: the first dies once it has read the effect's row, the second a call later, and so on, until one has died once the unit that begins the try was kept. Then an engine beats as the act may be tried again.
 ///
@@ -174,7 +172,7 @@ async fn an_act_settles_though_an_engine_dies_at_any_call_that_begins_its_try() 
     }
 }
 
-/// An owed act settles, and is recorded once, whichever call an engine dies at of the unit that begins a try after one that nothing settled, which holds the policy in force, since it may write the effect's line of that one.
+/// An owed act settles, and is recorded once, whichever call an engine dies at as it begins a try after one that nothing settled, which failed at its end.
 ///
 /// Scenario: for each kind, a card comes to owe the act at 6 s, and an engine performs it at 10 s and dies once the outside has answered it. One engine after another beats once that try has ended, each once the last one's lease ran out: the first dies once it has read the effect's row, the second a call later, and so on, until one has died once the unit that begins the try was kept. Then an engine beats as the act may be tried again.
 ///
@@ -395,49 +393,6 @@ async fn a_try_that_a_newer_one_overtook_keeps_nothing_of_its_act() {
 
         assert_eq!(outcomes, outcome(kind, Says::Another), "{kind:?}");
         assert_eq!(woken, asleep, "{kind:?}");
-    }
-}
-
-/// An act that its card owes no more before any try of it began is never performed, whether the next engine finds it so or the one that was about to begin the try.
-///
-/// Scenario: for each kind, a card comes to owe the act at 6 s; an engine beats at 10 s, and dies once it has read that the act is due; the card owes the act no more from 20 s, and another engine beats at 60 s. Then a second card comes to owe the act at 101 s; an engine beats at 110 s, and freezes once it has read that the act is due; the card owes the act no more from 111 s, and the engine wakes and ends its beat.
-///
-/// Expected behavior:
-/// - each card owed the act when it was dropped, with no try;
-/// - the outside is never asked, neither card's log holds a record of the act, and nothing is owed after.
-#[tokio::test]
-async fn an_act_dropped_before_any_try_began_is_never_performed() {
-    for kind in EffectKind::ALL {
-        let mut both = Both::create().await;
-        let outside = outside(kind, Says::One);
-
-        let first = both.comes_to_owe(kind, 5).await;
-        both.killed_over(10, first, DUE_READ, &outside).await;
-        let killed: KeptEffect = both.owing().await;
-        both.owes_no_more(kind, 20, first).await;
-        both.works_over(None, &[60], &outside).await;
-        let after_the_kill = both.owed(FAR).await;
-        let second = both.comes_to_owe(kind, 100).await;
-        let meanwhile = async {
-            let owed = both.owing().await;
-            both.owes_no_more(kind, 111, second).await;
-            owed
-        };
-        let frozen = both
-            .frozen_over(110, None, DUE_READ, &outside, meanwhile)
-            .await;
-        let after_the_freeze = both.owed(FAR).await;
-        let outcomes = [
-            both.outcomes(kind, first).await,
-            both.outcomes(kind, second).await,
-        ];
-        both.remove().await;
-
-        let owed = [(killed.card, killed.tries), (frozen.card, frozen.tries)];
-        assert_eq!(owed, [(first, 0), (second, 0)], "{kind:?}");
-        assert_eq!(outside.asked().len(), 0, "{kind:?}");
-        assert_eq!(outcomes, [[], []], "{kind:?}");
-        assert_eq!([after_the_kill, after_the_freeze], [[], []], "{kind:?}");
     }
 }
 
