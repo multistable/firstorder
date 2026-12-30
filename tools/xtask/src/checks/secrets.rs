@@ -249,7 +249,7 @@ fn scan(root: &Path, own: &str, files: &[String]) -> Result<(Vec<Value>, ExitSta
     let ended = Command::new(SCANNER)
         .args(["filesystem", "--no-banner", "--no-color", "--redact"])
         .args(["--log-level", "error", "--no-allow-signatures"])
-        // A variable could name a list of what to pass over, or have each secret sent to the service that it opens: these flags win over it.
+        // A variable could name a list of what to pass over, or turn on the validation of what is found, which sends each secret to the service that it opens. These flags win over it. The two on validation show only where a service answers, so no test holds them and review does: a secret that is found is never sent to anyone.
         .args(["--ignore-file=", "--validate=false", "--analyze=false"])
         .args(["--config", SETTINGS, "--output", "-", "--"])
         .arg(own)

@@ -6,6 +6,8 @@ use std::path::Path;
 
 use crate::tree::{Tree, unread};
 
+mod listed;
+
 /// How a file of each form opens that is no text, as `printf` writes it.
 const FORMS: [(&str, &str); 7] = [
     ("f.class", "\\312\\376\\272\\276\\0\\0\\0\\101"),
