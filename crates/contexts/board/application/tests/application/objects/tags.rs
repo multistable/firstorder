@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 //! An organisation's tags as objects, as a door reads them from the store, one of them and a page at a time: what every collection that is listed does.
 
+use std::collections::BTreeMap;
+
 use board_infrastructure::testing::Empty;
 use board_ports::{KeptObject, Store};
-use firstorder_board_application::keep_policy_files;
+use firstorder_board_application::{Collected, keep_policy_files};
+use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
+use wire::access::{OrganisationId, Permission};
 use wire::endpoints::LONGEST_ANSWER;
-use wire::object::{Generation, Id};
-use wire::policy::Tag;
+use wire::object::{Generation, Id, InForce};
+use wire::policy::{Policy, Tag};
 use wire::{Envelope, Refusal};
 
 use crate::given::{Granted, files, judging, kept};
@@ -25,6 +29,31 @@ pub(crate) async fn tagged(tags: &str) -> Empty {
     files.insert("tags.toml".to_owned(), tags.to_owned());
     keep_policy_files(&empty.store(), &files).await.unwrap();
     empty
+}
+
+/// The spec of a collection that these tests alone have, of 27 objects whatever the policy holds, each a text of 400000 characters, so that a page of them is long though the store keeps nothing long.
+struct Long(String);
+
+impl Serialize for Long {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.0)
+    }
+}
+
+impl Collected for Long {
+    const COLLECTION: &'static str = "long";
+    const READ: Permission = Permission::PolicyRead;
+
+    fn taken(_: Policy) -> BTreeMap<Id, Self> {
+        let objects = (0..27).map(|n| (format!("t{n:02}"), Self("m".repeat(400_000))));
+        objects
+            .map(|(id, long)| (id.parse().unwrap(), long))
+            .collect()
+    }
+
+    fn left_out(&self, _: &OrganisationId) -> BTreeMap<String, InForce> {
+        BTreeMap::new()
+    }
 }
 
 /// Returns the text of `tags.toml` that declares the five tags `a` to `e`, in no order.
@@ -219,23 +248,24 @@ async fn an_address_that_names_no_tag_is_refused_in_one_text() {
     assert_eq!(refused, vec![one; 4]);
 }
 
-/// A page ends before the bytes that a client reads of an answer do, whatever its tags hold, and says where the next begins.
+/// A page ends before the bytes that a client reads of an answer do, whatever its objects hold, and says where the next begins.
 ///
-/// Scenario: a store keeps a policy that declares 27 tags whose meanings are 400000 characters each, which are 10800000 together, and a page of any number of them is read from the first.
+/// Scenario: a page of any number of objects is read, from the first, of a collection of 27 that hold 400000 characters each, which are 10800000 together, by the use case that lists the tags.
 ///
 /// Expected behavior:
 /// - the answer that holds the page is 10485760 bytes at the most;
 /// - the page lists one tag at the least and not every one, says that it was cut and that there are 27 in all, and gives the address of the page after its last, with no `limit`, since it was asked for none.
 #[tokio::test]
 async fn a_page_ends_before_its_bytes_do() {
-    let means = "m".repeat(400_000);
-    let tags: [String; 27] =
-        std::array::from_fn(|n| format!("[tag.t{n:02}]\nmeans = \"{means}\"\n"));
-    let empty = tagged(&tags.concat()).await;
+    let empty = kept(&["main"]).await;
+    let (store, access, judging) = (empty.store(), Granted::default(), judging(&["main"]));
 
-    let page = page(&empty, None, None).await;
+    let page = page_by::<Long, _>(&store, &access, &judging, &owner(), None, None).await;
     empty.remove().await.unwrap();
 
+    let answer = Envelope::answered("tags", page.unwrap(), Vec::new());
+    let answer = serde_json::to_string(&answer).unwrap();
+    let page = &serde_json::from_str::<Value>(&answer).unwrap()["result"];
     let count = page["count"].as_u64().unwrap();
     assert!((1..27).contains(&count), "{count}");
     assert_eq!(
@@ -246,7 +276,6 @@ async fn a_page_ends_before_its_bytes_do() {
     let next = format!("?after={}` for the next page.", last.as_str().unwrap());
     let guidance = page["guidance"].as_str().unwrap();
     assert!(guidance.ends_with(&next), "{guidance}");
-    let answer = serde_json::to_vec(&Envelope::answered("tags", page, Vec::new())).unwrap();
     assert_eq!(LONGEST_ANSWER, 10_485_760, "say the new bound above");
     assert!(answer.len() <= 10_485_760, "{} bytes", answer.len());
 }
