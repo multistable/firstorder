@@ -31,6 +31,9 @@ const OUT_OF_STEPS: &str = "The card's last turn took every step that it may tak
 /// The reason that a card is handed on with where its last turn had no money left.
 const OUT_OF_MONEY: &str = "The card's last turn spent all that it may spend, and ended.";
 
+/// The reason that a card is handed on with where its last turn ended in a way that a newer program wrote.
+const NOT_KNOWN: &str = "The card's last turn ended in a way that this program does not know.";
+
 /// A card whose step the engine takes, as its unit locked it and read it: `card` as the unit's last act left it, its `run`, and the attempts of it that the store keeps, `kept`; at the unit's time, `at`, under the policy of `judging`.
 pub(super) struct Stepping<'a, B, F, T, A> {
     /// The engine's parts in the card's organisation.
@@ -241,9 +244,8 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, A> Stepping<'_, B, F, T, A> {
                 Open::Known(Ending::Failed) => FAILED,
                 Open::Known(Ending::OutOfSteps) => OUT_OF_STEPS,
                 Open::Known(Ending::OutOfMoney) => OUT_OF_MONEY,
-                Open::Known(Ending::Stopped | Ending::Completed) | Open::Unknown(_) => {
-                    return Err(apart());
-                }
+                Open::Unknown(_) => NOT_KNOWN,
+                Open::Known(Ending::Stopped | Ending::Completed) => return Err(apart()),
             },
             Turn::Settled(None) | Turn::Running(_) => return Err(apart()),
         };

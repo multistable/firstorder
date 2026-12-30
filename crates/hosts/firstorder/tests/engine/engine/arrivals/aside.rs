@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An arrival that the engine keeps failing to take, set aside at its third failure: what is counted as one, what a claim, a return and a word that an attempt is gone each cost their turn once set aside, and how a person has an arrival taken again.
+//! An arrival that the engine keeps failing to take, set aside at its third failure: what is counted as one, what a claim, a return, a word that an attempt has ended and one that it is gone each cost their turn once set aside, and how a person has an arrival taken again.
 
 use flow_application::{
     Advanced, ArrivalNumber, Attempt, Begin, Failure, LeaseNumber, Step, Taking, Turned, Unable,
@@ -11,12 +11,12 @@ use wire::board::CommentAdded;
 use wire::flow::{Ending, Loss, Occasion, ReturnedLoss, SessionNumber, TurnNumber};
 use wire::log::Event;
 
-use super::kinds::{counted, loss};
+use super::kinds::{counted, end, loss, stopping};
 use super::{AS_IT_CAME, attempt, reference, taken};
 use crate::engine::advance::accepted;
 use crate::engine::claims::begun;
 use crate::engine::offers::LAPSES_AFTER;
-use crate::engine::{Both, MANY, at};
+use crate::engine::{Both, MANY, at, card, line, stopped};
 use crate::policy::policy;
 
 /// A day, in seconds.
@@ -230,6 +230,48 @@ async fn a_return_set_aside_is_made_good_by_its_pools_next_call_and_counts_as_va
     assert_eq!((before, after), (0, 1));
     assert_eq!(next, Advanced::Turned(Turned::Offered(reference(1, 2))));
     assert_eq!(kept, [(attempt(2), Attempt::Offered)]);
+}
+
+/// A word that an attempt has ended, set aside, is made good by the first call of its pool that names the attempt no more, which is not its next where the runner (of a pool) had yet to name it: the attempt of a going turn is lost, vanished, which counts, and its turn goes on with the next; and a stopping turn ends, stopped. How either ended and what it had spent are written nowhere.
+///
+/// Scenario: the attempts of two cards are claimed, and the second's turn is stopping, its attempt leaving. What ran each says that it ended, completed, and the body of each arrival is written by hand as `{}`: the engine fails to take each three times. The pool claims, naming the two, and the engine takes; the pool claims, naming none, and the engine takes what arrived and advances the first card.
+///
+/// Expected behavior:
+/// - each third failure sets its arrival aside, 1 and 2;
+/// - the call that names the two is handed nothing, and tells nothing that the engine takes;
+/// - what the next call tells writes the first card's loss, vanished, which counts, and the second's `turn.ended`, stopped, each with no spend;
+/// - the first card's attempt 2 is offered, and no attempt of the second is kept.
+#[tokio::test]
+async fn an_end_set_aside_is_made_good_by_the_first_call_that_names_its_attempt_no_more() {
+    let (mut both, lease) = begun(2).await;
+    both.building(lease, 2).await;
+    both.written(10, &[line(card(2), stopping())]).await;
+    stopped(&both, 10, lease, 2).await;
+    let mut aside = Vec::new();
+    for (n, seconds) in [(1, 11), (2, 14)] {
+        both.ends(n, 1, Ending::Completed).await;
+        both.unread().await;
+        aside.push(both.fails_thrice(seconds, lease).await);
+    }
+    let before = both.entries(card(2)).await.len();
+
+    let mut program = both.driven(lease, 16);
+    let held = [reference(1, 1), reference(2, 1)];
+    let named = (program.hands(&held).await, program.takes_next().await);
+    program.hands(&[]).await;
+    let first = program.takes(card(1)).await;
+    let entries = program.both.entries(card(2)).await.into_iter().skip(before);
+    let second: Vec<Event> = entries.map(|entry| entry.event).collect();
+    let counts = counted(&program.both, 1).await;
+    let next = program.advances(card(1)).await;
+    let kept = program.both.kept_of(2).await;
+    program.both.remove().await;
+
+    assert_eq!(aside, [set_aside(1), set_aside(2)]);
+    assert_eq!(named, (vec![], Ok(Taking::Nothing)));
+    assert_eq!((first, counts), (vec![loss(1, Loss::Vanished)], 1));
+    assert_eq!((second, kept), (vec![end(1, Ending::Stopped)], vec![]));
+    assert_eq!(next, Advanced::Turned(Turned::Offered(reference(1, 2))));
 }
 
 /// An arrival set aside that says that an attempt is gone is not told again: the attempt keeps its row and its pool's slot, its turn goes on with no next attempt and ends at its limit, and after that end too the slot stays taken, and the card begins no other turn.

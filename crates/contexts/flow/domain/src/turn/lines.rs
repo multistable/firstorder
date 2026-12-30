@@ -70,7 +70,7 @@ pub fn heard_line(turn: &Turn, heard: AttemptStarted) -> Option<AttemptStarted> 
 
 /// Returns the line that `told`, the word of what ran an attempt that it has ended, writes, where `turn` runs that attempt; `kept` is the card's attempt as the store keeps it, where it keeps that one, and `last` is the card's last line (of the log).
 ///
-/// A turn whose work is done ends `completed`, stopping or not, and names what its session read, which is never past `last`: a session that had read further would hear no news of the lines between. A stopping turn ends `stopped` in every other way. A going one ends as `told` says, in a way that the program does not know too, but where the attempt stopped and its turn was not asked to: it is then lost, and its turn goes on or ends as [`lost_line`] says. An attempt whose claim lapsed was asked to go by that, so it is lost `lapsed`; one that nothing asked is lost `crashed`, which counts, since a turn that ends `stopped` is owed again at once, and one that stops of itself would be begun without end.
+/// A turn whose work is done ends `completed`, stopping or not, and names what its session read, which is never past `last`: a session that had read further would hear no news of the lines between. A stopping turn ends `stopped` in every other way. A going one ends as `told` says, past its limit and in a way that the program does not know too, but in two ways, by which the attempt is lost, and its turn goes on or ends as [`lost_line`] says. One is that it stopped, though its turn was not asked to: an attempt whose claim lapsed was asked to go by that, so it is lost `lapsed`; one that nothing asked is lost `crashed`, which counts, since a turn that ends `stopped` is owed again at once, and one that stops of itself would be begun without end. The other is that it says that it was `lost`, which is the program's word alone, said of a turn's fourth counted loss: it is lost `crashed`, its claim lapsed or not.
 #[must_use]
 pub fn ended_line(
     turn: &Turn,
@@ -80,27 +80,33 @@ pub fn ended_line(
 ) -> Option<GoneLine> {
     let running = runs(turn, told.turn, told.attempt)?;
     let spend = Some(told.spend.clone());
-    let (how, read_through) = match &told.how {
+    let loss_of = |how, spend| lost_line(turn, told.turn, told.attempt, Open::Known(how), spend);
+    let (how, read_through) = match (&told.how, running.phase) {
         // None where `told` names no line, since none is the least.
-        Open::Known(Ending::Completed) => (told.how.clone(), told.read_through.min(last)),
-        Open::Known(Ending::Stopped) => match running.phase {
-            Phase::Going => {
-                let how = Open::Known(unasked(kept));
-                return lost_line(turn, told.turn, told.attempt, how, spend);
-            }
-            Phase::Stopping => (told.how.clone(), None),
-        },
-        Open::Known(
-            Ending::Lost
-            | Ending::OverDeadline
-            | Ending::Failed
-            | Ending::OutOfSteps
-            | Ending::OutOfMoney,
-        )
-        | Open::Unknown(_) => match running.phase {
-            Phase::Going => (told.how.clone(), None),
-            Phase::Stopping => (Open::Known(Ending::Stopped), None),
-        },
+        (Open::Known(Ending::Completed), Phase::Going | Phase::Stopping) => {
+            (told.how.clone(), told.read_through.min(last))
+        }
+        (Open::Known(Ending::Stopped), Phase::Going) => return loss_of(unasked(kept), spend),
+        (Open::Known(Ending::Lost), Phase::Going) => return loss_of(Loss::Crashed, spend),
+        (
+            Open::Known(
+                Ending::OverDeadline | Ending::Failed | Ending::OutOfSteps | Ending::OutOfMoney,
+            )
+            | Open::Unknown(_),
+            Phase::Going,
+        ) => (told.how.clone(), None),
+        (
+            Open::Known(
+                Ending::Stopped
+                | Ending::Lost
+                | Ending::OverDeadline
+                | Ending::Failed
+                | Ending::OutOfSteps
+                | Ending::OutOfMoney,
+            )
+            | Open::Unknown(_),
+            Phase::Stopping,
+        ) => (Open::Known(Ending::Stopped), None),
     };
     Some(GoneLine::Ended(TurnEnded {
         read_through,

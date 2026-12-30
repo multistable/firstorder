@@ -21,9 +21,9 @@ fn lost(a: u32, how: Loss) -> Event {
     })
 }
 
-/// An attempt that stopped with nothing asking it to is lost, crashed, and its turn goes on with the next; the fourth ends the turn, lost, and its card is handed on.
+/// An attempt that stopped with nothing asking it to, or that says of itself that it was lost, is lost, crashed, and its turn goes on with the next; the fourth ends the turn, lost, and its card is handed on.
 ///
-/// Scenario: a card's turn is begun. Four times, the pool claims, the engine takes that, what ran the attempt says that it ended, stopped, and the engine takes that and advances the card.
+/// Scenario: a card's turn is begun. Four times, the pool claims, the engine takes that, what ran the attempt says that it ended, stopped, lost, stopped and lost in turn, and the engine takes that and advances the card.
 ///
 /// Expected behavior:
 /// - the first three write `attempt.lost`, crashed, each with $0.50, and the next attempt is offered after each;
@@ -35,10 +35,11 @@ async fn an_attempt_that_stopped_unasked_is_lost_and_its_turn_goes_on_with_the_n
     program.advances(card).await;
 
     let (mut wrote, mut advanced) = (Vec::new(), Vec::new());
-    for a in 1..=4 {
+    let ways = [Ending::Stopped, Ending::Lost, Ending::Stopped, Ending::Lost];
+    for (a, how) in (1..).zip(ways) {
         program.claims(&[]).await;
         program.takes_all().await;
-        program.both.ends(1, a, Ending::Stopped).await;
+        program.both.ends(1, a, how).await;
         wrote.extend(program.takes(card).await);
         advanced.push(program.advances(card).await);
     }

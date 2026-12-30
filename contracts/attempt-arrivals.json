@@ -172,7 +172,7 @@
         "how",
         "spend"
       ],
-      "description": "The body of an arrival of the kind `ended`: what ran the attempt says that it has ended, so that nothing of it runs."
+      "description": "The body of an arrival of the kind `ended`: what ran the attempt says that it has ended, so that nothing of it runs. Who takes one holds it against its card's turn, and against nothing else. So who keeps one takes the attempt from the attempt's token, and never from the request; asks that a pool has claimed that attempt; refuses a spend that does not read; names no line (of the log) past the last that the program gave that attempt; and takes no ending but those that it knows, and never `lost`, which is the program's word alone."
     },
     "Loss": {
       "description": "What took an attempt, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `crashed`: Where it ran crashed, or it stopped with nothing asking it to: the attempt counts against its turn. `preempted`: Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn. `never_started`: It was handed out to run, and never began to: the attempt counts against its turn. `vanished`: It went with no word of what took it: the attempt counts against its turn. `unreachable`: It gave up, since it could not reach the program: the attempt counts nothing against its turn. `lapsed`: Nothing was heard of it for as long as a claim lasts, and it was then removed: the attempt counts nothing against its turn.",

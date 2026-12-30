@@ -124,7 +124,7 @@ fn investigated(card: CardId) -> [Line; 2] {
 }
 
 /// Returns the lines of an investigation's first turn on `card`, started and then ended by the program as `how` says.
-fn investigation(card: CardId, how: Ending) -> [Line; 2] {
+fn investigation(card: CardId, how: impl Into<Open<Ending>>) -> [Line; 2] {
     [
         engine_line(
             card,
@@ -140,7 +140,7 @@ fn investigation(card: CardId, how: Ending) -> [Line; 2] {
             Event::TurnEnded(TurnEnded {
                 turn: TurnNumber::FIRST,
                 attempt: AttemptNumber::FIRST,
-                how: Open::Known(how),
+                how: how.into(),
                 spend: Spend {
                     usd_micros: UsdMicros::new(0).unwrap(),
                 },

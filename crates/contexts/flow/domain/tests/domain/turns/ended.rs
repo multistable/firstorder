@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Laws 60 to 62: the line (of the log) that says that an attempt was heard to run, and what the word of what ran an attempt that it has ended makes of its turn, which goes or is stopping, whose claim lapsed or did not.
+//! Laws 63 to 65: the line (of the log) that says that an attempt was heard to run, and what the word of what ran an attempt that it has ended makes of its turn, which goes or is stopping, whose claim lapsed or did not.
 
 use firstorder_flow_domain::{
     Attempt, ClaimLine, GoneLine, KeptAttempt, LoggedAttempt, ended_line, heard_line,
@@ -86,9 +86,9 @@ fn an_attempt_heard_to_run_is_written_once_and_only_where_it_is_offered_or_claim
     }
 }
 
-/// A going turn ends as what ran its attempt says, in a way that this program does not know too, and though the attempt's claim lapsed; it costs what every attempt of it spent, and only one whose work is done names what its session read.
+/// A going turn ends as what ran its attempt says, past its limit and in a way that this program does not know too, and though the attempt's claim lapsed; it costs what every attempt of it spent, and only one whose work is done names what its session read.
 ///
-/// Scenario: a turn starts, its first attempt crashes having spent $0.75, and its second is claimed. What ran that says that it ended in each way but stopped, having spent $0.50 and read through the line 2; each is asked where the store has the attempt as claimed, as started, and as leaving, its claim lapsed.
+/// Scenario: a turn starts, its first attempt crashes having spent $0.75, and its second is claimed. What ran that says that it ended in each way but stopped and lost, having spent $0.50 and read through the line 2; each is asked where the store has the attempt as claimed, as started, and as leaving, its claim lapsed.
 ///
 /// Expected behavior:
 /// - each is written as the turn's end, by attempt 2, as it was told, at $1.25, and the run that folds it has settled so;
@@ -106,7 +106,6 @@ fn a_going_turn_ends_as_what_ran_its_attempt_says() {
         (Ending::Failed.into(), None),
         (Ending::OutOfSteps.into(), None),
         (Ending::OutOfMoney.into(), None),
-        (Ending::Lost.into(), None),
         (Ending::OverDeadline.into(), None),
         (newer(), None),
     ] {
@@ -187,6 +186,27 @@ fn a_turn_that_completed_alone_names_what_its_session_read_and_never_past_the_ca
     assert_eq!(failed, None);
 }
 
+/// Returns the line of the loss of the attempt `a`, taken as `how` says, which had spent $0.50, as [`told`] says.
+fn loss(a: u32, how: Loss) -> GoneLine {
+    GoneLine::Lost(AttemptLost {
+        turn: turn(1),
+        attempt: attempt(a),
+        how: Open::Known(how),
+        spend: Some(cents(50)),
+    })
+}
+
+/// Returns the log of a turn whose first three attempts crashed, and whose fourth is claimed.
+fn worn() -> [Event; 5] {
+    [
+        started(1, 1, Kind::Build),
+        lost(1, 1, Loss::Crashed),
+        lost(1, 2, Loss::Crashed),
+        lost(1, 3, Loss::Crashed),
+        claimed(1, 4),
+    ]
+}
+
 /// An attempt of a going turn that stopped is lost: crashed, which counts, where nothing asked it to, and lapsed, which counts none, where its claim lapsed. The fourth that counts ends the turn, lost.
 ///
 /// Scenario: a turn starts and its attempt is claimed. What ran it says that it stopped, having spent $0.50, where the store has the attempt as claimed, as started, as leaving, and not at all. Then the same of a turn whose first three attempts crashed, by its fourth, claimed and leaving.
@@ -197,21 +217,7 @@ fn a_turn_that_completed_alone_names_what_its_session_read_and_never_past_the_ca
 #[test]
 fn an_attempt_that_stopped_unasked_is_lost_and_counts_and_one_whose_claim_lapsed_counts_none() {
     let going = vec![started(1, 1, Kind::Build), claimed(1, 1)];
-    let worn = [
-        started(1, 1, Kind::Build),
-        lost(1, 1, Loss::Crashed),
-        lost(1, 2, Loss::Crashed),
-        lost(1, 3, Loss::Crashed),
-        claimed(1, 4),
-    ];
-    let loss = |a, how| {
-        GoneLine::Lost(AttemptLost {
-            turn: turn(1),
-            attempt: attempt(a),
-            how: Open::Known(how),
-            spend: Some(cents(50)),
-        })
-    };
+    let worn = worn();
     let stops = |log: &[Event], a, is| line(log, &told(a, Ending::Stopped), is);
     let unkept = ended_line(
         &folded(&going).turn,
@@ -239,6 +245,34 @@ fn an_attempt_that_stopped_unasked_is_lost_and_counts_and_one_whose_claim_lapsed
     assert_eq!(
         stops(&worn, 4, Attempt::Leaving),
         Some(loss(4, Loss::Lapsed))
+    );
+}
+
+/// That a turn is lost is the program's word alone: an attempt of a going turn that says so of itself is lost, crashed, which counts, whether or not its claim lapsed, and only the fourth loss that counts ends the turn.
+///
+/// Scenario: a turn starts and its attempt is claimed. What ran it says that it ended, lost, having spent $0.50, where the store has the attempt as claimed, as started, as leaving, and not at all. Then the same of a turn whose first three attempts crashed, by its fourth, claimed.
+///
+/// Expected behavior:
+/// - each of the first four writes the loss of the attempt 1, crashed, with $0.50, and the run that folds it runs attempt 2, with one counted;
+/// - the fourth attempt's is the turn's end, lost, at $0.50.
+#[test]
+fn an_attempt_that_says_that_it_was_lost_is_lost_crashed_and_ends_no_turn_of_itself() {
+    let going = [started(1, 1, Kind::Build), claimed(1, 1)];
+    let said = told(1, Ending::Lost);
+    let unkept = ended_line(&folded(&going).turn, &said, None, Some(seq(2)));
+
+    let lines = [Attempt::Claimed, Attempt::Started, Attempt::Leaving]
+        .map(|is| line(&going, &said, is))
+        .into_iter()
+        .chain([unkept]);
+    for line in lines {
+        assert_eq!(line, Some(loss(1, Loss::Crashed)));
+        let running = now(&[going.as_slice(), &[written(line)]].concat());
+        assert_eq!((running.attempt, running.counted), (attempt(2), 1));
+    }
+    assert_eq!(
+        line(&worn(), &told(4, Ending::Lost), Attempt::Claimed),
+        Some(GoneLine::Ended(end(4, Ending::Lost, 50)))
     );
 }
 

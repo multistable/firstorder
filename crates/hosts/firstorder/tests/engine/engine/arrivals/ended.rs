@@ -18,7 +18,7 @@ use crate::engine::{Both, card, line, stopped};
 
 impl Both {
     /// Keeps in the organisation's inbox that the attempt `a` of the card `n` was heard to run.
-    async fn starts(&self, n: u32, a: u32) {
+    pub(super) async fn starts(&self, n: u32, a: u32) {
         let AttemptRef {
             card,
             turn,
@@ -82,7 +82,7 @@ pub(in crate::engine) fn over(
 }
 
 /// Returns the line that says that the attempt `a` was heard to run.
-fn heard(a: u32) -> Event {
+pub(super) fn heard(a: u32) -> Event {
     Event::AttemptStarted(AttemptStarted {
         turn: TurnNumber::FIRST,
         attempt: attempt(a),
@@ -136,7 +136,7 @@ async fn a_start_is_taken_and_written_once_and_only_of_the_attempt_that_runs() {
 
 /// An attempt that has ended ends its going turn as what ran it says, with what it had spent, and its row is dropped; one whose work is done names the card's last line, where it is told to have read further.
 ///
-/// Scenario: the attempts of five cards are claimed. What ran them says that they ended: completed, failed, out of steps, out of money, and in a way `newer`, which the program does not know. The engine takes the five.
+/// Scenario: the attempts of six cards are claimed. What ran them says that they ended: completed, failed, out of steps, out of money, over their deadline, and in a way `newer`, which the program does not know. The engine takes the six.
 ///
 /// Expected behavior:
 /// - each writes one line, `turn.ended`, as it was told, at $0.50, and the first alone names a line that its session read through, its card's last;
@@ -145,12 +145,13 @@ async fn a_start_is_taken_and_written_once_and_only_of_the_attempt_that_runs() {
 async fn an_attempt_that_ended_ends_its_going_turn_as_it_says_and_its_row_is_dropped() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
-    both.building(lease, 5).await;
-    let ways: [(Open<Ending>, Option<Seq>); 5] = [
+    both.building(lease, 6).await;
+    let ways: [(Open<Ending>, Option<Seq>); 6] = [
         (Ending::Completed.into(), both.last_line(1).await),
         (Ending::Failed.into(), None),
         (Ending::OutOfSteps.into(), None),
         (Ending::OutOfMoney.into(), None),
+        (Ending::OverDeadline.into(), None),
         (Open::Unknown("newer".into()), None),
     ];
     for (n, (how, _)) in (1..).zip(&ways) {
@@ -158,7 +159,7 @@ async fn an_attempt_that_ended_ends_its_going_turn_as_it_says_and_its_row_is_dro
     }
 
     let mut seen = Vec::new();
-    for n in 1..=5 {
+    for n in 1..=6 {
         let before = both.kept_of(n).await;
         let wrote = both.wrote(10 + n, lease, n).await;
         seen.push((before, wrote, both.kept_of(n).await));
