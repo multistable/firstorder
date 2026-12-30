@@ -155,6 +155,17 @@
       "type": "object",
       "additionalProperties": false,
       "required": ["address", "authority", "roles"],
+      "if": {
+        "description": "One of the three database roles logs in by `token`: the region is then asked for.",
+        "additionalProperties": false,
+        "properties": {
+          "address": true,
+          "authority": true,
+          "region": true,
+          "roles": { "not": { "additionalProperties": { "$ref": "#/definitions/tokenless" } } }
+        }
+      },
+      "then": { "required": ["region"] },
       "properties": {
         "address": {
           "description": "The database's address, `postgres://<host>[:<port>]/<database>?sslmode=verify-full`: with TLS that checks the server's name against the authority, and with no user, no password and no other parameter, since the chart writes each database role's name as the user and the path of the authority's certificate. A port is from 1 to 65535, with no leading zero.",
@@ -176,6 +187,11 @@
               "$ref": "#/definitions/key"
             }
           }
+        },
+        "region": {
+          "description": "The region of AWS that the database stands in, as `eu-west-2`: lower-case letters, digits and `-`. The program signs a login by `token` for it, so it is always given where one of the three database roles logs in so. The front, the engine and the job before a roll-out are each given it, as `AWS_REGION`.",
+          "type": "string",
+          "pattern": "^[a-z0-9-]+$"
         },
         "roles": {
           "description": "The cell's three database roles, each the cell's own, since two cells may share one server, whose database roles are the whole server's.",
@@ -269,6 +285,14 @@
         }
       }
     },
+    "tokenless": {
+      "description": "A database role that does not log in by `token`.",
+      "additionalProperties": false,
+      "properties": {
+        "name": true,
+        "login": { "not": { "required": ["token"] } }
+      }
+    },
     "login": {
       "description": "How a database role logs in, by one of two forms and never both: `password`, from a Secret that exists, or `token`, through the identity of the service account of the workload that logs in, which the deployment lets log in as the database role.",
       "type": "object",
@@ -279,7 +303,7 @@
           "$ref": "#/definitions/secretKey"
         },
         "token": {
-          "description": "A token that the program makes for each connection, through its workload's identity, written `{}`: it takes nothing more.",
+          "description": "A token that the program makes every five minutes, for the connections that it opens from then on, through its workload's identity and for the region of `region`, written `{}`: it takes nothing more.",
           "type": "object",
           "additionalProperties": false,
           "properties": {}

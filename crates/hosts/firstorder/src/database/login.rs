@@ -16,7 +16,7 @@ use wire::Code;
 use super::Opener;
 use crate::refusals::unopened;
 
-/// The variables of the program's environment that name the region that the database stands in, in the order in which they are read: the first that is set is taken. The cloud's own webhook adds both to a pod that does not name them, where its service account has a role; nothing here shows that the managed cluster's does.
+/// The variables of the program's environment that name the region that the database stands in, in the order in which they are read: the first that is set is taken. The chart of a cell gives the first, from a value of its own, as a test of the charts' checks holds.
 pub(crate) const REGION_VARIABLES: [&str; 2] = ["AWS_REGION", "AWS_DEFAULT_REGION"];
 
 /// How long one ask for the workload's credentials may take, over every place that the chain looks in, so that a place that never answers neither holds a start nor lets the last token run out.

@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # An image of another registry, three fronts, other ports, another host, an IngressClass of its
 # own, more of the processor and the memory, a former key whose tokens the front still takes, the
-# two secrets of the forge's app, other peers, a database in two ranges, and a range for the engine
-# beside the internet's. Every name is an example.
+# two secrets of the forge's app, other peers, a database in two ranges, a range for the engine
+# beside the internet's, and a database whose migrations alone log in by token, in its region.
+# Every name is an example.
 image:
   repository: registry.example/firstorder
   digest: "sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
@@ -51,3 +52,10 @@ network:
         - 10.0.0.0/8
         - 169.254.0.0/16
     - cidr: 10.0.8.0/24
+database:
+  region: us-east-1
+  roles:
+    migrations:
+      login:
+        password: null
+        token: {}

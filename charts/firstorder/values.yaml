@@ -116,6 +116,11 @@ database:
   authority:
     configMap: firstorder-database-authority
     key: ca.pem
+  # `region`, where it is given, names the region of AWS that the database stands in, as
+  # `eu-west-2`, for which the program signs a login by `token`: the front, the engine and the
+  # job before a roll-out are each given it, as `AWS_REGION`. It has no default, and is always
+  # given where a database role below logs in by `token`.
+
   # A login is `password`, from a Secret that exists, or `token`, through the identity of the
   # workload's own service account: one of the two.
   roles:

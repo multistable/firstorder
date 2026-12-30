@@ -44,7 +44,7 @@ spec:
             {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.engine) | nindent 12 }}
           {{- include "firstorder.resources" .Values.engine.resources | nindent 10 }}
           {{- include "firstorder.container" . | nindent 10 }}
-          {{- with include "firstorder.database.env" .Values.database.roles.engine }}
+          {{- with include "firstorder.database.env" (dict "root" . "role" .Values.database.roles.engine) }}
           {{- . | nindent 10 }}
           {{- end }}
           volumeMounts:
