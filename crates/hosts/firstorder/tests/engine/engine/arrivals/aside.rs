@@ -25,6 +25,10 @@ const DAY: u32 = 86_400;
 /// Moves what the engine has taken in the organisation `local` back to none, as a person does by hand.
 const BACK: &str = "UPDATE places SET taken = 0 WHERE org = 'local'";
 
+/// Keeps a policy that does not read as the one in force, which nothing but a hand does.
+const TORN: &str = r#"INSERT INTO policies (org, number, files)
+    SELECT org, max(number) + 1, '{"tags.toml": "= no policy"}' FROM policies GROUP BY org"#;
+
 impl Both {
     /// Fails to take the organisation's next arrival at `seconds` for the lease `lease`, and has the engine keep that it did; returns the number of the arrival that this set aside, or none.
     async fn fails(&self, seconds: u32, lease: LeaseNumber) -> Option<u64> {
@@ -114,7 +118,7 @@ async fn an_arrival_for_a_card_that_holds_an_unread_line_is_set_aside_at_its_thi
     assert_eq!((next, claims), (Ok(taken(2)), 1));
 }
 
-/// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, by which every arrival fails alike.
+/// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, by which what is told of an attempt fails for the policy and not for itself.
 ///
 /// Scenario: the attempt of a card is told to be claimed, and the arrival's body is written by hand as `{}`. The engine fails to take it twice, and keeps each failure; it keeps one more for a lease that another engine's followed; then, for that later lease, one while the last policy kept, which is written by hand, does not read. One that reads is then kept, and the engine fails once more.
 ///
@@ -132,9 +136,7 @@ async fn a_failure_that_is_not_the_arrivals_own_is_not_counted() {
     let mut aside = vec![both.fails(11, lease).await, both.fails(12, lease).await];
     let later = both.hold(60, None).await.unwrap().number;
     let superseded = both.untaken(61, lease).await;
-    let torn = r#"INSERT INTO policies (org, number, files)
-        SELECT org, max(number) + 1, '{"tags.toml": "= no policy"}' FROM policies GROUP BY org"#;
-    both.empty.kept(torn).await.unwrap();
+    both.empty.kept(TORN).await.unwrap();
     aside.push(both.fails(62, later).await);
     let before = both.last_taken().await;
     both.keep(&policy()).await;
@@ -372,12 +374,13 @@ async fn an_arrival_set_aside_is_taken_once_a_person_moves_the_place_back() {
     assert_eq!((claims, left), ([1, 1], None));
 }
 
-/// A delivery whose arrival's body, which the program wrote, does not read is set aside as any other arrival that keeps failing is, and one after it is taken; one whose own body, which the forge wrote, does not read is taken and dropped.
+/// A delivery whose arrival's body, which the program wrote, does not read is set aside as any other arrival that keeps failing is, once a policy that reads is in force, and one after it is taken; one whose own body, which the forge wrote, does not read is taken and dropped.
 ///
-/// Scenario: two deliveries are kept, and the body of the first's arrival, which holds the name of the delivery's event and the delivery's own body, is written by hand as `{}`. The engine fails to take it three times, and keeps each failure. It then takes once, over a forge that reads nothing of the second's body.
+/// Scenario: two deliveries are kept, and the body of the first's arrival, which holds the name of the delivery's event and the delivery's own body, is written by hand as `{}`. A policy that does not read is kept by hand, and the engine fails to take the first three times, and keeps each failure; one that reads is kept, and it does so three times more. It then takes once, over a forge that reads nothing of the second's body.
 ///
 /// Expected behavior:
-/// - the first two failures set nothing aside, and the third sets the arrival 1 aside;
+/// - the three failures under the policy that does not read set nothing aside, and the place stays at none, so that the second waits;
+/// - of the three after them, the first two set nothing aside, and the third sets the arrival 1 aside;
 /// - the second is taken, and dropped as unreadable, by its event's name;
 /// - the arrival 1 is the first that the inbox holds and none took.
 #[tokio::test]
@@ -388,12 +391,16 @@ async fn a_delivery_whose_arrivals_body_does_not_read_is_set_aside() {
     both.unread().await;
     both.delivered(2, "push", "{}").await;
 
-    let failed = both.fails_thrice(11, lease).await;
-    let next = both.takes(14, lease).await;
+    both.empty.kept(TORN).await.unwrap();
+    let uncounted = both.fails_thrice(11, lease).await;
+    both.keep(&policy()).await;
+    let failed = both.fails_thrice(14, lease).await;
+    let next = both.takes(17, lease).await;
     let left = both.next().await;
     both.remove().await;
 
     let unreadable = Dropped::Unreadable("push".parse().unwrap());
+    assert_eq!(uncounted, [(None, 0); 3]);
     assert_eq!(failed, set_aside(1));
     assert_eq!((next, left), (Ok(Taking::Dropped(unreadable)), Some(1)));
 }
