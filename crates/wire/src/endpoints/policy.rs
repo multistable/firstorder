@@ -4,7 +4,7 @@
 use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
 use crate::access::Permission;
 
-/// Where a router mounts the read of the whole policy in force of the organisation that `{org}` names, with no body. Its answer has no bound of its own: a person writes a policy, and it is as long as they wrote it.
+/// Where a router mounts the read of the whole policy in force of the organisation that `{org}` names, with no body. The server sets no bound to its answer: a person writes a policy, and it is as long as they wrote it. The program's client reads [`LONGEST_ANSWER`](super::LONGEST_ANSWER) bytes at the most, 10 MiB, so that `policy show` of a longer one is refused by the client.
 pub const POLICY_AT: Address = Address {
     method: Method::Get,
     path: "/v1/orgs/{org}/policy",
