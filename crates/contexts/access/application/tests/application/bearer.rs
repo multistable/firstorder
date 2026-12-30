@@ -1,28 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A token's bearer: the token that a request shows held to the type that its endpoint takes and to the organisation that its address names, then the actor or the pool of a live token, why an ended one has none, and none for any other text, nor for a token of another organisation, which is never looked up; and the refusal of a request that has none.
+//! Whose token a request shows: the token held to the type that its endpoint takes and to the organisation that its address names, then the actor of a live laptop's or the pool of a live pool's, why an ended one has none, and none for any other text, nor for a token of the other type or of another organisation, which is never looked up; and the refusal of a request that has no bearer.
 
 use access_infrastructure::testing::Empty;
 use access_ports::suite::Stores;
 use firstorder_access_application::{
-    Bearer, Failure, NoBearer, Store, Token, TokenType, When, bearer, first_token, no_organisation,
-    owners, token_at,
+    Bearer, Failure, NoBearer, Store, Token, TokenType, When, actor_of, first_token,
+    no_organisation, owners, pool_of, token_at,
 };
 use wire::board::ActorId;
+use wire::object::Id;
 use wire::policy::People;
 use wire::{Code, Refusal, Sample};
 
-use crate::given::{elsewhere, organisation, ours, token};
+use crate::given::{actor, address, elsewhere, organisation, ours, token};
 
 /// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
 const LONG_AGO: i64 = 978_307_200_000_000;
 
-/// Returns the bearer of a request that shows `shown` at the address of the tests' organisation, `test`, whose store `store` is, as an endpoint that takes a laptop's token asks for it: the token held to `test`, then read.
+/// Returns the actor of a request that shows `shown` at the address of the tests' organisation, `test`, whose store `store` is, as an endpoint that takes a laptop's token asks for it: the token held to `test`, then read.
 async fn asked<S: Store>(
     store: &S,
     shown: Option<&str>,
-) -> Result<Result<Bearer, NoBearer>, Failure> {
+) -> Result<Result<ActorId, NoBearer>, Failure> {
     match token_at("test", shown, TokenType::Laptop) {
-        Ok(token) => bearer(store, &token).await,
+        Ok(token) => actor_of(store, &token).await,
         Err(why) => Ok(Err(why)),
     }
 }
@@ -37,12 +38,12 @@ fn summed(token: &Token) -> String {
 
 /// A live token's bearer is its actor; an ended token has none, told apart; and no other text has one.
 ///
-/// Scenario: the first token, of 32 bytes of 6, is kept for the sample people's owner with the id 1 in a unit of 1 January 2001, so that it has ended; then the first token, of 32 bytes of 7, is kept for them now; then bearer is asked, at the organisation's own address, of nothing, of a text that is no token, of a token that the store does not keep, of the ended one, and of the live one.
+/// Scenario: the first token, of 32 bytes of 6, is kept for the sample people's owner with the id 1 in a unit of 1 January 2001, so that it has ended; then the first token, of 32 bytes of 7, is kept for them now; then the actor is asked, at the organisation's own address, of nothing, of a text that is no token, of a token that the store does not keep, of the ended one, and of the live one.
 ///
 /// Expected behavior:
 /// - the first three have none, `Unknown`;
 /// - the ended one has none, `Ended`;
-/// - the live one is the actor 1's, whose laptop shows it.
+/// - the live one is the actor 1's.
 #[tokio::test]
 async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
     let empty = Empty::create().await.unwrap();
@@ -77,30 +78,31 @@ async fn a_live_tokens_bearer_is_its_actor_and_no_other_text_has_one() {
             Err(NoBearer::Unknown),
             Err(NoBearer::Unknown),
             Err(NoBearer::Ended),
-            Ok(Bearer::Laptop(actor)),
+            Ok(actor),
         ]
     );
 }
 
 /// A pool's live token has its pool for bearer, and is the way in of no person.
 ///
-/// Scenario: a pool's token of `test`, of 32 bytes of 7, is kept for the pool `main` in a unit of now, and its bearer is asked; then it is given as the first token of the sample people's owner.
+/// Scenario: a pool's token of `test`, of 32 bytes of 7, is kept for the pool `main` in a unit of now, and its pool is asked; then it is given as the first token of the sample people's owner.
 ///
 /// Expected behavior:
-/// - its bearer is the pool `main`;
+/// - it is the pool `main`'s;
 /// - as a first token it is `Misused`.
 #[tokio::test]
 async fn a_pools_live_tokens_bearer_is_its_pool() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store_of(&ours());
     let shown = Token::made(TokenType::Pool, &ours(), &[7; 32]);
-    let main = Bearer::Pool("main".parse().unwrap());
+    let main: Id = "main".parse().unwrap();
     let unit = empty.begin_now(&ours()).await.unwrap();
     let (unit, _) = store.live(unit, &[]).await.unwrap();
-    let unit = store.keep_token(unit, &shown.hash(), &main).await.unwrap();
+    let kept = Bearer::Pool(main.clone());
+    let unit = store.keep_token(unit, &shown.hash(), &kept).await.unwrap();
     empty.finish(unit).await;
 
-    let found = bearer(&store, &shown).await;
+    let found = pool_of(&store, &shown).await;
     let unit = empty.begin_now(&ours()).await.unwrap();
     let owners = owners(&People::samples().remove(0));
     let actor = ActorId::numbered(1);
@@ -113,14 +115,48 @@ async fn a_pools_live_tokens_bearer_is_its_pool() {
     assert!(matches!(first, Some(Failure::Misused(_))), "{first:?}");
 }
 
-/// A token whose checksum is not that of what precedes it, and one whose text names another organisation than the store's, have no bearer, told apart, and are refused before the store is asked anything; a token of the store's organisation is looked up.
+/// A token that the store keeps for the other type's bearer signs nobody in: a laptop's kept for a pool has no actor, and a pool's kept for an actor has no pool.
 ///
-/// Scenario: the database of the store of `test` is removed, so that any call of the store fails; bearer is then asked, at the address of `test`, of the token 7 of `test` with the last character of its checksum changed, of the token 7 of `beta`, and of the token 7 of `test` as it was made; and the store of `test` is asked, with no address, for the bearer of the token 7 of `beta`.
+/// Scenario: in a unit of now, the laptop's token 7 of `test` is kept for the pool `main`, and the pool's token 7 of `test` for Grace's actor 1; then the actor and the pool of each are asked.
+///
+/// Expected behavior:
+/// - each of the four is `Unknown`: neither token has an actor, and neither has a pool.
+#[tokio::test]
+async fn a_token_kept_for_the_other_types_bearer_signs_nobody_in() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store_of(&ours());
+    let laptop = token(7);
+    let pool = Token::made(TokenType::Pool, &ours(), &[7; 32]);
+    let grace = address("grace@example.com");
+    let unit = empty.begin_now(&ours()).await.unwrap();
+    let (unit, _) = store.live(unit, &[]).await.unwrap();
+    let main = Bearer::Pool("main".parse().unwrap());
+    let unit = store.keep_token(unit, &laptop.hash(), &main).await.unwrap();
+    let (unit, holder) = store.actor(unit, &grace, actor(1)).await.unwrap();
+    let person = Bearer::Laptop(holder);
+    let unit = store.keep_token(unit, &pool.hash(), &person).await.unwrap();
+    empty.finish(unit).await;
+
+    let actors = [
+        actor_of(&store, &laptop).await,
+        actor_of(&store, &pool).await,
+    ];
+    let pools = [pool_of(&store, &laptop).await, pool_of(&store, &pool).await];
+    empty.remove().await.unwrap();
+
+    assert_eq!(actors, [const { Ok(Err(NoBearer::Unknown)) }; 2]);
+    assert_eq!(pools, [const { Ok(Err(NoBearer::Unknown)) }; 2]);
+}
+
+/// A token whose checksum is not that of what precedes it, one whose text names another organisation than the store's, and one of the other type have no bearer, and are refused before the store is asked anything; a token of the store's organisation, of the type asked, is looked up.
+///
+/// Scenario: the database of the store of `test` is removed, so that any call of the store fails; the actor is then asked, at the address of `test`, of the token 7 of `test` with the last character of its checksum changed, of the token 7 of `beta`, and of the token 7 of `test` as it was made; the store of `test` is asked, with no address, for the actor of the token 7 of `beta`, and for the pool of a pool's token of `beta`; and then for the actor of a pool's token of `test` and of one of `beta`, and for the pool of a laptop's token of each.
 ///
 /// Expected behavior:
 /// - the first has none, `Unknown`, and the second none, `Elsewhere`, with no failure of the store, since it was not asked;
 /// - the third is a failure of the store, which was asked, and whose database is gone;
-/// - the last has none, `Elsewhere`, so that a caller that held the token to no address looks it up in no other organisation's store.
+/// - the fourth and the fifth have none, `Elsewhere`, so that a caller that held the token to no address looks it up in no other organisation's store;
+/// - each of the last four has none, `Unknown`, whatever its organisation, with no failure of the store.
 #[tokio::test]
 async fn a_token_refused_by_its_text_is_never_looked_up() {
     let empty = Empty::create().await.unwrap();
@@ -130,12 +166,26 @@ async fn a_token_refused_by_its_text_is_never_looked_up() {
     let wrong_sum = asked(&store, Some(&summed(&token(7)))).await;
     let other = asked(&store, Some(elsewhere(7).written())).await;
     let looked_up = asked(&store, Some(token(7).written())).await;
-    let unaddressed = bearer(&store, &elsewhere(7)).await;
+    let unaddressed = actor_of(&store, &elsewhere(7)).await;
+    let pools =
+        [ours(), organisation("beta")].map(|of| Token::made(TokenType::Pool, &of, &[7; 32]));
+    let unaddressed_pool = pool_of(&store, &pools[1]).await;
+    let actors = [
+        actor_of(&store, &pools[0]).await,
+        actor_of(&store, &pools[1]).await,
+    ];
+    let of_laptops = [
+        pool_of(&store, &token(7)).await,
+        pool_of(&store, &elsewhere(7)).await,
+    ];
 
     assert_eq!(wrong_sum, Ok(Err(NoBearer::Unknown)));
     assert_eq!(other, Ok(Err(NoBearer::Elsewhere)));
     assert!(looked_up.is_err(), "{looked_up:?}");
     assert_eq!(unaddressed, Ok(Err(NoBearer::Elsewhere)));
+    assert_eq!(unaddressed_pool, Ok(Err(NoBearer::Elsewhere)));
+    assert_eq!(actors, [const { Ok(Err(NoBearer::Unknown)) }; 2]);
+    assert_eq!(of_laptops, [const { Ok(Err(NoBearer::Unknown)) }; 2]);
 }
 
 /// A request that shows no token of ours is not signed in whatever its address gives for the organisation, and one that shows a token of ours is told that the address names none of its organisations by one answer, whatever that text is: another's id, nobody's, or no id.

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A token's bearer: the token that a request shows, held to the type that its endpoint takes and to the organisation that its address names; then the actor or the pool of a live token of ours, read outside any unit, in the organisation that its text names; and the refusal of a request that has none, which every context's endpoints answer.
+//! Whose token a request shows: the token held to the type that its endpoint takes and to the organisation that its address names; then the actor of a live laptop's token, or the pool of a live pool's, read outside any unit, in the organisation that its text names; and the refusal of a request that has no bearer, which every context's endpoints answer.
 
 use access_domain::{Bearer, Token, TokenType};
 use access_ports::{Failure, Found, Store};
+use wire::board::ActorId;
+use wire::object::Id;
 use wire::{Code, Refusal};
 
 /// Why a request has no bearer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NoBearer {
-    /// It shows no token, one that does not read as a token of ours, its checksum among it, one of another type than its endpoint takes, or one that the store does not keep.
+    /// It shows no token, one that does not read as a token of ours, its checksum among it, one of another type than its endpoint takes, or one that the store does not keep for a bearer of that type.
     Unknown,
     /// Its token is one of ours, whose text names another organisation than the one asked: [`no_organisation`] is its refusal.
     Elsewhere,
@@ -48,15 +50,48 @@ pub fn token_at(org: &str, shown: Option<&str>, r#type: TokenType) -> Result<Tok
     }
 }
 
-/// Returns the bearer of `token`, read outside any unit by its hash alone: the actor or the pool of a live token, or why it signs nobody in. A token whose text names another organisation than the store's is `Elsewhere` before the store is asked anything, so that a token is looked up in the organisation that its text names alone. It writes nothing, and reads only the token.
+/// Returns the actor whose laptop's token `token` is, read outside any unit by its hash alone, where the token is live; or why it signs nobody in. A pool's token is `Unknown`, whatever its organisation, and a laptop's whose text names another organisation than the store's is `Elsewhere`, each before the store is asked anything; one that the store keeps live for a pool is `Unknown`, so that no pool acts as a person. It writes nothing, and reads only the token.
 ///
 /// # Errors
 ///
 /// The store's failure, as `Store::token` says.
-pub async fn bearer<S: Store>(
+pub async fn actor_of<S: Store>(
     store: &S,
     token: &Token,
+) -> Result<Result<ActorId, NoBearer>, Failure> {
+    let found = bearer(store, token, TokenType::Laptop).await?;
+    Ok(found.and_then(|bearer| match bearer {
+        Bearer::Laptop(actor) => Ok(actor),
+        Bearer::Pool(_) => Err(NoBearer::Unknown),
+    }))
+}
+
+/// Returns the pool whose token `token` is, by the pool's id, read outside any unit by its hash alone, where the token is live; or why it is no pool's. A laptop's token is `Unknown`, whatever its organisation, and a pool's whose text names another organisation than the store's is `Elsewhere`, each before the store is asked anything; one that the store keeps live for an actor is `Unknown`, so that no person acts as a pool. It writes nothing, and reads only the token.
+///
+/// # Errors
+///
+/// The store's failure, as `Store::token` says.
+pub async fn pool_of<S: Store>(store: &S, token: &Token) -> Result<Result<Id, NoBearer>, Failure> {
+    let found = bearer(store, token, TokenType::Pool).await?;
+    Ok(found.and_then(|bearer| match bearer {
+        Bearer::Pool(pool) => Ok(pool),
+        Bearer::Laptop(_) => Err(NoBearer::Unknown),
+    }))
+}
+
+/// Returns the bearer that the store keeps `token` for, where the token is of `type` and live, or why it has none. A token of another type, and then one whose text names another organisation than the store's, are refused before the store is asked anything, so that a token is looked up as the type and in the organisation that its text names alone.
+///
+/// # Errors
+///
+/// The store's failure, as `Store::token` says.
+async fn bearer<S: Store>(
+    store: &S,
+    token: &Token,
+    r#type: TokenType,
 ) -> Result<Result<Bearer, NoBearer>, Failure> {
+    if token.r#type() != r#type {
+        return Ok(Err(NoBearer::Unknown));
+    }
     if !store.is_of(token.organisation()) {
         return Ok(Err(NoBearer::Elsewhere));
     }
