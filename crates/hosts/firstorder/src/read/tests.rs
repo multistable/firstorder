@@ -207,13 +207,17 @@ fn a_refusal_that_carries_its_pulls_is_one_that_the_contract_admits() {
             address: &stand_in.address,
             token: Some(OsString::from_vec(vec![0xff])),
         },
+        opener: crate::database::tests::opener(),
         settings: crate::serve::SETTINGS,
     };
     let transport = client::Http::new(
         client::found(None, None, || client::Filed::Missing(None)),
         client::CALL,
     );
-    let database = crate::database::Reader { variable: None };
+    let database = crate::database::Reader {
+        variable: None,
+        beside: None,
+    };
     let machine = crate::up::Machine {
         server: &server,
         folder: std::path::PathBuf::new(),

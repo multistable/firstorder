@@ -23,16 +23,26 @@ password in the variable that `firstorder.database.env` gives. */ -}}
 {{- end }}
 {{- end -}}
 
-{{- /* A login by `password`: the one variable that the database role's password is read from, from
-its Secret, which is no value of the release. A login by `token` has none. */ -}}
+{{- /* What a workload is given in its environment to log in as its database role, `.role`: the
+region, where the values give one, for which the program signs a login by `token`; and, for a login
+by `password`, the one variable that the password is read from, from its Secret, which is no value
+of the release. Nothing where there is neither. */ -}}
 {{- define "firstorder.database.env" -}}
-{{- with .login.password -}}
+{{- $region := .root.Values.database.region -}}
+{{- $password := .role.login.password -}}
+{{- if or $region $password -}}
 env:
+{{- with $region }}
+  - name: AWS_REGION
+    value: {{ . | quote }}
+{{- end }}
+{{- with $password }}
   - name: PGPASSWORD
     valueFrom:
       secretKeyRef:
         name: {{ .secret | quote }}
         key: {{ .key | quote }}
+{{- end }}
 {{- end -}}
 {{- end -}}
 

@@ -7,11 +7,11 @@ use firstorder_wire::{Generated, Listing, Sample, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    API, ATTEMPT_ARRIVALS, BOARDS, CARD_VIEW, CARDS_PAGE, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES,
-    DEV_READ, DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE,
-    ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK,
-    POOL_RUNNER, POOLS, READY, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, TAGS, UP,
-    WORK_ORDER, admits, schema,
+    API, ATTEMPT_ARRIVALS, BOARDS, CARD_VIEW, CARDS_PAGE, COMMANDS, COMMITTED, DELIVERY_ARRIVAL,
+    DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE,
+    ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY,
+    POLICY_CHECK, POOL_RUNNER, POOLS, READY, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS,
+    TAGS, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -98,6 +98,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/work-order.json", WORK_ORDER),
         ("contracts/pool-runner.json", POOL_RUNNER),
         ("contracts/attempt-arrivals.json", ATTEMPT_ARRIVALS),
+        ("contracts/delivery-arrival.json", DELIVERY_ARRIVAL),
         ("contracts/api.json", API),
         ("contracts/refusal.json", REFUSAL),
     ];

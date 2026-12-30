@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, what its pages answer in `pages`, and what its metrics do in `metrics`. A claim that its calls answer and its keys sign is in `claimed`. How the program ends with its engine's loop is in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, and what the start check refuses in `unready`.
+//! `serve` where no run of the built program can show it: a failure that the program cannot be made to meet on a test's machine, and a start and a stop under settings that a test chooses, run in the test's own process. A start whose forge stands where the test chooses is in `forge`, what its router mounts in `mounted`, what its pages answer in `pages`, and what its metrics do in `metrics`. A claim that its calls answer and its keys sign is in `claimed`. How a front logs in to its database by a token is in `login`, how the program ends with its engine's loop in `looped`, an engine that runs alone in `alone`, which database role each part runs as in `roles`, and what the start check refuses in `unready`.
 
 mod alone;
 mod claimed;
 mod forge;
+mod login;
 mod looped;
 mod metrics;
 mod mounted;
@@ -32,6 +33,7 @@ use wire::{Code, Saying};
 
 use super::signing::tests::Folder;
 use super::{Ready, SETTINGS, Settings, bound, listening, run, served, unbound};
+use crate::database::tests::{by_password, opener};
 use crate::handed::address_as;
 use crate::refusals::{unopened, unstored};
 use crate::refused::parts;
@@ -74,7 +76,7 @@ const LOOPBACK: &str = "127.0.0.1:0";
 fn front(test: &TestDatabase, folder: &Folder) -> Serving {
     let [signing_key, _] = folder.key("front");
     Serving {
-        database: address_as(test, TestDatabase::ROLES.callers),
+        database: by_password(address_as(test, TestDatabase::ROLES.callers)),
         part: Part::Front {
             listen: LOOPBACK.parse().unwrap(),
             metrics: None,
@@ -87,7 +89,7 @@ fn front(test: &TestDatabase, folder: &Folder) -> Serving {
 /// Returns what `serve` is asked to serve: its engine on the test database, as the platform's database role.
 fn engine(test: &TestDatabase) -> Serving {
     Serving {
-        database: address_as(test, TestDatabase::ROLES.platform),
+        database: by_password(address_as(test, TestDatabase::ROLES.platform)),
         part: Part::Engine,
     }
 }
@@ -407,6 +409,7 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
     let mut said = Vec::new();
     let ended = served(
         front(&test, &folder),
+        &opener(),
         QUICK,
         || Ok(nowhere()),
         || Ok(async {}),
@@ -446,7 +449,8 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
         true
     };
     let alone = front(&test, &folder);
-    let alone = served(alone, QUICK, || Ok(nowhere()), stops, &mut saying).await;
+    let landing = || Ok(nowhere());
+    let alone = served(alone, &opener(), QUICK, landing, stops, &mut saying).await;
     let together = both(&test, QUICK, stops, &mut saying).await;
     test.remove().await.unwrap();
 
@@ -472,7 +476,8 @@ async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
         false
     };
     let alone = front(&test, &folder);
-    let alone = served(alone, QUICK, || Ok(nowhere()), stops, &mut saying);
+    let (opener, landing) = (opener(), || Ok(nowhere()));
+    let alone = served(alone, &opener, QUICK, landing, stops, &mut saying);
     let alone = tokio::time::timeout(WAIT, alone).await;
     let together = tokio::time::timeout(WAIT, both(&test, QUICK, stops, &mut saying)).await;
     test.remove().await.unwrap();

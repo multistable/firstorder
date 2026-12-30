@@ -6,11 +6,13 @@ use std::time::Duration;
 
 use http::{HeaderName, HeaderValue, Uri};
 use http_body_util::BodyExt;
-use landing_ports::{Failed, Forge};
+use landing_domain::Said;
+use landing_ports::{Failed, Forge, Unreadable};
 use octocrab::Octocrab;
 use tracing::{Instrument as _, Span};
-use wire::landing::{ForgeFailure, PullFound, PullRef};
+use wire::landing::{EventName, ForgeFailure, PullFound, PullRef};
 
+use crate::deliveries::said;
 use crate::failure::{Unanswered, failure};
 use crate::pull::found;
 
@@ -176,6 +178,10 @@ impl Forge for GitHub {
             found.push(answer);
         }
         found
+    }
+
+    fn told(&self, event: &EventName, body: &str) -> Result<Said, Unreadable> {
+        said(event, body.as_bytes())
     }
 }
 
