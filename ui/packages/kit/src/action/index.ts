@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+// The area `action` of the kit: what a person presses, and the second step of an act.
+export { Button, type Look, type Size } from "./button.tsx";
+export { LinkPress, LinkTo } from "./link.tsx";
+export type { Unfolded } from "./opens.ts";
+export { Preview, PreviewActs } from "./preview.tsx";
+export { Side, Two } from "./two.tsx";

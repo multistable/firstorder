@@ -63,6 +63,7 @@ fn judging_of(
 ) -> Judging {
     Judging {
         policy: number,
+        people: policy.people.clone(),
         boards: policy.boards.board.clone(),
         tags: declared(policy, actors),
         engineers: engineers(&policy.people, actors),

@@ -1327,6 +1327,7 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-wire",
  "hex",
+ "jiff-tzdb",
  "proptest",
  "serde",
  "serde_json",
@@ -2299,6 +2300,12 @@ dependencies = [
  "quote",
  "syn 3.0.10",
 ]
+
+[[package]]
+name = "jiff-tzdb"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "12e71a1b68a875a44a33bb7a1dd84392cb77145a3367a552a3cfe6a4f5cf3afc"
 
 [[package]]
 name = "jni"

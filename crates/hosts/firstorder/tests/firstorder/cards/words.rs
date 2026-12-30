@@ -10,7 +10,7 @@ use crate::serve::fresh;
 
 /// Each command of the words on a card acts on a served card as its sentence says; an edit back does not put the comment back whole, and a comment withdrawn stands on the card, its words with it, as withdrawn, and is changed no more.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that lists an owner and no engineer and with that owner's first token; `card create` makes a card, which the owner reports; `card comment` puts `First` on it, and then `Second`, for the reporter alone, in reply to the first; `card edit-comment` writes the first again as `Third`, and then as `First`, twice; `card withdraw-comment` takes it back, twice; `card edit-comment` writes it again; and each of the three is sent of a comment that the card does not hold. `card show` reads the card after each step that writes.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that lists an owner and no engineer, and with its first admin's first token; `card create` makes a card, which the first admin reports; `card comment` puts `First` on it, and then `Second`, for the reporter alone, in reply to the first; `card edit-comment` writes the first again as `Third`, and then as `First`, twice; `card withdraw-comment` takes it back, twice; `card edit-comment` writes it again; and each of the three is sent of a comment that the card does not hold. `card show` reads the card after each step that writes.
 ///
 /// Expected behavior:
 /// - the first comment stands at the revision 1, for everyone, and the reply is private, for the reporter, and answers the first, by the ids that the two runs printed;

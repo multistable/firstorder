@@ -2,7 +2,6 @@
 // The start of `states.html`: with no state named after `#`, the list of every state, which the check
 // `screens` reads; with one, the page in it. A page's states are the export `states` of the file
 // `states.tsx` in its own folder, so that no page's change writes another's.
-import "firstorder-design-system/page.css";
 import type { ReactNode } from "react";
 
 import { start } from "../shell/start.ts";

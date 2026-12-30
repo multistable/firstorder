@@ -15,6 +15,8 @@ workspace = true
 [dependencies]
 # The digest and the salt of a line, and an object's etag, as they are written.
 hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
+# The time zone database, as data in the program, for the names of its zones: no system's is read.
+jiff-tzdb = { version = "1.0.0", default-features = false }
 # A line's payload and an object's spec, each read into a value that has one text, and that value's texts, written.
 serde = { version = "1.0.228", default-features = false, features = ["std"] }
 serde_json.workspace = true

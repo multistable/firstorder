@@ -21,7 +21,7 @@ The app, its design system, kit and tools.
 - `ui/design-system/`: the design tokens, the leaves, the kit in CSS, the faces and the canvas.
 - `ui/tools/`: the programs that the commands below run, their modules in `src/` and their tests in `tests/`. `draw.ts` draws from `src/draw/`. `render.ts` fails for a board's fault, unless the root's `known.toml` lists it: [how](README.md#run-it). `screens.ts` holds the app's pages to their signed boards, from `src/screens/`.
 - `ui/bundle/`: where the app is built, `files/`, which git does not hold.
-- `ui/packages/kit/`: the kit in React, by area in `src/<area>/`. `src/state/` draws a state.
+- `ui/packages/kit/`: the kit in React, by area in `src/<area>/`. `src/state/` draws a state; the other seven draw what a page is built of, `src/frame/` the bar round every page, each part held by a test to a signed board's markup.
 
 ## Language
 
