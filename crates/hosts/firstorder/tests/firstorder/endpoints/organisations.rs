@@ -87,6 +87,7 @@ fn refusal((status, answer): &(u16, Value)) -> (u16, Value, Value) {
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the card 1 is created; a token of `local` that has ended is kept, and the organisation `beta` is made, with a policy and a live token of its own; then the first token, the ended one and a made-up one of `local`, which is not kept, are each sent to each endpoint that a laptop's token opens, of each of [`OTHERS`]; last, the first token reads the cards 1 and 2 of `local`, and `beta`'s token the cards 1 and 2 of `beta`.
 ///
 /// Expected behavior:
+/// - a request is made for every endpoint of the table that a laptop's token opens, and there is one at least;
 /// - each answer at an address of [`OTHERS`] is 404 `no_organisation`, with one error and one fix, word for word, neither of which holds the text that the address gave;
 /// - the card 1 of `local` stands at its revision 1, and there is no card 2 there, and neither card in `beta`.
 #[tokio::test]
