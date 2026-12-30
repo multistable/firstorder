@@ -1,0 +1,80 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE sign_in_requests\n        SET returns = returns + coalesce((secret = $3)::integer, 0)\n        WHERE org = $1::text AND state = $2\n        RETURNING secret, nonce, verifier, invitation,\n            (extract(epoch FROM asked) * 1000000)::bigint AS \"asked!\",\n            returns <= 1 AS \"unused!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "secret",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "sign_in_requests",
+            "name": "secret"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "nonce",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sign_in_requests",
+            "name": "nonce"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "verifier",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sign_in_requests",
+            "name": "verifier"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "invitation",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "sign_in_requests",
+            "name": "invitation"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "asked!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "unused!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "69700b640b8dd677939d20b29f5b0babcf2a89fbb07d05661b849d18d44a4c53"
+}

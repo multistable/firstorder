@@ -75,7 +75,7 @@ impl Empty {
         crate::bound(self.served().clone(), id)
     }
 
-    /// Begins a unit bound to the organisation `id`, as the board's store of that organisation begins one, which reads the server's clock, so that a token kept in it is live by the database's clock as it is read.
+    /// Begins a unit bound to the organisation `id`, as the board's store of that organisation begins one, which reads the server's clock, so that a token, or a browser's sign-in, that is kept in it is live by the database's clock as it is read.
     ///
     /// # Errors
     ///
@@ -205,6 +205,13 @@ impl Stores for Empty {
     async fn begin_in(&self, id: OrganisationId, at: Time) -> Transaction {
         let micros = Timestamp::from(at).as_microsecond();
         self.begin_at(&id, micros)
+            .await
+            .expect("The server did not begin a unit.")
+    }
+
+    /// Begins the unit as [`Empty::begin_now`] begins it.
+    async fn begin_by_clock(&self, id: OrganisationId) -> Transaction {
+        self.begin_now(&id)
             .await
             .expect("The server did not begin a unit.")
     }

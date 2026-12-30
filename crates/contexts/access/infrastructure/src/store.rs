@@ -16,7 +16,7 @@ use crate::{grants, tokens};
 /// Access's store on a Postgres database whose shape [`migrate`](crate::migrate) made, of the one organisation that its database is bound to: each unit a transaction bound to that organisation, which the board's store begins and finishes, and each read outside a unit one of its own, bound to it too. Every statement names the organisation as well, so that a database role that owns the tables, which no row rule binds, still reaches no other's rows. A clone is the same store: it takes its connections from the same database.
 #[derive(Clone)]
 pub struct PostgresStore {
-    /// The database, bound to the store's organisation by its id as its key, whose connections the reads outside a unit take, and whose clock says whether a token has ended.
+    /// The database, bound to the store's organisation by its id as its key, whose connections the reads outside a unit take, and whose clock says whether a token, or a browser's sign-in, has ended.
     database: Bound,
 }
 
@@ -50,6 +50,16 @@ impl PostgresStore {
             return Err(Failure::Misused(NOT_ITS_ORGANISATIONS));
         }
         Ok(self.database.key().as_str().to_owned())
+    }
+
+    /// Begins what the store does outside any unit of its caller's, a transaction of its own that is bound to its organisation, and returns it with the organisation's id, as its key.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] where no connection was given in time; [`Failure::Lost`] where the database is not reached.
+    pub(crate) async fn reading(&self) -> Result<(Transaction, String), Failure> {
+        let reading = self.database.begin().await.map_err(read)?;
+        Ok((reading, self.database.key().as_str().to_owned()))
     }
 }
 
