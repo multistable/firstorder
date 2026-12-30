@@ -23,8 +23,8 @@ struct Row {
     card: Option<Uuid>,
     /// Its card's revision after it, where it names a card.
     revision: Option<i64>,
-    /// When it was written, in microseconds since the Unix epoch.
-    at: i64,
+    /// When it was written, in microseconds since the Unix epoch. Absent where they count no such instant.
+    at: Option<i64>,
     /// Who did what it says.
     actor: Uuid,
     /// The door that the act came through.
@@ -41,11 +41,11 @@ struct Row {
     cause: Option<i64>,
 }
 
-/// Returns the lines after `after`, of the whole log or of `card` alone, at most `limit` of them, as the port's `page` says. A card's lines are read by the card's revisions, which rise with their `seq`, so that no other card's line is read.
+/// Returns the lines after `after`, of the whole log or of `card` alone, at most `limit` of them, as the port's `page` says. A card's lines are in the order of their numbers in the log, and never of their revisions, one of which may be spoilt: a page that ended at a line of a wrong revision would have its reader go on past lines that they were not given. The card's own rows are taken first, by its id, and then ordered, so that no other card's row is read; each page of a card reads all of them.
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where a line of a kind and a shape that this program knows, or a line's board, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+/// [`Failure::Corrupt`] where a line's number is no line's, or its board no board's id; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
 pub(crate) async fn page(
     database: &Bound,
     after: Option<Seq>,
@@ -59,10 +59,11 @@ pub(crate) async fn page(
         None => {
             sqlx::query_as!(
                 Row,
-                r#"SELECT board, seq, card, revision,
-                    (extract(epoch FROM at) * 1000000)::bigint AS "at!",
+                "SELECT board, seq, card, revision,
+                    CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'
+                        THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,
                     actor, via, kind, v, body, policy, cause
-                FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3"#,
+                FROM events WHERE org = $1 AND seq > $2 ORDER BY seq LIMIT $3",
                 org,
                 after,
                 limit
@@ -73,11 +74,15 @@ pub(crate) async fn page(
         Some(card) => {
             sqlx::query_as!(
                 Row,
-                r#"SELECT board, seq, card, revision,
-                    (extract(epoch FROM at) * 1000000)::bigint AS "at!",
-                    actor, via, kind, v, body, policy, cause
-                FROM events WHERE org = $1 AND card = $2 AND seq > $3
-                ORDER BY revision LIMIT $4"#,
+                "WITH own AS MATERIALIZED (
+                    SELECT board, seq, card, revision,
+                        CASE WHEN isfinite(at) AND at < timestamptz '294247-01-01 00:00:00+00'
+                            THEN (extract(epoch FROM at) * 1000000)::bigint END AS at,
+                        actor, via, kind, v, body, policy, cause
+                    FROM events WHERE org = $1 AND card = $2
+                )
+                SELECT board, seq, card, revision, at, actor, via, kind, v, body, policy, cause
+                FROM own WHERE seq > $3 ORDER BY seq LIMIT $4",
                 org,
                 card.as_uuid(),
                 after,
@@ -93,6 +98,10 @@ pub(crate) async fn page(
 }
 
 /// Returns `row` as the feed passes it, with its board.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where its board is no board's id, since nobody could then say who reads the line, or where its number is no line's.
 fn paged(row: Row) -> Result<Paged, Failure> {
     let board = match row.board {
         Some(board) => Some(BoardId::from_str(&board).map_err(|_| {

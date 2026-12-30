@@ -4,7 +4,8 @@
 # `Cargo.toml`. `package.py` reads this file, and `.github/workflows/build.yml`
 # builds each platform that it lists. Nothing is released yet: what is built from
 # here is a development build, which `.github/workflows/release.yml` uploads to
-# PyPI, as its pre-release holds it, on the maintainer's approval.
+# PyPI, as its pre-release holds it, on the maintainer's approval, or the image of
+# a merge, which `.github/workflows/image.yml` publishes with the charts.
 
 # The project on PyPI whose name the program's wheels carry.
 pypi-project = "firstorder-cli"

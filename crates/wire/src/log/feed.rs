@@ -26,7 +26,7 @@ pub enum FeedLine {
     End(FeedEnd),
 }
 
-/// A line of the log, as its reader may see it: whole, as an entry is written; without its payload, where it holds private words that the reader may not see; or by its number, its card and its kind alone, where a newer program wrote it, of a kind, or a shape of its kind, that the program does not know.
+/// A line of the log, as its reader may see it: whole, as an entry is written; without its payload, where it holds private words that the reader may not see; or by its number, its card and its kind alone, where it is a line that the program does not read, since it does not know it or its text is spoilt.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct FeedItem {
     /// The line's number in the whole log, which orders every line.
@@ -34,31 +34,31 @@ pub struct FeedItem {
     /// The card that the line is about. Absent from a line about the organisation.
     #[serde(skip_serializing_if = "Option::is_none")]
     card: Option<CardId>,
-    /// The card's revision after the line. Absent from a line about the organisation, and from one of a kind, or a shape of its kind, that the program does not know.
+    /// The card's revision after the line. Absent from a line about the organisation, and from one that the program does not read, since it does not know it or its text is spoilt.
     #[serde(skip_serializing_if = "Option::is_none")]
     revision: Option<NonZeroU32>,
-    /// When the line was written, by the database's clock. Absent from a line of a kind, or a shape of its kind, that the program does not know.
+    /// When the line was written, by the database's clock. Absent from a line that the program does not read, since it does not know it or its text is spoilt.
     #[serde(skip_serializing_if = "Option::is_none")]
     at: Option<Time>,
-    /// Who did what the line says. Absent from a line of a kind, or a shape of its kind, that the program does not know.
+    /// Who did what the line says. Absent from a line that the program does not read, since it does not know it or its text is spoilt.
     #[serde(skip_serializing_if = "Option::is_none")]
     actor: Option<ActorId>,
-    /// Through which door the act came. Absent from a line of a kind, or a shape of its kind, that the program does not know.
+    /// Through which door the act came. Absent from a line that the program does not read, since it does not know it or its text is spoilt.
     #[serde(skip_serializing_if = "Option::is_none")]
     via: Option<Open<Via>>,
     /// What happened, as `events.json` lists the kinds, which may grow.
     kind: String,
-    /// The kind's own fields, as the definition of `events.json` named for the kind says. Absent where the line holds private words that this reader may not see, or may hold some and the program cannot read its card, and from a line of a kind, or a shape of its kind, that the program does not know.
+    /// The kind's own fields, as the definition of `events.json` named for the kind says. Absent where the line holds private words that this reader may not see, or may hold some and the program cannot read its card, and from a line that the program does not read, since it does not know it or its text is spoilt.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(with = "Map<String, Value>")]
     payload: Option<Payload>,
     /// Whom the private words that this reader may not see are for. Absent from every other line, and where the program cannot read the line's card.
     #[serde(skip_serializing_if = "Option::is_none")]
     to: Option<Open<Addressee>>,
-    /// The number of the policy that judged the act. Absent from a line of a kind, or a shape of its kind, that the program does not know.
+    /// The number of the policy that judged the act. Absent from a line that the program does not read, since it does not know it or its text is spoilt.
     #[serde(skip_serializing_if = "Option::is_none")]
     policy: Option<PolicyNumber>,
-    /// The `seq` of the line that led to this one. Absent from a line that no other line led to, and from one of a kind, or a shape of its kind, that the program does not know.
+    /// The `seq` of the line that led to this one. Absent from a line that no other line led to, and from one that the program does not read, since it does not know it or its text is spoilt.
     #[serde(skip_serializing_if = "Option::is_none")]
     cause: Option<Seq>,
 }
@@ -91,7 +91,7 @@ impl FeedItem {
         }
     }
 
-    /// Returns the line `seq`, about `card` where it is about one, of the kind `kind`, which a newer program wrote: of a kind, or a shape of its kind, that the program does not know.
+    /// Returns the line `seq`, about `card` where it is about one, of the kind `kind`, as a newer program's line is answered, and every other that the program does not read.
     #[must_use]
     pub const fn newer(seq: Seq, card: Option<CardId>, kind: String) -> Self {
         Self {

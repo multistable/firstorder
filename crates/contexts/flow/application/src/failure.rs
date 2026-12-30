@@ -40,6 +40,7 @@ impl Failure {
                 board_application::Failure::Busy(_) | board_application::Failure::Lost => true,
                 board_application::Failure::Raced
                 | board_application::Failure::Misused(_)
+                | board_application::Failure::Unread(_)
                 | board_application::Failure::Corrupt(_) => false,
             },
             Self::HeadBusy => true,
@@ -62,7 +63,7 @@ impl Failure {
         }
     }
 
-    /// Returns the failure's code, a word that names its case, the store's case within it: what a line about the failure says of it.
+    /// Returns the failure's code, a word that names its case, the store's case within it: what a line about the failure says of it. A line of the board's log that does not read has the board's `board_corrupt`.
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
@@ -71,7 +72,9 @@ impl Failure {
                 board_application::Failure::Lost => "board_lost",
                 board_application::Failure::Raced => "board_raced",
                 board_application::Failure::Misused(_) => "board_misused",
-                board_application::Failure::Corrupt(_) => "board_corrupt",
+                board_application::Failure::Unread(_) | board_application::Failure::Corrupt(_) => {
+                    "board_corrupt"
+                }
             },
             Self::HeadBusy => "board_head_busy",
             Self::Flow(failure) => match failure {

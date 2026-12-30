@@ -13,7 +13,7 @@ use flow_application::{
 };
 use wire::Time;
 use wire::access::OrganisationId;
-use wire::board::CardId;
+use wire::board::{CardId, Seq};
 
 use crate::holding::{Holding, Unrenewed};
 use crate::portion::{Portion, Rotation};
@@ -73,13 +73,15 @@ pub struct Worked {
     pub rested: Option<(CardId, Failed)>,
 }
 
-/// The failure that ended an organisation's portion of a beat before any card of it was advanced, and what the engine had taken there before it: what it took is kept, and what it did not take is told all the same, but where a policy was kept meanwhile, which nobody is told.
+/// The failure that ended an organisation's portion of a beat before any card of it was advanced, and what the engine had taken and followed there before it: what it took is kept, and what it did not take is told all the same, but where a policy was kept meanwhile, which nobody is told; and so is each unread line that it went past.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NotWorked {
     /// What each taking answered, as [`Worked::taken`] says: none where the engine's parts in the organisation were not given.
     pub taken: Vec<Result<Taking, FailedTaking>>,
     /// The arrival that the engine set aside, as [`Worked::set_aside`] says, which is told all the same.
     pub set_aside: Option<ArrivalNumber>,
+    /// The unread lines that the follow went past, as [`Following::Followed`] holds them: none where the follow itself failed, or was not come to.
+    pub unread: Vec<(Seq, Option<CardId>)>,
     /// The failure to give the engine's parts in the organisation, to follow its log or to read its cards due.
     pub failure: Failure,
 }
@@ -143,6 +145,16 @@ pub async fn beat<E: Engine>(
 }
 
 impl Worked {
+    /// Returns the portion that `failure` ended after the engine did this, before it advanced any card.
+    fn ended(self, failure: Failure) -> NotWorked {
+        NotWorked {
+            taken: self.taken,
+            set_aside: self.set_aside,
+            unread: self.followed.unread(),
+            failure,
+        }
+    }
+
     /// Returns whether the engine found its lease another's: at a taking or the follow, at the last advance, or as it kept the last failure.
     fn superseded(&self) -> bool {
         let last = self.advanced.last();
@@ -158,7 +170,7 @@ impl Worked {
 ///
 /// # Errors
 ///
-/// The failure to give the engine's parts in the organisation, to follow or to read the cards due, as it is, with what was taken before it.
+/// The failure to give the engine's parts in the organisation, to follow or to read the cards due, as it is, with what was taken, and which unread lines were followed, before it.
 async fn work<E: Engine>(
     engine: &E,
     organisation: &OrganisationId,
@@ -172,6 +184,7 @@ async fn work<E: Engine>(
     let within = within.map_err(|failure| NotWorked {
         taken: Vec::new(),
         set_aside: None,
+        unread: Vec::new(),
         failure,
     })?;
     let (taken, set_aside) = take(engine, &within, holding, portion.cards).await;
@@ -181,6 +194,7 @@ async fn work<E: Engine>(
         Following::Followed {
             lines: 0,
             more: false,
+            unread: Vec::new(),
         }
     } else {
         match within.follow(lease, portion.lines).await {
@@ -189,6 +203,7 @@ async fn work<E: Engine>(
                 return Err(NotWorked {
                     taken,
                     set_aside,
+                    unread: Vec::new(),
                     failure,
                 });
             }
@@ -201,21 +216,12 @@ async fn work<E: Engine>(
         advanced: Vec::new(),
         rested: None,
     };
-    let due = match followed {
-        Following::Superseded => return Ok(worked),
-        Following::Followed { lines: _, more: _ } if holding.unrenewed.is_some() => {
-            return Ok(worked);
-        }
-        Following::Followed { lines: _, more: _ } => match within.due(portion.cards).await {
-            Ok(due) => due,
-            Err(failure) => {
-                return Err(NotWorked {
-                    taken: worked.taken,
-                    set_aside: worked.set_aside,
-                    failure,
-                });
-            }
-        },
+    if worked.followed == Following::Superseded || holding.unrenewed.is_some() {
+        return Ok(worked);
+    }
+    let due = match within.due(portion.cards).await {
+        Ok(due) => due,
+        Err(failure) => return Err(worked.ended(failure)),
     };
     let mut reads = portion.reads;
     let mut due = due.into_iter();

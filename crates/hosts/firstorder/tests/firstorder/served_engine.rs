@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine that `serve` runs alone, and `up` beside its endpoints: what it says while another program's holds the lease, how its failures are told, that it works in every organisation, and the platform's actor that it asks for in each.
+//! The engine that `serve` runs alone, and `up` beside its endpoints: what it says while another program's holds the lease, how its failures are told, that no word of an unread line is in its log, that it works in every organisation, and the platform's actor that it asks for in each.
 
 use std::io::ErrorKind;
 use std::net::{SocketAddr, TcpListener};
@@ -9,16 +9,18 @@ use std::time::{Duration, Instant};
 
 use board_application::Store as _;
 use board_infrastructure::PostgresStore;
+use board_ports::suite::created_on;
 use flow_application::{LeaseNumber, Store as _, hold_lease};
 use flow_infrastructure::PostgresCell;
 use flow_ports::Failure;
 use pg::{Bound, TestDatabase};
 use serde_json::json;
 use wire::Time;
-use wire::board::{ActorId, CardId};
+use wire::board::{ActorId, CardId, NoteAdded};
+use wire::log::Event;
 
 use crate::calls::BETA;
-use crate::logged::{engine, logged, untimed};
+use crate::logged::{ENGINE, engine, logged, untimed};
 use crate::organisations::made;
 use crate::policy::folder;
 use crate::running::WAIT;
@@ -136,6 +138,50 @@ async fn a_card_that_the_engine_fails_to_advance_is_one_line_of_standard_error()
         .map(|(org, card, code)| engine("engine.advance", Some(org), Some(card), code))
     );
     assert_ne!(kept, mine);
+    assert_eq!(exit, Some(0), "{answer}");
+}
+
+/// By hand, the texts of two lines of the organisation `local` spoilt: its making's, which names no card, and that of the note on a card, each with a word that stands nowhere else.
+const SPOILT: &str = r#"
+    UPDATE events SET body = '{"id": ["swordfish"]}' WHERE org = 'local' AND kind = 'org.created';
+    UPDATE events SET body = '{"text": ["swordfish"]}' WHERE org = 'local' AND kind = 'note.added';
+"#;
+
+/// No word of a line that does not read is in the engine's log, which says the line's number, its organisation and its card, where it names one, at `error`, and nothing else of it.
+///
+/// Scenario: `local` is made on an empty test database with a made-up policy, so that its log opens with its making and its first admin's grant, and a card is created there with a note; the texts of the making and of the note, the 1st and the 4th line, are spoilt by hand, and hold one word that stands nowhere else; then a program runs its engine on it, and is sent a request to end once it beats.
+///
+/// Expected behavior:
+/// - its standard error holds three log lines, of the program's own target: `engine.follow`, whose outcome is `unread`, at `error`, for each of the two, the second with the card; and then, at `warn`, that the card's advance failed `board_corrupt`;
+/// - the word is in none of them, nor in its answer, with which it exits 0.
+#[tokio::test]
+async fn no_word_of_a_line_that_does_not_read_is_in_the_engines_log() {
+    let test = fresh().await;
+    let policy = folder("served with an unread line", "OPS", "grace@example.com");
+    made(&test, &policy);
+    let card = CardId::from_str("00000000-0000-0000-0000-000000000098").unwrap();
+    let note = Event::NoteAdded(NoteAdded {
+        text: "Seen.".to_owned(),
+    });
+    let board = PostgresStore::new(local(&test));
+    created_on(&board, &"fo".parse().unwrap(), card, 1, &[note]).await;
+    test.kept(SPOILT).await.unwrap();
+
+    let running = beating(&mut engine_of(&test));
+    let (exit, answer, errors) = stopped_with_errors(running, "TERM");
+    test.remove().await.unwrap();
+
+    let written = format!("{answer} {errors:?}");
+    assert!(!written.contains("swordfish"), "{written}");
+    let mut lines: Vec<_> = errors.iter().map(|line| logged(line)).collect();
+    let failed = lines.pop().map(untimed);
+    let mut unread = [1, 4].map(|line| {
+        json!({"level": "ERROR", "event": "engine.follow", "outcome": "unread", "org": LOCAL, "line": line, "target": ENGINE})
+    });
+    unread[1]["card"] = json!(card);
+    assert_eq!(lines, unread, "{errors:?}");
+    let advance = engine("engine.advance", Some(LOCAL), Some(card), "board_corrupt");
+    assert_eq!(failed, Some(advance));
     assert_eq!(exit, Some(0), "{answer}");
 }
 

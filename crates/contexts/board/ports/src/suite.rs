@@ -28,12 +28,14 @@ pub use apart::{
     one_card_id_lives_in_two_organisations_each_with_its_own_head_and_numbers,
 };
 pub use facts::{
+    a_capped_tags_count_goes_past_a_line_that_does_not_read,
     a_capped_tags_count_is_the_cards_that_a_create_brought_that_day_with_it,
     the_facts_give_the_reporter_grown_out_of_and_the_line_of_the_cited_words,
 };
 pub use follow::{
     a_follower_beside_writers_reads_every_line_once_in_seq_order,
     a_follower_reads_the_kept_lines_after_its_place_within_its_limit,
+    a_line_without_a_number_fails_the_read,
     a_page_gives_each_line_with_its_board_or_one_cards_lines_alone,
     the_cells_side_reads_every_organisations_head,
 };
