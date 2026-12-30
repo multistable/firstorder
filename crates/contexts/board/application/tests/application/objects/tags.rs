@@ -25,10 +25,15 @@ pub(crate) const PAUSED: &str =
 /// Returns an empty database whose store keeps the policy that states the board `main`, with the tags that `tags`, the text of `tags.toml`, declares.
 pub(crate) async fn tagged(tags: &str) -> Empty {
     let empty = kept(&["main"]).await;
+    declare(&empty, tags).await;
+    empty
+}
+
+/// Keeps as the next policy of the store of `empty` the one that states the board `main`, with the tags that `tags`, the text of `tags.toml`, declares.
+async fn declare(empty: &Empty, tags: &str) {
     let mut files = files(&["main"]);
     files.insert("tags.toml".to_owned(), tags.to_owned());
     keep_policy_files(&empty.store(), &files).await.unwrap();
-    empty
 }
 
 /// The spec of a collection that these tests alone have, of 27 objects whatever the policy holds, each a text of 400000 characters, so that a page of them is long though the store keeps nothing long.
@@ -131,16 +136,16 @@ async fn a_tag_is_read_as_the_policy_declares_it() {
 #[tokio::test]
 async fn a_list_left_out_and_an_empty_one_have_one_etag() {
     let bare = "[tag.plain]\nmeans = \"A tag.\"\n";
-    let mut read_after = Vec::new();
+    let (empty, mut read_after) = (kept(&["main"]).await, Vec::new());
     for lists in [
         "",
         "set_by = []\nrequire = []\n",
         "set_by = [\"kind:investigate\"]\n",
     ] {
-        let empty = tagged(&format!("{bare}{lists}")).await;
+        declare(&empty, &format!("{bare}{lists}")).await;
         read_after.push(read(&empty, "plain").await.unwrap());
-        empty.remove().await.unwrap();
     }
+    empty.remove().await.unwrap();
 
     let [absent, written, other] = read_after.as_slice() else {
         panic!("one read of each: {read_after:?}");
@@ -199,19 +204,18 @@ async fn tags_are_listed_a_page_at_a_time_in_the_order_of_their_ids() {
 
 /// A page that lists nothing says what was read, so that a reader tells an organisation with no tag from a page past the last.
 ///
-/// Scenario: the tags of a policy that declares none are listed; then those of one that declares five, after `z`.
+/// Scenario: the tags of a policy that declares none are listed; then those of the next, which declares five, after `z`.
 ///
 /// Expected behavior:
 /// - each lists none, and was not cut;
 /// - the first says that the organisation has none, and the second that none of the 5 stands after `z`.
 #[tokio::test]
 async fn a_page_with_no_tag_says_why() {
-    let none = tagged("[tag]\n").await;
-    let bare = page(&none, None, None).await;
-    none.remove().await.unwrap();
-    let five = tagged(&five()).await;
-    let past = page(&five, Some("z"), None).await;
-    five.remove().await.unwrap();
+    let empty = tagged("[tag]\n").await;
+    let bare = page(&empty, None, None).await;
+    declare(&empty, &five()).await;
+    let past = page(&empty, Some("z"), None).await;
+    empty.remove().await.unwrap();
 
     assert_eq!(
         [bare, past],
@@ -264,8 +268,7 @@ async fn a_page_ends_before_its_bytes_do() {
     empty.remove().await.unwrap();
 
     let answer = Envelope::answered("tags", page.unwrap(), Vec::new());
-    let answer = serde_json::to_string(&answer).unwrap();
-    let page = &serde_json::from_str::<Value>(&answer).unwrap()["result"];
+    let page = &serde_json::to_value(&answer).unwrap()["result"];
     let count = page["count"].as_u64().unwrap();
     assert!((1..27).contains(&count), "{count}");
     assert_eq!(
@@ -277,5 +280,6 @@ async fn a_page_ends_before_its_bytes_do() {
     let guidance = page["guidance"].as_str().unwrap();
     assert!(guidance.ends_with(&next), "{guidance}");
     assert_eq!(LONGEST_ANSWER, 10_485_760, "say the new bound above");
-    assert!(answer.len() <= 10_485_760, "{} bytes", answer.len());
+    let bytes = serde_json::to_vec(&answer).unwrap().len();
+    assert!(bytes <= 10_485_760, "{bytes} bytes");
 }
