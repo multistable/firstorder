@@ -13,7 +13,9 @@ use std::pin::pin;
 use std::time::Duration;
 
 use axum::Router;
+use axum::extract::State;
 use axum::http::StatusCode;
+use axum::response::Response;
 use axum::routing::get;
 use board_infrastructure::PostgresStore;
 use cli::{Part, Refused, Serve, Serving};
@@ -283,7 +285,7 @@ fn router(
 ) -> Router<Database> {
     Router::new()
         .route(HEALTH, get(healthz))
-        .route(READY, get(ready::readyz))
+        .route(READY, get(readyz))
         .merge(board_api::endpoints(stores).with_state::<Database>(()))
         .merge(pages::pages())
 }
@@ -418,6 +420,22 @@ pub(crate) fn taken(kind: SignalKind) -> Result<Signal, Box<Refused>> {
 /// Answers that the program runs: always 200, once it serves. `serve` binds its socket before the database opens, so a request that comes while the program starts waits, whole, until it serves, and gets no answer where the start fails; `up` binds its own last, once the database is ready, so nothing listens there while it makes that.
 async fn healthz() -> StatusCode {
     StatusCode::OK
+}
+
+/// Answers whether the server can serve, by [`status`], and beside it, ready or not, which build the program is, by [`ready::said`].
+async fn readyz(State(database): State<Database>) -> Response {
+    ready::said(status(&database).await, ready::BUILD)
+}
+
+/// Returns 200 where a transaction of `database` begins and ends, else 503.
+async fn status(database: &Database) -> StatusCode {
+    let Ok(transaction) = database.begin().await else {
+        return StatusCode::SERVICE_UNAVAILABLE;
+    };
+    match transaction.finish().await {
+        Ok(()) => StatusCode::OK,
+        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
+    }
 }
 
 /// Reads why `listen` could not be listened on: held by another program, `address_taken`; for any other reason, `usage`, with the system's words, since the address is what is wrong.

@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Whether the server can serve, and which build the program is: what `/readyz` answers, to anyone who asks.
+//! Which build the program is: what `/readyz` says beside its status, to anyone who asks.
 
-use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use pg::Database;
 use wire::flow::{RunnerBuild, RunnerVersion};
 use wire::{Readiness, Refusal};
 
@@ -43,24 +41,8 @@ pub(crate) fn of_a_runner(build: Readiness) -> Result<(RunnerVersion, RunnerBuil
     Ok((version, build))
 }
 
-/// Answers whether the server can serve: 200 where a transaction of its database begins and ends, else 503; and says beside either, in the same words, which build the program is.
-pub(super) async fn readyz(State(database): State<Database>) -> Response {
-    said(status(&database).await, BUILD)
-}
-
-/// Returns 200 where a transaction of `database` begins and ends, else 503.
-async fn status(database: &Database) -> StatusCode {
-    let Ok(transaction) = database.begin().await else {
-        return StatusCode::SERVICE_UNAVAILABLE;
-    };
-    match transaction.finish().await {
-        Ok(()) => StatusCode::OK,
-        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
-    }
-}
-
-/// Returns the answer of `status` whose body is `build`, as JSON. Two texts always write as JSON; were they ever not to, the status, which a probe reads, would still be answered.
-fn said(status: StatusCode, build: Readiness) -> Response {
+/// Returns the answer of `status` whose body is `build`, as JSON, the same whatever the status is. Two texts always write as JSON; were they ever not to, the status, which a probe reads, would still be answered.
+pub(super) fn said(status: StatusCode, build: Readiness) -> Response {
     match serde_json::to_string(&build) {
         Ok(body) => (status, [(header::CONTENT_TYPE, "application/json")], body).into_response(),
         Err(_) => status.into_response(),
