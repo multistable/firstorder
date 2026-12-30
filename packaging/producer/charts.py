@@ -100,6 +100,9 @@ def charts(
             pack(copy, out)
             package = out / f"{folder.name}-{version}.tgz"
             if not package.is_file():
-                refuse(f"the chart `{folder}` was packed, and `{package}` is not there")
+                refuse(
+                    f"the chart `{folder}` was packed, and not as `{package.name}`: its "
+                    "`Chart.yaml` names it otherwise than its folder"
+                )
             packages.append(package)
     return packages

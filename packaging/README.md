@@ -109,7 +109,7 @@ gh attestation verify oci://ghcr.io/multistable/firstorder@<digest> --repo multi
 
 After the image, the same run of `image.yml` pushes the Helm charts, each to a package of its own under `ghcr.io/multistable/charts/`: [`firstorder`](../charts/firstorder/README.md#the-published-chart), the chart of a cell, and [`firstorder-pool`](../charts/firstorder-pool/README.md#the-published-chart), the chart of a pool. Each has the merge's version, and names the image that the run pushed by its digest, so that one version names one build whole. Each chart's page says how a deployer finds its digest and checks its attestation.
 
-- **What is written into a chart.** In the tree a chart is version 0.0.0, and names its image by 64 zeros. `package.py charts` writes the merge's version and the image's digest over the two in a copy, and leaves the tree as it was. It refuses a chart that does not hold each placeholder once, where it is expected, or that names another repository of images. The pinned helm packs the copy. helm writes each file's time into the package, so every file of the copy has one fixed time, and the same chart is the same bytes each time that it is packed.
+- **What is written into a chart.** In the tree a chart is version 0.0.0, and names its image by 64 zeros. `package.py charts` writes the merge's version and the image's digest over the two in a copy, and leaves the tree as it was. It refuses a chart that does not hold each placeholder once, where it is expected, or that names another repository of images; and the check `placeholders` of the charts, in [`members.toml`](../members.toml), refuses such a chart in its own change, before a merge. The pinned helm packs the copy. helm writes each file's time into the package, so every file of the copy has one fixed time, and the same chart is the same bytes each time that it is packed.
 - **What each job holds.** The job that packs runs the repository's code and holds no right. It takes the image's digest from the index that the build hands on, before the image is pushed, and hands the packages on with their `SHA256SUMS`. The jobs that push, one for each chart, wait for the image's push, check out nothing and run no code of the repository's. Each holds the packages to their sums, and refuses a chart that does not state the merge's version and the image that was pushed.
 - **A version is never pushed over.** One that the registry holds already as the same bytes is passed over, and one that it holds as others is refused. After a push the registry is read back, and refused unless it holds those bytes.
 - **A run that fails half-way takes nothing back.** The image may then stand with no chart, or with one of the two, and what was pushed last may lack its attestation, so that a check of it fails. No chart stands without its image. The run's failed jobs, run again within the day that its artifacts are kept, push and attest what is missing. Where they are not, the next merge pushes the image and both charts under a version of its own.
@@ -220,10 +220,11 @@ A development build that PyPI holds is taken by its exact version instead, `"fir
 ## On a laptop
 
 ```sh
-uv run --no-project packaging/package.py check   # the producer's own cases; a line for each
+uv run --no-project packaging/package.py check            # the producer's own cases; a line for each
+uv run --no-project packaging/package.py check --charts   # whether each chart of `charts/` is one that a merge can pack
 ```
 
-`cargo xtask verify` runs the same cases, with the `uv` that [`tools/xtask/tools.toml`](../tools/xtask/tools.toml) pins and on the Python that [`release.toml`](release.toml) names. That Python is fetched inside `verify`, through `uv`, on a machine's first run, and `uv` holds the download to its sum. `cargo xtask doctor` reads the tools and not the Python: it says `0 out of place` on a machine that has not fetched it yet, and a first run with no network ends with `uv`'s own message.
+`cargo xtask verify` runs both, with the `uv` that [`tools/xtask/tools.toml`](../tools/xtask/tools.toml) pins and on the Python that [`release.toml`](release.toml) names. That Python is fetched inside `verify`, through `uv`, on a machine's first run, and `uv` holds the download to its sum. `cargo xtask doctor` reads the tools and not the Python: it says `0 out of place` on a machine that has not fetched it yet, and a first run with no network ends with `uv`'s own message.
 
 To pack the wheel of a Mac on Apple silicon, as the workflow does:
 

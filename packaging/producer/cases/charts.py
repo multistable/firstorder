@@ -1,10 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The cases of the charts, packed by a stand-in for helm, with no tool installed."""
+"""The charts, packed by a stand-in for helm, with no tool installed: the cases
+of a chart that they lay out themselves, and what `check --charts` asks of the
+charts of a checkout."""
 
 import gzip
 import io
+import json
 import os
 import re
+import shutil
 import tarfile
 import tempfile
 from pathlib import Path
@@ -12,7 +16,7 @@ from pathlib import Path
 from producer.cases.outcomes import Cases, command, refusal
 from producer.charts import charts
 from producer.files import write_bytes
-from producer.release import ROOT, Release
+from producer.release import PROGRAM_CRATE, ROOT, Release
 
 VERSION = "0.1.0-alpha.1.17"
 REPOSITORY = "registry.invalid/owner/name"
@@ -40,6 +44,29 @@ def stand_in_helm(chart: Path, out: Path) -> None:
     write_bytes(out / f"{name}-{version}.tgz", gzip.compress(buffer.getvalue(), mtime=0))
 
 
+def published(release: Release) -> str:
+    """The repository of images that a merge pushes to, and that each chart
+    of the tree names."""
+    return f"ghcr.io/{release.repository.removeprefix('https://github.com/')}"
+
+
+def verdicts(release: Release, folder: Path) -> list[tuple[str, str]]:
+    """Each chart of `folder`, by its path from the folder above, with why the
+    packaging would refuse to pack it at a merge, or nothing where it would
+    pack it. Each is packed as `package.py charts` packs it, but by the
+    stand-in for helm, and outside the tree."""
+    image = f"{published(release)}@{DIGEST}"
+    found = []
+    with tempfile.TemporaryDirectory() as out:
+        for chart in sorted(path.parent for path in folder.glob("*/Chart.yaml")):
+            why = refusal(
+                lambda chart=chart: charts(VERSION, image, [chart], Path(out), pack=stand_in_helm)
+            )
+            said = why.removeprefix("package.py: ").replace(f"{folder.parent}/", "")
+            found.append((chart.relative_to(folder.parent).as_posix(), said))
+    return found
+
+
 def laid(folder: Path, chart: str = CHART, values: str | None = VALUES) -> Path:
     """The chart `some` in `folder`, which it returns, of the files `chart`
     and `values`, and one template. With no `values`, it holds no such file."""
@@ -57,12 +84,11 @@ def read(package: Path, name: str) -> str:
         return found.read().decode() if found else ""
 
 
-def chart_cases(release: Release) -> Cases:
+def chart_cases() -> Cases:
     """A chart is packed with the merge's version and the image's digest, each
     over its placeholder, as the same bytes whenever its files were written; a
     chart whose placeholder is not where it is expected is refused, and so is
-    an image that no digest names. Each chart of this checkout is one that is
-    packed."""
+    an image that no digest names."""
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         some = laid(root / "tree")
@@ -72,9 +98,6 @@ def chart_cases(release: Release) -> Cases:
             for path, _ in before:
                 os.utime(path, (day * 86_400, day * 86_400))
             packages += charts(VERSION, IMAGE, [some], root / f"day-{day}", pack=stand_in_helm)
-        ours = sorted(path.parent for path in (ROOT / "charts").glob("*/Chart.yaml"))
-        image = f"ghcr.io/{release.repository.removeprefix('https://github.com/')}@{DIGEST}"
-        made = charts(VERSION, image, ours, root / "ours", pack=stand_in_helm)
         return [
             (
                 "a chart is packed under its name and the merge's version, which it states",
@@ -92,12 +115,6 @@ def chart_cases(release: Release) -> Cases:
             (
                 "a chart that is packed is left in the tree as it was",
                 all(path.read_bytes() == data for path, data in before),
-            ),
-            (
-                "each chart of `charts/` holds its placeholders where the packaging expects them",
-                len(made) > 0
-                and all(f'  digest: "{DIGEST}"\n' in read(path, "values.yaml") for path in made)
-                and all(f"\nversion: {VERSION}\n" in read(path, "Chart.yaml") for path in made),
             ),
             *refusals(root),
         ]
@@ -159,4 +176,65 @@ def refusals(root: Path) -> Cases:
             and f"`{bare / 'Chart.yaml'}` holds its placeholder 0 times" in ran.stderr,
         )
     )
+    return results
+
+
+def check_cases(release: Release) -> Cases:
+    """The cases of `check --charts`, by which a chart that a merge could not
+    pack is refused before it: each in a stand-in for a checkout, which holds
+    this one's packaging and one chart, or none."""
+    values = VALUES.replace(REPOSITORY, published(release))
+    moved = values.replace("  digest", "  tag: none\n  digest")
+    asked = ("check", "--charts", "--format", "json")
+    results: Cases = []
+    with tempfile.TemporaryDirectory() as folder:
+        checkout = Path(folder)
+        skipped = shutil.ignore_patterns("names")
+        shutil.copytree(ROOT / "packaging", checkout / "packaging", ignore=skipped)
+        for path in (ROOT / "Cargo.toml", PROGRAM_CRATE / "Cargo.toml"):
+            write_bytes(checkout / path.relative_to(ROOT), path.read_bytes())
+        ran = command(*asked, root=checkout)
+        results.append(
+            (
+                "`check --charts` fails where there is no chart to hold",
+                ran.returncode == 1 and not ran.stdout and "holds no chart" in ran.stderr,
+            )
+        )
+        laid(checkout / "charts", values=values)
+        ran = command(*asked, root=checkout)
+        results.append(
+            (
+                "`check --charts` finds nothing in a chart that holds its placeholders",
+                ran.returncode == 0 and not ran.stdout,
+            )
+        )
+        for what, chart, given, file, said in (
+            ("digest moved", CHART, moved, "values", "holds its placeholder 0 times"),
+            (
+                "version is written",
+                CHART.replace("0.0.0", "0.1.0"),
+                values,
+                "Chart",
+                "holds its placeholder 0 times",
+            ),
+            (
+                "name is not its folder's",
+                CHART.replace("some", "other"),
+                values,
+                "Chart",
+                "names it otherwise than its folder",
+            ),
+        ):
+            laid(checkout / "charts", chart, given)
+            ran = command(*asked, root=checkout)
+            found = [json.loads(line) for line in ran.stdout.splitlines()]
+            results.append(
+                (
+                    f"`check --charts` finds a chart whose {what}, at its file",
+                    ran.returncode == 1
+                    and [(one["rule"], one["path"]) for one in found]
+                    == [("placeholders", f"charts/some/{file}.yaml")]
+                    and said in found[0]["message"],
+                )
+            )
     return results

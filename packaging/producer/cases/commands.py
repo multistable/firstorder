@@ -188,16 +188,22 @@ def workflow_cases(release: Release) -> Cases:
     return results
 
 
-def door_case(release: Release) -> Cases:
-    """The case of the line by which `cargo xtask verify` runs these cases, in
-    `members.toml`: it names the Python that `release.toml` pins, so that the
-    one is held to the other."""
-    members = tomllib.loads((ROOT / "members.toml").read_text(encoding="utf-8"))
-    checks = members["member"].get("packaging", {}).get("check", {})
-    words = checks.get("cases", {}).get("run", "").split()
-    asked = [words[at + 1] for at, word in enumerate(words[:-1]) if word == "--python"]
-    case = "`members.toml` runs these cases on the Python that `release.toml` pins"
-    return [(case, asked == [release.python])]
+def door_cases(release: Release) -> Cases:
+    """The cases of the two lines of `members.toml` by which `cargo xtask
+    verify` runs `check`: each names the Python that `release.toml` pins, so
+    that the one is held to the other."""
+    members = tomllib.loads((ROOT / "members.toml").read_text(encoding="utf-8"))["member"]
+    results: Cases = []
+    for what, member, check in (
+        ("these cases", "packaging", "cases"),
+        ("the check of the charts", "charts", "placeholders"),
+    ):
+        checks = members.get(member, {}).get("check", {})
+        words = checks.get(check, {}).get("run", "").split()
+        asked = [words[at + 1] for at, word in enumerate(words[:-1]) if word == "--python"]
+        case = f"`members.toml` runs {what} on the Python that `release.toml` pins"
+        results.append((case, asked == [release.python]))
+    return results
 
 
 def loading() -> Cases:

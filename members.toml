@@ -15,7 +15,7 @@
 # no check here builds, a workflow does: `.github/workflows/release.yml` builds and
 # checks the placeholders of `packaging`, and `build.yml` beside it, which
 # `dev-build.yml` and `image.yml` call, the wheels and the container image of the Linux
-# wheels' programs.
+# wheels' programs; and `image.yml` packs the charts.
 #
 # `[repository]` holds the checks that read the whole repository, which are no
 # member's: every change owes them, and `cargo xtask verify` runs them once, beside
@@ -150,7 +150,10 @@ report = "cargo"
 fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
-holds = "What packs the built program into its wheels and its image, and the placeholders that hold the packages' names until the first release."
+holds = "What packs the wheels, the image and the Helm charts, and the placeholders that hold the packages' names until the first release."
+# What the check `placeholders` of the charts runs: the script, which loads every module of
+# the producer.
+publishes = ["packaging/package.py", "packaging/producer"]
 # The notices of a wheel carry those of the app's pages: the list of their packages, from the
 # bundle, and their fonts' licences.
 reads = ["crates", "python", "ui"]
@@ -334,6 +337,8 @@ fix = "Run `uv run --directory python --locked ty explain rule {code}`, and chan
 holds = "The Helm charts that install the program in a cluster."
 # The schema of the values of the chart `firstorder`, which a test of the host reads.
 publishes = ["charts/firstorder/values.schema.json"]
+# The packaging's code, which the check `placeholders` runs.
+reads = ["packaging"]
 
 # Each chart, as `helm lint` holds it, with each file of its values. Its schema is
 # `values`' to hold, so that a value that the schema does not take is one finding.
@@ -365,6 +370,19 @@ fix = "Do as `cargo xtask explain {code}` says."
 run = "ast-grep scan --json=stream charts"
 report = "ast-grep"
 fix = "Change the chart as `cargo xtask explain {code}` says."
+
+# Each chart, packed as a merge packs it, by the packaging's own code and a stand-in for
+# helm, outside the tree. It is a check of the charts and not one of the packaging's cases,
+# so that a change to a chart alone owes it: a chart that lost a placeholder is refused
+# there, and not at the merge, which would then publish an image and no chart. The other
+# way round, with the charts' files published for the packaging to read, each change to a
+# value would owe the tests of every member that reads the charts, the crates' among them.
+[member.charts.check.placeholders]
+run = "uv run --no-config --no-project --managed-python --python 3.14.10 packaging/package.py check --charts --format json"
+kind = "test"
+limit = 300
+report = "own"
+fix = "Mend the chart as the message says, so that its placeholders stand where the packaging writes over them. `uv run --no-project packaging/package.py check --charts` holds every chart."
 
 [member.terraform]
 holds = "The Terraform modules."

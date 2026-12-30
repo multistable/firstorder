@@ -81,8 +81,10 @@ Run with `uv run --no-project packaging/package.py <command>`:
   refused, and so is a version that PyPI holds with any file that the build
   did not make.
 - `check` runs the producer's own cases, and prints a line for each. With
-  `--format json` it prints only the cases that fail, each as a finding in
-  the form of `cargo xtask verify`.
+  `--charts` it runs none of them: it says of each chart of `charts/` whether
+  `charts` would pack it at a merge, by a stand-in for helm and outside the
+  tree. With `--format json` either prints only what fails, each as a finding
+  in the form of `cargo xtask verify`.
 
 Every wheel takes the version of the workspace, `version` of
 `[workspace.package]` in the root `Cargo.toml`, in one of the forms of
@@ -131,7 +133,7 @@ def own(name: str) -> ModuleType:
 
 
 own("producer")
-from producer.cases.run import self_check
+from producer.cases.run import charts_check, self_check
 from producer.charts import charts
 from producer.files import write_bytes
 from producer.image import image, linux
@@ -161,6 +163,7 @@ def main() -> None:
     commands.add_parser("pin").add_argument("tool")
     commands.add_parser("left").add_argument("--sums", required=True, type=Path)
     check = commands.add_parser("check")
+    check.add_argument("--charts", action="store_true")
     check.add_argument("--format", choices=["text", "json"], default="text")
     commands.add_parser("files")
     commands.add_parser("matrix").add_argument("--others", action="store_true")
@@ -194,7 +197,8 @@ def main() -> None:
         for name in upload_plan(release, args.sums):
             print(name)
     elif args.command == "check":
-        self_check(release, findings=args.format == "json")
+        run = charts_check if args.charts else self_check
+        run(release, findings=args.format == "json")
     elif args.command == "files":
         for name in sorted(release.wheel_name(platform) for platform in release.platforms):
             print(name)
