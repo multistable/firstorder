@@ -23,6 +23,11 @@ pub(crate) async fn lock(unit: &mut Transaction, key: &str) -> Result<(), Failur
     Ok(())
 }
 
+/// Returns whether `unit` has locked its organisation's tokens, by [`lock`] or by [`live`].
+pub(crate) fn held(unit: &Transaction) -> bool {
+    unit.taken(TOKENS, &[])
+}
+
 /// Locks the tokens of the organisation `key` until `unit` ends, and returns the unit's time, read after the lock.
 ///
 /// # Errors
@@ -86,7 +91,7 @@ pub(crate) async fn keep(
     hash: &Hash,
     bearer: &Bearer,
 ) -> Result<(), Failure> {
-    if !unit.taken(TOKENS, &[]) {
+    if !held(unit) {
         return Err(Failure::Misused(
             "`keep_token` came in a unit that has not locked the tokens by `lock_tokens`.",
         ));

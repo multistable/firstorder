@@ -37,7 +37,7 @@ pub fn invitation(n: u8) -> Invitation {
 /// # Panics
 ///
 /// Where the store does not keep it, as an assertion does.
-pub async fn invited<S: Stores<Store: SignIns>>(
+pub async fn invited<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     member: ActorId,
@@ -53,7 +53,7 @@ pub async fn invited<S: Stores<Store: SignIns>>(
 /// # Panics
 ///
 /// Where the store does not keep it, as an assertion does.
-pub async fn bound<S: Stores<Store: SignIns>>(
+pub async fn bound<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     member: ActorId,
@@ -65,7 +65,7 @@ pub async fn bound<S: Stores<Store: SignIns>>(
 }
 
 /// Keeps `binding` as that of `member` in the organisation `id`, in a unit of its own that has locked the tokens, and which is kept; or returns why the store did not keep it.
-async fn kept<S: Stores<Store: SignIns>>(
+async fn kept<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     member: ActorId,
@@ -86,16 +86,13 @@ async fn kept<S: Stores<Store: SignIns>>(
 }
 
 /// Returns a unit of the organisation `id` that has locked the tokens.
-async fn locked<S: Stores<Store: SignIns>>(
-    stores: &S,
-    id: &OrganisationId,
-) -> <S::Store as Store>::Unit {
+async fn locked<S: Stores>(stores: &S, id: &OrganisationId) -> <S::Store as Store>::Unit {
     let unit = stores.begin_in(id.clone(), at(1, 0)).await;
     sure(stores.store_of(id).lock_tokens(unit).await, "lock_tokens")
 }
 
 /// Returns the member who is the actor numbered `n` in the organisation `id`, as the store reads them.
-async fn read<S: Stores<Store: SignIns>>(
+async fn read<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     n: u8,
@@ -106,7 +103,7 @@ async fn read<S: Stores<Store: SignIns>>(
 }
 
 /// Returns the members of the organisation `id` among whom the store looks for whoever signs in by `identity`, with `address` where there is one.
-async fn found<S: Stores<Store: SignIns>>(
+async fn found<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     identity: &Identity,
@@ -140,7 +137,7 @@ fn member(n: u8, binding: Binding) -> Member {
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_binding_takes_the_place_of_the_invitation<S: Stores<Store: SignIns>>(stores: &S) {
+pub async fn a_binding_takes_the_place_of_the_invitation<S: Stores>(stores: &S) {
     let acme = organisation(ORGANISATION);
     members(stores, &acme, &[actor(1)]).await;
     invited(stores, &acme, actor(1), &invitation(1)).await;
@@ -168,9 +165,7 @@ pub async fn a_binding_takes_the_place_of_the_invitation<S: Stores<Store: SignIn
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_later_invitation_takes_the_place_of_the_one_before<S: Stores<Store: SignIns>>(
-    stores: &S,
-) {
+pub async fn a_later_invitation_takes_the_place_of_the_one_before<S: Stores>(stores: &S) {
     let acme = organisation(ORGANISATION);
     members(stores, &acme, &[actor(1), actor(2)]).await;
     invited(stores, &acme, actor(1), &invitation(1)).await;
@@ -200,9 +195,7 @@ pub async fn a_later_invitation_takes_the_place_of_the_one_before<S: Stores<Stor
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_member_is_found_by_their_identity_and_by_their_address<S: Stores<Store: SignIns>>(
-    stores: &S,
-) {
+pub async fn a_member_is_found_by_their_identity_and_by_their_address<S: Stores>(stores: &S) {
     let acme = organisation(ORGANISATION);
     members(stores, &acme, &[actor(1), actor(2), actor(3)]).await;
     bound(stores, &acme, actor(1), &identity("grace")).await;
@@ -265,7 +258,7 @@ pub async fn a_member_is_found_by_their_identity_and_by_their_address<S: Stores<
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn an_identity_is_bound_to_one_member_alone<S: Stores<Store: SignIns>>(stores: &S) {
+pub async fn an_identity_is_bound_to_one_member_alone<S: Stores>(stores: &S) {
     let acme = organisation(ORGANISATION);
     members(stores, &acme, &[actor(1), actor(2)]).await;
     bound(stores, &acme, actor(1), &identity("grace")).await;
@@ -296,11 +289,7 @@ pub async fn an_identity_is_bound_to_one_member_alone<S: Stores<Store: SignIns>>
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_binding_read_or_kept_without_the_tokens_lock_is_misused<
-    S: Stores<Store: SignIns>,
->(
-    stores: &S,
-) {
+pub async fn a_binding_read_or_kept_without_the_tokens_lock_is_misused<S: Stores>(stores: &S) {
     let (acme, store) = (organisation(ORGANISATION), stores.store());
     members(stores, &acme, &[actor(1)]).await;
     invited(stores, &acme, actor(1), &invitation(1)).await;
@@ -339,9 +328,7 @@ pub async fn a_binding_read_or_kept_without_the_tokens_lock_is_misused<
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_binding_is_not_found_under_another_organisation<S: Stores<Store: SignIns>>(
-    stores: &S,
-) {
+pub async fn a_binding_is_not_found_under_another_organisation<S: Stores>(stores: &S) {
     let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
     members(stores, &acme, &[actor(1), actor(2)]).await;
     members(stores, &beta, &[actor(1)]).await;
@@ -372,7 +359,7 @@ pub async fn a_binding_is_not_found_under_another_organisation<S: Stores<Store: 
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_removed_organisations_members_are_not_found<S: Stores<Store: SignIns>>(stores: &S) {
+pub async fn a_removed_organisations_members_are_not_found<S: Stores>(stores: &S) {
     let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
     members(stores, &acme, &[actor(1), actor(2)]).await;
     members(stores, &beta, &[]).await;
@@ -411,7 +398,7 @@ pub async fn a_removed_organisations_members_are_not_found<S: Stores<Store: Sign
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_binding_of_whoever_is_no_member_is_corrupt<S: Stores<Store: SignIns>>(stores: &S) {
+pub async fn a_binding_of_whoever_is_no_member_is_corrupt<S: Stores>(stores: &S) {
     let acme = organisation(ORGANISATION);
     members(stores, &acme, &[actor(1)]).await;
 
@@ -440,7 +427,7 @@ pub async fn a_binding_of_whoever_is_no_member_is_corrupt<S: Stores<Store: SignI
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_member_kept_as_uninvited_is_misused<S: Stores<Store: SignIns>>(stores: &S) {
+pub async fn a_member_kept_as_uninvited_is_misused<S: Stores>(stores: &S) {
     let acme = organisation(ORGANISATION);
     members(stores, &acme, &[actor(1)]).await;
     bound(stores, &acme, actor(1), &identity("grace")).await;
@@ -465,7 +452,7 @@ pub async fn a_member_kept_as_uninvited_is_misused<S: Stores<Store: SignIns>>(st
 /// # Panics
 ///
 /// Where the store does not do what the clause states, as an assertion does.
-pub async fn a_unit_says_its_one_time<S: Stores<Store: SignIns>>(stores: &S) {
+pub async fn a_unit_says_its_one_time<S: Stores>(stores: &S) {
     let store = stores.store();
     let unit = stores.begin(at(3, 5)).await;
 
