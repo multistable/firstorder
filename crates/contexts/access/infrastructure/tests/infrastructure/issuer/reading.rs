@@ -317,7 +317,7 @@ async fn two_at_one_moment_have_one_reading() {
     stand_in.publishes(&[second.published()]);
     stand_in.gives(&second.token(&stand_in.claims()));
 
-    let both = async { tokio::join!(exchange(&issuer), exchange(&issuer)) };
+    let both = Box::pin(async { tokio::join!(exchange(&issuer), exchange(&issuer)) });
     let (one, other) = gate.open(both).await;
 
     assert!(one.is_ok() && other.is_ok(), "{one:?} {other:?}");
