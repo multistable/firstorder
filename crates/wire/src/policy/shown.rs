@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The policy in force, told whole: its number, and the text of each file that it keeps.
 //!
-//! The files are the texts that were given and no other form of them, so that what is answered is what `policy check` and `org create` take, and nothing is translated on the way back.
+//! The files are the texts that were given and no other form of them, so that what is answered is the policy as it was kept, and nothing is translated on the way back. Written to a folder, `policy check` and `org create` take it where the program that reads it finds that it holds, and otherwise say each problem.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
