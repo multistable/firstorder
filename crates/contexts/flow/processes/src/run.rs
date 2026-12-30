@@ -8,7 +8,7 @@ use flow_application::{Advanced, ArrivalNumber, Engine, Failed, Failure, Perform
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
-use crate::beat::{Beat, FailedTaking, NotAdvanced, NotWorked, Tried, Worked, beat};
+use crate::beat::{Beat, FailedTaking, FailedTry, NotAdvanced, NotWorked, Tried, Worked, beat};
 use crate::holding::Unrenewed;
 use crate::portion::Rotation;
 use crate::ticks::Ticks;
@@ -27,11 +27,11 @@ pub enum NotTaken {
 /// Why the try of an effect that a card owes did not do what it was to do.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum NotPerformed {
-    /// The forge itself failed the reading of the card's pulls, so, and the engine asks it nothing until its rest ends: once a rest.
+    /// The forge itself failed the reading of the card's pulls, so, and the engine asks it nothing until its rest ends: once a rest, whatever became of the try after that, which is told after it.
     NotRead(Failed),
-    /// It failed so, or panicked: the effect falls due again once the try's time has gone, where a try began.
-    Failed(Failure),
-    /// It came back once its time had gone, or did not by then: nothing of it was kept, and the effect is due.
+    /// It failed so, or panicked, with why that was not kept, where it was to be and was not: the effect is due again after as long as it has been failing, from the try's end where a try began.
+    Failed(FailedTry),
+    /// It came back once its time had gone, or did not by then: it failed at its end, and the effect is due again after as long as it has been failing, but where the unit that settled it was kept as the engine cut it.
     Late,
 }
 
@@ -198,29 +198,26 @@ fn tell_work(
     }
 }
 
-/// Tells `tell` what a person reads of what became of the effects that the engine performed in `organisation`, `performed`: the one that began the forge's rest, and each whose try failed or was late.
+/// Tells `tell` what a person reads of what became of the effects that the engine performed in `organisation`, `performed`: of each, first the failure of the forge that began its rest, where its try met one, and then that its try failed or was late, where it did.
 fn tell_performed(
     organisation: &OrganisationId,
     performed: Vec<Tried>,
     tell: &mut impl FnMut(Told),
 ) {
-    for (card, answer) in performed {
-        let why = match answer {
-            Err(failure) => NotPerformed::Failed(failure),
-            Ok(Performed::Late) => NotPerformed::Late,
-            Ok(Performed::Again {
-                at: _,
-                rest: Some(rest),
-            }) => NotPerformed::NotRead(rest.failed),
-            Ok(
-                Performed::Settled | Performed::Again { at: _, rest: None } | Performed::Overtaken,
-            ) => continue,
+    for Tried { card, became, rest } in performed {
+        let unread = rest.map(|began| NotPerformed::NotRead(began.failed));
+        let failed = match became {
+            Err(why) => Some(NotPerformed::Failed(why)),
+            Ok(Performed::Late) => Some(NotPerformed::Late),
+            Ok(Performed::Settled | Performed::Again { at: _ } | Performed::Overtaken) => None,
         };
-        tell(Told::NotPerformed {
-            organisation: organisation.clone(),
-            card,
-            why,
-        });
+        for why in unread.into_iter().chain(failed) {
+            tell(Told::NotPerformed {
+                organisation: organisation.clone(),
+                card,
+                why,
+            });
+        }
     }
 }
 

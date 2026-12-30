@@ -5,8 +5,7 @@ use std::num::NonZeroU64;
 
 use firstorder_flow_processes::{Beat, NotAdvanced, NotWorked, Tried, Unrenewed, Worked};
 use flow_application::{
-    Advanced, EffectId, EffectKind, Failed, Failing, Failure, KeptEffect, Lease, LeaseNumber,
-    Performed, Rest,
+    Advanced, EffectId, EffectKind, Failing, Failure, KeptEffect, Lease, LeaseNumber, Performed,
 };
 use serde_json::json;
 use wire::Time;
@@ -103,11 +102,12 @@ pub(crate) fn effect(n: u32) -> KeptEffect {
     }
 }
 
-/// Returns what performing an effect answers where the forge failed its try so, `failed`, and rests until `until`, when its next try may begin.
-pub(crate) const fn rested(failed: Failed, until: Time) -> Performed {
-    Performed::Again {
-        at: until,
-        rest: Some(Rest { failed, until }),
+/// Returns what a beat answers of the effect of card `n` where its try settled it.
+pub(crate) fn settled(n: u32) -> Tried {
+    Tried {
+        card: card(n),
+        became: Ok(Performed::Settled),
+        rest: None,
     }
 }
 

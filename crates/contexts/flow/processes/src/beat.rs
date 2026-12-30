@@ -9,8 +9,8 @@ use std::task::Poll;
 use std::time::Duration;
 
 use flow_application::{
-    Advanced, ArrivalNumber, EffectId, Engine, Failing, Failure, Following, InOrganisation, Lease,
-    LeaseNumber, Performed, TRY_SECONDS, Taking,
+    Advanced, ArrivalNumber, Engine, Failing, Failure, Following, InOrganisation, KeptEffect,
+    Lease, LeaseNumber, Performed, Rest, TRY_SECONDS, Taking,
 };
 use tokio::time;
 use wire::Time;
@@ -23,7 +23,7 @@ use crate::portion::{Portion, Rotation};
 /// The most lines (of the log) that a beat follows, in every organisation together. The rest wait for the next beat, as the follow says that it left more.
 pub const LINES_A_BEAT: NonZeroU16 = NonZeroU16::new(500).unwrap();
 
-/// The most cards that a beat advances, in every organisation together, one step each, the earliest due first in each organisation, and the most arrivals that it takes, in every organisation together, which bounds the work of one beat; the rest wait for the next beat. A beat that runs late keeps nothing once its lease is another's, but the platform's actor of an organisation where access kept none, which is then the same for every engine: each other unit in which it writes for an organisation is fenced for the lease.
+/// The most cards that a beat advances, in every organisation together, one step each, the earliest due first in each organisation, and the most arrivals that it takes, in every organisation together, which bounds the work of one beat; the rest wait for the next beat. A beat that runs late keeps nothing once its lease is another's, but the platform's actor of an organisation where access kept none, which is then the same for every engine: each other unit in which it writes for an organisation is fenced for the lease, or begins or settles a try of an effect, or keeps that none could begin, which the effect's row holds and the lease does not.
 pub const CARDS_A_BEAT: NonZeroU16 = NonZeroU16::new(50).unwrap();
 
 /// The most effects that a beat performs, in every organisation together, each the reading of a card's pulls in one asking of the forge, which bounds how long the forge holds up one beat; one past its organisation's portion of them stays due, for the next beat. A beat of slow readings may outlast the lease that it began with, since each asking waits for the forge up to its own bound, and so renews it between two of them; once the lease is another's, it takes up none.
@@ -45,8 +45,25 @@ pub enum Beat {
     },
 }
 
-/// An effect that the engine performed, by the card that owes it, with what became of it, or the failure of its try, which keeps nothing of the card.
-pub type Tried = (CardId, Result<Performed, Failure>);
+/// An effect that the engine performed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Tried {
+    /// The card that owes it.
+    pub card: CardId,
+    /// What became of it, or why performing it failed, which keeps nothing of the card.
+    pub became: Result<Performed, FailedTry>,
+    /// The forge's rest that its try began, whatever became of the try after that.
+    pub rest: Option<Rest>,
+}
+
+/// Why performing an effect failed, and why that was not kept, where it was to be: a unit of its own keeps a failure that came before a try began, so that an effect which keeps failing holds back no other; one that came after is its try's, whose row says when the effect is due again.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FailedTry {
+    /// The failure, or that performing the effect panicked.
+    pub failure: Failure,
+    /// The failure of the unit that was to keep it: the effect then stays due as it was, but where the connection was lost while that unit finished, which leaves it unknown whether the unit was kept. None where the unit did not fail, whether or not it had something to keep.
+    pub unkept: Option<Failure>,
+}
 
 /// What the engine did in one organisation within its portion of a beat: it took what arrived, as `taken` says, followed the log, as `followed` says, advanced each card that was due, in order, as `advanced` says, and performed each effect that was due then, in order, as `performed` says. A taking or a follow that found the lease superseded advances nothing, and a beat that could not renew its lease takes up none of the cards and of the effects that it had not come to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -59,7 +76,7 @@ pub struct Worked {
     pub followed: Following,
     /// Each card that the engine advanced, with what its advance answered; and each that it passed over with no advance, since an advance before it found the head of the organisation's log busy.
     pub advanced: Vec<(CardId, Result<Advanced, NotAdvanced>)>,
-    /// Each effect that the engine performed, in order: the last is the one that began the forge's rest, where one did, at most one a beat, whatever its organisation, since the beat performs none more until the rest ends. Or why the effects due were not read.
+    /// Each effect that the engine performed, in order: the last is the one whose try began the forge's rest, where one did, at most one a beat, whatever its organisation, since the beat performs none more until the rest ends. Or why the effects due were not read.
     pub performed: Result<Vec<Tried>, Failure>,
 }
 
@@ -92,7 +109,7 @@ pub struct NotAdvanced {
     pub kept: Result<Failing, Failure>,
 }
 
-/// Beats once for the engine whose lease is numbered `mine`, or that has none, with the forge resting until `rest`, where it rests, and the organisations taking their portions in the order of `rotation`: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends, and what `mine` held where the hold itself fails; where it holds one, reads which organisations have work, and divides the beat among them. In each in turn, within its portion, it takes the arrivals in their order, before any card's step, then follows the log, then advances each card due, one step each, and then performs each effect due. An arrival that is not taken, whatever the reason, a panic of its taking among them, holds back the later ones of its organisation until the next beat, and nothing else; where its taking failed for what no later try mends by itself, that is kept in a unit of its own, which sets aside one that keeps failing. An effect is performed for no lease, in no longer than a try of it may take, [`TRY_SECONDS`]: what it brings back later is kept nowhere. None is while the forge rests by the store's time; one that the forge itself failed keeps in `rest` when the rest ends, for every organisation, since they share one forge. One that fails, or panics, is answered so, stops no other but where it found the head of the organisation's log busy, and says nothing of its card. A failed advance, or one that panics, does not stop the others: it is kept in a unit of its own, so that the card is tried again later the longer it has failed, and never holds the others back for good. An advance that finds the head of the organisation's log busy is such a failure, and the rest of that organisation's cards are passed over in the beat, and its effects left due, since each would wait for the same head in turn. A failure that ends one organisation's portion does not stop the other organisations'. Before each portion, each arrival, each card and each effect, the beat renews its lease where [`RENEW_SECONDS`](flow_application::RENEW_SECONDS) have gone since it last asked for it, by the runtime's clock; where it cannot, it ends there, answers why, and takes up nothing more, and `mine` keeps the lease where the renewal failed, and none where the lease no longer stood. All the portions together hold at most [`LINES_A_BEAT`] lines, [`CARDS_A_BEAT`] cards and [`READS_A_BEAT`] effects.
+/// Beats once for the engine whose lease is numbered `mine`, or that has none, with the forge resting until `rest`, where it rests, and the organisations taking their portions in the order of `rotation`: holds the lease, and keeps in `mine` the lease that the hold answers, or none, however the beat ends, and what `mine` held where the hold itself fails; where it holds one, reads which organisations have work, and divides the beat among them. In each in turn, within its portion, it takes the arrivals in their order, before any card's step, then follows the log, then advances each card due, one step each, and then performs each effect due. An arrival that is not taken, whatever the reason, a panic of its taking among them, holds back the later ones of its organisation until the next beat, and nothing else; where its taking failed for what no later try mends by itself, that is kept in a unit of its own, which sets aside one that keeps failing. An effect is performed for no lease, in no longer than a try of it may take, [`TRY_SECONDS`]: what it brings back later is kept nowhere. None is while the forge rests by the store's time; one whose try the forge itself failed keeps in `rest` when the rest ends, whatever became of the try after that, for every organisation, since they share one forge. One that fails, or panics, is answered so, stops no other but where it found the head of the organisation's log busy, and says nothing of its card; where it did before a try began, that is kept in a unit of its own, so that the effect is tried again later the longer it has failed, and never holds the others back for good. A failed advance, or one that panics, does not stop the others: it is kept in a unit of its own, so that the card is tried again later the longer it has failed, and never holds the others back for good. An advance that finds the head of the organisation's log busy is such a failure, and the rest of that organisation's cards are passed over in the beat, and its effects left due, since each would wait for the same head in turn. A failure that ends one organisation's portion does not stop the other organisations'. Before each portion, each arrival, each card and each effect, the beat renews its lease where [`RENEW_SECONDS`](flow_application::RENEW_SECONDS) have gone since it last asked for it, by the runtime's clock; where it cannot, it ends there, answers why, and takes up nothing more, and `mine` keeps the lease where the renewal failed, and none where the lease no longer stood. All the portions together hold at most [`LINES_A_BEAT`] lines, [`CARDS_A_BEAT`] cards and [`READS_A_BEAT`] effects.
 ///
 /// # Errors
 ///
@@ -258,24 +275,13 @@ async fn perform<E: Engine>(
         if !holding.stands(engine).await {
             break;
         }
-        let answer = tried(within, effect.id).await;
-        let stops = match &answer {
-            Ok(Performed::Again {
-                at: _,
-                rest: Some(began),
-            }) => {
-                *rest = Some(began.until);
-                true
-            }
-            Ok(
-                Performed::Settled
-                | Performed::Again { at: _, rest: None }
-                | Performed::Late
-                | Performed::Overtaken,
-            ) => false,
-            Err(failure) => *failure == Failure::HeadBusy,
-        };
-        performed.push((effect.card, answer));
+        let tried = tried(within, &effect).await;
+        if let Some(began) = tried.rest {
+            *rest = Some(began.until);
+        }
+        let failed = tried.became.as_ref().err().map(|why| &why.failure);
+        let stops = tried.rest.is_some() || failed == Some(&Failure::HeadBusy);
+        performed.push(tried);
         if stops {
             break;
         }
@@ -283,15 +289,23 @@ async fn perform<E: Engine>(
     Ok(performed)
 }
 
-/// Performs the effect of the row `effect`, by `within`, in no longer than a try of it may take, by the runtime's clock: one that takes longer is cut there, and is late, as its row says too.
-///
-/// # Errors
-///
-/// As its try fails, or [`Failure::Panicked`] where it panicked.
-async fn tried<W: InOrganisation>(within: &W, effect: EffectId) -> Result<Performed, Failure> {
+/// Performs `effect`, by `within`, in no longer than a try of it may take, by the runtime's clock, and answers what became of it, with the forge's rest that its try began before it ended, failed, panicked or was cut. One that takes longer is cut there, and is answered as late, though the unit that settles its try may have been kept as it was cut: the row says which. A failure of it, a panic among them, is kept in a unit of its own where it came before a try began.
+async fn tried<W: InOrganisation>(within: &W, effect: &KeptEffect) -> Tried {
     let most = Duration::from_secs(TRY_SECONDS.into());
-    let trying = time::timeout(most, caught(within.perform(effect)));
-    trying.await.unwrap_or(Ok(Performed::Late))
+    let mut rest = None;
+    let trying = time::timeout(most, caught(within.perform(effect.id, &mut rest)));
+    let became = match trying.await.unwrap_or(Ok(Performed::Late)) {
+        Ok(performed) => Ok(performed),
+        Err(failure) => Err(FailedTry {
+            failure,
+            unkept: within.keep_untried(effect.id).await.err(),
+        }),
+    };
+    Tried {
+        card: effect.card,
+        became,
+        rest,
+    }
 }
 
 /// Takes the organisation's arrivals in their order for the lease that `holding` holds, by `within`, at most `most` of them, and stops at the first that is not taken; returns what each taking answered, but that nothing was left, with the arrival that was set aside, where one was. A taking that failed is kept, unless its failure may pass by itself, as a busy store's, and is answered with why it was not kept, where that failed. A lease that `holding` could not renew takes no more.

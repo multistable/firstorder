@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use flow_application::{
     Advanced, ArrivalNumber, Engine, Failing, Failure, KeptEffect, Lease, LeaseNumber, Performed,
-    Taking,
+    Rest, Taking,
 };
 use tokio::time;
 use wire::Time;
@@ -18,7 +18,7 @@ use wire::board::CardId;
 pub(crate) use self::call::Call;
 pub(crate) use self::values::{
     acme, advanced, at, card, each, effect, held, lease, not_advanced, organisation, performed,
-    rested, worked,
+    settled, worked,
 };
 use self::within::Within;
 
@@ -112,6 +112,10 @@ struct Script {
     panicking: Option<(Part, CardId)>,
     /// The effects owed, in the order that they are due.
     owing: Vec<Owing>,
+    /// The card whose effect's every try begins a rest of the forge, if one does, and the rest.
+    resting: Option<(CardId, Rest)>,
+    /// What keeping that an effect failed answers.
+    untried: Result<(), Failure>,
     /// The store's time, by which the forge rests or does not.
     at: Mutex<Time>,
 }
@@ -140,6 +144,8 @@ impl StandIn {
             calls: Mutex::new(Vec::new()),
             panicking: None,
             owing: Vec::new(),
+            resting: None,
+            untried: Ok(()),
             at: Mutex::new(at(0)),
         };
         Self {
@@ -244,6 +250,16 @@ impl StandIn {
                 takes: Duration::from_secs(seconds),
             });
         })
+    }
+
+    /// Returns the stand-in in which every try of card `n`'s effect begins `rest`, before it ends, fails, panics or is cut.
+    pub(crate) fn resting(self, n: u32, rest: Rest) -> Self {
+        self.scripted(|script| script.resting = Some((card(n), rest)))
+    }
+
+    /// Returns the stand-in that answers `kept` where it is to keep that an effect failed.
+    pub(crate) fn untried(self, kept: Result<(), Failure>) -> Self {
+        self.scripted(|script| script.untried = kept)
     }
 
     /// Sets the store's time to `seconds` after the tests' first instant.

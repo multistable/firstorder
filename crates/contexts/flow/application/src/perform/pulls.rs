@@ -9,14 +9,13 @@ use wire::Time;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind};
 use wire::landing::PullState;
 
-use super::Rest;
 use crate::advance::unwritten;
 use crate::{EngineParts, Failure};
 
 /// How long, in seconds, the engine asks the forge nothing after an asking that the forge itself failed, where the forge named no time when it takes questions again: the rest, which bounds how often a forge that is away is asked, once a minute at most.
 pub const REST_SECONDS: u32 = 60;
 
-/// Returns when the forge's rest ends, after an asking settled at `at` that it failed, `failed`: at the time that the forge named, where it named one after `at`, and else [`REST_SECONDS`] after `at`, so that a limit whose named time has already passed rests the forge as one that named none.
+/// Returns when the forge's rest ends, after an asking that it failed, `failed`, and that came back by `at`: at the time that the forge named, where it named one after `at`, and else [`REST_SECONDS`] after `at`, so that a limit whose named time has already passed rests the forge as one that named none.
 #[must_use]
 pub fn rest_until(failed: Failed, at: Time) -> Time {
     match failed {
@@ -95,12 +94,14 @@ pub(super) struct Recording<'a, B, F, T, E, A> {
     pub(super) tried: &'a KeptEffect,
     /// What the forge answered.
     pub(super) asking: &'a Asking,
+    /// When the forge's rest ends, where the forge itself failed the asking.
+    pub(super) rests: Option<Time>,
     /// The unit's time.
     pub(super) at: Time,
 }
 
 impl<B: Store, F, T, E, A> Recording<'_, B, F, T, E, A> {
-    /// Writes in `unit`, as the platform's, the line of the state that the reading owes the card's log of each link that is due a read now and that it reached, given `read`, what the unit read of the card as it locked it; and returns the effect as the try leaves it, with the rest that a failed asking begins, or none where the card owes it no more: where no link of it is due a read once those lines are written, or where the card is not to be read, as one on a board that the policy in force does not state.
+    /// Writes in `unit`, as the platform's, the line of the state that the reading owes the card's log of each link that is due a read now and that it reached, given `read`, what the unit read of the card as it locked it; and returns the effect as the try leaves it, or none where the card owes it no more: where no link of it is due a read once those lines are written, or where the card is not to be read, as one on a board that the policy in force does not state.
     ///
     /// # Errors
     ///
@@ -109,7 +110,7 @@ impl<B: Store, F, T, E, A> Recording<'_, B, F, T, E, A> {
         &self,
         unit: B::Unit,
         read: Option<Read>,
-    ) -> Result<(B::Unit, Option<(KeptEffect, Option<Rest>)>), Failure> {
+    ) -> Result<(B::Unit, Option<KeptEffect>), Failure> {
         let board = &self.parts.board;
         let Some(held) = readable(read).filter(|held| gate(held, self.judging).is_some()) else {
             return Ok((unit, None));
@@ -134,8 +135,8 @@ impl<B: Store, F, T, E, A> Recording<'_, B, F, T, E, A> {
         if due_links(&held, &run).next().is_none() {
             return Ok((unit, None));
         }
-        let (looked, rest) = self.looked(&due);
-        Ok((unit, Some((next_read(*self.tried, looked, self.at), rest))))
+        let next = next_read(*self.tried, self.looked(&due), self.at);
+        Ok((unit, Some(next)))
     }
 
     /// Returns the state that the reading owes the card's log of each of `due` that it reached, given what `run` holds of its pull, in the order of `due`.
@@ -146,16 +147,12 @@ impl<B: Store, F, T, E, A> Recording<'_, B, F, T, E, A> {
             .collect()
     }
 
-    /// Returns what the reading is, judged against `due`, the links that the unit finds due a read, with the rest that it begins where the forge itself failed it.
-    fn looked(&self, due: &[LinkId]) -> (Looked, Option<Rest>) {
-        match self.asking.failed() {
-            Some(failed) => {
-                let until = rest_until(failed, self.at);
-                let rest = Rest { failed, until };
-                (Looked::Failed { rests: until }, Some(rest))
-            }
-            None if due.iter().all(|link| self.asking.reached(link)) => (Looked::Reached, None),
-            None => (Looked::Short, None),
+    /// Returns what the reading is, judged against `due`, the links that the unit finds due a read.
+    fn looked(&self, due: &[LinkId]) -> Looked {
+        match self.rests {
+            Some(rests) => Looked::Failed { rests },
+            None if due.iter().all(|link| self.asking.reached(link)) => Looked::Reached,
+            None => Looked::Short,
         }
     }
 }

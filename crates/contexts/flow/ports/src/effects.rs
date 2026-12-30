@@ -35,7 +35,7 @@ pub trait Effects: Send + Sync {
         id: EffectId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<KeptEffect>), Failure>> + Send;
 
-    /// Locks the effect of `kind` that `card` owes until the unit ends, and returns it. A unit that waited for the lock reads what the unit before it kept. None where the card owes none, and then nothing is locked: the caller holds the card's own lock, under which alone an effect of it is owed.
+    /// Locks the effect of `kind` that `card` owes until the unit ends, and returns it. A unit that waited for the lock reads what the unit before it kept. None where the card owes none, and then nothing is locked: a caller that is to owe one holds the card's own lock, under which alone an effect of it is owed.
     ///
     /// # Errors
     ///

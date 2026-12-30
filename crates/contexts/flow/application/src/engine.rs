@@ -14,9 +14,9 @@ use wire::access::OrganisationId;
 use wire::board::{ActorId, CardId};
 
 use crate::{
-    Advanced, Failing, Failure, Following, Performed, Taking, advance, cards_due, effects_due,
-    follow_once, give_back_lease, hold_lease, keep_failure, keep_untaken, organisations_with_work,
-    perform, renew_lease, take_once,
+    Advanced, Failing, Failure, Following, Performed, Rest, Taking, advance, cards_due,
+    effects_due, follow_once, give_back_lease, hold_lease, keep_failure, keep_untaken,
+    keep_untried, organisations_with_work, perform, renew_lease, take_once,
 };
 
 /// The engine's use cases of the whole cell, as one value that holds what they run on: the loop calls it, and knows no store. What the engine does in an organisation goes through the value that [`Engine::in_organisation`] gives of that one, so that no call mixes two organisations' stores.
@@ -130,12 +130,23 @@ pub trait InOrganisation: Send + Sync {
         rest: Option<Time>,
     ) -> impl Future<Output = Result<Vec<KeptEffect>, Failure>> + Send;
 
-    /// Performs the effect of the row `effect`, for no lease, as [`perform`](crate::perform) does.
+    /// Performs the effect of the row `effect`, for no lease, and writes in `rest` the forge's rest that its try began, as [`perform`](crate::perform) does.
     ///
     /// # Errors
     ///
     /// As [`perform`](crate::perform) fails.
-    fn perform(&self, effect: EffectId) -> impl Future<Output = Result<Performed, Failure>> + Send;
+    fn perform(
+        &self,
+        effect: EffectId,
+        rest: &mut Option<Rest>,
+    ) -> impl Future<Output = Result<Performed, Failure>> + Send;
+
+    /// Keeps, for no lease, that performing the effect of the row `effect` failed before a try of it began, as [`keep_untried`] does.
+    ///
+    /// # Errors
+    ///
+    /// As [`keep_untried`] fails.
+    fn keep_untried(&self, effect: EffectId) -> impl Future<Output = Result<(), Failure>> + Send;
 
     /// Keeps, for the lease numbered `lease`, that the advance of `card` failed, as [`keep_failure`] does.
     ///
@@ -289,8 +300,16 @@ where
         effects_due(self, limit, rest)
     }
 
-    fn perform(&self, effect: EffectId) -> impl Future<Output = Result<Performed, Failure>> + Send {
-        perform(self, effect)
+    fn perform(
+        &self,
+        effect: EffectId,
+        rest: &mut Option<Rest>,
+    ) -> impl Future<Output = Result<Performed, Failure>> + Send {
+        perform(self, effect, rest)
+    }
+
+    fn keep_untried(&self, effect: EffectId) -> impl Future<Output = Result<(), Failure>> + Send {
+        keep_untried(self, effect)
     }
 
     fn keep_failure(

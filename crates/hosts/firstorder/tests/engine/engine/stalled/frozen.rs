@@ -246,7 +246,8 @@ async fn an_engine_frozen_as_it_takes_up_an_effect_begins_no_try_once_another_ma
     let engine = both.stalled(12, &stall);
     let within = engine.in_organisation(&both.organisation).await.unwrap();
 
-    let mut performing = Box::pin(within.perform(effect.id));
+    let mut rest = None;
+    let mut performing = Box::pin(within.perform(effect.id, &mut rest));
     tokio::select! {
         biased;
         () = stall.reached() => {}

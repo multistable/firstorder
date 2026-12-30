@@ -96,7 +96,7 @@ async fn a_reading_that_fails_is_not_brought_forward_by_a_link() {
     let mut both = Both::create().await;
     let (lease, made, effect) = both.owing_a_reading(&[1]).await;
     let forge = scripted(vec![(1, Err(ForgeFailure::Unreachable))]);
-    both.performs(10, effect, &forge).await.unwrap();
+    both.tries(10, effect, &forge).await.0.unwrap();
 
     both.written(20, &[linked(made, 2)]).await;
     both.advanced(21, lease, made).await;

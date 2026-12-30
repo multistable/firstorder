@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Performing an effect (an act owed outside), by its row, on one database that holds the board's store and the flow's, over a forge that a test holds open, answers late or never lets answer: the two units with the call in neither, the try that the row holds, and what a try that comes back too late keeps. What the reading of a card's pulls records, and when it is due again, is in `reading`.
+//! Performing an effect (an act owed outside), by its row, on one database that holds the board's store and the flow's, over a forge that a test holds open, answers late or never lets answer: the two units with the call in neither, the try that the row holds, and what a try that comes back too late keeps. What the reading of a card's pulls records, and when it is due again, is in `reading`; the rest that a try began, whatever became of the try, in `resting`; and an effect of which no try can begin, in `failing`.
 
+mod failing;
 mod reading;
+mod resting;
 
 use std::num::NonZeroU16;
 use std::sync::Arc;
 
-use board_ports::{Line, Store as _};
+use board_ports::{Line, Store};
 use flow_application::{
-    Effects as _, EngineParts, Failure, KeptEffect, Landing, LeaseNumber, Performed, perform,
+    Effects as _, EngineParts, Failure, KeptEffect, Landing, LeaseNumber, Performed, Rest, perform,
 };
 use flow_infrastructure::PostgresEffects;
 use landing_application::testing::{Scripted, found, pull};
 use landing_ports::Forge;
+use pg::Transaction;
 use tokio::sync::Notify;
 use wire::Open;
 use wire::board::{CardId, LinkAdded, LinkId, LinkKind, LinkRemoved, Target};
@@ -27,6 +30,9 @@ pub(super) const FAR: u32 = 100_000;
 
 /// The number past which the links' ids are numbered, so that a link's id never meets a card's.
 const LINKS: u128 = 0xa_0000;
+
+/// What became of performing an effect, with the rest (of the forge) that its try began, or none.
+pub(super) type Came = (Result<Performed, Failure>, Option<Rest>);
 
 /// A forge that a test holds open: it tells that it was asked, waits until the test lets it answer, and answers then as it was scripted. A clone is the same forge.
 #[derive(Clone)]
@@ -94,18 +100,42 @@ impl Both {
         effect
     }
 
-    /// Performs `effect`, by its id alone, in units at `seconds`, reading the cards' pulls from `forge`.
+    /// Performs `effect` as [`Both::tries`] does, over a forge that begins no rest, which it holds the try to, and returns what became of it.
     pub(super) async fn performs(
         &self,
         seconds: u32,
         effect: KeptEffect,
         forge: &(impl Forge + Clone + 'static),
     ) -> Result<Performed, Failure> {
+        let (performed, rest) = self.tries(seconds, effect, forge).await;
+        assert_eq!(rest, None, "of {performed:?}");
+        performed
+    }
+
+    /// Performs `effect`, by its id alone, in units at `seconds`, reading the cards' pulls from `forge`, and returns what came of it.
+    pub(super) async fn tries(
+        &self,
+        seconds: u32,
+        effect: KeptEffect,
+        forge: &(impl Forge + Clone + 'static),
+    ) -> Came {
+        self.tries_on(self.board(seconds), effect, forge).await
+    }
+
+    /// Performs `effect` as [`Both::tries`] does, on `board`, the board's store as the test gives it.
+    async fn tries_on(
+        &self,
+        board: impl Store<Unit = Transaction>,
+        effect: KeptEffect,
+        forge: &(impl Forge + Clone + 'static),
+    ) -> Came {
         let parts = EngineParts {
             landing: Landing::new(forge.clone()).into(),
-            ..self.parts(self.board(seconds))
+            ..self.parts(board)
         };
-        perform(&parts, effect.id).await
+        let mut rest = None;
+        let performed = perform(&parts, effect.id, &mut rest).await;
+        (performed, rest)
     }
 
     /// Claims a lease at 0 s, and makes a card that owes a reading, as [`Both::owing_for`] does; and returns the lease's number, the card and the effect.
@@ -154,12 +184,9 @@ pub(super) fn scripted(answers: Vec<(u32, Result<PullFound, ForgeFailure>)>) -> 
     Scripted::new(answers.into_iter().map(|(n, answer)| (pull(n), answer)))
 }
 
-/// Returns the answer of an effect whose next try may begin at `seconds`, where the forge does not rest.
+/// Returns the answer of an effect whose next try may begin at `seconds`.
 pub(super) fn again(seconds: u32) -> Performed {
-    Performed::Again {
-        at: at(seconds),
-        rest: None,
-    }
+    Performed::Again { at: at(seconds) }
 }
 
 /// Returns the link and the state of a pull line (of the log), `event`, or none where it is another line.
@@ -231,14 +258,14 @@ async fn the_outside_is_called_with_no_unit_open() {
     assert_eq!(lines, [(link(1), PullState::Open)]);
 }
 
-/// A try that comes back once its time has gone keeps nothing, and its effect is due.
+/// A try that comes back once its time has gone keeps nothing, and its effect is due as its row has said since the try began: as one that failed at its end.
 ///
-/// Scenario: a card owes the reading of pull 1 from 8 s. The effect is performed at 10 s over a forge that is held open; while it is, the end of the try is moved by hand to 10 s, the time of the unit that is to settle it, as where the try took all of its time. The forge then answers that the pull is open.
+/// Scenario: a card owes the reading of pull 1 from 8 s. The effect is performed at 10 s over a forge that is held open; while it is, the end of the try is moved by hand to 10 s, the time of the unit that is to settle it, as where the try took all of its time, and when the effect is due to 20 s, 10 s after that end. The forge then answers that the pull is open.
 ///
 /// Expected behavior:
 /// - the answer is that the try came late;
 /// - the card's log holds no pull line;
-/// - the row still holds one try, which nothing settled, and the effect is due at 10 s.
+/// - the row still holds one try, which nothing settled, and the effect is due at 20 s.
 #[tokio::test]
 async fn a_try_that_comes_back_late_keeps_nothing_and_its_effect_is_due() {
     let mut both = Both::create().await;
@@ -247,20 +274,20 @@ async fn a_try_that_comes_back_late_keeps_nothing_and_its_effect_is_due() {
 
     let (performed, moved) = tokio::join!(
         both.performs(10, effect, &forge),
-        forge.while_asked(
-            both.empty
-                .kept("UPDATE effects SET try_ends_at = '2027-01-01T00:00:10Z'")
-        )
+        forge.while_asked(both.empty.kept(
+            "UPDATE effects SET try_ends_at = '2027-01-01T00:00:10Z', due_at = '2027-01-01T00:00:20Z'"
+        ))
     );
     moved.unwrap();
     let lines = both.pull_lines(made).await;
-    let due = both.owed(10).await;
+    let due = both.owed(20).await;
     both.remove().await;
 
     assert_eq!(performed, Ok(Performed::Late));
     assert_eq!(lines, []);
     let unsettled = KeptEffect {
         tries: 1,
+        due: at(20),
         ends: Some(at(10)),
         ..effect
     };
@@ -269,7 +296,7 @@ async fn a_try_that_comes_back_late_keeps_nothing_and_its_effect_is_due() {
 
 /// A try that comes back after a newer one began keeps nothing: the newer one's answer stands.
 ///
-/// Scenario: a card owes the reading of pull 1 from 8 s. The effect is performed at 10 s over a forge that is held open; while it is, it is performed again at 190 s, once the first try's time has gone, over a forge that answers at once that the pull is open. The first forge then answers that the pull is closed.
+/// Scenario: a card owes the reading of pull 1 from 8 s. The effect is performed at 10 s over a forge that is held open; while it is, it is performed again at 200 s, once the first try's time has gone and the effect is due, over a forge that answers at once that the pull is open. The first forge then answers that the pull is closed.
 ///
 /// Expected behavior:
 /// - the second is settled, and the effect is due again at the floor, 900 s after it;
@@ -284,31 +311,31 @@ async fn a_try_that_a_newer_one_overtook_keeps_nothing() {
 
     let (first, second) = tokio::join!(
         both.performs(10, effect, &forge),
-        forge.while_asked(both.performs(190, effect, &at_once))
+        forge.while_asked(both.performs(200, effect, &at_once))
     );
     let lines = both.pull_lines(made).await;
     let kept = both.owing().await;
     both.remove().await;
 
-    assert_eq!(second, Ok(again(1_090)));
+    assert_eq!(second, Ok(again(1_100)));
     assert_eq!(first, Ok(Performed::Overtaken));
     assert_eq!(lines, [(link(1), PullState::Open)]);
     let settled = KeptEffect {
         tries: 2,
-        due: at(1_090),
+        due: at(1_100),
         ..effect
     };
     assert_eq!(kept, settled);
 }
 
-/// An effect whose program died in a try falls due by itself once the try's time has gone, and never before.
+/// An effect whose program died in a try falls due by itself, as one whose try failed at its end, and never before.
 ///
-/// Scenario: a card owes the reading of pull 1 from 8 s. The effect is performed at 10 s over a forge that is held open, and the call is dropped while it is, as where its program dies. It is performed again at 189 s, and at 190 s, over a forge that answers that the pull is open.
+/// Scenario: a card owes the reading of pull 1 from 8 s. The effect is performed at 10 s over a forge that is held open, and the call is dropped while it is, as where its program dies. It is performed again at 199 s, and at 200 s, over a forge that answers that the pull is open.
 ///
 /// Expected behavior:
-/// - the effect is due by 190 s, when the try's 180 s have gone, and not a second before;
-/// - at 189 s no try begins and the forge is not asked: the answer is that the next may at 190 s;
-/// - at 190 s the forge is asked, and the card's log holds `pull.opened` of link 1.
+/// - the effect is due by 200 s, 10 s after the try's 180 s have gone, and not a second before;
+/// - at 199 s no try begins and the forge is not asked: the answer is that the next may at 200 s;
+/// - at 200 s the forge is asked, and the card's log holds `pull.opened` of link 1.
 #[tokio::test]
 async fn an_effect_whose_program_died_falls_due_once_its_trys_time_has_gone() {
     let mut both = Both::create().await;
@@ -320,16 +347,16 @@ async fn an_effect_whose_program_died_falls_due_once_its_trys_time_has_gone() {
         performed = both.performs(10, effect, &held) => panic!("the forge answered: {performed:?}"),
         () = held.asked.notified() => {}
     }
-    let due = (both.owed(189).await.len(), both.owed(190).await.len());
-    let early = both.performs(189, effect, &forge).await;
+    let due = (both.owed(199).await.len(), both.owed(200).await.len());
+    let early = both.performs(199, effect, &forge).await;
     let asked = forge.asked().len();
-    let again_performed = both.performs(190, effect, &forge).await;
+    let again_performed = both.performs(200, effect, &forge).await;
     let lines = both.pull_lines(made).await;
     both.remove().await;
 
     assert_eq!(due, (0, 1));
-    assert_eq!((early, asked), (Ok(again(190)), 0));
-    assert_eq!(again_performed, Ok(again(1_090)));
+    assert_eq!((early, asked), (Ok(again(200)), 0));
+    assert_eq!(again_performed, Ok(again(1_100)));
     assert_eq!(forge.asked(), [vec![pull(1)]]);
     assert_eq!(lines, [(link(1), PullState::Open)]);
 }
@@ -339,7 +366,7 @@ async fn an_effect_whose_program_died_falls_due_once_its_trys_time_has_gone() {
 /// Scenario: a card owes the reading of pull 1 from 8 s. The effect is performed at 10 s over a forge that is held open; while it is, it is performed again at 11 s, over another. The first forge then answers that the pull is open.
 ///
 /// Expected behavior:
-/// - the second answers that the next try may begin at 190 s, and its forge is not asked;
+/// - the second answers that the next try may begin at 200 s, 10 s after the first's end, and its forge is not asked;
 /// - the first is settled as though it had been alone.
 #[tokio::test]
 async fn a_second_call_while_a_try_runs_begins_none() {
@@ -355,7 +382,7 @@ async fn a_second_call_while_a_try_runs_begins_none() {
     let lines = both.pull_lines(made).await;
     both.remove().await;
 
-    assert_eq!(second, Ok(again(190)));
+    assert_eq!(second, Ok(again(200)));
     assert_eq!(other.asked(), Vec::<Vec<PullRef>>::new());
     assert_eq!(first, Ok(again(910)));
     assert_eq!(lines, [(link(1), PullState::Open)]);
@@ -408,7 +435,7 @@ async fn settling_a_try_writes_nothing_of_when_its_card_is_due() {
     }
 
     for effect in both.owed(FAR).await {
-        both.performs(10, effect, &forge).await.unwrap();
+        both.tries(10, effect, &forge).await.0.unwrap();
     }
     let effects = both.owed(FAR).await;
     let due: Vec<_> = effects.iter().map(|kept| (kept.card, kept.due)).collect();

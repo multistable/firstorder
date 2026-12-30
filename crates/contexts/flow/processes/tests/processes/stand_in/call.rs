@@ -31,6 +31,8 @@ pub(crate) enum Call {
     Owed(NonZeroU16),
     /// `perform` of the effect, which the card owes.
     Perform(EffectId, CardId),
+    /// `keep_untried` of the effect.
+    Untried(EffectId),
     /// `give_back`, for the lease.
     GiveBack(LeaseNumber),
 }
@@ -50,6 +52,7 @@ impl Call {
             | Self::Keep(_, _)
             | Self::Owed(_)
             | Self::Perform(_, _)
+            | Self::Untried(_)
             | Self::GiveBack(_) => false,
         }
     }
@@ -68,6 +71,7 @@ impl Call {
             | Self::Keep(_, _)
             | Self::Owed(_)
             | Self::Perform(_, _)
+            | Self::Untried(_)
             | Self::GiveBack(_) => false,
         }
     }
@@ -86,6 +90,7 @@ impl Call {
             | Self::Keep(_, _)
             | Self::Owed(_)
             | Self::Perform(_, _)
+            | Self::Untried(_)
             | Self::GiveBack(_) => false,
         }
     }
@@ -104,7 +109,8 @@ impl Call {
             | Self::Advance(_, _)
             | Self::Keep(_, _)
             | Self::Owed(_)
-            | Self::Perform(_, _) => false,
+            | Self::Perform(_, _)
+            | Self::Untried(_) => false,
         }
     }
 
@@ -122,6 +128,7 @@ impl Call {
             | Self::Advance(_, _)
             | Self::Owed(_)
             | Self::Perform(_, _)
+            | Self::Untried(_)
             | Self::GiveBack(_) => false,
         }
     }
@@ -140,6 +147,7 @@ impl Call {
             | Self::Advance(_, _)
             | Self::Keep(_, _)
             | Self::Owed(_)
+            | Self::Untried(_)
             | Self::GiveBack(_) => None,
         }
     }

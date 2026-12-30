@@ -3,14 +3,12 @@
 
 use std::num::NonZeroU16;
 
-use firstorder_flow_processes::{Beat, NotWorked, Rotation, beat};
-use flow_application::{Advanced, Failed, Failure, Following, Performed};
+use firstorder_flow_processes::{Beat, NotWorked, Rotation, Tried, beat};
+use flow_application::{Advanced, Failed, Failure, Following, Performed, Rest};
 use wire::access::OrganisationId;
 use wire::board::CardId;
 
-use crate::stand_in::{
-    BUSY, Call, StandIn, at, card, each, lease, organisation, performed, rested,
-};
+use crate::stand_in::{BUSY, Call, StandIn, at, card, each, lease, organisation, performed};
 
 /// Returns the id of the organisation numbered `n`, so that the ids of a greater number come later.
 fn numbered(n: u32) -> OrganisationId {
@@ -64,6 +62,7 @@ async fn a_beat_is_divided_in_equal_parts_among_the_organisations_that_have_work
                 | Call::Keep(_, _)
                 | Call::Owed(_)
                 | Call::Perform(_, _)
+                | Call::Untried(_)
                 | Call::GiveBack(_) => false,
             })
             .collect();
@@ -241,15 +240,25 @@ async fn a_beats_effects_are_divided_and_those_that_had_none_come_first_in_the_n
 /// - the first's effect alone is performed, and answered with the rest that it began; both cards are advanced.
 #[tokio::test]
 async fn a_forge_that_fails_one_organisations_effect_rests_for_every_other() {
-    let rests = rested(Failed::Unreachable, at(60));
+    let rest = Rest {
+        failed: Failed::Unreachable,
+        until: at(60),
+    };
+    let again = Performed::Again { at: at(60) };
     let engine = StandIn::among(each_with_a_card(2))
-        .owing(&numbered(1), 1, Ok(rests), 0)
-        .owing(&numbered(2), 2, Ok(Performed::Settled), 0);
+        .owing(&numbered(1), 1, Ok(again), 0)
+        .owing(&numbered(2), 2, Ok(Performed::Settled), 0)
+        .resting(1, rest);
 
     let beaten = once(&engine, &mut Rotation::default()).await;
 
     assert_eq!(engine.tried(), [card(1)]);
-    assert_eq!(performed(beaten), [(card(1), Ok(rests))]);
+    let tried = Tried {
+        card: card(1),
+        became: Ok(again),
+        rest: Some(rest),
+    };
+    assert_eq!(performed(beaten), [tried]);
     let advances = engine.calls().into_iter().filter(|call| call.is_advance());
     assert_eq!(advances.count(), 2);
 }

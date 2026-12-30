@@ -4,7 +4,7 @@
 use std::time::Duration;
 
 use board_ports::Store as _;
-use flow_application::{Failed, Failure, Performed, Rest};
+use flow_application::{Failed, Failure, Performed};
 use flow_processes::{Rotation, beat};
 use landing_application::testing::{found, pull};
 use pg::Timeouts;
@@ -16,7 +16,8 @@ use wire::log::Event;
 
 use super::super::advance::{accepted, elsewhere, platform};
 use super::super::{Both, at, line};
-use super::{FAR, Held, again, link, linked, scripted, unlinked};
+use super::resting::rest;
+use super::{Came, FAR, Held, again, link, linked, scripted, unlinked};
 
 /// The commit that a merged pull's merge made.
 const MERGE: &str = "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391";
@@ -26,15 +27,9 @@ fn merge() -> Commit {
     MERGE.parse().unwrap()
 }
 
-/// Returns the answer of a reading that the forge failed, `failed`: its next try may begin at `seconds`, and the forge rests until `rests`.
-fn failed(failed: Failed, seconds: u32, rests: u32) -> Performed {
-    Performed::Again {
-        at: at(seconds),
-        rest: Some(Rest {
-            failed,
-            until: at(rests),
-        }),
-    }
+/// Returns what comes of a reading that the forge failed, `failed`: its next try may begin at `seconds`, and the forge rests until `rests`.
+fn failed(failed: Failed, seconds: u32, rests: u32) -> Came {
+    (Ok(again(seconds)), Some(rest(failed, rests)))
 }
 
 /// A reading writes, as the platform's, the state that each link that it reached is owed, and is due again at the floor where it reached every link.
@@ -78,10 +73,10 @@ async fn a_reading_writes_what_each_link_is_owed_and_is_due_again_at_the_floor()
 
 /// A head of the organisation's log that is busy as a reading comes to write its lines is answered as a busy head, as one that is busy at the platform's move is: the try stands until its end, and the lines are written by the next.
 ///
-/// Scenario: a lock is waited for 200 ms. A card owes the reading of pull 1 from 8 s, which the forge holds open, and another card is created at 9 s. Another unit accepts the second card at 9 s, and stays open while the effect is performed at 10 s. The unit ends, and the effect is performed again at 190 s.
+/// Scenario: a lock is waited for 200 ms. A card owes the reading of pull 1 from 8 s, which the forge holds open, and another card is created at 9 s. Another unit accepts the second card at 9 s, and stays open while the effect is performed at 10 s. The unit ends, and the effect is performed again at 200 s.
 ///
 /// Expected behavior:
-/// - the first fails as the head is busy, the card's log holds no pull line, and the effect is due by 190 s, and not a second before;
+/// - the first fails as the head is busy, the card's log holds no pull line, and the effect is due by 200 s, 10 s after its try's end, and not a second before;
 /// - the second writes `pull.opened` of link 1.
 #[tokio::test]
 async fn a_head_busy_as_a_readings_lines_are_written_is_answered_as_a_busy_head() {
@@ -98,15 +93,15 @@ async fn a_head_busy_as_a_readings_lines_are_written_is_answered_as_a_busy_head(
     let busy = both.performs(10, effect, &forge).await;
     both.board(9).finish(held).await.unwrap();
     let before = both.pull_lines(made).await;
-    let due = (both.owed(189).await.len(), both.owed(190).await.len());
-    let next = both.performs(190, effect, &forge).await;
+    let due = (both.owed(199).await.len(), both.owed(200).await.len());
+    let next = both.performs(200, effect, &forge).await;
     let after = both.pull_lines(made).await;
     both.remove().await;
 
     assert_eq!(busy, Err(Failure::HeadBusy));
     assert_eq!(before, []);
     assert_eq!(due, (0, 1));
-    assert_eq!(next, Ok(again(1_090)));
+    assert_eq!(next, Ok(again(1_100)));
     assert_eq!(after, [(link(1), PullState::Open)]);
 }
 
@@ -238,13 +233,13 @@ async fn a_reading_that_keeps_failing_waits_as_long_as_it_has_and_never_less_tha
 
     let mut answers = Vec::new();
     for seconds in [10, 70, 130] {
-        answers.push(both.performs(seconds, effect, &forge).await.unwrap());
+        answers.push(both.tries(seconds, effect, &forge).await);
     }
     forge.script(pull(1), Err(ForgeFailure::Limited { until: at(2_000) }));
-    answers.push(both.performs(250, effect, &forge).await.unwrap());
+    answers.push(both.tries(250, effect, &forge).await);
     let since = both.owing().await.failing_since;
     forge.script(pull(1), Ok(found(1, PullState::Open)));
-    answers.push(both.performs(2_000, effect, &forge).await.unwrap());
+    answers.push(both.tries(2_000, effect, &forge).await);
     let cleared = both.owing().await.failing_since;
     both.remove().await;
 
@@ -256,7 +251,7 @@ async fn a_reading_that_keeps_failing_waits_as_long_as_it_has_and_never_less_tha
             failed(Failed::Unreachable, 130, 130),
             failed(Failed::Unreachable, 250, 190),
             failed(limited, 2_000, 2_000),
-            again(2_900),
+            (Ok(again(2_900)), None),
         ]
     );
     assert_eq!((since, cleared), (Some(at(10)), None));

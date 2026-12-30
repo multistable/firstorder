@@ -1,20 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The effects that a beat performs after its cards: at most its number of them, whatever became of the cards; a try that fails, panics or takes too long, which stops no other and says nothing of its card; a busy head, which stops its organisation's; and the forge's rest, which the loop keeps beside its lease and tells once.
+//! The effects that a beat performs after its cards: at most its number of them, whatever became of the cards; a try that fails, panics or takes too long, which stops no other and says nothing of its card, and what is kept of one that failed; a busy head, which stops its organisation's; and the forge's rest, which the loop keeps beside its lease whatever became of the try that began it, and tells once.
 
 use std::future::ready;
 
-use firstorder_flow_processes::{NotPerformed, READS_A_BEAT, Rotation, Told, beat, run};
-use flow_application::{Advanced, Failed, Failure, Performed, TRY_SECONDS};
+use firstorder_flow_processes::{
+    FailedTry, NotPerformed, READS_A_BEAT, Rotation, Told, Tried, beat, run,
+};
+use flow_application::{Advanced, Failed, Failure, Performed, Rest, TRY_SECONDS};
 
 use crate::stand_in::{
-    BUSY, Call, Part, StandIn, Step, acme, advanced, at, card, lease, not_advanced, organisation,
-    performed, rested, worked,
+    BUSY, Call, Part, StandIn, Step, acme, advanced, at, card, effect, lease, not_advanced,
+    organisation, performed, settled, worked,
 };
 use crate::ticking::Ticking;
 
 /// Returns an engine that holds lease 1, where `acme` alone has work, with no card due.
 fn owing_alone() -> StandIn {
     StandIn::new(&[Some(lease(1))], &[], None)
+}
+
+/// Returns the rest that a try begins which the forge failed so, `failed`, until 60 s after the tests' first instant.
+fn resting(failed: Failed) -> Rest {
+    Rest {
+        failed,
+        until: at(60),
+    }
+}
+
+/// Returns why performing an effect failed, `failure`, where keeping that did not.
+const fn failed_with(failure: Failure) -> FailedTry {
+    FailedTry {
+        failure,
+        unkept: None,
+    }
 }
 
 /// A beat performs an organisation's effects after its cards, the earliest due first, and at most [`READS_A_BEAT`] of them, whether or not a card of the organisation is due.
@@ -45,10 +63,7 @@ async fn a_beat_performs_at_most_its_effects_after_its_cards() {
             .map(|card| Call::Advance(lease(1).number, *card))
             .collect();
         assert!(calls[..owed].ends_with(&advances), "{calls:?}");
-        let settled: Vec<_> = ten
-            .into_iter()
-            .map(|card| (card, Ok(Performed::Settled)))
-            .collect();
+        let settled: Vec<_> = (1..=10).map(settled).collect();
         assert_eq!(performed(beaten), settled);
     }
 }
@@ -86,21 +101,18 @@ async fn a_card_whose_step_fails_still_has_its_effect_performed() {
 
         let worked = worked(beaten);
         assert_eq!(worked.advanced, [(card(1), answer)]);
-        assert_eq!(
-            worked.performed,
-            Ok(vec![(card(1), Ok(Performed::Settled))])
-        );
+        assert_eq!(worked.performed, Ok(vec![settled(1)]));
     }
 }
 
-/// An effect whose try fails, or panics, is answered so, stops no other, and says nothing of its card: the engine keeps no failure of the card, so that nothing puts the card's step off.
+/// An effect whose try fails, or panics, is answered so, stops no other, and says nothing of its card: the engine keeps no failure of the card, so that nothing puts the card's step off, and is asked to keep the effect's own, by its row, as it fails.
 ///
-/// Scenario: the loop runs one beat of an engine, with cards 1, 2 and 3 due, each owing an effect; the try of card 2's fails, the flow's store busy. Another such engine's try of card 2's effect panics.
+/// Scenario: the loop runs one beat of an engine, with cards 1, 2 and 3 due, each owing an effect; the try of card 2's fails, the flow's store busy. Another such engine's try of card 2's effect panics; and of a third, whose try fails as the first's does, keeping that fails too, so again.
 ///
 /// Expected behavior:
 /// - the effects of cards 1, 2 and 3 are performed, in order;
-/// - the engine is asked to keep no card's failure;
-/// - the loop tells one thing: that card 2's effect of `acme` was not performed, with the failure.
+/// - the engine is asked to keep no card's failure, and once, before the effect of card 3, that card 2's effect failed, by the effect's id;
+/// - the loop tells one thing: that card 2's effect of `acme` was not performed, with the failure, and with why that was not kept where it was not.
 #[tokio::test]
 async fn an_effect_that_fails_stops_no_other_and_keeps_nothing_of_its_card() {
     let due = [card(1), card(2), card(3)];
@@ -110,15 +122,20 @@ async fn an_effect_that_fails_stops_no_other_and_keeps_nothing_of_its_card() {
             .owing(&acme(), 2, answer, 0)
             .owing(&acme(), 3, Ok(Performed::Settled), 0)
     };
+    let unkept = FailedTry {
+        failure: BUSY,
+        unkept: Some(BUSY),
+    };
     let engines = [
-        (owing(Err(BUSY)), BUSY),
+        (owing(Err(BUSY)), failed_with(BUSY)),
         (
             owing(Ok(Performed::Settled)).panicking_at(Part::Perform, card(2)),
-            Failure::Panicked,
+            failed_with(Failure::Panicked),
         ),
+        (owing(Err(BUSY)).untried(Err(BUSY)), unkept),
     ];
 
-    for (engine, failure) in engines {
+    for (engine, why) in engines {
         let mut told = Vec::new();
 
         run(&engine, &mut Ticking::always(), ready(()), |said| {
@@ -129,10 +146,14 @@ async fn an_effect_that_fails_stops_no_other_and_keeps_nothing_of_its_card() {
         assert_eq!(engine.tried(), due);
         let calls = engine.calls();
         assert!(!calls.iter().any(|call| call.is_keep()), "{calls:?}");
+        let perform = |n| Call::Perform(effect(n).id, card(n));
+        let kept = [perform(2), Call::Untried(effect(2).id), perform(3)];
+        let last = &calls[..calls.len() - 1];
+        assert!(last.ends_with(&kept), "{calls:?}");
         let not_performed = Told::NotPerformed {
             organisation: acme(),
             card: card(2),
-            why: NotPerformed::Failed(failure),
+            why: NotPerformed::Failed(why),
         };
         assert_eq!(told, [not_performed]);
     }
@@ -188,7 +209,7 @@ async fn a_slow_effect_has_the_lease_renewed_before_the_next() {
     let _ = beat(&renews, &mut None, &mut None, &mut Rotation::default()).await;
     let _ = beat(&loses, &mut None, &mut None, &mut Rotation::default()).await;
 
-    let perform = |n| Call::Perform(crate::stand_in::effect(n).id, card(n));
+    let perform = |n| Call::Perform(effect(n).id, card(n));
     let renewal = Call::Renew(lease(1).number);
     let calls = renews.calls();
     let after = [perform(1), renewal, perform(2), perform(3)];
@@ -239,6 +260,7 @@ async fn a_busy_head_leaves_its_organisations_effects_due() {
         | Call::Advance(_, _)
         | Call::Keep(_, _)
         | Call::Perform(_, _)
+        | Call::Untried(_)
         | Call::GiveBack(_) => false,
     });
     assert_eq!(read.map(|(of, _)| of).collect::<Vec<_>>(), [&beta]);
@@ -285,10 +307,11 @@ async fn the_loop_tells_that_the_effects_due_were_not_read() {
 /// - each beat advances card 1.
 #[tokio::test]
 async fn a_failed_asking_rests_the_forge_until_the_rest_ends() {
-    let rests = rested(Failed::Unreachable, at(60));
+    let again = Performed::Again { at: at(60) };
     let engine = StandIn::new(&[Some(lease(1))], &[card(1)], None)
-        .owing(&acme(), 1, Ok(rests), 0)
-        .owing(&acme(), 2, Ok(Performed::Settled), 0);
+        .owing(&acme(), 1, Ok(again), 0)
+        .owing(&acme(), 2, Ok(Performed::Settled), 0)
+        .resting(1, resting(Failed::Unreachable));
     let (mut mine, mut rest) = (Some(lease(1).number), None);
 
     let mut each = Vec::new();
@@ -302,7 +325,11 @@ async fn a_failed_asking_rests_the_forge_until_the_rest_ends() {
         each.push((performed(beaten), rest));
     }
 
-    let failed = vec![(card(1), Ok(rests))];
+    let failed = vec![Tried {
+        card: card(1),
+        became: Ok(again),
+        rest: Some(resting(Failed::Unreachable)),
+    }];
     let ends = Some(at(60));
     assert_eq!(
         each,
@@ -318,8 +345,10 @@ async fn a_failed_asking_rests_the_forge_until_the_rest_ends() {
 /// - one telling: the organisation's card 1 not read, refused.
 #[tokio::test]
 async fn the_loop_tells_the_failure_that_began_a_rest_once() {
-    let rests = rested(Failed::Refused, at(60));
-    let engine = owing_alone().owing(&acme(), 1, Ok(rests), 0);
+    let again = Performed::Again { at: at(60) };
+    let engine = owing_alone()
+        .owing(&acme(), 1, Ok(again), 0)
+        .resting(1, resting(Failed::Refused));
     let mut ticks = Ticking::only(3);
     let stop = ticks.stop();
     let mut told = Vec::new();
@@ -336,4 +365,59 @@ async fn the_loop_tells_the_failure_that_began_a_rest_once() {
         }]
     );
     assert_eq!(engine.tried(), [card(1)]);
+}
+
+/// The rest that a try began is kept whatever became of the try, so that the forge is asked nothing more until it ends, and the failure that began it is told once, before that the try failed or was late, where it did or was.
+///
+/// Scenario: the loop runs three beats, each at the tests' first instant, of an engine where `acme` owes the effects of cards 1 and 2; the forge fails the try of card 1's, unreachable, and rests until 60 s after that instant. For each of what may then become of that try, one engine: it settles its effect, leaves it owed again, is late, or was overtaken by a newer; its second unit finds the flow's store busy, or the head of the log, or panics; or it has not come back once its time has gone, and is cut.
+///
+/// Expected behavior:
+/// - each engine performs the effect of card 1, once, and never card 2's;
+/// - the loop tells that card 1's pulls were not read, once; after it, where the try failed or was late, that; and nothing more.
+#[tokio::test(start_paused = true)]
+async fn the_rest_that_a_try_began_is_kept_whatever_became_of_the_try() {
+    let most = u64::from(TRY_SECONDS);
+    let owing = |answer, seconds| {
+        owing_alone()
+            .owing(&acme(), 1, answer, seconds)
+            .owing(&acme(), 2, Ok(Performed::Settled), 0)
+            .resting(1, resting(Failed::Unreachable))
+    };
+    let settled = Performed::Settled;
+    let failed = |failure| Some(NotPerformed::Failed(failed_with(failure)));
+    let ways = [
+        (owing(Ok(settled), 0), None),
+        (owing(Ok(Performed::Again { at: at(60) }), 0), None),
+        (owing(Ok(Performed::Late), 0), Some(NotPerformed::Late)),
+        (owing(Ok(Performed::Overtaken), 0), None),
+        (owing(Err(BUSY), 0), failed(BUSY)),
+        (owing(Err(Failure::HeadBusy), 0), failed(Failure::HeadBusy)),
+        (
+            owing(Ok(settled), 0).panicking_at(Part::Perform, card(1)),
+            failed(Failure::Panicked),
+        ),
+        (owing(Ok(settled), most + 1), Some(NotPerformed::Late)),
+    ];
+
+    for (engine, after) in ways {
+        let mut ticks = Ticking::only(3);
+        let stop = ticks.stop();
+        let mut told = Vec::new();
+
+        run(&engine, &mut ticks, stop, |telling| told.push(telling)).await;
+
+        assert_eq!(engine.beats(), 3);
+        assert_eq!(engine.tried(), [card(1)], "{after:?}");
+        let unread = NotPerformed::NotRead(Failed::Unreachable);
+        let expected: Vec<_> = [unread]
+            .into_iter()
+            .chain(after)
+            .map(|why| Told::NotPerformed {
+                organisation: acme(),
+                card: card(1),
+                why,
+            })
+            .collect();
+        assert_eq!(told, expected);
+    }
 }

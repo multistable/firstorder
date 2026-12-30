@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An effect (an act owed outside) as its row holds it, and what a try makes of it: when a try may begin and when it ends by the row alone, whether what comes back from one still stands, and when the effect is due again, whether its try did what it was to do or failed.
+//! An effect (an act owed outside) as its row holds it, and what a try makes of it: when a try may begin and when it ends by the row alone, whether what comes back from one still stands, and when the effect is due again, whether its try did what it was to do, failed, was never settled or could not begin.
 
 use wire::Time;
 use wire::board::CardId;
 
 use super::again_at;
 
-/// How long one try of an effect may take, in seconds, from the time of the unit that begins it: 3 minutes, more than one asking of the forge for a card's few pulls takes. Nothing of a try is kept from its end on, and the next may then begin, so that an effect whose program died falls due by itself.
+/// How long one try of an effect may take, in seconds, from the time of the unit that begins it: 3 minutes, more than one asking of the forge for a card's few pulls takes. Nothing of a try is kept from its end on, and one that nothing settled by then failed there, so that an effect whose program died falls due by itself.
 pub const TRY_SECONDS: u32 = 180;
 
 /// The id of an effect's row, which names it alone: one that is owed anew, once its row was removed, has another.
@@ -27,7 +27,7 @@ impl EffectId {
     }
 }
 
-/// What an effect does outside. Each kind says what makes a repeat of it safe, since a try whose answer was lost is made again.
+/// What an effect does outside. Each kind says what makes a repeat of it safe, since a try whose answer was lost is made again. Nor is what a try answered enough to know what it did: one that its caller cut at its end is answered as late, though the act was done outside, and though the unit that settled it may have been kept just before. The effect's row and the card's log say what was kept, and the outside alone says what was done.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EffectKind {
     /// It reads the card's pulls from the forge. A repeat is safe, since a read changes nothing there, and only a state that the log does not hold is written.
@@ -64,7 +64,7 @@ pub struct KeptEffect {
     pub kind: EffectKind,
     /// How many tries of it have begun, which is the number of the last.
     pub tries: u32,
-    /// When it is due, as its last try left it, or as it was owed.
+    /// When it is due, as its last try left it, or as it was owed: while a try of it runs, when it is due where nothing settles that try.
     pub due: Time,
     /// When the try that began last ends, where nothing settled that try.
     pub ends: Option<Time>,
@@ -77,7 +77,7 @@ pub struct KeptEffect {
 pub enum Standing {
     /// The try is the row's last, and has not ended: what it brings is kept.
     Stands,
-    /// The try ended before it came back: nothing of it is kept, and the effect is due.
+    /// The try ended before it came back: nothing of it is kept, and it failed at its end.
     Late,
     /// A newer try began, or the effect is owed no more: nothing of it is kept.
     Overtaken,
@@ -90,7 +90,7 @@ impl KeptEffect {
         self.ends.map_or(self.due, |ends| ends.max(self.due))
     }
 
-    /// Begins its next try at `at`, and returns the effect with the try's number and its end, [`TRY_SECONDS`] on. A try before it that nothing settled failed, at its end.
+    /// Begins its next try at `at`, and returns the effect with the try's number and its end, [`TRY_SECONDS`] on. A try that nothing settles failed at its end: so the one before this fails since then where it is such a one, and this one leaves the effect due after its own end by as long as its tries have been failing by then, as [`again_at`] says.
     ///
     /// # Errors
     ///
@@ -100,12 +100,27 @@ impl KeptEffect {
         if next > at {
             return Err(next);
         }
+        let ends = at.plus_seconds(TRY_SECONDS);
+        let since = self.failing_since.or(self.ends);
         Ok(Self {
             tries: self.tries.saturating_add(1),
-            ends: Some(at.plus_seconds(TRY_SECONDS)),
-            failing_since: self.failing_since.or(self.ends),
+            due: again_at(since.unwrap_or(ends), ends),
+            ends: Some(ends),
+            failing_since: since,
             ..self
         })
+    }
+
+    /// Returns the effect as the failure at `at` to begin its next try leaves it: due again after as long as it has been failing, as [`again_at`] says, with the tries that it had. None where no try may begin by then, since one runs, whose own failure it then is, or since another call has put the effect off meanwhile.
+    #[must_use]
+    pub fn untried(self, at: Time) -> Option<Self> {
+        let since = self.failing_since.or(self.ends).unwrap_or(at);
+        let untried = Self {
+            due: again_at(since, at),
+            failing_since: Some(since),
+            ..self
+        };
+        (self.next() <= at).then_some(untried)
     }
 
     /// Returns whether what its try brings back at `at` still stands, given `kept`, the row as it is then, none where it was removed.

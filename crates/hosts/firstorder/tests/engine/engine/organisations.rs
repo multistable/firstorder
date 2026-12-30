@@ -15,7 +15,7 @@ use flow_application::{
 use flow_infrastructure::{
     PostgresAttempts, PostgresCell as FlowCell, PostgresEffects, PostgresStore as FlowStore,
 };
-use flow_processes::{NotAdvanced, Rotation, Worked, beat};
+use flow_processes::{NotAdvanced, Rotation, Tried, Worked, beat};
 use landing_application::Landing;
 use landing_application::testing::{Scripted, found};
 use pg::Timeouts;
@@ -187,7 +187,11 @@ async fn an_organisation_that_owes_only_an_effect_has_work_and_the_beat_performs
             more: false,
         },
         advanced: vec![],
-        performed: Ok(vec![(made, Ok(again(960)))]),
+        performed: Ok(vec![Tried {
+            card: made,
+            became: Ok(again(960)),
+            rest: None,
+        }]),
     };
     assert_eq!(worked, [(organisation("beta"), performed)]);
 }

@@ -25,10 +25,8 @@ pub enum Performed {
     Again {
         /// When its next try may begin.
         at: Time,
-        /// The rest of the outside that its try found or began, where the outside itself failed it.
-        rest: Option<Rest>,
     },
-    /// Its try came back once its time had gone: nothing of it was kept, and the effect is due.
+    /// Its try came back once its time had gone: nothing of it was kept, and it failed at its end, so that the effect is due again as any that failed. A caller that cuts a try at its end answers this too, and cannot know that nothing was kept: the unit that settles the try may have been kept as it was cut, and the row says which.
     Late,
     /// A newer try of it began, or it was owed no more, before its try came back: nothing of it was kept.
     Overtaken,
@@ -43,6 +41,14 @@ pub struct Rest {
     pub until: Time,
 }
 
+impl Rest {
+    /// Returns the rest that an asking begins which the forge itself failed, `failed`, and which came back by `at`: it ends as [`rest_until`] says.
+    fn after(failed: Failed, at: Time) -> Self {
+        let until = rest_until(failed, at);
+        Self { failed, until }
+    }
+}
+
 /// What the first unit made of an effect.
 enum Begun {
     /// A try of it began, for the links that its card's look found due a read.
@@ -55,14 +61,17 @@ enum Begun {
 ///
 /// It may be called twice for one effect, at once or not: one try runs at a time, and a try whose program died ends by its row alone, so that the effect falls due by itself. It asks for no lease, since the row holds the try: a caller that has none may call it. It writes nothing of when the card is due: the line that a try writes makes the card due, as any line does.
 ///
-/// Its caller gives it no longer than a try may take: what comes back later is kept nowhere.
+/// It writes in `rest` the rest that a call which the outside itself failed begins, or none, once the call came back and before the second unit begins: so the caller has it whatever becomes of the try after that, a failure, a panic and a cut among them. The rest is reckoned from the time that the second unit reads; where that unit comes to read none, from the try's end, which no answer comes after, so that it is never too short.
+///
+/// Its caller gives it no longer than a try may take: what comes back later is kept nowhere. A caller that cuts it there answers [`Performed::Late`], as that says.
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for, as a line is written on the card; [`Failure::Flow`] where the flow's store fails; and [`Failure::Refused`] where the board refuses a line, which it does with none here. Nothing of the unit is kept then, but where the connection went while the unit finished. A try that began stands until its end, and the effect falls due then.
+/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for, as a line is written on the card; [`Failure::Flow`] where the flow's store fails; and [`Failure::Refused`] where the board refuses a line, which it does with none here. Nothing of the unit is kept then, but where the connection went while the unit finished. A try that began stands until its end, which it failed at, and the effect is due again as any that failed; where none began, its caller keeps the failure with [`keep_untried`](crate::keep_untried).
 pub async fn perform<B, F, T, E, A>(
     parts: &EngineParts<B, F, T, E, A>,
     id: EffectId,
+    rest: &mut Option<Rest>,
 ) -> Result<Performed, Failure>
 where
     B: Store,
@@ -76,7 +85,9 @@ where
         Begun::Not(performed) => return Ok(performed),
     };
     let asking = parts.landing.read(&links).await;
-    settled(parts, &tried, &asking).await
+    let failed = asking.failed().zip(tried.ends);
+    *rest = failed.map(|(failed, ends)| Rest::after(failed, ends));
+    settled(parts, &tried, &asking, rest).await
 }
 
 /// Begins a try of the effect of the row `id`, in a unit of its own, where one may begin and its card's look finds something to do.
@@ -99,7 +110,7 @@ where
         return Ok(Begun::Not(Performed::Settled));
     };
     let Some((unit, read)) = free(board, unit, owed.card).await.map_err(Failure::Board)? else {
-        return Ok(Begun::Not(again(owed.next())));
+        return Ok(Begun::Not(Performed::Again { at: owed.next() }));
     };
     let locked = effects.lock_effect(unit, owed.card, owed.kind).await;
     let (unit, kept) = locked.map_err(Failure::Flow)?;
@@ -109,7 +120,7 @@ where
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
     let tried = match effect.tried(at) {
         Ok(tried) => tried,
-        Err(next) => return Ok(Begun::Not(again(next))),
+        Err(next) => return Ok(Begun::Not(Performed::Again { at: next })),
     };
     let (unit, links) = match effect.kind {
         EffectKind::ReadPulls => pulls::look(board, unit, effect.card, read).await?,
@@ -126,7 +137,7 @@ where
     Ok(begun)
 }
 
-/// Settles `tried`, the try that began, with what it brought back, `asking`, in a unit of its own, where it still stands.
+/// Settles `tried`, the try that began, with what it brought back, `asking`, in a unit of its own, where it still stands. It reckons again `rest`, the rest that the asking began, once it read the unit's time, whether or not the try stands.
 ///
 /// # Errors
 ///
@@ -135,6 +146,7 @@ async fn settled<B, F, T, E, A>(
     parts: &EngineParts<B, F, T, E, A>,
     tried: &KeptEffect,
     asking: &Asking,
+    rest: &mut Option<Rest>,
 ) -> Result<Performed, Failure>
 where
     B: Store,
@@ -145,13 +157,16 @@ where
     let judged = judged(board, &parts.access).await;
     let Some((judging, unit)) = judged.map_err(Failure::Board)? else {
         // A policy was kept after each of its reads: the try stands until its end.
-        return Ok(again(tried.next()));
+        return Ok(Performed::Again { at: tried.next() });
     };
     let locked = lock(board, unit, tried.card).await;
     let (unit, read) = locked.map_err(Failure::Board)?;
     let locked = effects.lock_effect(unit, tried.card, tried.kind).await;
     let (unit, kept) = locked.map_err(Failure::Flow)?;
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
+    if let Some(began) = rest {
+        *began = Rest::after(began.failed, at);
+    }
     match tried.standing(kept.as_ref(), at) {
         Standing::Stands => {}
         Standing::Late => return Ok(Performed::Late),
@@ -162,6 +177,7 @@ where
         judging: &judging,
         tried,
         asking,
+        rests: rest.map(|began| began.until),
         at,
     };
     let (unit, next) = recording.keep(unit, read).await?;
@@ -170,18 +186,12 @@ where
             let removed = effects.remove_effect(unit, tried).await;
             (removed, Performed::Settled)
         }
-        Some((effect, rest)) => {
+        Some(effect) => {
             let kept = effects.keep_effect(unit, &effect).await;
-            let at = effect.next();
-            (kept, Performed::Again { at, rest })
+            (kept, Performed::Again { at: effect.next() })
         }
     };
     let unit = kept.map_err(Failure::Flow)?;
     finish(board, unit).await.map_err(Failure::Board)?;
     Ok(performed)
-}
-
-/// Returns the answer of an effect whose next try may begin at `at`, and of which nothing was kept.
-const fn again(at: Time) -> Performed {
-    Performed::Again { at, rest: None }
 }

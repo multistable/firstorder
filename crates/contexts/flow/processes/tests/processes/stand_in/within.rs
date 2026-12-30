@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use flow_application::{
     Advanced, ArrivalNumber, EffectId, Failing, Failure, Following, InOrganisation, KeptEffect,
-    LeaseNumber, Performed, Taking,
+    LeaseNumber, Performed, Rest, Taking,
 };
 use tokio::time;
 use wire::Time;
@@ -116,21 +116,34 @@ impl InOrganisation for Within {
         ready(Ok(most.map(|owing| owing.effect).collect()))
     }
 
-    /// The runtime's paused clock moves by itself as the call waits, so that a caller that waits less cuts it.
-    fn perform(&self, effect: EffectId) -> impl Future<Output = Result<Performed, Failure>> + Send {
+    /// The try writes the rest that it began, where a script says one, before all else that it does. The runtime's paused clock moves by itself as the call waits, so that a caller that waits less cuts it.
+    fn perform(
+        &self,
+        effect: EffectId,
+        rest: &mut Option<Rest>,
+    ) -> impl Future<Output = Result<Performed, Failure>> + Send {
         let mut owing = self.script.owing.iter();
         let owing = owing.find(|owing| owing.effect.id == effect).unwrap();
         self.script.called(
             Some(&self.organisation),
             Call::Perform(effect, owing.effect.card),
         );
+        let resting = self.script.resting.iter();
+        let mut began = resting.filter(|(card, _)| *card == owing.effect.card);
         async move {
+            *rest = began.next().map(|(_, rest)| *rest);
             self.script.panics(Part::Perform, owing.effect.card);
             if !owing.takes.is_zero() {
                 time::sleep(owing.takes).await;
             }
             owing.answer.clone()
         }
+    }
+
+    fn keep_untried(&self, effect: EffectId) -> impl Future<Output = Result<(), Failure>> + Send {
+        self.script
+            .called(Some(&self.organisation), Call::Untried(effect));
+        ready(self.script.untried.clone())
     }
 
     fn keep_failure(
