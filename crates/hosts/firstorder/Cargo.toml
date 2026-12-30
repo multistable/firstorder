@@ -35,8 +35,8 @@ flow-application.workspace = true
 flow-infrastructure.workspace = true
 flow-ports.workspace = true
 flow-processes.workspace = true
-# The random bytes of a first token, of each id that the program draws for an actor or a
-# grant, of a card command's key, and of a pool's token.
+# The random bytes of a first token, of an invitation's code, of each id that the program draws
+# for an actor or a grant, of a card command's key, and of a pool's token.
 getrandom = { version = "0.4.3", default-features = false }
 # The digits of a repository's digest, which name the folders of its Postgres.
 hex = { version = "0.4.3", default-features = false, features = ["alloc"] }
@@ -81,12 +81,13 @@ wire.workspace = true
 
 [dev-dependencies]
 # The tests read an address as access keeps it, and what its store finds of a token, and keep
-# one for a person, a pool or an automation as access's suite does.
+# one for a person, a pool or an automation as access's suite does; and they sign a member in by
+# the code that `org invite` wrote, with the claims of an issuer that they make up.
 access-domain.workspace = true
 access-ports = { workspace = true, features = ["suite"] }
-# The tests hand `up`'s credential's step, and `org create`'s, a board's store whose unit ends
-# as they choose, and the engine a board's store whose lock reads a newer program's line, as
-# the suite twists one.
+# The tests hand `up`'s credential's step, `org create`'s and `org invite`'s a board's store
+# whose unit ends as they choose, and the engine a board's store whose lock reads a newer
+# program's line, as the suite twists one.
 board-ports = { workspace = true, features = ["suite"] }
 # The engine's tests read cards' pulls through landing, over its stand-in for the forge,
 # which landing's use cases give under `testing`.

@@ -8,9 +8,9 @@ use serde_json::{Value, json};
 
 use crate::contracts::{
     API, ATTEMPT_ARRIVALS, BOARDS, CARD_VIEW, COMMANDS, COMMITTED, DESCRIBE, DEV_CASES, DEV_READ,
-    DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_LIST, ORGANISATION_ID,
-    PERMISSION_LIST, PERMISSIONS, PLAN, POLICY_CHECK, POOL_RUNNER, POOLS, RECEIPT, REFUSAL, SERVE,
-    SERVE_SAYINGS, SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
+    DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST,
+    ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY_CHECK, POOL_RUNNER, POOLS, RECEIPT,
+    REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -58,7 +58,7 @@ fn a_planted_schema_is_stale() {
 /// Scenario: each file that the crate generates is compared with the one that the repository holds at its path.
 ///
 /// Expected behavior:
-/// - the crate generates the thirty-two contracts, at their paths;
+/// - the crate generates the thirty-three contracts, at their paths;
 /// - no committed one is stale.
 #[test]
 fn each_committed_contract_is_what_its_type_writes() {
@@ -81,6 +81,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/dev-replay.json", DEV_REPLAY),
         ("contracts/migrate.json", MIGRATE),
         ("contracts/org-create.json", ORG_CREATE),
+        ("contracts/org-invite.json", ORG_INVITE),
         ("contracts/org-list.json", ORG_LIST),
         ("contracts/organisation-id.json", ORGANISATION_ID),
         ("contracts/permissions.json", PERMISSIONS),
