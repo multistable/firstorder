@@ -132,9 +132,18 @@ macro_rules! slug_id {
         $(#[$doc])*
         #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, ::serde::Serialize, ::serde::Deserialize, ::schemars::JsonSchema)]
         #[serde(try_from = "String")]
-        pub struct $name(#[schemars(pattern(r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$"))] String);
+        #[schemars(transform = $name::a_slug)]
+        pub struct $name(#[schemars(pattern($name::PATTERN))] String);
 
         impl $name {
+            /// The pattern of the id, which its schema publishes.
+            const PATTERN: &str = r"^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$";
+
+            /// Gives the id's schema its pattern, which a schema of the id as it is read takes from `String` without, since it is read through `try_from`.
+            fn a_slug(schema: &mut ::schemars::Schema) {
+                schema.insert("pattern".to_owned(), Self::PATTERN.into());
+            }
+
             /// Returns the id as it is written.
             #[must_use]
             pub fn as_str(&self) -> &str {
@@ -217,11 +226,6 @@ name!(
     "card's type"
 );
 name!(
-    /// A tag's name.
-    TagName,
-    "tag's name"
-);
-name!(
     /// What sort of thing a link ties a card to: any name. A kind that the program does not know is taken and kept, and no rule judges it.
     LinkKind,
     "link's kind",
@@ -249,6 +253,19 @@ impl ChannelId {
     #[must_use]
     pub fn direct() -> Self {
         Self("direct".to_owned())
+    }
+}
+
+slug_id!(
+    /// A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
+    TagId,
+    "tag"
+);
+
+impl TagId {
+    /// Returns the id `text`, for the samples.
+    pub(crate) fn named(text: &str) -> Self {
+        Self(text.to_owned())
     }
 }
 

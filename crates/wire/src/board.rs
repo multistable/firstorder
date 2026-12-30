@@ -74,7 +74,7 @@ pub use holder::{
 };
 pub use ids::{
     ActorId, AskId, BoardId, CardId, CardType, ChannelId, CheckName, CommandKey, CommentId, FileId,
-    LinkId, LinkKind, OptionKey, TagName, UuidId,
+    LinkId, LinkKind, OptionKey, TagId, UuidId,
 };
 pub(crate) use ids::{id, name, slug_id};
 pub use key::{CardKey, Prefix};

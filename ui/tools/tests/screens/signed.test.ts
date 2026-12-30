@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // The canvas of signed screens as the repository holds it: each file the one that was signed off,
 // and its boards judged by the sheet beside them, with no post-it asked of them.
-import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 
@@ -11,7 +10,7 @@ import { boardFaults, SHEET, signedFaults, type System } from "../../src/boards.
 import { boards, DESIGN, signedWith } from "../../src/files.ts";
 import { CANVAS } from "../../src/screens/signed.ts";
 import { board, SYSTEM } from "../helpers/board.ts";
-import { holding, ROOT, rooted } from "../helpers/repository.ts";
+import { holding, recorded, ROOT, rooted, sha256 } from "../helpers/repository.ts";
 
 /** Returns what a signed board is judged by, and the design system's own where its canvas has no record. */
 function judge(root: URL, path: string): System {
@@ -30,19 +29,14 @@ function judge(root: URL, path: string): System {
  * - each file's digest is the record's.
  */
 test("a signed screen is kept byte for byte", () => {
-  const record = readFileSync(new URL(`${CANVAS}/sign-off.md`, ROOT), "utf8");
-  const held = [...record.matchAll(/^\| `([^`]+)` .* `([0-9a-f]{64})` \|$/gmu)].map(
-    ([, file = "", digest = ""]) => [file, digest] as const,
-  );
+  const held = recorded(`${CANVAS}/sign-off.md`).map(({ file, digest }) => [file, digest] as const);
   const drawn = readdirSync(new URL(`${CANVAS}/`, ROOT)).filter((name) =>
     name.endsWith(".dc.html"),
   );
 
   const digests = held.map(([file]) => [
     file,
-    createHash("sha256")
-      .update(readFileSync(new URL(`${CANVAS}/${file}`, ROOT)))
-      .digest("hex"),
+    sha256(readFileSync(new URL(`${CANVAS}/${file}`, ROOT))),
   ]);
 
   expect(drawn).toHaveLength(17);

@@ -2,7 +2,7 @@
 //! The store's port: the fence for the engine's lease, the engine's place in the feed, and each card's due time with since when its step has failed, in a unit of the board's store, and the cards due by a time, read outside one.
 
 use std::future::Future;
-use std::num::NonZeroU16;
+use std::num::{NonZeroU16, NonZeroU64};
 
 use flow_domain::LeaseNumber;
 use wire::Time;
@@ -96,7 +96,7 @@ pub trait Store: Send + Sync {
         last: Taken,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Counts one more failure of the taking of `arrival`, and returns how many are counted of it. The store counts of one arrival at a time in an organisation, the last that failed: the count of another begins at 1. It leaves what is taken as it is.
+    /// Counts one more failure of the taking of the arrival numbered `arrival`, and returns how many are counted of it. The store counts of one arrival at a time in an organisation, the last that failed: the count of another begins at 1. It leaves what is taken as it is.
     ///
     /// # Errors
     ///
@@ -104,10 +104,22 @@ pub trait Store: Send + Sync {
     fn count_failure(
         &self,
         unit: Self::Unit,
-        arrival: Taken,
+        arrival: NonZeroU64,
     ) -> impl Future<Output = Result<(Self::Unit, u32), Failure>> + Send;
 
-    /// Makes each of `cards` due at `at`, where it is due at no earlier time, whether or not its step has failed, and moves the engine's place on to `through`, in the one unit, so that a line (of the log) that the engine followed has made its card due by the time that its place is past the line. A card named twice is made due once.
+    /// Makes each of `cards` due at `at`, where it is due at no earlier time, and leaves since when its step has failed as it was. A card named twice is made due once. The engine's place stays where it is.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] before `fence`, or where `at` is before the least time that the store keeps; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn make_due(
+        &self,
+        unit: Self::Unit,
+        cards: &[CardId],
+        at: Time,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Makes each of `cards` due at `at`, as [`Store::make_due`] does, and moves the engine's place on to `through`, in the one unit, so that a line (of the log) that the engine followed has made its card due by the time that its place is past the line.
     ///
     /// # Errors
     ///
@@ -154,7 +166,7 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Time>), Failure>> + Send;
 
-    /// Keeps `since` as when the step of `card` began to fail, and `due` as when the card is next due, each to the microsecond and whatever it was before. [`Store::mark_due`] leaves `since` as it is, and [`Store::keep_due`] clears it.
+    /// Keeps `since` as when the step of `card` began to fail, and `due` as when the card is next due, each to the microsecond and whatever it was before. [`Store::make_due`] and [`Store::mark_due`] leave `since` as it is, and [`Store::keep_due`] clears it.
     ///
     /// # Errors
     ///

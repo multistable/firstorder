@@ -9,7 +9,7 @@ use serde_json::json;
 use wire::Open;
 use wire::access::{Kind, Role as PersonRole};
 use wire::board::{
-    ActorId, Addressee, AskKind, Command, CommentId, Create, Role, SIGNOFF, Tag, TagAdded, TagName,
+    ActorId, Addressee, AskKind, Command, CommentId, Create, Role, SIGNOFF, Tag, TagAdded, TagId,
     Untag,
 };
 
@@ -45,12 +45,7 @@ pub(super) struct Case {
 }
 
 /// Returns the case `name` of `command` to `card`, given the declared tags `tags`.
-fn case(
-    name: &str,
-    card: Option<Card>,
-    command: Command,
-    tags: BTreeMap<TagName, Declared>,
-) -> Case {
+fn case(name: &str, card: Option<Card>, command: Command, tags: BTreeMap<TagId, Declared>) -> Case {
     Case {
         name: name.to_owned(),
         card,
@@ -79,7 +74,7 @@ fn comment(n: u128) -> CommentId {
 }
 
 /// Returns the policy's one declared tag, `urgent`, which `setters` may set.
-pub(super) fn guarded(setters: Vec<Setter>) -> BTreeMap<TagName, Declared> {
+pub(super) fn guarded(setters: Vec<Setter>) -> BTreeMap<TagId, Declared> {
     let declared = Declared {
         setters,
         ..declared()
@@ -90,14 +85,14 @@ pub(super) fn guarded(setters: Vec<Setter>) -> BTreeMap<TagName, Declared> {
 /// Returns the marked bug as it carries `added`.
 pub(super) fn carrying(added: TagAdded) -> Card {
     let mut card = marked();
-    card.tags.insert(added.name.clone(), added);
+    card.tags.insert(added.tag.clone(), added);
     card
 }
 
 /// Returns the tag `urgent` as a card carries it that was given it while the policy declared it.
 pub(super) fn in_effect() -> TagAdded {
     TagAdded {
-        name: "urgent".parse().unwrap(),
+        tag: "urgent".parse().unwrap(),
         plain: false,
     }
 }
@@ -105,7 +100,7 @@ pub(super) fn in_effect() -> TagAdded {
 /// Returns the untag of `urgent`.
 pub(super) fn untag() -> Command {
     Command::Untag(Untag {
-        name: "urgent".parse().unwrap(),
+        tag: "urgent".parse().unwrap(),
     })
 }
 
@@ -272,7 +267,7 @@ fn citations() -> Vec<Case> {
 /// Returns the tag and the untag of a guarded tag, by whom the policy names as its setter: nobody, builds, the reporter, or the extension.
 fn guarded_tags() -> Vec<Case> {
     let tag = Command::Tag(Tag {
-        name: "urgent".parse().unwrap(),
+        tag: "urgent".parse().unwrap(),
     });
     [
         ("", Vec::new()),

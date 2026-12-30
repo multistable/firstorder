@@ -130,7 +130,7 @@ fn a_tags_word_on_its_type_decides_a_cards_gate() {
         tags: [(
             "quick".parse().unwrap(),
             TagAdded {
-                name: "quick".parse().unwrap(),
+                tag: "quick".parse().unwrap(),
                 plain: false,
             },
         )]

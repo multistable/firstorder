@@ -156,7 +156,10 @@ pub(super) const CARDS: &[Endpoint] = &[
         asks: Asks::Permission(Permission::CardRead),
         query: &[],
         takes: Takes::Nothing,
-        answers: Answers::Envelope("card-view.json"),
+        answers: Answers::Envelope(Shape {
+            contract: "card-view.json",
+            definition: "Answered",
+        }),
         says: "Reads a card.",
     },
 ];
@@ -178,7 +181,10 @@ const fn sending(act: &'static str, asks: Asks, says: &'static str) -> Endpoint 
             contract: "commands.json",
             definition: act,
         }),
-        answers: Answers::Envelope("committed.json"),
+        answers: Answers::Envelope(Shape {
+            contract: "committed.json",
+            definition: "Answered",
+        }),
         says,
     }
 }

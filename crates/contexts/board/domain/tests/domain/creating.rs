@@ -104,10 +104,10 @@ fn a_split_makes_numbered_pieces_of_an_open_card_alone() {
 
 /// Returns the `tag.added` of the tags `hold`, `later` and `nobody` about the piece `n`, as the card carries them: `later` plain, the others declared.
 fn tags_on(n: u128) -> [Written; 3] {
-    [("hold", false), ("later", true), ("nobody", false)].map(|(name, plain)| Written {
+    [("hold", false), ("later", true), ("nobody", false)].map(|(tag, plain)| Written {
         card: id(n),
         event: Event::TagAdded(TagAdded {
-            name: name.parse().unwrap(),
+            tag: tag.parse().unwrap(),
             plain,
         }),
     })
@@ -139,9 +139,9 @@ fn a_split_is_made_past_the_gate_and_each_piece_carries_its_cards_tags() {
     given.tags.insert("nobody".parse().unwrap(), nobody);
     given.today.insert("hold".parse().unwrap(), 1);
     let mut bug = bug().0;
-    for (name, plain) in [("hold", false), ("later", true), ("nobody", false)] {
-        let name: wire::board::TagName = name.parse().unwrap();
-        bug.tags.insert(name.clone(), TagAdded { name, plain });
+    for (id, plain) in [("hold", false), ("later", true), ("nobody", false)] {
+        let tag: wire::board::TagId = id.parse().unwrap();
+        bug.tags.insert(tag.clone(), TagAdded { tag, plain });
     }
     let split = Command::Split(Split { pieces: pieces() });
     let refused = [Role::Intake, Role::WaitingForYes].map(|role| {
@@ -200,23 +200,18 @@ fn create_tagged(tags: &[&str]) -> Command {
 /// Returns the bug, carrying each tag of `tags`, plain where its flag says so.
 fn carrying(tags: &[(&str, bool)]) -> Card {
     let mut card = bug().0;
-    for (name, plain) in tags {
-        let name: wire::board::TagName = name.parse().unwrap();
-        card.tags.insert(
-            name.clone(),
-            TagAdded {
-                name,
-                plain: *plain,
-            },
-        );
+    for (id, plain) in tags {
+        let tag: wire::board::TagId = id.parse().unwrap();
+        card.tags
+            .insert(tag.clone(), TagAdded { tag, plain: *plain });
     }
     card
 }
 
-/// Returns a tag of `name`.
-fn tag(name: &str) -> Command {
+/// Returns a `tag` of the tag `id`.
+fn tag(id: &str) -> Command {
     Command::Tag(Tag {
-        name: name.parse().unwrap(),
+        tag: id.parse().unwrap(),
     })
 }
 
@@ -398,13 +393,13 @@ fn two_values() -> [(&'static str, Declared, Declared); 4] {
 #[test]
 fn a_card_takes_one_route_type_acceptance_and_runner_at_create_and_at_tag() {
     let tag_two = Command::Tag(Tag {
-        name: "two".parse().unwrap(),
+        tag: "two".parse().unwrap(),
     });
     let mut bug = bug().0;
     bug.tags.insert(
         "one".parse().unwrap(),
         TagAdded {
-            name: "one".parse().unwrap(),
+            tag: "one".parse().unwrap(),
             plain: false,
         },
     );
