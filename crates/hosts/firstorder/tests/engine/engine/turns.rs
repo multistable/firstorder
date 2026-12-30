@@ -140,7 +140,7 @@ impl Both {
         let mut seen = Vec::new();
         for (seconds, happens) in happens {
             let wrote = self.happened(*seconds, card, happens).await;
-            seen.push((wrote, self.advance_unread(*seconds, lease, card).await));
+            seen.push((wrote, self.advanced(*seconds, lease, card).await));
         }
         seen
     }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The one logger as the program sets it up, over a writer of the test's own: what its filter admits, the log lines of what the engine tells, and that of a panic.
 
+mod performed;
 mod taken;
 
 use std::ffi::OsString;
@@ -11,7 +12,7 @@ use std::str::FromStr;
 
 use board_application::Failure;
 use flow_application::{ArrivalNumber, Failing};
-use flow_processes::{NotAdvanced, NotTaken, Told};
+use flow_processes::{NotAdvanced, NotPerformed, NotTaken, Told};
 use landing_application::Failed;
 use serde_json::{Value, json};
 use tracing::Level;
@@ -346,10 +347,10 @@ fn a_failed_readings_line_names_the_card_and_the_code_alone() {
         Failed::Unreadable,
     ];
 
-    let (answered, lines) = written(&failed.map(|failed| Told::NotRead {
+    let (answered, lines) = written(&failed.map(|failed| Told::NotPerformed {
         organisation: ORG.parse().unwrap(),
         card,
-        failed,
+        why: NotPerformed::NotRead(failed),
     }));
 
     let said = |code: &str| engine("engine.read", Some(ORG), Some(card), code);

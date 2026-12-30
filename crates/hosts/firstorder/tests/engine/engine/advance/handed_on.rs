@@ -50,7 +50,7 @@ async fn each_end_that_owes_a_hand_on_is_told_in_a_sentence_of_its_own() {
     for (card, (how, _)) in cards.iter().zip(&ends) {
         both.written(7, &investigation(*card, how.clone())).await;
         let before = both.entries(*card).await.len();
-        both.advance_unread(10, lease, *card).await;
+        both.advanced(10, lease, *card).await;
         let entries = both.entries(*card).await.into_iter().skip(before);
         wrote.push(entries.map(|entry| entry.event).collect::<Vec<_>>());
     }

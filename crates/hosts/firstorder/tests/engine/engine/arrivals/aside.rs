@@ -158,10 +158,10 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     let (mut both, lease) = begun(1).await;
     let made = both.created(5, 1).await.remove(0);
     both.written(6, &[accepted(made)]).await;
-    both.advance_unread(7, lease, made).await;
-    both.advance_unread(8, lease, made).await;
+    both.advanced(7, lease, made).await;
+    both.advanced(8, lease, made).await;
     both.follow(9, lease, MANY).await;
-    let waits = both.advance_unread(10, lease, made).await;
+    let waits = both.advanced(10, lease, made).await;
 
     both.claimed_by_hand().await;
     both.arrived(1, 1).await;
@@ -171,7 +171,7 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     let due = both.due(DAY).await;
 
     // The claim was last heard of as the attempt was offered, at 8 s.
-    let lapsed = both.advance_unread(8 + LAPSES_AFTER, lease, made).await;
+    let lapsed = both.advanced(8 + LAPSES_AFTER, lease, made).await;
     let (kept, after) = (both.kept_of(1).await, both.due(DAY).await);
     let entries = both.entries(made).await;
     let kinds: Vec<_> = entries.iter().map(|entry| entry.event.kind()).collect();

@@ -16,7 +16,7 @@ use crate::board::{CardView, Command, Committed, Drifted, Receipt, Replayed};
 use crate::landing::ForgeAnswers;
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
-use crate::policy::Checked;
+use crate::policy::{Checked, PolicyWhole};
 use crate::{CaseAnswers, Description, Envelope, Listing, Page, Problems, Saying, Served, Up};
 
 mod api;
@@ -105,10 +105,7 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/committed.json", answered::<Committed>()),
         Generated::of("contracts/feed.json", feed()),
         Generated::of("contracts/feed-page.json", feed_page()),
-        Generated {
-            path: "contracts/dev-replay.json",
-            text: written(replayed()),
-        },
+        Generated::of("contracts/dev-replay.json", replayed()),
         Generated::of("contracts/migrate.json", answered::<Migrated>()),
         Generated::of("contracts/org-create.json", answered::<OrgCreated>()),
         Generated::of("contracts/org-invite.json", answered::<OrgInvited>()),
@@ -119,6 +116,7 @@ pub fn generated() -> Vec<Generated> {
             "contracts/permission-list.json",
             answered::<Page<PublishedPermission>>(),
         ),
+        Generated::of("contracts/policy.json", answered::<PolicyWhole>()),
     ];
     files.extend(objects::objects());
     files.extend([

@@ -48,7 +48,7 @@ impl Both {
     pub(super) async fn building(&mut self, lease: LeaseNumber, count: u32) {
         for (n, made) in (1..).zip(self.created(5, count).await) {
             self.written(6, &[accepted(made)]).await;
-            self.advance_unread(7, lease, made).await;
+            self.advanced(7, lease, made).await;
             self.written(8, &[line(made, started())]).await;
             self.claimed(9, lease, n, 1).await;
         }
@@ -377,7 +377,7 @@ async fn an_organisations_arrival_is_found_among_all_and_taken_in_its_own_unit_a
     both.arrived(1, 1).await;
     let forge = Scripted::default();
 
-    let before = both.engine(11, &forge).organisations_with_work().await;
+    let before = both.engine(11, &forge).organisations_with_work(None).await;
     let mut seen = Vec::new();
     for name in ["acme", "beta"] {
         both.within(name);
@@ -385,7 +385,7 @@ async fn an_organisations_arrival_is_found_among_all_and_taken_in_its_own_unit_a
         seen.push((took, both.claims(1).await));
     }
     both.at_rest(12, lease).await;
-    let after = both.engine(13, &forge).organisations_with_work().await;
+    let after = both.engine(13, &forge).organisations_with_work(None).await;
     both.within("acme");
     let place = both.last_taken().await;
     both.remove().await;

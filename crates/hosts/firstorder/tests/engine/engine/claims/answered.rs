@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, that a call and what it tells the inbox are kept together in `together`, and the calls made over HTTP in `served`.
+//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, what the token of one says and costs in `signed`, that a call and what it tells the inbox are kept together in `together`, and the calls made over HTTP in `served`.
 
 mod served;
+mod signed;
 mod together;
 mod waiting;
 
+use std::future::{Future, ready};
 use std::num::NonZeroU32;
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use access_infrastructure::PostgresStore as AccessStore;
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_ports::{ArrivalKind, Inbox as _, Store as _};
 use flow_application::{
@@ -17,6 +22,7 @@ use flow_application::{
 use flow_infrastructure::PostgresPools;
 use serde_json::{Value, json};
 use wire::Open;
+use wire::access::{KeyId, Signature, Signatures, Unsigned};
 use wire::board::Seconds;
 use wire::flow::{
     Acknowledged, AttemptRef, ClaimAnswer, ClaimCall, ClaimedArrival, Claims, GoneArrival,
@@ -41,7 +47,10 @@ enum Meanwhile {
     Stopping,
 }
 
-/// What a `claim` takes of its program, as a test gives it: seconds that pass at once, as one of which something may come, and bytes that are the count of the draws.
+/// The id of the key that signs the tests' attempt tokens.
+const KEY: &str = "key-of-the-tests-of-a-claim-0123456789_ABCD";
+
+/// What a `claim`, and the making of a pool, take of their program, as a test gives it: seconds that pass at once, as one of which something may come, bytes that are the count of the draws, and signatures each of whose bytes is the count of those asked for.
 pub(in crate::engine) struct Given<'a> {
     /// The program's database, with the engine's lease.
     of: (&'a Both, LeaseNumber),
@@ -51,8 +60,12 @@ pub(in crate::engine) struct Given<'a> {
     passed: AtomicU32,
     /// How many times bytes were drawn.
     draws: AtomicU8,
-    /// The draw, from 1, from which on none is given.
-    dry_from: u8,
+    /// The key that signs, by its id, [`KEY`].
+    key: KeyId,
+    /// Each message that a signature was asked of, the first first.
+    messages: Mutex<Vec<Vec<u8>>>,
+    /// Which of the signatures asked for, from 1, is not made.
+    unsigned: Option<u8>,
 }
 
 impl<'a> Given<'a> {
@@ -63,7 +76,9 @@ impl<'a> Given<'a> {
             meanwhile: None,
             passed: AtomicU32::new(0),
             draws: AtomicU8::new(0),
-            dry_from: u8::MAX,
+            key: KeyId::read(KEY).unwrap(),
+            messages: Mutex::new(Vec::new()),
+            unsigned: None,
         }
     }
 
@@ -102,8 +117,27 @@ impl Means for &Given<'_> {
     }
 
     fn drawn(&self) -> Option<[u8; 32]> {
-        let draw = self.draws.fetch_add(1, Ordering::Relaxed) + 1;
-        (draw < self.dry_from).then_some([draw; 32])
+        Some([self.draws.fetch_add(1, Ordering::Relaxed) + 1; 32])
+    }
+}
+
+impl Signatures for &Given<'_> {
+    fn signing_key(&self) -> &KeyId {
+        &self.key
+    }
+
+    fn sign(&self, message: &[u8]) -> impl Future<Output = Result<Signature, Unsigned>> + Send {
+        let mut messages = self.messages.lock().unwrap();
+        messages.push(message.to_vec());
+        let n = u8::try_from(messages.len()).unwrap();
+        let made = self.unsigned != Some(n);
+        ready(made.then_some(Signature::new([n; 64])).ok_or(Unsigned))
+    }
+
+    fn holds(&self, key: &KeyId, message: &[u8], signature: &Signature) -> bool {
+        let messages = self.messages.lock().unwrap();
+        let mut signed = (1..).zip(messages.iter());
+        *key == self.key && signed.any(|(n, one)| *signature.bytes() == [n; 64] && one == message)
     }
 }
 
@@ -124,13 +158,14 @@ pub(in crate::engine) fn calls<'a>(
     both: &Both,
     seconds: u32,
     given: &'a Given<'a>,
-) -> PoolParts<AccessStore, BoardStore, PostgresPools, &'a Given<'a>> {
+) -> PoolParts<AccessStore, BoardStore, PostgresPools, &'a Given<'a>, &'a Given<'a>> {
     PoolParts {
         organisation: both.organisation.clone(),
         access: both.access(),
         board: both.board(seconds),
         pools: both.pools(),
         means: given,
+        signatures: given,
     }
 }
 
@@ -214,13 +249,23 @@ async fn inbox(both: &Both) -> Vec<(Open<ArrivalKind>, Value)> {
     }
 }
 
-/// Returns `order`'s attempt as a claim hands it, with the token that the draw `draw` gives.
-fn handing(order: &WorkOrder, draw: u8) -> HandedClaim {
+/// Returns `order`'s attempt as a claim of `local`'s pool in a unit at 6 s hands it, its attempt token whole, by the `n`th signature.
+fn handing(order: &WorkOrder, n: u8) -> HandedClaim {
+    let says = json!({
+        "card": order.card,
+        "turn": order.turn,
+        "attempt": order.attempt,
+        "kind": "build",
+        "ends": "2027-01-01T00:30:06Z",
+    });
+    let [says, signature] =
+        [says.to_string().as_bytes(), &[n; 64]].map(|part| URL_SAFE_NO_PAD.encode(part));
+    let token = format!("fo_attempt_local_{KEY}.{says}.{signature}");
     HandedClaim {
         card: order.card,
         turn: order.turn,
         attempt: order.attempt,
-        attempt_token: format!("{draw:02x}").repeat(32).try_into().unwrap(),
+        attempt_token: token.try_into().unwrap(),
         work_order: serde_json::from_value(json!(order)).unwrap(),
     }
 }
@@ -276,9 +321,9 @@ async fn each_claim_and_each_attempt_that_is_gone_is_told_the_inbox_once() {
     let held = inbox(&both).await;
     both.remove().await;
 
-    let all_from = |draw| {
-        let each = orders.iter().zip(draw..);
-        Some(hands(each.map(|(one, draw)| handing(one, draw)).collect()))
+    let all_from = |first: u8| {
+        let each = orders.iter().zip(first..);
+        Some(hands(each.map(|(one, n)| handing(one, n)).collect()))
     };
     assert_eq!(
         answers,
@@ -447,37 +492,4 @@ async fn a_return_of_an_attempt_that_is_not_claimed_is_taken_and_is_one_log_line
         kinds,
         [ArrivalKind::Claimed, ArrivalKind::Return].map(Open::Known)
     );
-}
-
-/// A `claim` for which no attempt token can be drawn claims nothing: neither the claims nor their arrivals are kept, those before the draw that failed among them.
-///
-/// Scenario: two attempts are offered to a pool of 2 slots; a call draws a token for the first and none for the second; then a call draws both.
-///
-/// Expected behavior:
-/// - the first call fails, for want of a token, and the inbox holds nothing after it;
-/// - the second is handed both, and the inbox holds that each was claimed.
-#[tokio::test]
-async fn a_claim_that_no_token_is_drawn_for_keeps_nothing() {
-    let (both, lease) = begun(2).await;
-    let [first, second] = [1, 2].map(|n| order(&both, n, 1));
-    assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
-    assert!(offered(&both, &both.attempts(), 3, lease, &second).await);
-    let dry = Given {
-        dry_from: 2,
-        ..Given::new(&both, lease)
-    };
-    let given = Given::new(&both, lease);
-    let call = claiming("one", Some(&[]), 1);
-
-    let failed = answered(&both, &dry, &call).await;
-    let before = inbox(&both).await;
-    let answer = answered(&both, &given, &call).await;
-    let held = inbox(&both).await;
-    both.remove().await;
-
-    assert_eq!(failed, Err(Failure::NoToken));
-    assert_eq!(before, []);
-    let both_claims = vec![handing(&first, 1), handing(&second, 2)];
-    assert_eq!(answer, Ok(Some(hands(both_claims))));
-    assert_eq!(held, [claimed(&first), claimed(&second)]);
 }
