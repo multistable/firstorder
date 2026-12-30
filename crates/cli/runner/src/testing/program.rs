@@ -9,7 +9,7 @@ use wire::flow::{
     RetireCall, ReturnAnswer, ReturnCall, RunnerId,
 };
 
-use crate::{PoolCalls, Unanswered};
+use crate::{ProgramCalls, Unanswered};
 
 /// A call that the program was given.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -271,7 +271,7 @@ impl ProgramOfAPool {
     }
 }
 
-impl PoolCalls for ProgramOfAPool {
+impl ProgramCalls for ProgramOfAPool {
     fn register(&self, call: &RegisterCall) -> Result<Acknowledged, Unanswered> {
         let act = || self.take_register(call);
         self.given(Call::Register(call.clone()), act, |_| None)
