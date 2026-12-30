@@ -29,6 +29,8 @@ impl Both {
     /// Fails to take the organisation's next arrival at `seconds` for the lease `lease`, and has the engine keep that it did; returns the number of the arrival that this set aside, or none.
     async fn fails(&self, seconds: u32, lease: LeaseNumber) -> Option<u64> {
         assert!(self.takes(seconds, lease).await.is_err());
+        // The failed unit was dropped, and may hold the card that the next taking locks.
+        self.until_free().await;
         let aside = self.untaken(seconds, lease).await.unwrap();
         aside.map(|aside| aside.get().get())
     }

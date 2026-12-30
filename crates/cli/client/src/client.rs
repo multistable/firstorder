@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The client, and the calls of the cards, the read of the policy and the calls of a pool's runner, each answered with the type that it asks for or with the refusal whole.
 
+use std::fmt::{self, Debug, Formatter};
 use std::num::NonZeroU32;
 
 use serde::de::DeserializeOwned;
@@ -17,12 +18,22 @@ use wire::policy::PolicyWhole;
 use crate::call::{Call, Response, Stop, Transport};
 
 /// A result as the server wrote it, read as the type that the call asks for: what a newer server wrote that this program does not know, a field, a kind or a value of a set that grows, is kept in what it wrote, and is written again as it came.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub struct Read<R> {
     /// The result, read as its type.
     pub value: R,
-    /// The result, as the server wrote it.
+    /// The result, as the server wrote it, with whatever secret it holds: a `claim` is answered with an attempt's token.
     pub written: Value,
+}
+
+impl<R: Debug> Debug for Read<R> {
+    /// Writes the result as its type does, which keeps a secret of its own out, and never what the server wrote, where the same secret stands as it came.
+    fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("Read")
+            .field("value", &self.value)
+            .finish_non_exhaustive()
+    }
 }
 
 impl<R> Serialize for Read<R> {

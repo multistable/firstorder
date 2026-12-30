@@ -1212,6 +1212,8 @@ dependencies = [
  "hex",
  "jsonschema",
  "nix 0.32.0",
+ "rcgen",
+ "rustls",
  "serde",
  "serde_json",
  "sha2 0.11.3",
@@ -1380,6 +1382,8 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "firstorder-client",
  "firstorder-wire",
+ "rustls",
+ "rustls-native-certs",
  "serde",
  "serde_json",
  "sha2 0.11.3",

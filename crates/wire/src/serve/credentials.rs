@@ -10,7 +10,7 @@ use crate::access::OrganisationId;
 /// The credentials file, as TOML: where the server is, and the token that a laptop calls it with. `up` and `org create --first-token` each write one, readable by the user that it belongs to alone; the command line reads it, and of a [`CredentialsFile`] the first. It is never written whole anywhere else, so its `Debug` writes the server's address alone.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credentials {
-    /// The server's address, as a URL: `http://`, and the host and the port that it listens on.
+    /// The server's address, as a URL: `https://` and its host, with a port where it is not 443; or, for one on the same machine, `http://`, a loopback address and the port that it listens on.
     pub url: String,
     /// The token, as it is written: `fo_`, its type, `_`, its organisation, `_`, 43 characters and a checksum of 6.
     pub token: String,

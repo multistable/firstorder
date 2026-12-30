@@ -18,17 +18,22 @@ workspace = true
 testing = []
 
 [dependencies]
+# `ring`: the one crypto library of the build, which `ureq` is handed. The name that a server's
+# certificate is held to, and why one is refused, are read by it too. Left out: `aws_lc_rs`, a
+# second one, whose build compiles C.
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"] }
+# The authorities that the machine trusts, as the build's other clients of HTTPS read them.
+rustls-native-certs = { version = "0.8.5", default-features = false }
 # An answer read into the type that the call asks for.
 serde = { version = "1.0.228", default-features = false, features = ["std"] }
 serde_json.workspace = true
 # A UUID of version 8 made from a command's key: the name-based form over SHA-256.
 sha2 = { version = "0.11.3", default-features = false }
-# HTTP, called once and as written: no TLS until an install serves it, no redirect
-# followed, no proxy taken from the environment, and no second try. `rustls-no-provider`: the
-# library's failures of TLS, which the client names among those that its settings rule out. A
-# build that also holds a crate that speaks TLS has them whatever is asked for here, since
-# cargo joins the features, and a match on the failures names each.
-ureq = { version = "3.5.0", default-features = false, features = ["rustls-no-provider"] }
+# HTTP, called once and as written: no redirect followed, no proxy taken from the environment,
+# and no second try. `rustls-no-provider`: HTTPS by rustls, over the crypto library and with the
+# authorities that it is handed. Left out: `rustls`, which brings its own choice of both, and
+# `platform-verifier`, whose crates carry a licence that `deny.toml` does not allow.
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider"] }
 wire.workspace = true
 
 [dev-dependencies]
