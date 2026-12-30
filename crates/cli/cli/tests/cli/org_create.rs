@@ -158,19 +158,22 @@ fn a_first_token_and_its_server_are_given_together_or_not_at_all() {
     assert!(takes(&words(&format!("{ACME} {token} {server}"))));
 }
 
-/// A server's address that the command line could not call is refused by the form, and nothing printed holds it.
+/// A server's address that the command line could not call, or would call in the clear, is refused by the form, and nothing printed holds it; one of TLS is taken.
 ///
-/// Scenario: `org create acme` is run with a first token and `--server` of an address of TLS, of one with no port, of one with a path, and of one with no scheme.
+/// Scenario: `org create acme` is run with a first token and `--server` of an address of plain HTTP whose host is a name, of one of TLS with a path, and of one with no scheme; and the program is asked whether it takes one of TLS.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, with `--server` under `argument` and how it is written, and no `args`;
-/// - the part is asked nothing.
+/// - each is refused `usage`, exit 2, with `--server` under `argument` and how it is written, over TLS and at a loopback address, and no `args`;
+/// - the part is asked nothing;
+/// - the program takes the one of TLS.
 #[test]
 fn a_servers_address_that_no_call_could_take_is_refused() {
+    let taken = format!("{ACME} --first-token token.toml --server https://db.example");
+    assert!(takes(&words(&taken)));
+
     for server in [
-        "https://db.example:7171",
-        "http://db.example",
-        "http://db.example:7171/acme",
+        "http://db.example:7171",
+        "https://db.example/acme",
         "db.example:7171",
     ] {
         let line = format!("{ACME} --first-token token.toml --server {server}");
@@ -180,7 +183,10 @@ fn a_servers_address_that_no_call_could_take_is_refused() {
             (exit, &said["error"]["details"]),
             (
                 2,
-                &json!({"argument": "--server", "written": "http://<host>:<port>"})
+                &json!({
+                    "argument": "--server",
+                    "written": "https://<host>[:<port>] or http://<loopback address>:<port>",
+                })
             ),
             "{server}: {said}"
         );
