@@ -121,6 +121,16 @@ impl RefusedLine {
         Self::new((2, "usage"), &message, &fix).detailing(json!({"argument": flag, "written": how}))
     }
 
+    /// Returns a line whose form does not take the value of `what`, a flag or a word by place, which `command` holds to the values `valid`.
+    fn outside(command: &str, what: &str, valid: &Value) -> Self {
+        let message =
+            format!("This line gives `{what}` a value that `{command}` does not take for it.");
+        let fix = format!(
+            "Give `{command}` one of the values of `{what}` that the refusal's details list under `valid`."
+        );
+        Self::new((2, "usage"), &message, &fix).detailing(json!({"argument": what, "valid": valid}))
+    }
+
     /// Returns this line with `details` as the facts of its refusal.
     fn detailing(self, details: Value) -> Self {
         Self { details, ..self }
@@ -255,11 +265,7 @@ fn a_line_whose_words_do_not_read_is_refused_before_any_call() {
     assert_refused_before_any_call([
         (
             "card move ABC-1 sideways",
-            usage(
-                "This line gives `role` a value that `card move` does not take for it.",
-                "Give `card move` one of the values of `role` that the refusal's details list under `valid`.",
-            )
-            .detailing(json!({"argument": "role", "valid": ROLES})),
+            RefusedLine::outside("card move", "role", &json!(ROLES)),
         ),
         (
             "card move ABC-1 working --key café",

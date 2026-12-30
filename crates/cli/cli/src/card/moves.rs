@@ -46,11 +46,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<Committed>>
         return misread(&CARD_MOVE, &Unread::Places(given.places.len()));
     };
     let Ok(to) = to.parse::<Role>() else {
-        let unread = Unread::NotOneOf {
-            what: MOVED_TO.what,
-            valid: roles(),
-        };
-        return misread(&CARD_MOVE, &unread);
+        return misread(&CARD_MOVE, &ROLE.unread(MOVED_TO.what));
     };
     let sending = Sending {
         entry: &CARD_MOVE,

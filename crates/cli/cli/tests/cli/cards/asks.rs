@@ -285,7 +285,7 @@ fn an_option_that_is_a_list_or_has_two_texts_is_refused_before_any_call() {
 ///
 /// Expected behavior:
 /// - the program takes each value of the contract;
-/// - `Secret` is refused `usage`, exit 2, naming the flag, with the contract's values and no other under `valid`, and is not said back;
+/// - `Secret` is refused `usage`, exit 2, by a sentence and a fix that name the flag, with the contract's values and no other under `valid`, and is not said back;
 /// - no call is made.
 #[test]
 fn what_an_ask_may_say_of_itself_is_what_the_contract_publishes() {
@@ -315,7 +315,10 @@ fn what_an_ask_may_say_of_itself_is_what_the_contract_publishes() {
         let (exit, said) = answered(&format!("{line} Secret"), &server);
 
         let error = &said["error"];
+        let refused = RefusedLine::outside("card ask", flag, &json!(valid));
         assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{said}");
+        assert_eq!(error["message"], refused.message, "{said}");
+        assert_eq!(said["fix"], refused.fix, "{said}");
         assert_eq!(error["details"]["argument"], flag, "{said}");
         assert_eq!(named(&error["details"]["valid"]), valid, "{said}");
         assert!(!said.to_string().contains("Secret"), "{said}");

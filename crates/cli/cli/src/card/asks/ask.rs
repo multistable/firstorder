@@ -11,8 +11,7 @@ use wire::{Effect, Envelope, Level};
 use crate::Refused;
 use crate::answers::{Answer, Program};
 use crate::card::{
-    ADDRESSED, EXPECTED, Made, Sending, Unsent, addressee, chosen, names, objects, private,
-    refusing,
+    ADDRESSED, EXPECTED, Made, Sending, Unsent, addressee, named, names, objects, private, refusing,
 };
 use crate::commands::Command;
 use crate::words::{Choice, Flag, Form, Given, Place, Places, Unread, Written};
@@ -127,7 +126,7 @@ fn put(given: &Given<'_>, ask: AskId) -> Result<Ask, Unsent> {
     });
     Ok(Ask {
         ask,
-        kind: chosen(&KINDS, "--kind", value("--kind")?)?,
+        kind: named(&KINDS, value("--kind")?).ok_or_else(|| KIND.unread("--kind"))?,
         to,
         private: private(&CARD_ASK, given, Some(to))?,
         question: value("--question")?.to_owned(),
@@ -136,7 +135,7 @@ fn put(given: &Given<'_>, ask: AskId) -> Result<Ask, Unsent> {
         default: default(given)?,
         reversible: said("--reversible"),
         blocking: said("--blocking"),
-        need: chosen(&NEEDS, "--need", value("--need")?)?,
+        need: named(&NEEDS, value("--need")?).ok_or_else(|| NEED.unread("--need"))?,
     })
 }
 

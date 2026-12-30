@@ -113,12 +113,12 @@ pub(crate) fn ask_of(word: &str) -> Result<AskId, Unread> {
 }
 
 /// `--to`, whom words on a card or an ask are for, as [`addressee`] reads it, and which a line may leave out.
-pub(crate) const ADDRESSED: Flag = Flag::one_of(
-    "--to",
-    Choice {
-        valid: || names(&ADDRESSEES),
-    },
-);
+pub(crate) const ADDRESSED: Flag = Flag::one_of("--to", WHOM);
+
+/// Whom words on a card or an ask may be for.
+const WHOM: Choice = Choice {
+    valid: || names(&ADDRESSEES),
+};
 
 /// Each addressee of the published language: those who are someone in particular, and then everyone on the card, whom a comment is for where its line leaves `--to` out too. The language gives no list of them, so a test holds this one to the addressees that its contract publishes.
 const ADDRESSEES: [Addressee; 4] = [
@@ -132,9 +132,9 @@ const ADDRESSEES: [Addressee; 4] = [
 ///
 /// # Errors
 ///
-/// As [`chosen`] says.
+/// Why the form does not take a value that names none of them, which the program said before the leaf ran.
 pub(crate) fn addressee(word: &str) -> Result<Addressee, Unread> {
-    chosen(&ADDRESSEES, ADDRESSED.name, word)
+    named(&ADDRESSEES, word).ok_or_else(|| WHOM.unread(ADDRESSED.name))
 }
 
 /// Returns whether what `given` gives `command` to put on the card, for `to`, is private: absent where the line leaves `--private` out.
@@ -181,22 +181,6 @@ pub(crate) fn names<T: Serialize>(set: &[T]) -> Vec<String> {
 pub(crate) fn named<T: Copy + Serialize>(set: &[T], word: &str) -> Option<T> {
     let mut set = set.iter().copied();
     set.find(|value| name(value).as_deref() == Some(word))
-}
-
-/// Returns the value of `set` that `word`, the value of `flag`, names, where the flag's choice lists the names of `set`.
-///
-/// # Errors
-///
-/// Why the form does not take a value outside its choice, which the program said before the leaf ran.
-pub(crate) fn chosen<T: Copy + Serialize>(
-    set: &[T],
-    flag: &'static str,
-    word: &str,
-) -> Result<T, Unread> {
-    named(set, word).ok_or_else(|| Unread::NotOneOf {
-        what: flag,
-        valid: names(set),
-    })
 }
 
 /// Returns the name of `value`, as the published language writes it.

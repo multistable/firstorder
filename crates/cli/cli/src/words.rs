@@ -446,11 +446,10 @@ fn held(what: &'static str, values: Values, word: &str) -> Result<(), Unread> {
     match values {
         Values::Any | Values::Withheld => Ok(()),
         Values::OneOf(choice) => {
-            let valid = (choice.valid)();
-            if valid.iter().any(|value| value == word) {
+            if (choice.valid)().iter().any(|value| value == word) {
                 Ok(())
             } else {
-                Err(Unread::NotOneOf { what, valid })
+                Err(choice.unread(what))
             }
         }
         Values::Written(written) => {

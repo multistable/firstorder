@@ -3,7 +3,7 @@
 
 use serde_json::{Map, Value};
 
-use super::{Either, Flag, Form, Given, Takes, Values, Written};
+use super::{Choice, Either, Flag, Form, Given, Takes, Values, Written};
 
 /// Why a form does not take a line: what a usage refusal says, with its facts. None holds a value that a word gave, which may be a secret, as a database's address with its password, but in two cases: a value that nothing, a lower-case letter or `-` joins to a flag that the form lacks cannot be told from the flag's name, and is said back; and a value that the form itself names, as [`Unread::Barred`] holds one, is written as the form has it. A flag of the form is named by its name alone, whatever joins a value to it, and a value outside its choice is said to be so, never written again.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -152,6 +152,16 @@ impl Form {
             })
         };
         self.flags.iter().find_map(barred).map_or(Ok(()), Err)
+    }
+}
+
+impl Choice {
+    /// Returns why a form does not take a word that is none of this choice's values, given for `what`: a word by place, by what it names, or a flag. It holds no part of the word. The reader of the words refuses such a word by it, and so does each leaf that finds one.
+    pub(crate) fn unread(self, what: &'static str) -> Unread {
+        Unread::NotOneOf {
+            what,
+            valid: (self.valid)(),
+        }
     }
 }
 

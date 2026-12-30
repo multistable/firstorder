@@ -98,7 +98,7 @@ fn a_private_comment_that_nothing_answered_is_offered_again_as_private() {
 ///
 /// Expected behavior:
 /// - the program takes each addressee of the contract;
-/// - `Secret` is refused `usage`, exit 2, naming the flag, with the contract's addressees and no other under `valid`, and is not said back;
+/// - `Secret` is refused `usage`, exit 2, by a sentence and a fix that name the flag, with the contract's addressees and no other under `valid`, and is not said back;
 /// - no call is made.
 #[test]
 fn whom_a_comment_may_be_for_are_the_addressees_of_the_contract() {
@@ -121,7 +121,10 @@ fn whom_a_comment_may_be_for_are_the_addressees_of_the_contract() {
     let (exit, said) = answered(&format!("{line} Secret"), &server);
 
     let error = &said["error"];
+    let refused = RefusedLine::outside("card comment", "--to", &json!(addressees));
     assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{said}");
+    assert_eq!(error["message"], refused.message, "{said}");
+    assert_eq!(said["fix"], refused.fix, "{said}");
     assert_eq!(error["details"]["argument"], "--to", "{said}");
     assert_eq!(named(&error["details"]["valid"]), addressees, "{said}");
     assert!(!said.to_string().contains("Secret"), "{said}");
