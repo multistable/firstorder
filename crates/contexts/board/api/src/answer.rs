@@ -108,7 +108,7 @@ const NO_ASK: &str = "Name an ask that the card holds, by an id that its card vi
 const NO_LINK: &str = "Name a link that the card holds, by an id that its card view lists under `links`, or send `link` first where the command needs one that the card lacks; then send the command again under a new key.";
 
 /// The fix of `no_tag`.
-const NO_TAG: &str = "Send nothing, or name under a new key a tag that the card carries, by a name that its card view lists under `tags`.";
+const NO_TAG: &str = "Send nothing, or name under a new key a tag that the card carries, by an id that its card view lists under `tags`.";
 
 /// The fix of `no_organisation`.
 const NO_ORGANISATION: &str =
