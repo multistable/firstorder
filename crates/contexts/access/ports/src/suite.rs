@@ -52,4 +52,5 @@ pub use tokens::{
     a_token_kept_for_an_actor_that_no_unit_kept_is_corrupt, a_token_kept_twice_is_corrupt,
     a_token_kept_without_the_tokens_lock_is_misused,
     of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_live,
+    of_two_units_that_lock_the_tokens_at_once_the_second_waits,
 };

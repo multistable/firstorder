@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of the platform's actor: the one that the store keeps, which keeps the first id given for it, which no address names, and which holds no token.
 
-use std::slice;
-
 use access_domain::Bearer;
 
 use crate::suite::Stores;
@@ -55,10 +53,9 @@ pub async fn a_token_kept_for_the_platforms_actor_is_corrupt<S: Stores>(stores: 
     let unit = stores.begin(at(0, 0)).await;
     let (unit, platform) = sure(store.platform(unit, actor(1)).await, "platform");
     stores.finish(unit).await;
-    let grace = email("grace@example.com");
 
     let unit = stores.begin(at(1, 0)).await;
-    let (unit, _) = sure(store.live(unit, slice::from_ref(&grace)).await, "live");
+    let unit = sure(store.lock_tokens(unit).await, "lock_tokens");
     let kept = store
         .keep_token(unit, &token(1).hash(), &Bearer::Laptop(platform))
         .await

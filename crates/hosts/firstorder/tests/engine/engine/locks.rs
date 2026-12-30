@@ -31,7 +31,7 @@ enum Call {
     /// Access's: locks the grants.
     LockGrants,
     /// Access's: locks the tokens.
-    Live,
+    LockTokens,
     /// The flow's: locks a pool's row.
     LockPool,
     /// The flow's: locks the attempts that a pool claimed, before its second call, `lock_offers`, locks the offers that wait for the pool in the same step.
@@ -71,14 +71,14 @@ const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
     Step { call, name, needs }
 }
 
-/// One call for each step, in the order that the board's port states. Two steps have another call: a card's, the board's `lock_if_free`, which the board's suite holds, and that of what a pool claimed, the flow's `lock_offers`, which the flow's suite holds.
+/// One call for each step, in the order that the board's port states. Three steps have another call: a card's, the board's `lock_if_free`, which the board's suite holds; the tokens', access's `live`, which locks them as `lock_tokens` does and then asks; and that of what a pool claimed, the flow's `lock_offers`, which the flow's suite holds.
 const ORDER: [Step; 17] = [
     step(Call::LockPolicy, "lock_policy", &[]),
     step(Call::Receipt, "receipt", &[]),
     step(Call::LockBoard, "lock_board", &[]),
     step(Call::Lock, "lock", &[]),
     step(Call::LockGrants, "lock_grants", &[]),
-    step(Call::Live, "live", &[]),
+    step(Call::LockTokens, "lock_tokens", &[]),
     step(Call::LockPool, "lock_pool", &[]),
     step(Call::LockClaims, "lock_claims", &[Call::LockPool]),
     step(Call::LockAttempts, "lock_attempts", &[]),
@@ -189,7 +189,7 @@ impl Stores {
             Call::LockBoard => self.board.lock_board(unit, &fo()).await?.0,
             Call::Lock => self.board.lock(unit, card(1)).await?.0,
             Call::LockGrants => self.access.lock_grants(unit).await?,
-            Call::Live => self.access.live(unit, &[]).await?.0,
+            Call::LockTokens => self.access.lock_tokens(unit).await?,
             Call::LockPool => {
                 self.pools
                     .lock_pool(unit, &"main".parse().unwrap())

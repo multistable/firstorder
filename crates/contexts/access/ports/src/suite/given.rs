@@ -119,7 +119,7 @@ pub(super) fn pool(text: &str) -> Id {
 pub(super) async fn kept_for_pool<S: Stores>(stores: &S, at: Time, id: &str, n: u8) {
     let store = stores.store();
     let unit = stores.begin(at).await;
-    let (unit, _) = sure(store.live(unit, &[]).await, "live");
+    let unit = sure(store.lock_tokens(unit).await, "lock_tokens");
     let bearer = Bearer::Pool(pool(id));
     let unit = sure(
         store.keep_token(unit, &token(n).hash(), &bearer).await,

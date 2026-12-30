@@ -97,7 +97,7 @@ async fn a_pools_live_tokens_bearer_is_its_pool() {
     let shown = Token::made(TokenType::Pool, &ours(), &[7; 32]);
     let main: Id = "main".parse().unwrap();
     let unit = empty.begin_now(&ours()).await.unwrap();
-    let (unit, _) = store.live(unit, &[]).await.unwrap();
+    let unit = store.lock_tokens(unit).await.unwrap();
     let kept = Bearer::Pool(main.clone());
     let unit = store.keep_token(unit, &shown.hash(), &kept).await.unwrap();
     empty.finish(unit).await;
@@ -129,7 +129,7 @@ async fn a_token_kept_for_the_other_types_bearer_signs_nobody_in() {
     let pool = Token::made(TokenType::Pool, &ours(), &[7; 32]);
     let grace = address("grace@example.com");
     let unit = empty.begin_now(&ours()).await.unwrap();
-    let (unit, _) = store.live(unit, &[]).await.unwrap();
+    let unit = store.lock_tokens(unit).await.unwrap();
     let main = Bearer::Pool("main".parse().unwrap());
     let unit = store.keep_token(unit, &laptop.hash(), &main).await.unwrap();
     let (unit, holder) = store.actor(unit, &grace, actor(1)).await.unwrap();

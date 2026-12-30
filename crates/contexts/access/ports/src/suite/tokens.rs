@@ -10,7 +10,7 @@ use crate::suite::given::{
     ORGANISATION, OTHER, actor, asked, at, case, email, far_ahead, kept, kept_for_pool, long_ago,
     organisation, pool, sure, token,
 };
-use crate::{Found, Store};
+use crate::{Failure, Found, Store};
 
 /// Returns how many seconds a laptop's token lasts.
 fn laptop() -> i64 {
@@ -136,12 +136,12 @@ pub async fn a_token_is_live_until_its_type_has_lasted_by_the_units_time<S: Stor
     assert!(!other, "another address holds none");
 }
 
-/// A token kept in a unit that has not locked the tokens is misused, and keeps nothing.
+/// A token kept in a unit that has not locked the tokens is misused, by a sentence that names the call that locks them, and keeps nothing.
 ///
-/// Scenario: a unit keeps the owner's actor and then their token 1 without asking whether they hold a live one; a later unit asks it.
+/// Scenario: a unit keeps the owner's actor and then their token 1, and locks the tokens at no time; a later unit asks whether they hold a live one.
 ///
 /// Expected behavior:
-/// - the keep is `Misused`;
+/// - the keep is `Misused`, and its sentence names `lock_tokens`;
 /// - the owner holds no live token.
 ///
 /// # Panics
@@ -159,7 +159,10 @@ pub async fn a_token_kept_without_the_tokens_lock_is_misused<S: Stores>(stores: 
     let unit = stores.begin(at(1, 0)).await;
     let (_, live) = sure(store.live(unit, slice::from_ref(&grace)).await, "live");
 
-    assert_eq!(case(misused.as_ref()), Some("Misused"));
+    assert!(
+        matches!(&misused, Some(Failure::Misused(said)) if said.contains("`lock_tokens`")),
+        "{misused:?}"
+    );
     assert!(!live, "nothing was kept");
 }
 
@@ -200,6 +203,43 @@ pub async fn of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_
 
     assert!(!first, "the first unit found none");
     assert!(second, "the second found the first's");
+}
+
+/// Of two units that lock the tokens at once, the second waits until the first ends, and then finds what it kept.
+///
+/// Scenario: a first unit at 0 s locks the tokens, and keeps the owner's token 1; a second unit at 1 s locks them while the first holds the lock, and the first is kept once the second waits; the second then asks whether the owner holds a live token.
+///
+/// Expected behavior:
+/// - the second unit's lock waits, which the store's tests see;
+/// - it then finds the owner's token live.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn of_two_units_that_lock_the_tokens_at_once_the_second_waits<S: Stores>(stores: &S) {
+    let (store, other) = (stores.store(), stores.store());
+    let grace = email("grace@example.com");
+    let unit = stores.begin(at(0, 0)).await;
+    let unit = sure(store.lock_tokens(unit).await, "lock_tokens");
+    let (unit, owner) = sure(store.actor(unit, &grace, actor(1)).await, "actor");
+    let holding = sure(
+        store
+            .keep_token(unit, &token(1).hash(), &Bearer::Laptop(owner))
+            .await,
+        "keep_token",
+    );
+    let waiting = stores.begin(at(1, 0)).await;
+
+    let (second, ()) = stores
+        .both(other.lock_tokens(waiting), async {
+            stores.waiting().await;
+            stores.finish(holding).await;
+        })
+        .await;
+    let unit = sure(second, "lock_tokens");
+    let (_, live) = sure(other.live(unit, slice::from_ref(&grace)).await, "live");
+
+    assert!(live, "the second found the first's");
 }
 
 /// Whether an owner holds a live token is answered for any actor whose address is among the owners asked, not the first alone.
@@ -244,7 +284,7 @@ pub async fn a_token_kept_twice_is_corrupt<S: Stores>(stores: &S) {
     let made = kept(stores, at(0, 0), "grace@example.com", 1, 1).await;
 
     let unit = stores.begin(at(1, 0)).await;
-    let (unit, _) = sure(store.live(unit, slice::from_ref(&ada)).await, "live");
+    let unit = sure(store.lock_tokens(unit).await, "lock_tokens");
     let (unit, holder) = sure(store.actor(unit, &ada, actor(2)).await, "actor");
     let again = store
         .keep_token(unit, &token(1).hash(), &Bearer::Laptop(holder))
@@ -268,10 +308,9 @@ pub async fn a_token_kept_twice_is_corrupt<S: Stores>(stores: &S) {
 /// Where the store does not do what the clause states, as an assertion does.
 pub async fn a_token_kept_for_an_actor_that_no_unit_kept_is_corrupt<S: Stores>(stores: &S) {
     let store = stores.store();
-    let grace = email("grace@example.com");
 
     let unit = stores.begin(at(0, 0)).await;
-    let (unit, _) = sure(store.live(unit, slice::from_ref(&grace)).await, "live");
+    let unit = sure(store.lock_tokens(unit).await, "lock_tokens");
     let unknown = store
         .keep_token(unit, &token(1).hash(), &Bearer::Laptop(actor(9)))
         .await

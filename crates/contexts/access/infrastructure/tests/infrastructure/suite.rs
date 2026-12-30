@@ -95,6 +95,19 @@ async fn of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_live
     empty.remove().await.unwrap();
 }
 
+/// Of two units that lock the tokens at once, the second waits until the first ends, and then finds what it kept.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn of_two_units_that_lock_the_tokens_at_once_the_second_waits() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::of_two_units_that_lock_the_tokens_at_once_the_second_waits(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// An address keeps the first id given for it, and an id that another address holds is not given again.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.

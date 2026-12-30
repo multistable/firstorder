@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The first token: kept for the first of the addresses given, only where none of them holds a live one, or beside a live one where that is asked for.
 
-use std::slice;
 use std::str::FromStr;
 
 use access_infrastructure::testing::Empty;
@@ -95,7 +94,7 @@ async fn no_first_token_is_kept_where_another_owner_holds_a_live_one() {
     let store = empty.store_of(&ours());
     let hopper = address("hopper@example.com");
     let unit = empty.begin_now(&ours()).await.unwrap();
-    let (unit, _) = store.live(unit, slice::from_ref(&hopper)).await.unwrap();
+    let unit = store.lock_tokens(unit).await.unwrap();
     let (unit, holder) = store.actor(unit, &hopper, actor(9)).await.unwrap();
     let unit = store
         .keep_token(unit, &token(9).hash(), &Bearer::Laptop(holder))

@@ -22,7 +22,7 @@ async fn kept(empty: &Empty, organisation: &str, address: &str, n: u8) {
     let store = empty.store_of(&id(organisation));
     let owner = email(address);
     let unit = empty.begin_in(id(organisation), at(0, 0)).await;
-    let (unit, _) = store.live(unit, slice::from_ref(&owner)).await.unwrap();
+    let unit = store.lock_tokens(unit).await.unwrap();
     let (unit, holder) = store.actor(unit, &owner, actor(n)).await.unwrap();
     let unit = store
         .keep_token(unit, &token(n).hash(), &Bearer::Laptop(holder))

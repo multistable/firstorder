@@ -248,7 +248,7 @@ async fn the_store_keeps_no_token_but_its_hash() {
     let store = empty.store();
     let owner = email("grace@example.com");
     let unit = empty.begin(at(0, 0)).await;
-    let (unit, _) = store.live(unit, slice::from_ref(&owner)).await.unwrap();
+    let unit = store.lock_tokens(unit).await.unwrap();
     let (unit, kept) = store.actor(unit, &owner, actor(1)).await.unwrap();
     let unit = store
         .keep_token(unit, &token(1).hash(), &Bearer::Laptop(kept))
@@ -426,7 +426,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
     let grace = email("grace@example.com");
     let ada = email("ada@example.com");
     let unit = empty.begin(at(0, 0)).await;
-    let (unit, _) = store.live(unit, slice::from_ref(&grace)).await.unwrap();
+    let unit = store.lock_tokens(unit).await.unwrap();
     let (unit, kept) = store.actor(unit, &grace, actor(1)).await.unwrap();
     let unit = store
         .keep_token(unit, &token(1).hash(), &Bearer::Laptop(kept))
@@ -440,7 +440,7 @@ async fn an_id_or_a_token_given_again_reads_that_another_row_holds_it() {
         .await
         .err();
     let unit = empty.begin(at(2, 0)).await;
-    let (unit, _) = store.live(unit, slice::from_ref(&ada)).await.unwrap();
+    let unit = store.lock_tokens(unit).await.unwrap();
     let (unit, holder) = store.actor(unit, &ada, actor(2)).await.unwrap();
     let again = store
         .keep_token(unit, &token(1).hash(), &Bearer::Laptop(holder))

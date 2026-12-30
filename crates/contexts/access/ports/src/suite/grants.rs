@@ -190,8 +190,7 @@ pub async fn a_grant_kept_or_revoked_without_the_grants_lock_is_misused<S: Store
         .await
         .err();
     let unit = stores.begin(at(1, 0)).await;
-    let owner = email("grace@example.com");
-    let (unit, _) = sure(store.live(unit, slice::from_ref(&owner)).await, "live");
+    let unit = sure(store.lock_tokens(unit).await, "lock_tokens");
     let after = store.lock_grants(unit).await.err();
     let live = grants(stores, 2, grace).await;
 

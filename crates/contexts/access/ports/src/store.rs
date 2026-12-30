@@ -16,7 +16,7 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 
 /// Access's store, of one organisation: what keeps the organisation, by its id, and its members; its actors, each person by their address and the platform by none; and its tokens of ours, each by its hash alone, with its bearer, an actor or a pool, when it was made and when it ends; and its grants, each by its id, with who gave it and when, and, once it is revoked, who revoked it and when. It keeps and reads no other organisation's actor, token or grant.
 ///
-/// What a caller writes, it writes in a unit of the board's store, bound to the store's organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it; but the organisation itself, which is made in a unit that its caller begins bound to no organisation, and finishes by [`Store::finish`]. The tokens' lock, which [`Store::live`] takes, is the organisation's, comes after the board's cards and before the unit's time, and a token is kept only under it. The grants' lock, which [`Store::lock_grants`] takes, is the organisation's too, comes before the tokens' lock, and a grant is kept, and revoked, only under it. A grant is kept once and revoked once, and neither is ever changed or taken back.
+/// What a caller writes, it writes in a unit of the board's store, bound to the store's organisation, which this store names as its own [`Store::Unit`], so that what it keeps is kept or lost with the board's lines, and the board's store begins and finishes it; but the organisation itself, which is made in a unit that its caller begins bound to no organisation, and finishes by [`Store::finish`]. The tokens' lock, which [`Store::lock_tokens`] takes, and [`Store::live`] before it asks, is the organisation's, comes after the board's cards and before the unit's time, and a token is kept only under it. The grants' lock, which [`Store::lock_grants`] takes, is the organisation's too, comes before the tokens' lock, and a grant is kept, and revoked, only under it. A grant is kept once and revoked once, and neither is ever changed or taken back.
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, but [`Store::organisation`]'s, is [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], before anything else is asked of the unit, and writes nothing.
 ///
@@ -56,7 +56,17 @@ pub trait Store: Send + Sync {
         actor: ActorId,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Locks the organisation's tokens, and answers whether any actor whose address is among `owners` holds a token that has not ended by the unit's time, read after the lock: one whose end comes after that time. A second unit of the organisation that asks while the first holds the lock waits until the first ends, then reads what it kept, so that two units that each find none and keep one never both keep it; a unit of another organisation waits for none of its.
+    /// Locks the organisation's tokens until the unit ends, and then reads the unit's time, so that tokens are kept by one unit after another, each at a time that it read once the unit before it had ended: a second unit of the organisation that asks while the first holds the lock waits until the first ends, and a unit of another organisation waits for none of its. A unit that holds the lock already, by this call or by [`Store::live`], waits for nothing. A read of a token alone takes no lock.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or has taken a lock that comes after the tokens'; [`Failure::Busy`] where the lock was not given in time; [`Failure::Corrupt`] where the clock reads past what a time holds; [`Failure::Lost`] as anywhere.
+    fn lock_tokens(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Locks the organisation's tokens, as [`Store::lock_tokens`] does, and answers whether any actor whose address is among `owners` holds a token that has not ended by the unit's time, read after the lock: one whose end comes after that time. A second unit of the organisation that asks while the first holds the lock waits until the first ends, then reads what it kept, so that two units that each find none and keep one never both keep it; a unit of another organisation waits for none of its.
     ///
     /// # Errors
     ///
@@ -94,7 +104,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or has not locked the tokens by [`Store::live`]; [`Failure::Corrupt`] where the store keeps the token already, or `bearer` is an actor that the store does not keep, or the platform's; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or has not locked the tokens by [`Store::lock_tokens`]; [`Failure::Corrupt`] where the store keeps the token already, or `bearer` is an actor that the store does not keep, or the platform's; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_token(
         &self,
         unit: Self::Unit,
