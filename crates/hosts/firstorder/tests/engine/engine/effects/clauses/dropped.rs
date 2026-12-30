@@ -34,32 +34,32 @@ impl Both {
         }
     }
 
-    /// Has a card come to owe the act of `kind`, and owe it no more by `drops`, once between two engines and once as an engine is about to begin a try of it; and checks that the act is never performed, over the stores of this test alone.
-    async fn check_drops(mut self, kind: EffectKind, drops: Drops) {
+    /// Has two cards come to owe the act of `kind`, one after the other from `start` on, in seconds, and owe it no more by `drops`: the first between two engines, and the second as an engine is about to begin a try. Checks that neither act is performed, and that nothing is owed after either.
+    async fn check_drops(&mut self, kind: EffectKind, drops: Drops, start: u32) {
         let outside = outside(kind, Says::One);
 
-        let first = self.comes_to_owe(kind, 5).await;
-        self.killed_over(10, first, DUE_READ, &outside).await;
+        let first = self.comes_to_owe(kind, start + 5).await;
+        self.killed_over(start + 10, first, DUE_READ, &outside)
+            .await;
         let killed: KeptEffect = self.owing().await;
-        self.dropped(kind, 20, first, drops).await;
-        self.works_over(None, &[60], &outside).await;
+        self.dropped(kind, start + 20, first, drops).await;
+        self.works_over(None, &[start + 60], &outside).await;
         let after_the_kill = self.owed(FAR).await;
         self.keep(&policy()).await;
-        let second = self.comes_to_owe(kind, 100).await;
+        let second = self.comes_to_owe(kind, start + 100).await;
         let meanwhile = async {
             let owed = self.owing().await;
-            self.dropped(kind, 111, second, drops).await;
+            self.dropped(kind, start + 111, second, drops).await;
             owed
         };
         let frozen = self
-            .frozen_over(110, None, DUE_READ, &outside, meanwhile)
+            .frozen_over(start + 110, None, DUE_READ, &outside, meanwhile)
             .await;
         let after_the_freeze = self.owed(FAR).await;
         let outcomes = [
             self.outcomes(kind, first).await,
             self.outcomes(kind, second).await,
         ];
-        self.remove().await;
 
         let case = format!("{kind:?}, {drops:?}");
         let owed = [(killed.card, killed.tries), (frozen.card, frozen.tries)];
@@ -72,17 +72,18 @@ impl Both {
 
 /// An act that its card owes no more before any try of it began is never performed, whether a person changed the card or a policy states its board no longer, and whether the next engine finds it so or the one that was about to begin the try.
 ///
-/// Scenario: for each kind, once by what a person does to the card and once by a policy kept that states another board alone, each over stores of its own: a card comes to owe the act at 6 s; an engine beats at 10 s, and dies once it has read that the act is due; the card owes the act no more from 20 s, and another engine beats at 60 s. Then the tests' policy is kept again, and a second card comes to owe the act at 101 s; an engine beats at 110 s, and freezes once it has read that the act is due; the card owes the act no more from 111 s, and the engine wakes and ends its beat.
+/// Scenario: for each kind, by what a person does to the card from 0 s on, and by a policy kept that states another board alone from 200 s on. A card comes to owe the act 6 s in; an engine beats 10 s in, and dies once it has read that the act is due; the card owes the act no more from 20 s in, and another engine beats 60 s in. Then the tests' policy is kept again, and a second card comes to owe the act 101 s in; an engine beats 110 s in, and freezes once it has read that the act is due; the card owes the act no more from 111 s in, and the engine wakes and ends its beat.
 ///
 /// Expected behavior:
 /// - each card owed the act when it was dropped, with no try;
-/// - the outside is never asked, neither card's log holds a record of the act, and nothing is owed after.
+/// - the outside is never asked, no card's log holds a record of the act, and nothing is owed after.
 #[tokio::test]
 async fn an_act_dropped_before_any_try_began_is_never_performed() {
     for kind in EffectKind::ALL {
-        for drops in [Drops::Person, Drops::Policy] {
-            let both = Both::create().await;
-            Box::pin(both.check_drops(kind, drops)).await;
+        let mut both = Both::create().await;
+        for (drops, start) in [(Drops::Person, 0), (Drops::Policy, 200)] {
+            both.check_drops(kind, drops, start).await;
         }
+        both.remove().await;
     }
 }
