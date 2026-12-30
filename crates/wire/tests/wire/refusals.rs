@@ -9,7 +9,7 @@ mod problems;
 mod receipts;
 
 use firstorder_wire::{Class, Code, Open, Refusal, generated};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::contracts::{REFUSAL, schema};
 
@@ -260,6 +260,30 @@ fn a_refusal_writes_the_details_that_it_was_given() {
         serde_json::to_string(&refusal).unwrap(),
         r#"{"code":"bad_policy","class":"invalid","message":"Refused.","retryable":false,"details":{"file":"board.toml","line":3}}"#
     );
+}
+
+/// The finer cause that a refusal is given is the one that its reader reads: it is written under `reason`, apart from the details, and the last that was given is kept.
+///
+/// Scenario: a refusal is given a cause, then details, and then another cause; it is written, and what was written is read, and written again.
+///
+/// Expected behavior:
+/// - it is written with the second cause under `reason`, after whether to retry, and then with the details as they were given;
+/// - it reads as the refusal that was written, and is written again as it came.
+#[test]
+fn the_cause_that_a_refusal_is_given_is_the_cause_that_is_read() {
+    let details = Map::from_iter([("folder".to_owned(), Value::from("/f"))]);
+    let given = Refusal::new(Code::DatabaseDown, "Refused.")
+        .with_reason("root")
+        .with_details(details)
+        .with_reason("in_use");
+    let line = r#"{"code":"database_down","class":"conflict","message":"Refused.","retryable":false,"reason":"in_use","details":{"folder":"/f"}}"#;
+
+    let written = serde_json::to_string(&given).unwrap();
+    let read: Refusal = serde_json::from_str(line).unwrap();
+
+    assert_eq!(written, line);
+    assert_eq!(read, given);
+    assert_eq!(serde_json::to_string(&read).unwrap(), line);
 }
 
 /// A refusal reads back as it was written, and one that says its class or whether to retry apart from its code does not read; an older program's, which says no class, reads.
