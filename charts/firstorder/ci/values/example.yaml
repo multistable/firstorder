@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # An image of another registry, three fronts, other ports, another host, an IngressClass of its
-# own, more of the processor and the memory, the two parts' secrets in other Secrets, other peers,
-# a database in two ranges, and a range for the engine beside the internet's. Every name is an
+# own, more of the processor and the memory, the two secrets of the forge's app, other peers, a
+# database in two ranges, and a range for the engine beside the internet's. Every name is an
 # example.
 image:
   repository: registry.example/firstorder

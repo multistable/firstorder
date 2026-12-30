@@ -301,8 +301,6 @@ spec:
             - serve
             - --part
             - engine
-            - --client-secret
-            - /etc/firstorder/secrets/client-secret
             - --database
             - "postgres://firstorder_engine@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
           resources:
@@ -327,9 +325,6 @@ spec:
             - name: database-authority
               mountPath: /etc/firstorder/database
               readOnly: true
-            - name: secrets
-              mountPath: /etc/firstorder/secrets
-              readOnly: true
       volumes:
         - name: database-authority
           configMap:
@@ -337,12 +332,6 @@ spec:
             items:
               - key: "ca.pem"
                 path: authority.pem
-        - name: secrets
-          secret:
-            secretName: "firstorder-engine"
-            items:
-              - key: "client-secret"
-                path: client-secret
 
 ---
 # Source: firstorder/templates/deployment-front.yaml
@@ -406,8 +395,6 @@ spec:
             - "0.0.0.0:7171"
             - --metrics
             - "0.0.0.0:7172"
-            - --delivery-secret
-            - /etc/firstorder/secrets/delivery-secret
             - --database
             - "postgres://firstorder_front@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
           ports:
@@ -464,9 +451,6 @@ spec:
             - name: database-authority
               mountPath: /etc/firstorder/database
               readOnly: true
-            - name: secrets
-              mountPath: /etc/firstorder/secrets
-              readOnly: true
       volumes:
         - name: database-authority
           configMap:
@@ -474,12 +458,6 @@ spec:
             items:
               - key: "ca.pem"
                 path: authority.pem
-        - name: secrets
-          secret:
-            secretName: "firstorder-front"
-            items:
-              - key: "delivery-secret"
-                path: delivery-secret
 
 ---
 # Source: firstorder/templates/ingress.yaml
