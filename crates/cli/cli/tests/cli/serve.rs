@@ -245,20 +245,24 @@ fn a_line_that_serve_does_not_take_is_refused() {
 
 /// A `--listen` or a `--metrics` that is no address to listen on is refused with how one is written, and is never said back, since it may be a database's address with its password, given to the wrong flag.
 ///
-/// Scenario: `serve` is given to listen on a database's address whose user's part holds a password; on the name of a host with a port; and on an address with no port; and then the name of a host with a port as `--metrics`.
+/// Scenario: `serve` is given to listen on a database's address whose user's part holds a password; on the name of a host with a port; and on an address with no port; and then, as `--metrics`, the name of a host with a port, and an address whose port is 0, in whose place the system would choose one that no line says.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, with its flag under `argument` and `<IP address>:<port>` under `written`; the answer, whole, has no `args`, offers `describe` alone, and holds the value nowhere.
+/// - each is refused `usage`, exit 2, with its flag under `argument` and, under `written`, `<IP address>:<port>`, or `<IP address>:<port from 1>` of `--metrics`; the answer, whole, has no `args`, offers `describe` alone, and holds the value nowhere.
 #[test]
 fn an_address_to_listen_on_that_is_none_is_refused_and_never_said_back() {
-    for (flag, value) in [
+    let address = "<IP address>:<port>";
+    let metrics = "<IP address>:<port from 1>";
+    for (flag, written, value) in [
         (
             "--listen",
+            address,
             "postgresql://keeper:s3cret@db.example/firstorder",
         ),
-        ("--listen", "localhost:7171"),
-        ("--listen", "127.0.0.1"),
-        ("--metrics", "localhost:7172"),
+        ("--listen", address, "localhost:7171"),
+        ("--listen", address, "127.0.0.1"),
+        ("--metrics", metrics, "localhost:7172"),
+        ("--metrics", metrics, "127.0.0.1:0"),
     ] {
         let line = format!("serve {flag} {value}");
         let (exit, text) = answered(&line, None, AddressRead::Address);
@@ -270,11 +274,11 @@ fn an_address_to_listen_on_that_is_none_is_refused_and_never_said_back() {
             "error": {
                 "code": "usage",
                 "class": "usage",
-                "message": format!("This line gives `{flag}` a value that is not written `<IP address>:<port>`."),
+                "message": format!("This line gives `{flag}` a value that is not written `{written}`."),
                 "retryable": false,
-                "details": {"argument": flag, "written": "<IP address>:<port>"},
+                "details": {"argument": flag, "written": written},
             },
-            "fix": format!("Give `serve` each `{flag}` written `<IP address>:<port>`."),
+            "fix": format!("Give `serve` each `{flag}` written `{written}`."),
             "next_actions": [testing::describe_action()],
         });
         assert_eq!((exit, said), (2, refused), "{flag} {value}");
@@ -300,8 +304,8 @@ fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
             json!({"part": "front", "listen": "127.0.0.1:0"}),
         ),
         (
-            "serve --part front --metrics 127.0.0.1:0",
-            json!({"part": "front", "listen": "127.0.0.1:7171", "metrics": "127.0.0.1:0"}),
+            "serve --part front --metrics 127.0.0.1:7172",
+            json!({"part": "front", "listen": "127.0.0.1:7171", "metrics": "127.0.0.1:7172"}),
         ),
         ("serve --part engine", json!({"part": "engine"})),
     ];

@@ -17,10 +17,20 @@ use crate::words::{Choice, Flag, Given, Written};
 /// Where `serve` listens where `--listen` does not say: the loopback address, so that no other machine reaches it.
 pub(crate) const LISTEN: &str = "127.0.0.1:7171";
 
-/// An address to listen on, `--listen`'s or `--metrics`'s, as a word of a line. A value that does not read as one is never said back, since it may be a database's address with its password, given to the wrong flag.
+/// An address to listen on, `--listen`'s, as a word of a line. A value that does not read as one is never said back, since it may be a database's address with its password, given to the wrong flag.
 pub(crate) const ADDRESS: Written = Written {
     how: "<IP address>:<port>",
     reads: |word| word.parse::<SocketAddr>().is_ok(),
+    found: None,
+};
+
+/// The address of the front's metrics, `--metrics`'s, as a word of a line: an [`ADDRESS`] whose port is not 0, since the system would choose one in its place, and nothing that the program says would tell which.
+pub(crate) const METRICS: Written = Written {
+    how: "<IP address>:<port from 1>",
+    reads: |word| {
+        word.parse::<SocketAddr>()
+            .is_ok_and(|address| address.port() != 0)
+    },
     found: None,
 };
 
@@ -75,7 +85,7 @@ pub trait Serve {
     ) -> Result<Served, Box<Refused>>;
 }
 
-/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address is wrong is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens, and that of the metrics only where the line gives one; and none of the engine.
+/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address is wrong, or that gives the front one address for two, as [`apart`] says, is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens, and that of the metrics only where the line gives one; and none of the engine.
 pub(crate) fn answer(
     named: &dyn Addresses,
     serve: &dyn Serve,
@@ -87,7 +97,7 @@ pub(crate) fn answer(
         return misread(&SERVE, &ADDRESS.unread("--listen"));
     };
     let Ok(metrics) = given.value("--metrics").map(str::parse).transpose() else {
-        return misread(&SERVE, &ADDRESS.unread("--metrics"));
+        return misread(&SERVE, &METRICS.unread("--metrics"));
     };
     let part = match given.value(PART.name) {
         None => return misread(&SERVE, &PART.left_out()),
@@ -96,16 +106,14 @@ pub(crate) fn answer(
         Some(_) => return misread(&SERVE, &PARTS.unread(PART.name)),
     };
     let mut args = SERVE.args(given);
-    match part {
-        Part::Front {
-            listen: _,
-            metrics: _,
-        } => {
+    let apart = match part {
+        Part::Front { listen, metrics } => {
             args.insert("listen".to_owned(), Value::from(listening));
+            apart(listen, metrics)
         }
-        Part::Engine => {}
-    }
-    let database = match database(given.value("--database"), named) {
+        Part::Engine => Ok(()),
+    };
+    let database = match apart.and_then(|()| database(given.value("--database"), named)) {
         Ok(database) => database,
         Err(refused) => return refused.envelope(&SERVE, args, None),
     };
@@ -113,4 +121,24 @@ pub(crate) fn answer(
         Ok(served) => Envelope::answered(&SERVE.line(), served, Vec::new()).with_args(args),
         Err(refused) => refused.envelope(&SERVE, args, Some(SERVE.again(given))),
     }
+}
+
+/// Holds the front's two addresses, `listen`, where it answers requests, and `metrics`, where it answers its metrics if the line gives one, to a port of its own each. Two spellings that the system may take for one, as `0.0.0.0` and `127.0.0.1` at one port, are not judged: where the system refuses the second of them, the front answers that it is held.
+///
+/// # Errors
+///
+/// `usage` where the two are one address and port.
+fn apart(listen: SocketAddr, metrics: Option<SocketAddr>) -> Result<(), Box<Refused>> {
+    if metrics != Some(listen) {
+        return Ok(());
+    }
+    let refused = Refused::usage(
+        &format!(
+            "The front would answer requests and its metrics at one address, `{listen}`, and each needs a port of its own."
+        ),
+        &format!(
+            "Give `--metrics` another port than that of `--listen`, which is `{LISTEN}` where the line leaves it out."
+        ),
+    );
+    Err(refused.told([("argument", Value::from("--metrics"))]))
 }

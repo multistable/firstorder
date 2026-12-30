@@ -76,7 +76,7 @@ fn text(runs_out: Option<i64>) -> String {
     )
 }
 
-/// Reads why `metrics`, the address that `--metrics` gives, could not be listened on, and names that flag: held already, `address_taken`, by another program or by this one, which listens at the address of `--listen` before; for any other reason, `usage`, with the system's words, since the address is what is wrong.
+/// Reads why `metrics`, the address that `--metrics` gives, could not be listened on, and names that flag: held already, `address_taken`, by another program, or by this one, which listens at the address of `--listen` before, where the two are spelled apart and the system takes them for one; for any other reason, `usage`, with the system's words, since the address is what is wrong.
 pub(super) fn unbound(error: &io::Error, metrics: SocketAddr) -> Box<Refused> {
     let unbound = if error.kind() == ErrorKind::AddrInUse {
         Refused::new(

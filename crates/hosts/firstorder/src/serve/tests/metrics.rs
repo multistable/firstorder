@@ -2,15 +2,19 @@
 //! What the front's metrics answer, served in the test's own process beside a front that ends when the test has asked what it asks: which numbers, where the database does not answer, at which path, and until when. That `serve` mounts them at the address of `--metrics` alone, and refuses one that it cannot take, is held by the built program's tests, in `tests/firstorder/serve/metrics.rs`.
 
 use std::collections::BTreeSet;
+use std::future::pending;
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
+use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
+use axum::routing::get;
 use flow_application::hold_lease;
 use flow_infrastructure::{PostgresCell, PostgresFleet};
 use pg::{TestDatabase, Timeouts};
 use tokio::net::TcpListener;
+use tokio::sync::Notify;
 use tokio::time::error::Elapsed;
 
 use super::mounts::mounted;
@@ -229,4 +233,31 @@ async fn the_metrics_address_answers_the_metrics_alone_and_ends_with_the_front()
         assert_eq!(answered, bare(404), "{path}");
     }
     assert!(TcpStream::connect(listen).is_err());
+}
+
+/// The front ends without a scrape that still waits, as for a database that says nothing: no stop waits for what the metrics' address has yet to answer.
+///
+/// Scenario: beside a front, at the metrics' address, `/metrics` is answered by what never answers, in the place of the program's own, whose read ends after 5 s; it is asked for, and, once its server has the request, the front ends, while the connection stands open.
+///
+/// Expected behavior:
+/// - the two servers have ended within the test's wait of 2 s, and so well inside those 5 s.
+#[tokio::test]
+async fn the_front_ends_without_a_scrape_that_waits() {
+    let asked = Arc::new(Notify::new());
+    let waiting = Arc::clone(&asked);
+    let silent = async move || {
+        waiting.notify_one();
+        pending::<()>().await;
+    };
+    let metrics = Router::new().route("/metrics", get(silent));
+
+    let ending = scraped(metrics, async |listen| {
+        let mut scrape = connected(listen);
+        write!(scrape, "GET /metrics HTTP/1.1\r\nHost: firstorder\r\n\r\n").unwrap();
+        asked.notified().await;
+        scrape
+    });
+    let ended = tokio::time::timeout(WAIT, ending).await;
+
+    assert!(ended.is_ok(), "{ended:?}");
 }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `--metrics` of `serve`, by the built program: the metrics are answered at the address that it gives and at no other, end with the front, and an address that cannot be taken is refused by that flag's name before anything connects. What they answer is held beside the router, in `src/serve/tests/metrics.rs`.
+//! `--metrics` of `serve`, by the built program: the metrics are answered at the address that it gives and at no other, end with the front, an address that cannot be taken is refused by that flag's name before anything connects, and one that the front answers requests at before anything is opened. What they answer is held beside the router, in `src/serve/tests/metrics.rs`.
 
 use std::net::{SocketAddr, TcpListener, TcpStream};
 
@@ -71,55 +71,73 @@ async fn the_front_answers_its_metrics_at_their_own_address_and_never_where_it_l
     assert!(TcpStream::connect(metrics).is_err());
 }
 
-/// Runs `serve` of the built program for its front, told `listen` and `metrics`, on a database at an address that cannot be reached, and returns the status that it exits with and its answer, which the committed schema admits.
-fn refused(listen: &str, metrics: &str) -> (Option<i32>, Value) {
-    let mut command = serve(&["--part", "front", "--listen", listen, "--metrics", metrics]);
+/// Runs `serve` of the built program for its front, given `flags` too, on a database at an address that cannot be reached, and returns the status that it exits with and its answer, which the committed schema admits.
+fn refused(flags: &[&str]) -> (Option<i32>, Value) {
+    let mut command = serve(&["--part", "front"]);
+    command.args(flags);
     command.env(VARIABLE, NOWHERE);
     let (exit, answer) = ended(&mut command);
     assert!(admitted(SCHEMA, &answer), "{answer}");
     (exit, answer)
 }
 
-/// Asserts that `run`, how a run of [`refused`] ended, is the refusal of `address` as one of the metrics that is held already, whole.
-fn assert_held(address: &str, run: &(Option<i32>, Value)) {
-    let (exit, answer) = run;
-    let refusal = json!({
-        "code": "address_taken",
-        "class": "conflict",
-        "message": format!("The address that `--metrics` gives, `{address}`, is held already, by another program or by this one's `--listen`."),
-        "retryable": false,
-        "details": {"metrics": address},
-    });
-    let fix =
-        "Give `--metrics` an address that nothing holds, or stop the program that holds this one.";
-    assert_eq!(*exit, Some(4), "{answer}");
-    assert_eq!((&answer["error"], &answer["fix"]), (&refusal, &json!(fix)));
-}
-
-/// An address of the metrics that is held already is refused `address_taken` before anything connects, by the name of the flag that gave it, whether another program holds it or this one's own `--listen` does.
+/// An address of the metrics that another program holds is refused `address_taken` before anything connects, by the name of the flag that gave it.
 ///
-/// Scenario: the test holds an address of the loopback, and the program is told it for its metrics, its database named by an address that cannot be reached; then the program is told one address, which nothing holds, both to listen on and for its metrics.
+/// Scenario: the test holds an address of the loopback, and the program is told it for its metrics, its database named by an address that cannot be reached.
 ///
 /// Expected behavior:
-/// - each exits 4 with one line: the refusal `address_taken`, not to be tried again as it was sent, and not `away`, since it listens before it connects;
+/// - it exits 4 with one line: the refusal `address_taken`, not to be tried again as it was sent, and not `away`, since it listens before it connects;
 /// - its message names `--metrics` and the address, and says that another program holds it or this one's `--listen` does; its fix names `--metrics`; and its details give the address, under `metrics`.
 #[test]
 fn an_address_of_the_metrics_that_is_held_is_refused_by_its_flag_before_anything_connects() {
     let held = TcpListener::bind(LOOPBACK).unwrap();
     let taken = held.local_addr().unwrap().to_string();
-    assert_held(&taken, &refused(LOOPBACK, &taken));
 
-    let twice = (0..TRIES).map(|_| {
-        let one = let_go().to_string();
-        let run = refused(&one, &one);
-        (one, run)
+    let (exit, answer) = refused(&["--listen", LOOPBACK, "--metrics", &taken]);
+
+    let refusal = json!({
+        "code": "address_taken",
+        "class": "conflict",
+        "message": format!("The address that `--metrics` gives, `{taken}`, is held already, by another program or by this one's `--listen`."),
+        "retryable": false,
+        "details": {"metrics": taken},
     });
-    // Where another program took the port in between, the program is refused it to listen on.
-    let (one, run) = twice
-        .into_iter()
-        .find(|(_, (_, answer))| answer["error"]["details"]["listen"].is_null())
-        .expect("the program takes the address to listen on, and then finds it held");
-    assert_held(&one, &run);
+    let fix =
+        "Give `--metrics` an address that nothing holds, or stop the program that holds this one.";
+    assert_eq!(exit, Some(4), "{answer}");
+    assert_eq!((&answer["error"], &answer["fix"]), (&refusal, &json!(fix)));
+}
+
+/// One address and port both for the requests and for the metrics is refused as what the line gets wrong, before anything is opened, whether the line gives `--listen` or leaves it to its default: each needs a port of its own.
+///
+/// Scenario: the test holds an address of the loopback, and the program is told it both to listen on and for its metrics; then the program is told, for its metrics alone, the address that it listens on where no line says; its database is named each time by an address that cannot be reached.
+///
+/// Expected behavior:
+/// - each exits 2 with one line, the refusal `usage`: not `address_taken`, though the test holds the first address, and not `away`;
+/// - its message gives the address and says that each needs a port of its own; its fix names both flags and the default of `--listen`; its details name `--metrics`, under `argument`; and its arguments give the address twice.
+#[test]
+fn one_address_for_the_requests_and_the_metrics_is_refused_before_anything_is_opened() {
+    let held = TcpListener::bind(LOOPBACK).unwrap();
+    let taken = held.local_addr().unwrap().to_string();
+    let default = "127.0.0.1:7171";
+
+    let given = refused(&["--listen", &taken, "--metrics", &taken]);
+    let left = refused(&["--metrics", default]);
+
+    for (address, (exit, answer)) in [(taken.as_str(), given), (default, left)] {
+        let refusal = json!({
+            "code": "usage",
+            "class": "usage",
+            "message": format!("The front would answer requests and its metrics at one address, `{address}`, and each needs a port of its own."),
+            "retryable": false,
+            "details": {"argument": "--metrics"},
+        });
+        let fix = "Give `--metrics` another port than that of `--listen`, which is `127.0.0.1:7171` where the line leaves it out.";
+        let args = json!({"part": "front", "listen": address, "metrics": address});
+        assert_eq!(exit, Some(2), "{answer}");
+        assert_eq!((&answer["error"], &answer["fix"]), (&refusal, &json!(fix)));
+        assert_eq!(answer["args"], args);
+    }
 }
 
 /// An address of the metrics that is not this machine's is refused `usage` before anything connects, with the system's own words and a fix that names `--metrics`.
@@ -131,7 +149,7 @@ fn an_address_of_the_metrics_that_is_held_is_refused_by_its_flag_before_anything
 /// - its fix names `--metrics`, and its details give the address, under `metrics`.
 #[test]
 fn an_address_of_the_metrics_that_is_not_this_machines_is_usage() {
-    let (exit, answer) = refused(LOOPBACK, "192.0.2.1:7172");
+    let (exit, answer) = refused(&["--listen", LOOPBACK, "--metrics", "192.0.2.1:7172"]);
 
     assert_eq!(exit, Some(2), "{answer}");
     assert_eq!(answer["error"]["code"], "usage");
