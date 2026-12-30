@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of its port's suite, each on a fresh database of the flow's shape.
+//! The store on Postgres, held to each clause of its port's suite, each on a fresh database of the flow's shape; those of the effects stand in `effects`.
+
+mod effects;
 
 use flow_ports::suite;
 

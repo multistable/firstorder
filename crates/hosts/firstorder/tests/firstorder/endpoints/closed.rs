@@ -13,7 +13,9 @@ use wire::access::{At, GrantGiven, GrantId, To};
 use wire::board::ActorId;
 
 use crate::calls::{CARD, OTHER};
-use crate::calls::{by, cards_of, create, feed_of, http, kept_token, pairs, read, served};
+use crate::calls::{
+    by, cards_of, create, feed_of, http, kept_token, pairs, policy_of, read, served,
+};
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
 
@@ -103,6 +105,20 @@ impl Doors {
         assert_eq!((closed.0, closed.1.to_string()), unstated);
     }
 
+    /// Holds that Rosa, once she is a member, is refused the whole policy, which states `ops`, for the first permission of its read that she lacks, and that nothing of the refusal says the board's id or its prefix.
+    fn refuses_the_policy(&self) {
+        let (status, refused) = policy_of(LOCAL, self.listen, &self.rosa);
+
+        let said = refused.to_string();
+        assert!(!said.contains("ops") && !said.contains("OPS"), "{said}");
+        let error = &refused["error"];
+        assert_eq!(
+            (status, &error["code"], &error["details"]["permission"]),
+            (403, &json!("not_permitted"), &json!("member.read"))
+        );
+        assert_eq!(refused.get("result"), None, "{refused}");
+    }
+
     /// Returns the codes of what the admin is refused as they give the first card to `actor`, as its owner and as its engineer.
     fn named(&self, actor: ActorId) -> [Value; 2] {
         [("set-owner", "owner"), ("assign", "engineer")].map(|(name, field)| {
@@ -146,14 +162,15 @@ async fn made_member(test: &TestDatabase, member: ActorId) {
     unit.finish().await.unwrap();
 }
 
-/// A board that the policy closes tells a member who holds nothing on it nothing, by any endpoint: its card is as one that is not there, by its id and by its key, for a read and for a command; the feed leaves its lines out; a create that names no board does not count it; a create that grows out of its card takes nothing from it; and the member is named neither the card's owner nor its engineer. An id of its card on an open card says that a card exists, and nothing more.
+/// A board that the policy closes tells a member who holds nothing on it nothing, by any endpoint: its card is as one that is not there, by its id and by its key, for a read and for a command; the feed leaves its lines out; a create that names no board does not count it; a create that grows out of its card takes nothing from it; the whole policy, which states the board, is refused; and the member is named neither the card's owner nor its engineer. An id of its card on an open card says that a card exists, and nothing more.
 ///
-/// Scenario: the program serves the organisation `local`, whose policy closes the board `ops` and leaves `fo` open. Its first admin creates a card on `ops`, whose key is `OPS-1`, and another on `fo`, which grows out of it. Rosa, whom the policy does not list, creates a card that names no board, and is then given the role `member`. She reads the first card, and comments on it, by its id and by its key; reads the second; reads the feed, whole and of the first card; creates a card that names no board, one on `ops`, and one that grows out of the first card; and the admin gives her the first card as its owner and as its engineer.
+/// Scenario: the program serves the organisation `local`, whose policy closes the board `ops` and leaves `fo` open. Its first admin creates a card on `ops`, whose key is `OPS-1`, and another on `fo`, which grows out of it. Rosa, whom the policy does not list, creates a card that names no board, and is then given the role `member`. She reads the first card, and comments on it, by its id and by its key; reads the second; reads the feed, whole and of the first card; reads the whole policy; creates a card that names no board, one on `ops`, and one that grows out of the first card; and the admin gives her the first card as its owner and as its engineer.
 ///
 /// Expected behavior:
 /// - each read of the first card, and each comment, is 404 `no_card`, in the words of a card that is not there;
 /// - the second is read, and holds the first's id as what it grew out of; the feed holds lines of the second card and none of the first, and of the first alone no line; and none of the three holds the first's key or its title;
 /// - each create that names no board makes its card on `fo`, before she is a member and after; and the one on `ops` is refused `bad_ref`, in the words of a board that the policy does not state;
+/// - the read of the whole policy is 403 `not_permitted`, whose details name `member.read`, and holds no policy, and neither the id nor the prefix of `ops`;
 /// - the card that grows out of the first holds its id, and is reported by Rosa, not by the first's reporter;
 /// - she is refused as the first's owner, `not_an_owner`, and as its engineer, `not_an_engineer`.
 #[tokio::test]
@@ -178,6 +195,7 @@ async fn a_closed_board_tells_a_member_without_a_grant_nothing_by_any_endpoint()
     doors.hides("OPS-1", "OPS-9");
     doors.tells_an_id_alone();
     doors.refuses_a_create_on_the_closed_board();
+    doors.refuses_the_policy();
     let as_member = doors.rosas(&id(4), &json!({}));
     let grown = doors.rosas(&id(6), &json!({ "board": "fo", "from": CARD }));
     let named = doors.named(rosa);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What access's check says of a caller beside the permissions that their command asks: whether they read a card, the card that a create grows out of among them, whether they hold one permission on a board or at the organisation, and which boards they see. A read of a door's is judged here, and so is what a command names beside its card, each on the board that [`as_checked`] makes of the policy's, so that a board closed to a command is closed to a read.
+//! What access's check says of a caller beside the permissions that their command asks: whether they read a card, the card that a create grows out of among them, whether they hold one permission, or each of several, on a board or at the organisation, and which boards they see. A read of a door's is judged here, and so is what a command names beside its card, each on the board that [`as_checked`] makes of the policy's, so that a board closed to a command is closed to a read.
 
 use access_application::{
     Asker, Board as Judged, Card as Checked, Failure, Grants, Missing, Refused, Resource, Step,
@@ -38,6 +38,21 @@ impl<'a> Asking<'a> {
         permission: Permission,
         target: Target,
     ) -> Result<(Unit, Result<(), Refused>), Failure> {
+        self.holds_each(access, unit, &[permission], target).await
+    }
+
+    /// Asks whether the caller holds each of `permissions`, one at the least, on `target`, on the grants that `unit` reads by `access`: a refusal is of the first in their order that the caller lacks.
+    ///
+    /// # Errors
+    ///
+    /// Access's failure, as its calls say.
+    pub(crate) async fn holds_each<Unit, G: Grants<Unit>>(
+        &self,
+        access: &G,
+        unit: Unit,
+        permissions: &[Permission],
+        target: Target,
+    ) -> Result<(Unit, Result<(), Refused>), Failure> {
         let asker = Asker {
             organisation: self.sender.organisation,
             caller: self.sender.caller,
@@ -49,7 +64,7 @@ impl<'a> Asking<'a> {
             organisation: self.sender.organisation.clone(),
             target,
         };
-        access_application::permitted(access, unit, &asker, &[permission], &resource).await
+        access_application::permitted(access, unit, &asker, permissions, &resource).await
     }
 
     /// Asks whether the caller reads the card that the store read as `read`: `card.read` on the card, with who each person is to it. A card that holds a newer program's line says its board alone, so nobody is anyone to it: it is asked of by the id `named`, by which a turn sees its own card, and where it was named by its key, which holds no id, on its board.

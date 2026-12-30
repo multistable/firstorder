@@ -1,0 +1,251 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What a try makes of an effect: when it begins and ends, whether what comes back from it stands, and when the effect is due again, after a try that was settled, one that nothing settled and one that could not begin.
+
+use firstorder_flow_domain::{EffectId, EffectKind, KeptEffect, Standing, TRY_SECONDS};
+use wire::board::CardId;
+
+use crate::fixtures::at;
+
+/// Returns the first card's read of its pulls, never tried and due at noon.
+fn owed() -> KeptEffect {
+    KeptEffect {
+        id: EffectId::numbered(1),
+        card: CardId::numbered(1),
+        kind: EffectKind::ReadPulls,
+        tries: 0,
+        due: at(0),
+        ends: None,
+        failing_since: None,
+    }
+}
+
+/// Each kind keeps its number, and a number that this program gave to none reads as no kind.
+///
+/// Scenario: the number of each kind; and the kind of each number from 0 to 2.
+///
+/// Expected behavior:
+/// - the read of a card's pulls is 1;
+/// - 1 reads as it, and 0 and 2 as none.
+#[test]
+fn a_kinds_number_is_its_own_for_good() {
+    let numbers = EffectKind::ALL.map(EffectKind::number);
+    let kinds = [0, 1, 2].map(EffectKind::of);
+
+    assert_eq!(numbers, [1]);
+    assert_eq!(kinds, [None, Some(EffectKind::ReadPulls), None]);
+}
+
+/// A try begins once the effect is due, and the next only once the one before was settled or its time has gone; a try whose time went by failed at its end, and the effect waits after it as after any failure.
+///
+/// Scenario: an effect due at noon is tried a second before noon, and at noon; what that left is tried a second before the least time after that try's end, and then.
+///
+/// Expected behavior:
+/// - before noon it answers noon, and nothing begins;
+/// - at noon its first try begins, and ends 3 minutes on; where nothing settles it, the effect is due 10 seconds after that end;
+/// - before that time it answers that time; then its second try begins, and the effect fails since the first's end.
+#[test]
+fn a_try_begins_once_due_and_the_next_once_its_time_has_gone() {
+    let first = KeptEffect {
+        tries: 1,
+        due: at(190),
+        ends: Some(at(180)),
+        ..owed()
+    };
+
+    assert_eq!(
+        KeptEffect {
+            due: at(1),
+            ..owed()
+        }
+        .tried(at(0)),
+        Err(at(1))
+    );
+    assert_eq!(owed().tried(at(0)), Ok(first));
+    assert_eq!(first.tried(at(189)), Err(at(190)));
+    assert_eq!(
+        first.tried(at(190)),
+        Ok(KeptEffect {
+            tries: 2,
+            due: at(560),
+            ends: Some(at(370)),
+            failing_since: Some(at(180)),
+            ..owed()
+        })
+    );
+    assert_eq!(TRY_SECONDS, 180);
+}
+
+/// Tries that nothing settles fail one after another, each at its end, and the effect waits after each for as long as they have been failing, no sooner than 10 seconds and no later than 15 minutes; so an effect whose every try is lost takes ever less of the engine.
+///
+/// Scenario: an effect due at noon is tried as it falls due, five times, and nothing settles a try; and an effect that has failed since a minute before is tried so at noon.
+///
+/// Expected behavior:
+/// - the tries begin at 0, 190, 560, 1 300 and 2 380 seconds, each waiting after the end of the one before by 10 seconds, then 190, 560 and 900, and the effect fails since the first's end;
+/// - the other effect waits 4 minutes after its try's end, and fails since when it did.
+#[test]
+fn a_try_that_nothing_settles_failed_at_its_end_and_the_distance_grows() {
+    let mut effect = owed();
+    let mut begun = Vec::new();
+    for _ in 1..=5 {
+        let begins = effect.next();
+        effect = effect.tried(begins).unwrap();
+        begun.push((begins, effect.ends));
+    }
+    let failing = KeptEffect {
+        due: at(60),
+        failing_since: Some(at(0)),
+        ..owed()
+    };
+
+    let expected = [
+        (0, 180),
+        (190, 370),
+        (560, 740),
+        (1_300, 1_480),
+        (2_380, 2_560),
+    ];
+    assert_eq!(
+        begun,
+        expected.map(|(begins, ends)| (at(begins), Some(at(ends))))
+    );
+    assert_eq!(effect.failing_since, Some(at(180)));
+    assert_eq!(
+        failing.tried(at(60)),
+        Ok(KeptEffect {
+            tries: 1,
+            due: at(480),
+            ends: Some(at(240)),
+            ..failing
+        })
+    );
+}
+
+/// The failure to begin a try puts the effect off as a try's failure does, after as long as it has been failing, and changes nothing where a try runs or where the effect was put off meanwhile.
+///
+/// Scenario: an effect due at noon fails so at noon, at 10 seconds and at 100; one whose try nothing settled fails so 20 seconds after that try's end; and one whose try runs, one that is due later, and the first once more a second before it is due, fail so.
+///
+/// Expected behavior:
+/// - the first fails since noon, and is due at 10 seconds, at 20 and at 200, with no try;
+/// - the second fails since its try's end, 180 seconds, is due 20 seconds on, and keeps its try's number;
+/// - nothing changes of the others.
+#[test]
+fn the_failure_to_begin_a_try_puts_the_effect_off_as_any_failure() {
+    let put_off = |due| KeptEffect {
+        due: at(due),
+        failing_since: Some(at(0)),
+        ..owed()
+    };
+    let tried = KeptEffect {
+        tries: 1,
+        due: at(190),
+        ends: Some(at(180)),
+        ..owed()
+    };
+
+    assert_eq!(owed().untried(at(0)), Some(put_off(10)));
+    assert_eq!(put_off(10).untried(at(10)), Some(put_off(20)));
+    assert_eq!(put_off(20).untried(at(100)), Some(put_off(200)));
+    assert_eq!(
+        tried.untried(at(200)),
+        Some(KeptEffect {
+            due: at(220),
+            failing_since: Some(at(180)),
+            ..tried
+        })
+    );
+    assert_eq!(tried.untried(at(100)), None);
+    assert_eq!(put_off(200).untried(at(199)), None);
+}
+
+/// What a try brings back stands while it is the row's last try and has not ended.
+///
+/// Scenario: an effect's first try, begun at noon, comes back a second before its end, at its end, once a second try began, once another settled it, once its row was removed, and once its card owes the effect anew under another id.
+///
+/// Expected behavior:
+/// - it stands before its end, and is late at it;
+/// - it is overtaken by each of the others, before its end or not.
+#[test]
+fn what_a_try_brings_stands_until_it_ends_or_is_overtaken() {
+    let first = KeptEffect {
+        tries: 1,
+        ends: Some(at(180)),
+        ..owed()
+    };
+    let second = KeptEffect { tries: 2, ..first };
+    let settled = KeptEffect {
+        ends: None,
+        ..first
+    };
+    let anew = KeptEffect {
+        id: EffectId::numbered(2),
+        ..first
+    };
+
+    assert_eq!(first.standing(Some(&first), at(179)), Standing::Stands);
+    assert_eq!(first.standing(Some(&first), at(180)), Standing::Late);
+    for kept in [Some(second), Some(settled), Some(anew), None] {
+        let standing = first.standing(kept.as_ref(), at(1));
+        assert_eq!(standing, Standing::Overtaken, "{kept:?}");
+    }
+}
+
+/// A try that did what it was to do leaves the effect due at the time given, and failing no more; one that failed leaves it due after as long as it has failed, never before the outside takes a question again.
+///
+/// Scenario: at 100 seconds past noon, the try of an effect that has failed since noon is settled as done, due at 900; and as failed, where the outside takes a question again at once, and at 260; and the try of one that never failed is settled as failed.
+///
+/// Expected behavior:
+/// - done, it is due at 900, with no try and no failing since;
+/// - failed, it is due 100 seconds on, at 200, and at 260 where the outside takes no question before; and it fails since noon still;
+/// - failed for the first time, it is due 10 seconds on, and fails since then.
+#[test]
+fn a_settled_try_says_when_the_effect_is_due_again() {
+    let tried = KeptEffect {
+        tries: 3,
+        ends: Some(at(200)),
+        ..owed()
+    };
+    let failing = KeptEffect {
+        failing_since: Some(at(0)),
+        ..tried
+    };
+    let settled = |due, failing_since| KeptEffect {
+        due: at(due),
+        ends: None,
+        failing_since,
+        ..tried
+    };
+
+    let now = at(100);
+    assert_eq!(failing.done(at(900)), settled(900, None));
+    assert_eq!(failing.failed(now, now), settled(200, Some(at(0))));
+    assert_eq!(failing.failed(now, at(260)), settled(260, Some(at(0))));
+    assert_eq!(tried.failed(now, now), settled(110, Some(now)));
+}
+
+/// An effect is hurried only where it waits for its time alone.
+///
+/// Scenario: an effect due 15 minutes past noon is hurried at noon: as it waits, while a try of it runs, and since its last try failed; and one that is due at noon already.
+///
+/// Expected behavior:
+/// - it is due at noon where it only waits;
+/// - nothing changes of the others.
+#[test]
+fn only_an_effect_that_waits_for_its_time_is_hurried() {
+    let waiting = KeptEffect {
+        due: at(900),
+        ..owed()
+    };
+    let tried = KeptEffect {
+        ends: Some(at(180)),
+        ..waiting
+    };
+    let failing = KeptEffect {
+        failing_since: Some(at(0)),
+        ..waiting
+    };
+
+    assert_eq!(waiting.hurried(at(0)), Some(owed()));
+    assert_eq!(tried.hurried(at(0)), None);
+    assert_eq!(failing.hurried(at(0)), None);
+    assert_eq!(owed().hurried(at(0)), None);
+}
