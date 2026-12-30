@@ -59,6 +59,14 @@ fn word_of(endpoint: &Endpoint) -> Option<&'static str> {
     }
 }
 
+/// Returns what the details of the refusal of `endpoint`'s request quote of it: of the making of a pool, the pool of its path and a slot of its body; of any other, nothing that this test asks for.
+fn quoted_by(endpoint: &Endpoint) -> &'static [&'static str] {
+    match endpoint.takes {
+        Takes::Write(_) => &["`main`", "three"],
+        Takes::Nothing | Takes::Command(_) | Takes::Call(_) => &[],
+    }
+}
+
 /// Returns each request that the table's endpoints take, as its endpoint, the key that it is sent under and its body: of a command, one for each sample of its arguments, of a read, one without a body, of the making of a pool, one whose refusal quotes the id of its address and what its body holds, and of a pool's runner (of a pool), its one call.
 fn requests() -> Vec<(&'static Endpoint, String, Option<Value>)> {
     let commands: Vec<Value> = board::Command::samples()
@@ -169,11 +177,9 @@ async fn the_typescript_client_calls_each_endpoint_of_the_table() {
         if let Some(word) = word_of(endpoint) {
             assert_eq!(answer["command"], word, "{answer}");
         }
-        if matches!(endpoint.takes, Takes::Write(_)) {
-            let said = answer["error"]["details"].to_string();
-            for sent in ["`main`", "three"] {
-                assert!(said.contains(sent), "{answer}");
-            }
+        let said = answer["error"]["details"].to_string();
+        for sent in quoted_by(endpoint) {
+            assert!(said.contains(sent), "{answer}");
         }
         let (shape, each) = match endpoint.answers {
             Answers::Envelope(shape) => (shape, slice::from_ref(answer)),

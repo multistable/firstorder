@@ -55,14 +55,16 @@ impl PoolMaker for Standing {
                 .into_iter()
                 .any(|r#type| shown.hash() == token(r#type, "local", byte).hash())
         };
-        ready(if let Does::KnowsNobody(failure) = &self.does {
-            Err(failure.clone())
-        } else if is(LIVE) {
-            Ok(Ok(ActorId::numbered(1)))
+        let bearer = if is(LIVE) {
+            Ok(ActorId::numbered(1))
         } else if is(ENDED) {
-            Ok(Err(NoBearer::Ended))
+            Err(NoBearer::Ended)
         } else {
-            Ok(Err(NoBearer::Unknown))
+            Err(NoBearer::Unknown)
+        };
+        ready(match &self.does {
+            Does::KnowsNobody(failure) => Err(failure.clone()),
+            Does::Keeps | Does::Refuses | Does::Fails(_) => Ok(bearer),
         })
     }
 
