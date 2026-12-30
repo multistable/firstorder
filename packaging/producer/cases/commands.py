@@ -3,6 +3,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -186,6 +187,32 @@ def workflow_cases(release: Release) -> Cases:
             )
         )
     return results
+
+
+def published_case() -> Cases:
+    """The case of the charts of `image.yml`: the job that packs them takes the
+    list of `chart-matrix` alone, and hands that same list on as the matrix of
+    the job that pushes them, so that no chart is packed and not pushed. It
+    reads each line of the workflow that sets or takes the list, and runs none."""
+    workflow = (ROOT / ".github" / "workflows" / "image.yml").read_text(encoding="utf-8")
+    lines = [line.strip() for line in workflow.splitlines()]
+    pack = "python3 -I packaging/package.py"
+    return [
+        (
+            "`image.yml` packs each chart that `chart-matrix` names, and pushes each that it packs",
+            [line for line in lines if re.match(r"matrix[:=]|[^#]*\bfolders\b", line)]
+            == [
+                "matrix: ${{ steps.pack.outputs.matrix }}",
+                f"matrix=$({pack} chart-matrix)",
+                'mapfile -t folders < <(jq -r \'"charts/" + .include[].chart\' <<< "$matrix")',
+                (
+                    f'{pack} charts --version "$VERSION" --image "$image" '
+                    '--out packages "${folders[@]}"'
+                ),
+                "matrix: ${{ fromJSON(needs.charts.outputs.matrix) }}",
+            ],
+        )
+    ]
 
 
 def door_case(release: Release) -> Cases:

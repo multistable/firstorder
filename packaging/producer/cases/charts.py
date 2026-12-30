@@ -14,7 +14,7 @@ import tempfile
 from pathlib import Path
 
 from producer.cases.outcomes import Cases, command, refusal
-from producer.charts import charts
+from producer.charts import Merge, chart_folders, charts
 from producer.files import write_bytes
 from producer.release import PROGRAM_CRATE, ROOT, Release
 
@@ -23,9 +23,22 @@ REPOSITORY = "registry.invalid/owner/name"
 DIGEST = "sha256:" + "a1" * 32
 IMAGE = f"{REPOSITORY}@{DIGEST}"
 ZEROS = "sha256:" + "0" * 64
-# A chart as the tree holds one: its two files, with its placeholders.
+COMMIT = "c0" * 20
+MERGE = Merge(VERSION, IMAGE, COMMIT, "https://forge.invalid/owner/name")
+# A chart as the tree holds one: its two files, with its placeholders, and its page.
 CHART = "# A chart.\nname: some\nversion: 0.0.0\ntype: application\n"
 VALUES = f'# Values.\nimage:\n  repository: {REPOSITORY}\n  digest: "{ZEROS}"\n\nreplicas: 2\n'
+PAGE = "# A chart\n\nSee [the chart](Chart.yaml).\n"
+# A page with a link of each kind, and the same page as a package holds it.
+LINKED = (
+    "[A rule](../../docs/rules.md#one), [the docs](../../docs/), [below](#below) and "
+    "[helm](https://helm.invalid/a).\n\n[the rules]: ../../docs/rules.md\n"
+)
+RULES = f"{MERGE.repository}/blob/{COMMIT}/docs/rules.md"
+WHOLE = (
+    f"[A rule]({RULES}#one), [the docs]({MERGE.repository}/tree/{COMMIT}/docs), [below](#below) "
+    f"and [helm](https://helm.invalid/a).\n\n[the rules]: {RULES}\n"
+)
 
 
 def stand_in_helm(chart: Path, out: Path) -> None:
@@ -53,28 +66,37 @@ def published(release: Release) -> str:
 
 def verdicts(release: Release, folder: Path) -> list[tuple[str, str]]:
     """Each chart of `folder`, by its path from the folder above, with why the
-    packaging would refuse to pack it at a merge, or nothing where it would
-    pack it. Each is packed as `package.py charts` packs it, but by the
-    stand-in for helm, and outside the tree."""
-    image = f"{published(release)}@{DIGEST}"
+    packaging would refuse to pack it at a merge, or that the page on
+    packaging does not lead to its page; or nothing, where neither is so. Each
+    is packed as `package.py charts` packs it, but by the stand-in for helm,
+    and outside the tree."""
+    merge = Merge(VERSION, f"{published(release)}@{DIGEST}", COMMIT, release.repository)
+    told = (folder.parent / "packaging" / "README.md").read_text(encoding="utf-8")
     found = []
     with tempfile.TemporaryDirectory() as out:
-        for chart in sorted(path.parent for path in folder.glob("*/Chart.yaml")):
-            why = refusal(
-                lambda chart=chart: charts(VERSION, image, [chart], Path(out), pack=stand_in_helm)
-            )
+        for chart in chart_folders(folder):
+            why = refusal(lambda chart=chart: charts(merge, [chart], Path(out), pack=stand_in_helm))
             said = why.removeprefix("package.py: ").replace(f"{folder.parent}/", "")
-            found.append((chart.relative_to(folder.parent).as_posix(), said))
+            name = chart.relative_to(folder.parent).as_posix()
+            if not said and f"](../{name}/README.md" not in told:
+                said = f"`packaging/README.md` has no link to `../{name}/README.md`, the page of a "
+                said += "chart that each merge publishes, so nobody is told of the chart there."
+            found.append((name, said))
     return found
 
 
-def laid(folder: Path, chart: str = CHART, values: str | None = VALUES) -> Path:
-    """The chart `some` in `folder`, which it returns, of the files `chart`
-    and `values`, and one template. With no `values`, it holds no such file."""
+def laid(
+    folder: Path, chart: str = CHART, values: str | None = VALUES, page: str | None = PAGE
+) -> Path:
+    """The chart `some` in `folder`, which it returns, of the files `chart`,
+    `values` and `page`, and one template. With no `values`, or no `page`, it
+    holds no such file."""
     write_bytes(folder / "some" / "Chart.yaml", chart.encode())
     write_bytes(folder / "some" / "templates" / "some.yaml", b"kind: Some\n")
     if values is not None:
         write_bytes(folder / "some" / "values.yaml", values.encode())
+    if page is not None:
+        write_bytes(folder / "some" / "README.md", page.encode())
     return folder / "some"
 
 
@@ -85,26 +107,32 @@ def again(values: str, repository: str) -> str:
 
 
 def read(package: Path, name: str) -> str:
-    """The file `name` of the chart that `package` holds."""
+    """The file `name` of the chart that `package` holds, or nothing where it
+    holds no such file."""
     with tarfile.open(package) as tar:
-        found = tar.extractfile(f"{package.name.removesuffix(f'-{VERSION}.tgz')}/{name}")
+        path = f"{package.name.removesuffix(f'-{VERSION}.tgz')}/{name}"
+        found = tar.extractfile(path) if path in tar.getnames() else None
         return found.read().decode() if found else ""
 
 
 def chart_cases() -> Cases:
     """A chart is packed with the merge's version and the image's digest, each
-    over its placeholder, as the same bytes whenever its files were written; a
-    chart whose placeholder is not where it is expected, or that gives again
-    what stands there, is refused, and so is an image that no digest names."""
+    over its placeholder, with the licence files and a page whose links are
+    whole, as the same bytes whenever its files were written; a chart whose
+    placeholder is not where it is expected, that gives again what stands
+    there, or whose page leads nowhere, is refused, and so is an image that no
+    digest names."""
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
-        some = laid(root / "tree")
+        for name in ("LICENSE", "NOTICE", "docs/rules.md"):
+            write_bytes(root / name, f"This is {name}.\n".encode())
+        some = laid(root / "tree", page=LINKED)
         before = [(path, path.read_bytes()) for path in some.rglob("*") if path.is_file()]
         packages = []
         for day in (1, 2):
             for path, _ in before:
                 os.utime(path, (day * 86_400, day * 86_400))
-            packages += charts(VERSION, IMAGE, [some], root / f"day-{day}", pack=stand_in_helm)
+            packages += charts(MERGE, [some], root / f"day-{day}", pack=stand_in_helm)
         return [
             (
                 "a chart is packed under its name and the merge's version, which it states",
@@ -116,6 +144,15 @@ def chart_cases() -> Cases:
                 read(packages[0], "values.yaml") == VALUES.replace(ZEROS, DIGEST),
             ),
             (
+                "a chart is packed with the repository's `LICENSE` and its `NOTICE`",
+                [read(packages[0], name) for name in ("LICENSE", "NOTICE")]
+                == ["This is LICENSE.\n", "This is NOTICE.\n"],
+            ),
+            (
+                "a chart's page is packed with each link to the tree whole, at the merge's commit",
+                read(packages[0], "README.md") == WHOLE,
+            ),
+            (
                 "a chart is packed as the same bytes, though its files were written a day apart",
                 packages[0].read_bytes() == packages[1].read_bytes(),
             ),
@@ -124,6 +161,7 @@ def chart_cases() -> Cases:
                 all(path.read_bytes() == data for path, data in before),
             ),
             *refusals(root),
+            *page_refusals(root),
         ]
 
 
@@ -187,9 +225,7 @@ def refusals(root: Path) -> Cases:
     ):
         some = laid(root / f"refused-{number}", chart, values)
         out = root / f"none-{number}"
-        heard = refusal(
-            lambda some=some, out=out: charts(VERSION, IMAGE, [some], out, pack=stand_in_helm)
-        )
+        heard = refusal(lambda some=some, out=out: charts(MERGE, [some], out, pack=stand_in_helm))
         file, _, words = said.partition(" ")
         results.append(
             (
@@ -203,7 +239,8 @@ def refusals(root: Path) -> Cases:
         ("by the digest of zeros, which no image has", f"{REPOSITORY}@{ZEROS}"),
         ("by a digest cut short", IMAGE[:-1]),
     ):
-        heard = refusal(lambda image=image: charts(VERSION, image, [some], out, pack=stand_in_helm))
+        merge = MERGE._replace(image=image)
+        heard = refusal(lambda merge=merge: charts(merge, [some], out, pack=stand_in_helm))
         results.append(
             (
                 f"an image that is named {what} is refused, and no chart is packed with it",
@@ -223,10 +260,41 @@ def refusals(root: Path) -> Cases:
     return results
 
 
+def page_refusals(root: Path) -> Cases:
+    """What the packaging refuses of a chart's page, each with nothing packed."""
+    results: Cases = []
+    for number, (what, page, said) in enumerate(
+        (
+            ("that has no page", None, "is not there"),
+            (
+                "whose page links a file that is not there",
+                "[Gone](../../docs/gone.md#one)\n",
+                "links `../../docs/gone.md#one`, which leads to nothing",
+            ),
+            (
+                "whose page links what is outside the repository",
+                "[Out](../../..)\n",
+                "links `../../..`, which leads to nothing",
+            ),
+        )
+    ):
+        some = laid(root / f"page-{number}", page=page)
+        out = root / f"no-page-{number}"
+        heard = refusal(lambda some=some, out=out: charts(MERGE, [some], out, pack=stand_in_helm))
+        results.append(
+            (
+                f"a chart {what} is refused, and is not packed",
+                f"`{some / 'README.md'}` {said}" in heard and not list(out.iterdir()),
+            )
+        )
+    return results
+
+
 def check_cases(release: Release) -> Cases:
     """The cases of `check --charts`, by which a chart that a merge could not
-    pack is refused before it: each in a stand-in for a checkout, which holds
-    this one's packaging and one chart, or none."""
+    pack, or that the page on packaging does not tell of, is refused before
+    it, and of `chart-matrix`: each in a stand-in for a checkout, which holds
+    this one's packaging and one chart, or none, or two."""
     values = VALUES.replace(REPOSITORY, published(release))
     moved = values.replace("  digest", "  tag: none\n  digest")
     asked = ("check", "--charts", "--format", "json")
@@ -235,8 +303,14 @@ def check_cases(release: Release) -> Cases:
         checkout = Path(folder)
         skipped = shutil.ignore_patterns("names")
         shutil.copytree(ROOT / "packaging", checkout / "packaging", ignore=skipped)
-        for path in (ROOT / "Cargo.toml", PROGRAM_CRATE / "Cargo.toml"):
-            write_bytes(checkout / path.relative_to(ROOT), path.read_bytes())
+        for name in ("Cargo.toml", "LICENSE", "NOTICE"):
+            write_bytes(checkout / name, (ROOT / name).read_bytes())
+        crate = PROGRAM_CRATE / "Cargo.toml"
+        write_bytes(checkout / crate.relative_to(ROOT), crate.read_bytes())
+        packaging = checkout / "packaging" / "README.md"
+        untold = packaging.read_bytes()
+        told = untold + b"\n[A chart](../charts/some/README.md#some)\n"
+        packaging.write_bytes(told)
         ran = command(*asked, root=checkout)
         results.append(
             (
@@ -252,40 +326,65 @@ def check_cases(release: Release) -> Cases:
                 ran.returncode == 0 and not ran.stdout,
             )
         )
-        for what, chart, given, file, said in (
-            ("digest moved", CHART, moved, "values", "holds its placeholder 0 times"),
+        some = "charts/some"
+        for what, fault, file, said in (
+            (
+                "digest moved",
+                {"values": moved},
+                f"{some}/values.yaml",
+                "holds its placeholder 0 times",
+            ),
             (
                 "image is named again",
-                CHART,
-                again(values, published(release)),
-                "values",
+                {"values": again(values, published(release))},
+                f"{some}/values.yaml",
                 "gives `image` 2 times",
             ),
             (
                 "version is written",
-                CHART.replace("0.0.0", "0.1.0"),
-                values,
-                "Chart",
+                {"chart": CHART.replace("0.0.0", "0.1.0")},
+                f"{some}/Chart.yaml",
                 "holds its placeholder 0 times",
             ),
             (
                 "name is not its folder's",
-                CHART.replace("some", "other"),
-                values,
-                "Chart",
+                {"chart": CHART.replace("some", "other")},
+                f"{some}/Chart.yaml",
                 "names it otherwise than its folder",
             ),
+            (
+                "page links a file that is not there",
+                {"page": "[Gone](gone.md)\n"},
+                f"{some}/README.md",
+                "links `gone.md`, which leads to nothing",
+            ),
+            (
+                "page the packaging's page does not link",
+                {},
+                "packaging/README.md",
+                f"has no link to `../{some}/README.md`",
+            ),
         ):
-            laid(checkout / "charts", chart, given)
+            laid(checkout / "charts", **{"values": values, **fault})
+            packaging.write_bytes(told if fault else untold)
             ran = command(*asked, root=checkout)
             found = [json.loads(line) for line in ran.stdout.splitlines()]
             results.append(
                 (
                     f"`check --charts` finds a chart whose {what}, at its file",
                     ran.returncode == 1
-                    and [(one["rule"], one["path"]) for one in found]
-                    == [("placeholders", f"charts/some/{file}.yaml")]
+                    and [(one["rule"], one["path"]) for one in found] == [("placeholders", file)]
                     and said in found[0]["message"],
                 )
             )
+        shutil.copytree(checkout / some, checkout / "charts" / "third")
+        write_bytes(checkout / "charts" / "none" / "README.md", b"No chart.\n")
+        ran = command("chart-matrix", root=checkout)
+        results.append(
+            (
+                "`chart-matrix` names each folder of `charts/` that holds a chart, and no other",
+                ran.returncode == 0
+                and json.loads(ran.stdout) == {"include": [{"chart": "some"}, {"chart": "third"}]},
+            )
+        )
     return results
