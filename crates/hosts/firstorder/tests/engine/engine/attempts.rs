@@ -150,12 +150,12 @@ async fn a_stop_asks_a_claimed_attempt_to_go_since_the_first_stops_time() {
     let lease = both.hold(0, None).await.unwrap().number;
     let first = order(&both, 1, 1);
     let mut answered = Vec::new();
-    for claimed in [
-        "UPDATE attempts SET runner = 'one', heard_at = offered_at",
-        "UPDATE attempts SET runner = 'one', heard_at = offered_at, lapsed_at = offered_at",
-    ] {
+    for lapsed in [None, Some("UPDATE attempts SET lapsed_at = offered_at")] {
         assert!(offered(&both, &both.attempts(), 2, lease, &first).await);
-        both.empty.kept(claimed).await.unwrap();
+        both.claimed_by_hand().await;
+        if let Some(lapsed) = lapsed {
+            both.empty.kept(lapsed).await.unwrap();
+        }
 
         answered.push(left(&both, 4, lease).await);
         answered.push(left(&both, 5, lease).await);
