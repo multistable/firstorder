@@ -1,8 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 // The area `action` of the kit, held to the signed boards by its markup.
+import type { ReactElement } from "react";
 import { expect, test } from "vitest";
 
-import { Button, LinkPress, LinkTo, Preview, PreviewActs, Side, Two } from "../src/action/index.ts";
+import {
+  Button,
+  Floats,
+  LinkPress,
+  LinkTo,
+  Menu,
+  MenuAct,
+  Preview,
+  PreviewActs,
+  Side,
+  Two,
+} from "../src/action/index.ts";
 import { LabelledLines } from "../src/field/index.ts";
 import { boards, parts, changed, press, wired } from "./helpers/page.ts";
 
@@ -144,6 +156,48 @@ test("the control of two is drawn as the signed boards draw it", () => {
   ]);
 
   expect(drawn).toEqual(boards("k-two"));
+});
+
+/** Returns the menu More, open, with these acts. */
+function opened(acts: readonly string[]): ReactElement {
+  return (
+    <Menu label="More" onShut={press}>
+      {acts.map((act, at) => (
+        <MenuAct key={act} at={at} onPress={press}>
+          {act}
+        </MenuAct>
+      ))}
+    </Menu>
+  );
+}
+
+/**
+ * An open menu is drawn as the signed boards draw it, under its press, at both widths.
+ *
+ * Scenario: More is drawn open at a desk, with the two acts that the board has there, and on a phone,
+ * where the press is drawn as a link and the menu holds four.
+ *
+ * Expected behavior:
+ * - the boards draw two open menus, and the kit's are the same two.
+ */
+test("an open menu is drawn as the signed boards draw it", () => {
+  const drawn = parts([
+    <Floats key="desk">
+      <Button look="quiet" size="small" menu="open" onPress={press}>
+        More
+      </Button>
+      {opened(["Restart", "Close"])}
+    </Floats>,
+    <Floats key="phone">
+      <LinkPress textStyle="m" menu="open" onPress={press}>
+        More
+      </LinkPress>
+      {opened(["Pause", "Take over", "Restart", "Close"])}
+    </Floats>,
+  ]);
+
+  expect(drawn).toHaveLength(2);
+  expect(drawn).toEqual(boards("floats"));
 });
 
 /**
