@@ -6,15 +6,15 @@ use std::io::{BufRead, ErrorKind};
 
 use client::{Call, Response, Stop, Transport};
 use serde_json::{Value, json};
-use wire::access::{Migrated, OrgCreated, OrganisationId, Organisations};
+use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
 use wire::board::{CardId, CommandKey, Replayed};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::Policy;
 use wire::{Code, Problem, Refusal, Saying, Served, Up};
 
 use crate::{
-    AddressRead, Addresses, Asked, DevRead, DevReplay, Granted, Judgements, KeptWith, Keys,
-    Operate, Program, Refused, Ruled, Rules, Serve, Serving, Start, Uncreated, run,
+    AddressRead, Addresses, Asked, DevRead, DevReplay, Granted, Inviting, Judgements, KeptWith,
+    Keys, Operate, Program, Refused, Ruled, Rules, Serve, Serving, Start, Uncreated, run,
 };
 
 /// Rules that know no rule.
@@ -141,7 +141,7 @@ impl DevReplay for NoReplay {
     }
 }
 
-/// The part of `migrate`, `org create` and `org list` that no test of the command line reaches but those of the three, which give their own, and the census, which runs their examples. Reached, it refuses with `bug`.
+/// The part of `migrate`, `org create`, `org invite` and `org list` that no test of the command line reaches but those of the four, which give their own, and the census, which runs their examples. Reached, it refuses with `bug`.
 pub struct NoOperate;
 
 impl NoOperate {
@@ -150,7 +150,7 @@ impl NoOperate {
         Refused::new(
             Code::Bug,
             "No test of the command line works on a database.",
-            "Work with a stand-in of the tests of `migrate`, `org create` and `org list`.",
+            "Work with a stand-in of the tests of `migrate`, `org create`, `org invite` and `org list`.",
         )
     }
 }
@@ -162,6 +162,10 @@ impl Operate for NoOperate {
 
     fn create(&self, _: &str, _: &Asked, _: &KeptWith) -> Result<OrgCreated, Uncreated> {
         Err(Self::reached().into())
+    }
+
+    fn invite(&self, _: &str, _: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+        Err(Self::reached())
     }
 
     fn list(&self, _: &str, _: Option<&OrganisationId>) -> Result<Organisations, Box<Refused>> {
