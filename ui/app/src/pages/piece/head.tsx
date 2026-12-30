@@ -51,11 +51,11 @@ function actsOf({ piece: { standing }, acts }: PiecePort): readonly HeadAct[] {
   }
 }
 
-/** Returns the press of an act of the menu, which shuts it first. */
-function chosen({ holding }: Drawn, act: () => Done): () => void {
+/** Returns the press of what a menu offers, which shuts the menu first. */
+function chosen({ holding }: Drawn, then: () => void): () => void {
   return () => {
     holding.change({ menu: false });
-    holding.take("head", act);
+    then();
   };
 }
 
@@ -83,11 +83,14 @@ function More(drawn: Drawn): ReactElement {
       {menu ? (
         <Menu label="More">
           {acts.map(({ word, act }, at) => (
-            <MenuAct key={word} at={at} onPress={chosen(drawn, act)}>
+            <MenuAct key={word} at={at} onPress={chosen(drawn, takes(holding, "head", act))}>
               {word}
             </MenuAct>
           ))}
-          <MenuAct at={acts.length} onPress={turns(holding, { menu: false, closing: true })}>
+          <MenuAct
+            at={acts.length}
+            onPress={chosen(drawn, turns(holding, { closing: true }, "closing"))}
+          >
             Close
           </MenuAct>
         </Menu>

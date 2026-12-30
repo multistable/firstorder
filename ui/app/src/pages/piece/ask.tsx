@@ -64,7 +64,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
         says: standing.why,
         answers: [
           { word: "Clear it", look: "quiet", press: takes(holding, "ask", acts.clear) },
-          { word: "Close it", look: "quiet", press: turns(holding, { closing: true }) },
+          { word: "Close it", look: "quiet", press: turns(holding, { closing: true }, "closing") },
         ],
       };
     case "waiting":
@@ -99,6 +99,7 @@ export function Waits(drawn: Drawn): ReactNode {
 export function Closing({ port, size, holding }: Drawn): ReactNode {
   const { closing, why } = holding.held;
   const close = takes(holding, "closing", () => port.acts.close(why), { closing: false, why: "" });
+  const cancel = turns(holding, { closing: false }, "closing");
   return closing ? (
     <Preview act="Close" says="Closing ends its agent's work; Reopen brings it back.">
       <LabelledLines
@@ -112,7 +113,7 @@ export function Closing({ port, size, holding }: Drawn): ReactNode {
         <Button look="stop" size={BUTTONS[size]} onPress={close}>
           Close
         </Button>
-        <Button look="quiet" size={BUTTONS[size]} onPress={turns(holding, { closing: false })}>
+        <Button look="quiet" size={BUTTONS[size]} onPress={cancel}>
           Cancel
         </Button>
       </PreviewActs>

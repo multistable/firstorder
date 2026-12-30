@@ -11,47 +11,76 @@ export interface Holding<Held, Place extends string> {
   readonly held: Held;
   /** The refusal of the last act, where it was refused, and where that act was taken. */
   readonly refusal: { readonly at: Place; readonly refused: Refused } | undefined;
-  /** Changes part of what the page holds. */
-  readonly change: (part: Partial<Held>) => void;
-  /** Takes an act at a place. Once it is done, `spent` is what the page holds in place of what the act used up. */
+  /**
+   * Changes part of what the page holds. One that opens or shuts a step says at which place the step
+   * takes its act: a refusal that stands there goes with it, and while that act is under way the step
+   * stays as it is.
+   */
+  readonly change: (part: Partial<Held>, step?: Place) => void;
+  /**
+   * Takes an act at a place, with what the page holds now. The refusal of the last act goes. Once this
+   * one is done, `spent` is what the page holds in place of what the act used up, but for a value that
+   * changed since it was taken, which stays.
+   */
   readonly take: (at: Place, act: () => Done, spent?: Partial<Held>) => void;
 }
 
+/** Returns what a page holds once an act used up what it was sent. */
+function used<Held extends object>(now: Held, sent: Held, spent: Partial<Held>): Held {
+  const after = { ...now };
+  for (const name in spent) {
+    if (now[name] === sent[name]) {
+      Object.assign(after, { [name]: spent[name] });
+    }
+  }
+  return after;
+}
+
 /** Holds what a page starts with, and takes its acts. While one is under way another is not taken. */
-export function useHolding<Held, Place extends string>(start: Held): Holding<Held, Place> {
+export function useHolding<Held extends object, Place extends string>(
+  start: Held,
+): Holding<Held, Place> {
   const [held, setHeld] = useState(start);
   const [refusal, setRefusal] = useState<Holding<Held, Place>["refusal"]>();
-  const busy = useRef(false);
-  const change = (part: Partial<Held>): void => {
+  /** The place of the act that is under way. */
+  const busy = useRef<Place>(undefined);
+  const change = (part: Partial<Held>, step?: Place): void => {
+    if (step !== undefined) {
+      if (busy.current === step) {
+        return;
+      }
+      setRefusal((before) => (before?.at === step ? undefined : before));
+    }
     setHeld((before) => ({ ...before, ...part }));
   };
   const end = async (at: Place, act: () => Done, spent: Partial<Held>): Promise<void> => {
     const ended = await act().finally(() => {
-      busy.current = false;
+      busy.current = undefined;
     });
     if (ended === "done") {
-      setRefusal(undefined);
-      change(spent);
+      setHeld((now) => used(now, held, spent));
     } else {
       setRefusal({ at, refused: ended });
     }
   };
   const take = (at: Place, act: () => Done, spent: Partial<Held> = {}): void => {
-    if (!busy.current) {
-      busy.current = true;
+    if (busy.current === undefined) {
+      busy.current = at;
+      setRefusal(undefined);
       void end(at, act, spent);
     }
   };
   return { held, refusal, change, take };
 }
 
-/** Returns the press that changes part of what a page holds. */
-export function turns<Held>(
-  { change }: Pick<Holding<Held, string>, "change">,
+/** Returns the press that changes part of what a page holds: of a step, with the place where it takes its act. */
+export function turns<Held, Place extends string>(
+  { change }: Pick<Holding<Held, Place>, "change">,
   part: Partial<Held>,
+  step?: Place,
 ): () => void {
   return () => {
-    change(part);
+    change(part, step);
   };
 }
 
@@ -69,7 +98,7 @@ export function takes<Held, Place extends string>(
 
 /** Returns what keeps the words of a field as they are written. */
 export function writes<Held>(
-  { change }: Pick<Holding<Held, string>, "change">,
+  { change }: Pick<Holding<Held, never>, "change">,
   part: (words: string) => Partial<Held>,
 ): ChangeEventHandler<HTMLTextAreaElement> {
   return ({ target }) => {

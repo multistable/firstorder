@@ -18,11 +18,11 @@ import type { Holding } from "../../src/shell/holding.tsx";
 import { recorded, still } from "../helpers/piece.tsx";
 import { press, pressesOf } from "../helpers/presses.ts";
 
-/** What a press did: the calls of the port, where the act was taken, what it used up, and what the page holds after. */
+/** What a press did: the calls of the port, where the act was taken and what it uses up, and each change of what the page holds, with the step that it opened or shut. */
 interface Did {
   readonly calls: unknown[][];
   readonly taken: [at: Place, spent: Partial<Held> | undefined][];
-  readonly changed: Partial<Held>;
+  readonly changes: [part: Partial<Held>, step?: Place][];
 }
 
 /** Takes a press of a page that holds these things. */
@@ -34,12 +34,12 @@ function take(
 ): Did {
   const { port: kept, calls } = recorded(port);
   const taken: Did["taken"] = [];
-  const changed: Partial<Held> = {};
+  const changes: Did["changes"] = [];
   const holding: Holding<Held, Place> = {
     held: { ...AT_FIRST, ...held },
     refusal: undefined,
-    change: (part) => {
-      Object.assign(changed, part);
+    change: (part, step) => {
+      changes.push(step === undefined ? [part] : [part, step]);
     },
     take: (at, act, spent) => {
       taken.push([at, spent]);
@@ -47,7 +47,7 @@ function take(
     },
   };
   press(Body({ port: kept, size, holding }), words);
-  return { calls, taken, changed };
+  return { calls, taken, changes };
 }
 
 /**
@@ -127,7 +127,8 @@ test("each act is its own call of the port", () => {
  *
  * Expected behavior:
  * - none makes a call of the port;
- * - each changes what the page holds, and nothing else of it.
+ * - each changes what the page holds, and nothing else of it;
+ * - what opens or shuts the second step of Close says so, by the place where that step takes its act.
  */
 test("a press that opens something calls nothing", () => {
   const opened = [
@@ -143,16 +144,16 @@ test("a press that opens something calls nothing", () => {
   ];
 
   expect(opened.flatMap(({ calls, taken }) => [...calls, ...taken])).toEqual([]);
-  expect(opened.map(({ changed }) => changed)).toEqual([
-    { menu: true },
-    { menu: false },
-    { menu: false, closing: true },
-    { closing: true },
-    { closing: false },
-    { brief: true },
-    { earlier: true },
-    { proof: true },
-    { proof: false },
+  expect(opened.map(({ changes }) => changes)).toEqual([
+    [[{ menu: true }]],
+    [[{ menu: false }]],
+    [[{ menu: false }], [{ closing: true }, "closing"]],
+    [[{ closing: true }, "closing"]],
+    [[{ closing: false }, "closing"]],
+    [[{ brief: true }]],
+    [[{ earlier: true }]],
+    [[{ proof: true }]],
+    [[{ proof: false }]],
   ]);
 });
 
@@ -166,10 +167,10 @@ test("a press that opens something calls nothing", () => {
  * - neither side changes what the page holds, nor calls anything.
  */
 test("an act of the menu shuts it, and Trace does nothing", () => {
-  expect(take(paused, "desk", "Restart", { menu: true }).changed).toEqual({ menu: false });
+  expect(take(paused, "desk", "Restart", { menu: true }).changes).toEqual([[{ menu: false }]]);
   expect([take(paused, "desk", "Activity"), take(paused, "desk", "Trace")]).toEqual([
-    { calls: [], taken: [], changed: {} },
-    { calls: [], taken: [], changed: {} },
+    { calls: [], taken: [], changes: [] },
+    { calls: [], taken: [], changes: [] },
   ]);
 });
 

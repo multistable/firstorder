@@ -33,7 +33,8 @@ What every page shares stands in `ui/app/src/shell/`: the frame and the part of 
 ## The page
 
 - **The body is a function of the port, the size and what the page holds,** and uses no hook, so that a test draws any moment of it, and takes any press of it, with no browser.
-- **A press that acts goes through `take`, which `takes` writes in one call, and one that opens something through `turns`.** `take` names the place on the page where the act was taken, and takes no other act until that one ends. `RefusedAt` stands in the same place: it draws the server's own words and adds none.
+- **A press that acts goes through `take`, which `takes` writes in one call, and one that opens something through `turns`.** `take` names the place on the page where the act was taken, and takes no other act until that one ends. An act that is done uses up only what it was sent: words written since the press stay. `RefusedAt` stands in the same place: it draws the server's own words and adds none, until the next act is taken.
+- **What opens or shuts a step says at which place the step takes its act.** The step then stays while that act is under way, and its refusal goes as it is shut, so that a step opened anew shows none.
 - **A press whose open state no signed board draws opens nothing.** The hand-over of the change names it, and the maintainer signs a board first.
 - **A part that the kit lacks enters the kit first,** held to the markup of a signed board that draws it. A page writes no class of the kit's.
 
@@ -66,6 +67,7 @@ A folder with a `states.tsx` is held, whether its page is built for a reader or 
 
 - `pnpm --dir ui run screens`: each state of each `states.tsx` against its boards, and that a built page has one.
 - `tests/piece/` of the app: [`page.test.tsx`](../../ui/app/tests/piece/page.test.tsx), that each board's markup is the page's, and that a refusal says the server's words where its act was taken; [`acts.test.tsx`](../../ui/app/tests/piece/acts.test.tsx), that each press is its own act of the port; [`adapter.test.ts`](../../ui/app/tests/piece/adapter.test.ts) and [`told.test.ts`](../../ui/app/tests/piece/told.test.ts), that each fact is the server's; [`commands.test.ts`](../../ui/app/tests/piece/commands.test.ts), that each act is its own command, and which keep their key.
+- [`holding.test.ts`](../../ui/app/tests/holding.test.ts): what `take` and a step do while an act is under way and once it ended, by the hook as React runs it.
 - The compiler: a kind of a closed list that the page does not draw, an adapter called without what it lacks, and a link to a page that is not built, by the examples of [`link.test.ts`](../../ui/app/tests/link.test.ts).
 - [`client-bundle.test.ts`](../../ui/app/browser/client-bundle.test.ts), which `screens` runs: in the pinned browser, an answer and a refusal reach the page through the client.
 - That a page draws from its port alone, and that what opens nothing is named: held by review.
