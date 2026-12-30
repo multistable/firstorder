@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // What each part of a piece's page is drawn from: the port, the page's width and what the page holds.
-import type { Size } from "firstorder-kit/action";
 import type { Width } from "firstorder-kit/text";
 
 import type { Holding } from "../../shell/holding.tsx";
 import type { PiecePort, Standing } from "./port.ts";
+
+/** A part takes the size of its buttons at each width with the rest of what it is drawn from. */
+export { BUTTONS } from "../../shell/fit.ts";
 
 /** What the page holds: what stands open, and what the reader wrote and has not sent. */
 export interface Held {
@@ -44,9 +46,6 @@ export interface Drawn {
   readonly width: Width;
   readonly holding: Holding<Held, ActPlace>;
 }
-
-/** The size of a button at each width. */
-export const BUTTONS: Readonly<Record<Width, Size>> = { desk: "small", phone: "regular" };
 
 /** Returns whether a piece waits for its reader. */
 export function waits({ kind }: Standing): boolean {
