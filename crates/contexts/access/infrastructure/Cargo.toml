@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-access-infrastructure"
-description = "Access's store on Postgres, of one organisation: its actors, each person by their address and the platform by none, its tokens of ours, each by its hash alone, its grants, each by its id, and each member's invitation, by its code's digest alone, or binding, written in a unit of the board's store."
+description = "Access's adapters: an issuer that speaks OpenID Connect, asked who a person is; and the store on Postgres, of one organisation: its actors, each person by their address and the platform by none, its tokens of ours, each by its hash alone, its grants, each by its id, and each member's invitation, by its code's digest alone, or binding, written in a unit of the board's store."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -28,10 +28,40 @@ testing = ["access-ports/suite"]
 [dependencies]
 access-domain.workspace = true
 access-ports.workspace = true
-# The times of an organisation's row, read in microseconds.
+# The parts of an identity token, and the numbers of an issuer's published key.
+base64.workspace = true
+# What an issuer is sent, in an address's query and in a form.
+form_urlencoded = { version = "1.2.3", default-features = false, features = ["alloc"] }
+# A question to an issuer, and its answer: a method, an address, a status and headers.
+http = { version = "1.4.0", default-features = false }
+# An issuer's answer, read whole up to a bound.
+http-body-util = { version = "0.1.3", default-features = false }
+# HTTPS to an issuer, by rustls over `ring`, with the system's roots: `ring`, the build's
+# one crypto library; `native-tokio`, the system's roots on the program's runtime; `http1`,
+# the one version that an issuer is asked by; and `tls12`, for an issuer that speaks no
+# later one. Left out: `aws-lc-rs` and `fips`, a second crypto library, whose build compiles
+# C; `http2`; `logging`, lines of the library's own; and `webpki-tokio`, a list of roots
+# built into the program.
+hyper-rustls = { version = "0.27.11", default-features = false, features = ["http1", "native-tokio", "ring", "tls12"] }
+# The client of HTTP that an issuer is asked by, which follows no redirect by itself:
+# `client-legacy`, the client; `http1`; and `tokio`, the program's runtime.
+hyper-util = { version = "0.1.22", default-features = false, features = ["client-legacy", "http1", "tokio"] }
+# The times of an organisation's row, read in microseconds, and an identity token's, read
+# in seconds.
 jiff = { version = "1.1.0", default-features = false, features = ["std"] }
 pg.workspace = true
+# The check of an identity token's signature: `alloc`, the check of one by an RSA key.
+ring = { version = "0.17.14", default-features = false, features = ["alloc"] }
+# The crypto library that `hyper-rustls` is handed, so that none is the process's.
+rustls = { version = "0.23.49", default-features = false, features = ["ring"] }
+# An issuer's description, its keys, its answers and its tokens.
+serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
+serde_json.workspace = true
 sqlx.workspace = true
+# How long an issuer is waited for, and what it said of itself, kept for all who ask.
+tokio = { workspace = true, features = ["sync", "time"] }
+# The span of each question to an issuer.
+tracing.workspace = true
 # The ids of actors, as the columns of their type hold them.
 uuid = { version = "1.29.3", default-features = false }
 wire.workspace = true
@@ -41,4 +71,9 @@ wire.workspace = true
 # name: cargo links a crate's dependency on itself by that name alone.
 firstorder-access-infrastructure = { path = ".", features = ["testing"] }
 access-ports = { workspace = true, features = ["suite"] }
-tokio.workspace = true
+# `test-util`: a test's clock, which an issuer that never answers is waited for by.
+tokio = { workspace = true, features = ["test-util"] }
+# A layer that keeps the spans and the lines that a test's calls write.
+tracing-subscriber.workspace = true
+# A stand-in for an issuer, which signs with keys that a test makes.
+wiremock = { version = "0.6.5", default-features = false }

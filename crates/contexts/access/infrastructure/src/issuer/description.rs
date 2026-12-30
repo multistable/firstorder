@@ -1,0 +1,74 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The description (of an issuer): where it is asked, as it says itself at its well-known address, by the rules of `OpenID` Connect Discovery 1.0, sections 3 and 4, <https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderConfig>.
+
+use std::net::IpAddr;
+
+use access_domain::sign_in;
+use http::Uri;
+use http::uri::Scheme;
+use serde::Deserialize;
+
+/// The path at which each issuer describes itself, after its own.
+const WELL_KNOWN: &str = "/.well-known/openid-configuration";
+
+/// Where an issuer is asked: the addresses of its description that signing in needs.
+#[derive(Clone, Debug)]
+pub(super) struct Description {
+    /// Where a browser is sent to be signed in.
+    pub(super) sign_in: Uri,
+    /// Where a code is exchanged.
+    pub(super) exchange: Uri,
+    /// Where its keys are published.
+    pub(super) keys: Uri,
+}
+
+/// A description, as an issuer writes it. Any other member is let pass.
+#[derive(Deserialize)]
+struct Described {
+    /// Its name.
+    issuer: String,
+    /// Where a browser is sent.
+    authorization_endpoint: String,
+    /// Where a code is exchanged.
+    token_endpoint: String,
+    /// Where its keys are.
+    jwks_uri: String,
+}
+
+impl Description {
+    /// Reads `body`, what the well-known address of `issuer` answered; none where it is no description, where it is one of an issuer whose name differs by a character, or where an address that it gives is not [`safe`].
+    pub(super) fn read(body: &[u8], issuer: &sign_in::Issuer) -> Option<Self> {
+        let described: Described = serde_json::from_slice(body).ok()?;
+        if described.issuer != issuer.as_str() {
+            return None;
+        }
+        Some(Self {
+            sign_in: safe(&described.authorization_endpoint)?,
+            exchange: safe(&described.token_endpoint)?,
+            keys: safe(&described.jwks_uri)?,
+        })
+    }
+}
+
+/// Returns the well-known address of `issuer`: its name, without the `/` that ends it where one does, and the path that each issuer describes itself at; none where that is not [`safe`].
+pub(super) fn well_known(issuer: &sign_in::Issuer) -> Option<Uri> {
+    let name = issuer.as_str();
+    safe(&format!(
+        "{}{WELL_KNOWN}",
+        name.strip_suffix('/').unwrap_or(name)
+    ))
+}
+
+/// Returns the address `address`, where what is sent to it is read by its server alone: it is of `https`, or of `http` on this machine itself, where an issuer that a person tries the program with may stand. None where it is neither, or is no address.
+fn safe(address: &str) -> Option<Uri> {
+    let address: Uri = address.parse().ok()?;
+    let host = address.host()?;
+    let here = host == "localhost"
+        || host
+            .trim_matches(['[', ']'])
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
+    let scheme = address.scheme()?;
+    let safe = *scheme == Scheme::HTTPS || (*scheme == Scheme::HTTP && here);
+    safe.then_some(address)
+}
