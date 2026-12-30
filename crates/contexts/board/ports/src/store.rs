@@ -113,7 +113,7 @@ pub trait Store: Send + Sync {
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] for a count of a board that the unit has not locked, for a comment on a card that it has not locked, or before the time was read; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] for a count of a board that the unit has not locked, for a comment on a card that it has not locked, or before the time was read; [`Failure::Corrupt`] where a line of a kind and a shape that this program knows, which the reporter or the cause is read from, does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn facts(
         &self,
         unit: Self::Unit,

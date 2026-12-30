@@ -16,7 +16,7 @@ use crate::engine::{Both, at, card};
 
 impl Both {
     /// Spoils the text of the line `seq` in the store, by hand, so that it is no payload of the line's kind.
-    async fn spoilt(&self, seq: u64) {
+    pub(in crate::engine) async fn spoilt(&self, seq: u64) {
         let text = r#"{"text": ["swordfish"]}"#.to_owned();
         let row = ByHand::Payload(seq, text);
         let kept = self.empty.write_in(&self.organisation, row).await;

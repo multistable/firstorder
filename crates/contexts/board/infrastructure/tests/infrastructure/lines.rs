@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The organisation and the board that each line of the log says: the rows kept before the tables carried the organisation are the organisation `local`'s, the lines kept before a line said its board take their card's, each line that a unit appends on a card takes its card's, and a line about the organisation names none. Beside them, what each read of the log does of a line that does not read.
+//! The organisation and the board that each line of the log says: the rows kept before the tables carried the organisation are the organisation `local`'s, the lines kept before a line said its board take their card's, each line that a unit appends on a card takes its card's, and a line about the organisation names none. Beside them, what each read of the log, and a capped tag's count, does of a line that does not read.
 
 use std::num::NonZeroU16;
 
-use board_ports::suite::{ByHand, Stores, board, card, created, created_on};
+use board_ports::suite::{self, ByHand, Stores, board, card, created, created_on};
 use board_ports::{Failure, Fed, Followed, Paged, Read, Store};
 use firstorder_board_infrastructure::testing::Empty;
 use firstorder_board_infrastructure::{DIGESTS, HISTORY, NotMigrated, migratable, migrate};
@@ -264,11 +264,12 @@ async fn whatever_of_a_line_does_not_read_the_feed_passes_it_and_its_card_does_n
 
 /// A line whose number or whose board does not read fails the read that needs it, since nobody could then say which line was passed, or who reads it.
 ///
-/// Scenario: the card 1 is created on `main` and noted. By hand, the note's board becomes the empty text, the one that is no board's id, and the log is followed and a page of it read; then its board is `main` again and its number 2^53, one past the greatest of a line, while the head stays at 2, and both are read again.
+/// Scenario: the card 1 is created on `main` and noted. By hand, the note's board becomes the empty text, the one that is no board's id, and the log is followed and a page of it read; then its board is `main` again and its number 2^53, one past the greatest of a line, while the head stays at 2, and both are read again; last, its number is 0, one below the first, and both are read once more, and the card.
 ///
 /// Expected behavior:
 /// - the page is `Corrupt` at the line whose board does not read; the follow, which gives no board, passes both lines;
-/// - the follow and the page are each `Corrupt` at the line whose number does not read.
+/// - the follow and the page are each `Corrupt` at the line whose number is past the greatest;
+/// - neither meets the line whose number is below the first: each holds the creation alone, and the card is `Corrupt`, naming the line 0.
 #[tokio::test]
 async fn a_line_whose_number_or_board_does_not_read_fails_the_read_that_needs_it() {
     let empty = Empty::create().await.unwrap();
@@ -290,6 +291,13 @@ async fn a_line_whose_number_or_board_does_not_read_fails_the_read_that_needs_it
         .unwrap();
     let followed = store.follow(None, NonZeroU16::MAX).await.err();
     let page = store.page(None, None, NonZeroU16::MAX).await.err();
+    empty
+        .kept("UPDATE events SET seq = 0 WHERE org = 'test' AND seq = 9007199254740992")
+        .await
+        .unwrap();
+    let unmet = store.follow(None, NonZeroU16::MAX).await.unwrap();
+    let unshown = store.page(None, None, NonZeroU16::MAX).await.unwrap();
+    let stopped = store.read_card(card(1)).await.err();
     empty.remove().await.unwrap();
 
     let corrupt = |sentence: &str| Some(Failure::Corrupt(sentence.to_owned()));
@@ -300,6 +308,21 @@ async fn a_line_whose_number_or_board_does_not_read_fails_the_read_that_needs_it
     assert_eq!(passed.lines.len(), 2);
     let numberless = corrupt("The `seq` 9007199254740992 is no line's number.");
     assert_eq!((followed, page), (numberless.clone(), numberless));
+    assert_eq!((unmet.lines.len(), unshown.len()), (1, 1));
+    assert_eq!(stopped, Some(ended_at(0)));
+}
+
+/// A capped tag's count goes past a line that does not read, and counts by the lines that do, so that a spoilt line of one card stops no create of another.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_capped_tags_count_goes_past_a_line_that_does_not_read() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_capped_tags_count_goes_past_a_line_that_does_not_read(&empty).await;
+    empty.remove().await.unwrap();
 }
 
 /// Each line that a unit appends on a card says the board of its card, its creation and the lines after it alike, and a line about the organisation says none.

@@ -36,7 +36,7 @@ const CASES: usize = 2;
 const KINDS: [&str; 6] = ["create", "comment", "move", "split", "link", "unlink"];
 
 /// The tag that brings one card a day at most.
-const CAPPED: &str = "import";
+pub(super) const CAPPED: &str = "import";
 
 /// The address that a link points at, where it points at one.
 const ADDRESS: &str = "https://example.com/threads/1";
@@ -343,7 +343,7 @@ fn second() -> ActorId {
 }
 
 /// Returns what the policy declares of the tag [`CAPPED`]: a cap that each organisation's own cards reach with one, so that one card in each passes it where the two are counted together.
-fn capped() -> Declared {
+pub(super) fn capped() -> Declared {
     Declared {
         group: None,
         setters: Vec::new(),
