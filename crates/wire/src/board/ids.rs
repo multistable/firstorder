@@ -210,7 +210,7 @@ id!(
     "file"
 );
 id!(
-    /// An actor's id: a person's, an agent's or the platform's.
+    /// An actor's id: a person's, an agent's, an automation's or the platform's.
     ActorId,
     "actor"
 );

@@ -164,6 +164,7 @@ async fn own_card<S: Store>(
             role: _,
         }
         | Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ }
         | Caller::Platform { actor: _ } => Ok(None),
     }
 }

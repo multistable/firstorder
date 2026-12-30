@@ -130,9 +130,9 @@ async fn a_token_that_says_that_it_needs_no_signature_is_refused() {
     assert_eq!(judged(&format!("{signed}."), &own), Err(NoAttempt::NotOurs));
 }
 
-/// No token of one type is taken for one of another: an attempt token is none of access's, and access's two are of another type to the check of an attempt token, whatever organisation they are of.
+/// No token of one type is taken for one of another: an attempt token is none of access's, and each of access's is of another type to the check of an attempt token, whatever organisation it is of.
 ///
-/// Scenario: a live attempt token of `acme` is read as access reads a token; a laptop's token and a pool's, of `acme` and of `beta`, are judged as attempt tokens at the address of `acme`.
+/// Scenario: a live attempt token of `acme` is read as access reads a token; a laptop's token, a pool's and an automation's, of `acme` and of `beta`, are judged as attempt tokens at the address of `acme`.
 ///
 /// Expected behavior:
 /// - access reads the first as no token of its own;
@@ -146,7 +146,7 @@ async fn a_token_of_one_type_is_never_taken_for_another() {
 
     assert!(Token::read(&attempt).is_err());
     for org in ["acme", "beta"] {
-        for r#type in [TokenType::Laptop, TokenType::Pool] {
+        for r#type in TokenType::ALL {
             let shown = Token::made(r#type, &org.parse().unwrap(), &[7; 32]);
             assert_eq!(judged(shown.written(), &keys), Err(NoAttempt::AnotherType));
         }

@@ -107,6 +107,7 @@ fn decided(
         };
     };
     who::turn_guard(caller, card)?;
+    who::tabled(caller)?;
     let events = on_card(card, command, caller, given, now)?;
     Ok(events
         .into_iter()

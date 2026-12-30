@@ -36,7 +36,7 @@ pub struct AttemptBearer {
 pub enum NoAttempt {
     /// It is no token of ours, or there is none.
     NotOurs,
-    /// It is a token of ours of another type, as a laptop's and a pool's are.
+    /// It is a token of ours of another type, as a laptop's, a pool's and an automation's are.
     AnotherType,
     /// It is an attempt token of another organisation than the one asked.
     Elsewhere,
