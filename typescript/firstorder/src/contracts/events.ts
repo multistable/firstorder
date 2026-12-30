@@ -290,7 +290,7 @@ export type AttemptNumber = number;
 export type Loss = string;
 
 /**
- * What a turn is known to have cost, over all of its attempts.
+ * What a turn, or one attempt of it, is known to have cost. In `turn.ended` it is the whole turn's, over all of its attempts. In `attempt.lost`, and in what an attempt's end tells the program, it is that attempt's alone, and holds nothing of what the attempts before it spent, since the program adds those.
  */
 export interface Spend {
   /**
@@ -948,7 +948,7 @@ export interface AttemptLost {
    */
   how: Loss;
   /**
-   * What the attempt had spent when it was last heard of, where that is known. Its turn's end names what the whole turn spent, over all of its attempts.
+   * What this attempt alone had spent when it was last heard of, where that is known. Its turn's end names what the whole turn spent, over all of its attempts.
    */
   spend?: Spend;
 }
@@ -984,7 +984,7 @@ export interface TurnEnded {
    */
   how: Ending;
   /**
-   * What it cost.
+   * What the whole turn cost, over all of its attempts.
    */
   spend: Spend;
   /**

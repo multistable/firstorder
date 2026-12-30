@@ -97,7 +97,7 @@ pub struct AttemptLost {
     pub attempt: AttemptNumber,
     /// What took it.
     pub how: Open<Loss>,
-    /// What the attempt had spent when it was last heard of, where that is known. Its turn's end names what the whole turn spent, over all of its attempts.
+    /// What this attempt alone had spent when it was last heard of, where that is known. Its turn's end names what the whole turn spent, over all of its attempts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub spend: Option<Spend>,
 }
@@ -120,7 +120,7 @@ pub struct TurnEnded {
     pub attempt: AttemptNumber,
     /// How it ended.
     pub how: Open<Ending>,
-    /// What it cost.
+    /// What the whole turn cost, over all of its attempts.
     pub spend: Spend,
     /// The `seq` of a line (of the log) that its session is known to have read through. Present, the session's read through moves to it. Absent, the end tells nothing new of what the session read, and it stays where it stood. An end that brought no result names none.
     #[serde(skip_serializing_if = "Option::is_none")]

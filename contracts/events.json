@@ -671,7 +671,7 @@
       "required": [
         "usd_micros"
       ],
-      "description": "What a turn is known to have cost, over all of its attempts."
+      "description": "What a turn, or one attempt of it, is known to have cost. In `turn.ended` it is the whole turn's, over all of its attempts. In `attempt.lost`, and in what an attempt's end tells the program, it is that attempt's alone, and holds nothing of what the attempts before it spent, since the program adds those."
     },
     "UsdMicros": {
       "type": "integer",
@@ -1507,7 +1507,7 @@
         },
         "spend": {
           "$ref": "#/$defs/Spend",
-          "description": "What the attempt had spent when it was last heard of, where that is known. Its turn's end names what the whole turn spent, over all of its attempts."
+          "description": "What this attempt alone had spent when it was last heard of, where that is known. Its turn's end names what the whole turn spent, over all of its attempts."
         }
       },
       "required": [
@@ -1552,7 +1552,7 @@
         },
         "spend": {
           "$ref": "#/$defs/Spend",
-          "description": "What it cost."
+          "description": "What the whole turn cost, over all of its attempts."
         },
         "read_through": {
           "$ref": "#/$defs/Seq",

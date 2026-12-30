@@ -84,7 +84,7 @@ export interface StartedArrival {
 export type Ending = string;
 
 /**
- * What a turn is known to have cost, over all of its attempts.
+ * What a turn, or one attempt of it, is known to have cost. In `turn.ended` it is the whole turn's, over all of its attempts. In `attempt.lost`, and in what an attempt's end tells the program, it is that attempt's alone, and holds nothing of what the attempts before it spent, since the program adds those.
  */
 export interface Spend {
   /**
@@ -124,7 +124,7 @@ export interface EndedArrival {
    */
   how: Ending;
   /**
-   * What the attempt had spent, and none of what the attempts before it had.
+   * What this attempt alone had spent, and nothing of what the turn's attempts before it had, since the program adds those.
    */
   spend: Spend;
   /**

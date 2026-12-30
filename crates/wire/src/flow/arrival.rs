@@ -96,7 +96,7 @@ pub struct EndedArrival {
     pub attempt: AttemptNumber,
     /// How it ended, as what ran it says. What that makes of its turn is the engine's to judge.
     pub how: Open<Ending>,
-    /// What the attempt had spent, and none of what the attempts before it had.
+    /// What this attempt alone had spent, and nothing of what the turn's attempts before it had, since the program adds those.
     pub spend: Spend,
     /// The last line (of the log) about the card that its session read, by its `seq`. Absent where it does not say.
     #[serde(skip_serializing_if = "Option::is_none")]
