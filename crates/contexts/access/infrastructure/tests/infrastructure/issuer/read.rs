@@ -291,7 +291,6 @@ async fn a_symmetric_method_with_an_empty_key_is_refused() {
     let secret = json!({"alg": "HS256", "k": "", "kid": "one", "kty": "oct", "use": "sig"});
 
     let mut told = Vec::new();
-
     for key in [secret, rsa("one", &modulus::<256>(0x80))] {
         for signature in [signature.as_str(), ""] {
             let token = format!("{signed}.{signature}");
@@ -310,9 +309,9 @@ async fn refused(stand_in: &StandIn, keys: &[Value], token: &str) -> Option<NotE
     exchange(&stand_in.issuer()).await.err()
 }
 
-/// A published key that is not for the check of signatures, or that is of no method of ours, is no key.
+/// A published key that is not for the check of signatures, or that is of no method of ours, is no key, and is passed over among those that are.
 ///
-/// Scenario: a stand-in publishes its key whole, and then with one member changed or left out at a time, and gives a token of that key.
+/// Scenario: a stand-in publishes its key ten times in one set, each time under another id: once whole, and then with one member changed or left out; and it gives a token of each id, which that key signs.
 ///
 /// Expected behavior:
 /// - the key whole, one that is said to be for verifying, one that does not say its use and one that does not say its method give the claims;
@@ -320,56 +319,65 @@ async fn refused(stand_in: &StandIn, keys: &[Value], token: &str) -> Option<NotE
 #[tokio::test]
 async fn a_key_that_is_not_for_signatures_is_none() {
     let signer = Signer::new("one");
-    let stand_in = StandIn::publishing(&[]).await;
-    let with = |name: &str, value: Value| {
-        let mut key = signer.published();
-        key[name] = value;
-        key.as_object_mut()
-            .unwrap()
-            .retain(|_, value| !value.is_null());
-        key
-    };
-    let token = signer.token(&stand_in.claims());
     let unknown = Some(Untrusted::UnknownKey.into());
     let cases = [
-        (signer.published(), None),
-        (with("key_ops", json!(["verify"])), None),
-        (with("use", Value::Null), None),
-        (with("alg", Value::Null), None),
-        (with("use", json!("enc")), unknown),
-        (with("key_ops", json!(["sign"])), unknown),
-        (with("alg", json!("ES384")), unknown),
-        (with("alg", json!("RS256")), unknown),
-        (with("crv", json!("P-384")), unknown),
-        (with("x", json!("AAAA")), unknown),
+        ("kty", json!("EC"), None),
+        ("key_ops", json!(["verify"]), None),
+        ("use", Value::Null, None),
+        ("alg", Value::Null, None),
+        ("use", json!("enc"), unknown),
+        ("key_ops", json!(["sign"]), unknown),
+        ("alg", json!("ES384"), unknown),
+        ("alg", json!("RS256"), unknown),
+        ("crv", json!("P-384"), unknown),
+        ("x", json!("AAAA"), unknown),
     ];
+    let mut keys = Vec::new();
+    for (id, (name, value, _)) in cases.iter().enumerate() {
+        let mut key = signer.published();
+        key["kid"] = json!(id.to_string());
+        key[*name] = value.clone();
+        let members = key.as_object_mut().unwrap();
+        members.retain(|_, value| !value.is_null());
+        keys.push(key);
+    }
+    let stand_in = StandIn::publishing(&keys).await;
+    let issuer = stand_in.issuer();
 
-    for (key, why) in cases {
-        let told = refused(&stand_in, std::slice::from_ref(&key), &token).await;
-        assert_eq!(told, why, "{key}");
+    for (id, (name, value, why)) in cases.into_iter().enumerate() {
+        let header = json!({"alg": "ES256", "kid": id.to_string()}).to_string();
+        stand_in.gives(&signer.signs(&header, &stand_in.claims().to_string()));
+        assert_eq!(exchange(&issuer).await.err(), why, "{name}: {value}");
     }
 }
 
 /// An RSA key that is shorter than its method allows is no key.
 ///
-/// Scenario: a stand-in publishes made-up RSA keys of 2,048, of 2,047 and of 1,024 bits, one at a time, and gives a token that names them and that none of them signed.
+/// Scenario: a stand-in publishes made-up RSA keys of 2,048, of 2,047 and of 1,024 bits in one set, and gives a token of each id, which none of them signed.
 ///
 /// Expected behavior:
 /// - the key of 2,048 bits is found, and did not sign;
 /// - the two shorter ones are unknown.
 #[tokio::test]
 async fn an_rsa_key_of_less_than_2048_bits_is_none() {
-    let stand_in = StandIn::publishing(&[]).await;
-    let claims = stand_in.claims().to_string();
-    let token = Signer::new("one").signs(r#"{"alg":"RS256","kid":"rsa"}"#, &claims);
+    let keys = [
+        rsa("2048", &modulus::<256>(0x80)),
+        rsa("2047", &modulus::<256>(0x7f)),
+        rsa("1024", &modulus::<128>(0x80)),
+    ];
+    let stand_in = StandIn::publishing(&keys).await;
+    let (signer, claims) = (Signer::new("one"), stand_in.claims().to_string());
+    let issuer = stand_in.issuer();
+    let mut told = Vec::new();
 
-    let whole = refused(&stand_in, &[rsa("rsa", &modulus::<256>(0x80))], &token).await;
-    let small = refused(&stand_in, &[rsa("rsa", &modulus::<256>(0x7f))], &token).await;
-    let half = refused(&stand_in, &[rsa("rsa", &modulus::<128>(0x80))], &token).await;
+    for id in ["2048", "2047", "1024"] {
+        let header = json!({"alg": "RS256", "kid": id}).to_string();
+        stand_in.gives(&signer.signs(&header, &claims));
+        told.push(exchange(&issuer).await.err());
+    }
 
     let unknown = Some(Untrusted::UnknownKey.into());
-    assert_eq!(whole, Some(Untrusted::Signature.into()));
-    assert_eq!([small, half], [unknown, unknown]);
+    assert_eq!(told, [Some(Untrusted::Signature.into()), unknown, unknown]);
 }
 
 /// Where more than one key could be the one that signed, none is taken, and where one alone could, a token need not name it.
