@@ -21,6 +21,11 @@ function enter(menu: HTMLElement | null): void {
   menu?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
 }
 
+/** Puts the focus back on the press that opened the menu, from anything in it. */
+function goBack(from: Element): void {
+  from.closest(".floats")?.querySelector("button")?.focus();
+}
+
 /** Returns what walks a menu by the arrow keys, takes an act by the space bar too, and leaves by Esc, back to the press that opened it. */
 function walks(onShut: () => void): KeyboardEventHandler<HTMLElement> {
   return (event) => {
@@ -38,7 +43,7 @@ function walks(onShut: () => void): KeyboardEventHandler<HTMLElement> {
         acts[at]?.click();
         break;
       case "Escape":
-        menu.closest(".floats")?.querySelector("button")?.focus();
+        goBack(menu);
         onShut();
         break;
       default:
@@ -84,10 +89,11 @@ export function Menu({
   );
 }
 
-/** Returns what takes an act of a menu, and goes nowhere. */
+/** Returns what takes an act of a menu, and goes nowhere: the focus goes back before the menu shuts, or it would be lost with it. */
 function taken(onPress: () => void): MouseEventHandler {
   return (event) => {
     event.preventDefault();
+    goBack(event.currentTarget);
     onPress();
   };
 }
