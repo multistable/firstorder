@@ -6,7 +6,9 @@ use std::net::SocketAddr;
 use serde_json::{Value, json};
 
 use super::runners::{at_each, defined, refused, token};
-use crate::calls::{beta, by, ended_token, http, kept_token, made_up, pairs, served, settings_of};
+use crate::calls::{
+    automations_token, beta, by, ended_token, http, kept_token, made_up, pairs, served, settings_of,
+};
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
 
@@ -98,6 +100,41 @@ async fn an_administrators_laptop_makes_the_first_pool_alone_and_is_shown_its_to
     for (_, answer) in calls.iter().chain(&after) {
         assert!(!answer.to_string().contains(own), "{answer}");
     }
+}
+
+/// An automation makes no pool, though it holds `pool.manage` by being one: its token is refused as one that the endpoint does not take, before there is a pool and after it, so that the first pool stays an administrator's laptop's to make.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, an owner's laptop's; an automation is kept there by hand, since no command makes one, with a live token. By that token the settings are read, and the pool `main` is asked for; the owner's laptop makes `main`; and the automation asks for `main` again, and for the pool `spare`.
+///
+/// Expected behavior:
+/// - the settings are read, 200, so the automation's token is live;
+/// - the pool that it asks for is 401 `not_signed_in`, as the contract says, with the fix that this test writes out;
+/// - the laptop makes `main`, 200, so the automation had made none;
+/// - the automation is answered twice more in the same words, which say nothing of the pool that is there.
+#[tokio::test]
+async fn an_automation_makes_no_pool_though_it_holds_the_permission() {
+    let test = fresh().await;
+    let policy = folder("endpoints pools automations", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "pools-automations", &[]);
+    let automation = automations_token(&test, LOCAL, 11).await;
+    let ask = |pool| made(server.listen, Some(&automation), pool, "{}");
+
+    let (settings, _) = settings_of(LOCAL, server.listen, &automation);
+    let before = ask("main");
+    let (first, _) = made(server.listen, Some(&server.token), "main", "{}");
+    let after = ["main", "spare"].map(ask);
+    drop(server);
+    test.remove().await.unwrap();
+
+    assert_eq!(settings, 200);
+    assert_eq!(refused(&before), (401, "not_signed_in"));
+    assert!(defined(POOLS, "Refused", &before.1), "{before:?}");
+    assert_eq!(
+        before.1["fix"],
+        "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool, and nor does an automation's."
+    );
+    assert_eq!(first, 200);
+    assert_eq!(after, [before.clone(), before]);
 }
 
 /// What is no making of a pool is refused before any pool is made: an id that is none, a body that is no JSON, that holds a NUL character or that names a manager, and a spec with a field that is not a pool's, as how the pool proves itself is not.

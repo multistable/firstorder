@@ -80,7 +80,7 @@ async fn made<C: PoolMaker>(
 fn unsigned(none: NoBearer) -> Stop {
     let fix = match none {
         NoBearer::Unknown => {
-            "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool."
+            "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool, and nor does an automation's."
         }
         NoBearer::Elsewhere => ELSEWHERE,
         NoBearer::Ended => "Send the request with a laptop's token that has not ended.",

@@ -36,7 +36,7 @@ enum Does {
     KnowsNobody(Failure),
 }
 
-/// The making of `local`'s pools, which keeps a live laptop's token and one that has ended; and it would take a pool's token made of the same bytes as one of those for that one, so that an endpoint that handed one on would be seen. It counts the pools that it was asked for.
+/// The making of `local`'s pools, which keeps a live laptop's token and one that has ended; and it would take a pool's token, or an automation's, made of the same bytes as one of those for that one, so that an endpoint that handed one on would be seen. It counts the pools that it was asked for.
 #[derive(Clone)]
 struct Standing {
     /// What it does.
@@ -51,7 +51,7 @@ impl PoolMaker for Standing {
         shown: &Token,
     ) -> impl Future<Output = Result<Result<ActorId, NoBearer>, Failure>> + Send {
         let is = |byte| {
-            [TokenType::Laptop, TokenType::Pool]
+            [TokenType::Laptop, TokenType::Pool, TokenType::Automation]
                 .into_iter()
                 .any(|r#type| shown.hash() == token(r#type, "local", byte).hash())
         };
@@ -112,20 +112,22 @@ fn at(org: &str, pool: &str) -> String {
 
 /// Nothing of a body is asked for before the caller is known to be a person of the organisation's, and the pool's id to be one, so that nobody else has the program read one.
 ///
-/// Scenario: the head alone of a making is sent, which says that its body comes once the server asks for it: of `local`'s pool `main` with no token, with a laptop's that is not kept, with one that has ended, and with a pool's; at the address of `beta` by the live laptop's; and by it of a pool `No_Id`, and of `main`.
+/// Scenario: the head alone of a making is sent, which says that its body comes once the server asks for it: of `local`'s pool `main` with no token, with a laptop's that is not kept, with one that has ended, with a pool's and with an automation's; at the address of `beta` by the live laptop's; and by it of a pool `No_Id`, and of `main`.
 ///
 /// Expected behavior:
-/// - the first six are answered with no body asked for: 401 four times, 404 and 422;
+/// - the first seven are answered with no body asked for: 401 five times, 404 and 422;
 /// - the last is asked for its body;
 /// - no pool is asked for.
 #[tokio::test]
 async fn nothing_of_a_makings_body_is_read_before_its_token_is_judged() {
-    let pools = token(TokenType::Pool, "local", LIVE).written().to_owned();
+    let [pools, automations] = [TokenType::Pool, TokenType::Automation]
+        .map(|r#type| token(r#type, "local", LIVE).written().to_owned());
     let asks = [
         ("local", "main", None),
         ("local", "main", Some(laptop(9))),
         ("local", "main", Some(laptop(ENDED))),
         ("local", "main", Some(pools)),
+        ("local", "main", Some(automations)),
         ("beta", "main", Some(laptop(LIVE))),
         ("local", "No_Id", Some(laptop(LIVE))),
         ("local", "main", Some(laptop(LIVE))),
@@ -138,7 +140,7 @@ async fn nothing_of_a_makings_body_is_read_before_its_token_is_judged() {
     })
     .await;
 
-    assert_eq!(answers, [401, 401, 401, 401, 404, 422, 100]);
+    assert_eq!(answers, [401, 401, 401, 401, 401, 404, 422, 100]);
     assert_eq!(asked, 0);
 }
 
@@ -241,7 +243,7 @@ async fn each_refusal_of_what_is_no_making_says_what_to_do() {
     let expected = [
         (
             "not_signed_in",
-            "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool.",
+            "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool, and nor does an automation's.",
         ),
         (
             "token_ended",
