@@ -154,13 +154,19 @@ pub(super) async fn kept_for_pool<S: Stores>(stores: &S, at: Time, id: &str, n: 
     stores.finish(sure(made, "keep_pools_token")).await;
 }
 
-/// Keeps each of `actors` in the organisation `id`, by an address that its id makes, and makes them members of it. A store's own tests take it too.
+/// Returns the address by which [`members`] keeps `actor`, which its id makes. The tests of the layers above take it too.
+#[must_use]
+pub fn address_of(actor: ActorId) -> Email {
+    email(&format!("{actor}@example.com"))
+}
+
+/// Keeps each of `actors` in the organisation `id`, by the address that [`address_of`] says, and makes them members of it. A store's own tests take it too.
 pub async fn members<S: Stores>(stores: &S, id: &OrganisationId, actors: &[ActorId]) {
     let store = stores.store_of(id);
     let mut unit = stores.begin_in(id.clone(), at(0, 0)).await;
     for &member in actors {
-        let address = email(&format!("{member}@example.com"));
-        (unit, _) = sure(store.actor(unit, &address, member).await, "actor");
+        let kept = store.actor(unit, &address_of(member), member).await;
+        (unit, _) = sure(kept, "actor");
     }
     stores.finish(unit).await;
     stores.members_in(id, actors).await;

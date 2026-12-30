@@ -7,6 +7,7 @@ mod given;
 mod grants;
 mod organisations;
 mod platform;
+mod sign_in;
 mod stores;
 mod tokens;
 
@@ -24,7 +25,8 @@ pub use apart::{
     one_organisations_tokens_lock_keeps_no_other_waiting,
 };
 pub use given::{
-    LONG_AGO, actor, at, at_board, email, keep_persons_token, keep_pools_token, members, token,
+    LONG_AGO, actor, address_of, at, at_board, email, keep_persons_token, keep_pools_token,
+    members, token,
 };
 pub use grants::{
     a_grant_given_or_revoked_by_an_actor_that_no_unit_kept_is_corrupt,
@@ -44,6 +46,17 @@ pub use organisations::{
 };
 pub use platform::{
     a_token_kept_for_the_platforms_actor_is_corrupt, the_platform_keeps_the_first_id_given_for_it,
+};
+pub use sign_in::{
+    a_binding_is_not_found_under_another_organisation,
+    a_binding_of_whoever_is_no_member_is_corrupt,
+    a_binding_read_or_kept_without_the_tokens_lock_is_misused,
+    a_binding_takes_the_place_of_the_invitation,
+    a_later_invitation_takes_the_place_of_the_one_before,
+    a_member_is_found_by_their_identity_and_by_their_address,
+    a_member_kept_as_uninvited_is_misused, a_removed_organisations_members_are_not_found,
+    a_unit_says_its_one_time, an_identity_is_bound_to_one_member_alone, bound, identity,
+    invitation, invited,
 };
 pub use stores::Stores;
 pub use tokens::{
