@@ -28,6 +28,7 @@ use serde_json::json;
 use tokio::sync::oneshot;
 use wire::{Code, Saying};
 
+use super::signing::tests::Folder;
 use super::{Ready, SETTINGS, Settings, bound, listening, run, served};
 use crate::handed::address_as;
 use crate::refusals::{unopened, unstored};
@@ -67,12 +68,15 @@ async fn fresh_with(timeouts: Timeouts) -> TestDatabase {
 /// The address that a test's server is asked to listen on: a port of the loopback that the system chooses, which the server says.
 const LOOPBACK: &str = "127.0.0.1:0";
 
-/// Returns what `serve` is asked to serve: its front on the test database, as the callers' database role, listening on [`LOOPBACK`].
-fn front(test: &TestDatabase) -> Serving {
+/// Returns what `serve` is asked to serve: its front on the test database, as the callers' database role, listening on [`LOOPBACK`], with a key drawn for the test, which `folder` holds.
+fn front(test: &TestDatabase, folder: &Folder) -> Serving {
+    let [signing_key, _] = folder.key("front");
     Serving {
         database: address_as(test, TestDatabase::ROLES.callers),
         part: Part::Front {
             listen: LOOPBACK.parse().unwrap(),
+            signing_key,
+            checking_key: None,
         },
     }
 }
@@ -357,12 +361,12 @@ fn a_policys_number_that_another_writer_kept_first_is_busy_and_said_so() {
 /// - it answers that it listened on that address.
 #[tokio::test]
 async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
-    let test = fresh().await;
+    let (test, folder) = (fresh().await, Folder::new("port"));
     let listen: SocketAddr = LOOPBACK.parse().unwrap();
 
     let mut said = Vec::new();
     let ended = served(
-        front(&test),
+        front(&test, &folder),
         QUICK,
         || Ok(nowhere()),
         || Ok(async {}),
@@ -389,7 +393,7 @@ async fn a_server_on_port_zero_answers_the_port_that_the_system_chose() {
 /// - each answers.
 #[tokio::test]
 async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
-    let test = fresh().await;
+    let (test, folder) = (fresh().await, Folder::new("signals"));
     let taken = Cell::new(false);
     let stops = || {
         taken.set(true);
@@ -401,7 +405,8 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
         said.push(taken.replace(false));
         true
     };
-    let alone = served(front(&test), QUICK, || Ok(nowhere()), stops, &mut saying).await;
+    let alone = front(&test, &folder);
+    let alone = served(alone, QUICK, || Ok(nowhere()), stops, &mut saying).await;
     let together = both(&test, QUICK, stops, &mut saying).await;
     test.remove().await.unwrap();
 
@@ -418,7 +423,7 @@ async fn the_server_says_where_it_listens_once_its_signals_are_taken() {
 /// - each ends within the test's wait, refusing, and nothing is served at the address that it said.
 #[tokio::test]
 async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
-    let test = fresh().await;
+    let (test, folder) = (fresh().await, Folder::new("unsaid"));
 
     let stops = || Ok(std::future::pending::<()>());
     let mut said = Vec::new();
@@ -426,7 +431,8 @@ async fn a_server_whose_line_did_not_go_out_ends_before_it_serves() {
         said.push(heard(line));
         false
     };
-    let alone = served(front(&test), QUICK, || Ok(nowhere()), stops, &mut saying);
+    let alone = front(&test, &folder);
+    let alone = served(alone, QUICK, || Ok(nowhere()), stops, &mut saying);
     let alone = tokio::time::timeout(WAIT, alone).await;
     let together = tokio::time::timeout(WAIT, both(&test, QUICK, stops, &mut saying)).await;
     test.remove().await.unwrap();

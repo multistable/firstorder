@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the calls of a pool's runner (of a pool) run on in the program that serves them: the stores of the organisation that a request names, and what a `claim` that waits takes of the program, its clock, its stop and its random bytes.
+//! What the calls of a pool's runner (of a pool) run on in the program that serves them: the stores of the organisation that a request names, what a `claim` that waits takes of the program, its clock and its stop, and the keys that sign its attempt tokens.
 
 use std::time::Duration;
 
@@ -9,7 +9,7 @@ use pg::Bound;
 use tokio::sync::watch;
 use wire::access::OrganisationId;
 
-use crate::machine::random;
+use super::signing::Keys;
 
 /// The calls of one organisation's pools, as the program runs them.
 pub(super) type Calls = PoolParts<
@@ -17,6 +17,7 @@ pub(super) type Calls = PoolParts<
     board_infrastructure::PostgresStore,
     PostgresPools,
     Running,
+    Keys,
 >;
 
 /// The program that a `claim` waits in.
@@ -36,16 +37,13 @@ impl Means for Running {
             () = tokio::time::sleep(Duration::from_secs(1)) => Waited::Second,
         }
     }
-
-    fn drawn(&self) -> Option<[u8; 32]> {
-        random().ok()
-    }
 }
 
-/// Returns the calls of the pools of `organisation`, which `bound`'s database is bound to, in a program whose stop begins as the sender of `stop` is dropped. It asks the database nothing.
+/// Returns the calls of the pools of `organisation`, which `bound`'s database is bound to, their attempt tokens signed by `keys`, in a program whose stop begins as the sender of `stop` is dropped. It asks the database nothing.
 pub(super) fn calls(
     organisation: &OrganisationId,
     bound: Bound,
+    keys: Keys,
     stop: watch::Receiver<()>,
 ) -> Calls {
     PoolParts {
@@ -54,5 +52,6 @@ pub(super) fn calls(
         board: board_infrastructure::PostgresStore::new(bound.clone()),
         pools: PostgresPools::new(bound),
         means: Running { stop },
+        signatures: keys,
     }
 }

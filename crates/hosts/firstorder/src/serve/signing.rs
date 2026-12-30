@@ -26,7 +26,7 @@ use sha2::{Digest, Sha256};
 use wire::access::{KeyId, Signature, Signatures, Unsigned};
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 /// What the public half of every key of P-256 opens with in a file, before its point: an X.509 `SubjectPublicKeyInfo` in DER, as RFC 5480 writes one, which names the algorithm and the curve.
 const PUBLIC_HALF: [u8; 26] = [
@@ -236,12 +236,12 @@ impl Half {
         }
     }
 
-    /// Refuses the file `path`, which holds no such half.
+    /// Refuses the file `path`, which holds no such half. The command that makes a key asks for the curve by its name, since the `openssl` of macOS writes the curve's numbers where it is not asked, and a key written so is not read.
     fn keyless(self, path: &Path) -> Box<Refused> {
         let (why, fix) = match self {
             Self::Private => (
                 "holds no private key of P-256 in PEM, as PKCS#8 with its public half",
-                "Make one with `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256`.",
+                "Make one with `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve`.",
             ),
             Self::Public => (
                 "holds no public key of P-256 in PEM",

@@ -6,7 +6,7 @@ use pg::{Address, Flaw, TestDatabase, Unready};
 use serde_json::json;
 use wire::{Code, Served};
 
-use super::{QUICK, engine, fresh, front, nowhere, parts, served};
+use super::{Folder, QUICK, engine, fresh, front, nowhere, parts, served};
 use crate::handed::{address, address_as};
 use crate::refusals::{OpenedBy, unserved};
 
@@ -228,9 +228,9 @@ fn a_switch_to_a_role_that_passes_a_row_rule_by_is_mended_by_its_end_alone() {
 /// - the fix of each of the others says first to take that setting out of the address, and the role's own settings after, so that a person who does what it says is not refused again for the same.
 #[tokio::test]
 async fn the_front_does_not_start_on_a_database_that_is_not_ready_for_it() {
-    let test = fresh().await;
+    let (test, folder) = (fresh().await, Folder::new("unready"));
 
-    let starts = unready_starts(&test, &front(&test)).await;
+    let starts = unready_starts(&test, &front(&test, &folder)).await;
     test.remove().await.unwrap();
 
     assert_each_refused("front", starts);
@@ -271,12 +271,16 @@ struct Start {
 /// Starts the part that `own` asks for four times, one after another: by the address of the role that owns every table of `test`, and then as the part's own role, by an address whose options set the organisation's key, turn the wait for a lock off, or turn the idle transaction's off.
 async fn unready_starts(test: &TestDatabase, own: &Serving) -> Vec<Start> {
     let role = match own.part {
-        Part::Front { listen: _ } => TestDatabase::ROLES.callers,
+        Part::Front {
+            listen: _,
+            signing_key: _,
+            checking_key: _,
+        } => TestDatabase::ROLES.callers,
         Part::Engine => TestDatabase::ROLES.platform,
     };
     let on = |database: String| Serving {
         database,
-        part: own.part,
+        part: own.part.clone(),
     };
     let (said, ended) = started(on(address(test))).await;
     let mut starts = vec![Start {

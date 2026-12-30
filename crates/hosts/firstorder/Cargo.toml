@@ -36,7 +36,7 @@ flow-infrastructure.workspace = true
 flow-ports.workspace = true
 flow-processes.workspace = true
 # The random bytes of a first token, of each id that the program draws for an actor or a
-# grant, of a card command's key, and of the attempt token that a claim is handed with.
+# grant, and of a card command's key.
 getrandom = { version = "0.4.3", default-features = false }
 # The digits of a repository's digest, which name the folders of its Postgres.
 hex = { version = "0.4.3", default-features = false, features = ["alloc"] }

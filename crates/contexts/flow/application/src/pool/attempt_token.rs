@@ -5,9 +5,13 @@ use access_application::{NoBearer, Token};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde::{Deserialize, Serialize};
-use wire::access::{KeyId, Kind, OrganisationId, Signature, Signatures};
-use wire::flow::AttemptRef;
+use serde_json::json;
+use wire::access::{KeyId, Kind, OrganisationId, Signature, Signatures, Unsigned};
+use wire::flow::{AttemptRef, AttemptToken, HandedOrder};
 use wire::{Open, Time};
+
+use crate::claim::Handed;
+use crate::failure::Failure;
 
 /// How long an attempt token lasts from when a claim hands it, in whole seconds: 30 minutes.
 pub const ATTEMPT_TOKEN_SECONDS: u32 = 30 * 60;
@@ -117,4 +121,49 @@ impl<'a> Shown<'a> {
             signature: Signature::new(signature.try_into().ok()?),
         })
     }
+}
+
+/// The one field of a work order that its attempt token says too, which an order of any shape has.
+#[derive(Deserialize)]
+struct Says {
+    /// The kind of the turn's session.
+    kind: Open<Kind>,
+}
+
+/// Returns the attempt token of `handed`, an attempt that a claim hands a pool of `organisation`, signed by the key of `signatures` that signs. It ends [`ATTEMPT_TOKEN_SECONDS`] after the claim's own time.
+///
+/// # Errors
+///
+/// [`Failure::NoToken`] where it was not signed, and [`Failure::Flow`] where the work order says no kind of session.
+pub(super) async fn attempt_token(
+    organisation: &OrganisationId,
+    handed: &Handed,
+    signatures: &impl Signatures,
+) -> Result<AttemptToken, Failure> {
+    let bearer = AttemptBearer {
+        attempt: handed.attempt,
+        kind: kind_of(&handed.order)?,
+        ends: handed.at.plus_seconds(ATTEMPT_TOKEN_SECONDS),
+    };
+    let key = signatures.signing_key().as_str();
+    let body = URL_SAFE_NO_PAD.encode(json!(bearer).to_string());
+    let signed = format!("{OPENING}{organisation}_{key}.{body}");
+    let signature = signatures.sign(signed.as_bytes()).await;
+    let signature = signature.map_err(|Unsigned| Failure::NoToken)?;
+    let signature = URL_SAFE_NO_PAD.encode(signature.bytes());
+    AttemptToken::try_from(format!("{signed}.{signature}")).map_err(|_| Failure::NoToken)
+}
+
+/// Returns the kind of session that `order` says.
+///
+/// # Errors
+///
+/// [`Failure::Flow`] where it says none, which no order that the program writes does.
+fn kind_of(order: &HandedOrder) -> Result<Open<Kind>, Failure> {
+    let says: Says = serde_json::from_value(json!(order)).map_err(|_| {
+        Failure::Flow(flow_ports::Failure::Corrupt(
+            "A work order says no kind of session.".to_owned(),
+        ))
+    })?;
+    Ok(says.kind)
 }

@@ -369,7 +369,7 @@ async fn a_call_that_breaks_two_steps_is_refused_by_the_first() {
 
 /// A call that fails is answered so that its runner (of a pool) makes it again where the failure may pass, and as the program's own failure otherwise, which says its code and nothing more.
 ///
-/// Scenario: each of the four calls is made over a stand-in whose store is busy; then over one that could draw no attempt token; then over one whose store is busy as it looks the call's token up.
+/// Scenario: each of the four calls is made over a stand-in whose store is busy; then over one that could sign no attempt token; then over one whose store is busy as it looks the call's token up.
 ///
 /// Expected behavior:
 /// - over the first and the third, each is 503 `busy`, which may be made again;

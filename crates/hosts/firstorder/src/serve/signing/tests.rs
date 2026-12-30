@@ -221,7 +221,7 @@ fn a_keys_file_is_read_only_where_it_is_its_owners_alone() {
 /// Scenario: as the key that signs are given a path where no file is, a key's public half, the key in the form that opens `BEGIN EC PRIVATE KEY`, and a text of no PEM; and as the key that signs nothing, a key's private half, which its owner alone may write.
 ///
 /// Expected behavior:
-/// - each is refused `usage`: the first since it cannot be read, and each other since it holds no such key of P-256;
+/// - each is refused `usage`: the first since it cannot be read, and each other since it holds no such key of P-256, with the command that makes one, whose curve is asked for by its name;
 /// - no refusal holds a line of the file.
 #[test]
 fn a_file_that_holds_no_such_key_is_refused_with_none_of_it() {
@@ -262,6 +262,10 @@ fn a_file_that_holds_no_such_key_is_refused_with_none_of_it() {
         assert!(message.ends_with(end), "{message}");
     }
     assert!(messages[4].starts_with("The file that `--checking-key` names, `"));
+    assert_eq!(
+        refused[1].2,
+        "Make one with `openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve`."
+    );
     for (code, message, fix, details) in &refused {
         assert_eq!(*code, Open::Known(Code::Usage));
         let said = format!("{message}{fix}{details}");

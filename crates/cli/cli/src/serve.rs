@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: one of the program's two parts, the front, which serves the API, or the engine, run on a database until a signal stops it. A line names one address, which logs in as one database role, and each part runs as its own, so a line names one part; `up` runs both.
 //!
-//! This crate reads which part to run, the address to listen on and the database's address, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads which part to run, the address to listen on, the files of the front's keys and the database's address, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file, and knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use serde_json::Value;
 use wire::{Envelope, Saying, Served};
@@ -39,13 +40,23 @@ const PARTS: Choice = Choice {
 pub(crate) const PART: Flag =
     Flag::one_of("--part", PARTS).required_or("run `up`, which runs both parts on one machine");
 
-/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// The flag that names the file of the key that the front signs its tokens with, which every line that runs the front gives.
+pub(crate) const SIGNING_KEY: Flag = Flag::valued("--signing-key").not_with("--part", ENGINE);
+
+/// The flag that names the file of the public half of one more key, whose signatures the front takes and which signs nothing.
+pub(crate) const CHECKING_KEY: Flag = Flag::valued("--checking-key").not_with("--part", ENGINE);
+
+/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, and only the front signs.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Part {
     /// The front, which answers requests.
     Front {
         /// The address to listen on.
         listen: SocketAddr,
+        /// The file of the private key that it signs its tokens with, which is not opened here.
+        signing_key: PathBuf,
+        /// The file of the public half of one more key, whose signatures it takes, where the line names one.
+        checking_key: Option<PathBuf>,
     },
     /// The engine, which listens nowhere.
     Engine,
@@ -73,7 +84,7 @@ pub trait Serve {
     ) -> Result<Served, Box<Refused>>;
 }
 
-/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address is wrong is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens, and none of the engine.
+/// Answers `serve` with what its form read of the words after its own: once a signal stops it, the address that it listened on, or none of the engine; or the refusal that says why it did not serve, or, where it served and then ended by a fault of its own, as where its engine's loop ended before its stop, the refusal that says so. Each line that the server says before, it hands to `saying`. A line whose address is wrong, or that names no key for the front to sign with, is refused before anything connects. It prints the address to listen on where the line gives none too, since that is where it listens, and none of the engine.
 pub(crate) fn answer(
     named: &dyn Addresses,
     serve: &dyn Serve,
@@ -84,19 +95,23 @@ pub(crate) fn answer(
     let Ok(listen) = listening.parse() else {
         return misread(&SERVE, &ADDRESS.unread("--listen"));
     };
+    let mut args = SERVE.args(given);
     let part = match given.value(PART.name) {
         None => return misread(&SERVE, &PART.left_out()),
-        Some(FRONT) => Part::Front { listen },
+        Some(FRONT) => {
+            args.insert("listen".to_owned(), Value::from(listening));
+            let Some(signing) = given.value(SIGNING_KEY.name) else {
+                return keyless().envelope(&SERVE, args, None);
+            };
+            Part::Front {
+                listen,
+                signing_key: signing.into(),
+                checking_key: given.value(CHECKING_KEY.name).map(PathBuf::from),
+            }
+        }
         Some(ENGINE) => Part::Engine,
         Some(_) => return misread(&SERVE, &PARTS.unread(PART.name)),
     };
-    let mut args = SERVE.args(given);
-    match part {
-        Part::Front { listen: _ } => {
-            args.insert("listen".to_owned(), Value::from(listening));
-        }
-        Part::Engine => {}
-    }
     let database = match database(given.value("--database"), named) {
         Ok(database) => database,
         Err(refused) => return refused.envelope(&SERVE, args, None),
@@ -105,4 +120,13 @@ pub(crate) fn answer(
         Ok(served) => Envelope::answered(&SERVE.line(), served, Vec::new()).with_args(args),
         Err(refused) => refused.envelope(&SERVE, args, Some(SERVE.again(given))),
     }
+}
+
+/// Refuses a line that runs the front and names no key for it to sign with. The front draws none of its own: what one front signed, no other would take, nor would the same one once it started again.
+fn keyless() -> Box<Refused> {
+    Refused::usage(
+        "This line gives `serve` `--part front` and no `--signing-key`, which the front always takes.",
+        "Give `serve` `--signing-key` and the file of a private key of P-256 in PEM, or run `up`, which draws one and runs both parts on one machine.",
+    )
+    .told([("argument", Value::from(SIGNING_KEY.name))])
 }
