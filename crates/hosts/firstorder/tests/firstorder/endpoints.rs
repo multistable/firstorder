@@ -8,7 +8,7 @@ mod feed;
 mod mounted;
 mod organisations;
 mod panicked;
-mod runners;
+pub(crate) mod runners;
 mod settings;
 mod typescript;
 
