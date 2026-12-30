@@ -48,6 +48,7 @@ Owns:
 - **command (told whole)**: that `command`, `CommandWhole`: its `words`, what it `says`, what it takes, as the phrase `given`, `places`, `flags` and any `either`, its `effect`, `level`, `reversible`, `external` and `examples`. `CommandPlace`, `CommandFlag`: a `name`, whether `required`, any `valid` and `written`; a place's `what` and whether it is `repeated`, a flag's `takes_value`. `CommandEither`: `one` flag, the `other`, and the `name` that an answer prints either under.
 - **listing (of commands)**: `Listing`: `listed`, each a `Listed` of `words`, `level`, and a command's `says` or a group's `commands`; and `more`, past its `MOST`. Flow's page owns **listed (of a claim)**.
 - **served**: `serve`'s answer, `Served`: any `listened`. **up (its answer)**: `Up`: `listened`, `organisation`, `person`, its admin. **saying**: a line before either, by `said`: `Saying`, `Whom`; first `listening` or `beating`.
+- **readiness**: what `/readyz` answers beside its status, ready or not: the program's `version` and its `build`, `Readiness`. **build (of the program)**: the commit that a merge's program was built from, or `unreleased`, said of every other.
 - **migrated**: `migrate`'s answer, `Migrated`: ids `made` and `kept`.
 - **organisations (listed)**: `org list`'s answer, `Organisations`: `organisations`, each a `KeptOrganisation` of `id`, `made` and any `removed`; and `after`, the last id, past its `MOST`.
 - **page (of a list)**: `Page`: its `items`, their `count`, the `total` there are, whether `truncated`, and, cut or empty, `guidance`, a sentence.

@@ -4,6 +4,7 @@
 mod engine;
 mod pages;
 mod part;
+mod ready;
 
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
@@ -12,7 +13,6 @@ use std::pin::pin;
 use std::time::Duration;
 
 use axum::Router;
-use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
 use board_infrastructure::PostgresStore;
@@ -36,7 +36,7 @@ use crate::tables;
 /// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
 const HEALTH: &str = "/healthz";
 
-/// The path at which the server answers whether it can serve, which the chart's probe of readiness asks, as a test of the charts' checks holds.
+/// The path at which the server answers whether it can serve, and which build the program is, as [`ready`] says, which the chart's probe of readiness asks, as a test of the charts' checks holds.
 const READY: &str = "/readyz";
 
 /// The front, as a refusal names the part.
@@ -283,7 +283,7 @@ fn router(
 ) -> Router<Database> {
     Router::new()
         .route(HEALTH, get(healthz))
-        .route(READY, get(readyz))
+        .route(READY, get(ready::readyz))
         .merge(board_api::endpoints(stores).with_state::<Database>(()))
         .merge(pages::pages())
 }
@@ -418,17 +418,6 @@ pub(crate) fn taken(kind: SignalKind) -> Result<Signal, Box<Refused>> {
 /// Answers that the program runs: always 200, once it serves. `serve` binds its socket before the database opens, so a request that comes while the program starts waits, whole, until it serves, and gets no answer where the start fails; `up` binds its own last, once the database is ready, so nothing listens there while it makes that.
 async fn healthz() -> StatusCode {
     StatusCode::OK
-}
-
-/// Answers whether the server can serve: 200 where a transaction of its database begins and ends, else 503.
-async fn readyz(State(database): State<Database>) -> StatusCode {
-    let Ok(transaction) = database.begin().await else {
-        return StatusCode::SERVICE_UNAVAILABLE;
-    };
-    match transaction.finish().await {
-        Ok(()) => StatusCode::OK,
-        Err(_) => StatusCode::SERVICE_UNAVAILABLE,
-    }
 }
 
 /// Reads why `listen` could not be listened on: held by another program, `address_taken`; for any other reason, `usage`, with the system's words, since the address is what is wrong.

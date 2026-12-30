@@ -142,6 +142,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/serve.json", 0),
             ("contracts/serve-sayings.json", 1),
             ("contracts/up.json", 0),
+            ("contracts/ready.json", 0),
             ("contracts/card-view.json", 15),
             ("contracts/committed.json", 0),
             ("contracts/feed.json", 3),
