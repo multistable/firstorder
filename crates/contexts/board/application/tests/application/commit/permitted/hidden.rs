@@ -7,7 +7,7 @@ use board_ports::suite::{ByHand, Stores as _};
 use serde_json::json;
 use wire::Code;
 use wire::access::{At, Caller, Connector, Kind, Role};
-use wire::board::{AskId, Command, Create};
+use wire::board::{ActorId, AskId, Command, Create};
 
 use super::{Door, answer, ask, command, edit, guest, on_page, reporter, turn, written};
 use crate::commit::code;
@@ -20,6 +20,13 @@ pub(super) fn untaken_on(n: u8, on: &str) -> Command {
         board: Some(board(on)),
         ..asked(n)
     })
+}
+
+/// Returns an automation, which holds `admin` at the organisation by being one, and whose credential reads no card.
+fn automation() -> Caller {
+    Caller::Automation {
+        actor: ActorId::numbered(0xf002),
+    }
 }
 
 /// A card that is hidden from its caller is answered in every word as one that is not there, whatever is sent to it, and whatever revision of it is expected.
@@ -183,11 +190,11 @@ async fn a_board_that_is_hidden_is_answered_as_one_that_the_policy_does_not_stat
 
 /// A card that holds a line that a newer program wrote is told of to whoever reads the cards of its board, and to the turn that works on it; to anyone else it is as a card that is not there, whoever reported it, since it does not say who did.
 ///
-/// Scenario: the policy states the boards `main` and `side`; a guest creates the card 1 on `main`, and so reported it; through a store whose lock of a card reads a newer program's line, the card is commented on by an engineer, a reporter, the turn on it, a turn on the card 2, a person whom the policy does not list and who holds an engineer's grant at `main` alone, one who holds it at `side` alone, and the guest; and the guest comments on the card 9, which nobody created, through the store itself.
+/// Scenario: the policy states the boards `main` and `side`; a guest creates the card 1 on `main`, and so reported it; through a store whose lock of a card reads a newer program's line, the card is commented on by an engineer, a reporter, the turn on it, a turn on the card 2, a person whom the policy does not list and who holds an engineer's grant at `main` alone, one who holds it at `side` alone, the guest, and an automation, whose `admin` at the organisation gives it the card's read and whose credential does not hold it; and the guest comments on the card 9, which nobody created, through the store itself.
 ///
 /// Expected behavior:
 /// - the first three and the person of `main` are refused `newer_card`;
-/// - the other turn, the person of `side` and the guest are refused `no_card`, in the words that the guest is told of the card 9.
+/// - the other turn, the person of `side`, the guest and the automation are refused `no_card`, in the words that the guest is told of the card 9.
 #[tokio::test]
 async fn a_newer_programs_card_is_told_of_only_to_whoever_may_see_it() {
     let empty = kept(&["main", "side"]).await;
@@ -216,6 +223,7 @@ async fn a_newer_programs_card_is_told_of_only_to_whoever_may_see_it() {
         ("another-turn", Caller::Turn(turn(Kind::Build, 2))),
         ("of-side", of_side),
         ("guest", guest()),
+        ("automation", automation()),
     ] {
         let words = comment(1, "Seen.");
         told.push(written(
@@ -234,20 +242,23 @@ async fn a_newer_programs_card_is_told_of_only_to_whoever_may_see_it() {
             "newer_card",
             "no_card",
             "no_card",
+            "no_card",
             "no_card"
         ]
     );
     let nobodys = written(nobodys);
-    assert_eq!(told[4..], [nobodys.clone(), nobodys.clone(), nobodys]);
+    for said in &told[4..] {
+        assert_eq!(*said, nobodys);
+    }
 }
 
 /// A card that holds a line that a newer program wrote, named by its key for a command, is told of to whoever reads the cards of its board, and to anyone else is a key that no card has.
 ///
-/// Scenario: an engineer creates the card 1, whose key is `PA-1`; through a store whose read of a card by its number reads a newer program's line, `PA-1` is commented on by the engineer, by a guest and by the live turn that works on the card; and the guest comments on it in other words under the same key.
+/// Scenario: an engineer creates the card 1, whose key is `PA-1`; through a store whose read of a card by its number reads a newer program's line, `PA-1` is commented on by the engineer, by a guest, by the live turn that works on the card and by an automation; and the guest comments on it in other words under the same key.
 ///
 /// Expected behavior:
 /// - the engineer is refused `newer_card`;
-/// - the guest is refused `no_card`, in the words of a key that no card has, and so is the turn, since a key does not say whose turn works on the card;
+/// - the guest is refused `no_card`, in the words of a key that no card has, and so are the turn, since a key does not say whose turn works on the card, and the automation, whose credential reads no card;
 /// - the guest's other words are refused `key_reused`, since the command's key keeps the first refusal.
 #[tokio::test]
 async fn a_newer_programs_card_named_by_its_key_is_told_of_only_to_whoever_may_see_it() {
@@ -258,7 +269,12 @@ async fn a_newer_programs_card_named_by_its_key_is_told_of_only_to_whoever_may_s
     let newer = Door::on(Twisted::new(empty.store(), Twist::Newer), &["main"]);
 
     let mut told = Vec::new();
-    for caller in [caller(), guest(), Caller::Turn(turn(Kind::Build, 1))] {
+    for caller in [
+        caller(),
+        guest(),
+        Caller::Turn(turn(Kind::Build, 1)),
+        automation(),
+    ] {
         let words = comment(1, "Seen.");
         let answer = newer.named(&caller, "PA-1", &words, "seen").await;
         told.push(answer.unwrap_err());
@@ -271,6 +287,7 @@ async fn a_newer_programs_card_named_by_its_key_is_told_of_only_to_whoever_may_s
     assert_eq!(told[1].code(), Code::NoCard);
     assert_eq!(told[1].to_string(), "No card is named `PA-1`.");
     assert_eq!(told[2], told[1]);
+    assert_eq!(told[3], told[1]);
     assert_eq!(code(&reused), Some(Code::KeyReused), "{reused:?}");
 }
 

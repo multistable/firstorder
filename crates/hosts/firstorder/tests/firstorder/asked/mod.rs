@@ -90,6 +90,7 @@ fn is_turn(caller: &Caller) -> bool {
         }
         | Caller::Laptop { actor: _, role: _ }
         | Caller::Extension { actor: _ }
+        | Caller::Automation { actor: _ }
         | Caller::Platform { actor: _ } => false,
     }
 }
@@ -239,6 +240,7 @@ impl<'a> Case<'a> {
                 role: _,
             }
             | Caller::Extension { actor: _ }
+            | Caller::Automation { actor: _ }
             | Caller::Platform { actor: _ } => false,
         };
         let withheld = denied.missing == Missing::Ceiling && denied.permission.personal() && laptop;

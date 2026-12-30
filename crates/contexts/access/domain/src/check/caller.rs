@@ -9,7 +9,7 @@ use wire::board::{ActorId, BoardId};
 
 use crate::DefaultRole;
 
-/// A role given at a place. Two sorts are held by no row: a guest's at the board of the desk where a connector admitted them; and, at the organisation, the one that the policy's people file implies for each person, a guest's for whoever it does not list.
+/// A role given at a place. Three sorts are held by no row: a guest's at the board of the desk where a connector admitted them; at the organisation, the one that the policy's people file implies for each person, a guest's for whoever it does not list; and an automation's, `admin` at the organisation, which its being one implies.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grant {
     /// The role given.
@@ -54,7 +54,7 @@ pub struct CallerGrants {
     pub caller: Caller,
     /// The organisation that the caller's credential names.
     pub organisation: OrganisationId,
-    /// The grants of the caller's person or extension. A turn's are none: its kind's permissions are what it declares.
+    /// The grants of the caller's person or extension, or the one that an automation holds by being one. A turn's are none: its kind's permissions are what it declares.
     pub grants: Vec<Grant>,
     /// What a turn's kind or an extension's object declares that it may do: the ceiling of each. Read for those two alone.
     pub declared: BTreeSet<Permission>,
