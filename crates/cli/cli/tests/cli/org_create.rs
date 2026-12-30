@@ -7,8 +7,8 @@ use firstorder_cli::testing::{
     Named, NoOperate, answered_json, describe_action, next_lines, program, words,
 };
 use firstorder_cli::{
-    AddressRead, Asked, FirstToken, Granted, Inviting, KeptWith, Operate, Program, Refused,
-    Uncreated, takes,
+    AddressRead, Asked, DatabaseGiven, FirstToken, Granted, Inviting, KeptWith, Operate, Program,
+    Refused, Uncreated, takes,
 };
 use serde_json::{Value, json};
 use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
@@ -37,14 +37,19 @@ struct Notes {
 impl Operate for Notes {
     fn migrate(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         granted: Granted<'_>,
         asked: &[Asked],
     ) -> Result<Migrated, Box<Refused>> {
         NoOperate.migrate(database, granted, asked)
     }
 
-    fn create(&self, _: &str, _: &Asked, with: &KeptWith) -> Result<OrgCreated, Uncreated> {
+    fn create(
+        &self,
+        _: &DatabaseGiven,
+        _: &Asked,
+        with: &KeptWith,
+    ) -> Result<OrgCreated, Uncreated> {
         self.with.borrow_mut().push(with.clone());
         match self.answers {
             Answers::Made => Ok(OrgCreated::sample()),
@@ -56,13 +61,17 @@ impl Operate for Notes {
         }
     }
 
-    fn invite(&self, database: &str, inviting: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+    fn invite(
+        &self,
+        database: &DatabaseGiven,
+        inviting: &Inviting,
+    ) -> Result<OrgInvited, Box<Refused>> {
         NoOperate.invite(database, inviting)
     }
 
     fn list(
         &self,
-        database: &str,
+        database: &DatabaseGiven,
         after: Option<&OrganisationId>,
     ) -> Result<Organisations, Box<Refused>> {
         NoOperate.list(database, after)
@@ -225,11 +234,11 @@ fn a_folder_that_holds_no_policy_is_refused_before_anything_is_made() {
 
 /// Where the line asks for a first token and it is not known whether the organisation was made, the first line offered is the one that says it, on the database that the line named, and never the same line again.
 ///
-/// Scenario: `org create acme` is run with a first token, where the part answers that it does not know; once with the database that the environment names, and once with `--database` too.
+/// Scenario: `org create acme` is run with a first token, where the part answers that it does not know; once with the database that the environment names, once with `--database` too, and once with `--database-login token` after it.
 ///
 /// Expected behavior:
 /// - each is refused `answer_lost`, exits 4, and is not `retryable`;
-/// - the first offers `org list` and then `describe`; the second offers `org list` with a placeholder for the database that its line gave, and then `describe`.
+/// - the first offers `org list` and then `describe`; the second offers `org list` with a placeholder for the database that its line gave, and then `describe`, and the third the same with its login too.
 #[test]
 fn a_making_that_is_not_known_offers_the_list_of_organisations_first() {
     let line = format!("{ACME} --first-token token.toml --server http://127.0.0.1:7171");
@@ -239,6 +248,10 @@ fn a_making_that_is_not_known_offers_the_list_of_organisations_first() {
         (
             " --database postgresql://db.example/firstorder",
             "firstorder org list --database <database>",
+        ),
+        (
+            " --database postgresql://db.example/firstorder --database-login token",
+            "firstorder org list --database <database> --database-login token",
         ),
     ] {
         let (exit, said, _) = answered(&format!("{line}{more}"), Answers::Unknown);

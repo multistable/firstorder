@@ -322,6 +322,8 @@ spec:
               drop:
                 - ALL
           env:
+            - name: AWS_REGION
+              value: "us-east-1"
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
@@ -466,6 +468,8 @@ spec:
               drop:
                 - ALL
           env:
+            - name: AWS_REGION
+              value: "us-east-1"
             - name: PGPASSWORD
               valueFrom:
                 secretKeyRef:
@@ -696,6 +700,8 @@ spec:
             - migrate
             - --database
             - "postgres://firstorder_migrations@database.invalid:5432/firstorder?sslmode=verify-full&sslrootcert=/etc/firstorder/database/authority.pem"
+            - --database-login
+            - token
             - --callers-role
             - "firstorder_front"
             - --platform-role
@@ -715,11 +721,8 @@ spec:
               drop:
                 - ALL
           env:
-            - name: PGPASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: "firstorder-database-migrations"
-                  key: "password"
+            - name: AWS_REGION
+              value: "us-east-1"
           volumeMounts:
             - name: database-authority
               mountPath: /etc/firstorder/database

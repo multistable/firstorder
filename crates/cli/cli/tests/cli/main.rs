@@ -7,6 +7,11 @@ mod cards;
 mod cases;
 #[cfg(test)]
 mod census;
+/// How a command opens its database, which `src/database.rs` reads of its line.
+#[cfg(test)]
+mod database {
+    mod login;
+}
 /// The command that reads the feed, whose leaf's file stands in `src/feed/`.
 #[cfg(test)]
 mod feed {

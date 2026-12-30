@@ -44,6 +44,6 @@ async fn a_chain_given_credentials_finds_them() {
 async fn a_chain_that_finds_none_says_so() {
     assert_eq!(
         Chain::empty().credentials().await.err(),
-        Some(NoCredentials)
+        Some(NoCredentials::Missing)
     );
 }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve` as the command line reads its words and its database's address, refused before anything connects, and as the chart gives them. What it serves is held by the built program's tests, in `crates/hosts/firstorder/`, which may reach a database.
+//! `serve` as the command line reads its words and its database's address, refused before anything connects; the lines that the chart gives it are in `charted`. What it serves is held by the built program's tests, in `crates/hosts/firstorder/`, which may reach a database.
+
+mod charted;
 
 use std::ffi::OsString;
 use std::os::unix::ffi::OsStringExt;
 
-use firstorder_cli::{AddressRead, COMMANDS, DATABASE_VARIABLE, Program, takes};
+use firstorder_cli::{AddressRead, COMMANDS, DATABASE_VARIABLE, Program};
 use serde_json::{Value, json};
 use wire::Effect;
 
@@ -449,39 +451,6 @@ fn a_part_that_is_neither_of_the_two_is_refused_with_the_words_that_it_takes() {
         "next_actions": [testing::describe_action()],
     });
     assert_eq!((exit, said), (2, refused));
-}
-
-/// What the chart renders from its own `values.yaml`, whose database roles log in by password and which gives no secret of the forge's app, as the repository keeps it beside the chart.
-const RENDERED: &str = include_str!("../../../../../charts/firstorder/ci/rendered/values.yaml");
-
-/// Returns the words of each list of `args` that `rendered` gives a container, in their order, and each word with no quotes around it.
-fn passed(rendered: &str) -> Vec<Vec<OsString>> {
-    let word = |line: &str| Some(line.trim().strip_prefix("- ")?.trim_matches('"').into());
-    let words = |list: &str| list.lines().map_while(word).collect();
-    rendered.split(" args:\n").skip(1).map(words).collect()
-}
-
-/// The program takes each line that its chart passes it, as the chart renders it from its own `values.yaml`; and a chart that passed a flag that the program does not take would be told.
-///
-/// Scenario: the `args` of each container are read from what the chart renders, and the program's own reader is asked whether it takes them; then the same, where what the chart renders writes `--measures` for `--metrics`.
-///
-/// Expected behavior:
-/// - there are three lines: the engine's, the front's, which gives `--metrics` and the `--signing-key` that no front starts without, and that of the job that migrates; and the program takes each;
-/// - with the flag renamed, it takes the other two, and not the front's.
-#[test]
-fn the_program_takes_each_line_that_its_chart_passes_it() {
-    let lines = passed(RENDERED);
-    let renamed = passed(&RENDERED.replace("--metrics", "--measures"));
-    let taken = |lines: &[Vec<OsString>]| lines.iter().map(|line| takes(line)).collect::<Vec<_>>();
-    let words = ["engine", "front", "--metrics", "--signing-key", "migrate"];
-    let holding = |word: &str| {
-        let holds = |line: &usize| lines[*line].contains(&word.into());
-        (0..lines.len()).filter(holds).collect::<Vec<_>>()
-    };
-
-    assert_eq!(taken(&lines), [true; 3], "{lines:?}");
-    assert_eq!(words.map(holding), [[0], [1], [1], [1], [2]]);
-    assert_eq!(taken(&renamed), [true, false, true], "{renamed:?}");
 }
 
 /// `serve` declares that it writes: it serves the API, whose commands write, and its engine acts on the cards.

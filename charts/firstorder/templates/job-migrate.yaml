@@ -44,7 +44,7 @@ spec:
             - /etc/firstorder/organisations/organisations.json
           {{- include "firstorder.resources" .Values.migrate.resources | nindent 10 }}
           {{- include "firstorder.container" . | nindent 10 }}
-          {{- with include "firstorder.database.env" $roles.migrations }}
+          {{- with include "firstorder.database.env" (dict "root" . "role" $roles.migrations) }}
           {{- . | nindent 10 }}
           {{- end }}
           volumeMounts:
