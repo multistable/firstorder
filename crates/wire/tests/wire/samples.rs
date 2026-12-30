@@ -15,7 +15,7 @@ use firstorder_wire::flow::{
 use firstorder_wire::landing::ForgeAnswers;
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
 use firstorder_wire::object::{BoardSpec, Object, SettingsSpec};
-use firstorder_wire::policy::{self, Checked};
+use firstorder_wire::policy::{self, Checked, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
     Param, Problems, Raised, Refusal, Sample, Saying, Scalar, Served, Up, generated,
@@ -224,6 +224,18 @@ fn pool_calls() -> Vec<Value> {
     .concat()
 }
 
+/// Returns what each read of the tags answers: a page of the samples, beside a refusal, and each of them.
+fn tags() -> Vec<Value> {
+    let page = Page::of(Object::<Tag>::samples(), 2, |total| {
+        format!("Of {total}, more stand after it.")
+    });
+    [
+        envelopes(vec![page], vec![usage()]),
+        envelopes(Object::<Tag>::samples(), Vec::new()),
+    ]
+    .concat()
+}
+
 /// Returns each sample of the bodies of an attempt's arrivals.
 fn arrivals() -> Vec<Value> {
     [
@@ -297,6 +309,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
             "contracts/settings.json",
             envelopes(Object::<SettingsSpec>::samples(), vec![usage()]),
         ),
+        ("contracts/tags.json", tags()),
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
         ("contracts/pool-runner.json", pool_calls()),
