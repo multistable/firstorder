@@ -31,7 +31,7 @@ use tokio::sync::{mpsc, oneshot, watch};
 use wire::access::OrganisationId;
 use wire::{Code, Saying, Served};
 
-use crate::database::open;
+use crate::database::Opener;
 use crate::machine::runtime;
 use crate::read::OnGitHub;
 use crate::refusals::{OpenedBy, unasked, unserved};
@@ -67,6 +67,8 @@ pub(crate) const SETTINGS: Settings = Settings {
 pub(crate) struct Server<'a> {
     /// The forge that the engine reads the cards' pulls from, as `dev read` asks it. A front that runs alone builds none, and so judges no token.
     pub(crate) forge: OnGitHub<'a>,
+    /// What the part's database is opened with, as those of `migrate`, the operator's commands and `dev replay` are.
+    pub(crate) opener: Opener,
     /// What the program sets of `serve`.
     pub(crate) settings: Settings,
 }
@@ -79,16 +81,18 @@ impl Serve for Server<'_> {
     ) -> Result<Served, Box<Refused>> {
         runtime(tokio::runtime::Builder::new_multi_thread())?.block_on(async {
             let landing = || self.forge.forge().map(Landing::new);
-            served(serving, self.settings, landing, signals, saying).await
+            let (opener, settings) = (&self.opener, self.settings);
+            served(serving, opener, settings, landing, signals, saying).await
         })
     }
 }
 
-/// Listens where `serving` says, where its part listens, opens the part's database, by [`open`], reads by [`standing`] whether the part may run on it, and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
+/// Listens where `serving` says, where its part listens, opens the part's database, by `opener`, reads by [`standing`] whether the part may run on it, and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
 /// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by. It listens before it connects, so that an address that it cannot take is refused before anything connects.
 async fn served<S, F>(
     serving: Serving,
+    opener: &Opener,
     settings: Settings,
     landing: impl FnOnce() -> Result<Landing, Box<Refused>>,
     stops: S,
@@ -101,7 +105,7 @@ where
     let Serving { database, part } = serving;
     let by = OpenedBy::Serve;
     let opening = async |part| {
-        let (address, database) = open(&database, by.command()).await?;
+        let (address, database) = opener.open(&database, by.command()).await?;
         standing(&database, &address, part, by).await?;
         Ok::<_, Box<Refused>>(database)
     };

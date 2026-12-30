@@ -14,14 +14,14 @@ use wire::{Code, Effect, Envelope, Level, Location, Problem, Problems, capital};
 use super::operate::{Asked, Granted};
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
-use crate::database::answered;
+use crate::database::{DATABASE_LOGIN, answered};
 use crate::refused::Refused;
 use crate::words::{Flag, Form, Given, Places, Unread};
 
 /// A database brought to the program's tables, and its organisations made.
 pub const MIGRATE: Command = Command {
     words: "migrate",
-    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, granting what each may do to the two database roles that `--callers-role` and `--platform-role` name; then make each organisation of the file of `--organisations`, a list of JSON, each with its `id` and its first admin's address, `admin`, that the database does not keep; and say which it made and which were kept already.",
+    says: "Bring the tables of the database that `--database` or `FIRSTORDER_DATABASE` names to the program's shape, granting what each may do to the two database roles that `--callers-role` and `--platform-role` name; then make each organisation of the file of `--organisations`, a list of JSON, each with its `id` and its first admin's address, `admin`, that the database does not keep; and say which it made and which were kept already. With `--database-login token` it logs in there by a token in the place of a password, which it signs with the identity that the cloud gives its workload.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
@@ -38,6 +38,7 @@ pub const MIGRATE: Command = Command {
             Flag::valued("--platform-role").required(),
             Flag::valued("--organisations"),
             Flag::valued("--database").withheld(),
+            DATABASE_LOGIN,
         ],
         either: None,
     },

@@ -9,6 +9,7 @@ use wire::{Code, Saying};
 
 use super::super::Server;
 use super::{LOOPBACK, QUICK, engine, fresh, parts};
+use crate::database::tests::opener;
 use crate::read::OnGitHub;
 
 /// With no token, `serve` builds the forge that its engine reads and asks it nothing, as it starts: a served program with no token, on a database with no organisation, is an install that starts.
@@ -29,6 +30,7 @@ fn with_no_token_serve_starts_and_asks_no_forge() {
             address: &at,
             token: None,
         },
+        opener: opener(),
         settings: QUICK,
     };
     let mut said = Vec::new();

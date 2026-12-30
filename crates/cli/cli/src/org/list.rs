@@ -7,24 +7,25 @@ use wire::{Effect, Envelope, Level};
 use super::operate::ID;
 use crate::answers::{Answer, Program, misread};
 use crate::commands::Command;
-use crate::database::answered;
+use crate::database::{DATABASE_LOGIN, answered};
 use crate::words::{Flag, Form, Given, Places};
 
 /// The organisations that a database keeps.
 pub const ORG_LIST: Command = Command {
     words: "org list",
-    says: "List the organisations that the database that `--database` or `FIRSTORDER_DATABASE` names keeps, by ascending id, at most 100, those after the id of `--after` where it is given, writing nothing: each with when it was made and, where it was, removed; and, where more are left, the last id listed.",
+    says: "List the organisations that the database that `--database` or `FIRSTORDER_DATABASE` names keeps, by ascending id, at most 100, those after the id of `--after` where it is given, writing nothing: each with when it was made and, where it was, removed; and, where more are left, the last id listed. With `--database-login token` it logs in there by a token in the place of a password, which it signs with the identity that the cloud gives its workload.",
     effect: Effect::Reads,
     reversible: true,
     external: false,
     level: Level::Three,
     examples: &["org list", "org list --after example"],
-    given: "and at most `--after` with an id and `--database` with its address",
+    given: "and at most `--after` with an id, `--database` with its address and `--database-login` with `token`",
     form: Form {
         places: Places::These(&[]),
         flags: &[
             Flag::written("--after", ID),
             Flag::valued("--database").withheld(),
+            DATABASE_LOGIN,
         ],
         either: None,
     },

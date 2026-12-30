@@ -19,7 +19,7 @@ The crate `aws/`, the package `firstorder-aws`, of the row `utils`, whose [hub](
 
 - [`src/token.rs`](src/token.rs): `Token`, a database's login token, signed at a time; `Unsigned`, why one was not.
 - [`src/login.rs`](src/login.rs): `Login`, what a token is signed for, and `NoHost`, why a text is no host of one. [`src/region.rs`](src/region.rs): `Region`, and `NoRegion`, why a text is none.
-- [`src/credentials.rs`](src/credentials.rs): `Credentials`, what a token and a call are signed with. [`src/chain.rs`](src/chain.rs): `Chain`, where they come from, and `NoCredentials`.
+- [`src/credentials.rs`](src/credentials.rs): `Credentials`, what a token and a call are signed with. [`src/chain.rs`](src/chain.rs): `Chain`, where they come from, and `NoCredentials`, why it gave none.
 - [`src/keys.rs`](src/keys.rs): `Keys`, the key service, with `Key` and `NoKey`, and `Digest`. [`src/failure.rs`](src/failure.rs): `Failure`, why it gave no answer.
 - [`src/signature.rs`](src/signature.rs): `Signature`, its turn to r then s, and `NoSignature`. [`src/public_key.rs`](src/public_key.rs): `PublicKey` and `NoPublicKey`.
 - [`src/https.rs`](src/https.rs): `Https`, the client of HTTPS.
@@ -32,7 +32,7 @@ Owns:
 - **login (to a database)**: what a token is signed for: a database's host, its port, the user who logs in and the region that it stands in (`Login`); `NoHost` says why a text is no host of one.
 - **region (of AWS)**: where a service of AWS stands, as `eu-west-2`, read once into `Region`, one part of what a signature is scoped to; `NoRegion` says why a text is none.
 - **credentials (of AWS)**: an access key's id and its secret, and the session token of temporary ones, with which a token and a call are signed (`Credentials`). AWS's *session token* is no session of the program's, and is always said whole.
-- **chain (of credentials)**: where a call's credentials come from, asked again each time that its credentials are asked for: the SDK's, as a workload finds its own where it runs, in its environment, its profiles' files, a web identity, its pod's or its container's identity, or its instance's; or, standing in for it, credentials given, or none (`Chain`). The key service's client keeps what it found between calls, in the SDK's own cache, until shortly before the credentials end. `NoCredentials` says that it found none.
+- **chain (of credentials)**: where a call's credentials come from, asked again each time that its credentials are asked for: the SDK's, as a workload finds its own where it runs, in its environment, its profiles' files, a web identity, its pod's or its container's identity, or its instance's; or, standing in for it, credentials given, or none (`Chain`). The key service's client keeps what it found between calls, in the SDK's own cache, until shortly before the credentials end. `NoCredentials` says whether it found none, or what it asked did not give them.
 - **key service**: AWS's service that holds keys, which never leave it, and signs with them, asked in one region (`Keys`).
 - **key (of the key service)**: a key that the key service holds, named by its id, its ARN or an alias (`Key`); `NoKey` says why a text names none. Another sense than the key (of a database) that [`pg/`](../pg/AGENTS.md) owns and the key (of an object) that [`objects/`](../objects/AGENTS.md) owns.
 - **digest**: the SHA-256 of a message, 32 bytes, which a key signs in place of the message (`Digest`).

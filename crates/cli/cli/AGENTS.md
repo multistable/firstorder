@@ -20,7 +20,7 @@ The crate `cli/`, the package `firstorder-cli`, of the row `cli`, whose [hub](..
 - [`commands.rs`](src/commands.rs): `COMMANDS`, the list.
 - [`answers.rs`](src/answers.rs): `Program`, `run` and `takes`; [`listing.rs`](src/answers/listing.rs), the listings.
 - [`words.rs`](src/words.rs): the one reader of the words after a command's own.
-- [`database.rs`](src/database.rs): `Addresses`. [`refused.rs`](src/refused.rs): `Refused`. [`testing.rs`](src/testing.rs): the stand-ins.
+- [`database.rs`](src/database.rs): `Addresses`, `DatabaseGiven`. [`refused.rs`](src/refused.rs): `Refused`. [`testing.rs`](src/testing.rs): the stand-ins.
 - Each leaf, with its part: [`describe.rs`](src/describe.rs), [`search.rs`](src/answers/search.rs), [`cases.rs`](src/cases.rs), [`read.rs`](src/read.rs), [`replay.rs`](src/replay.rs), [`policy.rs`](src/policy.rs), `policy check`'s, [`show.rs`](src/policy/show.rs), `policy show`'s, [`permission.rs`](src/permission.rs), [`serve.rs`](src/serve.rs), [`up.rs`](src/serving/up.rs), [`page.rs`](src/feed/page.rs), the feed's, [`card.rs`](src/card.rs), the card commands', and [`org/`](src/org/operate.rs), the commands of organisations'.
 - [`census.rs`](tests/cli/census.rs): the census.
 
@@ -32,6 +32,7 @@ Owns:
 - **leaf**: a command's code that answers from what its form read, in a file of its own.
 - **`DevRead`, `Serve`, `Start`, `Addresses`, `DevReplay` and `Operate`**: the parts that the host fills, as `Program`'s fields, each for the commands that its own text names.
 - **address to listen on (of `serve`)**: the host and the port where `serve` takes connections: `--listen`'s, else `serve.rs`'s `LISTEN`. Utils owns **address (of a database)**.
+- **login (of a database)**: how a command logs in to the database that it is given: by a password, or, as `--database-login token` says, by a token: `DatabaseLogin`. Utils own **login (of an address)** and **login (to a database)**.
 - **case**: one recorded call of a function of the program, as one line of JSON: its rule, `rule`; its values, `args` and `defaults`; and what it answered, `ok`, or raised, `raised`. It may carry `stays`, where it may not leave where it was recorded. A value is written in place: its bytes as text, else `{"$base64": …}` where they are no UTF-8.
 - **rule**: a named decision of the program that a recorded case asks, as `diffs.patch_ids`: the trait `Rules`, which the host fills from its table, answers a case by the rule that it names, and refuses a name that the table does not hold. [Tools](../../../tools/AGENTS.md) own another **rule**.
 - **judgement (of a policy)**: what a context refuses in a policy that read, said as its problems: the trait `Judgements`, which the host fills from the contexts, the board's and then landing's, as it fills `Rules`.

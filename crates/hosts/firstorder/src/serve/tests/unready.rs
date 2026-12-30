@@ -9,6 +9,7 @@ use serde_json::json;
 use wire::{Code, Served};
 
 use super::{Folder, QUICK, engine, fresh, front, parts, served};
+use crate::database::tests::{by_password, opener};
 use crate::handed::{address, address_as};
 use crate::refusals::{OpenedBy, unserved};
 
@@ -281,7 +282,7 @@ async fn unready_starts(test: &TestDatabase, own: &Serving) -> [Start; 4] {
         Part::Engine => TestDatabase::ROLES.platform,
     };
     let on = |database: String| Serving {
-        database,
+        database: by_password(database),
         part: own.part.clone(),
     };
     let as_owner = async {
@@ -342,6 +343,7 @@ async fn started(serving: Serving) -> (u32, Result<Served, Box<Refused>>) {
     let mut said = 0;
     let ended = Box::pin(served(
         serving,
+        &opener(),
         QUICK,
         || Ok(Landing::new(Scripted::default())),
         || Ok(async {}),

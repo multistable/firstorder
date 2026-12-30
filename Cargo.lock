@@ -1186,6 +1186,7 @@ dependencies = [
  "firstorder-access-domain",
  "firstorder-access-infrastructure",
  "firstorder-access-ports",
+ "firstorder-aws",
  "firstorder-board-api",
  "firstorder-board-application",
  "firstorder-board-domain",
@@ -1210,6 +1211,7 @@ dependencies = [
  "firstorder-wire",
  "getrandom 0.4.3",
  "hex",
+ "jiff",
  "jsonschema",
  "nix 0.32.0",
  "rcgen",
@@ -1220,6 +1222,7 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tokio",
+ "tokio-rustls",
  "toml",
  "tracing",
  "tracing-subscriber",
@@ -1294,6 +1297,8 @@ dependencies = [
  "ring",
  "serde_json",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
  "url",
 ]
 

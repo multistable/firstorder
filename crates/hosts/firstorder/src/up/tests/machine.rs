@@ -22,6 +22,7 @@ use wire::{Code, Open, Saying, Up};
 
 use super::super::own::{self, Postgres, Starts};
 use super::super::{Homes, Machine, ROLES};
+use crate::database::tests::opener;
 use crate::handed::address;
 use crate::read::OnGitHub;
 use crate::refused::{parts, reason};
@@ -78,6 +79,7 @@ impl Place {
                 address: "http://127.0.0.1:1",
                 token: None,
             },
+            opener: opener(),
             settings: SETTINGS,
         };
         then(Machine {
@@ -341,6 +343,7 @@ fn no_postgres_starts_where_one_is_named_or_the_run_is_refused_first() {
             address: "http://127.0.0.1:1",
             token: Some(OsString::from_vec(vec![0xff])),
         },
+        opener: opener(),
         settings: SETTINGS,
     };
 

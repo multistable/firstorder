@@ -3,34 +3,34 @@
 
 use board_application::Replay;
 use board_infrastructure::PostgresStore;
-use cli::{DevReplay, Refused};
+use cli::{DatabaseGiven, DevReplay, Refused};
 use pg::{Address, Fit};
 use serde_json::Value;
 use wire::board::{CardId, Replayed};
 
-use crate::database::open;
+use crate::database::Opener;
 use crate::machine::runtime;
 use crate::refusals::unstored;
 
 /// The command, as a refusal's fix names it: its words, as the command line lists it.
 const COMMAND: &str = cli::DEV_REPLAY.words;
 
-/// The replay.
-pub(crate) struct Replayer;
-
-impl DevReplay for Replayer {
-    fn replay(&self, database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
-        runtime(tokio::runtime::Builder::new_current_thread())?.block_on(replayed(database))
+impl DevReplay for Opener {
+    fn replay(&self, database: &DatabaseGiven) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
+        runtime(tokio::runtime::Builder::new_current_thread())?.block_on(replayed(self, database))
     }
 }
 
-/// Opens the database whose address is `database`, reads whether its history fits the board's migrations, and replays the board's log there, writing nothing: answers how much it folded, and each card as kept that differs from the fold of its lines, by id.
+/// Opens by `opener` the database that `database` names, reads whether its history fits the board's migrations, and replays the board's log there, writing nothing: answers how much it folded, and each card as kept that differs from the fold of its lines, by id.
 ///
 /// # Errors
 ///
-/// What [`open`] refuses; `usage` where the database's history lacks a migration of the board's, saying which; and what [`unstored`] reads of a failure to read its history or to replay.
-pub(crate) async fn replayed(database: &str) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
-    let (address, database) = open(database, COMMAND).await?;
+/// What [`Opener::open`] refuses; `usage` where the database's history lacks a migration of the board's, saying which; and what [`unstored`] reads of a failure to read its history or to replay.
+pub(crate) async fn replayed(
+    opener: &Opener,
+    database: &DatabaseGiven,
+) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
+    let (address, database) = opener.open(database, COMMAND).await?;
     let fit = board_infrastructure::fits(&database)
         .await
         .map_err(|failure| {
