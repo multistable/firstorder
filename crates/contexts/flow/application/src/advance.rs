@@ -209,12 +209,12 @@ enum Locked {
     Left(Advanced),
 }
 
-/// Returns the policy in force, read as a door reads it, and a unit begun that reads it as the last kept, so that an advance, or a taking, acts by the policy that its unit holds. Where a policy was kept between the read and the unit, the unit is dropped and both are read once more; none where one was kept again between the second read and its unit, and its caller acts by neither. The policy is read outside the unit, so that the unit never asks the store for a second connection while it holds its first.
+/// Returns the policy in force, read as a door reads it, and a unit begun that reads it as the last kept, so that an advance, a taking, or whoever makes a pool, acts by the policy that its unit holds. Where a policy was kept between the read and the unit, the unit is dropped and both are read once more; none where one was kept again between the second read and its unit, and its caller acts by neither. The policy is read outside the unit, so that the unit never asks the store for a second connection while it holds its first.
 ///
 /// # Errors
 ///
 /// The board's store's failure, or access's as the board's store words the same case.
-async fn judged<B: Store, A: access::Store>(
+pub(crate) async fn judged<B: Store, A: access::Store>(
     board: &B,
     access: &A,
 ) -> Result<Option<(Judging, B::Unit)>, board_application::Failure> {

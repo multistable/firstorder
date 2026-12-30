@@ -55,7 +55,7 @@ pub(crate) const GRANTED: [(&str, &str, &str); 23] = [
     (TestDatabase::ROLES.callers, "revocations", "INSERT"),
     // `grants` and `grant`, which read whether a grant is revoked.
     (TestDatabase::ROLES.callers, "revocations", "SELECT"),
-    // `keep_token`, as the first token is kept.
+    // `keep_token`, as the first token is kept, and a pool's as the pool is made.
     (TestDatabase::ROLES.callers, "tokens", "INSERT"),
     // `token`, as a request's token is read; and `live`, as the first token asks whether
     // an owner holds one.

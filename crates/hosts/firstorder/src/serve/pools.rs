@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the calls of a pool's runner (of a pool) run on in the program that serves them: the stores of the organisation that a request names, and what a `claim` that waits takes of the program, its clock, its stop and its random bytes.
+//! What the making of a pool and the calls of its runner (of a pool) run on in the program that serves them: the stores of the organisation that a request names, and what a `claim` that waits takes of the program, its clock, its stop and its random bytes.
 
 use std::time::Duration;
 
