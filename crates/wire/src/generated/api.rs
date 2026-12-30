@@ -13,7 +13,7 @@ use crate::endpoints::{
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
 const VERSION: &str = "v1";
 
-/// The security scheme of a laptop's token and of an automation's, under which each endpoint that takes them lists the permission that it asks.
+/// The security scheme of a laptop's token and of an automation's, under which each endpoint that takes them lists the permission that it asks, or, for the read of the whole policy, the first of those that it asks.
 const SCHEME: &str = "token";
 
 /// The media type of a body, and of an answer, that is one object of JSON.
@@ -43,7 +43,7 @@ pub(super) fn api() -> Value {
         "info": {
             "title": "firstorder",
             "version": VERSION,
-            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
+            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
         },
         "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
         "paths": paths,
@@ -53,7 +53,7 @@ pub(super) fn api() -> Value {
                 SCHEME: {
                     "type": "http",
                     "scheme": "bearer",
-                    "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card.",
+                    "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it, or, of the read of the whole policy, the first of those that its description names. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card.",
                 },
                 POOL: {
                     "type": "http",

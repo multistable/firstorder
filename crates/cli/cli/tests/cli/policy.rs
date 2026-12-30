@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `policy check` as the command line reads its words, with judgements that stand in for the contexts'. What it answers of a folder is held by the built program's tests, in `crates/hosts/firstorder/`, which may read the disk.
+//! `policy check` as the command line reads its words, with judgements that stand in for the contexts'. What it answers of a folder is held by the built program's tests, in `crates/hosts/firstorder/`, which may read the disk. `policy show`, which a server answers, has a file of its own.
+
+mod show;
 
 use serde_json::Value;
 

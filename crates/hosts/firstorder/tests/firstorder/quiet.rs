@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `serve` prints while its endpoints answer: no header's value and no body, on either stream, in any line of its own, at any level.
+//! What `serve` prints while its endpoints answer: no header's value and no body, on either stream, in any line of its own, at any level; and no attempt token, which the answer to a `claim` alone holds.
 
 use std::net::SocketAddr;
 use std::str::FromStr;
 
 use cli::LOG_VARIABLE;
 use serde_json::{Value, json};
+use wire::Sample as _;
 use wire::board::CardId;
+use wire::flow::WorkOrder;
 
 use crate::calls::{
-    CARD, Served, by, create, ended_token, http, made_up, pairs, read, read_in, served,
+    CARD, Served, by, cards_of, create, ended_token, http, made_up, pairs, read, read_in, served,
 };
+use crate::endpoints::runners::{path, pool, token};
+use crate::launched::offered;
 use crate::logged::{logged, ours};
 use crate::policy::folder;
-use crate::serve::{LOCAL, beating, engine_of, fresh, signalled};
+use crate::running::Running;
+use crate::serve::{LOCAL, beating, engine_of, fresh, local, signalled};
 use crate::served_engine::due_long_ago;
 
 /// The server prints no token and no words of a request, at its most talkative level, whether it answers the request or refuses it.
@@ -55,11 +60,7 @@ async fn the_server_prints_no_token_and_no_words() {
     );
     refused(listen, &token, &[made_up.as_str(), ended.as_str()]);
     let Served { running, .. } = server;
-    let [front, engine] = [running, engine].map(|running| {
-        signalled(&running, "TERM");
-        let output = running.output();
-        [output.stdout, output.stderr].map(|text| String::from_utf8(text).unwrap())
-    });
+    let [front, engine] = [running, engine].map(printed);
     test.remove().await.unwrap();
 
     let printed = [front.concat(), engine.concat()].concat();
@@ -86,6 +87,89 @@ async fn the_server_prints_no_token_and_no_words() {
     let errors = [front_errors, engine_errors].concat();
     let lines: Vec<Value> = errors.lines().map(logged).collect();
     assert!(lines.iter().all(ours), "{printed}");
+}
+
+/// Tells the program that `running` runs to end, and returns what it printed, on standard output and on standard error.
+fn printed(running: Running) -> [String; 2] {
+    signalled(&running, "TERM");
+    let output = running.output();
+    [output.stdout, output.stderr].map(|text| String::from_utf8(text).unwrap())
+}
+
+/// The answer to a `claim` alone holds an attempt token: no other answer does, of the calls that a pool makes of the attempt or of an endpoint that is shown the token, and no line that either part prints, at its most talkative level.
+///
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`; a pool `main` and its live token are kept by hand, and an attempt is offered to it. A runner registers, and claims twice, each time saying that its pool holds nothing, as where the first answer was lost; it claims once more, saying that it holds the attempt, returns the attempt as crashed, and retires. Then the first token is shown, as a call's token, to `register`, to a read of a card and to a read of the list of the cards; and it is put in the place of a card and of an organisation by the laptop's token; both are stopped.
+///
+/// Expected behavior:
+/// - each of the first two claims is answered with the attempt under a token, the second under another than the first;
+/// - the list of the cards refuses it as the read of a card does, 401, by one error and one fix;
+/// - neither token is in any other answer; those to the calls whose address it was put in are not looked at, since an answer may say its call's address back;
+/// - neither is in what either part printed, which is a line of the engine's at least.
+#[tokio::test]
+async fn an_attempts_token_is_in_the_answer_to_its_claim_alone() {
+    let test = fresh().await;
+    let policy = folder("endpoints quiet of a claim", "OPS", "grace@example.com");
+    let talkative = (LOG_VARIABLE, "trace");
+    let server = served(&test, &policy, "quiet of a claim", &[talkative]);
+    let engine = beating(engine_of(&test).env(talkative.0, talkative.1));
+    let (listen, laptop) = (server.listen, server.token.clone());
+    let bound = local(&test);
+    pool(&bound, "main").await;
+    let own = token(&bound, LOCAL, "main", 1).await;
+    let mut order = WorkOrder::samples().remove(0);
+    order.org = LOCAL.parse().unwrap();
+    order.pool = "main".parse().unwrap();
+    offered(&test, &order).await;
+
+    let attempt = json!({"card": order.card, "turn": order.turn, "attempt": order.attempt});
+    let call = |token: &str, name: &str, more: &Value| {
+        let mut body = json!({"runner": "runner-1", "version": "1.2.3", "build": "1a2b3c4"});
+        let more = more.as_object().unwrap().clone();
+        body.as_object_mut().unwrap().extend(more);
+        let headers = by(token, None);
+        let headers = pairs(&headers);
+        http(listen, "POST", &path(name), &headers, &body.to_string())
+    };
+    let claim = |held: &[&Value]| call(&own, "claim", &json!({"attempts": held, "wait_s": 1}));
+    let mut others = vec![call(&own, "register", &json!({}))];
+    let handed = [claim(&[]), claim(&[])];
+    others.push(claim(&[&attempt]));
+    let mut returned = attempt.clone();
+    returned["how"] = json!("crashed");
+    others.push(call(&own, "return", &returned));
+    others.push(call(&own, "retire", &json!({})));
+    let tokens = handed.map(|(status, answer)| {
+        assert_eq!(status, 200, "{}", answer["error"]);
+        let token = &answer["result"]["claims"][0]["attempt_token"];
+        token.as_str().unwrap().to_owned()
+    });
+    others.push(call(&tokens[0], "register", &json!({})));
+    others.push(read(listen, &tokens[0], CARD));
+    let shown = by(&tokens[0], None);
+    others.push(http(listen, "GET", &cards_of(LOCAL), &pairs(&shown), ""));
+    refused(listen, &laptop, &[&tokens[0]]);
+    let [front, engine] = [server.running, engine].map(printed);
+    test.remove().await.unwrap();
+
+    let statuses: Vec<u16> = others.iter().map(|(status, _)| *status).collect();
+    assert_eq!(statuses, [200, 200, 200, 200, 401, 401, 401]);
+    let [.., (_, card), (_, cards)] = others.as_slice() else {
+        panic!("a card and the cards were read by the token");
+    };
+    assert_eq!(
+        (&cards["error"], &cards["fix"]),
+        (&card["error"], &card["fix"])
+    );
+    assert_ne!(tokens[0], tokens[1]);
+    for token in tokens {
+        for (_, answer) in &others {
+            assert!(!answer.to_string().contains(&token), "{answer}");
+        }
+        for text in front.iter().chain(&engine) {
+            assert!(!text.contains(&token), "{text}");
+        }
+    }
+    assert_ne!(engine[1], "", "the engine writes a line at least");
 }
 
 /// Sends by `token` the requests that each endpoint refuses, each of marked words: a comment whose body is no JSON, and one whose body is JSON of another shape; a command whose name is a marked word; a read whose `{card}` is a marked word, and one whose `{org}` is; and, for each of `shown`, a read by it, one whose `{card}` it is, and one whose `{org}` it is.

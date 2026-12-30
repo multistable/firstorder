@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, a page of the open cards listed, a page of the feed read, an organisation's settings read, and its tags read, a page of them or one.
+//! The board's endpoints over HTTP, mounted where `wire::endpoints` declares them: a card created, a command sent to a card, a card read, by its id or its key, a page of the open cards listed, a page of the feed read, an organisation's settings read, its tags read, a page of them or one, and the policy in force read whole.
 //!
 //! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
 //!
@@ -11,6 +11,7 @@ mod answer;
 mod feed;
 mod listed;
 mod objects;
+mod policy;
 mod read;
 
 use std::future::Future;
@@ -29,7 +30,8 @@ use board_application::{
 use wire::access::OrganisationId;
 use wire::board::Command;
 use wire::endpoints::{
-    CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT, SETTINGS_AT, TAG_AT, TAGS_AT, commands,
+    CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT, POLICY_AT, SETTINGS_AT, TAG_AT, TAGS_AT,
+    commands,
 };
 use wire::{Code, Refusal};
 
@@ -45,7 +47,7 @@ pub struct Stores<S, A> {
     pub access: A,
 }
 
-/// Returns the board's endpoints, those that `wire::endpoints` names of the cards, of the feed, of the settings and of the tags, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its token both name, and drops what it made as it ends, so making them must ask the database nothing.
+/// Returns the board's endpoints, those that `wire::endpoints` names of the cards, of the feed, of the settings, of the tags and of the policy, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its token both name, and drops what it made as it ends, so making them must ask the database nothing.
 pub fn endpoints<S, A, M>(stores: M) -> Router
 where
     S: Store + Send + Sync + 'static,
@@ -123,7 +125,8 @@ where
         )
         .merge(listed::endpoints(stores.clone()))
         .merge(feed::endpoints(stores.clone()))
-        .merge(objects::endpoints(stores))
+        .merge(objects::endpoints(stores.clone()))
+        .merge(policy::endpoints(stores))
 }
 
 /// Returns what the router matches a request's method by, for a `method` that the table of the endpoints declares.
@@ -281,7 +284,7 @@ fn unread(method: &Method, uri: &Uri) -> Response {
                 "No endpoint reads `{asked}`: an `{{org}}`, a `{{card}}`, a `{{tag}}` or a command of its path is no text of UTF-8 once its percent-encoding is read."
             ),
             &format!(
-                "Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `{CARDS_AT}`, `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{TAGS_AT}` and `{TAG_AT}` take them."
+                "Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `{CARDS_AT}`, `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{TAGS_AT}`, `{TAG_AT}` and `{POLICY_AT}` take them."
             ),
         ),
     )

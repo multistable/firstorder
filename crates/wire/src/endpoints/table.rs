@@ -6,7 +6,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use super::cards::CARDS;
-use super::{feed, listed, pools, runners, settings, tags};
+use super::{feed, listed, policy, pools, runners, settings, tags};
 use crate::access::Permission;
 
 /// The rows of the table, by the collection that they are of. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
@@ -16,6 +16,7 @@ const TABLE: &[&[Endpoint]] = &[
     feed::ROWS,
     settings::ROWS,
     tags::ROWS,
+    policy::ROWS,
     pools::ROWS,
     runners::ROWS,
 ];
@@ -28,7 +29,7 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `cards`, `feed`, `settings`, `tags` or `pools`.
+    /// The collection that it is of, as its path says it: `cards`, `feed`, `settings`, `tags`, `policy` or `pools`.
     pub collection: &'static str,
     /// What it does there: a command's name, `read`, `list`, `make`, or `runner-` and the name of a call that a pool's runner (of a pool) makes. No two rows of a collection have one act.
     pub act: &'static str,
@@ -94,7 +95,7 @@ pub enum Method {
     Put,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. Which types of token an endpoint takes is no field of its row: the board's endpoints take one list, a laptop's and an automation's; the making of a pool another, a laptop's alone, as its description says; and those of a pool's runner (of a pool) a third, a pool's alone; and each refuses every other.
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. Which types of token an endpoint takes is no field of its row: the board's endpoints take one list, a laptop's and an automation's; the making of a pool another, a laptop's alone, as its description says; and those of a pool's runner (of a pool) a third, a pool's alone; and each refuses every other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.

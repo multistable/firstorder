@@ -14,7 +14,6 @@ use wire::policy::Board;
 use wire::{Page, Refusal};
 
 use super::asking;
-use crate::act::permitted::asking::Share;
 use crate::act::permitted::unpermitted;
 use crate::commit::Sender;
 use crate::failed::{Doing, met};
@@ -104,30 +103,16 @@ async fn reader<S: Store, A: Grants<S::Unit>>(
     sender: &Sender<'_>,
     named: Option<&BoardId>,
 ) -> Result<ListReader, Box<Refusal>> {
-    let mut reader = ListReader {
-        actor: *sender.caller.actor(),
-        whole: Vec::new(),
-        reported: Vec::new(),
-        owned: Vec::new(),
-    };
     let asking = asking(judging, sender);
-    // The unit writes nothing, and is dropped.
-    let mut unit = store.begin().await.map_err(failed)?;
     let boards = judging.boards.iter();
-    for board in boards.filter(|board| named.map_or(!board.hidden, |named| board.id == *named)) {
-        let (asked, share) = asking
-            .share(access, unit, &board.id)
-            .await
-            .map_err(|failure| failed(access_failed(failure)))?;
-        unit = asked;
-        match share {
-            Share::Whole => reader.whole.push(board.id.clone()),
-            Share::Theirs { reported, owned } => {
-                reader.reported.extend(reported.then(|| board.id.clone()));
-                reader.owned.extend(owned.then(|| board.id.clone()));
-            }
-        }
-    }
+    let boards = boards.filter(|board| named.map_or(!board.hidden, |named| board.id == *named));
+    let boards: Vec<&BoardId> = boards.map(|board| &board.id).collect();
+    // The unit writes nothing, and is dropped.
+    let unit = store.begin().await.map_err(failed)?;
+    let (unit, reader) = asking
+        .reader(access, unit, &boards)
+        .await
+        .map_err(|failure| failed(access_failed(failure)))?;
     // Whoever reads none is answered that there is none, whichever boards were asked of, or though none was; but where their credential reads no card, they are told that.
     if reader.reads_none() {
         let (_, held) = asking

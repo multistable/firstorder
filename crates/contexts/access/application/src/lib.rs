@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Access's use cases, each on the store that it is handed: an organisation's making and its first admin's grant, in a unit that its caller began bound to no organisation; the first token, in the unit of the board's store that its caller began; a grant given and a grant revoked, in such a unit too, each judged by the check (of a permission), which writes one log line where it refuses, and each answered with the line that the board's log is owed; the same check of whoever sends a command to a context above, [`permitted`], on the grants that the command's unit reads; a member invited, by [`invite`], signed in, by [`admit`], and unbound, by [`unbind`], each in such a unit, the first and the last judged by that check; who holds `admin` at the organisation, outside any unit; and whose a token is, outside any unit, once [`token_at`] has held the token to the types that the request's endpoint takes and to the organisation that its address names: the actor of a laptop's, by [`actor_of`], that of an automation's, by [`automation_of`], and the pool of a pool's, by [`pool_of`], with the refusal of a request that has no bearer, [`no_organisation`] among it, that of an address that names none of the caller's.
+//! Access's use cases, each on the store that it is handed: an organisation's making and its first admin's grant, in a unit that its caller began bound to no organisation; the first token, in the unit of the board's store that its caller began; a grant given and a grant revoked, in such a unit too, each judged by the check (of a permission), which writes one log line where it refuses, and each answered with the line that the board's log is owed; the same check of whoever sends a command to a context above, [`permitted`], on the grants that the command's unit reads; a member invited, by [`invite`], signed in, by [`admit`], and unbound, by [`unbind`], each in such a unit, the first and the last judged by that check; a member invited by [`invite_unjudged`] too, as an organisation's first admin is, which is asked by no caller, and judged by no check: only the command of whoever runs the program calls it; who holds `admin` at the organisation, outside any unit; and whose a token is, outside any unit, once [`token_at`] has held the token to the types that the request's endpoint takes and to the organisation that its address names: the actor of a laptop's, by [`actor_of`], that of an automation's, by [`automation_of`], and the pool of a pool's, by [`pool_of`], with the refusal of a request that has no bearer, [`no_organisation`] among it, that of an address that names none of the caller's.
 //!
 //! A caller reaches through here what the use cases take and answer: what an organisation is made from, a token, its type and its bearer, a person's address and each actor's role, a resource as the check reads it, with its board, its card and the relations to it, the parts of the check's refusal, what the judgements of signing in take and answer, the store's port, the parts of it that a check needs and that signing in does, what it finds of a token, and its failure.
 
@@ -9,6 +9,7 @@ mod first;
 mod grant;
 mod organisation;
 mod sign_in;
+mod unjudged;
 
 pub use access_domain::check::{Board, Card, Missing, Resource, Step, Target};
 pub use access_domain::sign_in::{
@@ -24,3 +25,4 @@ pub use first::{First, When, first_token};
 pub use grant::{NewGrant, NotGiven, NotRevoked, Place, admins, give, revoke};
 pub use organisation::{Founders, Made, give_first_admin, make_organisation};
 pub use sign_in::{NotInvited, NotUnbound, admit, invite, unbind};
+pub use unjudged::{Invited, Uninvitable, invite_unjudged};

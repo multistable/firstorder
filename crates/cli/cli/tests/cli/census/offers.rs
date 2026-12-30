@@ -7,6 +7,7 @@ use firstorder_cli::{COMMANDS, Program, takes};
 use serde_json::{Value, json};
 use wire::board::{CardView, CardsPage, Committed};
 use wire::log::FeedLine;
+use wire::policy::PolicyWhole;
 use wire::{Code, Envelope, Refusal, Sample};
 
 use firstorder_cli::testing::{answered_json, program, shell_words};
@@ -14,7 +15,7 @@ use firstorder_cli::testing::{answered_json, program, shell_words};
 /// What fills a placeholder that says no closed set of what it takes: a text that each such placeholder of the commands takes.
 const FILLED: &str = "example/widgets#12";
 
-/// The server that answers every call: a read with a card, a list of the cards with a page that more follow, a read of the feed with lines of it, and any other with what a command committed, where it holds no code; else each with a refusal of its code.
+/// The server that answers every call: a read with a card, a list of the cards with a page that more follow, a read of the feed with lines of it, the read of the policy with one, and any other with what a command committed, where it holds no code; else each with a refusal of its code.
 struct Server(Option<Code>);
 
 impl Server {
@@ -44,6 +45,10 @@ impl Server {
                 let lines: Result<Vec<String>, _> =
                     lines.iter().map(serde_json::to_string).collect();
                 lines.map(|lines| lines.join("\n").into_bytes())
+            }
+            Call::Policy => {
+                let policy = PolicyWhole::sample();
+                serde_json::to_vec(&Envelope::answered("policy", policy, Vec::new()))
             }
             Call::Create { create: _, key: _ }
             | Call::Send {

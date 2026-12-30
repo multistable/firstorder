@@ -7,6 +7,7 @@ import { createRoot } from "react-dom/client";
 import { pieceOf } from "../../src/pages/piece/adapter/adapter.ts";
 import { PiecePage } from "../../src/pages/piece/piece.tsx";
 import type { PiecePort } from "../../src/pages/piece/port.ts";
+import { sender } from "../../src/shell/calls.ts";
 import { lacking } from "../../tests/helpers/card.ts";
 
 /** Returns the port with Restart, which the page offers and does not call: here it is the invented Pause. */
@@ -16,7 +17,7 @@ function restarts(port: PiecePort): PiecePort {
 
 const at = { org: "quillmoor", piece: "PLT-28", now: "2026-12-10T14:20:00Z" };
 // no token is given: a person is signed in to the app by a cookie, which no script reads
-const given = await pieceOf({ url: location.origin }, at, lacking());
+const given = await pieceOf({ url: location.origin }, at, sender(), lacking());
 if (given.kind === "drawn") {
   const root = document.createElement("div");
   document.body.append(root);
