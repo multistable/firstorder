@@ -7,16 +7,17 @@ import { expect, test } from "vitest";
 /** The app's layout. */
 const LAYOUT = new URL("../src/shell/layout.css", import.meta.url);
 
+/** What the app's document adds to it, which the check that holds a page to its boards does not draw. */
+const WINDOW = new URL("../src/shell/window.css", import.meta.url);
+
 /** The canvas of the signed screens. */
 const CANVAS = new URL("../../design-system/canvases/screens/", import.meta.url);
 
 /**
- * The rules that the boards do not write: the first fills a window that is higher than the page, which a
- * board has none of; the second is theirs for every run of facts, and here for one that holds nothing to
- * press; the others draw the departures' markup, which no board has.
+ * The rules that the boards do not write: the first is theirs for every run of facts, and here for one
+ * that holds nothing to press; the others draw the departures' markup, which no board has.
  */
 const DEPARTURES = [
-  ".k-board[data-theme] { min-height: 100dvh }",
   "[data-facts]:not(:has(a, button)) { overflow: hidden }",
   ":where(button.k-link) { font: inherit }",
   ":where(button.k-link) { letter-spacing: inherit }",
@@ -104,8 +105,8 @@ function styledByBoards(): string[] {
  * selector.
  *
  * Expected behavior:
- * - what the layout says beside the boards is the height of a page's ground, the cut of a run of facts,
- *   narrowed, and what draws the departures, and nothing else;
+ * - what the layout says beside the boards is the cut of a run of facts, narrowed, and what draws the
+ *   departures, and nothing else;
  * - of each selector that both have, the layout says every declaration of the boards';
  * - the selectors of the boards that the layout has not are the ones that this file lists, each group
  *   with its reason.
@@ -121,4 +122,16 @@ test("the layout says what the signed boards styled for themselves", () => {
     lacking: lacks.filter((one) => selectors.has(under(one))),
     leftOut: [...new Set(lacks.map((one) => under(one)))].toSorted(),
   }).toEqual({ beside: DEPARTURES, lacking: [], leftOut: LEFT_OUT.toSorted() });
+});
+
+/**
+ * The app's document adds one rule to a page, since what it adds is held to no board.
+ *
+ * Scenario: the sheet that the app's start imports, and the check's does not, is read.
+ *
+ * Expected behavior:
+ * - it says the height of a page's ground, and nothing else.
+ */
+test("the app's document adds the height of a page's ground alone", () => {
+  expect(declared(readFileSync(WINDOW, "utf8"))).toEqual([".k-board { min-height: 100dvh }"]);
 });
