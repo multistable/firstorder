@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `migrate`, `org create`, `org invite` and `org list` work on a database with: the migrations of each context, the one act that makes an organisation whole, with the policy files and the first token that `org create` may be given, a member invited, by [`invite`], and access's list of the organisations. Each opens the database as the database role that its address names, the migrations', which owns the tables and which no row rule binds.
+//! What `migrate`, `org create`, `org invite` and `org list` work on a database with: the migrations of each context, the one act that makes an organisation whole, with the policy files and the first token that `org create` may be given, a member invited, by [`invite`], and access's list of the organisations. Each opens the database as the database role that its address names: the migrations', which owns the tables and which no row rule binds; or, for `org invite`, the callers' as well, which may write the same rows already.
 
 use std::path::Path;
 

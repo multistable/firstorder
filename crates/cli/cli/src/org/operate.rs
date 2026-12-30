@@ -103,7 +103,7 @@ pub trait Operate {
     ///
     /// # Errors
     ///
-    /// Why it did not, with what to do about it: they are bound to an identity already, nobody is found, or the file is there already, among others. No file of its making is then left.
+    /// Why it did not, with what to do about it: they are bound to an identity already, nobody is found, or the file is there already, among others; or its answer was lost, so that it is not known whether it did. No file of its making is then left, but one that could not be removed, which the refusal names.
     fn invite(&self, database: &str, inviting: &Inviting) -> Result<OrgInvited, Box<Refused>>;
 
     /// Answers the organisations that the database keeps whose ids come after `after`, or from the first where it is absent, and writes nothing.

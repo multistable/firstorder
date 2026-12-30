@@ -2,7 +2,7 @@
 //! `org invite`: a member's code, written to its new file alone, by which they sign in for the first time; and whom it does not invite. No endpoint takes a code yet, so each sign-in here asks access's own use case, on the database that the command wrote to.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::fs;
+use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
@@ -237,7 +237,7 @@ async fn a_bound_member_is_given_no_other_code() {
 /// Scenario: `org invite acme` is run with a new file; then with a file that holds a line already; and then whoever has Grace's address signs in with the first code.
 ///
 /// Expected behavior:
-/// - the second run exits 2, refused `usage`, saying that the file exists already and that nobody is invited, with a fix that names `--code`;
+/// - the second run exits 2, refused `usage`, saying that the file exists already, that nobody is invited, and that a run that was cut short may have left a code there that opens nothing, with a fix that says when a code there is handed on, and names `--code`;
 /// - that file holds its line alone;
 /// - they are signed in as the first admin.
 #[tokio::test]
@@ -262,12 +262,137 @@ async fn a_file_that_exists_is_left_as_it_was_and_the_code_before_it_good() {
     assert_eq!(
         answer["error"]["message"],
         format!(
-            "The file `{}` exists already, and the code goes to a new file alone, so nobody is invited, and a code made before is good for as long as it was.",
+            "The file `{}` exists already, and the code goes to a new file alone, so nobody is invited, and a code made before is good for as long as it was. An earlier `org invite` that was cut short may have left that file, with a code in it that opens nothing.",
             there.display()
         )
     );
-    assert_eq!(answer["fix"], "Give `--code` a file that does not exist.");
+    assert_eq!(
+        answer["fix"],
+        "Hand on a code in that file only where the `org invite` that wrote it answered, and no later one made another; else give `--code` a file that does not exist."
+    );
     assert_eq!(signed_in, Ok(admin));
+}
+
+/// A file that cannot be made, in a folder that does not exist, is refused by the flag that named it, and nobody is invited.
+///
+/// Scenario: `org invite acme` is run with a file in a folder that does not exist.
+///
+/// Expected behavior:
+/// - it exits 2, refused `usage`, saying that the file cannot be made, with a fix that asks for a new file for `--code`;
+/// - the first admin is not invited.
+#[tokio::test]
+async fn a_file_that_cannot_be_made_is_refused_by_the_flag_that_named_it() {
+    let (test, admin, folder) = created("invited nowhere").await;
+    let path = folder.join("no-such-folder/code");
+
+    let (exit, answer) = invites(&test, &["acme"], &path);
+    let stands = standing(&test, admin).await;
+    test.remove().await.unwrap();
+
+    assert_eq!(
+        (exit, &answer["error"]["code"]),
+        (Some(2), &json!("usage")),
+        "{answer}"
+    );
+    let message = answer["error"]["message"].as_str().unwrap();
+    let begins = format!("The file `{}` cannot be made: ", path.display());
+    assert!(message.starts_with(&begins), "{message}");
+    assert_eq!(
+        answer["fix"],
+        "Give `--code` a new file in a folder that exists and that this user may write in."
+    );
+    assert_eq!(stands, Binding::Uninvited);
+}
+
+/// A code goes to a folder that can be synced alone: where it cannot, the file is removed, no new code is kept, and the one made before stands.
+///
+/// Scenario: `org invite acme` is run with a new file; then with another, in a folder of mode 0300, which its user may write in and not read; the test first sees that it cannot read that folder, and fails in words where it can, since the case could not then be shown; and then whoever has Grace's address signs in with the first code.
+///
+/// Expected behavior:
+/// - the second run exits 2, refused `usage`, saying that the file is removed, that no new code is kept and that one made before is good, with a fix that names `--code`;
+/// - the folder is left empty;
+/// - they are signed in as the first admin.
+#[tokio::test]
+async fn a_folder_that_cannot_be_synced_takes_no_code_and_the_one_before_it_is_good() {
+    let (test, admin, folder) = created("invited unread").await;
+    let new = folder.join("new");
+    // A folder of this run's own, since one that a run which was ended left shut cannot be
+    // removed by the next.
+    let shut = std::env::temp_dir().join(format!("firstorder-org-invite-{}", test.name()));
+    fs::create_dir(&shut).unwrap();
+
+    let (first, _) = invites(&test, &["acme"], &new);
+    fs::set_permissions(&shut, Permissions::from_mode(0o300)).unwrap();
+    let is_shut = fs::read_dir(&shut).is_err();
+    let (exit, answer) = invites(&test, &["acme"], &shut.join("code"));
+    fs::set_permissions(&shut, Permissions::from_mode(0o700)).unwrap();
+    let left = fs::read_dir(&shut).unwrap().count();
+    fs::remove_dir_all(&shut).unwrap();
+    let signed_in = signs_in(&test, "grace", Some(&code(&new))).await;
+    test.remove().await.unwrap();
+
+    assert!(
+        is_shut,
+        "this test's user reads a folder of mode 0300, so the test cannot show a folder that cannot be read: run it as a user that the folder's mode binds"
+    );
+    assert_eq!(first, Some(0));
+    assert_eq!(
+        (exit, &answer["error"]["code"]),
+        (Some(2), &json!("usage")),
+        "{answer}"
+    );
+    let message = answer["error"]["message"].as_str().unwrap();
+    assert!(
+        message.ends_with("The file is removed, and no new code is kept: one made before is good for as long as it was."),
+        "{message}"
+    );
+    assert_eq!(
+        answer["fix"],
+        "Give `--code` a new file in a folder that this user may read and write in."
+    );
+    assert_eq!(left, 0, "the folder is left empty");
+    assert_eq!(signed_in, Ok(admin));
+}
+
+/// Where a line names no member, the one invited is the organisation's first admin: of two who hold `admin` at it, the one who was given it first.
+///
+/// Scenario: Alan is kept by hand as a second member of `acme`, with a grant of `admin` at it that is a minute later than Grace's; and `org invite acme` is run with no `--member`.
+///
+/// Expected behavior:
+/// - it exits 0, and answers Grace, with her address;
+/// - Grace is invited, and Alan is not.
+#[tokio::test]
+async fn the_first_of_two_admins_is_the_one_invited() {
+    let (test, admin, folder) = created("invited first").await;
+    test.kept(
+        "INSERT INTO actors (org, id, kind, email) VALUES
+            ('acme', '00000000-0000-0000-0000-000000000001', 'person', 'alan@example.com');
+        INSERT INTO members (org, actor) VALUES ('acme', '00000000-0000-0000-0000-000000000001');
+        INSERT INTO grants (org, id, member, role, board, given_by, since)
+            SELECT org, '00000000-0000-0000-0000-000000000001',
+                '00000000-0000-0000-0000-000000000001', role, board, given_by,
+                since + interval '1 minute'
+            FROM grants WHERE org = 'acme' AND role = 'admin'",
+    )
+    .await
+    .unwrap();
+    let access = access_infrastructure::PostgresStore::new(bound(test.database().clone(), &acme()));
+    let alan = ActorId::numbered(1);
+
+    let admins = access_application::admins(&access).await.unwrap();
+    let (exit, answer) = invites(&test, &["acme"], &folder.join("code"));
+    let [first, second] = [standing(&test, admin).await, standing(&test, alan).await];
+    test.remove().await.unwrap();
+
+    assert_eq!(admins, [admin, alan], "both hold `admin`");
+    assert_eq!(exit, Some(0), "{answer}");
+    let result = &answer["result"];
+    assert_eq!(
+        (&result["member"], &result["address"]),
+        (&json!(admin), &json!("grace@example.com"))
+    );
+    assert_ne!(first, Binding::Uninvited);
+    assert_eq!(second, Binding::Uninvited);
 }
 
 /// Whoever is not found is not invited: the first admin of an organisation that was never made, or was removed, and a member at an address that none has.
@@ -275,7 +400,7 @@ async fn a_file_that_exists_is_left_as_it_was_and_the_code_before_it_good() {
 /// Scenario: `org invite` is run for `beta`, which nobody made; for `acme` with `--member` and Alan's address, which is no member's; and for `acme` once it is marked removed by hand.
 ///
 /// Expected behavior:
-/// - each exits 2, refused `usage`, with a fix that says to run `org list` first, and names `--member`;
+/// - each exits 2, refused `usage`, with a fix that says to run `org list` first, for an organisation that it does not say is removed, and names `--member`;
 /// - no file is made.
 #[tokio::test]
 async fn whoever_is_not_found_is_not_invited() {
@@ -297,7 +422,7 @@ async fn whoever_is_not_found_is_not_invited() {
             "{answer}"
         );
         let fix = answer["fix"].as_str().unwrap();
-        let begins = "Run `org list` on the same database, and name an organisation that it lists;";
+        let begins = "Run `org list` on the same database, and name an organisation that it lists and does not say is removed;";
         assert!(fix.starts_with(begins), "{fix}");
         assert!(fix.contains("`--member`"), "{fix}");
     }

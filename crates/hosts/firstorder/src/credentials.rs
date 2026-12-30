@@ -83,11 +83,15 @@ pub(crate) enum Held<'a> {
 }
 
 impl Held<'_> {
-    /// Returns the flag that names the file, and what a refusal calls that which it holds: in full, and then in one word.
+    /// Returns the flag that names the file, what a refusal calls that which it holds, and what a refusal says is kept where the file is removed again.
     const fn said(self) -> (&'static str, &'static str, &'static str) {
         match self {
-            Self::FirstToken(_) => ("--first-token", "first token", "token"),
-            Self::Code(_) => ("--code", "code", "code"),
+            Self::FirstToken(_) => ("--first-token", "first token", "no token is kept"),
+            Self::Code(_) => (
+                "--code",
+                "code",
+                "no new code is kept: one made before is good for as long as it was",
+            ),
         }
     }
 }
@@ -103,7 +107,7 @@ pub(crate) fn given(
     there: impl FnOnce() -> Box<Refused>,
 ) -> Result<(), Box<Refused>> {
     let shown = file.display();
-    let (flag, name, word) = held.said();
+    let (flag, name, kept) = held.said();
     let done = match held {
         Held::FirstToken(credentials) => written(file, credentials),
         Held::Code(code) => filled(file, &format!("{}\n", code.written())),
@@ -128,7 +132,7 @@ pub(crate) fn given(
             let _ = fs::remove_file(file);
             Refused::usage(
                 &format!(
-                    "The {name} was written to `{shown}`, and its folder, `{}`, could not be synced: {error}. The file is removed, and no {word} is kept.",
+                    "The {name} was written to `{shown}`, and its folder, `{}`, could not be synced: {error}. The file is removed, and {kept}.",
                     folder.display()
                 ),
                 &format!(

@@ -29,7 +29,7 @@ pub enum Uninvitable {
 
 /// Invites `member`, an actor of the organisation of `store`, in `unit`, a unit of the board's store that its caller began, and which its caller finishes, by whoever runs the program: keeps an invitation that lasts from the unit's time, in place of the one that the member held, whose code opens nothing from then on; and returns the code of the new one, written from `random`, 32 bytes that its caller drew at random, with the member's address and when it ends.
 ///
-/// It is asked by no caller of the organisation's, and so nobody is judged here: whoever holds the database's own address asks, and could write there whatever they liked. Only the program's own command calls it; a caller invites by [`invite`](crate::invite), which asks the check.
+/// It is asked by no caller of the organisation's, and so nobody is judged here: whoever holds an address of the database asks, as the database role that it names, the migrations' or the callers', and either may write the same rows already. Only the program's own command calls it; a caller invites by [`invite`](crate::invite), which asks the check.
 ///
 /// # Errors
 ///
