@@ -243,8 +243,8 @@ async fn tell<B: Store, F, T, E, A>(
     };
     let board = &parts.board;
     let (unit, entries) = lines(board, unit, card.id).await.map_err(Failure::Board)?;
-    let told = |event: &Event| matches!(event, Event::EffectFailed(told) if *told == line);
-    if entries.iter().any(|entry| told(&entry.event)) {
+    let told = Event::EffectFailed(line.clone());
+    if entries.iter().any(|entry| entry.event == told) {
         return Ok(unit);
     }
     let telling = Act::EffectFailed {
