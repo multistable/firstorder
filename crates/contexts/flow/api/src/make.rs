@@ -98,6 +98,6 @@ fn unmade(failure: &Failure) -> Stop {
     Stop::new(
         Code::Busy,
         "The store did not answer in time, or the connection to it went, so the pool may have been made, or not.",
-        "Send the same request again once the store answers. Where it is then refused, since the organisation has the pool, this one made it and its token was shown to nobody: leave that pool, and make another under another id.",
+        "Send the same request again once the store answers. Where it is then refused, since the organisation has a pool, and nobody else made one, this request made it, and its token was shown to nobody: tell whoever runs this program, since no request gives a pool another token yet.",
     )
 }

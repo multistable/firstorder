@@ -40,7 +40,7 @@ impl PoolMaker for Standing {
 ///
 /// Expected behavior:
 /// - the first is 409 `already_exists`, not to be sent again, with a fix that names another id;
-/// - the second is 503 `busy`, to be sent again, with a fix that says what a refusal of the second means;
+/// - the second is 503 `busy`, to be sent again, with a fix that says what a refusal then means, and whom to tell, since no request mends it;
 /// - the third is 500 `bug`, which says `no_token`.
 #[tokio::test]
 async fn a_pool_that_was_not_made_is_answered_by_why() {
@@ -69,7 +69,7 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
     );
     let fix = |at: usize| answers[at].1["fix"].as_str().unwrap();
     assert!(fix(0).starts_with("Make the pool under an id that no pool of the organisation has."));
-    assert!(fix(1).contains("its token was shown to nobody"));
+    assert!(fix(1).ends_with("its token was shown to nobody: tell whoever runs this program, since no request gives a pool another token yet."));
     let bug = &answers[2].1["error"]["message"];
     assert_eq!(bug, "The call was not answered: it failed as `no_token`.");
 }
