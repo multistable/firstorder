@@ -4,6 +4,7 @@
 import type {
   FocusEventHandler,
   KeyboardEventHandler,
+  MouseEvent,
   MouseEventHandler,
   ReactElement,
   ReactNode,
@@ -11,9 +12,26 @@ import type {
 
 import { styled } from "../text/index.ts";
 
+/**
+ * Keeps the focus in the menu, or gives it to the press, as a pointer goes down on either. Safari gives
+ * neither a link nor a button the focus then, so a menu that shuts as the focus leaves it would be gone
+ * before the pointer comes up on its act.
+ */
+function keeps(event: MouseEvent<HTMLElement>): void {
+  event.preventDefault();
+  if (event.target instanceof Element) {
+    event.target.closest("button")?.focus();
+  }
+}
+
 /** What holds a press and the menu that it opens: the press first, then its `Menu` where that is open. */
 export function Floats({ children }: { readonly children: ReactNode }): ReactElement {
-  return <span className="floats">{children}</span>;
+  return (
+    // oxlint-disable-next-line jsx-a11y/no-static-element-interactions -- it takes no act: it only says where the focus stands, and the press and the menu that it holds take theirs
+    <span className="floats" onMouseDown={keeps}>
+      {children}
+    </span>
+  );
 }
 
 /** Puts the focus on a menu's first act, as the menu opens. */

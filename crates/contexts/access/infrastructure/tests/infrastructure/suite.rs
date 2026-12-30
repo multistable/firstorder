@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of its port's suite, each on an empty database of access's shape, as the database role that is designed to run the clause's calls: the platform's for its actor, the migrations' database role, which owns the tables, for an organisation's making, and the callers' for the rest. What the platform's is refused is the shape's test.
+//! The store on Postgres, held to each clause of its port's suite, each on an empty database of access's shape, as the database role that runs the clause's calls: the platform's for its actor, the migrations' database role, which owns the tables, for an organisation's making, and the callers' for the rest. What the platform's is refused is the shape's test.
 
 use access_ports::suite;
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
@@ -92,6 +92,19 @@ async fn a_token_kept_without_the_tokens_lock_is_misused() {
 async fn of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_live() {
     let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
     suite::of_two_units_that_ask_at_once_the_second_waits_and_finds_the_token_live(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// Of two units that lock the tokens at once, the second waits until the first ends, and then finds what it kept.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn of_two_units_that_lock_the_tokens_at_once_the_second_waits() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::of_two_units_that_lock_the_tokens_at_once_the_second_waits(&empty).await;
     empty.remove().await.unwrap();
 }
 

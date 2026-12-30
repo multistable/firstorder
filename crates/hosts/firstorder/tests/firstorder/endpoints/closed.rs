@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a member who holds nothing on a board that the policy closes is told of its card, over HTTP: as of a card that is not there, or nothing.
+//! What a board that the policy closes tells a member who holds nothing on it, by each of the program's endpoints that could: as of a card that is not there, or nothing.
 
 use std::fs;
 use std::net::SocketAddr;
@@ -39,12 +39,16 @@ impl Doors {
         http(self.listen, "POST", &path, &headers, &body.to_string())
     }
 
-    /// Creates a card on `fo` by Rosa, and returns who she is, as its reporter.
-    fn rosas_actor(&self) -> ActorId {
-        let answer = create(self.listen, &self.rosa, "create-3", &id(3), "fo", "Mine");
-        assert_eq!(answer.0, 200, "{}", answer.1);
-        let card = read(self.listen, &self.rosa, &id(3)).1;
-        serde_json::from_value(card["result"]["reporter"].clone()).unwrap()
+    /// Creates the card `id` by Rosa, with the fields `more` besides, under a key of its own, and returns the card as she then reads it.
+    fn rosas(&self, id: &str, more: &Value) -> Value {
+        let mut body = json!({ "id": id, "title": "Rosa's", "tags": [] });
+        let fields = more.as_object().unwrap().clone();
+        body.as_object_mut().unwrap().extend(fields);
+        let (status, answer) = self.sent(&self.rosa, &format!("create-{id}"), "", &body);
+        assert_eq!(status, 200, "{answer}");
+        let (status, card) = read(self.listen, &self.rosa, id);
+        assert_eq!(status, 200, "{card}");
+        card["result"].clone()
     }
 
     /// Holds that Rosa is answered of the card that `named` names as of the one that `missing` names, which is not there: as she reads it, and as she comments on it.
@@ -142,17 +146,18 @@ async fn made_member(test: &TestDatabase, member: ActorId) {
     unit.finish().await.unwrap();
 }
 
-/// A card of a board that the policy closes is hidden from a member who holds nothing on it: it is as one that is not there, by its id and by its key, for a read and for a command; the feed leaves its lines out; a create on it is as one on a board that the policy does not state; and the member is named neither the card's owner nor its engineer. An id of its card on an open card says that a card exists, and nothing more.
+/// A board that the policy closes tells a member who holds nothing on it nothing, by any endpoint: its card is as one that is not there, by its id and by its key, for a read and for a command; the feed leaves its lines out; a create that names no board does not count it; a create that grows out of its card takes nothing from it; and the member is named neither the card's owner nor its engineer. An id of its card on an open card says that a card exists, and nothing more.
 ///
-/// Scenario: the program serves the organisation `local`, whose policy closes the board `ops` and leaves `fo` open. Its first admin creates a card on `ops`, whose key is `OPS-1`, and another on `fo`, which grows out of it. Rosa, whom the policy does not list, creates a card on `fo`, and is then given the role `member`. She reads the first card, and comments on it, by its id and by its key; reads the second; reads the feed, whole and of the first card; and creates a card on `ops`; and the admin gives her the first card as its owner and as its engineer.
+/// Scenario: the program serves the organisation `local`, whose policy closes the board `ops` and leaves `fo` open. Its first admin creates a card on `ops`, whose key is `OPS-1`, and another on `fo`, which grows out of it. Rosa, whom the policy does not list, creates a card that names no board, and is then given the role `member`. She reads the first card, and comments on it, by its id and by its key; reads the second; reads the feed, whole and of the first card; creates a card that names no board, one on `ops`, and one that grows out of the first card; and the admin gives her the first card as its owner and as its engineer.
 ///
 /// Expected behavior:
 /// - each read of the first card, and each comment, is 404 `no_card`, in the words of a card that is not there;
 /// - the second is read, and holds the first's id as what it grew out of; the feed holds lines of the second card and none of the first, and of the first alone no line; and none of the three holds the first's key or its title;
-/// - the create on `ops` is refused `bad_ref`, in the words of a board that the policy does not state;
+/// - each create that names no board makes its card on `fo`, before she is a member and after; and the one on `ops` is refused `bad_ref`, in the words of a board that the policy does not state;
+/// - the card that grows out of the first holds its id, and is reported by Rosa, not by the first's reporter;
 /// - she is refused as the first's owner, `not_an_owner`, and as its engineer, `not_an_engineer`.
 #[tokio::test]
-async fn a_closed_boards_card_is_not_there_to_a_member_who_holds_nothing_on_it() {
+async fn a_closed_board_tells_a_member_without_a_grant_nothing_by_any_endpoint() {
     let test = fresh().await;
     let server = served(&test, &closed_policy(), "closed", &[]);
     let doors = Doors {
@@ -165,16 +170,27 @@ async fn a_closed_boards_card_is_not_there_to_a_member_who_holds_nothing_on_it()
     let second = json!({ "id": OTHER, "title": "Say it", "board": "fo", "tags": [], "from": CARD });
     let second = doors.sent(&doors.admin, "create-2", "", &second);
     assert_eq!(second.0, 200, "{}", second.1);
-    let rosa = doors.rosas_actor();
+    let as_guest = doors.rosas(&id(3), &json!({}));
+    let rosa: ActorId = serde_json::from_value(as_guest["reporter"].clone()).unwrap();
     made_member(&test, rosa).await;
 
     doors.hides(CARD, &id(80));
     doors.hides("OPS-1", "OPS-9");
     doors.tells_an_id_alone();
     doors.refuses_a_create_on_the_closed_board();
+    let as_member = doors.rosas(&id(4), &json!({}));
+    let grown = doors.rosas(&id(6), &json!({ "board": "fo", "from": CARD }));
     let named = doors.named(rosa);
     drop(server);
     test.remove().await.unwrap();
 
+    assert_eq!(
+        (&as_guest["board"], &as_member["board"]),
+        (&json!("fo"), &json!("fo"))
+    );
+    assert_eq!(
+        (&grown["from"], &grown["reporter"]),
+        (&json!(CARD), &json!(rosa))
+    );
     assert_eq!(named, [json!("not_an_owner"), json!("not_an_engineer")]);
 }
