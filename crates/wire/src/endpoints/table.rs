@@ -6,11 +6,11 @@
 use std::fmt::{self, Display, Formatter};
 
 use super::cards::CARDS;
-use super::{feed, settings};
+use super::{feed, runners, settings};
 use crate::access::Permission;
 
 /// The rows of the table, by the collection that they are of.
-const TABLE: &[&[Endpoint]] = &[CARDS, feed::ROWS, settings::ROWS];
+const TABLE: &[&[Endpoint]] = &[CARDS, feed::ROWS, settings::ROWS, runners::ROWS];
 
 /// Returns every endpoint of the table, each once, in the table's order.
 pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
@@ -20,9 +20,9 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `cards`, `feed` or `settings`.
+    /// The collection that it is of, as its path says it: `cards`, `feed`, `settings` or `pools`.
     pub collection: &'static str,
-    /// What it does there: a command's name, or `read`. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, or `runner-` and the name of a call that a pool's runner (of a pool) makes. No two rows of a collection have one act.
     pub act: &'static str,
     /// Where a router mounts it, which the endpoints of a card's commands share.
     pub address: Address,
@@ -32,11 +32,14 @@ pub struct Endpoint {
     pub query: &'static [Query],
     /// What it takes beside its path and its query.
     pub takes: Takes,
-    /// What it answers, a result or a refusal.
+    /// What it answers where it did what was asked. Where it did not, its answer is the definition [`REFUSED`] of the same contract.
     pub answers: Answers,
     /// What it does, in sentences that its contract publishes.
     pub says: &'static str,
 }
+
+/// The name under which each contract that an endpoint answers by defines its answer where it did not do what was asked.
+pub const REFUSED: &str = "Refused";
 
 impl Endpoint {
     /// Returns its name, which no other endpoint has: its collection and its act, as `cards.edit`.
@@ -80,13 +83,15 @@ pub enum Method {
     Post,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and of the reads a card's, and the feed's, line by line; the settings' is not yet: access's page says what else judges who may act.
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. Each command is judged by it, and of the reads a card's, and the feed's, line by line; the settings' is not yet: access's page says what else judges who may act. Which types of token an endpoint takes is no word of its row: the board's endpoints take one list, a laptop's and an automation's, and those of a pool's runner (of a pool) another, a pool's alone; and each refuses every other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
     Permission(Permission),
     /// No permission: a connector alone sends it, for the person whom it reached, or the platform.
     Connector,
+    /// No permission: a pool's runner (of a pool) alone sends it, and shows the token of the pool that its path names.
+    Pool,
 }
 
 /// A name that an endpoint's query may hold.
@@ -107,13 +112,15 @@ pub enum Takes {
     Nothing,
     /// A command: its arguments as the body, of [`LIMIT`](super::LIMIT) bytes at most, and its key in the header [`KEY`](super::KEY).
     Command(Shape),
+    /// A call of a pool's runner (of a pool): its body, of [`LIMIT`](super::LIMIT) bytes at most, with no key, since a call made again is told apart by what it says.
+    Call(Shape),
 }
 
-/// What an endpoint answers. Its refusal is the envelope's, one object of JSON, whichever its result is, and the contract publishes it as `Refused`.
+/// What an endpoint answers. Its refusal is the envelope's, one object of JSON, whichever its result is, and the contract publishes it as [`REFUSED`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Answers {
-    /// The envelope of a result, one object of JSON, which this contract, a file of `contracts/`, publishes as `Answered`.
-    Envelope(&'static str),
+    /// The envelope of a result, one object of JSON, of this shape.
+    Envelope(Shape),
     /// Lines, each one object of JSON, of [`LINES`]: each is of this shape.
     Lines(Shape),
 }
@@ -123,8 +130,7 @@ impl Answers {
     #[must_use]
     pub const fn contract(self) -> &'static str {
         match self {
-            Self::Envelope(contract) => contract,
-            Self::Lines(shape) => shape.contract,
+            Self::Envelope(shape) | Self::Lines(shape) => shape.contract,
         }
     }
 }

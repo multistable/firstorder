@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of since when a card's step has failed: kept beside its due time, one organisation's alone, left by a line (of the log) that makes the card due, and cleared by a due time kept.
+//! The clauses of since when a card's step has failed: kept beside its due time, one organisation's alone, left by what makes the card due, a line (of the log) or none, and cleared by a due time kept.
 
 use flow_domain::LeaseNumber;
 use wire::Time;
@@ -15,12 +15,12 @@ use crate::suite::given::{
 
 /// A card keeps since when its step has failed, to the microsecond, beside when it is due: a card made due again keeps it, another organisation's card of the same id has none, and a unit dropped keeps nothing of it.
 ///
-/// Scenario: a lease is claimed at 0 s, and a unit at 1 s keeps the card 2 due at 1 s; since when the card 1 has failed is read. A unit at 2 s keeps the card 1, of which nothing was kept, as failing since 999 nanoseconds after 2.000001 s and due at 12 s, and the card 2 as failing since 2 s and due at 30 s. A unit at 3 s makes the card 1 due at 3 s through the line 1. A unit at 4 s keeps the card 2 as failing since 4 s and due at 40 s, and is dropped.
+/// Scenario: a lease is claimed at 0 s, and a unit at 1 s keeps the card 2 due at 1 s; since when the card 1 has failed is read. A unit at 2 s keeps the card 1, of which nothing was kept, as failing since 999 nanoseconds after 2.000001 s and due at 12 s, and the card 2 as failing since 2 s and due at 30 s. A unit at 3 s makes the card 1 due at 3 s through the line 1, and the card 2 due at 20 s through no line. A unit at 4 s keeps the card 2 as failing since 4 s and due at 40 s, and is dropped.
 ///
 /// Expected behavior:
 /// - the card 1 has no such time before the unit at 2 s;
 /// - once that unit is kept, the card 1 has failed since 2.000001 s and the card 2 since 2 s, and they are due at 12 s and 30 s; the other organisation's card 1 has no such time;
-/// - at the end, the card 1 is due at 3 s and has still failed since 2.000001 s; the card 2 has failed since 2 s, and is due at 30 s, as the dropped unit found it.
+/// - at the end, the card 1 is due at 3 s and has still failed since 2.000001 s; the card 2 has still failed since 2 s, and is due at 20 s, as the dropped unit found it.
 ///
 /// # Panics
 ///
@@ -53,7 +53,9 @@ pub async fn a_card_keeps_since_when_it_failed_beside_when_it_is_due<S: Stores>(
 
     let unit = fenced(stores, at(3, 0), number).await;
     let marked = store.mark_due(unit, &[card(1)], at(3, 0), seq(1)).await;
-    stores.finish(sure(marked, "mark_due")).await;
+    let unit = sure(marked, "mark_due");
+    let made = store.make_due(unit, &[card(2)], at(20, 0)).await;
+    stores.finish(sure(made, "make_due")).await;
     let unit = fenced(stores, at(4, 0), number).await;
     let failing = store.keep_failing(unit, card(2), at(4, 0), at(40, 0)).await;
     drop(sure(failing, "keep_failing"));
@@ -66,7 +68,7 @@ pub async fn a_card_keeps_since_when_it_failed_beside_when_it_is_due<S: Stores>(
     assert_eq!(theirs, None);
     assert_eq!(due, [Some(at(12, 0)), Some(at(30, 0))]);
     assert_eq!((first_after, second_after), (first, second));
-    assert_eq!(due_after, [Some(at(3, 0)), Some(at(30, 0))]);
+    assert_eq!(due_after, [Some(at(3, 0)), Some(at(20, 0))]);
 }
 
 /// A due time kept for a card clears since when it has failed, whether the card is then due at a time or at none, and leaves every other card's.

@@ -88,15 +88,14 @@ fn response(status: StatusCode, media: &'static str, text: Vec<u8>) -> Response 
 /// The fix of a refusal that this program did not expect, or of a bug.
 const REPORT: &str = "Report the refusal, with the request that met it.";
 
-/// The fix of a code that no endpoint that a program serves refuses with today.
-const NO_ENDPOINT: &str =
-    "No endpoint refuses with this code today: report the refusal, with the request that met it.";
+/// The fix of a code that none of the board's endpoints refuses with today.
+const NO_ENDPOINT: &str = "No endpoint of the board's refuses with this code today: report the refusal, with the request that met it.";
 
 /// The fix of a request whose command's key is missing or is not a key.
 pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";
 
 /// The fix of a refusal that only a person's own session may lift, which this door never serves.
-const A_PERSON: &str = "Leave it to a person, in a session of their own: every token that this door reads is a laptop's session, an agent's, the owner's own among them. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
+const A_PERSON: &str = "Leave it to a person, in a session of their own: no token that this door reads is one, and a laptop's, the owner's own among them, is an agent's session. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
 
 /// The fix of `no_comment`.
 const NO_COMMENT: &str = "Name a comment that the card holds, by an id that its card view lists under `comments`, and send the command again under a new key.";
@@ -128,7 +127,7 @@ const BEFORE_ACCEPTANCE: &str = "Send what the card's role allows now, as its ca
 const NO_SUCH_MOVE: &str = "Send a move or a command that the card's role allows, as its card view shows under `role`, under a new key.";
 
 /// The fix of `not_signed_in`.
-const NOT_SIGNED_IN: &str = "Call with a live token of ours: on this machine's own server, for the organisation `local`, the one that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.";
+const NOT_SIGNED_IN: &str = "Call with a live token of a type that this endpoint takes, a laptop's or an automation's: on this machine's own server, for the organisation `local`, the laptop's that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.";
 
 /// The fix of `token_ended`.
 const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; any other is a person's to give: ask whoever runs the server for a token.";
@@ -136,8 +135,11 @@ const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this
 /// The fix of `not_yours`.
 const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this token is refused again.";
 
-/// The fix of `not_permitted`.
-const NOT_PERMITTED: &str = "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to whoever holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key, but for an act that is a person's own, which no such listing lets a laptop take. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.";
+/// The fixes of `not_permitted`: where a command is sent, and where the feed is read, whose refusal has no `details`.
+const NOT_PERMITTED: (&str, &str) = (
+    "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to a person who holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key, but for an act that is a person's own, which no such listing lets a laptop take. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.",
+    "Leave it to a person, who reads the feed themselves or by their laptop's token: this caller reads no line of it, whatever it is granted.",
+);
 
 /// The fix of `never_waivable`.
 const NEVER_WAIVABLE: &str = "Send nothing: no one waives the check or says that it is not needed, and it settles as its own runs say.";
@@ -188,7 +190,7 @@ const BUSY: (&str, &str) = (
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
-/// Returns what to do about a refusal of `code` that an endpoint of `method` answers: each code's own fix, true for every caller that can meet it over this door, where each caller is a laptop's session. What it says differs by the method alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
+/// Returns what to do about a refusal of `code` that an endpoint of `method` answers: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session or an automation, and whoever is not may hold a pool's token. What it says differs by the method alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
 pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
     match code {
@@ -217,7 +219,7 @@ const fn known(code: Code, method: Method) -> &'static str {
         Code::NotSignedIn => NOT_SIGNED_IN,
         Code::TokenEnded => TOKEN_ENDED,
         Code::NotYours => NOT_YOURS,
-        Code::NotPermitted => NOT_PERMITTED,
+        Code::NotPermitted => by_method(method, NOT_PERMITTED.0, NOT_PERMITTED.1),
         Code::NeverWaivable => NEVER_WAIVABLE,
         Code::NotAnEngineer => NOT_AN_ENGINEER,
         Code::NotAnOwner => NOT_AN_OWNER,

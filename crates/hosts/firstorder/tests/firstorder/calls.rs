@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
+//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, an automation's, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
 
 use std::fs;
 use std::io::{ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::slice;
 use std::str::FromStr;
 
 use access_application::{
@@ -13,6 +12,7 @@ use access_application::{
 };
 use access_domain::Email;
 use access_ports::Found;
+use access_ports::suite::{LONG_AGO, keep_automations_token, keep_persons_token, keep_pools_token};
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
@@ -38,8 +38,8 @@ pub(crate) const OTHER: &str = "00000000-0000-4000-8000-000000000002";
 /// The id of the second organisation, which [`beta`] makes.
 pub(crate) const BETA: &str = "beta";
 
-/// 1 January 2001, 00:00:00 UTC, in microseconds since the Unix epoch: a token made then has ended by any clock that a test runs under.
-const LONG_AGO: i64 = 978_307_200_000_000;
+/// The fix of a path or a method that no endpoint holds: the address of each endpoint, every command on a card under one.
+pub(crate) const ENDPOINTS: &str = "Send one of the endpoints: `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `POST /v1/orgs/{org}/pools/{pool}/runner/register`, `POST /v1/orgs/{org}/pools/{pool}/runner/claim`, `POST /v1/orgs/{org}/pools/{pool}/runner/return` and `POST /v1/orgs/{org}/pools/{pool}/runner/retire`.";
 
 /// A program that serves, with where it listens and a token to call it by.
 pub(crate) struct Served {
@@ -130,29 +130,48 @@ async fn kept_token_of(bound: &Bound, org: &str, address: &str, bytes: &[u8; 32]
     let address = Email::read(&policy::Email::from_str(address).unwrap());
     let token = Token::made(TokenType::Laptop, &organisation, bytes);
     let unit = bound.begin().await.unwrap();
-    let (unit, _) = store.live(unit, slice::from_ref(&address)).await.unwrap();
     let id = ActorId::from_str("00000000-0000-4000-8000-0000000000a1").unwrap();
-    let (unit, actor) = store.actor(unit, &address, id).await.unwrap();
-    let unit = store
-        .keep_token(unit, &token.hash(), &Bearer::Laptop(actor))
-        .await
-        .unwrap();
-    unit.finish().await.unwrap();
+    let kept = keep_persons_token(&store, unit, &address, id, &token).await;
+    kept.unwrap().finish().await.unwrap();
     token.written().to_owned()
+}
+
+/// Keeps for the pool `pool` of the organisation `org`, to which `bound` is bound, a token whose random bytes are each `byte`, made at the time of the unit that `bound` begins, and returns it.
+pub(crate) async fn kept_for_a_pool(bound: &Bound, org: &str, pool: &str, byte: u8) -> Token {
+    let store = access_infrastructure::PostgresStore::new(bound.clone());
+    let token = Token::made(TokenType::Pool, &org.parse().unwrap(), &[byte; 32]);
+    let unit = bound.begin().await.unwrap();
+    let kept = keep_pools_token(&store, unit, &pool.parse().unwrap(), &token).await;
+    kept.unwrap().finish().await.unwrap();
+    token
 }
 
 /// Keeps on `test`, which a program has brought to access's shape, a live token of the organisation `local` for its pool `main`, of which nothing else is kept, and holds that access finds it live and that pool's; returns its text, as a request shows it.
 pub(crate) async fn pools_token(test: &TestDatabase) -> String {
     let bound = local(test);
-    let store = access_infrastructure::PostgresStore::new(bound.clone());
-    let token = Token::made(TokenType::Pool, &LOCAL.parse().unwrap(), &[10; 32]);
-    let main = Bearer::Pool("main".parse().unwrap());
-    let unit = bound.begin().await.unwrap();
-    let (unit, _) = store.live(unit, &[]).await.unwrap();
-    let unit = store.keep_token(unit, &token.hash(), &main).await.unwrap();
-    unit.finish().await.unwrap();
+    let token = kept_for_a_pool(&bound, LOCAL, "main", 10).await;
+    let store = access_infrastructure::PostgresStore::new(bound);
     let found = store.token(&token.hash()).await.unwrap();
-    assert_eq!(found, Found::Live(main));
+    assert_eq!(found, Found::Live(Bearer::Pool("main".parse().unwrap())));
+    token.written().to_owned()
+}
+
+/// Keeps in each organisation that `test` holds, where it has none yet, an automation of the actor 167, by hand as no command makes one yet; and then, for the one of the organisation `org`, a live token whose random bytes are each `byte`, whose text it returns, as a request shows it.
+pub(crate) async fn automations_token(test: &TestDatabase, org: &str, byte: u8) -> String {
+    test.kept(
+        "INSERT INTO actors (org, id, kind)
+        SELECT id, '00000000-0000-0000-0000-0000000000a7'::uuid, 'automation' FROM organisations
+        ON CONFLICT DO NOTHING",
+    )
+    .await
+    .unwrap();
+    let organisation: OrganisationId = org.parse().unwrap();
+    let bound = access_infrastructure::bound(test.database().clone(), &organisation);
+    let store = access_infrastructure::PostgresStore::new(bound.clone());
+    let token = Token::made(TokenType::Automation, &organisation, &[byte; 32]);
+    let unit = bound.begin().await.unwrap();
+    let kept = keep_automations_token(&store, unit, ActorId::numbered(0xa7), &token).await;
+    kept.unwrap().finish().await.unwrap();
     token.written().to_owned()
 }
 

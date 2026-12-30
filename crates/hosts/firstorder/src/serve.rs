@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`opened`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, which answer for each organisation of the database, its pages, as [`pages`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`opened`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints and those of a pool's runner (of a pool), which answer for each organisation of the database, its pages, as [`pages`] says, its one answer to any other path, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod engine;
+mod nowhere;
 mod pages;
 mod part;
+mod pools;
 
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
@@ -24,7 +26,7 @@ use pg::{Address, Database, Reading};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{mpsc, oneshot, watch};
 use wire::access::OrganisationId;
 use wire::{Code, Saying, Served};
 
@@ -234,7 +236,7 @@ fn listens(line: &Saying, saying: &mut dyn FnMut(&Saying) -> bool) -> Result<(),
     ))
 }
 
-/// Answers the requests that come to `socket`, on the stores that [`stores`] makes of `database` for each, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says.
+/// Answers the requests that come to `socket`, on the stores that [`stores`] and [`pools::calls`] make of `database` for each, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
 ///
 /// # Errors
 ///
@@ -245,10 +247,17 @@ async fn answering(
     stop: impl Future<Output = ()> + Send + 'static,
     bound: Duration,
 ) -> Result<(), Box<Refused>> {
-    let routes = router(stores(database.clone())).with_state(database);
+    let (running, waits) = watch::channel(());
+    let pooled = database.clone();
+    let calls = move |organisation: &OrganisationId| {
+        let bound = access_infrastructure::bound(pooled.clone(), organisation);
+        pools::calls(organisation, bound, waits.clone())
+    };
+    let endpoints = router(stores(database.clone()), calls).with_state(database);
     let (stopping, begun) = oneshot::channel();
-    let server = axum::serve(socket, routes).with_graceful_shutdown(async move {
+    let server = axum::serve(socket, endpoints).with_graceful_shutdown(async move {
         stop.await;
+        drop(running);
         let _ = stopping.send(());
     });
     ended(server.into_future(), cut(begun, bound)).await
@@ -271,7 +280,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health, the board's endpoints, which ask `stores` for each request, and the program's pages. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; those of a pool's runner (of a pool), which ask `calls`; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -280,12 +289,17 @@ fn router(
     + Send
     + Sync
     + 'static,
+    calls: impl Fn(&OrganisationId) -> pools::Calls + Clone + Send + Sync + 'static,
 ) -> Router<Database> {
     Router::new()
         .route(HEALTH, get(healthz))
         .route(READY, get(readyz))
         .merge(board_api::endpoints(stores).with_state::<Database>(()))
+        .merge(flow_api::endpoints(calls).with_state::<Database>(()))
         .merge(pages::pages())
+        .fallback(nowhere::nowhere)
+        // Last, since it gives the answer to the paths that the router holds by now.
+        .method_not_allowed_fallback(nowhere::nowhere)
 }
 
 /// Returns what makes an organisation's stores, the board's and access's, on `database` bound to that organisation, as the endpoints ask it for each request. It takes a clone of the pool and asks the database nothing, so that a request for an organisation that there is none of makes nothing there.
