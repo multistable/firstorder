@@ -82,7 +82,7 @@ fn read_and_create() -> Vec<Met> {
             "GET",
             card.clone(),
             String::new(),
-            "Call with a live token of ours: on this machine's own server, for the organisation `local`, the one that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.",
+            "Call with a laptop's live token, the one type that this endpoint takes: on this machine's own server, for the organisation `local`, the one that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.",
         ),
         (
             "token_ended",
