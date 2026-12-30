@@ -185,3 +185,40 @@ test("the menu is walked by the keyboard", async () => {
   expect(step).toContain("Closing ends its agent's work; Reopen brings it back.");
   expect(wrong).toEqual([]);
 });
+
+/**
+ * The page's menu keeps its focus as a pointer goes down, which a browser may give to nothing.
+ *
+ * Scenario: More is opened by the pointer, which then goes down on Close and comes up; then More is
+ * opened again, and the pointer goes down on More and comes up.
+ *
+ * Expected behavior:
+ * - the menu stands open while the pointer is down: with the focus on its first act where the pointer is
+ *   on another, and on More where it is there;
+ * - as the pointer comes up the act is taken, or More shuts the menu, and the focus is on More.
+ */
+test("the menu stands open while a pointer is down on it", async () => {
+  const { page, wrong } = await drawn();
+  const more = page.getByRole("button", { name: "More", exact: true });
+  const stood: string[] = [];
+  for (const under of [page.getByRole("menuitem", { name: "Close" }), more]) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- one press at a time, as a hand gives them
+    await more.click();
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    await under.hover();
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    await page.mouse.down();
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    stood.push(await focus(page));
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    await page.mouse.up();
+    // oxlint-disable-next-line eslint/no-await-in-loop -- as above
+    stood.push(await focus(page));
+  }
+  const steps = await page.getByRole("group", { name: "Close" }).count();
+  await page.context().close();
+
+  expect(stood).toEqual(["Restart, 1", "More, 0", "More, 1", "More, 0"]);
+  expect(steps).toBe(1);
+  expect(wrong).toEqual([]);
+});
