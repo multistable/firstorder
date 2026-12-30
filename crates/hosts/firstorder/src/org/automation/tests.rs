@@ -2,14 +2,14 @@
 //! `automation create` where its unit ends otherwise than kept, and the same line after it: held here since no caller can show it, as the program cannot be handed a store whose unit's end the test chooses.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use access_application::{Bearer, Store as _, Token};
 use access_ports::Found;
 use board_infrastructure::PostgresStore;
 use cli::{Asked, Automating, FirstToken, Refused};
 use pg::{Address, Bound, DatabaseRoles, TestDatabase};
-use serde_json::json;
+use serde_json::{Value, json};
 use wire::access::AutomationMade;
 use wire::{Code, Credentials, Open};
 
@@ -67,13 +67,23 @@ impl Place {
         self.folder.join(id)
     }
 
-    /// Makes the automation `id` of `acme`, its token to its file, by the line that is the same each time: on a board's store whose unit ends as `ends` says, or, where it says nothing, on the program's own.
+    /// Makes the automation `id` of `acme`, its token to its file, by the line that is the same each time, on the store that [`makes_to`](Self::makes_to) says.
     async fn makes(&self, id: &str, ends: Option<Ends>) -> Result<AutomationMade, Box<Refused>> {
+        self.makes_to(id, &self.file(id), ends).await
+    }
+
+    /// Makes the automation `id` of `acme`, its token to `file`: on a board's store whose unit ends as `ends` says, or, where it says nothing, on the program's own.
+    async fn makes_to(
+        &self,
+        id: &str,
+        file: &Path,
+        ends: Option<Ends>,
+    ) -> Result<AutomationMade, Box<Refused>> {
         let automating = Automating {
             organisation: "acme".parse().unwrap(),
             id: id.parse().unwrap(),
             first_token: FirstToken {
-                file: self.file(id),
+                file: file.to_owned(),
                 server: SERVER.to_owned(),
             },
         };
@@ -148,7 +158,7 @@ async fn a_lost_answer_leaves_the_file() {
                 "The making of the automation `{id}` of the organisation `acme` was sent to the database at `{shown}`, and its answer was lost: the automation and its token may both have been kept, or neither, and which it was is not known. The file `{file}`, which holds that token, is left."
             ),
             format!(
-                "Run the same line again, with that file where it is, once this machine reaches the database: it makes nothing, and says which it was. Refused `already_exists`, the automation is made, and the token in `{file}` is good; refused `usage` for the file, nothing was kept, so remove the file and run the line once more."
+                "Run the same line again, with that file where it is, once this machine reaches the database: it makes nothing, and says whether the automation is there. Refused `usage` for the file, it is not, and nothing was kept: remove the file, and run the line once more. Refused `already_exists`, it is: call the server with the token in `{file}`, which is the automation's own unless the server does not know it, as where another run has made the automation since, with another file."
             ),
             json!({"database": shown, "organisation": "acme", "automation": id, "file": file}),
         );
@@ -167,12 +177,25 @@ async fn a_lost_answer_leaves_the_file() {
     );
 }
 
-/// The same line after a lost answer makes nothing and says which it was: that the automation is made, whose file holds its good token, or that nothing was kept, and the file is to be removed. It leaves the file in each, and once that of the second is removed the line makes the automation.
+/// The refusal of `deploys` of `acme`, which is made already, by the line whose token goes to `file`, on the database at `shown`, as [`parts`] reads it: it says how to tell whose the token in the file is, and never whose it is, since it looks in no file.
+fn is_made(shown: &Address, file: &Path) -> (Open<Code>, String, String, Value) {
+    let file = file.display().to_string();
+    (
+        Open::Known(Code::AlreadyExists),
+        "The automation `deploys` of the organisation `acme` is there already, and an id is given once, so no other is made.".to_owned(),
+        format!(
+            "Where an earlier run that was to make it was refused `answer_lost`, or was cut short, that run may have made it: call the server with the token in the file that it wrote, which is `{file}` where it was this same line. Where it wrote none, or the server does not know that token, another run made the automation, and the file of that one holds its token. Where you have no file that holds its token, make the automation under another id."
+        ),
+        json!({"database": shown.to_string(), "organisation": "acme", "automation": "deploys", "file": file}),
+    )
+}
+
+/// The same line after a lost answer makes nothing and says whether the automation is there: that it is made, with how to tell whether the token in the file is its own; or that nothing was kept, and that the file which this line left is to be removed. It leaves the file in each, and once that of the second is removed the line makes the automation.
 ///
 /// Scenario: the answer is lost of the making of `deploys`, which was kept, and of `checks`, which was not; each is made again by the same line, on a store that loses nothing; and then the file of `checks` is removed, and it is made once more.
 ///
 /// Expected behavior:
-/// - the second `deploys` is refused `already_exists`, with a fix that says that the token in its file is good; the second `checks` is refused `usage`, saying that the organisation has none, with a fix that says to remove the file and run the line again; each names the file in its details;
+/// - the second `deploys` is refused `already_exists`, with a fix that says to call the server with the token in its file, which the store finds live, that automation's; the second `checks` is refused `usage`, saying that the organisation has none, with a fix that says to remove a file that this line left and run it again, and to leave one that another line wrote; each names the file in its details;
 /// - each file is left as it was;
 /// - the third `checks` is made, and its new file holds a token that is live, that automation's.
 #[tokio::test]
@@ -193,35 +216,61 @@ async fn the_same_line_after_a_lost_answer_says_which_it_was_and_leaves_the_file
     let made = place.makes("checks", None).await;
     let text = place.text("checks").unwrap();
     let found = place.found(&text).await;
-    let files = ["deploys", "checks"].map(|id| place.file(id).display().to_string());
+    let its_own = place.found(&place.text("deploys").unwrap()).await;
+    let is_made = is_made(&place.shown, &place.file("deploys"));
+    let checks = place.file("checks").display().to_string();
     let shown = place.shown.to_string();
     place.removed().await;
 
-    let [deploys, checks] = files;
-    let details = |id: &str, file: &str| json!({"database": shown, "organisation": "acme", "automation": id, "file": file});
-    let is_made = (
-        Open::Known(Code::AlreadyExists),
-        "The automation `deploys` of the organisation `acme` is there already, and an id is given once, so no other is made.".to_owned(),
-        format!(
-            "Where the answer of this same line was lost before, the automation is made, and the token in the file that it left, `{deploys}`, is good: call the server with it. Else make the automation under another id."
-        ),
-        details("deploys", &deploys),
-    );
     let is_not = (
         Open::Known(Code::Usage),
         format!(
             "The file `{checks}` exists already, and a first token goes to a new file alone, so no automation is made, and the organisation `acme` has none `checks`."
         ),
-        "Where the answer of this same line was lost before, or it was cut short, nothing was kept, and the token in that file opens nothing: remove the file, and run the line again. Else give `--first-token` a file that does not exist.".to_owned(),
-        details("checks", &checks),
+        "Where an earlier run of this same line, on the same database, wrote that file, and was then refused `answer_lost` or cut short, the token in it opens nothing: remove the file, and run the line again. Where another line wrote it, or you do not know which did, leave it as it is, since it may be the only copy of a token that is good, and give `--first-token` a file that does not exist.".to_owned(),
+        json!({"database": shown, "organisation": "acme", "automation": "checks", "file": checks}),
     );
     let lost = || Open::Known(Code::AnswerLost);
     assert_eq!(met, [(lost(), is_made), (lost(), is_not)]);
     for (before, after) in texts {
         assert_eq!(before, after, "the second run changed the file");
     }
+    assert!(
+        matches!(its_own, Found::Live(Bearer::Automation(_))),
+        "{its_own:?}"
+    );
     let made = made.unwrap();
     assert_eq!(found, Found::Live(Bearer::Automation(made.actor)));
+}
+
+/// Where another run made the automation after the first one's answer was lost, the first line again does not say that the token in its file is good, since it is not: it says how to tell, by the server, and where the good one is then.
+///
+/// Scenario: the answer is lost of the making of `deploys`, of which the database kept nothing; `deploys` is made by a line that names another file; and the first line is run again.
+///
+/// Expected behavior:
+/// - the last is refused `already_exists`, by the words by which it is refused where the lost run made the automation: the token in its file may be the automation's, and where the server does not know it, another run made the automation, whose file holds the token;
+/// - each file is left as it was: the store does not know the token of the first, and finds that of the other live, the automation's.
+#[tokio::test]
+async fn a_files_token_is_not_called_good_where_another_run_made_the_automation() {
+    let place = Place::made().await;
+    let other = place.file("other");
+
+    let lost = place.makes("deploys", Some(Ends::DroppedThenLost)).await;
+    let before = place.text("deploys").unwrap();
+    let made = place.makes_to("deploys", &other, None).await;
+    let good = place.text("other").unwrap();
+    let again = place.makes("deploys", None).await;
+    let left = [place.text("deploys"), place.text("other")];
+    let found = [place.found(&before).await, place.found(&good).await];
+    let is_made = is_made(&place.shown, &place.file("deploys"));
+    place.removed().await;
+
+    let (code, ..) = parts(&lost.unwrap_err());
+    assert_eq!(code, Open::Known(Code::AnswerLost));
+    assert_eq!(parts(&again.unwrap_err()), is_made);
+    assert_eq!(left, [Some(before), Some(good)]);
+    let its_own = Found::Live(Bearer::Automation(made.unwrap().actor));
+    assert_eq!(found, [Found::NotKept, its_own]);
 }
 
 /// A making that the database refused to keep leaves no file, since it is known that nothing was kept, so that the same line makes the automation once the cause is gone.

@@ -50,7 +50,7 @@ const AUTOMATIONS_ID: Written = Written {
     found: None,
 };
 
-/// Answers `automation create` with what its form read of the words after its own: the automation that it made; or the refusal that says why it made none, or that it is not known whether it did, `answer_lost`, whose fix says that the same line again tells which it was.
+/// Answers `automation create` with what its form read of the words after its own: the automation that it made; or the refusal that says why it made none, or that it is not known whether it did, `answer_lost`, whose fix says how to see which it was.
 fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<AutomationMade> {
     let &[organisation, id] = given.places.as_slice() else {
         return misread(&AUTOMATION_CREATE, &Unread::Places(given.places.len()));

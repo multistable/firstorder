@@ -81,7 +81,7 @@ fn unfinished(failure: Failure, automating: &Automating, address: &Address) -> B
     }
 }
 
-/// The refusal `answer_lost` of the making of `automating`, which was sent to the database at `address` and whose answer was lost. It is not `away`, since the same line does not make the automation while its file is there, whatever the database kept; and it says which of its two refusals, [`taken`] and [`there`], then tells what.
+/// The refusal `answer_lost` of the making of `automating`, which was sent to the database at `address` and whose answer was lost. It is not `away`, since the same line does not make the automation while its file is there, whatever the database kept; and it says what each of the two refusals of that line, [`taken`] and [`there`], then means.
 fn unknown(automating: &Automating, address: &Address) -> Box<Refused> {
     let shown = automating.first_token.file.display();
     let refused = Refused::new(
@@ -91,7 +91,7 @@ fn unknown(automating: &Automating, address: &Address) -> Box<Refused> {
             said(automating)
         ),
         &format!(
-            "Run the same line again, with that file where it is, once this machine reaches the database: it makes nothing, and says which it was. Refused `already_exists`, the automation is made, and the token in `{shown}` is good; refused `usage` for the file, nothing was kept, so remove the file and run the line once more."
+            "Run the same line again, with that file where it is, once this machine reaches the database: it makes nothing, and says whether the automation is there. Refused `usage` for the file, it is not, and nothing was kept: remove the file, and run the line once more. Refused `already_exists`, it is: call the server with the token in `{shown}`, which is the automation's own unless the server does not know it, as where another run has made the automation since, with another file."
         ),
     );
     with_file(refused, automating, address)
@@ -110,7 +110,7 @@ fn nowhere(automating: &Automating, address: &Address) -> Box<Refused> {
     refused.told(of(automating, address))
 }
 
-/// The refusal `already_exists` of `automating`, whose id its organisation, on the database at `address`, has given already, as a run of the same line whose answer was lost may have.
+/// The refusal `already_exists` of `automating`, whose id its organisation, on the database at `address`, has given already. It says that the automation is made, and not by which run, since no file is looked in: a run whose answer was lost, or that was cut short, may have made it, or another one since; and the server tells whether the token that the first of these left is its own.
 fn taken(automating: &Automating, address: &Address) -> Box<Refused> {
     let refused = Refused::new(
         Code::AlreadyExists,
@@ -119,14 +119,14 @@ fn taken(automating: &Automating, address: &Address) -> Box<Refused> {
             said(automating)
         ),
         &format!(
-            "Where the answer of this same line was lost before, the automation is made, and the token in the file that it left, `{}`, is good: call the server with it. Else make the automation under another id.",
+            "Where an earlier run that was to make it was refused `answer_lost`, or was cut short, that run may have made it: call the server with the token in the file that it wrote, which is `{}` where it was this same line. Where it wrote none, or the server does not know that token, another run made the automation, and the file of that one holds its token. Where you have no file that holds its token, make the automation under another id.",
             automating.first_token.file.display()
         ),
     );
     with_file(refused, automating, address)
 }
 
-/// The refusal `usage` of the new file of `automating`, which exists already. It comes once the id was judged, so nothing of the id is kept on the database at `address`, whatever an earlier run of the same line left in the file.
+/// The refusal `usage` of the new file of `automating`, which exists already. It comes once the id was judged, so nothing of the id is kept on the database at `address`, and a token that an earlier run of the same line left in the file opens nothing. The file is not looked in, so another line may have written it, with a token that is good.
 fn there(automating: &Automating, address: &Address) -> Box<Refused> {
     let shown = automating.first_token.file.display();
     let refused = Refused::usage(
@@ -134,7 +134,7 @@ fn there(automating: &Automating, address: &Address) -> Box<Refused> {
             "The file `{shown}` exists already, and a first token goes to a new file alone, so no automation is made, and the organisation `{}` has none `{}`.",
             automating.organisation, automating.id
         ),
-        "Where the answer of this same line was lost before, or it was cut short, nothing was kept, and the token in that file opens nothing: remove the file, and run the line again. Else give `--first-token` a file that does not exist.",
+        "Where an earlier run of this same line, on the same database, wrote that file, and was then refused `answer_lost` or cut short, the token in it opens nothing: remove the file, and run the line again. Where another line wrote it, or you do not know which did, leave it as it is, since it may be the only copy of a token that is good, and give `--first-token` a file that does not exist.",
     );
     with_file(refused, automating, address)
 }
