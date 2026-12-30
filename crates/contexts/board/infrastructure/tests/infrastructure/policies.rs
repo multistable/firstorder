@@ -2,7 +2,7 @@
 //! The store's policies and what it keeps of their objects, held to their clauses of the port's suite, each on a fresh database of the board's shape, with the store run as the callers' database role, one that a row rule binds, and the clause of two organisations as the migrations' too, which no row rule binds; and what only Postgres shows: of a policy's number that a writer with no lock kept first, and of an object's row.
 
 use board_ports::suite::Stores;
-use board_ports::{Busy, Failure, Store, suite};
+use board_ports::{Busy, Failure, KeptObject, KeptPolicy, Store, suite};
 use firstorder_board_infrastructure::testing::{DatabaseRole, Empty};
 use wire::object::SettingsSpec;
 use wire::policy::default_policy;
@@ -59,6 +59,19 @@ async fn an_object_is_read_as_the_last_unit_kept_it_with_the_last_policy() {
 async fn a_policy_and_an_object_are_read_at_one_moment() {
     let empty = Empty::create().await.unwrap();
     suite::a_policy_and_an_object_are_read_at_one_moment(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A policy is read with what the store keeps of every object of one collection, and with nothing of another collection's.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_policy_is_read_with_one_collections_objects() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_policy_is_read_with_one_collections_objects(&empty).await;
     empty.remove().await.unwrap();
 }
 
@@ -138,13 +151,52 @@ async fn a_policys_number_that_a_writer_with_no_lock_kept_first_is_busy() {
 
 /// The last policy and what is kept of an object are read by one statement: a read that waits while a unit keeps both answers both as that unit left them, whichever of the two tables it waits for. Two statements would read the table that is free as it was before the unit, and the other as the unit left it.
 ///
-/// Scenario: a policy 1 and a row of the settings at generation 1 are kept by hand. Then the tables' owner, in a transaction, locks `objects` whole, keeps the policy 2 and moves the row to generation 2, and finishes once the store's read of the two waits; and again with `policies` locked, for the policy 3 and generation 3.
+/// Scenario: [`read_beside_the_owner`], of the store's read of the two.
 ///
 /// Expected behavior:
 /// - the first read is the policy 2 with generation 2, and the second the policy 3 with generation 3.
 #[tokio::test]
 async fn the_last_policy_and_an_object_are_read_by_one_statement() {
     let empty = Empty::create().await.unwrap();
+    let (store, id) = (empty.store(), SettingsSpec::id());
+    let read = read_beside_the_owner(&empty, async || {
+        let unit = store.begin().await?;
+        let read = store.policy_and_object(unit, SettingsSpec::COLLECTION, &id);
+        Ok(read.await?.1.map(|kept| (kept.policy, kept.object)))
+    })
+    .await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(read, [Some((2, 2)), Some((3, 3))]);
+}
+
+/// The last policy and what is kept of a collection's objects are read by one statement, as [`the_last_policy_and_an_object_are_read_by_one_statement`] says of one object.
+///
+/// Scenario: [`read_beside_the_owner`], of the store's read of the policy with the collection `settings`.
+///
+/// Expected behavior:
+/// - the first read is the policy 2 with the settings at generation 2, and the second the policy 3 with generation 3.
+#[tokio::test]
+async fn the_last_policy_and_its_objects_are_read_by_one_statement() {
+    let empty = Empty::create().await.unwrap();
+    let (store, id) = (empty.store(), SettingsSpec::id());
+    let read = read_beside_the_owner(&empty, async || {
+        let unit = store.begin().await?;
+        let read = store.policy_and_objects(unit, SettingsSpec::COLLECTION);
+        let kept = read.await?.1;
+        Ok(kept.and_then(|mut kept| Some((kept.policy, kept.objects.remove(&id)?))))
+    })
+    .await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(read, [Some((2, 2)), Some((3, 3))]);
+}
+
+/// Returns the policy's number and the settings' generation that `read` reads of `empty`, twice, each beside a unit that keeps both. A policy 1 and a row of the settings at generation 1 are kept by hand. Then the tables' owner, in a transaction, locks `objects` whole, keeps the policy 2 and moves the row to generation 2, and finishes once `read` waits; and again with `policies` locked, for the policy 3 and generation 3.
+async fn read_beside_the_owner(
+    empty: &Empty,
+    read: impl AsyncFn() -> Result<Option<(KeptPolicy, KeptObject)>, Failure>,
+) -> Vec<Option<(u32, u64)>> {
     empty
         .kept(
             "INSERT INTO policies (org, number, files) VALUES ('test', 1, '{}');
@@ -153,9 +205,7 @@ async fn the_last_policy_and_an_object_are_read_by_one_statement() {
         )
         .await
         .unwrap();
-    let (store, id) = (empty.store(), SettingsSpec::id());
-    let mut read = Vec::new();
-
+    let mut both = Vec::new();
     for keeping in [
         "LOCK TABLE objects IN ACCESS EXCLUSIVE MODE;
         INSERT INTO policies (org, number, files) VALUES ('test', 2, '{}');
@@ -169,32 +219,27 @@ async fn the_last_policy_and_an_object_are_read_by_one_statement() {
             .execute(owner.connection())
             .await
             .unwrap();
-        let unit = store.begin().await.unwrap();
-        let reading = store.policy_and_object(unit, SettingsSpec::COLLECTION, &id);
         let (kept, finished) = empty
-            .both(reading, async {
+            .both(read(), async {
                 empty.waiting().await;
                 owner.finish().await
             })
             .await;
         finished.unwrap();
-        let kept = kept.unwrap().1.unwrap();
-        read.push((
-            kept.policy.number.get().get(),
-            kept.object.generation.get().get(),
-        ));
+        both.push(
+            kept.unwrap()
+                .map(|(policy, object)| (policy.number.get().get(), object.generation.get().get())),
+        );
     }
-    empty.remove().await.unwrap();
-
-    assert_eq!(read, [(2, 2), (3, 3)]);
+    both
 }
 
 /// An object's row whose manager does not read is `Corrupt`, never an object that nobody manages; and the table refuses a generation that no object has.
 ///
-/// Scenario: a policy and a row of the settings, whose manager is the text `{}`, are kept by hand, and the two are read; then the row's generation is moved by hand to 0, and to 2^53.
+/// Scenario: a policy and a row of the settings, whose manager is the text `{}`, are kept by hand, and the policy is read with the object, and with the collection; then the row's generation is moved by hand to 0, and to 2^53.
 ///
 /// Expected behavior:
-/// - the read is `Corrupt`, saying that what is kept of the object `settings` of `settings` does not read;
+/// - each read is `Corrupt`, saying that what is kept of the object `settings` of `settings` does not read;
 /// - each move is refused with the code of a check that does not hold, `23514`.
 #[tokio::test]
 async fn an_objects_row_that_does_not_read_is_corrupt_and_its_generation_is_bounded() {
@@ -214,6 +259,11 @@ async fn an_objects_row_that_does_not_read_is_corrupt_and_its_generation_is_boun
         .policy_and_object(unit, SettingsSpec::COLLECTION, &SettingsSpec::id())
         .await
         .err();
+    let unit = store.begin().await.unwrap();
+    let read_all = store
+        .policy_and_objects(unit, SettingsSpec::COLLECTION)
+        .await
+        .err();
     let mut refused = Vec::new();
     for statement in [
         "UPDATE objects SET generation = 0",
@@ -223,11 +273,9 @@ async fn an_objects_row_that_does_not_read_is_corrupt_and_its_generation_is_boun
     }
     empty.remove().await.unwrap();
 
-    assert_eq!(
-        read,
-        Some(Failure::Corrupt(
-            "What is kept of the object `settings` of `settings` does not read.".to_owned()
-        ))
+    let corrupt = Failure::Corrupt(
+        "What is kept of the object `settings` of `settings` does not read.".to_owned(),
     );
+    assert_eq!([read, read_all], [Some(corrupt.clone()), Some(corrupt)]);
     assert_eq!(refused, vec![Some("23514".to_owned()); 2]);
 }

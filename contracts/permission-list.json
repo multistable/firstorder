@@ -63,7 +63,7 @@
           "items": {
             "$ref": "#/$defs/PublishedPermission"
           },
-          "description": "What it lists: the first of the list's things, in the list's own order."
+          "description": "What it lists, in the list's own order: the list's first things, or those after the one that its caller named."
         },
         "count": {
           "type": "integer",

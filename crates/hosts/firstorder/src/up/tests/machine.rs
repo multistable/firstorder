@@ -15,16 +15,16 @@ use flow_infrastructure::PostgresCell;
 use nix::sys::signal::{Signal, raise};
 use pg::TestDatabase;
 use postgres_server::{Folders, NotStarted, TestFolders};
-use serde_json::json;
+use serde_json::{Value, json};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::spawn_blocking;
-use wire::{Code, Saying, Up};
+use wire::{Code, Open, Saying, Up};
 
 use super::super::own::{self, Postgres, Starts};
 use super::super::{Homes, Machine, ROLES};
 use crate::handed::address;
 use crate::read::OnGitHub;
-use crate::refused::parts;
+use crate::refused::{parts, reason};
 use crate::serve::{SETTINGS, Server};
 use crate::unreached::NOWHERE;
 
@@ -247,7 +247,7 @@ async fn a_hangup_stops_it_and_ends_its_postgres() {
 ///
 /// Expected behavior:
 /// - it says no line, and its Postgres ends;
-/// - it is refused `database_down`, for the reason `stopped`.
+/// - it is refused `away`, exit 7, with no finer cause and no details, and with the stop's own fix, which says to run `up` again and that it goes on from what this run made.
 #[tokio::test]
 async fn a_stop_while_the_tables_are_made_ends_its_postgres() {
     let test = empty().await;
@@ -263,9 +263,14 @@ async fn a_stop_while_the_tables_are_made_ends_its_postgres() {
     drop(held);
     test.remove().await.unwrap();
 
-    let (code, _, _, details) = parts(&answer.err().unwrap());
-    assert_eq!(code, Code::DatabaseDown);
-    assert_eq!(details, json!({"reason": "stopped"}));
+    let refused = answer.err().unwrap();
+    let (code, _, fix, details) = parts(&refused);
+    assert_eq!((code, refused.refusal.exit()), (Open::Known(Code::Away), 7));
+    assert_eq!(
+        fix,
+        "Run `up` again, which goes on from what this run made."
+    );
+    assert_eq!((details, reason(&refused)), (Value::Null, Value::Null));
     assert_eq!(run.said.recv().await, None);
 }
 
@@ -395,13 +400,12 @@ fn data_of_another_major_version_is_left_as_it_was() {
         machine.brought_up(None, || Ok(ready(())), &mut |_| true)
     });
 
-    let (code, _, fix, details) = parts(&answer.err().unwrap());
+    let refused = answer.err().unwrap();
+    let (code, _, fix, details) = parts(&refused);
     assert_eq!(code, Code::DatabaseDown);
     let folder = own.data.display().to_string();
-    assert_eq!(
-        details,
-        json!({"reason": "another_major", "folder": folder})
-    );
+    assert_eq!(details, json!({ "folder": folder }));
+    assert_eq!(reason(&refused), "another_major");
     assert!(
         fix.starts_with(&format!("Move the folder `{folder}` away")),
         "{fix}"

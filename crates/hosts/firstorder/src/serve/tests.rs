@@ -152,7 +152,7 @@ fn asked(listen: SocketAddr, path: &str) -> Option<u16> {
 ///
 /// Expected behavior:
 /// - the refusal is `usage`, and says that the driver failed and Postgres gave no code, and neither that Postgres had not answered nor that it refused;
-/// - its fix says, first, to see that the database asks for a password, plain or SCRAM, and then, if it does, to report the refusal.
+/// - its fix says, first, to see that the database asks for a password, plain or SCRAM, and that its server speaks TLS where the address asks for it, which the driver reports so too, and then, if it does, to report the refusal.
 #[test]
 fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
     let address = Address::read("postgresql://keeper@db.example/served").unwrap();
@@ -174,6 +174,10 @@ fn a_failure_of_the_drivers_own_is_not_the_databases_refusal() {
     let (first, then) = fix.split_once(". ").unwrap();
     assert!(
         first.starts_with("See that the database asks its clients for a password, plain or SCRAM"),
+        "{fix}"
+    );
+    assert!(
+        first.ends_with("and that its server speaks TLS where the address asks for it"),
         "{fix}"
     );
     assert!(then.starts_with("If it does, report the refusal"), "{fix}");
@@ -206,6 +210,37 @@ fn a_server_whose_certificate_was_refused_is_told_as_one() {
     assert_eq!(
         fix,
         "See that `sslrootcert`, in the database's address, names the certificate of the authority that signed the server's; that the address names the server by a host that the server's certificate names; and that the server's certificate is in date."
+    );
+    assert_eq!(details, json!({ "database": "db.example/served" }));
+}
+
+/// A server that refused to speak TLS with the program is told as one that was reached, and never as one to try again.
+///
+/// Scenario: the database at an address fails to open since its server ended the handshake of TLS with an alert, with the TLS library's words for one with no terms in common.
+///
+/// Expected behavior:
+/// - the refusal is `usage`, and says that the server refused to speak TLS with this program;
+/// - its fix says to see that the server speaks TLS 1.2 or 1.3, that it serves the address's host, and that it asks for no client's certificate, and then to look at a client's certificate that the address or the environment names, and at a host given in numbers;
+/// - its details give the database alone, by its host and its name;
+/// - no part of it holds the library's words.
+#[test]
+fn a_server_that_refused_to_speak_tls_is_told_as_one_that_was_reached() {
+    let address = Address::read("postgresql://keeper@db.example/served").unwrap();
+    let failure = pg::Failure::Declined {
+        words: "received fatal alert: HandshakeFailure".to_owned(),
+    };
+
+    let refused = unopened(&failure, &address, "serve");
+
+    let (code, message, fix, details) = parts(&refused);
+    assert_eq!(code, Code::Usage);
+    assert_eq!(
+        message,
+        "The database at `db.example/served` was not opened. The server refused to speak TLS with this program, so no connection was made."
+    );
+    assert_eq!(
+        fix,
+        "See that the database's server speaks TLS 1.2 or 1.3; that it serves the host that the address names; and that it asks its clients for a password, and for no certificate of theirs. Look too at a client's certificate that the address names by `sslcert`, or the environment by `PGSSLCERT`, which the server may refuse, and at a host that the address gives in numbers, whose name the server may ask for."
     );
     assert_eq!(details, json!({ "database": "db.example/served" }));
 }

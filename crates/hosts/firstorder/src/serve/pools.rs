@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the calls of a pool's runner (of a pool) run on in the program that serves them: the stores of the organisation that a request names, what a `claim` that waits takes of the program, its clock and its stop, and the keys that sign its attempt tokens.
+//! What the making of a pool and the calls of its runner (of a pool) run on in the program that serves them: the stores of the organisation that a request names; what a `claim` that waits takes of the program, its clock and its stop; the random bytes of a pool's token; and the keys that sign its attempt tokens.
 
 use std::time::Duration;
 
@@ -10,6 +10,7 @@ use tokio::sync::watch;
 use wire::access::OrganisationId;
 
 use super::signing::Keys;
+use crate::machine::random;
 
 /// The calls of one organisation's pools, as the program runs them.
 pub(super) type Calls = PoolParts<
@@ -36,6 +37,10 @@ impl Means for Running {
             _ = stop.changed() => Waited::Stopping,
             () = tokio::time::sleep(Duration::from_secs(1)) => Waited::Second,
         }
+    }
+
+    fn drawn(&self) -> Option<[u8; 32]> {
+        random().ok()
     }
 }
 

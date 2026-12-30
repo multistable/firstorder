@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What each of the four endpoints of a pool's calls reads, hands on and answers, asked over HTTP, on a stand-in for the calls that they hand on: held here since a test of the endpoints' own crate may not reach the network. The same endpoints over the program's own stores are in `engine`, in `claims/answered/served.rs`.
+//! What each of the four endpoints of a pool's calls reads, hands on and answers, asked over HTTP, on a stand-in for the calls that they hand on: held here since a test of the endpoints' own crate may not reach the network. The same endpoints over the program's own stores are in `engine`, in `claims/answered/served.rs`; what the endpoint that makes a pool answers where it makes none is in `making`.
 
+mod making;
 mod standing;
 
 use std::net::SocketAddr;
@@ -211,7 +212,8 @@ async fn nothing_of_a_body_is_read_before_its_token_is_judged() {
     let answers = stood(Does::Answers, move |listen, _| {
         calls().map(|(name, _)| {
             asks.each_ref().map(|(org, shown)| {
-                before_its_body(listen, &address(org, "main", name), shown.as_deref())
+                let asks = format!("POST {}", address(org, "main", name));
+                before_its_body(listen, &asks, shown.as_deref())
             })
         })
     })

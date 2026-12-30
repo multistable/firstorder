@@ -35,9 +35,11 @@ impl From<Failure> for Stop {
     fn from(failure: Failure) -> Self {
         match failure {
             Failure::Raced => Self::Raced,
-            Failure::Busy(_) | Failure::Lost | Failure::Misused(_) | Failure::Corrupt(_) => {
-                Self::Answer(Box::new(before_finish(failure)))
-            }
+            Failure::Busy(_)
+            | Failure::Lost
+            | Failure::Misused(_)
+            | Failure::Unread(_)
+            | Failure::Corrupt(_) => Self::Answer(Box::new(before_finish(failure))),
         }
     }
 }

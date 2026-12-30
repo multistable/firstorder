@@ -9,7 +9,7 @@ mod problems;
 mod receipts;
 
 use firstorder_wire::{Class, Code, Open, Refusal, generated};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 use crate::contracts::{REFUSAL, schema};
 
@@ -23,6 +23,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::NoTag, "no_tag", "not_found"),
     (Code::NoOrganisation, "no_organisation", "not_found"),
     (Code::NoPool, "no_pool", "not_found"),
+    (Code::NoObject, "no_object", "not_found"),
     (Code::TagConflict, "tag_conflict", "conflict"),
     (Code::Held, "held", "conflict"),
     (Code::AlreadySettled, "already_settled", "conflict"),
@@ -261,6 +262,30 @@ fn a_refusal_writes_the_details_that_it_was_given() {
     );
 }
 
+/// The finer cause that a refusal is given is the one that its reader reads: it is written under `reason`, apart from the details, and the last that was given is kept.
+///
+/// Scenario: a refusal is given a cause, then details, and then another cause; it is written, and what was written is read, and written again.
+///
+/// Expected behavior:
+/// - it is written with the second cause under `reason`, after whether to retry, and then with the details as they were given;
+/// - it reads as the refusal that was written, and is written again as it came.
+#[test]
+fn the_cause_that_a_refusal_is_given_is_the_cause_that_is_read() {
+    let details = Map::from_iter([("folder".to_owned(), Value::from("/f"))]);
+    let given = Refusal::new(Code::DatabaseDown, "Refused.")
+        .with_reason("root")
+        .with_details(details)
+        .with_reason("in_use");
+    let line = r#"{"code":"database_down","class":"conflict","message":"Refused.","retryable":false,"reason":"in_use","details":{"folder":"/f"}}"#;
+
+    let written = serde_json::to_string(&given).unwrap();
+    let read: Refusal = serde_json::from_str(line).unwrap();
+
+    assert_eq!(written, line);
+    assert_eq!(read, given);
+    assert_eq!(serde_json::to_string(&read).unwrap(), line);
+}
+
 /// A refusal reads back as it was written, and one that says its class or whether to retry apart from its code does not read; an older program's, which says no class, reads.
 ///
 /// Scenario: a refusal with details is written and read again; then its written form is read with its class changed, with whether to retry changed, and with no class.
@@ -357,7 +382,7 @@ fn a_code_is_printed_as_it_is_published() {
 /// Scenario: the definitions `Refusal`, `Code` and `Class` of each contract that the crate writes, but the refusal's own, are read.
 ///
 /// Expected behavior:
-/// - the nineteen contracts that hold a refusal hold all three, each a reference to the contract of a refusal, with no more beside the refusal's than its `if` and its `then`;
+/// - the twenty contracts that hold a refusal hold all three, each a reference to the contract of a refusal, with no more beside the refusal's than its `if` and its `then`;
 /// - no other contract holds any of the three.
 #[test]
 fn each_contract_refers_to_the_one_refusal() {
@@ -410,6 +435,8 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/permission-list.json",
             "contracts/boards.json",
             "contracts/settings.json",
+            "contracts/tags.json",
+            "contracts/pools.json",
             "contracts/pool-runner.json",
         ]
     );

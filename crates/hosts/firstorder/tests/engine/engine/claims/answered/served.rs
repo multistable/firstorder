@@ -17,12 +17,16 @@ use super::super::super::micros;
 use super::{Both, KEY, POOL, begun, claimed, claiming, handing, inbox, offered, order, runner};
 use crate::asking::{address, post, served, token};
 
-/// Seconds that pass at once, and the same signature of each message, by the key that it holds the id of.
+/// Seconds that pass at once, no bytes at random, which none of the four calls takes, and the same signature of each message, by the key that it holds the id of.
 struct Same(KeyId);
 
 impl Means for Same {
     fn second(&self) -> impl Future<Output = Waited> + Send {
         ready(Waited::Second)
+    }
+
+    fn drawn(&self) -> Option<[u8; 32]> {
+        None
     }
 }
 

@@ -96,23 +96,26 @@ pub enum Waited {
     Stopping,
 }
 
-/// What the answer to a `claim` takes of the program that gives it: time that passes, and whether the program means to stop.
+/// What the answer to a `claim` takes of the program that gives it, time that passes and whether the program means to stop; and what the making of a pool does, bytes at random.
 pub trait Means: Send + Sync {
     /// Ends once a second has passed, or at once where the program means to stop, whichever comes first, and says which it was: a stop, where both came.
     fn second(&self) -> impl Future<Output = Waited> + Send;
+
+    /// Returns 32 bytes drawn at random, which a pool's token is written from. None where the program could draw none.
+    fn drawn(&self) -> Option<[u8; 32]>;
 }
 
-/// What the calls of one organisation's pools run on: its stores, each bound to it, what a `claim` takes of the program, and the keys that sign its attempt tokens. The program fills it.
+/// What the calls of one organisation's pools, and the making of one, run on: its stores, each bound to it, what each of them takes of the program, and the keys that sign its attempt tokens. The program fills it.
 pub struct PoolParts<A, B, P, M, S> {
     /// The organisation, which a log line names.
     pub organisation: OrganisationId,
-    /// Access's store, which says whose a token is.
+    /// Access's store, which says whose a token is and what its bearer is granted, and keeps a pool's token by its hash.
     pub access: A,
     /// The board's store, whose units the calls write in, with the organisation's inbox.
     pub board: B,
     /// The flow's store of the organisation's pools, which writes in the board's units.
     pub pools: P,
-    /// What a `claim` takes of the program.
+    /// What a `claim`, and the making of a pool, take of the program.
     pub means: M,
     /// The program's keys, which sign each attempt token that a `claim` hands.
     pub signatures: S,

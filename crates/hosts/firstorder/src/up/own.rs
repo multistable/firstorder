@@ -11,7 +11,7 @@ use postgres_server::{Folders, NotStarted, NotUnpacked, Server, cache_folder};
 use serde_json::Value;
 use sha2::{Digest as _, Sha256};
 use tokio::signal::unix::SignalKind;
-use wire::Code;
+use wire::{Code, Refusal};
 
 pub(crate) use crate::machine::Homes;
 use crate::serve::taken;
@@ -193,26 +193,22 @@ fn unusable(said: &str, folder: &Path) -> Box<Refused> {
     down(said, "folder", &fix, Some(folder))
 }
 
-/// The refusal of a run that a signal stopped before it served, once its Postgres has ended.
+/// The refusal of a run that a signal stopped before it served, once its Postgres has ended: `away`, since the same line again goes on from what the run made.
 pub(super) fn stopped() -> Box<Refused> {
-    down(
+    Refused::new(
+        Code::Away,
         "A signal stopped `up` before it served, and it ended its Postgres.",
-        "stopped",
         "Run `up` again, which goes on from what this run made.",
-        None,
     )
 }
 
 /// The refusal `database_down`, which says `said`, for `reason`, one of those that the code's sentence lists, with `fix` and the folder that it is of, where it is of one.
 fn down(said: &str, reason: &str, fix: &str, folder: Option<&Path>) -> Box<Refused> {
-    let refused = Refused::new(Code::DatabaseDown, said, fix);
-    let reason = ("reason", Value::from(reason));
+    let refusal = Refusal::new(Code::DatabaseDown, said).with_reason(reason);
+    let refused = Refused::of(refusal, fix);
     match folder {
-        Some(folder) => {
-            let folder = Value::from(folder.display().to_string());
-            refused.told([reason, ("folder", folder)])
-        }
-        None => refused.told([reason]),
+        Some(folder) => refused.told([("folder", Value::from(folder.display().to_string()))]),
+        None => refused,
     }
 }
 

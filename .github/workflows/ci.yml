@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # The workflow that judges a change: `plan` says what the run owes, `verify`
-# runs every check that runs no test and the tests it owes, `bundle` builds the
+# runs every check that runs no test, `tests` beside it the tests that a pull
+# request owes, which on every other run `verify` runs itself, `bundle` builds the
 # app's pages, `program` tests them as they are embedded, builds the program with
 # them, as a release builds it, runs it and opens its pages in the pinned browser,
 # `render` draws the design
@@ -22,11 +23,11 @@
 # where every job that the run owes succeeded. There is no path filter: a run
 # always reports `ci-ok`. No job holds a secret, and none runs on
 # `pull_request_target`. It reads the repository, and publishes nothing.
-# `verify` restores the build of the dependencies and the pinned tools, but for the
-# browser, that a run of `main` kept, the image of the tests' Postgres and the archive of the
-# Postgres that a person's machine runs, and only a run of `main` keeps any:
-# what a pull request builds, pulls or fetches is never restored by `main`, nor
-# by any other workflow.
+# `verify` and `tests` restore the build of the dependencies and the pinned tools, but for
+# the browser, that a run of `main` kept, and the one that runs the tests restores the image
+# of their Postgres and the archive of the Postgres that a person's machine runs too. Only a
+# run of `main` keeps any, in `verify`: what a pull request builds, pulls or fetches is never
+# restored by `main`, nor by any other workflow.
 
 name: ci
 
@@ -140,10 +141,11 @@ jobs:
           overwrite: true
           retention-days: 7
 
-  # The build that `main` kept, the pinned tools, then `verify`: whole, or the
-  # checks that run no test, the repository's and the scan for secrets among them,
-  # and the tests of each member and crate that the run owes; then, on `main`, the
-  # build kept for later runs.
+  # The build that `main` kept, the pinned tools, then `verify`: on a pull request
+  # the checks that run no test, the repository's and the scan for secrets among them,
+  # while `tests` runs the tests; on every other run every check, whole; then, on
+  # `main`, the build kept for later runs. A step that `tests` takes too is written
+  # here once, under an anchor, and `tests` takes it by that name.
   verify:
     needs: plan
     if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' verify ') }}
@@ -151,13 +153,20 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
+    env:
+      # Whether this job runs the tests: where the run owes a test and no job `tests`, as every
+      # run but a pull request's does. So a plan that lost the name of `tests` on its way runs
+      # every check here, and never fewer.
+      TESTS: ${{ !contains(format(' {0} ', needs.plan.outputs.due), ' tests ') && (needs.plan.outputs.whole == 'yes' || needs.plan.outputs.members != '') && 'yes' || 'no' }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
           # The change is judged against where it left `main`.
           fetch-depth: 0
-      - name: Install the toolchain that rust-toolchain.toml names
+      - &toolchain
+        name: Install the toolchain that rust-toolchain.toml names
         run: rustup toolchain install
       # The registry's downloads and `target`, with the pinned tools but the browser in it,
       # as a run of `main` kept them. The key is the toolchain and clippy's settings, then the lock
@@ -169,7 +178,8 @@ jobs:
       # restored build, so cargo builds every crate of the workspace again, and only
       # the dependencies are taken as they were. `doctor` checks each restored tool
       # against its pin before it is used, and fetches the browser, which is never kept.
-      - name: Restore the build that main kept
+      - &kept-build
+        name: Restore the build that main kept
         id: cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -179,7 +189,8 @@ jobs:
             target
           key: build-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'clippy.toml') }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', '.cargo/config.toml', 'tools/xtask/tools.toml') }}
           restore-keys: ${{ github.event_name == 'pull_request' && format('build-{0}-{1}-', runner.os, hashFiles('rust-toolchain.toml', 'clippy.toml')) || '' }}
-      - name: The pinned tools that the checks run
+      - &tools
+        name: The pinned tools that the checks run
         run: cargo xtask doctor --install
       # The image of the tests' Postgres, as a run of `main` kept it, so that a run asks
       # the registry for it only where none was kept. The pin names the image by its
@@ -187,8 +198,10 @@ jobs:
       # would pull it again; the containerd store loads it as the content of that digest,
       # which a tag then names. Where any of this fails, the tests pull the image
       # themselves, as they do where none was kept.
-      - name: Docker's containerd image store, and the pinned image of the tests' Postgres
+      - &image-store
+        name: Docker's containerd image store, and the pinned image of the tests' Postgres
         id: image
+        if: ${{ env.TESTS == 'yes' }}
         run: |
           # The pin, by the tool's own reader of `tools.toml`, which the step before built.
           if pinned=$(cargo xtask ci image --name postgres); then
@@ -207,7 +220,8 @@ jobs:
           else
             echo "::warning::Docker kept its classic store: the tests pull their image"
           fi
-      - name: Restore the image that main kept
+      - &kept-image
+        name: Restore the image that main kept
         id: kept
         if: ${{ steps.image.outputs.store == 'containerd' && steps.image.outputs.reference != '' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -216,7 +230,8 @@ jobs:
           key: postgres-${{ runner.os }}-${{ steps.image.outputs.reference }}
       # The tag is made from the digest of the pin, so it names the loaded image only
       # where that image is the pinned one.
-      - name: Load the image that main kept
+      - &load-image
+        name: Load the image that main kept
         if: ${{ steps.kept.outputs.cache-hit == 'true' }}
         env:
           REFERENCE: ${{ steps.image.outputs.reference }}
@@ -230,50 +245,45 @@ jobs:
       # kept. The archive alone is kept, and not the build unpacked from it, since the crate
       # checks it against its pin at each reading, and never a build that stands. The key is
       # the file of the pins.
-      - name: Restore the archive of Postgres that main kept
+      - &kept-archive
+        name: Restore the archive of Postgres that main kept
         id: archive
+        if: ${{ env.TESTS == 'yes' }}
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &archive ~/.cache/firstorder/postgres/*.tar.gz
           key: postgres-archive-${{ runner.os }}-${{ hashFiles('crates/utils/postgres-server/src/builds.rs') }}
-      - name: The build of Postgres that the tests start
+      - &postgres
+        name: The build of Postgres that the tests start
+        if: ${{ env.TESTS == 'yes' }}
         run: cargo run --locked --quiet --package firstorder-postgres-server --example build
-      # A run that owes everything runs `verify` whole, once, as a person does, and so
-      # says which entry of the list of known findings covers less than it says. Another
-      # runs every check that runs no test, and then the tests of each member that it
-      # owes, of the crates that it owes alone: each takes out the findings that the list
-      # names, and refuses an entry that the change adds with no trailer, but does not
-      # say which entry covers less than it says.
-      - name: Every check, or those that run no test and the tests that the run owes
+      # Where this job runs the tests, it runs `verify` whole, once, as a person does, and
+      # so says which entry of the list of known findings covers less than it says. On a
+      # pull request it runs every check that runs no test, which every change owes, the
+      # repository's among them: these take out the findings that the list names, and refuse
+      # an entry that the change adds with no trailer, but do not say which entry covers
+      # less than it says.
+      - name: Every check, or those that run no test
         env:
           WHOLE: ${{ needs.plan.outputs.whole }}
-          MEMBERS: ${{ needs.plan.outputs.members }}
-          CRATES: ${{ needs.plan.outputs.crates }}
           REF: ${{ github.ref }}
-          # Asks for the tests that start the build above, which no machine runs unasked.
-          FIRSTORDER_TEST_POSTGRES_SERVER: "yes"
         run: |
           # Any other word is a plan that was lost on its way, by which the run would check less and pass.
           case "$WHOLE" in
             yes | no) ;;
             *) echo "::error title=verify::\`whole\` came from the plan as \`$WHOLE\`, and it is \`yes\` or \`no\`: the plan was lost on its way, so nothing is checked"; exit 1 ;;
           esac
+          if [ "$TESTS" != yes ]; then
+            cargo xtask verify --fast --format github
+            exit
+          fi
+          # Asks for the tests that start the build above, which no machine runs unasked.
+          export FIRSTORDER_TEST_POSTGRES_SERVER=yes
           # The store's kill test kills the program twenty times, and a hundred on `main`.
           if [ "$REF" = refs/heads/main ]; then
             export FIRSTORDER_KILLS=100
           fi
-          if [ "$WHOLE" = yes ]; then
-            cargo xtask verify --format github
-            exit
-          fi
-          # The checks that run no test, which every change owes, the repository's among
-          # them, once; then each member's tests, of the crates that the plan names.
-          status=0
-          cargo xtask verify --fast --format github || status=1
-          for member in $MEMBERS; do
-            cargo xtask verify --tests --member "$member" --crates "$CRATES" --format github || status=1
-          done
-          exit "$status"
+          cargo xtask verify --format github
       # What the checks wrote under `target` is no build: the findings and the logs,
       # the tests' folders, nextest's own and the documentation. The browser's folder is
       # not kept either: the browser's terms are its maker's, and the record of the decision
@@ -323,6 +333,58 @@ jobs:
           path: *archive
           key: ${{ steps.archive.outputs.cache-primary-key }}
 
+  # The tests that a pull request owes, beside `verify`, which waits for none of them, as
+  # this waits for none of its checks: every member's where the run owes everything, and
+  # else each owed member's, of the crates that the plan names. It takes the steps of
+  # `verify` as they stand there, the build that `main` kept among them, and keeps nothing.
+  tests:
+    needs: plan
+    if: ${{ contains(format(' {0} ', needs.plan.outputs.due), ' tests ') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      TESTS: "yes"
+    steps:
+      - *checkout
+      - *toolchain
+      - *kept-build
+      - *tools
+      - *image-store
+      - *kept-image
+      - *load-image
+      - *kept-archive
+      - *postgres
+      # Each run takes out the findings that the list of known findings names, and refuses
+      # an entry that the change adds with no trailer, as `verify` does.
+      - name: The tests that the run owes
+        env:
+          WHOLE: ${{ needs.plan.outputs.whole }}
+          MEMBERS: ${{ needs.plan.outputs.members }}
+          CRATES: ${{ needs.plan.outputs.crates }}
+          # Asks for the tests that start the build above, which no machine runs unasked.
+          FIRSTORDER_TEST_POSTGRES_SERVER: "yes"
+        run: |
+          # A run that owes this job owes everything, or names a member: any other plan was
+          # lost on its way, by which the run would test less and pass.
+          case "$WHOLE $MEMBERS" in
+            "yes "*)
+              cargo xtask verify --tests --format github
+              ;;
+            "no "?*)
+              status=0
+              for member in $MEMBERS; do
+                cargo xtask verify --tests --member "$member" --crates "$CRATES" --format github || status=1
+              done
+              exit "$status"
+              ;;
+            *)
+              echo "::error title=tests::the plan owes this job, with \`whole\` as \`$WHOLE\` and \`members\` as \`$MEMBERS\`: it is \`yes\`, or \`no\` with a member named, so the plan was lost on its way, and nothing is tested"
+              exit 1
+              ;;
+          esac
+
   # The app, built into the files that the program embeds, with the pinned Node and
   # pnpm. It is built once, and handed to `program` as an artefact. `render` builds
   # its own copy, since it waits on no other job.
@@ -360,7 +422,7 @@ jobs:
   # its pages are opened in the pinned browser. Before that, the same build with no
   # bundle must fail and give the commands that build one, and the tests of what is
   # embedded run with the bundle, since `verify` builds none. It is its own job, beside
-  # `verify`, since no check reads what it builds: `verify` builds and runs the tests'
+  # `verify`, since no check reads what it builds: the checks build and run the tests'
   # own programs, and nothing under `target/release`.
   program:
     needs: [plan, bundle]
@@ -399,9 +461,9 @@ jobs:
           target/release/firstorder describe
       - name: The pinned tools, the browser among them
         run: cargo xtask doctor --install
-      # The archive of the Postgres that `up` runs, as `verify` restores it and `main` keeps
-      # it: under the same key, and checked against its pin before it is unpacked. This job
-      # keeps none.
+      # The archive of the Postgres that `up` runs, as the job that runs the tests restores it,
+      # `tests` on a pull request and else `verify`, and as `main` keeps it: under the same
+      # key, and checked against its pin before it is unpacked. This job keeps none.
       - name: Restore the archive of Postgres that main kept
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -540,7 +602,7 @@ jobs:
         run: '"$RUNNER_TEMP/judge" ci rules --live "$RUNNER_TEMP/rules.json"'
 
   ci-ok:
-    needs: [plan, verify, bundle, program, render, advisories, rules]
+    needs: [plan, verify, tests, bundle, program, render, advisories, rules]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

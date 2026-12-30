@@ -9,7 +9,7 @@ mod waiting;
 use std::future::{Future, ready};
 use std::num::NonZeroU32;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicU8, AtomicU32, Ordering};
 
 use access_infrastructure::PostgresStore as AccessStore;
 use base64::Engine;
@@ -50,7 +50,7 @@ enum Meanwhile {
 /// The id of the key that signs the tests' attempt tokens.
 const KEY: &str = "key-of-the-tests-of-a-claim-0123456789_ABCD";
 
-/// What a `claim` takes of its program, as a test gives it: seconds that pass at once, as one of which something may come, and signatures each of whose bytes is the count of those asked for.
+/// What a `claim`, and the making of a pool, take of their program, as a test gives it: seconds that pass at once, as one of which something may come, bytes that are the count of the draws, and signatures each of whose bytes is the count of those asked for.
 pub(in crate::engine) struct Given<'a> {
     /// The program's database, with the engine's lease.
     of: (&'a Both, LeaseNumber),
@@ -58,6 +58,8 @@ pub(in crate::engine) struct Given<'a> {
     meanwhile: Option<(u32, Meanwhile)>,
     /// How many seconds passed.
     passed: AtomicU32,
+    /// How many times bytes were drawn.
+    draws: AtomicU8,
     /// The key that signs, by its id, [`KEY`].
     key: KeyId,
     /// Each message that a signature was asked of, the first first.
@@ -73,10 +75,16 @@ impl<'a> Given<'a> {
             of: (both, lease),
             meanwhile: None,
             passed: AtomicU32::new(0),
+            draws: AtomicU8::new(0),
             key: KeyId::read(KEY).unwrap(),
             messages: Mutex::new(Vec::new()),
             unsigned: None,
         }
+    }
+
+    /// Returns the program's database.
+    pub(in crate::engine) const fn both(&self) -> &'a Both {
+        self.of.0
     }
 
     /// Returns how many seconds passed.
@@ -106,6 +114,10 @@ impl Means for &Given<'_> {
             Some(_) | None => {}
         }
         Waited::Second
+    }
+
+    fn drawn(&self) -> Option<[u8; 32]> {
+        Some([self.draws.fetch_add(1, Ordering::Relaxed) + 1; 32])
     }
 }
 

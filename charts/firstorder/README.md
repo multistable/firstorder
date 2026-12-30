@@ -1,10 +1,14 @@
 # The chart of a cell
 
-This Helm chart runs a cell's control plane: the program serving, as its two parts, the front and the engine, which [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) defines. firstorder is not ready for use, and no release of this chart is published: what is published is [the chart of each merge](#the-published-chart). The chart is written ahead of the program: the program does not take yet all that the chart passes to it, and [what it assumes](#what-it-assumes) says which.
+**Not ready. Do not use it yet.** This Helm chart is for a cell's control plane: the program serving, as its two parts, the front and the engine, which [the decision record of the two planes](../../docs/decisions/2026-12-23-two-planes-and-work-pulled-by-a-pool.md) defines. No release of this chart is published: what is published is [the chart of each merge](#the-published-chart). The chart is written ahead of the program: the program does not take yet all that the chart passes to it, and [what it assumes](#what-it-assumes) says which.
+
+With your own values in `cell.yaml`, this prints, from a checkout of the repository, what the chart renders:
 
 ```sh
 helm template firstorder charts/firstorder --values cell.yaml
 ```
+
+For [the published chart](#the-published-chart), the file that `helm pull` wrote stands in place of the folder, so that what is rendered, or installed, is what was checked.
 
 ## The published chart
 
@@ -13,7 +17,7 @@ Each merge to `main` publishes this chart at `oci://ghcr.io/multistable/charts/f
 A tag can be pushed over, and a digest cannot. `helm pull` prints the digest of the chart that it fetched, and the attestation of that digest names the workflow that published it, `refs/heads/main` and the commit:
 
 ```sh
-helm pull oci://ghcr.io/multistable/charts/firstorder --version <version>   # prints the digest
+helm pull oci://ghcr.io/multistable/charts/firstorder --version <version>   # writes firstorder-<its version>.tgz, and prints the digest
 gh attestation verify oci://ghcr.io/multistable/charts/firstorder@<digest> --repo multistable/firstorder \
   --signer-workflow multistable/firstorder/.github/workflows/image.yml \
   --source-ref refs/heads/main --source-digest <commit>
@@ -21,7 +25,7 @@ gh attestation verify oci://ghcr.io/multistable/charts/firstorder@<digest> --rep
 
 The certificate of the attestation names the commit, and the same command prints it with `--format json` in place of `--source-digest <commit>`, a flag for whoever knows the commit already.
 
-`helm show values` with the same address and version prints the image's digest, and [an image is checked](../../packaging/README.md#the-image-of-each-merge) the same way.
+`helm show values firstorder-<its version>.tgz`, of the file that `helm pull` wrote, prints the image's digest, and [an image is checked](../../packaging/README.md#the-image-of-each-merge) the same way.
 
 ## What it runs
 
@@ -73,16 +77,16 @@ The chart takes the database's address, the certificate of the authority that si
 - **The address** asks for TLS that checks the server's name, `sslmode=verify-full`, and names no user and no password. Each workload logs in at it as its own database role, with the authority's certificate, which is mounted from a ConfigMap that exists, as its `sslrootcert`.
 - **Each workload logs in as its own database role, and is given no other's login:** the job before a roll-out as the migrations' database role, which owns the tables, the front as the front's, and the engine as the engine's. The job names the callers' database role, the front's, and the platform's, the engine's, to the migrations. The render fails where two database roles are given one name, or read their passwords from one key of one Secret.
 - **What each login must be.** The deployment makes the three database roles so that each may log in, and gives each its own bound on two waits, as `ALTER ROLE <name> SET lock_timeout = '5s'` and `ALTER ROLE <name> SET idle_in_transaction_session_timeout = '10s'` do, since the program sets neither over what a database role, the database or the server sets. The front and the engine each refuse to start where a bound is off; where their database role owns a table, is a member of one that does, is a superuser or may pass every row rule by; or where a setting runs them as another database role than they log in as, or sets an organisation as a connection opens: [access's law 16](../../docs/spec/access.md#laws) says it whole. The job does not check its own: with no bound, it waits for a lock as long as another holds it.
-- **A database role logs in by one of two forms.** By `password`, read from a Secret that exists, into the one workload that logs in as the database role. Or by `token`, which the program makes for each connection through the identity of the workload's own service account, which the deployment lets log in as the database role: `token: {}`. Since a file of values is laid over `values.yaml`, whose logins are by password, a file of values that switches a database role's login to `token` also sets that database role's `password` to null, as `ci/values/cell.yaml` does.
+- **A database role logs in by one of two forms.** By `password`, read from a Secret that exists, into the one workload that logs in as the database role. Or by `token`, which the program makes for each connection through the identity of the workload's own service account, which the deployment lets log in as the database role: `token: {}`. Since a file of values is laid over `values.yaml`, whose logins are by password, a file of values that switches a database role's login to `token` also sets that database role's `password` to null, as [`ci/values/cell.yaml`](ci/values/cell.yaml) of the repository does.
 
 ## The values
 
-`values.schema.json` refuses any other key, and `ci/refused/` keeps what it refuses.
+`values.schema.json` refuses any other key, and [`ci/refused/`](ci/refused/) of the repository keeps what it refuses.
 
 | Value | What it is | Who sets it | In `values.yaml` |
 |---|---|---|---|
 | `image.repository` | The registry and path that the cluster pulls the image from, with no tag. | whoever deploys from another registry | where the program's image is published |
-| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. | the packaging, in [the published chart](#the-published-chart) | 64 zeros, which name no image |
+| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. | the packaging, in [the published chart](#the-published-chart) | the image that the same merge built, in the published chart; in the tree, 64 zeros, which name no image |
 | `host` | The host that the cell is reached at from outside the cluster, which the Ingress names: a name of the DNS, and never an address. | whoever deploys | a host in `.invalid` |
 | `front.replicas` | How many fronts run: one at least. | whoever deploys | 2 |
 | `front.port` | The port that the front listens on and that its Service names: 1024 or more, since the program runs with no capability. | whoever deploys | 7171 |
@@ -105,7 +109,7 @@ The chart takes the database's address, the certificate of the authority that si
 
 ## What it assumes
 
-What the chart passes to the program, flag by flag, and whether `main` has it:
+What the chart passes to the program, flag by flag, and whether the program of the same commit takes it:
 
 | The chart passes | Built |
 |---|---|

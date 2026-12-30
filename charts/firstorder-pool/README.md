@@ -4,9 +4,13 @@ This Helm chart is for the cluster in which an organisation's sessions run. A [p
 
 firstorder is not ready for use, and no release of this chart is published: what is published is [the chart of each merge](#the-published-chart). The chart is written ahead of the program, and holds the pool's runner and the namespace of its sessions: [what it cannot do yet](#what-it-cannot-do-yet) comes first.
 
+With your own values in `pool.yaml`, this prints, from a checkout of the repository, what the chart renders:
+
 ```sh
 helm template pool charts/firstorder-pool --values pool.yaml
 ```
+
+For [the published chart](#the-published-chart), the file that `helm pull` wrote stands in place of the folder, so that what is rendered, or installed, is what was checked.
 
 ## What it cannot do yet
 
@@ -22,7 +26,7 @@ Each merge to `main` publishes this chart at `oci://ghcr.io/multistable/charts/f
 A tag can be pushed over, and a digest cannot. `helm pull` prints the digest of the chart that it fetched, and the attestation of that digest names the workflow that published it, `refs/heads/main` and the commit:
 
 ```sh
-helm pull oci://ghcr.io/multistable/charts/firstorder-pool --version <version>   # prints the digest
+helm pull oci://ghcr.io/multistable/charts/firstorder-pool --version <version>   # writes firstorder-pool-<its version>.tgz, and prints the digest
 gh attestation verify oci://ghcr.io/multistable/charts/firstorder-pool@<digest> --repo multistable/firstorder \
   --signer-workflow multistable/firstorder/.github/workflows/image.yml \
   --source-ref refs/heads/main --source-digest <commit>
@@ -30,7 +34,7 @@ gh attestation verify oci://ghcr.io/multistable/charts/firstorder-pool@<digest> 
 
 The certificate of the attestation names the commit, and the same command prints it with `--format json` in place of `--source-digest <commit>`, a flag for whoever knows the commit already.
 
-`helm show values` with the same address and version prints the image's digest, and [an image is checked](../../packaging/README.md#the-image-of-each-merge) the same way.
+`helm show values firstorder-pool-<its version>.tgz`, of the file that `helm pull` wrote, prints the image's digest, and [an image is checked](../../packaging/README.md#the-image-of-each-merge) the same way.
 
 ## What it runs
 
@@ -88,7 +92,7 @@ A Role, `<release>-runner`, in the sessions' namespace and no other, is bound to
 `identity` takes one of two forms, and never both:
 
 - **`workload: {}`**, a token that the cluster issues to the service account of the pool's runner. It lasts an hour, the cluster renews it, and its audience is `firstorder:<organisation>/pool/<pool>`, so that it proves this one pool and nothing else. The control plane checks it against the keys that the cluster's issuer publishes, so it must be able to reach that issuer. Nothing secret is given to the pool.
-- **`token`**, a pool token, from one key of a Secret that exists, for a cluster whose issuer the control plane cannot reach. Since a file of values is laid over `values.yaml`, whose form is `workload`, a file of values that takes `token` also sets `workload` to null, as `ci/values/example.yaml` does.
+- **`token`**, a pool token, from one key of a Secret that exists, for a cluster whose issuer the control plane cannot reach. Since a file of values is laid over `values.yaml`, whose form is `workload`, a file of values that takes `token` also sets `workload` to null, as [`ci/values/example.yaml`](ci/values/example.yaml) of the repository does.
 
 The key that the pool's runner checks each work order's signature against, `orderKey`, comes from a ConfigMap that exists. The deployment puts it there, and the control plane never hands it out, so that a front that was taken over cannot change which orders the pool takes.
 
@@ -121,12 +125,12 @@ The policy selects every pod of the sessions' namespace, by no label, so that a 
 
 ## The values
 
-`values.schema.json` refuses any other key, and `ci/refused/` keeps values that it refuses. Whoever deploys the pool sets each value but the image's digest.
+`values.schema.json` refuses any other key, and [`ci/refused/`](ci/refused/) of the repository keeps values that it refuses. Whoever deploys the pool sets each value but the image's digest.
 
 | Value | What it is | In `values.yaml` |
 |---|---|---|
 | `image.repository` | The registry and path that the cluster pulls the image from, with no tag. | where the program's image is published |
-| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. The packaging sets it, in [the published chart](#the-published-chart). | 64 zeros, which name no image |
+| `image.digest` | Which image it is, as `sha256:<64 hex>`. No tag is taken, since a tag can be pushed over. The packaging sets it, in [the published chart](#the-published-chart). | the image that the same merge built, in the published chart; in the tree, 64 zeros, which name no image |
 | `controlPlane` | The control plane's address, `https://<host>[:<port>]`, over TLS alone. | a host in `.invalid` |
 | `organisation` | The id of the organisation whose pool it is. | `example` |
 | `pool` | The pool's id. | `example` |
@@ -144,7 +148,7 @@ The policy selects every pod of the sessions' namespace, by no label, so that a 
 
 ## What it assumes
 
-What the chart passes to the program, and whether `main` has it:
+What the chart passes to the program, and whether the program of the same commit takes it:
 
 | The chart passes | Built |
 |---|---|
@@ -156,7 +160,7 @@ What the chart passes to the program, and whether `main` has it:
 | `--order-key <file>`, in whatever form the program comes to read | no |
 | the variable `FIRSTORDER_URL`, the control plane's address | in part: the program's client reads it, for the card commands and `feed`, and takes an address of plain HTTP alone, where this chart gives one of TLS |
 
-Of the control plane's side a part is built: it answers a pool's calls, by a pool token alone, as law 46 of [`flow.md`](../../docs/spec/flow.md#laws) says. No command makes a pool or its token yet, and the control plane reads no token that a cluster issues, and signs no work order.
+Of the control plane's side a part is built: it makes an organisation's first pool, with a pool token, and answers a pool's calls, by a pool token alone, as laws 58 and 46 of [`flow.md`](../../docs/spec/flow.md#laws) say. No command asks for a pool yet, and the control plane reads no token that a cluster issues, and signs no work order.
 
 What the chart's checks prove is what it renders: each manifest held to the strict schema of its kind, at each version of Kubernetes whose schemas are kept, and each network policy to the pods that it selects. That a pod starts, and that a policy, a quota or a Role binds, are proved only by a cluster: a cluster that enforces no network policy ignores it, and a pod may start before its policy is in force.
 
