@@ -88,7 +88,7 @@ fn bounded(address: &str, bound: Duration) -> Http {
 }
 
 /// Returns an address where nothing listens: a port that the system gave, and then took back.
-fn nowhere() -> String {
+pub(crate) fn nowhere() -> String {
     let gone = TcpListener::bind("127.0.0.1:0").unwrap();
     format!("http://{}", gone.local_addr().unwrap())
 }
@@ -99,7 +99,7 @@ fn said(stop: &Stop) -> Value {
 }
 
 /// Returns an answer of `status`, its reason `reason`, holding `body`.
-fn answer(status: &str, body: &str) -> &'static [u8] {
+pub(crate) fn answer(status: &str, body: &str) -> &'static [u8] {
     let written = format!(
         "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}",
         body.len()
