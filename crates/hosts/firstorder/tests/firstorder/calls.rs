@@ -156,7 +156,7 @@ pub(crate) async fn pools_token(test: &TestDatabase) -> String {
     token.written().to_owned()
 }
 
-/// Keeps in each organisation that `test` holds, where it has none yet, an automation of the actor 167, by hand as no command makes one yet; and then, for the one of the organisation `org`, a live token whose random bytes are each `byte`, whose text it returns, as a request shows it.
+/// Keeps in each organisation that `test` holds, where it has none yet, an automation of the actor 167, by hand, so that each holds the same one, where `automation create` would draw another; and then, for the one of the organisation `org`, a live token whose random bytes are each `byte`, whose text it returns, as a request shows it.
 pub(crate) async fn automations_token(test: &TestDatabase, org: &str, byte: u8) -> String {
     test.kept(
         "INSERT INTO actors (org, id, kind)

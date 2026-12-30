@@ -141,7 +141,7 @@ impl DevReplay for NoReplay {
     }
 }
 
-/// The part of `migrate`, `org create`, `org invite` and `org list` that no test of the command line reaches but those of the four, which give their own, and the census, which runs their examples. Reached, it refuses with `bug`.
+/// The part of the commands of organisations that no test of the command line reaches but their own, which give parts of theirs, and the census, which runs their examples. Reached, it refuses with `bug`.
 pub struct NoOperate;
 
 impl NoOperate {
@@ -150,7 +150,7 @@ impl NoOperate {
         Refused::new(
             Code::Bug,
             "No test of the command line works on a database.",
-            "Work with a stand-in of the tests of `migrate`, `org create`, `org invite` and `org list`.",
+            "Work with a stand-in of the tests of the commands of organisations.",
         )
     }
 }

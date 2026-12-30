@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `migrate`, `org create`, `org invite` and `org list` work on a database with: the migrations of each context, the one act that makes an organisation whole, with the policy files and the first token that `org create` may be given, a member invited, by [`invite`], and access's list of the organisations. Each opens the database as the database role that its address names: the migrations', which owns the tables and which no row rule binds; or, for `org invite`, the callers' as well, which may write the same rows already.
+//! What the commands of organisations work on a database with: the migrations of each context, the one act that makes an organisation whole, with the policy files and the first token that `org create` may be given, a member invited, by [`invite`], an automation made, by [`automation`], and access's list of the organisations. Each opens the database as the database role that its address names: the migrations', which owns the tables and which no row rule binds; or, for `org invite`, the callers' as well, which may write the same rows already.
 
 use std::path::Path;
 
@@ -7,15 +7,18 @@ use access_application::{Founders, NewOrganisation};
 use board_application::{MadeWhole, Making, Store, access_failed};
 use board_infrastructure::PostgresStore;
 use cli::{
-    Asked, FirstToken, Granted, Inviting, KeptWith, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST,
-    Operate, Refused, Uncreated,
+    AUTOMATION_CREATE, Asked, Automating, FirstToken, Granted, Inviting, KeptWith, MIGRATE,
+    ORG_CREATE, ORG_INVITE, ORG_LIST, Operate, Refused, Uncreated,
 };
 use flow_application::{Failure, Unmade};
 use pg::{Address, Bound, Database, DatabaseRoles, Transaction};
 use serde_json::Value;
 use wire::Code;
-use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
+use wire::access::{
+    AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
+};
 
+use crate::automation;
 use crate::credentials::{self, Held, removed};
 use crate::machine::{drawn, runtime};
 use crate::refusals::{unflowed, unkept, unopened, unstored};
@@ -98,6 +101,19 @@ impl Operate for Operator {
             tables::fitting(&database, address, command).await?;
             let bound = access_infrastructure::bound(database, &inviting.organisation);
             invite::invited(bound, address, inviting, PostgresStore::new).await
+        })
+    }
+
+    fn automate(
+        &self,
+        database: &str,
+        automating: &Automating,
+    ) -> Result<AutomationMade, Box<Refused>> {
+        let command = AUTOMATION_CREATE.words;
+        Self::on(database, command, async |database, address| {
+            tables::fitting(&database, address, command).await?;
+            let bound = access_infrastructure::bound(database, &automating.organisation);
+            automation::made(bound, address, automating, PostgresStore::new).await
         })
     }
 
