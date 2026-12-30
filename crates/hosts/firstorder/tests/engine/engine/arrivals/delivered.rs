@@ -40,6 +40,12 @@ const REFUSE: &str = "CREATE FUNCTION unmoved() RETURNS trigger LANGUAGE plpgsql
 /// Refuses no move of the engine's place from now on.
 const ALLOW: &str = "DROP TRIGGER unmoved ON places";
 
+/// Takes the table of the cards' links away, so that no look-up of the cards that link an address is answered.
+const HIDE: &str = "ALTER TABLE links RENAME TO hidden";
+
+/// Gives the table of the cards' links back.
+const SHOW: &str = "ALTER TABLE hidden RENAME TO links";
+
 /// Moves the engine's place past the arrival 1 as a policy is kept, as another engine that took it meanwhile does.
 const TAKEN_AS_A_POLICY_IS_KEPT: &str =
     "CREATE FUNCTION passed() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
@@ -109,6 +115,12 @@ impl Both {
         let mut due: Vec<_> = owed.iter().map(|kept| (kept.card, kept.due)).collect();
         due.sort_unstable();
         due
+    }
+
+    /// Returns the first arrival that the inbox holds and none took, the last that the engine took, and what [`Both::readings`] does.
+    async fn left(&self) -> (Option<u64>, u64, Vec<(CardId, Time)>) {
+        let next = self.next().await;
+        (next, self.last_taken().await, self.readings().await)
     }
 }
 
@@ -356,13 +368,13 @@ async fn a_delivery_waits_for_no_card_and_reads_no_policy() {
     assert_eq!((second, after_second), (Ok(taken(2)), vec![(made, at(22))]));
 }
 
-/// A delivery is taken whole or not at all: a unit that is not kept, or whose lease is another's, leaves the arrival, the engine's place and the reading as they were, and a later look takes it.
+/// A delivery is taken whole or not at all: a look-up of the linked cards that fails, a unit that is not kept, and one whose lease is another's, each leave the arrival, the engine's place and the reading as they were, and a later look takes it.
 ///
-/// Scenario: a card is linked to pull 1, which was read at 10 s, open, and a delivery that names it is kept. The database refuses each move of the engine's place as its unit is finished, and the engine takes at 20 s; it then refuses none, another engine claims a lease at 60 s, and the first engine takes at 61 s; and the other takes at 62 s.
+/// Scenario: a card is linked to pull 1, which was read at 10 s, open, and a delivery that names it is kept. The engine takes at 20 s, while the database lacks the table of the cards' links; and at 21 s, once it has that again, while it refuses each move of the engine's place as its unit is finished. It then refuses none, another engine claims a lease at 60 s, and the first engine takes at 61 s; and the other takes at 62 s.
 ///
 /// Expected behavior:
-/// - the first taking fails, and the second answers that its lease is superseded; after each, the arrival 1 is the inbox's next, the engine's place is at none, and the reading is due at 910 s;
-/// - the third takes the arrival 1: the inbox holds nothing more, the place is at 1, and the reading is due at 62 s.
+/// - the first two takings fail, and the third answers that its lease is superseded; after each, the arrival 1 is the inbox's next, the engine's place is at none, and the reading is due at 910 s;
+/// - the fourth takes the arrival 1: the inbox holds nothing more, the place is at 1, and the reading is due at 62 s.
 #[tokio::test]
 async fn a_delivery_is_taken_whole_or_not_at_all() {
     let mut both = Both::create().await;
@@ -370,35 +382,25 @@ async fn a_delivery_is_taken_whole_or_not_at_all() {
     both.reading(lease, &[1]).await;
     both.delivered(1, "issue_comment", "comment").await;
 
-    let mut seen = Vec::new();
-    both.empty.kept(REFUSE).await.unwrap();
-    let refused = both.hears(20, lease, &over(commented())).await;
-    seen.push((
-        both.next().await,
-        both.last_taken().await,
-        both.readings().await,
-    ));
-    both.empty.kept(ALLOW).await.unwrap();
+    let (mut failed, mut seen) = (Vec::new(), Vec::new());
+    for (seconds, fault, mended) in [(20, HIDE, SHOW), (21, REFUSE, ALLOW)] {
+        both.empty.kept(fault).await.unwrap();
+        failed.push(both.hears(seconds, lease, &over(commented())).await);
+        seen.push(both.left().await);
+        both.empty.kept(mended).await.unwrap();
+    }
     let later = both.hold(60, None).await.unwrap().number;
     let superseded = both.hears(61, lease, &over(commented())).await;
-    seen.push((
-        both.next().await,
-        both.last_taken().await,
-        both.readings().await,
-    ));
+    seen.push(both.left().await);
     let took = both.hears(62, later, &over(commented())).await;
-    seen.push((
-        both.next().await,
-        both.last_taken().await,
-        both.readings().await,
-    ));
+    seen.push(both.left().await);
     both.remove().await;
 
-    assert!(refused.is_err(), "{refused:?}");
+    assert!(failed.iter().all(Result::is_err), "{failed:?}");
     assert_eq!((superseded, took), (Ok(Taking::Superseded), Ok(taken(1))));
     let due = |seconds| vec![(card(1), at(seconds))];
     let left = || (Some(1), 0, due(910));
-    assert_eq!(seen, [left(), left(), (None, 1, due(62))]);
+    assert_eq!(seen, [left(), left(), left(), (None, 1, due(62))]);
 }
 
 /// A taking that finds another arrival next than the one that it looked at, since another engine took that one meanwhile, keeps nothing, whichever of the two told of an attempt: the arrival that is next waits for a look of its own.
