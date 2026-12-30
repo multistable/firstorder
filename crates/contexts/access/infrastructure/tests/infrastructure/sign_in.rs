@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of signing in of its port's suite, each on an empty database of access's shape, as the callers' database role; and the clause that keeps organisations apart a second time as the migrations' database role, which no row rule binds. Then what only Postgres shows of it: the row that a binding leaves, that a code is kept by its digest alone, that a row is an invitation or a binding, that a database role that the row rule binds reaches it in its organisation's transactions alone, and a row that does not read.
+//! The store on Postgres, held to each clause of signing in of its port's suite, each on an empty database of access's shape, as the callers' database role; and the clause that keeps organisations apart a second time as the migrations' database role, which no row rule binds. Then what only Postgres shows of it: the row that a binding leaves, that a code is kept by its digest alone, that a row is an invitation or a binding, that a database role that the row rule binds reaches it in its organisation's transactions alone, a row that does not read, and a database that the release before shaped.
 
-use access_domain::sign_in::{Invitation, InvitationCode};
-use access_ports::suite::{self, Stores, actor, at, invitation, members};
-use access_ports::{Failure, SignIns, Store};
+use access_domain::Bearer;
+use access_domain::sign_in::{Binding, Invitation, InvitationCode, Member};
+use access_ports::suite::{self, Stores, actor, at, email, invitation, members, token};
+use access_ports::{Failure, Found, SignIns, Store};
 use firstorder_access_infrastructure::testing::{DatabaseRole, Empty};
-use pg::{Failure as Postgres, TestDatabase};
+use firstorder_access_infrastructure::{PostgresStore, bound, migrate};
+use pg::{Failure as Postgres, StoreDatabase, TestDatabase};
 
-use crate::apart::id;
+use crate::apart::{id, migrated_before};
 
 /// A binding takes the place of the invitation that it was made by, and the member's one row says the binding and since when, and nothing of the invitation.
 ///
@@ -375,4 +377,75 @@ async fn a_members_row_that_does_not_read_is_corrupt() {
         ]
         .map(|said| Some(Failure::Corrupt(said.to_owned())))
     );
+}
+
+/// A database that the release before this one shaped, and kept people and automations in, takes this release's migration: what it kept stands, each of its members is one who was not invited, and a person alone is then invited.
+///
+/// Scenario: access's migrations of the versions before 11 run on an empty database; `acme`, Grace's actor 1, who is its member, and an automation's actor 2, with its token 2, which ends in 2999, are kept by hand; access's migrations then all run; the store of `acme`, as the callers' database role, reads the token, reads Grace by her actor, keeps an invitation of hers and then one of the automation's, and reads Grace again.
+///
+/// Expected behavior:
+/// - the token is live, and the automation's;
+/// - Grace is read as not invited, and then as invited;
+/// - her invitation is kept, and the automation's is `Corrupt`.
+#[tokio::test]
+async fn a_database_of_the_release_before_takes_the_bindings_of_its_members() {
+    let made = StoreDatabase::create(TestDatabase::TIMEOUTS).await.unwrap();
+    let test = made.test();
+    migrated_before(test.database(), 11).await;
+    test.kept(
+        "INSERT INTO organisations (id, made) VALUES ('acme', now());
+        INSERT INTO actors (org, id, kind, email) VALUES
+            ('acme', '00000000-0000-0000-0000-000000000001', 'person', 'grace@example.com'),
+            ('acme', '00000000-0000-0000-0000-000000000002', 'automation', NULL);
+        INSERT INTO members (org, actor) VALUES ('acme', '00000000-0000-0000-0000-000000000001')",
+    )
+    .await
+    .unwrap();
+    let mut writing = test.database().begin().await.unwrap();
+    sqlx::query(
+        "INSERT INTO tokens (org, hash, actor, kind, made, ends) VALUES (
+            'acme', $1, '00000000-0000-0000-0000-000000000002', 'auto',
+            now(), timestamptz '2999-01-01 00:00:00+00')",
+    )
+    .bind(&token(2).hash().bytes()[..])
+    .execute(writing.connection())
+    .await
+    .unwrap();
+    writing.finish().await.unwrap();
+    migrate(test.database(), TestDatabase::ROLES).await.unwrap();
+
+    let acme = bound(made.as_role(DatabaseRole::Callers), &id("acme"));
+    let store = PostgresStore::new(acme.clone());
+    let found = store.token(&token(2).hash()).await.unwrap();
+    let unit = store
+        .lock_tokens(acme.begin().await.unwrap())
+        .await
+        .unwrap();
+    let (unit, before) = store.of_member(unit, actor(1)).await.unwrap();
+    let invited = Binding::Invited(invitation(1));
+    let unit = store.keep_binding(unit, actor(1), &invited).await.unwrap();
+    unit.finish().await.unwrap();
+    let unit = store
+        .lock_tokens(acme.begin().await.unwrap())
+        .await
+        .unwrap();
+    let refused = store.keep_binding(unit, actor(2), &invited).await.err();
+    let unit = store
+        .lock_tokens(acme.begin().await.unwrap())
+        .await
+        .unwrap();
+    let (unit, after) = store.of_member(unit, actor(1)).await.unwrap();
+    drop(unit);
+    made.remove().await.unwrap();
+
+    assert_eq!(found, Found::Live(Bearer::Automation(actor(2))));
+    let grace = |binding| {
+        Some(Member {
+            actor: actor(1),
+            address: email("grace@example.com"),
+            binding,
+        })
+    };
+    assert_eq!([before, after], [Binding::Uninvited, invited].map(grace));
+    assert!(matches!(refused, Some(Failure::Corrupt(_))), "{refused:?}");
 }
