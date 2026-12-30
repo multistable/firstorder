@@ -4,7 +4,8 @@
 # added to it, and `false` adds no name: a test puts one in its place. The scanner skips
 # most texts that are named as an archive too, and no setting changes either: so
 # `tools/xtask/src/checks/secrets.rs` gives it a copy that opens with a text and is named as
-# one.
+# one. What it finds only under a file's own name, such as a key store named `.p12`, it does
+# not find in that copy, and so not at all below a folder that it skips.
 title = "firstorder"
 prefilter = '''false'''
 
