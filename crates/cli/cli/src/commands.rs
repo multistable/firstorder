@@ -13,6 +13,7 @@ use crate::answers::{Answer, PROGRAM, Program, misread, search};
 use crate::feed::page::FEED;
 use crate::org::{create::ORG_CREATE, invite::ORG_INVITE, list::ORG_LIST, migrate::MIGRATE};
 use crate::permission::PERMISSION_LIST;
+use crate::policy::show::POLICY_SHOW;
 use crate::serving::up::UP;
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, policy, read, replay, serve};
@@ -179,6 +180,7 @@ pub const COMMANDS: &[Command] = &[
     ORG_LIST,
     PERMISSION_LIST,
     POLICY_CHECK,
+    POLICY_SHOW,
     SERVE,
     UP,
     FEED,

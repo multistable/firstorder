@@ -11,7 +11,7 @@ use ureq::unversioned::resolver::DefaultResolver;
 use wire::board::{CardId, CommandKey, Seq};
 use wire::endpoints::{
     AFTER, Address, CARD_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT, KEY, LONGEST_ANSWER,
-    Method, OF_CARD, REGISTER_AT, RETIRE_AT, RETURN_AT, TOKEN,
+    Method, OF_CARD, POLICY_AT, REGISTER_AT, RETIRE_AT, RETURN_AT, TOKEN,
 };
 use wire::object::Id;
 use wire::{Code, Refusal};
@@ -23,7 +23,7 @@ use crate::tls::{self, Believing, Roots, Unbelieved};
 /// The statuses under 500 of an answer that is no envelope by which a gateway asks for the same call later: 408, that it had waited too long, and 429, that it was called too often.
 const LATER: [u16; 2] = [408, 429];
 
-/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`] for the card commands and `feed`. Past it, nothing answered. A pool's runner has a longer one of its own, since a `claim` may wait at the server for as long as this.
+/// The longest that one call of the program may take, from opening its connection to the last byte of its answer: the bound that the program gives [`Http`] for the card commands, `feed` and `policy show`. Past it, nothing answered. A pool's runner has a longer one of its own, since a `claim` may wait at the server for as long as this.
 pub const CALL: Duration = Duration::from_secs(30);
 
 /// The transport over HTTP, to the server that was found, or carrying why none was.
@@ -39,7 +39,7 @@ pub struct Http {
 }
 
 impl Http {
-    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection, with the handshake of TLS where there is one, to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`] for the card commands and `feed`, and a pool's runner a longer one. A server of TLS is believed by the authorities that the machine trusts.
+    /// Returns the transport to `server`, each of whose calls takes `bound` at most, from opening its connection, with the handshake of TLS where there is one, to the last byte of its answer; or the one that refuses each call as `server` says, where no server was found. The program gives it [`CALL`] for the card commands, `feed` and `policy show`, and a pool's runner a longer one. A server of TLS is believed by the authorities that the machine trusts.
     #[must_use]
     pub fn new(server: Result<Server, Box<Stop>>, bound: Duration) -> Self {
         Self::by(server, bound, Roots::Machine)
@@ -128,6 +128,7 @@ impl Transport for Http {
                 let path = format!("{}{}", of(server, FEED_AT), asked(after, card));
                 (FEED_AT.method, path, None, Vec::new())
             }
+            Call::Policy => (POLICY_AT.method, of(server, POLICY_AT), None, Vec::new()),
             Call::Register { pool, call } => of_a_pool(server, REGISTER_AT, pool, json(call)?),
             Call::Claim { pool, call } => of_a_pool(server, CLAIM_AT, pool, json(call)?),
             Call::Return { pool, call } => of_a_pool(server, RETURN_AT, pool, json(call)?),

@@ -7,14 +7,14 @@ use wire::access::OrganisationId;
 
 use crate::beat::{CARDS_A_BEAT, LINES_A_BEAT, READS_A_BEAT};
 
-/// What one organisation may take of a beat, its portion: the most that the engine follows, advances and reads there. What it does not use, no other takes in that beat.
+/// What one organisation may take of a beat, its portion: the most that the engine follows, advances and performs there. What it does not use, no other takes in that beat.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Portion {
     /// The most lines (of the log) that the engine follows.
     pub(crate) lines: NonZeroU16,
     /// The most cards that it advances.
     pub(crate) cards: NonZeroU16,
-    /// The most cards whose pulls it reads.
+    /// The most effects that it performs, each a reading of a card's pulls.
     pub(crate) reads: u16,
 }
 

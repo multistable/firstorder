@@ -1,54 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What keeping a card's failure answers, in a beat and to the loop's caller: since when the card has failed, a lease that is another's, and a failure of its own; a step that panics, which is such a failure; that a card passed over is no failure to keep; and a busy head of an organisation's log, which passes over the rest of that organisation's cards.
+//! What keeping a card's failure answers, in a beat and to the loop's caller: since when the card has failed, a lease that is another's, and a failure of its own; an advance that panics, which is such a failure; that a card passed over is no failure to keep; and a busy head of an organisation's log, which passes over the rest of that organisation's cards.
 
 use std::future::ready;
 
 use firstorder_flow_processes::{NotAdvanced, Rotation, Told, beat, run};
-use flow_application::{Advanced, Failed, Failing, Failure};
+use flow_application::{Advanced, Failing, Failure, Performed};
 use wire::board::CardId;
-use wire::landing::ForgeFailure;
 
 use crate::stand_in::{
-    BUSY, Call, Part, StandIn, acme, advanced, at, card, lease, not_advanced, organisation, worked,
+    BUSY, Call, Part, StandIn, acme, advanced, card, lease, not_advanced, organisation, worked,
 };
 use crate::ticking::Ticking;
 
-/// The keeping of a failure that finds the lease another's ends the beat, for every organisation, whether the card's look failed or its advance: no card after it is advanced, and no organisation follows.
+/// The keeping of a failure that finds the lease another's ends the beat, for every organisation: no card after it is advanced, no effect is performed, and no organisation follows.
 ///
-/// Scenario: an engine holding lease 1 beats once, with cards 1 and 2 due in `acme` and card 3 in `beta`; the advance of card 1 fails, and keeping that finds that another engine claimed the lease. Another such engine's look at card 1 fails instead.
+/// Scenario: an engine holding lease 1 beats once, with cards 1 and 2 due in `acme`, which owes an effect too, and card 3 in `beta`; the advance of card 1 fails, and keeping that finds that another engine claimed the lease.
 ///
 /// Expected behavior:
-/// - each engine follows in `acme` alone, and answers card 1 alone, with its failure and that the lease is another's;
-/// - the last call of each is that keeping, for lease 1.
+/// - the engine follows in `acme` alone, and answers card 1 alone, with its failure and that the lease is another's;
+/// - its last call is that keeping, for lease 1.
 #[tokio::test]
 async fn a_failure_whose_keeping_finds_the_lease_anothers_ends_the_beat_for_every_organisation() {
-    let due = || {
-        StandIn::among([
-            (acme(), vec![card(1), card(2)]),
-            (organisation("beta"), vec![card(3)]),
-        ])
-        .keeping(Ok(Failing::Superseded))
+    let engine = StandIn::among([
+        (acme(), vec![card(1), card(2)]),
+        (organisation("beta"), vec![card(3)]),
+    ])
+    .owing(&acme(), 4, Ok(Performed::Settled), 0)
+    .failing_at(card(1))
+    .keeping(Ok(Failing::Superseded));
+
+    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
+
+    let answered = advanced(beaten);
+    let why = NotAdvanced {
+        failure: Failure::NoSuchCard(card(1)),
+        kept: Ok(Failing::Superseded),
     };
-    let engines = [
-        (due().failing_at(card(1)), Failure::NoSuchCard(card(1))),
-        (due().unlooked_at(card(1)), BUSY),
-    ];
-
-    for (engine, failure) in engines {
-        let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
-
-        let answered = advanced(beaten);
-        let why = NotAdvanced {
-            failure,
-            kept: Ok(Failing::Superseded),
-        };
-        assert_eq!(answered, [(acme(), vec![(card(1), Err(why))])]);
-        assert_eq!(engine.followed(), [acme()]);
-        assert_eq!(
-            engine.calls().last(),
-            Some(&Call::Keep(lease(1).number, card(1)))
-        );
-    }
+    assert_eq!(answered, [(acme(), vec![(card(1), Err(why))])]);
+    assert_eq!(engine.followed(), [acme()]);
+    assert_eq!(
+        engine.calls().last(),
+        Some(&Call::Keep(lease(1).number, card(1)))
+    );
 }
 
 /// A failure that the engine fails to keep is answered with why it was not kept, and stops no other card.
@@ -119,9 +112,9 @@ async fn a_card_passed_over_keeps_no_failure_and_is_told_each_time() {
     assert_eq!(told, [passed.clone(), passed]);
 }
 
-/// An advance that finds the head of its organisation's log busy is a failure of its own card, and the rest of that organisation's cards are passed over in the beat, with no look, no advance and no failure kept; the other organisations' portions go on. Any other failure passes over none.
+/// An advance that finds the head of its organisation's log busy is a failure of its own card, and the rest of that organisation's cards are passed over in the beat, with no advance and no failure kept; the other organisations' portions go on. Any other failure passes over none.
 ///
-/// Scenario: an engine holding lease 1 beats once, with cards 1, 2, 3 and 4 due in `acme` and card 5 in `beta`; the advance of card 2 finds the head busy, and a look at card 3 would panic. Another such engine's advance of card 2 finds the flow's store busy instead.
+/// Scenario: an engine holding lease 1 beats once, with cards 1, 2, 3 and 4 due in `acme` and card 5 in `beta`; the advance of card 2 finds the head busy, and that of card 3 would panic. Another such engine's advance of card 2 finds the flow's store busy instead.
 ///
 /// Expected behavior:
 /// - the first engine advances card 1, keeps the failure of card 2, passes over cards 3 and 4, for which it makes no call, and advances card 5;
@@ -140,7 +133,7 @@ async fn a_busy_head_passes_over_the_rest_of_its_organisations_cards_and_no_othe
     };
     let cases = [
         (
-            due().panicking_at(Part::Look, card(3)),
+            due().panicking_at(Part::Advance, card(3)),
             Failure::HeadBusy,
             Advanced::PassedOver,
             vec![advance(1), advance(2), kept, advance(5)],
@@ -215,46 +208,32 @@ async fn a_busy_head_whose_keeping_finds_the_lease_anothers_passes_over_no_card(
     );
 }
 
-/// A step that panics is a failure of its card alone, `panicked`, whichever part of the step panics: it is kept as any other, and the next card is advanced; and what the reading before an advance that panics found of the forge stands.
+/// An advance that panics is a failure of its card alone, `panicked`: it is kept as any other, and the next card is advanced.
 ///
-/// Scenario: for each part of a card's step, the look, the reading and the advance, an engine holding lease 1 beats once, with cards 1, 2 and 3 due; card 2 holds a pull, which the forge answers unreachable; that part of card 2's step panics.
+/// Scenario: an engine holding lease 1 beats once, with cards 1, 2 and 3 due; the advance of card 2 panics.
 ///
 /// Expected behavior:
 /// - cards 1 and 3 are advanced, and card 2 is answered between them as `panicked`, failing since the tests' first instant;
-/// - the last two calls of the engine keep the failure of card 2, then advance card 3;
-/// - where the advance panicked, the beat answers the forge's failure, and the forge rests until a minute after the asking; where the look or the reading did, neither.
+/// - the last two calls of the engine keep the failure of card 2, then advance card 3.
 #[tokio::test]
-async fn a_step_that_panics_is_kept_as_a_failure_and_the_next_card_is_advanced() {
-    let unreachable = Some((card(2), Failed::Unreachable));
-    let table = [
-        (Part::Look, None, None),
-        (Part::Read, None, None),
-        (Part::Advance, unreachable, Some(at(60))),
-    ];
+async fn an_advance_that_panics_is_kept_as_a_failure_and_the_next_card_is_advanced() {
+    let engine = StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None)
+        .panicking_at(Part::Advance, card(2));
 
-    for (part, rested, rests) in table {
-        let engine = StandIn::new(&[Some(lease(1))], &[card(1), card(2), card(3)], None)
-            .pull(card(2), 2, Err(ForgeFailure::Unreachable))
-            .panicking_at(part, card(2));
-        let mut rest = None;
+    let beaten = beat(&engine, &mut None, &mut None, &mut Rotation::default()).await;
 
-        let beaten = beat(&engine, &mut None, &mut rest, &mut Rotation::default()).await;
-
-        let worked = worked(beaten);
-        assert_eq!(
-            worked.advanced,
-            [
-                (card(1), Ok(Advanced::Retired)),
-                (card(2), Err(not_advanced(Failure::Panicked))),
-                (card(3), Ok(Advanced::Retired)),
-            ],
-            "{part:?}"
-        );
-        let number = lease(1).number;
-        let last = [Call::Keep(number, card(2)), Call::Advance(number, card(3))];
-        assert!(engine.calls().ends_with(&last), "{part:?}");
-        assert_eq!((worked.rested, rest), (rested, rests), "{part:?}");
-    }
+    assert_eq!(
+        worked(beaten).advanced,
+        [
+            (card(1), Ok(Advanced::Retired)),
+            (card(2), Err(not_advanced(Failure::Panicked))),
+            (card(3), Ok(Advanced::Retired)),
+        ]
+    );
+    let number = lease(1).number;
+    let last = [Call::Keep(number, card(2)), Call::Advance(number, card(3))];
+    let calls = engine.calls();
+    assert!(calls.ends_with(&last), "{calls:?}");
     assert_eq!(Failure::Panicked.code(), "panicked");
 }
 

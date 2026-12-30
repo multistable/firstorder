@@ -139,7 +139,7 @@ const TOKEN_ENDED: &str = "Call with a token of ours that has not ended: on this
 /// The fix of `not_yours`.
 const NOT_YOURS: &str = "Leave it to whom the refusal's sentence names: the same command from this token is refused again.";
 
-/// The fixes of `not_permitted`: where a command is sent, and where anything is read. A read of an object of the configuration is refused with `details`, and one of the feed with none, so the fix of a read says what to do in either case.
+/// The fixes of `not_permitted`: where a command is sent, and where anything is read. A read of an object of the configuration is refused with `details`, and one of the feed with none, so the fix of a read says what to do in either case. The read of the whole policy asks several permissions, and answers with a fix of its own.
 const NOT_PERMITTED: (&str, &str) = (
     "Leave it to a person whom the policy in force lists, in its people file, in a role that holds the `permission` that the refusal's `details` name, as an `owner` holds each and an `engineer` most, or to a person who holds `admin` at the organisation; once the policy lists this caller so, send the command again under a new key, but for an act that is a person's own, which no such listing lets a laptop take. Where `ask` in the `details` is empty, no role would allow it to this caller: leave it.",
     "Leave it to a person. Where the refusal has `details`, leave it to one whom the policy in force lists, in its people file, in a role that holds the `permission` that they name, as an `owner` holds each and an `engineer` most, or who holds `admin` at the organisation; once the policy lists this caller so, ask again, but where `ask` in them is empty: no role would allow it to this caller. Where the refusal has none, a person reads it themselves or by their laptop's token, and this caller never does, whatever it is granted.",
@@ -194,7 +194,7 @@ const BUSY: (&str, &str) = (
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
-/// Returns what to do about a refusal of `code` that an endpoint of `method` answers: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session or an automation, and whoever is not may hold a pool's token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
+/// Returns what to do about a refusal of `code` that an endpoint of `method` answers, but where the endpoint gives a fix of its own, as the read of the whole policy does for `not_permitted`: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session or an automation, and whoever is not may hold a pool's token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
 pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
     match code {

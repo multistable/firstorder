@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO effects (org, card, kind, due_at)\n            VALUES ($1, $2, $3, timestamptz 'epoch' + $4::bigint * interval '1 second' + $5::bigint * interval '1 microsecond')\n            ON CONFLICT (org, card, kind) DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int2",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "cd8f8e1055fcc79d0ff4c6a36e7591e43be8ac495b1b485019d4ee45519bc945"
+}
