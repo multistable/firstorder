@@ -11,6 +11,8 @@ What packs the built program for each place that it is installed from. Nothing i
 | [`wheel/`](wheel/) | hatchling's build hook, the lock of hatchling and what it needs, and the page that a wheel carries. |
 | [`image/`](image/) | The Containerfile of the container image of the Linux programs. |
 
+The app at the forge, through which the program is to reach repositories, is described in [`app/`](app/README.md), beside the manifest that one is registered from.
+
 ## The wheel
 
 The wheel `firstorder-cli` carries the program `firstorder` for one platform, and no Python module. Installed by `uv` or `pip`, it puts the command `firstorder` on the path, with nothing to build.

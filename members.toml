@@ -44,8 +44,9 @@ publishes = ["contracts", "Cargo.toml", "Cargo.lock", "deny.toml", "rust-toolcha
 # `organisations/addresses.rs`, asks the chart's schema of values what it takes for the
 # address of an organisation's first admin. The crate `pages` embeds the app's built files
 # from `ui/bundle/`, and a test of the host holds the addresses that the program answers a
-# page at to the app's own table.
-reads = ["typescript", "charts", "ui"]
+# page at to the app's own table. A test of landing's adapter holds the manifest of the
+# program's app at the forge to the events that the program reads.
+reads = ["typescript", "charts", "ui", "packaging"]
 
 [member.crates.check.rustfmt]
 run = "cargo fmt --all -- --check --files-with-diff"
@@ -150,7 +151,8 @@ report = "cargo"
 fix = "Correct the example, or the code that it shows."
 
 [member.packaging]
-holds = "What packs the wheels, the image and the Helm charts, and the placeholders that hold the packages' names until the first release."
+holds = "What packs the wheels, image and Helm charts, the forge app's manifest, and the packages' placeholders until the first release."
+publishes = ["packaging/app/manifest.json"]
 # The notices of a wheel carry those of the app's pages: the list of their packages, from the
 # bundle, and their fonts' licences.
 reads = ["crates", "python", "ui"]
