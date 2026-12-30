@@ -178,3 +178,23 @@ fn an_example_and_its_twin_stand_in_one_unbroken_comment() {
     ];
     assert_eq!(said.placed(), owed.to_vec(), "{}", said.err);
 }
+
+/// An example is passed over where every line of its comment is set in by five spaces or by a tab: one space is taken off each, and what is left is read as code with no mark.
+///
+/// Scenario: each of three files holds an example that must not compile, alone in its comment, whose every line is set in by four spaces, by five and by a tab.
+///
+/// Expected behavior:
+/// - the one that is set in by four spaces is a finding at its line, and neither of the others is.
+#[test]
+fn an_example_set_in_by_five_spaces_or_a_tab_is_passed_over() {
+    let alone = |indent: &str| FAILING.replace("/// ", &format!("///{indent}"));
+    let files = [
+        ("four.rs", alone("    ")),
+        ("five.rs", alone("     ")),
+        ("tab.rs", alone("\t")),
+    ];
+
+    let (_, said) = shape("examples-set-in", &files);
+
+    assert_eq!(said.placed(), ["[TEST-030] four.rs:1"], "{}", said.err);
+}
