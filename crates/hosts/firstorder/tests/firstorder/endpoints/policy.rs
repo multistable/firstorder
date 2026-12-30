@@ -74,7 +74,7 @@ async fn the_files_that_are_answered_are_a_policy_that_holds() {
 /// Scenario: the program serves the organisation `local`, made on an empty test database with a first token and a policy that lists `alan@example.com` as a reporter; the organisation `beta` is made there with a live token of its own; the policy of `local` is read by a laptop's live token of `alan@example.com`, and by `beta`'s token.
 ///
 /// Expected behavior:
-/// - the reporter's is 403 `not_permitted`, whose details name `policy.read`;
+/// - the reporter's is 403 `not_permitted`, whose details name `policy.read`, and its fix is what this test writes out, which sends him to nobody who lacks another of the four;
 /// - `beta`'s is 404 `no_organisation`;
 /// - both are admitted by the contract, and hold no policy.
 #[tokio::test]
@@ -103,6 +103,11 @@ async fn whoever_lacks_a_permission_of_the_four_is_told_nothing_of_the_policy() 
             (403, &json!("not_permitted"), &json!("policy.read")),
             (404, &json!("no_organisation"), &Value::Null),
         ]
+    );
+    let [(_, refused), _] = &answers;
+    assert_eq!(
+        refused["fix"],
+        "Leave it to a person whom the policy in force lists, in its people file, as an `owner`, or who holds `admin` at the organisation: this read asks four permissions and names the first that is missing, so that whoever holds that one alone is refused too. Once this caller is such an owner or admin, ask again."
     );
 }
 
