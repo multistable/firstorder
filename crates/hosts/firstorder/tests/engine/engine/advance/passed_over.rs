@@ -8,7 +8,7 @@ use flow_application::{Advanced, Failure, Store as _};
 use pg::Timeouts;
 use wire::board::{Role, Why};
 
-use super::{Both, UNREAD, accepted};
+use super::{Both, accepted};
 use crate::engine::at;
 
 /// A card whose lock another unit holds is passed over at once: the advance waits for no lock, writes nothing and keeps nothing, so that the card stays due, and failing since, as it was, and a later advance takes its step.
@@ -32,10 +32,10 @@ async fn a_card_whose_lock_another_unit_holds_is_passed_over_and_stays_as_it_was
     let before = (both.failing(lease, made).await, both.entries(made).await);
 
     let held = both.locked(20, &[made]).await;
-    let passed = both.advance(30, lease, made, &UNREAD).await;
+    let passed = both.advance(30, lease, made).await;
     both.board(20).finish(held).await.unwrap();
     let after = (both.failing(lease, made).await, both.entries(made).await);
-    let moved = both.advance(31, lease, made, &UNREAD).await;
+    let moved = both.advance(31, lease, made).await;
     both.remove().await;
 
     assert_eq!(passed, Ok(Advanced::PassedOver));
@@ -72,9 +72,9 @@ async fn a_busy_fleet_is_the_flows_store_busy_and_no_busy_head() {
 
     let unit = both.board(9).begin().await.unwrap();
     let fenced = both.flow().fence(unit, lease).await.unwrap();
-    let busy = both.advance(10, lease, made, &UNREAD).await;
+    let busy = both.advance(10, lease, made).await;
     both.board(9).finish(fenced).await.unwrap();
-    let moved = both.advance(11, lease, made, &UNREAD).await;
+    let moved = both.advance(11, lease, made).await;
     both.remove().await;
 
     assert_eq!(busy, Err(Failure::Flow(flow_ports::Failure::Busy)));
