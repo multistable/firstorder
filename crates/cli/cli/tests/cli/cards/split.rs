@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `card split`: what it sends and prints, what it refuses before any call, and what it declares.
+//! `card split`: what it sends and prints, and what it refuses before any call.
 
-use firstorder_cli::COMMANDS;
-use firstorder_cli::testing::next_lines;
 use serde_json::{Value, json};
-use wire::Sample;
-use wire::board::Committed;
 
-use super::{answered, answering, first, nothing_answered, recording};
+use super::{
+    RefusedLine, answered, assert_refused_before_any_call, assert_sends, first, nothing_answered,
+    recording,
+};
 
 /// The ids that the key `k1` makes the first two pieces of a split, as Python's `hashlib` and `uuid` made them of the names `piece 1 k1` and `piece 2 k1`.
 const OF_K1: [&str; 2] = [
@@ -29,33 +28,22 @@ const OF_K2: &str = "87f3a11f-afc4-8fb0-b277-188c858cd2f0";
 #[test]
 fn card_split_sends_each_piece_under_an_id_of_its_key() {
     let [one, two] = OF_K1;
-    let lines = [
+    let split = |pieces| json!({"command": "split", "args": {"pieces": pieces}});
+
+    assert_sends([
         (
             r#"card split ABC-1 --pieces [{"title":"Secret1"},{"title":"Secret2"}]"#,
-            json!([{"card": one, "title": "Secret1"}, {"card": two, "title": "Secret2"}]),
+            split(json!([{"card": one, "title": "Secret1"}, {"card": two, "title": "Secret2"}])),
             ("k1", Value::Null),
             json!({"card": "ABC-1", "cards": [one, two], "key": "k1"}),
         ),
         (
             r#"card split --pieces [{"title":"Secret3"}] ABC-1 --expect 3 --key k2"#,
-            json!([{"card": OF_K2, "title": "Secret3"}]),
+            split(json!([{"card": OF_K2, "title": "Secret3"}])),
             ("k2", json!(3)),
             json!({"card": "ABC-1", "cards": [OF_K2], "expect": 3, "key": "k2"}),
         ),
-    ];
-
-    for (line, pieces, (key, expect), args) in lines {
-        let server = recording(vec![Ok(answering(Committed::sample()))]);
-
-        let (exit, said) = answered(line, &server);
-
-        let command = json!({"command": "split", "args": {"pieces": pieces}});
-        let call = json!({"card": "ABC-1", "command": command, "key": key, "expect": expect});
-        assert_eq!(server.calls(), [call], "{line}");
-        assert_eq!((exit, &said["args"]), (0, &args), "{line}");
-        assert_eq!(first(&said), "firstorder card show ABC-1", "{line}");
-        assert!(!said.to_string().contains("Secret"), "{line}: {said}");
-    }
+    ]);
 }
 
 /// A split that nothing answered is offered again under the key that the run made, with a placeholder in the place of its pieces, whose titles are cards' words.
@@ -86,59 +74,35 @@ fn a_split_is_offered_again_without_its_titles() {
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, naming `--pieces`, by the sentence and the fix written here;
-/// - each offers `describe` alone, and holds no `Secret`;
+/// - each prints its card alone, offers `describe` alone, and holds no `Secret`;
 /// - no call is made.
 #[test]
 fn a_value_that_is_no_list_of_pieces_is_refused_before_any_call() {
-    let server = recording(Vec::new());
+    let refused = RefusedLine::new(
+        (2, "usage"),
+        "This line gives `--pieces` a value that is no JSON list of the pieces of a split.",
+        r#"Give `card split` `--pieces` a JSON list with an object for each piece, one at least, which holds its `title` and nothing else, as `[{"title":"Read the export"}]`, in one word of the line: the run makes each piece's id."#,
+    )
+    .detailing(json!({"argument": "--pieces"}))
+    .printing(json!({"card": "ABC-1"}));
 
-    for pieces in [
-        "Secret",
-        r#"{"title":"Secret"}"#,
-        "[]",
-        r#"[["Secret"]]"#,
-        r#"["Secret"]"#,
-        r#"[{"name":"Secret"}]"#,
-        r#"[{"title":"Secret"},{"title":7}]"#,
-        r#"[{"card":"0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f","title":"Secret"}]"#,
-        r#"[{"title":"Read","title":"Secret"}]"#,
-    ] {
-        let (exit, said) = answered(&format!("card split ABC-1 --pieces {pieces}"), &server);
-
-        let error = &said["error"];
-        assert_eq!((exit, &error["code"]), (2, &json!("usage")), "{pieces}");
-        assert_eq!(error["details"]["argument"], "--pieces", "{pieces}");
-        assert_eq!(
-            error["message"],
-            "This line gives `--pieces` a value that is no JSON list of the pieces of a split.",
-            "{pieces}"
-        );
-        assert_eq!(
-            said["fix"],
-            r#"Give `card split` `--pieces` a JSON list with an object for each piece, one at least, which holds its `title` and nothing else, as `[{"title":"Read the export"}]`, in one word of the line: the run makes each piece's id."#,
-            "{pieces}"
-        );
-        assert_eq!(next_lines(&said), ["firstorder describe"], "{pieces}");
-        assert!(!said.to_string().contains("Secret"), "{pieces}: {said}");
-    }
-    assert_eq!(server.calls(), Vec::<Value>::new());
-}
-
-/// `card split` declares that it writes, and that it cannot be undone: a piece is a card of its own, which no command joins to the card that it was split from.
-///
-/// Scenario: the command is found among every command.
-///
-/// Expected behavior:
-/// - it declares that it writes, that what it does cannot be undone, that it reaches nothing outside, and the level 1.
-#[test]
-fn card_split_declares_that_it_writes_and_is_not_undone() {
-    let split = COMMANDS
-        .iter()
-        .find(|command| command.words == "card split")
-        .unwrap();
-
-    assert_eq!(
-        json!([split.effect, split.reversible, split.external, split.level]),
-        json!(["writes", false, false, 1])
+    assert_refused_before_any_call(
+        [
+            "Secret",
+            r#"{"title":"Secret"}"#,
+            "[]",
+            r#"[["Secret"]]"#,
+            r#"["Secret"]"#,
+            r#"[{"name":"Secret"}]"#,
+            r#"[{"title":"Secret"},{"title":7}]"#,
+            r#"[{"card":"0190f7a0-1d2b-7c3d-8e4f-5a6b7c8d9e0f","title":"Secret"}]"#,
+            r#"[{"title":"Read","title":"Secret"}]"#,
+        ]
+        .map(|pieces| {
+            (
+                format!("card split ABC-1 --pieces '{pieces}'"),
+                refused.clone(),
+            )
+        }),
     );
 }

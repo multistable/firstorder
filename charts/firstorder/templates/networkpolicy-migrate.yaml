@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
-# What the job before a roll-out reaches: the database and the resolver of names, and nothing
-# reaches it. It is made before the job, at each install and upgrade, as its service account is,
-# since on a first install nothing of the release exists before its hooks run.
+# What the job before a roll-out reaches: the database, the resolver of names and the address that
+# hands a pod its cloud role, and nothing reaches it. It is made before the job, at each install and
+# upgrade, as its service account is, since on a first install nothing of the release exists before
+# its hooks run.
 {{- $migrate := dict "root" . "part" "migrate" }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -22,3 +23,4 @@ spec:
     - Egress
   egress:
     {{- include "firstorder.network.database" . | nindent 4 }}
+    {{- include "firstorder.network.cloud-role" . | nindent 4 }}

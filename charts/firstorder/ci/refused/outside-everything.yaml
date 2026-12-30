@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# Every address outside, the node's metadata address among them.
+# Helm says: at '/network/outside/0': missing property 'except'
+network:
+  outside:
+    - cidr: 0.0.0.0/0
