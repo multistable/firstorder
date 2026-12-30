@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who reads an organisation's configuration, by the role that they hold at the organisation, and what a read that a store failed is answered.
+//! Who reads an organisation's configuration, by the role that they hold at the organisation or at one board, and what a read that a store failed is answered.
 
 use firstorder_board_application::{
     Collected, Judging, PageAsked, Sender, Store, card_addressed, feed, list_objects, read_object,
@@ -8,12 +8,12 @@ use firstorder_board_application::{
 use serde_json::{Value, json};
 use wire::access::{At, Caller, Role};
 use wire::board::ActorId;
-use wire::endpoints::TAGS_AT;
+use wire::endpoints::{Asks, Method, TAGS_AT, declared};
 use wire::object::{Object, SettingsSpec};
 use wire::policy::Tag;
 use wire::{Code, Open, Page, Refusal};
 
-use crate::given::{Granted, judging, kept};
+use crate::given::{Granted, board, judging, kept};
 use crate::objects::tags::{PAUSED, tagged};
 use crate::objects::written::{organisation, owner};
 
@@ -147,7 +147,17 @@ async fn a_guest_reads_no_configuration() {
     );
 }
 
-/// Each default role reads the collections of the configuration that this test's own table says, and no other, whether it is given at the organisation or a board's people hold it.
+/// Returns how each read of the configuration of the organisation of `store` answers the laptop of a person whom the policy does not list, and who is given `role` alone, at `at`: the settings, the list of the tags, and the tag `paused`, under `judging`.
+async fn read_as<S: Store>(store: &S, judging: &Judging, role: &str, at: At) -> [Answered; 3] {
+    let (access, person) = (Granted::default(), stranger());
+    access.give(*person.actor(), role, at);
+    let settings = settings_by(store, &access, judging, &person).await;
+    let list = page_by::<Tag, _>(store, &access, judging, &person, None, None).await;
+    let paused = read_by::<Tag, _>(store, &access, judging, &person, "paused").await;
+    [answered(&settings), answered(&list), answered(&paused)]
+}
+
+/// Each default role, given at the organisation, reads the collections of the configuration that this test's own table says, and no other.
 ///
 /// Scenario: a person whom the policy does not list reads the settings, lists the tags and reads the tag `paused`, on their laptop, once for each default role, which they are given alone at the organisation.
 ///
@@ -171,17 +181,63 @@ async fn each_default_role_reads_what_the_table_says() {
 
     let mut met = Vec::new();
     for (role, ..) in table {
-        let (access, person) = (Granted::default(), stranger());
-        access.give(*person.actor(), role, At::Organisation);
-        let settings = settings_by(&store, &access, &judging, &person).await;
-        let list = page_by::<Tag, _>(&store, &access, &judging, &person, None, None).await;
-        let paused = read_by::<Tag, _>(&store, &access, &judging, &person, "paused").await;
-        assert_eq!(answered(&list), answered(&paused), "{role}");
-        met.push((role, answered(&settings), answered(&list)));
+        let [settings, list, paused] = read_as(&store, &judging, role, At::Organisation).await;
+        assert_eq!(list, paused, "{role}");
+        met.push((role, settings, list));
     }
     empty.remove().await.unwrap();
 
     assert_eq!(met, table);
+}
+
+/// A role that is held at one board alone reads nothing of the organisation's configuration, since neither the settings nor the tags are a board's.
+///
+/// Scenario: a person whom the policy does not list reads the settings, lists the tags and reads the tag `paused`, on their laptop, once for each of the five default roles that are a board's, which they are given alone at the board `main`, which the policy states.
+///
+/// Expected behavior:
+/// - each of the five is refused the settings, the list and the one tag, `not_permitted`.
+#[tokio::test]
+async fn a_role_held_at_one_board_alone_reads_no_configuration() {
+    let roles = ["maintainer", "engineer", "reporter", "viewer", "guest"];
+    let empty = tagged(PAUSED).await;
+    let (store, judging) = (empty.store(), judging(&["main"]));
+
+    let mut met = Vec::new();
+    for role in roles {
+        let at = At::Board(board("main"));
+        met.push((role, read_as(&store, &judging, role, at).await));
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(met, roles.map(|role| (role, [Answered::Refused; 3])));
+}
+
+/// The table of the endpoints publishes, of each collection of the configuration, the permission that its reads ask, so that the two, each written by hand, say one thing.
+///
+/// Scenario: each row of the table that reads, but the cards' and the feed's, which hold no configuration, is read for its collection and for what it asks, and held to this test's list of the collections that are read as objects, each with the permission that its reads ask. A new collection is added to the list.
+///
+/// Expected behavior:
+/// - the rows are of the collections of the list, in the table's order, and of no other;
+/// - each row asks the permission that the reads of its collection ask.
+#[test]
+fn each_collections_rows_ask_what_its_reads_ask() {
+    let read = [
+        (SettingsSpec::COLLECTION, SettingsSpec::READ),
+        (Tag::COLLECTION, Tag::READ),
+    ];
+
+    let mut rows: Vec<(&str, Asks)> = declared()
+        .filter(|row| row.address.method == Method::Get)
+        .filter(|row| !["cards", "feed"].contains(&row.collection))
+        .map(|row| (row.collection, row.asks))
+        .collect();
+    // The rows of one collection stand together, and are one where they ask one thing.
+    rows.dedup();
+
+    assert_eq!(
+        rows,
+        read.map(|(collection, permission)| (collection, Asks::Permission(permission)))
+    );
 }
 
 /// A read whose store is gone is answered in a read's words, which name no command and no key, since it has none to send again; and a card named for a command in a command's.

@@ -13,7 +13,7 @@ pub trait Collected: Serialize + Send + Sized {
     /// The collection, as an address names it, and as the store keeps what it keeps of its objects.
     const COLLECTION: &'static str;
 
-    /// The permission that whoever reads the collection must hold at the organisation: the one that each of its reads declares in the table of the endpoints.
+    /// The permission that whoever reads the collection must hold at the organisation: the one that each of its reads declares in the table of the endpoints, as a test that lists each collection holds.
     const READ: Permission;
 
     /// Returns the spec of each object of the collection that `policy` holds, by its id.
