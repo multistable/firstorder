@@ -33,7 +33,7 @@ pub struct Command {
     pub says: &'static str,
     /// What it does to what it reaches.
     pub effect: Effect,
-    /// Whether what it does can be undone: true of a command that changes nothing, and of one whose change a later command of the list puts back whole.
+    /// Whether what it does can be undone: true of a command that reads, which changes nothing. No command of the list puts back whole what another wrote, so each one that writes or destroys says false; and the first command that does put another's change back changes the census with it.
     pub reversible: bool,
     /// Whether it reaches outside the program's own: a system that another runs, as the forge, or a person. The program's own server, database and files are not outside.
     pub external: bool,
