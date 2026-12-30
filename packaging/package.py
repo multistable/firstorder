@@ -61,9 +61,9 @@ Run with `uv run --no-project packaging/package.py <command>`:
   a folder, into O as `<name>-<V>.tgz`, with V as its version and the image I,
   `<repository>@sha256:<64 hex>`, as the image that it names, each written
   over its placeholder, and prints the path of each. A chart that does not
-  hold its placeholders is refused (`producer/charts.py`). helm packs them:
-  the one that `tools/xtask/tools.toml` pins, where `cargo xtask doctor
-  --install` puts it.
+  hold its placeholders, or gives its version or its image twice, is refused
+  (`producer/charts.py`). helm packs them: the one that
+  `tools/xtask/tools.toml` pins, where `cargo xtask doctor --install` puts it.
 - `files` prints the name of each platform's wheel, one a line, sorted: what a
   build makes, and nothing else.
 - `matrix [--others]` prints, as JSON, the platforms as the matrix of a

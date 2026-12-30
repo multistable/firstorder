@@ -19,6 +19,8 @@ gh attestation verify oci://ghcr.io/multistable/charts/firstorder@<digest> --rep
   --source-ref refs/heads/main --source-digest <commit>
 ```
 
+The certificate of the attestation names the commit, and the same command prints it with `--format json` in place of `--source-digest <commit>`, a flag for whoever knows the commit already.
+
 `helm show values` with the same address and version prints the image's digest, and [an image is checked](../../packaging/README.md#the-image-of-each-merge) the same way.
 
 ## What it runs

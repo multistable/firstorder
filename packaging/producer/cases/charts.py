@@ -30,10 +30,11 @@ VALUES = f'# Values.\nimage:\n  repository: {REPOSITORY}\n  digest: "{ZEROS}"\n\
 
 def stand_in_helm(chart: Path, out: Path) -> None:
     """Packs the chart at `chart` as the pinned helm does: under the name and
-    the version that its `Chart.yaml` states, each file with its own time."""
+    the version that its `Chart.yaml` states, the last of each where it states
+    more than one, and each file with its own time."""
     text = (chart / "Chart.yaml").read_text(encoding="utf-8")
     name, version = (
-        re.findall(rf"^{key}: (.+)$", text, re.MULTILINE)[0] for key in ("name", "version")
+        re.findall(rf"^{key}: (.+)$", text, re.MULTILINE)[-1] for key in ("name", "version")
     )
     buffer = io.BytesIO()
     with tarfile.open(fileobj=buffer, mode="w") as tar:
@@ -77,6 +78,12 @@ def laid(folder: Path, chart: str = CHART, values: str | None = VALUES) -> Path:
     return folder / "some"
 
 
+def again(values: str, repository: str) -> str:
+    """The file `values` with its image named once more at its end, in other
+    words than the placeholder's, so that the placeholder still stands once."""
+    return f'{values}\nimage:\n  repository: {repository}\n  # Which image.\n  digest: "{ZEROS}"\n'
+
+
 def read(package: Path, name: str) -> str:
     """The file `name` of the chart that `package` holds."""
     with tarfile.open(package) as tar:
@@ -87,8 +94,8 @@ def read(package: Path, name: str) -> str:
 def chart_cases() -> Cases:
     """A chart is packed with the merge's version and the image's digest, each
     over its placeholder, as the same bytes whenever its files were written; a
-    chart whose placeholder is not where it is expected is refused, and so is
-    an image that no digest names."""
+    chart whose placeholder is not where it is expected, or that gives again
+    what stands there, is refused, and so is an image that no digest names."""
     with tempfile.TemporaryDirectory() as folder:
         root = Path(folder)
         some = laid(root / "tree")
@@ -123,20 +130,58 @@ def chart_cases() -> Cases:
 def refusals(root: Path) -> Cases:
     """What the packaging of a chart refuses, each with nothing packed."""
     results: Cases = []
+    written = VALUES.replace(ZEROS, DIGEST)
     apart = VALUES.replace("  digest", "other:\n  digest")
     elsewhere = VALUES.replace(REPOSITORY, "registry.invalid/another")
+    quoted = f'{VALUES}"image": {{repository: {REPOSITORY}, digest: "{DIGEST}"}}\n'
+    under = VALUES.replace("replicas", f'  # Another.\n  digest: "{DIGEST}"\n\nreplicas')
+    none = "holds its placeholder 0 times"
     for number, (what, chart, values, said) in enumerate(
         (
-            ("whose digest is written already", CHART, VALUES.replace(ZEROS, DIGEST), "values 0"),
-            ("whose digest does not follow its image's repository", CHART, apart, "values 0"),
-            ("that names another repository than the image's", CHART, elsewhere, "values 0"),
-            ("that holds the image's placeholder twice", CHART, VALUES * 2, "values 2"),
-            ("that has no `values.yaml`", CHART, None, "values 0"),
+            ("whose digest is written already", CHART, written, f"values {none}"),
+            (
+                "whose digest does not follow its image's repository",
+                CHART,
+                apart,
+                f"values {none}",
+            ),
+            ("that names another repository than the image's", CHART, elsewhere, f"values {none}"),
+            (
+                "that holds the image's placeholder twice",
+                CHART,
+                VALUES * 2,
+                "values holds its placeholder 2 times",
+            ),
+            (
+                "that names its image again, in other words",
+                CHART,
+                again(VALUES, REPOSITORY),
+                "values gives `image` 2 times",
+            ),
+            (
+                "that names its image again, by its key in quotes",
+                CHART,
+                quoted,
+                "values gives `image` 2 times",
+            ),
+            (
+                "that gives its image's digest again, under the placeholder",
+                CHART,
+                under,
+                "values holds more under `image`",
+            ),
+            ("that has no `values.yaml`", CHART, None, f"values {none}"),
             (
                 "whose version is written already",
                 CHART.replace("0.0.0", "0.1.0"),
                 VALUES,
-                "Chart 0",
+                f"Chart {none}",
+            ),
+            (
+                "that gives its version again",
+                f"{CHART}version: 0.1.0\n",
+                VALUES,
+                "Chart gives `version` 2 times",
             ),
         )
     ):
@@ -145,12 +190,11 @@ def refusals(root: Path) -> Cases:
         heard = refusal(
             lambda some=some, out=out: charts(VERSION, IMAGE, [some], out, pack=stand_in_helm)
         )
-        file, times = said.split()
+        file, _, words = said.partition(" ")
         results.append(
             (
                 f"a chart {what} is refused, and is not packed",
-                f"`{some / file}.yaml` holds its placeholder {times} times" in heard
-                and not list(out.iterdir()),
+                f"`{some / file}.yaml` {words}" in heard and not list(out.iterdir()),
             )
         )
     some, out = laid(root / "good"), root / "none"
@@ -210,6 +254,13 @@ def check_cases(release: Release) -> Cases:
         )
         for what, chart, given, file, said in (
             ("digest moved", CHART, moved, "values", "holds its placeholder 0 times"),
+            (
+                "image is named again",
+                CHART,
+                again(values, published(release)),
+                "values",
+                "gives `image` 2 times",
+            ),
             (
                 "version is written",
                 CHART.replace("0.0.0", "0.1.0"),

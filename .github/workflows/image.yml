@@ -21,19 +21,21 @@
 # already as another image, pushes the files byte for byte, refuses unless the
 # registry holds the index of those bytes, and attests that digest.
 #
-# The charts are split alike. `charts` holds nothing, and packs them. It knows the
-# image's digest before the image is pushed: the digest is the sum of the index
-# that `build` hands on, and `publish` pushes no other. `publish-charts` checks out
+# The charts are split alike. `charts` holds nothing, and packs them, in the
+# repository whose image they name and in no other. It takes the image's digest
+# without waiting for the image's push: the digest is the sum of the index that
+# `build` hands on, and `publish` pushes no other. `publish-charts` checks out
 # nothing and runs no code of the repository's. It waits for `publish`, so that no
-# chart is pushed before its image, and pushes a chart only where it names the
-# image that `publish` pushed.
+# chart is pushed before its image, and pushes a chart only where its values name
+# the image that `publish` pushed, and name an image once.
 #
 # A run that fails half-way takes nothing back. The image may stand with no
 # chart, or with one of the two, and what was pushed last may lack its
 # attestation. Run again within the day that its artifacts are kept, its failed
-# jobs push and attest what is missing, and push nothing that the registry holds
-# as the same bytes. Where they are not run again, the next merge pushes the image
-# and both charts under a version of its own.
+# jobs push and attest what is missing. A chart that the registry holds as the same
+# bytes is not pushed again; the image, where its own job is among them, is copied
+# again, byte for byte. Where they are not run again, the next merge pushes the
+# image and both charts under a version of its own.
 name: image
 
 on:
@@ -247,6 +249,7 @@ jobs:
           tar -xzOf "$package" "$CHART/Chart.yaml" > chart.yaml
           tar -xzOf "$package" "$CHART/values.yaml" > values.yaml
           grep -Fqx "name: $CHART" chart.yaml && grep -Fqx "version: $VERSION" chart.yaml || refuse "The package $package does not say that it is the chart $CHART of the version $VERSION, and nothing is pushed."
+          [ "$(grep -c '^image:' values.yaml)" = 1 ] || refuse "The values of the chart $CHART do not hold one line that opens with \`image:\`, and helm takes the last of more than one, so nothing is pushed."
           grep -Fqx "  repository: $IMAGE" values.yaml && grep -Fqx "  digest: \"$DIGEST\"" values.yaml || refuse "The chart $CHART does not name the image that this run pushed, $IMAGE@$DIGEST, and nothing is pushed."
           sum="sha256:$(sha256sum "$package" | cut -d' ' -f1)"
           name="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/charts/$CHART"

@@ -6,7 +6,7 @@ import json
 import sys
 
 from producer.cases.charts import chart_cases, check_cases, verdicts
-from producer.cases.commands import command_cases, door_cases, loading, workflow_cases
+from producer.cases.commands import command_cases, door_case, loading, workflow_cases
 from producer.cases.folders import folder_cases
 from producer.cases.image import image_cases, label_case
 from producer.cases.merges import merge_cases
@@ -62,7 +62,7 @@ def self_check(release: Release, *, findings: bool = False) -> None:
     results += chart_cases()
     results += check_cases(release)
     results += name_cases()
-    results += door_cases(release)
+    results += door_case(release)
     results += loading()
     for what, passed in results:
         if not findings:

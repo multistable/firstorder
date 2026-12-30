@@ -51,7 +51,9 @@ def image_lines(repository: str, digest: str) -> str:
 def written_over(path: Path, placeholder: str, text: str) -> str:
     """The file at `path` with `text` in place of the whole lines
     `placeholder`. Refused unless the file holds those lines, together and
-    once: a placeholder that moved would be packed as it is."""
+    once: a placeholder that moved would be packed as it is. Refused too where
+    the file gives the placeholder's key again, in other words, or holds more
+    under it: helm takes the last of two equal keys, and says nothing."""
     held = path.read_text(encoding="utf-8") if path.is_file() else ""
     lines = re.compile(f"^{re.escape(placeholder)}$", re.MULTILINE)
     found = len(lines.findall(held))
@@ -60,6 +62,19 @@ def written_over(path: Path, placeholder: str, text: str) -> str:
         refuse(
             f"`{path}` holds its placeholder {found} times, and the packaging writes over one that "
             f"stands there once, as these whole lines together: {wanted}. No chart is packed"
+        )
+    key = placeholder.partition(":")[0]
+    given = len(re.findall(rf"^[\"']?{key}[\"']? *:", held, re.MULTILINE))
+    if given != 1:
+        refuse(
+            f"`{path}` gives `{key}` {given} times at its top level, and helm takes the last of "
+            "them, whatever the packaging writes over. No chart is packed"
+        )
+    # Past blank lines and comments, a line that is indented is still of the key.
+    if re.match(r"(?:[ \t]*(?:#.*)?\n)*[ \t]+[^\s#]", lines.split(held)[1]):
+        refuse(
+            f"`{path}` holds more under `{key}` than its placeholder, and helm would take what is "
+            "given again there, whatever the packaging writes over. No chart is packed"
         )
     return lines.sub(lambda _: text, held)
 
@@ -70,9 +85,10 @@ def charts(
     """Packs a copy of each chart of `folders` into `out`, as
     `<name>-<version>.tgz`, with `version` as its version and `image`, by its
     digest, as its image. Refused where `image` names none by a digest, and
-    where a chart does not hold its two placeholders, or names in the tree
-    another repository of images than `image`'s. `pack` is the pinned helm,
-    but in the producer's own cases, which hand it a stand-in."""
+    where a chart does not hold its two placeholders, gives its version or its
+    image twice, or names in the tree another repository of images than
+    `image`'s. `pack` is the pinned helm, but in the producer's own cases,
+    which hand it a stand-in."""
     named = IMAGE.fullmatch(image)
     if named is None or named[2] == NO_IMAGE:
         refuse(f"`{image}` names no image by its digest, as `<repository>@sha256:<64 hex>` does")
