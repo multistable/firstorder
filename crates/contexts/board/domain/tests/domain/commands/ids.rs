@@ -54,7 +54,7 @@ fn each_id_that_a_command_makes_is_written_once() {
         reply_to: None,
     });
     let tag = Command::Tag(Tag {
-        name: "triage".parse().unwrap(),
+        tag: "triage".parse().unwrap(),
     });
     let itself = Command::Split(Split {
         pieces: vec![Piece {

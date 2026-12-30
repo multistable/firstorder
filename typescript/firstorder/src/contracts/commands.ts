@@ -25,9 +25,9 @@ export type CardType = string;
 export type Priority = number;
 
 /**
- * A tag's name.
+ * A tag's id, by which the policy declares the tag and a card carries it: a slug, in the form of every object's id, that names one tag in the whole organisation. A tag that the policy does not declare has an id of the same form, since the policy may declare it later, and it is then the same tag.
  */
-export type TagName = string;
+export type TagId = string;
 
 /**
  * A board's id, which its policy gives it.
@@ -207,7 +207,7 @@ export interface Create {
   /**
    * Its tags.
    */
-  tags: TagName[];
+  tags: TagId[];
   /**
    * The board to create it on. Absent where its caller sees one board alone, to which it then goes: where they see none, or several, a create that names none is refused.
    */
@@ -425,7 +425,7 @@ export interface Tag {
   /**
    * The tag to add.
    */
-  name: TagName;
+  tag: TagId;
 }
 
 /**
@@ -435,7 +435,7 @@ export interface Untag {
   /**
    * The tag to take away.
    */
-  name: TagName;
+  tag: TagId;
 }
 
 /**
