@@ -6,25 +6,25 @@ covers:
 
 # Components
 
-Holds the kit's parts that carry a design rule: the guarded stop and pause, an act that is off, a refusal, readouts, the dial, an act previewed, and an act sent then confirmed. Every part is a `k-` class of `firstorder.css`: kinegraph's in `kit.css`, and this product's additions in `additions.css`, drawn on the additions' canvas. Origin: kinegraph's leaf of the same name at bf926c90, adapted (`ORIGIN.md`).
+Holds the kit's parts that carry a design rule: an act that stops work, an act that is off, a refusal, readouts, the dial, an act previewed, and an act sent then confirmed. Every part is a `k-` class of `firstorder.css`: kinegraph's in `kit.css`, and this product's additions in `additions.css`, drawn on the additions' canvas. Origin: kinegraph's leaf of the same name at bf926c90, adapted (`ORIGIN.md`).
 
-### DS-KIT-001 Stop and the organisation's pause are guarded
+### DS-KIT-001 An act that stops work says first what it stops
 
-Stop, and the pause of the whole organisation, take two moves: lift the guard (a press, Enter or Space), then press the act, which takes the focus as the guard lifts. Esc lowers the guard. Neither has a shortcut of one key. On a phone the well is 122 by 44: the guard closed over it is one target of 44 high; lifted, it is a strip 44 wide at the well's left, which lowers it, and Stop beside it is 74 by 44 (the `stop-*` tokens' phone values).
+Stop, and the pause of the whole organisation, take two moves: the act opens one sentence that says what stops and what brings it back, and there the act is pressed. Esc closes it. Neither has a shortcut of one key.
 **Why:** stopping a turn loses its work in flight, and the organisation's pause stops every turn at once; on a phone each of the two moves is a target of 44 (DS-SHAPE-004).
-**Held by:** a reader, until the end-to-end test `guarded-stop`.
+**Held by:** a reader, until the end-to-end test `stop-says-what-it-stops`.
 
 ### DS-KIT-002 An act the role does not hold is off, and says why
 
-It stays in its place, off, with its reason beneath it: "Your role, member, does not hold stop."
+It stays in its place, off, with its reason beneath it: "Your role, member, does not hold stop." The pause of the whole organisation and its Resume are drawn for an admin alone, since they stand on every page: while it is paused, whoever is no admin sees the same line, without Resume.
 **Why:** a hidden act is a question; a reason is an answer (access's page).
 **Held by:** a reader, until the unit test `off-says-why`, over the permissions table.
 
 ### DS-KIT-003 A refusal is shown as the program wrote it
 
-A refusal shows its message, its code and class in mono, its next action as the next move, or that a person answers, and its details beneath. The screen adds no words of its own. A refusal of class `transient` or `bug` is drawn as a failure; any other is not.
+A refusal shows its message, its code and class in mono, its next action as the next move, or that a person answers, and its details beneath. The screen adds no words of its own. A refusal of class `transient` or `bug` is drawn as a failure; any other is not. In a list, a refusal takes the place of the item's own line, with no box: its message, what to do next, and its code in small mono.
 **Why:** one wording, owned by the program: a refusal's code and message are fixed, and what varies has a key.
-**Held by:** a reader, until the unit test `refusal-as-written`.
+**Held by:** the test "a refusal says no more than it was given, and a failure is drawn as one" in `ui/packages/kit/tests/refusal.test.tsx`, of its message, its code and class, and which is drawn as a failure; its next action, its details and a refusal in a list, a reader, until the unit test `refusal-as-written`.
 
 ### DS-KIT-004 A readout is a dark plate
 
@@ -41,7 +41,7 @@ The dial beside the tabs echoes the selected tab and is hidden from assistive te
 ### DS-KIT-006 Any other destructive act previews, then confirms
 
 A destructive act is one that no single act can undo: a restart, which loses what its session holds, and a decline of a plan, which closes its pieces at once. Such an act, other than Stop and the organisation's pause, and the close of a piece and the removal of a member, first shows what it will do, where it was pressed: one sentence, a box for a reason where one is taken, then the act in the red that a confirmation carries, which takes it, and Cancel; it has no key.
-**Why:** an act that ends work is seen before it is taken; a guard for every one of them would wear the guard out; and an act called irreversible that is not teaches a person to stop reading the word.
+**Why:** an act that ends work is seen before it is taken; and an act called irreversible that is not teaches a person to stop reading the word.
 **Held by:** a reader, until the end-to-end test `preview-then-confirm`.
 
 ### DS-KIT-007 An act shows at once as sending, then as confirmed

@@ -66,7 +66,10 @@ async function compared([one, other]: readonly [string, string]): Promise<Differ
   return { pixels, most, box };
 }
 
-/** Takes the picture of a drawn page, whole. The address that it was opened at names it where the browser refuses twice. */
+/**
+ * Takes the picture of a drawn page, whole. The browser is asked for it up to five times, and the
+ * address that the page was opened at names it where it was refused.
+ */
 export async function pictured(page: Camera, address: string): Promise<Buffer> {
   const taken = await take(
     page,
