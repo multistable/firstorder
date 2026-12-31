@@ -8,7 +8,7 @@ import type { Class, Code, Refusal } from "./refusal.ts";
 export type { CardView, Class, Code, Refusal };
 
 /**
- * What the endpoints of a turn host take and answer, each a definition: `ReportCall` and `EndCall`, what `report` and `end` take; and, named for each endpoint, the whole answer that it writes: `CardAnswered`, which holds the card that the turn works on, as `card-view.json` states a card, `OrderAnswered`, which holds the work order of the attempt that the turn host runs, `ReportAnswered` and `EndAnswered`, beside `Refused`, that of a request that was refused.
+ * What the endpoints of a turn host take and answer, each a definition: `ReportCall` and `EndCall`, what `report` and `end` take; and, named for each endpoint, the whole answer that it writes: `CardAnswered`, which holds the card that the turn works on, as `card-view.json` states a card, `ReportAnswered` and `EndAnswered`, beside `Refused`, that of a request that was refused.
  */
 export interface TurnHost {
   [k: string]: unknown;
@@ -134,41 +134,6 @@ export interface CardAnswered {
    * What it answers.
    */
   result: TurnCard;
-  /**
-   * What can be run next.
-   */
-  next_actions: NextAction[];
-}
-
-/**
- * A work order as it came: an object kept whole, every field and their order, with whatever its reader does not know, which an order written again from what was read would lose. Its fields are kept, and not its bytes: a number may be written in another form, as `1.50` is as `1.5`, and one of more digits than the program holds is rounded. Which bytes of an order a signature covers is not settled, so nothing may be signed over an order's bytes yet. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at.
- */
-export interface HandedOrder {
-  [k: string]: unknown;
-}
-
-/**
- * The answer of a command that did what was asked.
- */
-export interface OrderAnswered {
-  /**
-   * Always true: the command did what was asked.
-   */
-  ok: true;
-  /**
-   * The command that ran.
-   */
-  command: string;
-  /**
-   * The arguments that it ran with. Absent where it took none.
-   */
-  args?: {
-    [k: string]: unknown;
-  };
-  /**
-   * What it answers.
-   */
-  result: HandedOrder;
   /**
    * What can be run next.
    */

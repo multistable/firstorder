@@ -5,14 +5,12 @@ use std::future::Future;
 
 use access_application::Store as Access;
 use board_application::{Inbox, begin, now};
-use flow_domain::NotLive;
 use flow_ports::TurnHosts;
 use wire::access::{OrganisationId, Signatures};
 use wire::board::TurnCard;
-use wire::flow::{Acknowledged, EndCall, HandedOrder, ReportAnswer, ReportCall};
+use wire::flow::{Acknowledged, EndCall, ReportAnswer, ReportCall};
 
 use super::card::{Untold, card};
-use super::check::{Hold, check};
 use super::end::end;
 use super::report::report;
 use crate::failure::Failure;
@@ -41,16 +39,6 @@ pub trait TurnCalls: Send + Sync {
         &self,
         bearer: &AttemptBearer,
     ) -> impl Future<Output = Result<Result<TurnCard, Untold>, Failure>> + Send;
-
-    /// Returns the work order of the attempt that `bearer` is of, the one that its claim handed, while the attempt is live; or why it is not. It writes nothing, so it may be asked as often as its answer is lost.
-    ///
-    /// # Errors
-    ///
-    /// As each fails.
-    fn order(
-        &self,
-        bearer: &AttemptBearer,
-    ) -> impl Future<Output = Result<Result<HandedOrder, NotLive>, Failure>> + Send;
 
     /// Takes `call`, how the turn goes of the attempt that `bearer` is of, and answers whether the attempt goes on: it is to stop once it is not live, whatever the reason.
     ///
@@ -114,21 +102,6 @@ where
 
     async fn card(&self, bearer: &AttemptBearer) -> Result<Result<TurnCard, Untold>, Failure> {
         card(self, bearer).await
-    }
-
-    async fn order(&self, bearer: &AttemptBearer) -> Result<Result<HandedOrder, NotLive>, Failure> {
-        let unit = begin(&self.board).await.map_err(Failure::Board)?;
-        let (unit, _, live) = check(&self.hosts, unit, bearer, Hold::Shared).await?;
-        if let Err(why) = live {
-            return Ok(Err(why));
-        }
-        let (unit, order) = self
-            .hosts
-            .work_order(unit, bearer.attempt)
-            .await
-            .map_err(Failure::Flow)?;
-        drop(unit);
-        Ok(Ok(order))
     }
 
     async fn report(

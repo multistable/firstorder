@@ -18,18 +18,6 @@ export function card(
   });
 }
 
-/** Answers the work order of the attempt whose token the request shows, whole, as the attempt's claim handed it, as often as it is asked while the attempt is live. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone. The attempt's turn host alone calls it, with the attempt's token, and it asks no permission. */
-export function order(
-  credentials: Credentials,
-  at: parameters.Org & parameters.Card & parameters.Turn,
-): Promise<turnHost.OrderAnswered | turnHost.Refused> {
-  return send(credentials, {
-    method: "GET",
-    path: "/v1/orgs/{org}/turns/{card}/{turn}/order",
-    parts: { org: at.org, card: at.card, turn: at.turn },
-  });
-}
-
 /** Keeps what the turn does now and what the attempt whose token the request shows has spent so far, and that the attempt was heard to run, the first time. It answers whether the attempt is to stop, and does so too once the attempt is not live, where another endpoint refuses. While the attempt goes on, it gives a token anew once less than half of the life of the one that is shown is left. A spend that is less than an earlier report's leaves that one as it was. The attempt's turn host alone calls it, with the attempt's token, and it asks no permission. */
 export function report(
   credentials: Credentials,

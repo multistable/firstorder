@@ -14,7 +14,7 @@ use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::bound_to;
 use board_ports::Inbox;
 use flow_api::turn_endpoints;
-use flow_application::{Advanced, LeaseNumber, Taking, TurnParts, Turned};
+use flow_application::{Advanced, LeaseNumber, TurnParts, Turned};
 use flow_infrastructure::PostgresAttempts;
 use pg::{TestDatabase, Timeouts, Transaction};
 use serde_json::{Value, json};
@@ -151,11 +151,6 @@ async fn claimed_with(timeouts: Timeouts) -> (Program, LeaseNumber, CardId, Hand
     (program, lease, card, claim)
 }
 
-/// Returns the answer that hands the work order of `claim`, as the claim handed it.
-fn handed(claim: &HandedClaim) -> (u16, Value) {
-    answered("order", &json!(claim.work_order))
-}
-
 /// The answer that tells a turn the card 1, as [`told_card`] returns it.
 const TOLD: (u16, &str) = (200, "00000000-0000-0000-0000-000000000001");
 
@@ -174,34 +169,6 @@ fn refusal((status, answer): &(u16, Value)) -> (u16, &str, &str) {
 /// Returns the refusal of an attempt that is not live, for the reason `why`.
 const fn not_live(why: &str) -> (u16, &str, &str) {
     (409, "not_live", why)
-}
-
-/// A turn host reads its attempt's work order whole, as the claim handed it, as often as it asks, from the claim on, whether the engine took the claim yet or not; and no read writes anything.
-///
-/// Scenario: a card waits to start, and the engine begins its turn; a pool claims the attempt. The attempt's work order is asked for by the claim's token before the engine takes that it was claimed, and twice after.
-///
-/// Expected behavior:
-/// - each read is 200, with every field of the order that the claim handed;
-/// - the card has as many lines after the last two reads as before them, and nothing arrived.
-#[tokio::test]
-async fn a_turn_host_reads_its_attempts_work_order_as_often_as_it_asks() {
-    let (mut program, _, card, claim) = claimed().await;
-
-    let own = token_of(&claim);
-    let before = program.asks(&claim, own.clone(), "order").await;
-    program.takes(card).await;
-    let lines = program.both.entries(card).await.len();
-    let after = [
-        program.asks(&claim, own.clone(), "order").await,
-        program.asks(&claim, own, "order").await,
-    ];
-    let told = program.takes_next().await;
-    let wrote = program.both.entries(card).await.len() - lines;
-    program.both.remove().await;
-
-    assert_eq!(before, handed(&claim));
-    assert_eq!(after, [handed(&claim), handed(&claim)]);
-    assert_eq!((told, wrote), (Ok(Taking::Nothing), 0));
 }
 
 /// A turn's card is refused for the first reason why its attempt is not live: that it is gone, before that it was stopped, before that its claim lapsed.

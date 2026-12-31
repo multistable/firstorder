@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints by which the turn host of an attempt reads the card that its turn works on and the attempt's work order, reports how the turn goes and says how it ended: where a router mounts each, and their rows of the table.
+//! The endpoints by which the turn host of an attempt reads the card that its turn works on, reports how the turn goes and says how it ended: where a router mounts each, and their rows of the table.
 //!
 //! In each path `{org}` is the id of an organisation, `{card}` the id of a card of its own, and `{turn}` the number of a turn of that card: a card's key names it in no path of a turn host's.
 
@@ -12,12 +12,6 @@ const CONTRACT: &str = "turn-host.json";
 pub const TURN_CARD_AT: Address = Address {
     method: Method::Get,
     path: "/v1/orgs/{org}/turns/{card}/{turn}/card",
-};
-
-/// Where a router mounts `order`, by which a turn host reads the work order of the attempt that it runs.
-pub const ORDER_AT: Address = Address {
-    method: Method::Get,
-    path: "/v1/orgs/{org}/turns/{card}/{turn}/order",
 };
 
 /// Where a router mounts `report`, by which a turn host says how its turn goes, and learns whether it goes on.
@@ -40,13 +34,6 @@ pub(super) const ROWS: &[Endpoint] = &[
         Takes::Nothing,
         "CardAnswered",
         "Answers the card that the turn works on, as the turn may read it, with the people whom it names and the number of its last line, as often as it is asked while the attempt whose token the request shows is live. Private words for somebody else are left out, and no text holds a character that hides text; that one did is said beside it. It keeps nothing. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone.",
-    ),
-    asked(
-        "order",
-        ORDER_AT,
-        Takes::Nothing,
-        "OrderAnswered",
-        "Answers the work order of the attempt whose token the request shows, whole, as the attempt's claim handed it, as often as it is asked while the attempt is live. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone.",
     ),
     asked(
         "report",

@@ -272,7 +272,7 @@ pub async fn a_report_is_kept_in_its_own_organisation_alone<S: Stores>(stores: &
 
 /// The lock of an attempt alone out of the unit's order, as after the attempt was shared, and a report of an attempt that the unit has not locked alone, or that no pool claimed, are `Misused`, so that no unit shares an attempt first and then changes it; and the order that the port states is not.
 ///
-/// Scenario: the attempts of the card 1's turns 1 and 2 are claimed, and that of the turn 3 is offered. Fresh units each make one call: that of the turn 1 locked alone after it was shared, after that of the turn 2 was locked alone, and after the organisation's row; that of the turn 1 shared, and its order read, once it was locked alone; and a report of that of the turn 1 with nothing locked and with it shared, of its attempt 2, which is not there, once that was locked as none, and of that of the turn 3 once locked. Last, one unit locks those of the turns 1 and 2 alone, reports of each and shares the organisation's row.
+/// Scenario: the attempts of the card 1's turns 1 and 2 are claimed, and that of the turn 3 is offered. Fresh units each make one call: that of the turn 1 locked alone after it was shared, after that of the turn 2 was locked alone, and after the organisation's row; that of the turn 1 shared once it was locked alone; and a report of that of the turn 1 with nothing locked and with it shared, of its attempt 2, which is not there, once that was locked as none, and of that of the turn 3 once locked. Last, one unit locks those of the turns 1 and 2 alone, reports of each and shares the organisation's row.
 ///
 /// Expected behavior:
 /// - each call but the last unit's is `Misused`;
@@ -309,7 +309,6 @@ pub async fn a_report_out_of_the_units_order_is_misused<S: Stores>(stores: &S) {
     let (unit, _) = sure(shared, "share_organisation");
     met.push(hosts.lock_attempt(unit, first).await.err());
     met.push(hosts.share_attempt(locking(first).await, first).await.err());
-    met.push(hosts.work_order(locking(first).await, first).await.err());
     for (unit, attempt) in [
         (stores.begin_for_a_host(&ours).await, first),
         (sharing().await, first),
@@ -332,5 +331,5 @@ pub async fn a_report_out_of_the_units_order_is_misused<S: Stores>(stores: &S) {
     stores.finish(sure(shared, "share_organisation").0).await;
 
     let cases: Vec<_> = met.iter().map(|met| case(met.as_ref())).collect();
-    assert_eq!(cases, [Some("Misused"); 9], "{met:?}");
+    assert_eq!(cases, [Some("Misused"); 8], "{met:?}");
 }

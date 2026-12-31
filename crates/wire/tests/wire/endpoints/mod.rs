@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 use crate::contracts::{API, schema};
 
 /// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 44] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 43] = [
     ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
@@ -124,7 +124,6 @@ const ROWS: [(&str, &str, &str, Option<&str>); 44] = [
     ("pools.runner-return", "POST", "/{pool}/runner/return", None),
     ("pools.runner-retire", "POST", "/{pool}/runner/retire", None),
     ("turns.card", "GET", "/{card}/{turn}/card", None),
-    ("turns.order", "GET", "/{card}/{turn}/order", None),
     ("turns.report", "POST", "/{card}/{turn}/report", None),
     ("turns.end", "POST", "/{card}/{turn}/end", None),
 ];
@@ -171,7 +170,7 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
 /// Expected behavior:
 /// - a connector alone calls `cards.confirm-shown`, and nothing else;
 /// - a pool's runner alone calls the four of a pool, and nothing else;
-/// - a turn host alone calls `turns.card`, `turns.order`, `turns.report` and `turns.end`, and nothing else.
+/// - a turn host alone calls `turns.card`, `turns.report` and `turns.end`, and nothing else.
 #[test]
 fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
     let none: Vec<(String, &str)> = declared()
@@ -192,7 +191,6 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
             ("pools.runner-return", "runner"),
             ("pools.runner-retire", "runner"),
             ("turns.card", "turn host"),
-            ("turns.order", "turn host"),
             ("turns.report", "turn host"),
             ("turns.end", "turn host"),
         ]

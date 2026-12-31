@@ -17,7 +17,7 @@ use flow_application::{
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
 use wire::board::TurnCard;
-use wire::flow::{Acknowledged, EndCall, HandedOrder, ReportAnswer, ReportCall};
+use wire::flow::{Acknowledged, EndCall, ReportAnswer, ReportCall};
 use wire::{Code, Refusal, Sample as _, Time};
 
 use super::refusal;
@@ -88,13 +88,6 @@ impl TurnCalls for Standing {
             Does::Refuses(refusal) => Ok(Err(Untold::Refused(refusal.clone()))),
             Does::TellsNoTime(failure) | Does::Fails(failure) => Err(failure.clone()),
         })
-    }
-
-    fn order(
-        &self,
-        _: &AttemptBearer,
-    ) -> impl Future<Output = Result<Result<HandedOrder, NotLive>, Failure>> + Send {
-        ready(Err(Failure::NoToken))
     }
 
     fn report(

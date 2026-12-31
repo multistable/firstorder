@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four endpoints of a turn host, each asked by the token of the attempt that it runs: the read of the card that the attempt's turn works on; the read of that attempt's work order; its report of how its turn goes, whose answer says whether the attempt goes on; and the attempt's end.
+//! The three endpoints of a turn host, each asked by the token of the attempt that it runs: the read of the card that the attempt's turn works on; its report of how its turn goes, whose answer says whether the attempt goes on; and the attempt's end.
 //!
-//! A request is read in the one order that `firstorder_http` states for every endpoint. It takes an attempt's token and no other, of which the program keeps nothing: the token's text says whose it is, and its signature that the program said so, before any store is asked; and the card and the turn that the path names must be those of its attempt, in the text that the claim writes. Then the store's time says whether the token has ended, which is all that a store says of the token; and only then is the attempt asked for, in the unit that answers. So whoever asks of a turn that is not their token's is told that alone, whatever there is of that turn. The body of a report and of an end is read once the token was seen to last, and before the attempt is asked for; the read of a card and that of an order take none, and read none.
+//! A request is read in the one order that `firstorder_http` states for every endpoint. It takes an attempt's token and no other, of which the program keeps nothing: the token's text says whose it is, and its signature that the program said so, before any store is asked; and the card and the turn that the path names must be those of its attempt, in the text that the claim writes. Then the store's time says whether the token has ended, which is all that a store says of the token; and only then is the attempt asked for, in the unit that answers. So whoever asks of a turn that is not their token's is told that alone, whatever there is of that turn. The body of a report and of an end is read once the token was seen to last, and before the attempt is asked for; the read of a card takes none, and reads none.
 //!
-//! A card and an order are read while the attempt is live, and refused from then on. Whatever a turn is told is written with no hidden text. A report and an end are taken once it is not live too, since they are how the program hears that what it asked to go went.
+//! A card is read while the attempt is live, and refused from then on. Whatever a turn is told is written with no hidden text. A report and an end are taken once it is not live too, since they are how the program hears that what it asked to go went.
 
 use axum::Router;
 use axum::body::Body;
@@ -19,7 +19,7 @@ use flow_application::{
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use wire::access::{OrganisationId, Signatures};
-use wire::endpoints::{Address, END_AT, LIMIT, ORDER_AT, REPORT_AT, TURN_CARD_AT};
+use wire::endpoints::{Address, END_AT, LIMIT, REPORT_AT, TURN_CARD_AT};
 use wire::{Code, Refusal};
 
 use crate::http::{failed, read_by};
@@ -29,8 +29,6 @@ use crate::http::{failed, read_by};
 enum Act {
     /// `card`.
     Card,
-    /// `order`.
-    Order,
     /// `report`.
     Report,
     /// `end`.
@@ -39,13 +37,12 @@ enum Act {
 
 impl Act {
     /// Everything that a turn host asks.
-    const ALL: [Self; 4] = [Self::Card, Self::Order, Self::Report, Self::End];
+    const ALL: [Self; 3] = [Self::Card, Self::Report, Self::End];
 
     /// Returns its name, which its answer's envelope says.
     const fn name(self) -> &'static str {
         match self {
             Self::Card => "card",
-            Self::Order => "order",
             Self::Report => "report",
             Self::End => "end",
         }
@@ -55,7 +52,6 @@ impl Act {
     const fn address(self) -> Address {
         match self {
             Self::Card => TURN_CARD_AT,
-            Self::Order => ORDER_AT,
             Self::Report => REPORT_AT,
             Self::End => END_AT,
         }
@@ -110,13 +106,6 @@ async fn taken<C: TurnCalls>(
             let card = hosts.card(&bearer).await;
             let card = card.map_err(|failure| undone(&failure))?.map_err(untold)?;
             telling(&asked, card)
-        }
-        Act::Order => {
-            let order = hosts.order(&bearer).await;
-            let order = order
-                .map_err(|failure| undone(&failure))?
-                .map_err(not_live)?;
-            telling(&asked, order)
         }
         Act::Report => {
             let report = told(&asked, &head.headers, sent).await?;
@@ -184,12 +173,12 @@ fn unread(method: &Method, uri: &Uri) -> Response {
         uri,
         "an `{org}`, a `{card}` or a `{turn}`",
         &format!(
-            "Name the organisation and the card each by its id, and the turn by its number, as `{TURN_CARD_AT}`, `{ORDER_AT}`, `{REPORT_AT}` and `{END_AT}` take them."
+            "Name the organisation and the card each by its id, and the turn by its number, as `{TURN_CARD_AT}`, `{REPORT_AT}` and `{END_AT}` take them."
         ),
     )
 }
 
-/// The refusal of a turn host's request whose store failed as `failure`, as the end of its token was judged or as its attempt was asked for: `busy` for a failure that may pass, in words that are true of both, and `bug` for any other, by its code alone. It is for what writes nothing: the judging of a token's end, and the read of a card or of an order. A report or an end that failed may have been kept, and is refused by [`failed`].
+/// The refusal of a turn host's request whose store failed as `failure`, as the end of its token was judged or as its attempt was asked for: `busy` for a failure that may pass, in words that are true of both, and `bug` for any other, by its code alone. It is for what writes nothing: the judging of a token's end, and the read of a card. A report or an end that failed may have been kept, and is refused by [`failed`].
 fn undone(failure: &Failure) -> Stop {
     if failure.may_pass() {
         return Stop::new(

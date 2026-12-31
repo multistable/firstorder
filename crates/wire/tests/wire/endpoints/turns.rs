@@ -11,7 +11,7 @@ use crate::contracts::{API, schema};
 ///
 /// Expected behavior:
 /// - it is what this test writes out: its sentence with who alone calls it, the attempt's scheme with no permission, its organisation, its card and its turn, no body, and its answer and its refusal, each of the turn host's contract;
-/// - it, the read of the attempt's work order and the two by which a turn host tells of its attempt are under the attempt's scheme, and no other is;
+/// - it and the two by which a turn host tells of its attempt are under the attempt's scheme, and no other is;
 /// - the turn is a part of the path, by the number that its attempt's claim gives.
 #[test]
 fn the_contract_holds_the_read_of_a_turns_card_under_its_own_scheme() {
@@ -50,7 +50,7 @@ fn the_contract_holds_the_read_of_a_turns_card_under_its_own_scheme() {
     );
     assert_eq!(
         under_the_attempts,
-        ["turns.card", "turns.order", "turns.report", "turns.end"]
+        ["turns.card", "turns.report", "turns.end"]
     );
     assert_eq!(
         api["components"]["parameters"]["turn"],

@@ -14,8 +14,8 @@ use firstorder_wire::board::{
 };
 use firstorder_wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival, GoneArrival,
-    HandedOrder, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
-    ReturnCall, StartedArrival, WorkOrder,
+    RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall,
+    StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
@@ -229,15 +229,10 @@ fn pool_calls() -> Vec<Value> {
     .concat()
 }
 
-/// Returns each sample of what a turn host says, and of the whole answer to each: the card of its turn, the work order of its attempt, as its claim handed it, beside a refusal, that to a report and that to an end.
+/// Returns each sample of what a turn host says, and of the whole answer to each: the card of its turn, beside a refusal, that to a report and that to an end.
 fn turn_hosts() -> Vec<Value> {
-    let handed = json_of(WorkOrder::samples())
-        .into_iter()
-        .map(|order| serde_json::from_value::<HandedOrder>(order).unwrap())
-        .collect();
     [
-        envelopes(TurnCard::samples(), Vec::new()),
-        envelopes(handed, vec![usage()]),
+        envelopes(TurnCard::samples(), vec![usage()]),
         json_of(ReportCall::samples()),
         json_of(ReportAnswer::samples()),
         envelopes(ReportAnswer::samples(), Vec::new()),
