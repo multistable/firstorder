@@ -147,16 +147,26 @@ pub(super) async fn offered(
     offered.is_some()
 }
 
-/// Stops the one attempt of the card `n` in a unit at `seconds`, as the engine does, keeps the unit, and returns since when the attempt is leaving, or none where it was withdrawn (of an offer).
+/// Stops the one attempt of the card `n` as [`stopping`] does, keeps the unit, and returns since when the attempt is leaving, or none where it was withdrawn (of an offer).
 pub(super) async fn stopped(both: &Both, seconds: u32, lease: LeaseNumber, n: u32) -> Option<Time> {
+    let (unit, since) = stopping(both, seconds, lease, n).await;
+    both.board(seconds).finish(unit).await.unwrap();
+    since
+}
+
+/// Stops the one attempt of the card `n` in a unit at `seconds`, as the engine does, and returns the unit, which holds the card and the attempt until it is finished, beside since when the attempt is leaving, or none where it was withdrawn (of an offer).
+pub(super) async fn stopping(
+    both: &Both,
+    seconds: u32,
+    lease: LeaseNumber,
+    n: u32,
+) -> (Transaction, Option<Time>) {
     let (board, attempts) = (both.board(seconds), both.attempts());
     let unit = both.locked(seconds, &[card(n)]).await;
     let (unit, kept) = attempts.lock_attempts(unit, card(n)).await.unwrap();
     let unit = both.flow().fence(unit, lease).await.unwrap();
-    let (unit, since) = match stop(&board, &attempts, unit, &kept[0]).await.unwrap() {
+    match stop(&board, &attempts, unit, &kept[0]).await.unwrap() {
         AfterStop::Withdrawn(unit) => (unit, None),
         AfterStop::Leaving(unit, since) => (unit, Some(since)),
-    };
-    board.finish(unit).await.unwrap();
-    since
+    }
 }

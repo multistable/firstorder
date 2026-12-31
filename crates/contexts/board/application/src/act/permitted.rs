@@ -410,7 +410,7 @@ fn refusal(checking: &Checking<'_>, sent: Permitted<'_>, refused: &Refused) -> B
     not_permitted(refused, &why)
 }
 
-/// Returns what the check's refusal `refused` answers a caller who acts by their own right on what is no card and no board, as the organisation's settings and a pool of its are, and whom nothing is hidden from: `not_permitted`, one refusal for each such act, those of a context above among them.
+/// Returns what the check's refusal `refused` answers a caller who acts by their own right on what is no card, as the organisation's settings, a pool of its and a board as it is configured are, and from whom nothing that they named is hidden, since whoever asks says first that a board is: `not_permitted`, one refusal for each such act, those of a context above among them.
 #[must_use]
 pub fn unpermitted(refused: &Refused) -> Box<Refusal> {
     let why = match refused.missing {

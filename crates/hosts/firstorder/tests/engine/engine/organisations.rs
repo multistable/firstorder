@@ -102,7 +102,7 @@ impl Both {
 type Answers = Vec<(CardId, Result<Advanced, NotAdvanced>)>;
 
 /// Returns each organisation of `beaten`, in order, with what the advance of each of its cards answered.
-fn advanced(beaten: Vec<(OrganisationId, Worked)>) -> Vec<(OrganisationId, Answers)> {
+pub(super) fn advanced(beaten: Vec<(OrganisationId, Worked)>) -> Vec<(OrganisationId, Answers)> {
     let each = beaten.into_iter();
     each.map(|(name, worked)| (name, worked.advanced)).collect()
 }

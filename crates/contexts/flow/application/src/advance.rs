@@ -44,7 +44,7 @@ pub enum Advanced {
         /// The platform's code for the move.
         why: Why,
     },
-    /// The card waits until `until`, when it is next due, or for a line (of the log) where none.
+    /// The card waits until `until`, when it is next due, or for a line (of the log) where none; or, where its turn goes on and its organisation has no pool, for its first pool before.
     Waits {
         /// When it is next due.
         until: Option<Time>,
@@ -53,7 +53,7 @@ pub enum Advanced {
     Retired,
     /// The step was one of the card's turn, and was taken, as this says: the card is due at no time, since the step's own line makes it due again; but once the next attempt of a turn is offered, or its claim lapsed, which write no line, it is due as a wait is.
     Turned(Turned),
-    /// Something holds the step back: it wrote no line and changed nothing of the card, which is due at no time.
+    /// Something holds the step back: it wrote no line and changed nothing of the card, which is due at no time, but once its organisation has a pool where it had none.
     Left {
         /// The step.
         step: Step,
@@ -99,7 +99,7 @@ pub enum Turned {
 pub enum Unable {
     /// The organisation is paused.
     Paused,
-    /// The organisation has no pool.
+    /// The organisation has no pool. The card is due again once it has one.
     NoPool,
     /// An attempt of an earlier turn of the card is not known to be gone. The card is made due again as it is.
     AttemptStands,
@@ -112,6 +112,8 @@ pub enum Unable {
 /// The work order of an offer that no pool claimed is signed by the engine's key once the unit is kept, in no unit, and its signature is kept in a second unit, fenced for the same lease: no claim finds the offer before. A card whose offer stands is due an hour before its order's last time at the latest, and the advance then writes the order anew, with a last time a day on, and signs it.
 ///
 /// A card moves into working for `begun` as its turn's first claim is taken, in the unit of that claim, as [`take_once`] says; where it did not then, as where the board did not offer the move, it does here once the board does.
+///
+/// An offer that finds no pool is told to the store, at the unit's time, and the card is then due once its organisation has one, as [`Store::await_pool`](flow_ports::Store::await_pool) says, whatever time it is due at.
 ///
 /// # Errors
 ///

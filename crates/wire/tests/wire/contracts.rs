@@ -91,7 +91,7 @@ pub(crate) const PERMISSION_LIST: &str = include_str!("../../../../contracts/per
 /// The schema of what `GET /v1/orgs/{org}/policy` answers, the whole policy, as the repository holds it.
 pub(crate) const POLICY: &str = include_str!("../../../../contracts/policy.json");
 
-/// The schema of an answer that holds a board as an object, as the repository holds it.
+/// The definitions of what the reads of the boards answer, as the repository holds them.
 pub(crate) const BOARDS: &str = include_str!("../../../../contracts/boards.json");
 
 /// The schema of what `GET /v1/orgs/{org}/settings` answers, as the repository holds it.
@@ -148,13 +148,15 @@ pub(crate) fn admits(schema: &Value, value: &Value) -> bool {
     validator(schema).is_valid(value)
 }
 
-/// Returns the validator of `schema`, each format checked, which reads [`REFUSAL`] and [`FEED`] where `schema` refers to them.
+/// Returns the validator of `schema`, each format checked, which reads [`REFUSAL`], [`FEED`] and [`CARD_VIEW`] where `schema` refers to them.
 pub(crate) fn validator(schema: &Value) -> jsonschema::Validator {
     let shared = |text| jsonschema::Resource::from_contents(self::schema(text));
     let registry = jsonschema::Registry::new()
         .add("json-schema:///refusal.json", shared(REFUSAL))
         .unwrap()
         .add("json-schema:///feed.json", shared(FEED))
+        .unwrap()
+        .add("json-schema:///card-view.json", shared(CARD_VIEW))
         .unwrap()
         .prepare()
         .unwrap();

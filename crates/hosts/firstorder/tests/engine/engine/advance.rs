@@ -127,7 +127,7 @@ fn investigated(card: CardId) -> [Line; 2] {
 }
 
 /// Returns the lines of an investigation's first turn on `card`, started and then ended by the program as `how` says.
-fn investigation(card: CardId, how: impl Into<Open<Ending>>) -> [Line; 2] {
+pub(super) fn investigation(card: CardId, how: impl Into<Open<Ending>>) -> [Line; 2] {
     [
         engine_line(
             card,
@@ -159,7 +159,7 @@ pub(super) fn left_investigation() -> Advanced {
 }
 
 /// Returns the answer that leaves the beginning of a card's first turn, of `kind`, in session 1, since the organisation has no pool.
-fn left_first(kind: Kind) -> Advanced {
+pub(super) fn left_first(kind: Kind) -> Advanced {
     Advanced::Left {
         step: Step::Begin(Begin {
             turn: TurnNumber::FIRST,

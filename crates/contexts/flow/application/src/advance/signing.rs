@@ -13,6 +13,7 @@ use wire::flow::{AttemptRef, SignedOrder, WorkOrder};
 
 use super::Advanced;
 use super::ordering::STARTS_WITHIN_SECONDS;
+use super::stepping::Due;
 use crate::{EngineParts, Failure};
 
 /// How long before the last time at which an attempt may be started the work order of its offer is written anew, in seconds: an hour, so that whoever claims the attempt has at least so long to start it.
@@ -28,7 +29,7 @@ pub(super) struct ToSign {
     due: Option<Time>,
 }
 
-/// Keeps in `unit`, at its time `at`, when `card` is next due: at `due`, as its step says, or, where an offer of the card stands, sooner, where the offer's work order is to be written anew before that. An order whose time to be written anew has come is written so here: the same order, to the same pool, with a last time counted from `at`, offered since it first was, so that it loses no place in the queue.
+/// Keeps in `unit`, at its time `at`, what makes `card` due again: `due`, as its step says; or, where an offer of the card stands, which has its pool, the time of `due`, or a sooner one, where the offer's work order is to be written anew before that. An order whose time to be written anew has come is written so here: the same order, to the same pool, with a last time counted from `at`, offered since it first was, so that it loses no place in the queue.
 ///
 /// It returns the work order of an offer that is not signed. The card is then due at `at`, so that the next beat signs the order where this one ends before it does; but where the unit found the offer unsigned, as an advance whose signature failed left it, the card stays due, and failing since, as it was, so that it is tried again less and less often. `kept` is the attempts of the card that the unit found.
 ///
@@ -41,7 +42,7 @@ pub(super) async fn settled<B, F, T, E, A, S>(
     card: CardId,
     at: Time,
     kept: &[KeptAttempt],
-    due: Option<Time>,
+    due: Due,
 ) -> Result<(B::Unit, Option<ToSign>), Failure>
 where
     B: Store,
@@ -52,7 +53,7 @@ where
     let offer = attempts.offer_of(unit, card).await;
     let (unit, offer) = offer.map_err(Failure::Flow)?;
     let Some(offer) = offer else {
-        let unit = flow.keep_due(unit, card, due).await;
+        let unit = due.keep(flow, unit, card, at).await;
         return Ok((unit.map_err(Failure::Flow)?, None));
     };
     let found = kept
@@ -65,7 +66,7 @@ where
         (unit, offer, found)
     };
     let anew = anew_at(&offer);
-    let due = Some(due.map_or(anew, |due| due.min(anew)));
+    let due = Some(due.time().map_or(anew, |due| due.min(anew)));
     if offer.is_signed {
         let unit = flow.keep_due(unit, card, due).await;
         return Ok((unit.map_err(Failure::Flow)?, None));

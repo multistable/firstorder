@@ -4,11 +4,10 @@
 use pg::TestDatabase;
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and the front's read of the fleet's row, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 57] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 59] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order, and what signed it; `keep_listed`, which finds
-    // each attempt; and `share_attempt`, `lock_attempt`, `keep_report` and `work_order`, which
-    // read one.
+    // each attempt; and `share_attempt`, `lock_attempt` and `keep_report`, which read one.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
     // `keep_report`, which keeps what a turn does now, and when it said so.
     (TestDatabase::ROLES.callers, "attempts.doing", "UPDATE"),
@@ -71,6 +70,8 @@ pub(crate) const GRANTED: [(&str, &str, &str); 57] = [
     // does not show by itself that what a call told was acted on.
     (TestDatabase::ROLES.callers, "places.org", "SELECT"),
     (TestDatabase::ROLES.callers, "places.taken", "SELECT"),
+    // `keep_pool`, which says that the organisation has a pool, and when its first was made.
+    (TestDatabase::ROLES.callers, "pooled", "INSERT"),
     // `keep_pool`, which makes a pool.
     (TestDatabase::ROLES.callers, "pools", "INSERT"),
     // `lock_pool`, which reads it.
@@ -159,18 +160,22 @@ pub(crate) const GRANTED: [(&str, &str, &str); 57] = [
     // `mark_due`, `take_to` and `count_failure`, which move it; and `place`'s lock, which
     // asks it.
     (TestDatabase::ROLES.platform, "places", "UPDATE"),
+    // `due`, which reads whether the organisation has a pool; and the cell's
+    // `organisations_due` and `renew`, which read which organisations have one, and the
+    // last of the two when each one's first was made.
+    (TestDatabase::ROLES.platform, "pooled", "SELECT"),
     // `offer_to`, which reads the organisation's first pool made.
     (TestDatabase::ROLES.platform, "pools.id", "SELECT"),
     (TestDatabase::ROLES.platform, "pools.made", "SELECT"),
     (TestDatabase::ROLES.platform, "pools.org", "SELECT"),
-    // `make_due`, `mark_due`, `keep_due` and `keep_failing`, which make a card's due time
-    // where it has none.
+    // `make_due`, `mark_due`, `keep_due`, `await_pool` and `keep_failing`, which make a
+    // card's due time where it has none.
     (TestDatabase::ROLES.platform, "runs", "INSERT"),
     // `due_at` and `due`, which read it; `failing_since`, which reads since when the card
     // has failed; `make_due` and `mark_due`, which read the due time as they move it; and
     // the cell's `organisations_due` and `renew`, which read every organisation's.
     (TestDatabase::ROLES.platform, "runs", "SELECT"),
-    // `make_due`, `mark_due`, `keep_due` and `keep_failing`, which move it, the last two
-    // with since when the card has failed.
+    // `make_due`, `mark_due`, `keep_due`, `await_pool` and `keep_failing`, which move it,
+    // the last three with since when the card has failed and whether it waits for a pool.
     (TestDatabase::ROLES.platform, "runs", "UPDATE"),
 ];
