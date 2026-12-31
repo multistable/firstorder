@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The three endpoints of a turn host, each asked by the token of the attempt that it runs: the read of that attempt's work order; its report of how its turn goes, whose answer says whether the attempt goes on; and the attempt's end.
+//! The four endpoints of a turn host, each asked by the token of the attempt that it runs: the read of the card that the attempt's turn works on; the read of that attempt's work order; its report of how its turn goes, whose answer says whether the attempt goes on; and the attempt's end.
 //!
-//! A request is read in the one order that `firstorder_http` states for every endpoint. It takes an attempt's token and no other, of which the program keeps nothing: the token's text says whose it is, and its signature that the program said so, before any store is asked; and the card and the turn that the path names must be those of its attempt, in the text that the claim writes. Then the store's time says whether the token has ended, which is all that a store says of the token; and only then is the attempt asked for, in the unit that answers. So whoever asks of a turn that is not their token's is told that alone, whatever there is of that turn. The body of a report and of an end is read once the token was seen to last, and before the attempt is asked for; the read of an order takes none, and reads none.
+//! A request is read in the one order that `firstorder_http` states for every endpoint. It takes an attempt's token and no other, of which the program keeps nothing: the token's text says whose it is, and its signature that the program said so, before any store is asked; and the card and the turn that the path names must be those of its attempt, in the text that the claim writes. Then the store's time says whether the token has ended, which is all that a store says of the token; and only then is the attempt asked for, in the unit that answers. So whoever asks of a turn that is not their token's is told that alone, whatever there is of that turn. The body of a report and of an end is read once the token was seen to last, and before the attempt is asked for; the read of a card and that of an order take none, and read none.
 //!
-//! An order is read while the attempt is live, and refused from then on. A report and an end are taken once it is not live too, since they are how the program hears that what it asked to go went.
+//! A card and an order are read while the attempt is live, and refused from then on. Whatever a turn is told is written with no hidden text. A report and an end are taken once it is not live too, since they are how the program hears that what it asked to go went.
 
 use axum::Router;
 use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
-use firstorder_http::{Asked, ELSEWHERE, Stop, answered, body, bug, ended, endpoint, shown};
-use flow_application::{
-    Failure, NoAttempt, NoBearer, NotLive, SignedAttempt, TurnCalls, attempt_of,
+use firstorder_http::{
+    Asked, ELSEWHERE, REPORT, Stop, answered, body, bug, ended, endpoint, shown,
 };
+use flow_application::{
+    Failure, NoAttempt, NoBearer, NotLive, SignedAttempt, TurnCalls, Unhidden, Untold, attempt_of,
+};
+use serde::Serialize;
 use serde::de::DeserializeOwned;
 use wire::access::{OrganisationId, Signatures};
-use wire::endpoints::{Address, END_AT, LIMIT, ORDER_AT, REPORT_AT};
+use wire::endpoints::{Address, END_AT, LIMIT, ORDER_AT, REPORT_AT, TURN_CARD_AT};
 use wire::{Code, Refusal};
 
 use crate::http::{failed, read_by};
@@ -24,6 +27,8 @@ use crate::http::{failed, read_by};
 /// What a turn host asks, each of which has an endpoint.
 #[derive(Clone, Copy)]
 enum Act {
+    /// `card`.
+    Card,
     /// `order`.
     Order,
     /// `report`.
@@ -34,11 +39,12 @@ enum Act {
 
 impl Act {
     /// Everything that a turn host asks.
-    const ALL: [Self; 3] = [Self::Order, Self::Report, Self::End];
+    const ALL: [Self; 4] = [Self::Card, Self::Order, Self::Report, Self::End];
 
     /// Returns its name, which its answer's envelope says.
     const fn name(self) -> &'static str {
         match self {
+            Self::Card => "card",
             Self::Order => "order",
             Self::Report => "report",
             Self::End => "end",
@@ -48,6 +54,7 @@ impl Act {
     /// Returns where its endpoint is mounted.
     const fn address(self) -> Address {
         match self {
+            Self::Card => TURN_CARD_AT,
             Self::Order => ORDER_AT,
             Self::Report => REPORT_AT,
             Self::End => END_AT,
@@ -99,24 +106,38 @@ async fn taken<C: TurnCalls>(
         .map_err(|failure| undone(&failure))?
         .map_err(unproven)?;
     match act {
+        Act::Card => {
+            let card = hosts.card(&bearer).await;
+            let card = card.map_err(|failure| undone(&failure))?.map_err(untold)?;
+            telling(&asked, card)
+        }
         Act::Order => {
             let order = hosts.order(&bearer).await;
             let order = order
                 .map_err(|failure| undone(&failure))?
                 .map_err(not_live)?;
-            answered(&asked, order)
+            telling(&asked, order)
         }
         Act::Report => {
             let report = told(&asked, &head.headers, sent).await?;
             let answer = hosts.report(&bearer, report).await;
-            answered(&asked, answer.map_err(|failure| failed(&failure))?)
+            telling(&asked, answer.map_err(|failure| failed(&failure))?)
         }
         Act::End => {
             let end = told(&asked, &head.headers, sent).await?;
             let answer = hosts.end(&bearer, &end).await;
-            answered(&asked, answer.map_err(|failure| failed(&failure))?)
+            telling(&asked, answer.map_err(|failure| failed(&failure))?)
         }
     }
+}
+
+/// Returns the answer to what was `asked` that tells a turn `answer`: 200 and the envelope, with no hidden text in any text of it. Every answer to a turn is written here, so that none is told a text as it was given.
+///
+/// # Errors
+///
+/// `bug` where `answer` does not write as JSON.
+fn telling<A: Serialize>(asked: &Asked, answer: A) -> Result<Response, Stop> {
+    answered(asked, Unhidden(answer))
 }
 
 /// Reads `sent`, the body that `headers` came with, whole, as what a turn host tells the program by what was `asked`.
@@ -163,21 +184,46 @@ fn unread(method: &Method, uri: &Uri) -> Response {
         uri,
         "an `{org}`, a `{card}` or a `{turn}`",
         &format!(
-            "Name the organisation and the card each by its id, and the turn by its number, as `{ORDER_AT}`, `{REPORT_AT}` and `{END_AT}` take them."
+            "Name the organisation and the card each by its id, and the turn by its number, as `{TURN_CARD_AT}`, `{ORDER_AT}`, `{REPORT_AT}` and `{END_AT}` take them."
         ),
     )
 }
 
-/// The refusal of a turn host's request whose store failed as `failure`, as the end of its token was judged or as its attempt was asked for: `busy` for a failure that may pass, in words that are true of both, and `bug` for any other, by its code alone. It is for what writes nothing: the judging of a token's end, and the read of an order. A report or an end that failed may have been kept, and is refused by [`failed`].
+/// The refusal of a turn host's request whose store failed as `failure`, as the end of its token was judged or as its attempt was asked for: `busy` for a failure that may pass, in words that are true of both, and `bug` for any other, by its code alone. It is for what writes nothing: the judging of a token's end, and the read of a card or of an order. A report or an end that failed may have been kept, and is refused by [`failed`].
 fn undone(failure: &Failure) -> Stop {
     if failure.may_pass() {
         return Stop::new(
             Code::Busy,
             "The store did not answer in time, or the connection to it went, before it said that the token lasts and its attempt is live, so nothing that the request asks was done.",
-            "Make the same request again once the store answers.",
+            AGAIN,
         );
     }
     bug(failure.code())
+}
+
+/// What to do about a request that read nothing, since a store was busy.
+const AGAIN: &str = "Make the same request again once the store answers.";
+
+/// The refusal of a turn that is not told its card, for the reason `why`: that its attempt is not live, before anything else; or what the board refused, in the board's words, where a failure of a store's is answered as [`bug`] says.
+fn untold(why: Untold) -> Stop {
+    let refusal = match why {
+        Untold::NotLive(why) => return not_live(why),
+        Untold::Refused(refusal) => refusal,
+    };
+    let code = refusal.code();
+    if code == Code::Bug
+        && let Some(failure) = refusal.reason()
+    {
+        return bug(failure);
+    }
+    let fix = if code == Code::Busy {
+        AGAIN
+    } else if code == Code::NewerCard {
+        "Ask again once the server runs a program as new as the one that wrote what the refusal names."
+    } else {
+        REPORT
+    };
+    Stop::of(*refusal, fix)
 }
 
 /// The refusal of a request that shows no live attempt token, for the reason `none`, in access's words, with a fix for whoever runs the turn host.

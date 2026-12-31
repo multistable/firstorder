@@ -150,7 +150,7 @@ fn read(answer: &str) -> (String, String) {
 /// Expected behavior:
 /// - each is refused for the step that comes first, by that step's status, code and sentence;
 /// - the program asks for the body of the one that breaks the last step alone, and of no other;
-/// - the endpoint that sends a command to a card takes nine of the eleven steps, the one that makes a pool and each that a pool's runner (of a pool) calls take seven, and so do a turn host's report and its end, the read of a work order takes five, and the read of the settings takes four.
+/// - the endpoint that sends a command to a card takes nine of the eleven steps, the one that makes a pool and each that a pool's runner (of a pool) calls take seven, and so do a turn host's report and its end, the read of a turn's card takes five, and the read of the settings takes four.
 #[tokio::test]
 async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
     let test = fresh().await;
@@ -214,7 +214,7 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
         ("pools.runner-claim", 7),
         ("turns.report", 7),
         ("turns.end", 7),
-        ("turns.order", 5),
+        ("turns.card", 5),
         ("settings.read", 4),
     ] {
         assert!(taken.contains(&(held.0.to_owned(), held.1)), "{taken:?}");

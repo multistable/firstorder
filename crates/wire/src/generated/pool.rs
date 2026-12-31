@@ -4,7 +4,8 @@
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
 
-use super::{KEPT, bounded, own_bounded, said, schema};
+use super::{KEPT, bounded, own_bounded, referred, said, schema};
+use crate::board::{CardView, TurnCard};
 use crate::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival, GoneArrival,
     HandedOrder, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
@@ -47,8 +48,9 @@ pub(super) fn runner() -> Map<String, Value> {
 pub(super) fn turn_host() -> Map<String, Value> {
     let root = defined(
         "TurnHost",
-        "What the endpoints of a turn host take and answer, each a definition: `ReportCall` and `EndCall`, what `report` and `end` take; and, named for each endpoint, the whole answer that it writes: `OrderAnswered`, which holds the work order of the attempt that the turn host runs, `ReportAnswered` and `EndAnswered`, beside `Refused`, that of a request that was refused.",
+        "What the endpoints of a turn host take and answer, each a definition: `ReportCall` and `EndCall`, what `report` and `end` take; and, named for each endpoint, the whole answer that it writes: `CardAnswered`, which holds the card that the turn works on, as `card-view.json` states a card, `OrderAnswered`, which holds the work order of the attempt that the turn host runs, `ReportAnswered` and `EndAnswered`, beside `Refused`, that of a request that was refused.",
         [
+            card_answered(),
             answered::<HandedOrder>("OrderAnswered"),
             schema::<ReportCall>(),
             schema::<ReportAnswer>(),
@@ -60,6 +62,20 @@ pub(super) fn turn_host() -> Map<String, Value> {
         ],
     );
     said(root, KEPT)
+}
+
+/// Returns the schema of the whole answer to a turn host that reads its turn's card, the card written as a reference to `card-view.json`, which states it.
+fn card_answered() -> Map<String, Value> {
+    let mut root = answered::<TurnCard>("CardAnswered");
+    own_bounded(&mut root);
+    let mut root = said(root, KEPT);
+    referred(
+        &mut root,
+        &super::answered::<CardView>(),
+        "card-view.json",
+        &["CardView"],
+    );
+    root
 }
 
 /// Returns the definitions of a pool as an object: what its making takes, what it answers, in the envelope that its endpoint writes, and a refusal of it.

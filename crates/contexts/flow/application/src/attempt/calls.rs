@@ -3,12 +3,15 @@
 
 use std::future::Future;
 
+use access_application::Store as Access;
 use board_application::{Inbox, begin, now};
 use flow_domain::NotLive;
 use flow_ports::TurnHosts;
 use wire::access::{OrganisationId, Signatures};
+use wire::board::TurnCard;
 use wire::flow::{Acknowledged, EndCall, HandedOrder, ReportAnswer, ReportCall};
 
+use super::card::{Untold, card};
 use super::check::{Hold, check};
 use super::end::end;
 use super::report::report;
@@ -28,6 +31,16 @@ pub trait TurnCalls: Send + Sync {
         &self,
         signed: SignedAttempt,
     ) -> impl Future<Output = Result<Result<AttemptBearer, NoAttempt>, Failure>> + Send;
+
+    /// Returns the card of the attempt that `bearer` is of, while the attempt is live, as board's `turn_card` says it to the attempt's turn: the card, whoever it names, and the number of its last line; or why the turn is not told it. It writes nothing, and whoever tells it to the turn writes it as [`Unhidden`](super::Unhidden).
+    ///
+    /// # Errors
+    ///
+    /// As each fails.
+    fn card(
+        &self,
+        bearer: &AttemptBearer,
+    ) -> impl Future<Output = Result<Result<TurnCard, Untold>, Failure>> + Send;
 
     /// Returns the work order of the attempt that `bearer` is of, the one that its claim handed, while the attempt is live; or why it is not. It writes nothing, so it may be asked as often as its answer is lost.
     ///
@@ -54,7 +67,7 @@ pub trait TurnCalls: Send + Sync {
 
     /// Takes `call`, how the attempt that `bearer` is of ended, whether the attempt is live or not, and answers that it was taken.
     ///
-    /// While the store keeps the attempt as one that a pool claimed, it keeps the end in the organisation's inbox, for the engine to take: once for each attempt, so that the first that is kept is the one that counts. It is kept as it is told, with what the attempt had spent and the line that its session read through: the engine holds each, as it takes it, against what the attempt reported and the last line that the program gave it. Of an attempt that the store keeps no more, as of one whose end the engine took already, it keeps nothing.
+    /// While the store keeps the attempt as one that a pool claimed, it keeps the end in the organisation's inbox, for the engine to take: once for each attempt, so that the first that is kept is the one that counts. It is kept as it is told, with what the attempt had spent and the line that its session read through: the engine holds each, as it takes it, against what the attempt reported and the last line that the program knows it was given. Of an attempt that the store keeps no more, as of one whose end the engine took already, it keeps nothing.
     ///
     /// # Errors
     ///
@@ -67,9 +80,11 @@ pub trait TurnCalls: Send + Sync {
 }
 
 /// What the answers to one organisation's turn hosts run on: its stores, each bound to it, and the keys that sign its attempt tokens. The program fills it.
-pub struct TurnParts<B, T, S> {
-    /// The organisation, which a token that is given anew names.
+pub struct TurnParts<A, B, T, S> {
+    /// The organisation, which a token that is given anew names, and whose card a turn reads.
     pub organisation: OrganisationId,
+    /// Access's store, which keeps the actors of the people whom the policy lists, and by whose check a turn reads its card.
+    pub access: A,
     /// The board's store, whose units the answers read and write in, with the organisation's inbox, and whose time ends a token.
     pub board: B,
     /// The flow's store of the attempts that turn hosts run, which reads and writes in the board's units.
@@ -78,8 +93,9 @@ pub struct TurnParts<B, T, S> {
     pub signatures: S,
 }
 
-impl<B, T, S> TurnCalls for TurnParts<B, T, S>
+impl<A, B, T, S> TurnCalls for TurnParts<A, B, T, S>
 where
+    A: Access<Unit = B::Unit>,
     B: Inbox,
     T: TurnHosts<Unit = B::Unit>,
     S: Signatures,
@@ -94,6 +110,10 @@ where
         let (unit, at) = now(&self.board, unit).await.map_err(Failure::Board)?;
         drop(unit);
         Ok(signed.lasting(at))
+    }
+
+    async fn card(&self, bearer: &AttemptBearer) -> Result<Result<TurnCard, Untold>, Failure> {
+        card(self, bearer).await
     }
 
     async fn order(&self, bearer: &AttemptBearer) -> Result<Result<HandedOrder, NotLive>, Failure> {

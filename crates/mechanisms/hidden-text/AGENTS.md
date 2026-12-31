@@ -1,6 +1,6 @@
 Text that a reader does not see: the characters that change what a text says without showing themselves, which a person reading it on a screen would not see.
 
-The crate `hidden-text/`, the package `firstorder-hidden-text`, of the row `mechanisms`, whose [hub](../AGENTS.md) its rules join. Landing asks it of a change's files, and board of the texts of a card.
+The crate `hidden-text/`, the package `firstorder-hidden-text`, of the row `mechanisms`, whose [hub](../AGENTS.md) its rules join. Landing asks it of a change's files, board of the texts of a card, and flow to leave it out of what a turn is told.
 
 ## Rules
 
@@ -12,6 +12,7 @@ The crate `hidden-text/`, the package `firstorder-hidden-text`, of the row `mech
 Owns:
 
 - **hidden text**: a character that changes what a text says without showing itself, so that a person reading the text on a screen does not see it: a bidirectional control, which reorders what is shown; the zero-width space, the zero-width non-joiner or the word joiner; a byte-order mark; a tag character; or a supplementary variation selector. The zero-width joiner and the two variation selectors of emoji are not hidden text, since ordinary text holds them. Nor are these, which also show nothing, or may: the control characters; the soft hyphen, U+00AD; the grapheme joiner, U+034F; the Hangul fillers, U+115F, U+1160, U+3164 and U+FFA0; Mongolian's format controls, U+180B to U+180F; the invisible operators, U+2061 to U+2064; the deprecated format controls, U+206A to U+206F; the blank Braille pattern, U+2800; the other variation selectors, U+FE00 to U+FE0D; and the annotation controls, U+FFF9 to U+FFFB. It is another word than board's **hidden (of a board)**. `HIDDEN`, `hides`.
+- **leave out (hidden text)**: to give a text without its hidden text, every other character as it stands. `without`.
 
 Never says: lane; ledger.
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a turn host tells, a report and an end, asked over HTTP on the stand-in of the read of a work order: what each hands on, when its body is read and what of it is refused, and what a store that fails is answered as.
+//! What a turn host tells, a report and an end, asked over HTTP on the stand-in of the read of a turn's card: what each hands on, when its body is read and what of it is refused, and what a store that fails is answered as.
 
 use flow_application::{Failure, NotLive};
 use serde_json::{Value, json};

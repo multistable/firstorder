@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn's attempt offered (of an attempt), and stopped. Each writes in a unit of the board's store that its caller began, in which the caller locked the card, then the card's attempts, and then fenced the unit for the engine's lease, and gives it back open, so that what its caller writes beside it is kept or lost with it. What a turn host asks for the attempt that it runs, answered whole, is in `calls`, over what is done with a report, in `report`, and with the attempt's end, in `end`; and whether the attempt is live still, in the unit that answers, in `check`.
+//! A turn's attempt offered (of an attempt), and stopped. Each writes in a unit of the board's store that its caller began, in which the caller locked the card, then the card's attempts, and then fenced the unit for the engine's lease, and gives it back open, so that what its caller writes beside it is kept or lost with it. What a turn host asks for the attempt that it runs, answered whole, is in `calls`, over the read of the turn's card, in `card`, what is done with a report, in `report`, and with the attempt's end, in `end`; whether the attempt is live still, in the unit that answers, in `check`; and an answer as it is written, with no hidden text, in `unhidden`.
 
 mod calls;
+mod card;
 mod check;
 mod end;
 mod report;
+mod unhidden;
 
 use board_application::{Store, now};
 use flow_domain::{Afterwards, KeptAttempt};
@@ -15,6 +17,8 @@ use wire::flow::WorkOrder;
 use crate::Failure;
 
 pub use calls::{TurnCalls, TurnParts};
+pub use card::Untold;
+pub use unhidden::Unhidden;
 
 /// What [`offer`] did, with its unit, `U`, where it wrote in it: with no unit, nothing of the unit is kept, what its caller wrote in it among it.
 #[derive(Debug)]

@@ -10,6 +10,7 @@ use firstorder_wire::access::{
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
     AskView, AsksPage, CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed,
+    TurnCard,
 };
 use firstorder_wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival, GoneArrival,
@@ -228,13 +229,14 @@ fn pool_calls() -> Vec<Value> {
     .concat()
 }
 
-/// Returns each sample of what a turn host says, and of the whole answer to each: the work order of its attempt, as its claim handed it, beside a refusal, that to a report and that to an end.
+/// Returns each sample of what a turn host says, and of the whole answer to each: the card of its turn, the work order of its attempt, as its claim handed it, beside a refusal, that to a report and that to an end.
 fn turn_hosts() -> Vec<Value> {
     let handed = json_of(WorkOrder::samples())
         .into_iter()
         .map(|order| serde_json::from_value::<HandedOrder>(order).unwrap())
         .collect();
     [
+        envelopes(TurnCard::samples(), Vec::new()),
         envelopes(handed, vec![usage()]),
         json_of(ReportCall::samples()),
         json_of(ReportAnswer::samples()),

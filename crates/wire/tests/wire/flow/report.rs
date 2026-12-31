@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a turn host says of its attempt against `contracts/turn-host.json`: each shape goes through its definition and back as it was, each answer through the definition of its whole answer, and what is no report or no end is neither admitted nor read.
 
-use firstorder_wire::board::GREATEST_EXACT;
+use firstorder_wire::Sample;
+use firstorder_wire::board::{GREATEST_EXACT, TurnCard};
 use firstorder_wire::flow::{
     Acknowledged, Doing, EndCall, Ending, ReportAnswer, ReportCall, ToldEnding,
 };
@@ -12,7 +13,7 @@ use crate::contracts::{TURN_HOST, admits, definition, schema};
 
 /// What a turn host says and is answered goes through its definition and back as it was, and each answer through that of its endpoint's whole answer.
 ///
-/// Scenario: each sample of a report, of its answer and of an end is written, held to the definition of its type, and read back; each sample of an answer is held to its endpoint's whole answer, in the envelope that the endpoint writes and bare; and the ends are asked how they say that their attempt ended.
+/// Scenario: each sample of a report, of its answer and of an end is written, held to the definition of its type, and read back; each sample of an answer, and of a card that a turn is told, is held to its endpoint's whole answer, in the envelope that the endpoint writes and bare; and the ends are asked how they say that their attempt ended.
 ///
 /// Expected behavior:
 /// - each definition admits each of its samples, and each reads back as it was: a report that says nothing of what the turn does, and one that does; an answer that has the attempt go on, one that gives it a token anew and one that stops it; and an end for each of six endings;
@@ -28,6 +29,10 @@ fn what_a_turn_host_says_and_is_answered_goes_through_its_definition_and_back() 
         [both; 3]
     );
     assert_eq!(through_of::<EndCall>(TURN_HOST, "EndCall"), [both; 6]);
+    assert_eq!(
+        enveloped_of::<TurnCard>(TURN_HOST, "CardAnswered"),
+        [whole; 2]
+    );
     assert_eq!(
         enveloped_of::<ReportAnswer>(TURN_HOST, "ReportAnswered"),
         [whole; 3]
@@ -46,6 +51,44 @@ fn what_a_turn_host_says_and_is_answered_goes_through_its_definition_and_back() 
     ];
     assert_eq!(json!(ToldEnding::ALL), json!(words));
     assert_eq!(json!(ToldEnding::ALL.map(Ending::from)), json!(words));
+}
+
+/// The card that a turn is told is a card view as that view's own contract states it, with whom the card names, and it is read as it was written, a part that no program knows yet with the rest.
+///
+/// Scenario: the sample of a card that names three is given a part that no program knows, held to the definition of a whole answer, and read back; then the same without the actor of the first of the three, with a title that is no text, and without the number of its last line; and the definition of a card is read from the turn hosts' contract.
+///
+/// Expected behavior:
+/// - the first is admitted, and written as it was read: whoever the policy does not list has no name and no part;
+/// - none of the other three is admitted;
+/// - the definition of a card is a reference to the card view's contract, and an ask's, which the card alone holds, is not defined again.
+#[test]
+fn the_card_that_a_turn_is_told_is_the_card_views_own() {
+    let root = schema(TURN_HOST);
+    let answered = definition(&root, "CardAnswered");
+    let whole =
+        |told: &Value| json!({"ok": true, "command": "card", "result": told, "next_actions": []});
+    let mut told = serde_json::to_value(TurnCard::samples().remove(0)).unwrap();
+    told["people"][1]["parts"][0] = json!("newer");
+    let read: TurnCard = serde_json::from_value(told.clone()).unwrap();
+    let (mut nobody, mut titled, mut endless) = (told.clone(), told.clone(), told.clone());
+    nobody["people"][0].as_object_mut().unwrap().remove("actor");
+    titled["card"]["title"] = json!(1);
+    endless.as_object_mut().unwrap().remove("through");
+
+    assert!(admits(&answered, &whole(&told)), "{told}");
+    assert_eq!(serde_json::to_value(&read).unwrap(), told);
+    assert_eq!(
+        told["people"][2],
+        json!({"actor": told["card"]["checks"][0]["setter"], "parts": []})
+    );
+    for malformed in [nobody, titled, endless] {
+        assert!(!admits(&answered, &whole(&malformed)), "{malformed}");
+    }
+    assert_eq!(
+        root["$defs"]["CardView"],
+        json!({"$ref": "card-view.json#/$defs/CardView"})
+    );
+    assert!(root["$defs"].get("AskView").is_none());
 }
 
 /// Returns whether the definition of a report admits `value`, and whether it reads as one.
