@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-turn"
+description = "The scripted turn: a script that the program carries plays a turn in its host's place, reports it and ends it, and no agent runs."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The typed client, by which a turn reports and ends over HTTP.
+client.workspace = true
+# `signal`: the request to end, which a thread of the turn's own takes, so that a wait is cut
+# short by it and nothing sleeps.
+nix = { version = "0.32.0", default-features = false, features = ["signal"] }
+# A script is read from its file, whose steps are a closed set.
+serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
+serde_json.workspace = true
+tracing.workspace = true
+wire.workspace = true
+
+[dev-dependencies]
+# The client's stand-in server, which answers a turn's calls and keeps them.
+client = { workspace = true, features = ["testing"] }
