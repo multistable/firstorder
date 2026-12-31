@@ -158,6 +158,20 @@ impl Server {
         let refused = Envelope::<()>::refused("card", refusal, "The server's fix.", Vec::new());
         Some(response(serde_json::to_vec(&refused).unwrap()))
     }
+
+    /// Returns the answer to a read of the feed after the line `after`: the next page, or a refusal.
+    fn page(&self, after: u64) -> Response {
+        self.feeds.borrow_mut().push(after);
+        if let Some(refused) = self.refused(&self.reading) {
+            return refused;
+        }
+        let lines = self.pages.borrow_mut().pop_front().unwrap_or_default();
+        let last = lines.iter().filter_map(|line| line["seq"].as_u64()).max();
+        let end = json!({"end": {"why": "closed", "after": last.unwrap_or(after)}});
+        let items = lines.into_iter().map(|line| json!({"item": line}));
+        let page: Vec<String> = items.chain([end]).map(|line| line.to_string()).collect();
+        response(page.join("\n").into_bytes())
+    }
 }
 
 /// Returns the answer to a command of the walk that wrote the lines `seqs`.
@@ -170,39 +184,56 @@ fn committed(seqs: &[u64]) -> Response {
 
 impl Transport for Server {
     fn call(&self, call: &Call<'_>) -> Result<Response, Box<Stop>> {
-        if let Call::Create { create, key } = call {
-            let sent = json!({"create": create, "key": key.as_str()});
-            self.creates.borrow_mut().push(sent);
-            let refused = self.refused(&self.creating);
-            return Ok(refused.unwrap_or_else(|| committed(&[101, 102])));
-        }
-        if let Call::Send {
-            card,
-            command,
-            key,
-            expect: None,
-        } = call
-        {
-            assert_eq!(*card, CARD.to_string());
-            let sent = json!({"command": command, "key": key.as_str()});
-            self.closes.borrow_mut().push(sent);
-            let refused = self.refused(&self.closing);
-            return Ok(refused.unwrap_or_else(|| committed(&[109])));
-        }
-        let Call::Feed { after, card } = call else {
-            panic!("a walk makes no other call");
+        let answered = match *call {
+            Call::Create { create, key } => {
+                let sent = json!({"create": create, "key": key.as_str()});
+                self.creates.borrow_mut().push(sent);
+                let refused = self.refused(&self.creating);
+                refused.unwrap_or_else(|| committed(&[101, 102]))
+            }
+            Call::Send {
+                card,
+                command,
+                key,
+                expect,
+            } => {
+                assert_eq!((card, expect), (CARD.to_string().as_str(), None));
+                let sent = json!({"command": command, "key": key.as_str()});
+                self.closes.borrow_mut().push(sent);
+                let refused = self.refused(&self.closing);
+                refused.unwrap_or_else(|| committed(&[109]))
+            }
+            Call::Feed { after, card } => {
+                assert_eq!(card, Some(*CARD));
+                self.page(after.map_or(0, |seq| seq.get().get()))
+            }
+            Call::Read { card: _ }
+            | Call::List {
+                filter: _,
+                after: _,
+                limit: _,
+            }
+            | Call::Asks {
+                card: _,
+                after: _,
+                limit: _,
+            }
+            | Call::Policy
+            | Call::Register { pool: _, call: _ }
+            | Call::Claim { pool: _, call: _ }
+            | Call::Return { pool: _, call: _ }
+            | Call::Retire { pool: _, call: _ }
+            | Call::Report {
+                card: _,
+                turn: _,
+                call: _,
+            }
+            | Call::End {
+                card: _,
+                turn: _,
+                call: _,
+            } => panic!("a walk creates, reads the feed and closes, and makes no other call"),
         };
-        assert_eq!(*card, Some(*CARD));
-        let after = after.map_or(0, |seq| seq.get().get());
-        self.feeds.borrow_mut().push(after);
-        if let Some(refused) = self.refused(&self.reading) {
-            return Ok(refused);
-        }
-        let lines = self.pages.borrow_mut().pop_front().unwrap_or_default();
-        let last = lines.iter().filter_map(|line| line["seq"].as_u64()).max();
-        let end = json!({"end": {"why": "closed", "after": last.unwrap_or(after)}});
-        let items = lines.into_iter().map(|line| json!({"item": line}));
-        let page: Vec<String> = items.chain([end]).map(|line| line.to_string()).collect();
-        Ok(response(page.join("\n").into_bytes()))
+        Ok(answered)
     }
 }

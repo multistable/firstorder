@@ -1,4 +1,4 @@
-What `serve`, `up` and `smoke` say and answer, what `/readyz` answers of the program, and the credentials file.
+What `serve`, `up` and `smoke` say and answer, what `/readyz` answers, and the credentials file.
 
 The module `serve/` of the crate `wire/`, whose [hub](../../AGENTS.md) holds its rules.
 
