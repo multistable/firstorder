@@ -2,7 +2,9 @@
 //! The endpoints of an organisation's boards, as they are configured: where a router mounts each, and their rows of the table.
 
 use super::pages::LISTED;
-use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
+use super::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Shape, Takes,
+};
 use crate::access::Permission;
 use crate::object::BoardSpec;
 
@@ -25,6 +27,7 @@ pub(super) const ROWS: &[Endpoint] = &[
         act: "list",
         address: BOARDS_AT,
         asks: Asks::Permission(Permission::BoardRead),
+        opened_by: PEOPLE_AND_AUTOMATIONS,
         query: LISTED,
         takes: Takes::Nothing,
         answers: Answers::Envelope(Shape {
@@ -38,6 +41,7 @@ pub(super) const ROWS: &[Endpoint] = &[
         act: "read",
         address: BOARD_AT,
         asks: Asks::Permission(Permission::BoardRead),
+        opened_by: PEOPLE_AND_AUTOMATIONS,
         query: &[],
         takes: Takes::Nothing,
         answers: Answers::Envelope(Shape {

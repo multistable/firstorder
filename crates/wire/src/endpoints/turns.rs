@@ -3,7 +3,7 @@
 //!
 //! In each path `{org}` is the id of an organisation, `{card}` the id of a card of its own, and `{turn}` the number of a turn of that card: a card's key names it in no path of a turn host's.
 
-use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
+use super::table::{Address, Answers, Asks, Credential, Endpoint, Method, Shape, Takes};
 
 /// The contract that publishes what a turn host says, and what it is answered.
 const CONTRACT: &str = "turn-host.json";
@@ -72,6 +72,7 @@ const fn asked(
         act,
         address,
         asks: Asks::Attempt,
+        opened_by: &[Credential::Attempt],
         query: &[],
         takes,
         answers: Answers::Envelope(Shape {

@@ -16,6 +16,7 @@ use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::task::yield_now;
 use tokio::time::timeout;
+use wire::access::OrganisationId;
 
 use super::line;
 use crate::calls::{CARD, by, cards_of, made_up, pairs, request};
@@ -60,10 +61,11 @@ async fn logged_of_one_gone(endpoints: Router) -> Vec<Value> {
 async fn a_request_that_the_store_fails_once_its_caller_is_gone_is_one_log_line() {
     let test = fresh().await;
     let bound = local(&test);
-    let endpoints = board_api::endpoints(move |_| Stores {
+    let stores = move |_: &OrganisationId| Stores {
         board: BoardStore::new(bound.clone()),
         access: AccessStore::new(bound.clone()),
-    });
+    };
+    let endpoints = board_api::endpoints(stores, None);
 
     let lines = logged_of_one_gone(endpoints).await;
     test.remove().await.unwrap();
