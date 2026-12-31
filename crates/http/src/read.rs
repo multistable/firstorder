@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What every endpoint reads of a request alike: its method, the token that it shows, its query, and its body.
+//! What every endpoint reads of a request alike: its method, the token that it shows, that it makes an object, its query, and its body.
 
 use axum::body::{Body, Bytes, to_bytes};
 use axum::http::{HeaderMap, header};
 use axum::routing::MethodFilter;
 use percent_encoding::percent_decode_str;
 use wire::Code;
-use wire::endpoints::Method;
+use wire::endpoints::{ABSENT, IF_NONE_MATCH, Method};
 
 use crate::answer::Stop;
 
@@ -28,6 +28,24 @@ pub fn shown(headers: &HeaderMap) -> Option<&str> {
         .to_str()
         .ok()?
         .strip_prefix("Bearer ")
+}
+
+/// Holds `headers`, those of a request that makes an object, to saying so: `If-None-Match` once, as `*`, and no `If-Match`, by which a write says which state of an object it replaces.
+///
+/// # Errors
+///
+/// `bad_request` where they say it in any other way, or not at all, with a fix that says how.
+pub fn makes(headers: &HeaderMap) -> Result<(), Stop> {
+    let mut said = headers.get_all(IF_NONE_MATCH).iter();
+    let once = said.next().is_some_and(|value| value == ABSENT) && said.next().is_none();
+    if once && !headers.contains_key(header::IF_MATCH) {
+        return Ok(());
+    }
+    Err(Stop::new(
+        Code::BadRequest,
+        "The request does not say that it makes an object and replaces none, as `If-None-Match: *` does, once and with no `If-Match`.",
+        "Send the request with the header `If-None-Match: *` and with no `If-Match`: this endpoint makes an object of an id that none has, and replaces none.",
+    ))
 }
 
 /// A name that a query may hold, once at the most: what its value is, and how it is read into its place.

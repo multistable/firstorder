@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT CASE WHEN until <> '-infinity' THEN floor(extract(epoch FROM until))::bigint END AS runs_out,\n            failed_beats,\n            floor(extract(epoch FROM oldest_due_card))::bigint AS oldest_due_card,\n            floor(extract(epoch FROM oldest_due_effect))::bigint AS oldest_due_effect\n        FROM fleet",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "runs_out",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "failed_beats",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "fleet",
+            "name": "failed_beats"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "oldest_due_card",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "oldest_due_effect",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "4a99f82de23b86ddbc9356620b2303662e2ef37fe8e58b73c8c231753d874f04"
+}

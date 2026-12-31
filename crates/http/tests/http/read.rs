@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is read of a request alike at every endpoint: its method, its token, its query, by the names that the endpoint reads, and its body up to the endpoint's limit.
+//! What is read of a request alike at every endpoint: its method, its token, that it makes an object, its query, by the names that the endpoint reads, and its body up to the endpoint's limit.
 
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::routing::MethodFilter;
-use firstorder_http::{Named, Stop, body, decoded, filter, query, query_among, shown};
+use firstorder_http::{Named, Stop, body, decoded, filter, makes, query, query_among, shown};
 use wire::Code;
 use wire::endpoints::Method;
 
@@ -58,6 +58,46 @@ fn a_token_is_shown_as_a_bearers_alone() {
         read,
         [Some("fo_laptop_1".to_owned()), None, None, None, None]
     );
+}
+
+/// A request says that it makes an object by `If-None-Match: *`, once, and in no other way: so one that would replace an object, or that says two things, makes none.
+///
+/// Scenario: the headers of a request hold `If-None-Match` as `*`; then they hold none; an etag in its place; `*` among etags; `*` twice, as two headers; `*` beside an `If-Match`; and an `If-Match` alone, of `*`.
+///
+/// Expected behavior:
+/// - the first says that it makes an object;
+/// - each other is refused `bad_request`, with the sentence and the fix that this test writes out.
+#[test]
+fn a_making_says_once_that_there_is_nothing_of_its_id() {
+    let (none_of, of) = (header::IF_NONE_MATCH, header::IF_MATCH);
+    let says = |headers: &[(&header::HeaderName, &'static str)]| {
+        let each = headers.iter();
+        let mut all = HeaderMap::new();
+        for (name, value) in each {
+            all.append(*name, HeaderValue::from_static(value));
+        }
+        makes(&all)
+    };
+
+    let made = says(&[(&none_of, "*")]);
+    let others = [
+        says(&[]),
+        says(&[(&none_of, "\"7d41c8\"")]),
+        says(&[(&none_of, "*, \"7d41c8\"")]),
+        says(&[(&none_of, "*"), (&none_of, "*")]),
+        says(&[(&none_of, "*"), (&of, "\"7d41c8\"")]),
+        says(&[(&of, "*")]),
+    ];
+
+    assert_eq!(made, Ok(()));
+    let refused = Stop::new(
+        Code::BadRequest,
+        "The request does not say that it makes an object and replaces none, as `If-None-Match: *` does, once and with no `If-Match`.",
+        "Send the request with the header `If-None-Match: *` and with no `If-Match`: this endpoint makes an object of an id that none has, and replaces none.",
+    );
+    for other in others {
+        assert_eq!(other, Err(refused.clone()));
+    }
 }
 
 /// Returns what `asked`, a query, gives an endpoint that reads `size`, a number in digits, and `tint`, any text but the empty one; or what it is told that it does wrong.
