@@ -46,6 +46,12 @@ impl Asked {
         }
     }
 
+    /// Returns the command, as the answer's envelope names it.
+    #[must_use]
+    pub fn command(&self) -> &str {
+        &self.command
+    }
+
     /// Returns where the endpoint is mounted.
     #[must_use]
     pub const fn at(&self) -> Address {

@@ -7,18 +7,13 @@ use axum::Router;
 use axum::extract::Request;
 use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
-use firstorder_http::{ELSEWHERE, Stop, answered, bug, shown};
+use firstorder_http::{Asked, ELSEWHERE, Stop, answered, bug, ended, endpoint, shown};
 use flow_application::{
     Failure, NoAttempt, NoBearer, NotLive, SignedAttempt, TurnCalls, attempt_of,
 };
 use wire::access::{OrganisationId, Signatures};
 use wire::endpoints::ORDER_AT;
 use wire::{Code, Refusal};
-
-use crate::endpoint;
-
-/// The endpoint's name, which its answer's envelope says.
-const ORDER: &str = "order";
 
 /// The texts by which a path names an organisation, a card of its, and a turn of that card.
 type OfTurn = (String, String, String);
@@ -30,13 +25,22 @@ where
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
     S: Signatures + Clone + 'static,
 {
-    endpoint(ORDER_AT, ORDER, unread, move |named, request| {
-        ordered(named, request, signatures, hosts)
-    })
+    endpoint(
+        ORDER_AT,
+        |_| "order",
+        unread,
+        move |asked, named, request| {
+            ended(
+                asked.clone(),
+                ordered(asked, named, request, signatures, hosts),
+            )
+        },
+    )
 }
 
-/// Answers `request`, which asks for the work order of an attempt of the turn that its path names, by `named`, on what `hosts` gives for the organisation of its token, which `signatures` knows.
+/// Returns the answer to what was `asked`: the work order of an attempt of the turn that the path of `request` names, by `named`, on what `hosts` gives for the organisation of its token, which `signatures` knows.
 async fn ordered<C: TurnCalls>(
+    asked: Asked,
     named: OfTurn,
     request: Request,
     signatures: impl Signatures,
@@ -52,7 +56,7 @@ async fn ordered<C: TurnCalls>(
     let order = order
         .map_err(|failure| undone(&failure))?
         .map_err(not_live)?;
-    answered(ORDER, order)
+    answered(asked.command(), order)
 }
 
 /// Returns what the attempt token that `headers` show says, once the organisation that a path names, by the first of `named`, is its own, `signatures` knows it, and the card and the turn that the path names, by the two others, are its attempt's. It asks no store.

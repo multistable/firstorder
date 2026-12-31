@@ -1,0 +1,225 @@
+// SPDX-License-Identifier: Apache-2.0
+//! How an endpoint is mounted, asked of the router that it makes, with no network: what its work is handed, what a path that is no text is answered, and how each of the two endings answers, and what becomes of its work once its caller goes.
+
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+
+use axum::Router;
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
+use axum::handler::Handler as _;
+use axum::http::{Method, StatusCode, Uri};
+use axum::response::{IntoResponse as _, Response};
+use axum::routing::any_service;
+use firstorder_http::{Asked, Stop, answered, ended, endpoint, whole};
+use serde_json::{Value, json};
+use tokio::task::yield_now;
+use wire::Code;
+use wire::endpoints::{self, Address};
+
+/// Where the endpoint of the tests is mounted.
+const THINGS: Address = Address {
+    method: endpoints::Method::Post,
+    path: "/v1/orgs/{org}/things/{act}",
+};
+
+/// What a path that is no text is answered here, which no crate but this test's says.
+fn unread(method: &Method, uri: &Uri) -> Response {
+    let said = format!("the test's own answer to {method} {uri}");
+    (StatusCode::IM_A_TEAPOT, said).into_response()
+}
+
+/// Sends a `POST` of `body` to `path` to `router`, and returns the status that it answers and the body, as text.
+async fn posted(router: Router, path: &str, body: &'static str) -> (u16, String) {
+    let request = Request::post(path).body(Body::from(body)).unwrap();
+    let response = any_service(router).call(request, ()).await;
+    let status = response.status().as_u16();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    (status, String::from_utf8(body.into()).unwrap())
+}
+
+/// Returns what a request to the thing `paint` of `acme` asks.
+fn asked() -> Asked {
+    let uri = Uri::from_static("/v1/orgs/acme/things/paint");
+    Asked::new("paint", THINGS, &uri)
+}
+
+/// An endpoint hands its work what was asked, by the word that its path gives here, the parts of its path, each as the text that its percent-encoding writes, and the request as it came; and what the work answers is its answer.
+///
+/// Scenario: an endpoint whose word is the second of the two parts of its path is sent the body `red`, at an address whose first part writes a letter by its percent-encoding, with a query.
+///
+/// Expected behavior:
+/// - the answer is 200, in the envelope of the command `paint`, and its result holds the endpoint's address, the parts `acme` and `paint`, the query and the body.
+#[tokio::test]
+async fn an_endpoint_hands_its_work_what_was_asked_what_its_path_names_and_the_request() {
+    let router = endpoint(
+        THINGS,
+        |named: &(String, String)| &named.1,
+        unread,
+        |asked, (org, act), request: Request| {
+            whole(asked.clone(), async move {
+                let (head, sent) = request.into_parts();
+                let sent = to_bytes(sent, usize::MAX).await.unwrap();
+                let sent = String::from_utf8(sent.into()).unwrap();
+                let at = asked.at().to_string();
+                let result = json!([at, org, act, head.uri.query(), sent]);
+                answered(asked.command(), result)
+            })
+        },
+    );
+
+    let (status, body) = posted(router, "/v1/orgs/%61cme/things/paint?twice=1", "red").await;
+
+    let answer = json!({
+        "ok": true,
+        "command": "paint",
+        "result": ["POST /v1/orgs/{org}/things/{act}", "acme", "paint", "twice=1", "red"],
+        "next_actions": [],
+    });
+    assert_eq!(
+        (status, serde_json::from_str::<Value>(&body).unwrap()),
+        (200, answer)
+    );
+}
+
+/// A path that has a part which is no text is answered by what the endpoint was given for it, and its work is never begun.
+///
+/// Scenario: an endpoint whose work panics is asked at an address whose last part is a byte that is no text.
+///
+/// Expected behavior:
+/// - the answer is the test's own, its status and its words, of the method and the address as they were sent.
+#[tokio::test]
+async fn a_path_that_is_no_text_is_answered_as_the_endpoints_context_says() {
+    let router = endpoint(
+        THINGS,
+        |_| "paint",
+        unread,
+        |_, _: (String, String), _| async { panic!("the work was begun") },
+    );
+
+    let answer = posted(router, "/v1/orgs/acme/things/%FF?twice=1", "").await;
+
+    let said = "the test's own answer to POST /v1/orgs/acme/things/%FF?twice=1";
+    assert_eq!(answer, (418, said.to_owned()));
+}
+
+/// Returns the status of `response` and the code of the refusal that it holds, none where it holds none.
+async fn code((ending, response): (&'static str, Response)) -> (&'static str, u16, Value) {
+    let status = response.status().as_u16();
+    let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    let body: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(body["command"], "paint", "{ending}: {body}");
+    let error = &body["error"];
+    (
+        ending,
+        status,
+        json!([error["code"].clone(), error["reason"].clone()]),
+    )
+}
+
+/// Work is answered alike under either ending: by its answer, by its refusal, or, where it panicked, as a fault of the program's own.
+///
+/// Scenario: under each of the two endings, work ends in an answer, in the refusal `stale`, and in a panic.
+///
+/// Expected behavior:
+/// - the first is 200, with no refusal; the second is 409 `stale`; and the third is 500 `bug`, for the reason `panicked`;
+/// - each names the command that was asked.
+#[tokio::test]
+async fn work_is_answered_alike_under_either_ending() {
+    let answers = || async { answered("paint", json!({})) };
+    let refuses = || async { Err(Stop::new(Code::Stale, "It moved.", "Read it again.")) };
+    let panics = || async { panic!("marked words") };
+
+    let responses = [
+        ("whole", whole(asked(), answers()).await),
+        ("whole", whole(asked(), refuses()).await),
+        ("whole", whole(asked(), panics()).await),
+        ("ended", ended(asked(), answers()).await),
+        ("ended", ended(asked(), refuses()).await),
+        ("ended", ended(asked(), panics()).await),
+    ];
+
+    let mut found = Vec::new();
+    for response in responses {
+        found.push(code(response).await);
+    }
+    let each = [
+        (200, json!([null, null])),
+        (409, json!(["stale", null])),
+        (500, json!(["bug", "panicked"])),
+    ];
+    let under = |ending| {
+        each.clone()
+            .map(|(status, refusal)| (ending, status, refusal))
+    };
+    assert_eq!(found, [under("whole"), under("ended")].concat());
+}
+
+/// Returns what is told on `told`, once something is or every teller is gone, letting the other tasks run in between.
+async fn next(told: &Receiver<&'static str>) -> Option<&'static str> {
+    loop {
+        match told.try_recv() {
+            Ok(said) => return Some(said),
+            Err(TryRecvError::Disconnected) => return None,
+            Err(TryRecvError::Empty) => yield_now().await,
+        }
+    }
+}
+
+/// Work that is run by an ending, whichever it is.
+type Work = Pin<Box<dyn Future<Output = Result<Response, Stop>> + Send>>;
+
+/// Runs, by `ending`, work that says that it began, and that it ended once its caller has gone. The caller goes as soon as the work has begun. Returns what the work says from then on, none where it was given up.
+async fn said_once_its_caller_is_gone<F>(
+    ending: impl FnOnce(Asked, Work) -> F,
+) -> Option<&'static str>
+where
+    F: Future<Output = Response>,
+{
+    let (tell, told) = channel();
+    let gone = Arc::new(AtomicBool::new(false));
+    let seen = Arc::clone(&gone);
+    let work = async move {
+        tell.send("began").unwrap();
+        while !seen.load(Ordering::SeqCst) {
+            yield_now().await;
+        }
+        tell.send("ended").unwrap();
+        answered("paint", json!({}))
+    };
+
+    let began = tokio::select! {
+        biased;
+        _ = ending(asked(), Box::pin(work)) => panic!("the work ended before its caller went"),
+        began = next(&told) => began,
+    };
+    assert_eq!(began, Some("began"));
+    gone.store(true, Ordering::SeqCst);
+
+    next(&told).await
+}
+
+/// Work under `whole` runs to its end, though its caller goes.
+///
+/// Scenario: under `whole`, work begins, and its caller goes before it has ended.
+///
+/// Expected behavior:
+/// - the work says that it ended.
+#[tokio::test]
+async fn work_that_is_whole_runs_to_its_end_though_its_caller_goes() {
+    assert_eq!(said_once_its_caller_is_gone(whole).await, Some("ended"));
+}
+
+/// Work under `ended` is given up once its caller goes.
+///
+/// Scenario: under `ended`, work begins, and its caller goes before it has ended.
+///
+/// Expected behavior:
+/// - the work is dropped where it stands, and never says that it ended.
+#[tokio::test]
+async fn work_that_ends_with_its_caller_is_given_up_once_the_caller_goes() {
+    assert_eq!(said_once_its_caller_is_gone(ended).await, None);
+}

@@ -1431,7 +1431,6 @@ dependencies = [
  "firstorder-wire",
  "serde",
  "serde_json",
- "tokio",
 ]
 
 [[package]]
