@@ -5,9 +5,13 @@ use firstorder_flow_domain::{Situation, Step};
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{Role, TagAdded, TagId, TagRemoved};
+use wire::flow::{Ending, Occasion};
 use wire::log::Event;
 
-use crate::fixtures::{Log, at, attempt, next_step, person, seq, situation, started, turn};
+use crate::fixtures::{
+    Log, at, attempt, begun, declined, ended, held, next_step, person, sample, seq, situation,
+    started, turn,
+};
 
 /// Returns the line (of the log) that puts the tag `id` on the card.
 fn added(id: &str) -> Event {
@@ -33,6 +37,31 @@ fn held_by(role: Role, ids: &[&str]) -> Situation {
         turns_held_by: ids.collect(),
         ..situation(role)
     }
+}
+
+/// A turn that tells a decline is stopped by a hold of turns alone, though its card is closed, and its stop names the line (of the log) that put the hold's tag on the card.
+///
+/// Scenario: a card is investigated, by the lines 1 and 2, and declined, by the line 3, which drops it; the turn 2, which tells the decline, goes, by the line 4; and `paused`, which holds the card's turns, is added by the line 5. The card is asked its step a minute after noon.
+///
+/// Expected behavior:
+/// - it stops the turn 2 at its first attempt, and names the line 5.
+#[test]
+fn a_hold_that_stops_the_telling_of_a_decline_is_named_on_its_closed_card() {
+    let telling = Log::default()
+        .program(started(1, 1, Kind::Investigate))
+        .program(ended(1, 1, Ending::Completed))
+        .person(0, sample("card.declined"))
+        .program(begun(2, 1, Kind::Investigate, Occasion::Declined))
+        .person(0, added("paused"));
+
+    assert_eq!(
+        next_step(&telling.run(), &held(declined(Role::Dropped)), at(60)),
+        Step::Stop {
+            turn: turn(2),
+            attempt: attempt(1),
+            cause: Some(seq(5)),
+        }
+    );
 }
 
 /// A stop by a hold of turns names the line (of the log) that put the hold's tag on the card, the last that did, and of several holds the earliest; and a stop for anything else names none.
