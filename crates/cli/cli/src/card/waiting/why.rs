@@ -60,7 +60,7 @@ fn answer(program: &Program<'_>, given: &Given<'_>) -> Envelope<Read<CardWhy>> {
     )
 }
 
-/// Returns what may bring `card` on, or show how it goes, where it is as `code` says: a command that takes the line as it stands, once a placeholder is filled where it has one. None where the card waits on the program alone, or on an admin, whose acts no command does yet. A yes to a card, and the removal of a tag that the policy declares, are a person's own act, in a session of theirs, which the board refuses to a laptop's token, whoever its person is; so the card is shown there, and no command is offered that would be refused.
+/// Returns what may bring `card` on, or show how it goes, where it is as `code` says: a command that takes the line as it stands, once a placeholder is filled where it has one. None where the card waits on the program alone, or on an admin, whose acts no command does yet. A yes to a card, and the removal of a tag that the policy declares, are a person's own act, in a session of theirs, which the board refuses to a laptop's token, whoever its person is; so the card is shown there, and no command is offered that an engineer's laptop would be refused. Another's may be, as a reporter's is that hands a card back: the answer does not say the role of who asks, so no command is chosen by it.
 fn onward(card: &str, code: StateCode) -> Vec<NextAction> {
     match code {
         StateCode::Calling
