@@ -10,17 +10,18 @@ use access_application::{Grants, Target};
 use board_domain::etag;
 use board_ports::{Failure, KeptObject, PolicyAndObjects, Store};
 use wire::access::{OrganisationId, Permission};
-use wire::endpoints::{AFTER, Address, LONGEST_ANSWER, PAGE_LIMIT};
+use wire::endpoints::LONGEST_ANSWER;
 use wire::object::{Id, Object};
 use wire::{Code, Page, Refusal};
 
 use crate::act::permitted::asking::Asking;
 use crate::act::permitted::unpermitted;
 use crate::commit::Sender;
-use crate::failed::{Doing, met};
+use crate::failed::read_failed;
 use crate::in_force::access_failed;
 use crate::judging::Judging;
 use crate::policy::{none_kept, read_whole};
+use crate::view::page::guidance;
 
 pub use collected::Collected;
 pub use written::{SentWrite, Then, write_settings};
@@ -28,31 +29,10 @@ pub use written::{SentWrite, Then, write_settings};
 /// Which page of a collection a door asks for.
 #[derive(Clone, Debug)]
 pub struct PageAsked {
-    /// Where the door lists the collection, which a page that was cut names again for the next.
-    pub at: Address,
     /// The id after which the page begins, whether an object has it or not. None where it begins at the first.
     pub after: Option<Id>,
     /// The most objects that the page holds. None where it holds as many as a page may.
     pub limit: Option<usize>,
-}
-
-impl PageAsked {
-    /// Returns what the page, of a collection of `organisation` that holds `total` objects, says where more stand after the last that it lists, `last`: the address of the next page, whole. Where it lists nothing, and so has no last, it says that nothing stands there.
-    fn guidance(&self, organisation: &OrganisationId, total: u32, last: Option<&Id>) -> String {
-        match (last, &self.after) {
-            (Some(last), _) => {
-                let at = self.at.to_string().replace("{org}", organisation.as_str());
-                let limit = self
-                    .limit
-                    .map_or_default(|limit| format!("&{PAGE_LIMIT}={limit}"));
-                format!(
-                    "More of the {total} stand after `{last}`: ask `{at}?{AFTER}={last}{limit}` for the next page."
-                )
-            }
-            (None, Some(after)) => format!("Of the {total} in all, none stands after `{after}`."),
-            (None, None) => "The organisation has none.".to_owned(),
-        }
-    }
 }
 
 /// Returns a unit of `store` in which access's check, on the grants that the unit reads by `access`, says that `sender` holds each of `permissions` at their organisation, under `judging`. Whoever reads an object of the organisation's, or its whole policy, reads it in that unit, and drops it.
@@ -72,18 +52,13 @@ pub(crate) async fn permitted<S: Store, A: Grants<S::Unit>>(
         sender: *sender,
         own: None,
     };
-    let unit = store.begin().await.map_err(failed)?;
+    let unit = store.begin().await.map_err(read_failed)?;
     let (unit, judged) = asking
         .holds_each(access, unit, permissions, Target::Organisation)
         .await
-        .map_err(|failure| failed(access_failed(failure)))?;
+        .map_err(|failure| read_failed(access_failed(failure)))?;
     judged.map_err(|refused| unpermitted(&refused))?;
     Ok(unit)
-}
-
-/// Returns the refusal that a failure of the store answers a read of an object, or of the whole policy.
-pub(crate) fn failed(failure: Failure) -> Box<Refusal> {
-    met(failure, Doing::Reading)
 }
 
 /// Returns the refusal of an address that names no object of its collection that its caller may see, in the one sentence that never says which it was.
@@ -111,12 +86,12 @@ pub async fn read_object<C: Collected, S: Store, A: Grants<S::Unit>>(
     let (unit, kept) = store
         .policy_and_object(unit, C::COLLECTION, &id)
         .await
-        .map_err(failed)?;
+        .map_err(read_failed)?;
     drop(unit);
-    let kept = kept.ok_or_else(none_kept).map_err(failed)?;
-    let (_, policy) = read_whole(&kept.policy).map_err(failed)?;
+    let kept = kept.ok_or_else(none_kept).map_err(read_failed)?;
+    let (_, policy) = read_whole(&kept.policy).map_err(read_failed)?;
     let spec = C::taken(policy).remove(&id).ok_or_else(no_object)?;
-    object(sender.organisation, id, spec, kept.object).map_err(failed)
+    object(sender.organisation, id, spec, kept.object).map_err(read_failed)
 }
 
 /// Returns the page that `asked` names of the collection `C` of the organisation of `sender`, each object as [`read_object`] returns it, in the order of their ids, all of one moment. It holds [`Page::MOST`] objects at the most, and ends before its answer passes [`LONGEST_ANSWER`], but that it always lists one where any stands there, so that whoever goes on from its last, whose id its `after` gives where more follow, always goes on.
@@ -135,14 +110,14 @@ pub async fn list_objects<C: Collected, S: Store, A: Grants<S::Unit>>(
     let (unit, kept) = store
         .policy_and_objects(unit, C::COLLECTION)
         .await
-        .map_err(failed)?;
+        .map_err(read_failed)?;
     drop(unit);
-    let kept = kept.ok_or_else(none_kept).map_err(failed)?;
+    let kept = kept.ok_or_else(none_kept).map_err(read_failed)?;
     let PolicyAndObjects {
         policy,
         objects: mut beside,
     } = kept;
-    let (_, policy) = read_whole(&policy).map_err(failed)?;
+    let (_, policy) = read_whole(&policy).map_err(read_failed)?;
     let all = C::taken(policy)
         .into_iter()
         .map(|(id, spec)| {
@@ -150,7 +125,7 @@ pub async fn list_objects<C: Collected, S: Store, A: Grants<S::Unit>>(
             object(sender.organisation, id, spec, kept)
         })
         .collect::<Result<Vec<Object<C>>, Failure>>()
-        .map_err(failed)?;
+        .map_err(read_failed)?;
     let start = asked
         .after
         .as_ref()
@@ -162,7 +137,14 @@ pub async fn list_objects<C: Collected, S: Store, A: Grants<S::Unit>>(
         limit,
         LONGEST_ANSWER,
         |last| last.id.to_string(),
-        |total, last| asked.guidance(sender.organisation, total, last.map(|object| &object.id)),
+        |total, last| {
+            guidance(
+                total,
+                last,
+                asked.after.as_ref(),
+                "The organisation has none.",
+            )
+        },
     ))
 }
 

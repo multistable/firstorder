@@ -3,6 +3,7 @@
 // refuses a mark `@ts-expect-error` whose line has no error.
 import { expect, test } from "vitest";
 
+import { overviewOf } from "../src/pages/overview/adapter/adapter.ts";
 import { pieceOf } from "../src/pages/piece/adapter/adapter.ts";
 import { sender } from "../src/shell/calls.ts";
 import { addressOf, type WordsOf } from "../src/shell/link.ts";
@@ -47,25 +48,28 @@ test("an address with a word missing does not compile", () => {
 });
 
 /**
- * The piece's adapter gives no port without what the server does not answer.
+ * The piece's adapter gives no port without what the server does not answer, nor does Overview's.
  *
- * Scenario: the adapter is called as a page built for a reader would call it, with nothing for what it
- * lacks, in code that the compiler is to refuse. No server is there to answer it.
+ * Scenario: each is called as a page built for a reader would call it, with nothing for what it lacks, in
+ * code that the compiler is to refuse. No server is there to answer it.
  *
  * Expected behavior:
- * - the compiler refuses the call, so that no page can be drawn by it until it lacks nothing;
+ * - the compiler refuses each call, so that no page can be drawn by it until it lacks nothing;
  * - the call that is made all the same is refused, in the words of the TypeScript client.
  */
 test("the adapter gives no port while it lacks something", async () => {
   const nowhere = { url: "nowhere" };
   const at = { org: "quillmoor", piece: "PLT-28", now: "2026-12-10T14:20:00Z" };
-
-  // @ts-expect-error -- it lacks facts and acts, which the app has no value for
-  await expect(pieceOf(nowhere, at, sender())).resolves.toEqual({
+  const refused = {
     kind: "refused",
     refused: {
       message:
         "The call holds what no request of HTTP can carry to its endpoint, so nothing was sent.",
     },
-  });
+  };
+
+  // @ts-expect-error -- it lacks facts and acts, which the app has no value for
+  await expect(pieceOf(nowhere, at, sender())).resolves.toEqual(refused);
+  // @ts-expect-error -- as above
+  await expect(overviewOf(nowhere, at)).resolves.toEqual(refused);
 });

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What every endpoint reads of a request alike: its method, the token that it shows, and its body.
+//! What every endpoint reads of a request alike: its method, the token that it shows, its query, and its body.
 
 use axum::body::{Body, Bytes, to_bytes};
 use axum::http::{HeaderMap, header};
@@ -27,6 +27,68 @@ pub fn shown(headers: &HeaderMap) -> Option<&str> {
         .to_str()
         .ok()?
         .strip_prefix("Bearer ")
+}
+
+/// A name that a query may hold, once at the most: what its value is, and how it is read into its place.
+pub struct Named<'a> {
+    /// The name.
+    name: &'static str,
+    /// What its value is, as the refusal of another says it.
+    what: &'static str,
+    /// Reads its value into its place, and returns whether it is one. None once the query gave it.
+    read: Option<Reads<'a>>,
+}
+
+/// What reads the text of a value into its place, and returns whether it read one.
+type Reads<'a> = Box<dyn FnOnce(&str) -> bool + 'a>;
+
+impl<'a> Named<'a> {
+    /// Returns the name `name`, whose value is a `what`, as "line's number", which `read` reads into `place`: none where the text that it is given is no such thing.
+    pub fn new<T>(
+        name: &'static str,
+        what: &'static str,
+        read: impl FnOnce(&str) -> Option<T> + 'a,
+        place: &'a mut Option<T>,
+    ) -> Self {
+        let read = Box::new(move |value: &str| {
+            *place = read(value);
+            place.is_some()
+        });
+        Self {
+            name,
+            what,
+            read: Some(read),
+        }
+    }
+}
+
+/// Reads `query`, a request's, by `names`, those that its endpoint reads: each value into its name's place, so that one which the query leaves out leaves its place as it was. A value is its text as the query writes it, with nothing of it decoded, and a name with no `=` has the empty text. The one reader of a query, so that every endpoint takes each name that it reads once at the most, and no other.
+///
+/// # Errors
+///
+/// What `refused` returns of the first thing that the query does wrong, in its own order, given as what follows "The query" in a sentence: it holds a name that is none of `names`; it gives one more than once, whatever its value is then; or it gives one a value that is no such thing.
+pub fn query<const N: usize>(
+    query: Option<&str>,
+    mut names: [Named<'_>; N],
+    refused: impl Fn(&str) -> Stop,
+) -> Result<(), Stop> {
+    let pairs = query.unwrap_or_default().split('&');
+    for pair in pairs.filter(|pair| !pair.is_empty()) {
+        let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
+        let Some(known) = names.iter_mut().find(|known| known.name == name) else {
+            return Err(refused("holds a name that the endpoint does not read"));
+        };
+        let Some(read) = known.read.take() else {
+            return Err(refused(&format!("gives `{name}` more than once")));
+        };
+        if !read(value) {
+            let what = known.what;
+            return Err(refused(&format!(
+                "gives `{name}` a value that is no {what}"
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Returns `body`, which `headers` came with, as its bytes came, read whole where it holds `limit` bytes at most, which the endpoint that asks says. A body that states a greater length is refused before any of it is read, or asked for, and one that does not is refused at its first byte past the limit. What the bytes say is the endpoint's to read.

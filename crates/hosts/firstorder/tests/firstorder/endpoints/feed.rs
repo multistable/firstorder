@@ -98,7 +98,7 @@ async fn a_page_of_the_feed_is_answered_in_lines_to_its_own_organisations_caller
 
 /// A query that holds what the endpoint does not read is refused, and no page is answered in its place.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; its feed is asked for with a name that the query does not hold, `follow` among them; with `after` twice, with no value, as 0 and as no number; and with `card` twice and as a card's key.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; its feed is asked for with a name that the query does not hold, `follow` among them; with `after` twice, as two lines' numbers and as one and then no number, with no value, as 0 and as no number; and with `card` twice and as a card's key.
 ///
 /// Expected behavior:
 /// - each is 422 `bad_request`, in an envelope that the contract admits, whose sentence says which of the three it is and what the query holds;
@@ -116,6 +116,7 @@ async fn a_query_that_the_feed_does_not_read_is_refused() {
         ("?follow=true", unread),
         ("?expect=1", unread),
         ("?after=1&after=2", "gives `after` more than once"),
+        ("?after=1&after=first", "gives `after` more than once"),
         ("?after", number),
         ("?after=0", number),
         ("?after=first", number),
