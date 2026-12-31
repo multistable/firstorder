@@ -9,6 +9,7 @@ use access_application::{
 };
 use serde_json::json;
 
+use crate::ALL;
 use crate::told::{Case, Told};
 use crate::why::{NotBack, NotBegun};
 
@@ -142,5 +143,18 @@ fn a_page_reads_the_same_in_its_address_and_in_its_answer() {
                 reason.unwrap_or_default()
             )
         );
+    }
+}
+
+/// An answer names what was asked by the method and the path that it was asked by.
+///
+/// Scenario: the words of each of the four addresses are read beside the address.
+///
+/// Expected behavior:
+/// - each are the method and the path, as an address is written.
+#[test]
+fn each_address_is_named_by_its_method_and_its_path() {
+    for at in ALL {
+        assert_eq!(at.words, at.address.to_string());
     }
 }

@@ -19,10 +19,9 @@ use std::sync::Arc;
 use access_application::{Browsers, Expected, Issuer};
 use axum::Router;
 use axum::extract::Request;
-use axum::http::{HeaderValue, header};
+use axum::http::{self, HeaderValue, Uri, header};
 use axum::response::Response;
-use axum::routing::on;
-use firstorder_http::{Asked, PublicAddress, Stop, filter, refused, unended};
+use firstorder_http::{Asked, PublicAddress, Stop, endpoint, refused, whole};
 use wire::Code;
 use wire::access::OrganisationId;
 use wire::endpoints::{Address, Method};
@@ -42,29 +41,53 @@ pub const PAGE: &str = "/sign-in";
 /// The path of the program's first page, which a browser is sent to once its person is signed in.
 const FIRST_PAGE: &str = "/";
 
+/// One of the addresses, with the words by which its answer names what was asked: its method and its path, since no command of the program's asks it.
+#[derive(Clone, Copy)]
+struct At {
+    /// The address.
+    address: Address,
+    /// The words.
+    words: &'static str,
+}
+
 /// Where a browser goes to begin.
-const BEGIN_AT: Address = Address {
-    method: Method::Get,
-    path: LOGIN,
+const BEGIN_AT: At = At {
+    address: Address {
+        method: Method::Get,
+        path: LOGIN,
+    },
+    words: "GET /v1/login",
 };
 
 /// Where a page of the app begins for a person who shows the code of an invitation.
-const BEGIN_BY_CODE_AT: Address = Address {
-    method: Method::Post,
-    path: LOGIN,
+const BEGIN_BY_CODE_AT: At = At {
+    address: Address {
+        method: Method::Post,
+        path: LOGIN,
+    },
+    words: "POST /v1/login",
 };
 
 /// Where a browser comes back.
-const BACK_AT: Address = Address {
-    method: Method::Get,
-    path: BACK,
+const BACK_AT: At = At {
+    address: Address {
+        method: Method::Get,
+        path: BACK,
+    },
+    words: "GET /v1/login/callback",
 };
 
 /// Where a page of the app signs its browser out.
-const LOGOUT_AT: Address = Address {
-    method: Method::Post,
-    path: LOGOUT,
+const LOGOUT_AT: At = At {
+    address: Address {
+        method: Method::Post,
+        path: LOGOUT,
+    },
+    words: "POST /v1/logout",
 };
+
+/// Every one of them.
+const ALL: [At; 4] = [BEGIN_AT, BEGIN_BY_CODE_AT, BACK_AT, LOGOUT_AT];
 
 /// Whom a program signs people in by, the same for every organisation that it serves.
 pub struct SignsIn<I> {
@@ -102,34 +125,34 @@ where
         draw,
     });
     Router::new()
-        .merge(mounted(BEGIN_AT, &parts, login::begun))
+        .merge(mounted(BEGIN_AT, &parts, |parts, _, request| {
+            login::begun(parts, request)
+        }))
         .merge(mounted(BEGIN_BY_CODE_AT, &parts, login::begun_by_code))
-        .merge(mounted(BACK_AT, &parts, back::came_back))
+        .merge(mounted(BACK_AT, &parts, |parts, _, request| {
+            back::came_back(parts, request)
+        }))
         .merge(mounted(LOGOUT_AT, &parts, logout::signed_out))
 }
 
 /// Returns the same addresses for a program that is told of no issuer: each answers `bad_request`, with `fix`, which says how the program is told of one, and reads nothing of the request, its cookies as little as the rest.
 pub fn no_issuer(fix: &str) -> Router {
-    let all = [BEGIN_AT, BEGIN_BY_CODE_AT, BACK_AT, LOGOUT_AT];
-    all.into_iter().fold(Router::new(), |router, at| {
+    ALL.into_iter().fold(Router::new(), |router, at| {
         let stop = Stop::new(
             Code::BadRequest,
             "This program is told of no issuer, so nobody signs in to it from a browser.",
             fix,
         );
-        let handler = move |request: Request| {
-            let asked = Asked::new(&at.to_string(), at, request.uri());
-            ready(unshared(refused(&asked, stop.clone())))
-        };
-        router.route(at.path, on(filter(at.method), handler))
+        let work = |asked: Asked, (): (), _: Request| ready(unshared(refused(&asked, stop)));
+        router.merge(endpoint(at.address, move |(): &()| at.words, unread, work))
     })
 }
 
-/// Returns the address `at` alone, which answers a request as `work` does on `parts`. Its envelope names what was asked by the method and the path, since no command of the program's asks it.
+/// Returns the address `at` alone, which answers a request as `work` does on `parts`, and to its end though the browser goes: a page that signs out and is closed at once is signed out, and the log line of a request that failed is written whether or not the browser is still there.
 fn mounted<I, M, F>(
-    at: Address,
+    at: At,
     parts: &Arc<Parts<I, M>>,
-    work: fn(Arc<Parts<I, M>>, Request) -> F,
+    work: fn(Arc<Parts<I, M>>, Asked, Request) -> F,
 ) -> Router
 where
     I: Send + Sync + 'static,
@@ -137,27 +160,16 @@ where
     F: Future<Output = Result<Response, Stop>> + Send + 'static,
 {
     let parts = Arc::clone(parts);
-    let handler = move |request: Request| {
-        let asked = Asked::new(&at.to_string(), at, request.uri());
-        let work = work(Arc::clone(&parts), request);
+    let work = move |asked: Asked, (): (), request: Request| {
+        let work = work(parts, asked.clone(), request);
         async move { unshared(whole(asked, work).await) }
     };
-    Router::new().route(at.path, on(filter(at.method), handler))
+    endpoint(at.address, move |(): &()| at.words, unread, work)
 }
 
-/// Runs `work`, which does what was `asked`, to its end, though its browser goes, and returns its answer, or, for work that did not end, the `bug` that [`unended`] says: a page that signs out and is closed at once is signed out. The work is a task of its own, which a second task waits for: that one writes the answer, so that the log line of a request that failed, by a panic too, is written whether or not the browser is still there.
-async fn whole(
-    asked: Asked,
-    work: impl Future<Output = Result<Response, Stop>> + Send + 'static,
-) -> Response {
-    let answering = asked.clone();
-    let answer = async move {
-        let ended = tokio::spawn(work).await;
-        let done = ended.unwrap_or_else(|error| Err(unended(Some(&error))));
-        done.unwrap_or_else(|stop| refused(&answering, stop))
-    };
-    let written = tokio::spawn(answer).await;
-    written.unwrap_or_else(|error| refused(&asked, unended(Some(&error))))
+/// Answers a request a part of whose path is no text. None of these paths has a part that a request writes, so no request is answered so.
+fn unread(method: &http::Method, uri: &Uri) -> Response {
+    firstorder_http::unread(method, uri, "a part", "Ask for the path as it is written.")
 }
 
 /// Returns `answer` as one that nothing between keeps, and whose own address the browser names to no page that it goes to next.

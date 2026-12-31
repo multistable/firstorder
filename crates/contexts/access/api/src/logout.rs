@@ -11,20 +11,21 @@ use firstorder_http::{Asked, Cookie, Stop, answered, from_our_page};
 use serde::Serialize;
 use wire::access::OrganisationId;
 
+use crate::Parts;
 use crate::told::not_signed_out;
-use crate::{LOGOUT_AT, Parts};
 
 /// What a page is answered whose browser is signed out: there is nothing to say of it.
 #[derive(Serialize)]
 struct SignedOut {}
 
-/// Signs out the browser of `request`. One that is signed in as nobody, or shows a cookie that is no sign-in's, is signed out already, and is answered as one that was not.
+/// Signs out the browser of `request`, and answers what was `asked`. One that is signed in as nobody, or shows a cookie that is no sign-in's, is signed out already, and is answered as one that was not.
 ///
 /// # Errors
 ///
 /// `bad_request` where the request does not come from a page of the program's own; and what [`not_signed_out`] says where the store failed, and then the browser keeps its cookie, since the sign-in may stand.
 pub(crate) async fn signed_out<I, B, M>(
     parts: Arc<Parts<I, M>>,
+    asked: Asked,
     request: Request,
 ) -> Result<Response, Stop>
 where
@@ -32,7 +33,6 @@ where
     B: Browsers,
     M: Fn(&OrganisationId) -> B + Send + Sync,
 {
-    let asked = Asked::new(&LOGOUT_AT.to_string(), LOGOUT_AT, request.uri());
     from_our_page(request.headers(), &parts.signs_in.public)?;
     let shown = Cookie::SignIn.shown(request.headers());
     let held = shown.and_then(|text| SignInSecret::read_beside(text).ok());

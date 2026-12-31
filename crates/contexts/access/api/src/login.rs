@@ -15,7 +15,7 @@ use wire::access::OrganisationId;
 
 use crate::told::{sent_to, turned_away};
 use crate::why::NotBegun;
-use crate::{BEGIN_BY_CODE_AT, Draw, Parts};
+use crate::{Draw, Parts};
 
 /// The most bytes that a page's request to begin holds: an organisation's id and a code are far fewer.
 const LIMIT: usize = 1_024;
@@ -72,13 +72,14 @@ where
     }
 }
 
-/// Begins to sign in, for a page of the app that calls here with an organisation's id and the code of an invitation, and answers it the address at the issuer to go to.
+/// Begins to sign in, for a page of the app that calls here with an organisation's id and the code of an invitation, and answers what was `asked` with the address at the issuer to go to.
 ///
 /// # Errors
 ///
 /// `bad_request` where the request does not come from a page of the program's own, or its body is not what a page sends; and what [`NotBegun::stop`] says where the sign-in did not begin.
 pub(crate) async fn begun_by_code<I, B, M>(
     parts: Arc<Parts<I, M>>,
+    asked: Asked,
     request: Request,
 ) -> Result<Response, Stop>
 where
@@ -86,11 +87,6 @@ where
     B: Browsers,
     M: Fn(&OrganisationId) -> B + Send + Sync,
 {
-    let asked = Asked::new(
-        &BEGIN_BY_CODE_AT.to_string(),
-        BEGIN_BY_CODE_AT,
-        request.uri(),
-    );
     let (head, sent) = request.into_parts();
     from_our_page(&head.headers, &parts.signs_in.public)?;
     let sent = body(&head.headers, sent, LIMIT).await?;
