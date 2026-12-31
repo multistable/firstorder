@@ -14,7 +14,7 @@ use wire::object::Id;
 
 use crate::{
     Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, ListReader,
-    ListedCards, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay, Wanted,
+    ListedAsks, ListedCards, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay, Wanted,
 };
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
@@ -26,7 +26,7 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`]. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, its order among them, and writes nothing.
 ///
-/// The reads that need no unit, [`Store::read_card`], [`Store::read_numbered`], [`Store::linked`], [`Store::listed`], [`Store::follow`], [`Store::page`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
+/// The reads that need no unit, [`Store::read_card`], [`Store::read_numbered`], [`Store::linked`], [`Store::listed`], [`Store::asks`], [`Store::follow`], [`Store::page`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
 pub trait Store: Send + Sync {
     /// A unit of the store. Another context's store that names the same unit writes in it, so that what it keeps is kept or lost with the board's lines. Dropped before [`Store::finish`], it writes nothing.
     type Unit: Send;
@@ -122,7 +122,7 @@ pub trait Store: Send + Sync {
         wanted: &Wanted,
     ) -> impl Future<Output = Result<(Self::Unit, Facts), Failure>> + Send;
 
-    /// Writes `lines`, in their order, and returns them as the log holds them. It locks the head, last of the unit's locks, and holds it until the unit finishes; gives each line the next `seq` under it, never one taken from a sequence, the next revision of its card, where it names one, and the unit's time; keeps with it a salt drawn for it alone, the digest of the line before it, none for an organisation's first, and its own digest, as the board's domain works each out; keeps of each card that the lines touch its board, its number and its revision, and what a list tells of it (`board_domain::Listed`) and whether it is open, all as its lines then fold, since a card is read by folding its lines and a list folds none; of a card that holds a line that this program cannot read, it moves the revision alone; and moves each board's next number on by the cards that the lines create.
+    /// Writes `lines`, in their order, and returns them as the log holds them. It locks the head, last of the unit's locks, and holds it until the unit finishes; gives each line the next `seq` under it, never one taken from a sequence, the next revision of its card, where it names one, and the unit's time; keeps with it a salt drawn for it alone, the digest of the line before it, none for an organisation's first, and its own digest, as the board's domain works each out; keeps of each card that the lines touch its board, its number and its revision, what a list tells of it (`board_domain::Listed`), which of its asks wait and for whom (`board_domain::WaitingAsk`) and whether it is open, all as its lines then fold, since a card is read by folding its lines and a list folds none; of a card that holds a line that this program cannot read, it moves the revision alone; and moves each board's next number on by the cards that the lines create.
     ///
     /// # Errors
     ///
@@ -254,6 +254,19 @@ pub trait Store: Send + Sync {
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<ListedCards, Failure>> + Send;
 
+    /// Returns the asks that are not settled on the open cards that `reader` reads: those that wait for `reader`, as the board's domain says whom an ask waits for, or, where `card` is given, every one of that card, whomever it waits for. The one put first comes first, by the instant of the line that put it and then by the line's number, at most `limit` of them and none but those that come after the line `after` in that order, from the first where it is absent; and beside them are how many the whole list holds, the boards that hold them and the log's head, all read at one moment and narrowed by one rule. Which asks wait, and for whom, it reads from what a unit kept of each card, and folds none, so that a card of which nothing of this is kept, as an earlier program leaves it, has none in the list; and what each says it reads from the line that put it, as the line then stands. An ask whose line has a time that this program cannot count is not in the list; one whose line does not read, or that a newer program wrote in a shape that this one does not know, is, with the line as [`Store::follow`] answers it.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where what the store keeps of a card for a list does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn asks(
+        &self,
+        reader: &ListReader,
+        card: Option<CardId>,
+        after: Option<Seq>,
+        limit: NonZeroU16,
+    ) -> impl Future<Output = Result<ListedAsks, Failure>> + Send;
+
     /// Returns the lines after `after`, from the first where it is absent, in `seq` order and at most `limit` of them, with the head, outside any unit. It answers only lines whose unit was kept, so a follower never passes a line that is kept later. A line that does not read is answered as [`Fed::Unread`](crate::Fed::Unread), and the lines after it follow. A follower keeps its own place, and asks again for more.
     ///
     /// # Errors
@@ -288,7 +301,7 @@ pub trait Store: Send + Sync {
         limit: NonZeroU16,
     ) -> impl Future<Output = Result<Chained, Failure>> + Send;
 
-    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, what a list tells of it and its links among it, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it. A line that does not read ends nothing: it is named, and its card is left unfolded.
+    /// Folds every card from its lines, outside any unit, and compares each fold with the card as kept, what a list tells of it, which of its asks wait and its links among it, reading the lines and what is kept of each card in one snapshot. A card that holds a line of a kind or a shape that this program does not know is counted, and left unfolded, as [`Store::read_card`] leaves it. A line that does not read ends nothing: it is named, and its card is left unfolded.
     ///
     /// # Errors
     ///

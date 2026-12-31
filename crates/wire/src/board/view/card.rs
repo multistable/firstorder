@@ -270,7 +270,7 @@ impl Sample for CardView {
             links: LinkAdded::samples(),
             comments: comments(),
             files: FileAttached::samples(),
-            asks: asks(),
+            asks: AskView::samples(),
             checks: CheckSet::samples()
                 .into_iter()
                 .map(|set| CheckView {
@@ -323,37 +323,39 @@ fn comments() -> Vec<CommentView> {
     ]
 }
 
-/// Returns the samples' asks: one answered, as it was put, and one private, without it.
-fn asks() -> Vec<AskView> {
-    vec![
-        AskView {
-            ask: AskPut::samples().remove(0).ask,
-            to: AskPut::samples().remove(0).to,
-            private: AskPut::samples().remove(0).private,
-            put: Some(AskPut {
-                question: "Does the export keep the policy column?\u{e0041}".to_owned(),
-                ..AskPut::samples().remove(0)
-            }),
-            put_hides: true,
-            asker: ActorId::numbered(5),
-            shown: Some(Time::sample()),
-            settled: Some(Settling::Answered.into()),
-            option: AskPut::samples()
-                .remove(0)
-                .options
-                .first()
-                .map(|option| option.key.clone()),
-        },
-        AskView {
-            ask: AskId::numbered(53),
-            to: Addressee::Engineer.into(),
-            private: true,
-            put: None,
-            put_hides: false,
-            asker: ActorId::numbered(5),
-            shown: None,
-            settled: None,
-            option: None,
-        },
-    ]
+impl Sample for AskView {
+    /// Returns an ask answered, as it was put, and one private, without it.
+    fn samples() -> Vec<Self> {
+        vec![
+            Self {
+                ask: AskPut::samples().remove(0).ask,
+                to: AskPut::samples().remove(0).to,
+                private: AskPut::samples().remove(0).private,
+                put: Some(AskPut {
+                    question: "Does the export keep the policy column?\u{e0041}".to_owned(),
+                    ..AskPut::samples().remove(0)
+                }),
+                put_hides: true,
+                asker: ActorId::numbered(5),
+                shown: Some(Time::sample()),
+                settled: Some(Settling::Answered.into()),
+                option: AskPut::samples()
+                    .remove(0)
+                    .options
+                    .first()
+                    .map(|option| option.key.clone()),
+            },
+            Self {
+                ask: AskId::numbered(53),
+                to: Addressee::Engineer.into(),
+                private: true,
+                put: None,
+                put_hides: false,
+                asker: ActorId::numbered(5),
+                shown: None,
+                settled: None,
+                option: None,
+            },
+        ]
+    }
 }

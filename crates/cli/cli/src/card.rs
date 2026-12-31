@@ -35,7 +35,9 @@ use client::{Client, Read, Stop};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
-use wire::board::{ActorId, Addressee, AskId, CommandKey, CommentId, Committed, Role, UuidId};
+use wire::board::{
+    ActorId, Addressee, AskId, CardId, CommandKey, CommentId, Committed, Role, UuidId,
+};
 use wire::{Code, Envelope, NextAction, Param, Refusal};
 
 use crate::Refused;
@@ -108,7 +110,7 @@ pub(crate) fn comment_of(flag: &'static str, word: &str) -> Result<CommentId, Un
 /// The id of an ask on the card of a line.
 const ASK: Written = an_id::<AskId>("as `card show` of the card gives it under `asks`");
 
-/// `--ask`, the ask on the card of the line that a command settles, by its id, as [`ask_of`] reads it.
+/// `--ask`, the ask on the card of the line that a command settles or shows, by its id, as [`ask_of`] reads it.
 pub(crate) const NAMING_AN_ASK: Flag = Flag::written("--ask", ASK).required();
 
 /// Returns the ask that `word`, the value of `--ask`, names by its id.
@@ -377,6 +379,21 @@ pub(crate) fn called<R>(
             Envelope::passed(&line, refusal, fix, next).with_args(args)
         }
     }
+}
+
+/// Returns the id of the card that `named`, the value of `--card` of a line that reads a list, names, where it is given: the id itself, or, for a key, the id of the card that `client` reads by it, since the endpoint of a list takes an id alone.
+///
+/// # Errors
+///
+/// As [`Client::card`].
+pub(crate) fn by_id(client: &Client<'_>, named: Option<&str>) -> Result<Option<CardId>, Box<Stop>> {
+    let Some(named) = named else {
+        return Ok(None);
+    };
+    if let Ok(id) = named.parse() {
+        return Ok(Some(id));
+    }
+    client.card(named).map(|card| Some(card.value.id))
 }
 
 /// Returns `card show` of `card`, as a next action.

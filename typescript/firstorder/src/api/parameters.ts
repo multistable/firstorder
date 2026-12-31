@@ -2,6 +2,7 @@
 // Written from `contracts/api.json`, and never by hand, by:
 //     pnpm --dir typescript/firstorder run generate
 
+import type * as asksPage from "../contracts/asks-page.ts";
 import type * as cardsPage from "../contracts/cards-page.ts";
 import type * as commands from "../contracts/commands.ts";
 import type * as feed from "../contracts/feed.ts";
@@ -95,4 +96,14 @@ export interface OfType {
 /** The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest. */
 export interface AfterCard {
   afterCard?: string;
+}
+
+/** The one open card whose asks the list holds, by its id: every one that is not settled, whomever it waits for. Without it the list is of the asks that wait for the caller, on every open card that they may read. */
+export interface AsksOfCard {
+  asksOfCard?: asksPage.CardId;
+}
+
+/** The ask after which the page begins, the one put first first, by the number of the line that put it: the `after` of the page before, which holds its place though that ask was settled since. Without it the page begins at the one put first. */
+export interface AfterAsk {
+  afterAsk?: string;
 }

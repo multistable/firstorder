@@ -59,7 +59,7 @@ impl Answering {
         }
     }
 
-    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; for a read of the list of cards, `list`, with each thing that may narrow it, its `after` and its `limit`; for a read of the feed, `feed`, with its `after` and its `card`; for the read of the policy, which carries nothing, the text `policy` alone; and, for a call of a pool, `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`.
+    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; for a read of the list of cards, `list`, with each thing that may narrow it, its `after` and its `limit`; for one of the list of asks, `asks`, with its `card`, its `after` and its `limit`; for a read of the feed, `feed`, with its `after` and its `card`; for the read of the policy, which carries nothing, the text `policy` alone; and, for a call of a pool, `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`.
     #[must_use]
     pub fn calls(&self) -> Vec<Value> {
         self.calls.borrow().clone()
@@ -82,6 +82,9 @@ impl Transport for Answering {
                 after,
                 limit,
             } => list(filter, after, limit),
+            Call::Asks { card, after, limit } => {
+                json!({"asks": {"card": card, "after": after, "limit": limit}})
+            }
             Call::Feed { after, card } => json!({"feed": {"after": after, "card": card}}),
             Call::Policy => json!("policy"),
             Call::Register { pool, call } => json!({"pool": pool, "register": call}),
