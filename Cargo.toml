@@ -32,6 +32,7 @@ members = [
     "crates/contexts/landing/ports",
     "crates/hosts/firstorder",
     "crates/http",
+    "crates/mechanisms/credential-text",
     "crates/mechanisms/diffs",
     "crates/mechanisms/hidden-text",
     "crates/mechanisms/sessions",
@@ -78,6 +79,7 @@ board-infrastructure = { package = "firstorder-board-infrastructure", path = "cr
 board-ports = { package = "firstorder-board-ports", path = "crates/contexts/board/ports" }
 cli = { package = "firstorder-cli", path = "crates/cli/cli" }
 client = { package = "firstorder-client", path = "crates/cli/client" }
+credential-text = { package = "firstorder-credential-text", path = "crates/mechanisms/credential-text" }
 diffs = { package = "firstorder-diffs", path = "crates/mechanisms/diffs" }
 # This one goes by its package's name, and not by its folder's: `http` is a crate from outside, which two crates here name and `axum` hands on.
 firstorder-http = { package = "firstorder-http", path = "crates/http" }
