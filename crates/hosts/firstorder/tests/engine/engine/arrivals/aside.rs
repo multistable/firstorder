@@ -151,14 +151,14 @@ async fn a_failure_that_is_not_the_arrivals_own_is_not_counted() {
     assert_eq!((before, third), (0, Some(1)));
 }
 
-/// A claim whose arrival is set aside leaves its turn without a limit, and its card is not due when the claim would lapse.
+/// A claim whose arrival is set aside leaves its turn without a limit, and its card is not due when the claim would lapse, but only an hour before the last time of its work order, when an offer that still stood would be written anew.
 ///
 /// Scenario: the engine begins a card's turn, follows its log and advances the card, which no pool has claimed yet. The pool claims the attempt, and the body of the arrival that tells it is written by hand as `{}`: the engine fails to take it three times. The pool is not heard again, no other line is written, and the engine advances the card once, [`LAPSES_AFTER`] seconds after the claim.
 ///
 /// Expected behavior:
 /// - before the claim, the card waits until no time;
-/// - the third failure sets the arrival aside: no claim is written, and no card is due within a day, past the claim's lapse and a turn's limit;
-/// - the advance lapses the claim and asks the attempt to go; no card is due within a day still, and the card's log holds its turn's start last, and no end.
+/// - the third failure sets the arrival aside: no claim is written, and no card is due within 23 hours of the offer, past the claim's lapse and a turn's limit; the card is due then;
+/// - the advance lapses the claim and asks the attempt to go; no card is due within a day then, and the card's log holds its turn's start last, and no end.
 #[tokio::test]
 async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     let (mut both, lease) = begun(1).await;
@@ -174,7 +174,8 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     both.unread().await;
     let aside = both.fails_thrice(11, lease).await;
     both.follow(14, lease, MANY).await;
-    let due = both.due(DAY).await;
+    // The attempt was offered at 8 s, to be started within a day.
+    let due = [both.due(82_807).await, both.due(82_808).await];
 
     // The claim was last heard of as the attempt was offered, at 8 s.
     let lapsed = both.advanced(8 + LAPSES_AFTER, lease, made).await;
@@ -184,7 +185,7 @@ async fn a_claim_set_aside_leaves_its_turn_without_a_limit() {
     both.remove().await;
 
     assert_eq!(waits, Advanced::Waits { until: None });
-    assert_eq!((aside, due), (set_aside(1).to_vec(), vec![]));
+    assert_eq!((aside, due), (set_aside(1).to_vec(), [vec![], vec![made]]));
     assert_eq!(lapsed, Advanced::Turned(Turned::Lapsed(reference(1, 1))));
     assert_eq!(
         (kept, after),

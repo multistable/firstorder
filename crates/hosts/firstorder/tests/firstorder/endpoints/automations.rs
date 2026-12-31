@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an automation's live token opens over HTTP, as `serve` answers it: the endpoints that a laptop's opens but the one that makes a pool, by which it reads the organisation's settings and its tags, acts on no card and reads neither a card nor the feed. The token is one that `automation create` made, read from the file that it wrote.
+//! What an automation's live token opens over HTTP, as `serve` answers it: the endpoints that a laptop's opens but the one that makes a pool, by which it reads the organisation's settings, its tags, its boards as they are configured and its policy whole, acts on no card and reads neither a card nor the feed. The token is one that `automation create` made, read from the file that it wrote.
 
 use serde_json::{Value, json};
 

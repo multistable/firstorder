@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The files that a front's keys are read from: those that are read, and each that is refused, with how it is mended and with nothing of what it holds.
+//! The files that the keys of the program's two parts are read from: those that are read, and each that is refused, with how it is mended and with nothing of what it holds.
 
 use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
@@ -12,11 +12,17 @@ use wire::{Code, Open};
 
 use super::super::tests::{Folder, PUBLISHED, drawn};
 use super::super::{Keys, PUBLIC_HALF};
-use super::{Half, Unfit};
+use super::{Half, Signer, Unfit};
 use crate::refused::parts;
 
 /// The command that makes a key's file, written out: it is run as it stands, so each of its words counts.
 const MAKES: &str = "(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > signing-key.pem)";
+
+/// The command that makes the file of an engine's key, written out.
+const MAKES_ENGINES: &str = "(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > order-signing-key.pem)";
+
+/// The private half of the front's key.
+const PRIVATE: Half = Half::Private(Signer::Front);
 
 /// The command that writes a key's public half to a file, written out.
 const WRITES: &str =
@@ -68,8 +74,8 @@ fn a_keys_file_is_read_only_where_it_is_its_owners_alone() {
     ];
     let public = [0o644, 0o444, 0o664, 0o646];
 
-    let of_its_own = read(Half::Private, &private, USER, USER);
-    let of_roots = [USER, 0].map(|user| read(Half::Private, &private, 0, user));
+    let of_its_own = read(PRIVATE, &private, USER, USER);
+    let of_roots = [USER, 0].map(|user| read(PRIVATE, &private, 0, user));
     let publics = [(USER, USER), (0, USER), (0, 0)]
         .map(|(owner, user)| read(Half::Public, &public, owner, user));
     assert_eq!(of_its_own, [0o600, 0o400]);
@@ -77,7 +83,7 @@ fn a_keys_file_is_read_only_where_it_is_its_owners_alone() {
     assert_eq!(publics, [[0o644, 0o444]; 3]);
 
     for user in [USER, 0] {
-        for (half, rights) in [(Half::Private, &private[..]), (Half::Public, &public)] {
+        for (half, rights) in [(PRIVATE, &private[..]), (Half::Public, &public)] {
             let told = judged(half, rights, ANOTHER, user);
             assert!(
                 told.iter().all(|(_, why)| *why == Some(Unfit::Anothers)),
@@ -85,8 +91,8 @@ fn a_keys_file_is_read_only_where_it_is_its_owners_alone() {
             );
         }
     }
-    let shared = [(USER, USER), (0, USER), (0, 0)]
-        .map(|(owner, user)| Half::Private.unfit(0o604, owner, user));
+    let shared =
+        [(USER, USER), (0, USER), (0, 0)].map(|(owner, user)| PRIVATE.unfit(0o604, owner, user));
     let [own, roots, own_of_root] = shared.map(Option::unwrap);
     assert_eq!(
         [own, roots, own_of_root],
@@ -167,9 +173,9 @@ fn what_is_no_file_and_what_others_may_use_are_each_refused_with_how_to_mend_it(
 fn a_file_that_another_user_has_to_mend_is_refused_in_words_that_say_who() {
     let path = Path::new("/keys/one.pem");
     let refused = [
-        (Half::Private, Unfit::Anothers),
+        (PRIVATE, Unfit::Anothers),
         (Half::Public, Unfit::Anothers),
-        (Half::Private, Unfit::SharedByRoot),
+        (PRIVATE, Unfit::SharedByRoot),
     ]
     .map(|(half, why)| parts(&half.barred(path, why)));
 
@@ -196,6 +202,60 @@ fn a_file_that_another_user_has_to_mend_is_refused_in_words_that_say_who() {
         ),
     ];
     assert_eq!(refused, expected);
+}
+
+/// The file of an engine's key is read as the front's is, and is refused for the same reasons in the same words, under its own flag, and with the command that makes a file of its own name, so that nobody is told to give the engine the front's key.
+///
+/// Scenario: a key is read as an engine's, and then again once others may read its file; a text of no PEM is read as one, and a path where no file is; and the refusals of another user's file and of one of root's that everybody may read are each asked for by its reason, for each part.
+///
+/// Expected behavior:
+/// - the key is read while its owner alone may read it;
+/// - each refusal of the engine's names `--order-signing-key`, and is the front's, word for word, once that flag, the name of the file to make and the command that makes it are changed to the front's own;
+/// - the four that ask for another key each give the whole command that makes the engine's.
+#[test]
+fn an_engines_key_is_read_as_the_fronts_is_and_refused_by_its_own_flag() {
+    let folder = Folder::new("engines");
+    let [private, _] = folder.key("key");
+    let text = folder.path().join("text.key");
+    fs::write(&text, "tapir\n").unwrap();
+    fs::set_permissions(&text, Permissions::from_mode(0o600)).unwrap();
+    let nowhere = folder.path().join("nowhere.key");
+    let read = Keys::read_engines(&private).map(|_| ());
+    fs::set_permissions(&private, Permissions::from_mode(0o644)).unwrap();
+
+    let files = [&private, &text, &nowhere];
+    let refused = |signer: Signer| {
+        let read = files.map(|path| match signer {
+            Signer::Front => Keys::read(path, None).unwrap_err(),
+            Signer::Engine => Keys::read_engines(path).unwrap_err(),
+        });
+        let barred = [Unfit::Anothers, Unfit::SharedByRoot]
+            .map(|why| Half::Private(signer).barred(&private, why));
+        read.into_iter().chain(barred).map(|why| parts(&why))
+    };
+    let engines: Vec<_> = refused(Signer::Engine).collect();
+    let fronts: Vec<_> = refused(Signer::Front).collect();
+
+    assert!(read.is_ok());
+    let as_the_fronts = engines.iter().map(|(code, message, fix, details)| {
+        let own = |text: &str| {
+            text.replace("--order-signing-key", "--signing-key")
+                .replace("order-signing-key.pem", "signing-key.pem")
+        };
+        let details: Value = serde_json::from_str(&own(&details.to_string())).unwrap();
+        (code.clone(), own(message), own(fix), details)
+    });
+    assert_eq!(as_the_fronts.collect::<Vec<_>>(), fronts);
+    for (_, message, _, _) in &engines {
+        assert!(
+            message.starts_with("What `--order-signing-key` names"),
+            "{message}"
+        );
+    }
+    let making = engines
+        .iter()
+        .map(|(_, _, fix, _)| fix.contains(MAKES_ENGINES));
+    assert_eq!(making.collect::<Vec<_>>(), [true, true, false, true, true]);
 }
 
 /// What a flag gives by which no file is opened is never said back, since it may be a key's own text, given in its file's place.

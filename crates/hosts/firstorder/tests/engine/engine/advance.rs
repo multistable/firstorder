@@ -32,15 +32,16 @@ use wire::log::Event;
 use wire::object::Id;
 use wire::{Open, Sample, Time};
 
+use super::offers::EngineKey;
 use super::{Both, at, card, line};
 use crate::policy::policy;
 
-/// The engine's parts in one organisation, over the board's store `B`.
+/// The engine's parts in one organisation, over the board's store `B`, which signs its work orders by [`EngineKey`].
 pub(super) type Parts<B> =
-    EngineParts<B, FlowStore, PostgresAttempts, PostgresEffects, AccessStore>;
+    EngineParts<B, FlowStore, PostgresAttempts, PostgresEffects, AccessStore, EngineKey>;
 
 impl Both {
-    /// Returns the engine's parts in the organisation, over `board`, the board's store as the test gives it, as the platform's actor; landing reads no forge.
+    /// Returns the engine's parts in the organisation, over `board`, the board's store as the test gives it, as the platform's actor, which signs its work orders by [`EngineKey`]; landing reads no forge.
     pub(super) fn parts<B>(&self, board: B) -> Parts<B> {
         EngineParts {
             board,
@@ -49,6 +50,7 @@ impl Both {
             effects: self.effects(),
             access: self.access(),
             landing: Landing::new(Scripted::default()).into(),
+            signatures: EngineKey::held(),
             organisation: self.organisation.clone(),
             actor: platform(),
         }
@@ -125,7 +127,7 @@ fn investigated(card: CardId) -> [Line; 2] {
 }
 
 /// Returns the lines of an investigation's first turn on `card`, started and then ended by the program as `how` says.
-fn investigation(card: CardId, how: impl Into<Open<Ending>>) -> [Line; 2] {
+pub(super) fn investigation(card: CardId, how: impl Into<Open<Ending>>) -> [Line; 2] {
     [
         engine_line(
             card,
@@ -157,7 +159,7 @@ pub(super) fn left_investigation() -> Advanced {
 }
 
 /// Returns the answer that leaves the beginning of a card's first turn, of `kind`, in session 1, since the organisation has no pool.
-fn left_first(kind: Kind) -> Advanced {
+pub(super) fn left_first(kind: Kind) -> Advanced {
     Advanced::Left {
         step: Step::Begin(Begin {
             turn: TurnNumber::FIRST,

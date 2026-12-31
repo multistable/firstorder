@@ -14,7 +14,7 @@ import {
   signedOut,
 } from "../../src/pages/sign-in/invented.ts";
 import { boardAt, pageAs, partsAs, wordsOf } from "../helpers/markup.ts";
-import { LIGHT } from "../helpers/page.tsx";
+import { DARK, LIGHT } from "../helpers/page.tsx";
 import { grounded, still } from "../helpers/sign-in.tsx";
 
 /** Each state that was signed at both widths, by its board. */
@@ -59,8 +59,8 @@ test.for(STATES)("%s is drawn as its signed board draws it", ([board, port]) => 
 test("the signed-out page is drawn in dark as its signed boards draw it", () => {
   const board = "sign-in-10-signed-out";
 
-  const desk = pageAs(grounded(signedOut, { width: "desk", theme: "dark" }));
-  const phone = pageAs(grounded(signedOut, { width: "phone", theme: "dark" }));
+  const desk = pageAs(grounded(signedOut, DARK.desk));
+  const phone = pageAs(grounded(signedOut, DARK.phone));
 
   expect(desk).toEqual(boardAt(board, 1440, "dark"));
   expect(phone).toEqual(boardAt(board, 390, "dark"));

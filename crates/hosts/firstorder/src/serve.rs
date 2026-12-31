@@ -42,7 +42,7 @@ use crate::refusals::{OpenedBy, unasked, unserved};
 use crate::tables;
 
 use looped::{beside, looped};
-use signing::Keys;
+use signing::{Keys, Signer};
 
 /// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
 const HEALTH: &str = "/healthz";
@@ -94,7 +94,7 @@ impl Serve for Server<'_> {
 
 /// Listens where `serving` says, where its part listens, and at the address of its metrics too, where the line gives one, opens the part's database, by `opener`, reads by [`standing`] whether the part may run on it, and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
-/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by, and the issuer that its line names. It listens before it connects, so that an address that it cannot take is refused before anything connects, by the flag that gave it.
+/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by, and the issuer that its line names, or the file of the key that its engine signs with. It listens before it connects, so that an address that it cannot take is refused before anything connects, by the flag that gave it.
 async fn served<S, F>(
     serving: Serving,
     opener: &Opener,
@@ -140,10 +140,11 @@ where
             part::front(&line, answers, stops, saying).await?;
             Some(listened)
         }
-        Part::Engine => {
+        Part::Engine { order_signing_key } => {
             let landing = landing()?;
+            let keys = Keys::read_engines(&order_signing_key)?;
             let database = opening(ENGINE).await?;
-            let engine = engine::engine(&database, landing);
+            let engine = engine::engine(&database, landing, keys);
             part::engine(engine, settings.stop, stops, saying).await?;
             None
         }
@@ -232,7 +233,7 @@ pub(crate) struct Ready {
     pub(crate) settings: Settings,
 }
 
-/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], so that one machine needs none, and is told of no issuer. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
+/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], and its engine by another, so that one machine needs none; and its front is told of no issuer. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once, and sooner where work waits; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
 ///
 /// It calls `stops` only once it serves. For `up` on a database that is named, as for a part that `serve` runs alone, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
 ///
@@ -256,8 +257,8 @@ where
         landing,
         settings,
     } = ready;
-    let engine = engine::engine(&engine, landing);
-    let keys = Keys::drawn()?;
+    let engine = engine::engine(&engine, landing, Keys::drawn(Signer::Engine)?);
+    let keys = Keys::drawn(Signer::Front)?;
     let stop = stops()?;
     listens(&line, saying)?;
     beside(

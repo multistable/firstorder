@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver. One guard judges both commands: `check` never waives, only the actor that first set a check sets its state after, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
+//! Checks: a named condition on a card, its state set by people, a build or the platform, and its waiver. One guard judges both commands: `check` never waives, only the actor that first set a check sets its state after, no check is named `proof`, and the three checks that board knows by name are never an agent's to set, nor let go by anyone.
 
 use wire::access::{Caller, Role as PersonRole};
 use wire::board::{
-    Check, CheckName, CheckSet, CheckState, CheckWaived, SIGNOFF, Stage, Subject, Waive,
+    Check, CheckName, CheckSet, CheckState, CheckWaived, PROOF, SIGNOFF, Stage, Subject, Waive,
 };
 use wire::log::Event;
 use wire::{Code, Open};
@@ -48,6 +48,12 @@ pub(super) fn check(
         &[Who::Engineer, Who::Laptop, Who::Build, Who::Platform],
         "set a check",
     )?;
+    if command.check.as_str() == PROOF {
+        return Err(refuse(
+            Code::BadRequest,
+            "No check is named `proof`: say what ran on the card's change by the command `proof`, with one entry for each repository. An engineer's laptop sends it, or a build's turn.",
+        ));
+    }
     may_say(
         card,
         &command.check,

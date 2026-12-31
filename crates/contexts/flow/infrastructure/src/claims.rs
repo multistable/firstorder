@@ -2,10 +2,10 @@
 //! The statements of the pools' side that read and claim attempts, each but [`could_claim`] in a unit of the board's store of the organisation: [`PostgresPools`](crate::PostgresPools) calls them, once it has checked that the unit is its organisation's.
 
 use flow_domain::{ClaimedAttempt, Listing, Slots};
-use flow_ports::Failure;
+use flow_ports::{ClaimedOrder, Failure};
 use pg::{Bound, Transaction};
 use serde_json::Value;
-use wire::flow::{AttemptRef, HandedOrder, RunnerId};
+use wire::flow::{AttemptRef, RunnerId, SignedOrder};
 use wire::object::Id;
 use wire::{Open, Time};
 
@@ -70,7 +70,7 @@ pub(crate) async fn lock_claims(
     Ok(claimed)
 }
 
-/// Locks in `unit`, until it ends, the offers (of an attempt) that wait for the pool `id` of the organisation `org`, of each kind of session no more than `free` has slots, those that were offered first, and returns them. One that another unit has locked is passed over.
+/// Locks in `unit`, until it ends, the offers (of an attempt) that wait for the pool `id` of the organisation `org`, of each kind of session no more than `free` has slots, those that were offered first, and returns them. One that another unit has locked is passed over, and one that its engine has not signed is not found.
 ///
 /// # Errors
 ///
@@ -94,7 +94,7 @@ pub(crate) async fn lock_offers(
         }
         let rows = sqlx::query!(
             "SELECT card, turn, attempt FROM attempts
-            WHERE org = $1 AND pool = $2 AND kind = $3 AND runner IS NULL
+            WHERE org = $1 AND pool = $2 AND kind = $3 AND runner IS NULL AND signature IS NOT NULL
             ORDER BY offered_at, card, turn LIMIT $4 FOR UPDATE SKIP LOCKED",
             org,
             id.as_str(),
@@ -113,7 +113,7 @@ pub(crate) async fn lock_offers(
     Ok(offered)
 }
 
-/// Writes in `unit` that the pool `id` of the organisation `org` was handed `attempt` at `at`, claimed through `runner` where no runner (of a pool) had claimed it, and returns its work order. It waits for no other unit: the unit locked the row before, by [`lock_claims`] or [`lock_offers`].
+/// Writes in `unit` that the pool `id` of the organisation `org` was handed `attempt` at `at`, claimed through `runner` where no runner (of a pool) had claimed it, and returns its work order, with its engine's signature where it has one. It waits for no other unit: the unit locked the row before, by [`lock_claims`] or [`lock_offers`].
 ///
 /// # Errors
 ///
@@ -125,7 +125,7 @@ pub(crate) async fn keep_claim(
     attempt: AttemptRef,
     runner: &RunnerId,
     at: Time,
-) -> Result<HandedOrder, Failure> {
+) -> Result<ClaimedOrder, Failure> {
     locked(
         unit,
         id,
@@ -139,7 +139,7 @@ pub(crate) async fn keep_claim(
         ));
     }
     let at = written(at)?;
-    let order = sqlx::query_scalar!(
+    let claimed = sqlx::query!(
         r#"UPDATE attempts
         SET runner = coalesce(runner, $6),
             heard_at = timestamptz 'epoch' + $7::bigint * interval '1 second' + $8::bigint * interval '1 microsecond'
@@ -148,7 +148,7 @@ pub(crate) async fn keep_claim(
             WHERE org = $1 AND pool = $2 AND card = $3 AND turn = $4 AND attempt = $5
             FOR UPDATE SKIP LOCKED
         )
-        RETURNING work_order::text AS "work_order!""#,
+        RETURNING work_order::text AS "text!", signed_by, signature"#,
         org,
         id.as_str(),
         attempt.card.as_uuid(),
@@ -161,15 +161,22 @@ pub(crate) async fn keep_claim(
     .fetch_optional(unit.connection())
     .await
     .map_err(|error| of(&error))?;
-    let order = order.ok_or(Failure::Misused(
+    let claimed = claimed.ok_or(Failure::Misused(
         "`keep_claim` came for an attempt that the unit locked and the store no longer keeps.",
     ))?;
-    serde_json::from_str(&order).map_err(|_| {
+    let order = serde_json::from_str(&claimed.text).map_err(|_| {
         Failure::Corrupt(format!(
             "An attempt of the card `{}` keeps a work order that is no object.",
             attempt.card
         ))
-    })
+    })?;
+    let by = claimed.signed_by.zip(claimed.signature);
+    let signed = by.map(|(key, signature)| SignedOrder {
+        text: claimed.text,
+        key,
+        signature,
+    });
+    Ok(ClaimedOrder { order, signed })
 }
 
 /// Writes in `unit` that each of `attempts`, which the pool `id` of the organisation `org` claimed, is listed, and that its claim was last heard of at `at`.
@@ -241,7 +248,7 @@ pub(crate) async fn could_claim(database: &Bound, id: &Id) -> Result<bool, Failu
             SELECT FROM pools
             JOIN attempts AS offered ON offered.org = pools.org AND offered.pool = pools.id
             WHERE pools.org = $1 AND pools.id = $2 AND offered.runner IS NULL
-                AND offered.kind = ANY($3)
+                AND offered.signature IS NOT NULL AND offered.kind = ANY($3)
                 AND (pools.slots ->> offered.kind)::int > (
                     SELECT count(*) FROM attempts AS held
                     WHERE held.org = $1 AND held.pool = $2 AND held.kind = offered.kind

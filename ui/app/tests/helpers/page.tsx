@@ -12,6 +12,12 @@ export const LIGHT: Readonly<Record<Width, Fit>> = {
   phone: { width: "phone", theme: "light" },
 };
 
+/** The same, in the dark theme. */
+export const DARK: typeof LIGHT = {
+  desk: { width: "desk", theme: "dark" },
+  phone: { width: "phone", theme: "dark" },
+};
+
 /** Changes nothing: a page that is only drawn takes no act. */
 function none(): void {
   // no test presses what it draws so

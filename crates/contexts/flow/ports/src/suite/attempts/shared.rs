@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the turn hosts' side: an attempt that a unit shares is read as the engine and its pool left it, with its work order; units that share one wait for a change of it alone; each organisation's are its own; and a call out of the unit's order is misused.
+//! The clauses of the turn hosts' side: an attempt that a unit shares is read as the engine and its pool left it; units that share one wait for a change of it alone; each organisation's are its own; and a call out of the unit's order is misused.
 
 use flow_domain::{Attempt, LeaseNumber};
 use wire::Time;
@@ -8,8 +8,7 @@ use wire::flow::{AttemptRef, WorkOrder};
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, at, card, case, engine, offer, order, organisation, pool_id, ready, sure,
-    turn,
+    ORGANISATION, OTHER, at, card, case, engine, offer, order, organisation, ready, sure, turn,
 };
 use crate::{Attempts, Failure, NOT_THE_ATTEMPTS_ORGANISATIONS, Pools, Store, TurnHosts};
 
@@ -110,46 +109,6 @@ pub async fn an_attempt_that_a_unit_shares_is_read_as_it_stands<S: Stores>(store
     assert_eq!(beside, [None, None]);
 }
 
-/// A unit that shares an attempt reads the work order that it was offered with, whole, and that of no other attempt of its card.
-///
-/// Scenario: the attempts of the card 1's turns 1 and 2 are offered, the second to the pool `other`, and claimed; one unit shares both, and reads the order of each.
-///
-/// Expected behavior:
-/// - each is the order that its attempt was offered with, field for field.
-///
-/// # Panics
-///
-/// Where the store does not do what the clause states, as an assertion does.
-pub async fn an_attempts_work_order_is_read_as_it_was_offered<S: Stores>(stores: &S) {
-    let ours = organisation(ORGANISATION);
-    let hosts = stores.hosts_of(&ours);
-    let number = engine(stores, at(0, 0)).await;
-    let first = order(ORGANISATION, 1, 1, 1);
-    let second = WorkOrder {
-        pool: pool_id("other"),
-        ..order(ORGANISATION, 1, 2, 1)
-    };
-    for order in [&first, &second] {
-        handed_out(stores, &ours, number, order).await;
-    }
-
-    let mut unit = stores.begin_for_a_host(&ours).await;
-    for order in [&first, &second] {
-        let shared = hosts.share_attempt(unit, order.attempt_ref()).await;
-        unit = sure(shared, "share_attempt").0;
-    }
-    let mut read = Vec::new();
-    for order in [&first, &second] {
-        let handed = hosts.work_order(unit, order.attempt_ref()).await;
-        let (next, handed) = sure(handed, "work_order");
-        unit = next;
-        read.push(sure(handed.read(), "the work order"));
-    }
-    stores.finish(unit).await;
-
-    assert_eq!(read, [first, second]);
-}
-
 /// Units that share one attempt wait for no other that shares it, and for one that changes it: a unit that shares an attempt which the engine is stopping waits for it, and then reads the stop; and one that stops an attempt waits for a unit that shares it.
 ///
 /// Scenario: the attempt 1 of the card 1's turn 1 is claimed. Two units share it at once, and the first is let go. The engine's unit is then asked to lock the card's attempts, and once it waits, the second is let go; it stops the attempt at 3 s, and before it is kept, a third unit is asked to share the attempt; once it waits, the engine's is kept.
@@ -207,13 +166,13 @@ pub async fn units_that_share_an_attempt_wait_for_a_change_of_it_alone<S: Stores
     assert_eq!(after, Some((Attempt::Leaving, Some(at(3, 0)))));
 }
 
-/// One card's id and one turn's number name an attempt in each of two organisations, and a unit that shares the one reads nothing of the other, nor its work order; and a unit that is not bound to the store's organisation is misused by each call, by the attempts' side's one sentence for it.
+/// One card's id and one turn's number name an attempt in each of two organisations, and a unit that shares the one reads nothing of the other; and a unit that is not bound to the store's organisation is misused by each call, by the attempts' side's one sentence for it.
 ///
-/// Scenario: `acme` and `beta` each claim the attempt 1 of their card 1's turn 1, and `acme`'s is stopped at 2 s; `beta` alone claims that of the turn 2. Each attempt of the turn 1 is shared in its own organisation, `beta`'s of the turn 2 in `acme`, and `beta`'s of the turn 1 with its order. `acme`'s store is then handed a unit of `beta` for each of its two calls, and a unit bound to none.
+/// Scenario: `acme` and `beta` each claim the attempt 1 of their card 1's turn 1, and `acme`'s is stopped at 2 s; `beta` alone claims that of the turn 2. Each attempt of the turn 1 is shared in its own organisation, and `beta`'s of the turn 2 in `acme`; and so is an attempt by `acme`'s store in a unit of `beta`, and in a unit bound to none.
 ///
 /// Expected behavior:
-/// - `acme`'s reads as leaving, and `beta`'s as claimed, with the order that names `beta`; and `acme` has none of the turn 2;
-/// - each of the four calls is `Misused` of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], the whole failure compared.
+/// - `acme`'s reads as leaving, and `beta`'s as claimed; and `acme` has none of the turn 2;
+/// - each of the last two is `Misused` of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], the whole failure compared.
 ///
 /// # Panics
 ///
@@ -234,23 +193,10 @@ pub async fn a_unit_shares_an_attempt_of_its_own_organisation_alone<S: Stores>(s
         read(stores, &beta, attempt).await,
         read(stores, &acme, second.attempt_ref()).await,
     ];
-    let hosts = stores.hosts_of(&beta);
-    let unit = stores.begin_for_a_host(&beta).await;
-    let (unit, _) = sure(hosts.share_attempt(unit, attempt).await, "share_attempt");
-    let (unit, handed) = sure(hosts.work_order(unit, attempt).await, "work_order");
-    stores.finish(unit).await;
     let hosts = stores.hosts_of(&acme);
     let mut refused = Vec::new();
-    for bound in [true, false] {
-        let begun = || async {
-            if bound {
-                stores.begin_for_a_host(&beta).await
-            } else {
-                stores.unbound().await
-            }
-        };
-        refused.push(hosts.share_attempt(begun().await, attempt).await.err());
-        refused.push(hosts.work_order(begun().await, attempt).await.err());
+    for unit in [stores.begin_for_a_host(&beta).await, stores.unbound().await] {
+        refused.push(hosts.share_attempt(unit, attempt).await.err());
     }
 
     assert_eq!(
@@ -261,14 +207,13 @@ pub async fn a_unit_shares_an_attempt_of_its_own_organisation_alone<S: Stores>(s
             None,
         ]
     );
-    assert_eq!(sure(handed.read(), "the work order"), theirs);
     let misused = Some(Failure::Misused(NOT_THE_ATTEMPTS_ORGANISATIONS));
-    assert_eq!(refused, vec![misused; 4]);
+    assert_eq!(refused, vec![misused; 2]);
 }
 
-/// A call of the turn hosts' side out of the unit's order, or for an attempt that the unit does not hold so, is `Misused`, and the order that the port states is not.
+/// The share of an attempt out of the unit's order is `Misused`, and the order that the port states is not.
 ///
-/// Scenario: the attempts of the card 1's turns 1 and 2 are claimed. Fresh units each make one call out of order: that of the turn 1 shared after that of the turn 2, and after the organisation's row; and the work order of the turn 1's read with nothing shared, with that of the turn 2 shared alone, and of an attempt 2 of the turn 1, which is not there, once it is shared as none. Last, one unit shares that of the turn 1, twice, then that of the turn 2, reads the first's order and shares the organisation's row.
+/// Scenario: the attempts of the card 1's turns 1 and 2 are claimed. Fresh units each make one call out of order: that of the turn 1 shared after that of the turn 2, and after the organisation's row. Last, one unit shares that of the turn 1, twice, then that of the turn 2, and shares the organisation's row.
 ///
 /// Expected behavior:
 /// - each call but the last unit's is `Misused`;
@@ -285,41 +230,25 @@ pub async fn a_call_of_the_turn_hosts_out_of_order_is_misused<S: Stores>(stores:
         handed_out(stores, &ours, number, order).await;
     }
     let [first, second] = [first, second].map(|order| order.attempt_ref());
-    let missing = order(ORGANISATION, 1, 1, 2).attempt_ref();
     let hosts = stores.hosts_of(&ours);
-    let sharing = |attempt| {
-        let (hosts, ours) = (&hosts, &ours);
-        async move {
-            let unit = stores.begin_for_a_host(ours).await;
-            sure(hosts.share_attempt(unit, attempt).await, "share_attempt").0
-        }
-    };
 
-    let mut met = vec![
-        hosts
-            .share_attempt(sharing(second).await, first)
-            .await
-            .err(),
-    ];
+    let unit = stores.begin_for_a_host(&ours).await;
+    let (unit, _) = sure(hosts.share_attempt(unit, second).await, "share_attempt");
+    let after_another = hosts.share_attempt(unit, first).await.err();
     let unit = stores.begin_for_a_host(&ours).await;
     let shared = stores.pools_of(&ours).share_organisation(unit).await;
     let (unit, _) = sure(shared, "share_organisation");
-    met.push(hosts.share_attempt(unit, first).await.err());
-    let unit = stores.begin_for_a_host(&ours).await;
-    met.push(hosts.work_order(unit, first).await.err());
-    met.push(hosts.work_order(sharing(second).await, first).await.err());
-    let unshared = hosts.work_order(sharing(missing).await, missing).await;
-    met.push(unshared.err());
+    let after_the_row = hosts.share_attempt(unit, first).await.err();
 
     let mut unit = stores.begin_for_a_host(&ours).await;
     for attempt in [first, first, second] {
         let shared = hosts.share_attempt(unit, attempt).await;
         unit = sure(shared, "share_attempt").0;
     }
-    let (unit, _) = sure(hosts.work_order(unit, first).await, "work_order");
     let shared = stores.pools_of(&ours).share_organisation(unit).await;
     stores.finish(sure(shared, "share_organisation").0).await;
 
+    let met = [after_another, after_the_row];
     let cases: Vec<_> = met.iter().map(|met| case(met.as_ref())).collect();
-    assert_eq!(cases, [Some("Misused"); 5], "{met:?}");
+    assert_eq!(cases, [Some("Misused"); 2], "{met:?}");
 }

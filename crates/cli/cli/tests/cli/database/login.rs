@@ -23,7 +23,7 @@ const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
 /// A line of each command that opens the database that it is given, `serve`'s once for each of its parts.
 const LINES: [&str; 8] = [
     "serve --part front --signing-key key.pem",
-    "serve --part engine",
+    "serve --part engine --order-signing-key key.pem",
     "migrate --callers-role front --platform-role engine",
     "org create acme --admin ada@example.com",
     "org invite acme --code code",

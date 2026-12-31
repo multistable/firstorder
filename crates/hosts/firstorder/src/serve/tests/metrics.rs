@@ -22,6 +22,7 @@ use super::mounts::mounted;
 use super::{LOOPBACK, WAIT, connected, fresh, fresh_with, nowhere};
 use crate::serve::engine::engine;
 use crate::serve::metrics::{LIMIT, beside, router};
+use crate::serve::signing::{Keys, Signer};
 
 /// What the metrics say before the number of the first gauge, with a space after that gauge's name.
 const BEFORE: &str = "\
@@ -239,7 +240,8 @@ async fn an_engine_that_cannot_read_what_is_due_keeps_its_lease_and_its_count_of
     let test = fresh().await;
     let platform = test.as_role(TestDatabase::ROLES.platform).unwrap();
     let platform = platform.fixed(1_797_760_800_000_000);
-    let engine = engine(&platform, nowhere());
+    let key = Keys::drawn(Signer::Engine).unwrap();
+    let engine = engine(&platform, nowhere(), key);
     let (waits, mut waited) = mpsc::unbounded_channel();
     let (begin, begins) = mpsc::unbounded_channel();
     let mut ticks = Asked { waits, begins };

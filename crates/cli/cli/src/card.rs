@@ -15,6 +15,12 @@ pub(crate) mod comment;
 pub(crate) mod create;
 pub(crate) mod edit;
 pub(crate) mod edit_comment;
+/// The commands of the checks and of the proof of a card: `card check`, `card waive` and `card proof`, each a leaf's file in `src/card/evidence/`. The board, and access's check before it, judge who may: a leaf sends what its line says.
+pub(crate) mod evidence {
+    pub(crate) mod check;
+    pub(crate) mod proof;
+    pub(crate) mod waive;
+}
 pub(crate) mod hand_back;
 /// The command of the organisation's cards, and of no one of them: `card list`, a leaf's file in `src/card/listing/`.
 pub(crate) mod listing {
@@ -186,13 +192,27 @@ pub(crate) struct ListOf {
     pub(crate) fix: &'static str,
 }
 
+impl ListOf {
+    /// Returns the refusal, `usage`, of a value of the flag that is no such list, with what to do about it. It says nothing of the value, which may hold a card's words.
+    pub(crate) fn unread(&self) -> Box<Refused> {
+        Refused::usage(
+            &format!(
+                "This line gives `{}` a value that is no JSON list of {}.",
+                self.flag, self.what
+            ),
+            self.fix,
+        )
+        .told([("argument", Value::from(self.flag))])
+    }
+}
+
 /// Returns what the objects of the JSON list that `word`, the value of `list`'s flag, writes are, each read as a `T`, in their order.
 ///
 /// It reads `word` twice. The first reading holds each member of the list to be an object, since a derived reader takes a list too, as its fields in their order. The second is `T`'s own, of the text and not of the first's objects, which keep the last value alone of a name that is written twice: `T`'s derived reader refuses a field given twice, so that neither of its two values is lost.
 ///
 /// # Errors
 ///
-/// `usage`, with what to do about it, where `word` writes no list, one of fewer objects than `list`'s fewest, or one that holds anything but objects that `T` reads. It says nothing of the value, which may hold a card's words.
+/// `usage`, as [`ListOf::unread`] says it, where `word` writes no list, one of fewer objects than `list`'s fewest, or one that holds anything but objects that `T` reads.
 pub(crate) fn objects<T: DeserializeOwned>(
     list: &ListOf,
     word: &str,
@@ -201,14 +221,7 @@ pub(crate) fn objects<T: DeserializeOwned>(
         .and_then(|_| serde_json::from_str::<Vec<T>>(word));
     match read {
         Ok(objects) if objects.len() >= list.least => Ok(objects),
-        Ok(_) | Err(_) => Err(Refused::usage(
-            &format!(
-                "This line gives `{}` a value that is no JSON list of {}.",
-                list.flag, list.what
-            ),
-            list.fix,
-        )
-        .told([("argument", Value::from(list.flag))])),
+        Ok(_) | Err(_) => Err(list.unread()),
     }
 }
 

@@ -30,7 +30,8 @@ use wire::board::CardId;
 use wire::flow::{AttemptNumber, AttemptRef, HandedClaim, ReturnedLoss, TurnNumber};
 
 use super::form::{
-    BEGAN, ENDED, Ending, LONGEST, ORDER, OUT, STARTED, SUPERVISOR, TOKEN, WORDS, WORK, Word,
+    BEGAN, CLAIMED, ENDED, Ending, LONGEST, ORDER, OUT, STARTED, SUPERVISOR, TOKEN, WORDS, WORK,
+    Word,
 };
 use super::start::{collect, environment, words};
 use super::{PAUSE, Program, Waits, failed, pause};
@@ -127,7 +128,7 @@ impl Folder {
         Ok(self.words().is_ok_and(|words| words.is_some()))
     }
 
-    /// Makes the folder, with the order and the token of `claim`, and returns its output, locked: so what comes to its path in one step runs already, for whoever reads it there.
+    /// Makes the folder, with what `claim` hands the attempt's program, and returns its output, locked: so what comes to its path in one step runs already, for whoever reads it there.
     ///
     /// # Errors
     ///
@@ -147,6 +148,9 @@ impl Folder {
         fs::write(work.join(ORDER), serde_json::to_vec(&claim.work_order)?)?;
         if let Value::String(token) = json!(claim.attempt_token) {
             fs::write(work.join(TOKEN), token)?;
+        }
+        if let Some(claimed) = claim.claimed {
+            fs::write(work.join(CLAIMED), claimed.to_string())?;
         }
         mkfifo(&self.aside.join(WORDS), Mode::S_IRUSR | Mode::S_IWUSR)?;
         let out = File::create_new(self.aside.join(OUT))?;

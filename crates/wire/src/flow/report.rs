@@ -36,7 +36,7 @@ pub struct EndCall {
     pub how: ToldEnding,
     /// What this attempt alone spent, and nothing of what the turn's attempts before it had.
     pub spend: Spend,
-    /// The last line (of the log) about the card that its session read, by its `seq`. Absent where it names none. One that is past what the program gave the attempt is taken as the last that it gave.
+    /// The last line (of the log) about the card that its session read, by its `seq`. Absent where it names none. One that is past the start of its turn is taken as that start, the last that the program knows the attempt was given: nothing is kept of the later line that a read of the card tells.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_through: Option<Seq>,
 }

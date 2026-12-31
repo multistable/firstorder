@@ -38,15 +38,17 @@ type Opening =
   | { readonly menu?: Unfolded; readonly text?: never }
   | { readonly menu?: never; readonly text?: Unfolded };
 
-/** A press drawn as a link, which acts where it stands. */
+/** A press drawn as a link, which acts where it stands. One that holds a mark alone takes a `label`, which a screen reader says. */
 export function LinkPress({
   textStyle,
   menu,
   text,
+  label,
   onPress,
   children,
 }: Opening & {
   readonly textStyle?: Style;
+  readonly label?: string;
   readonly onPress: () => void;
   readonly children: ReactNode;
 }): ReactElement {
@@ -56,6 +58,7 @@ export function LinkPress({
       type="button"
       {...opensMenu(menu)}
       {...unfoldsText(text)}
+      aria-label={label}
       onClick={onPress}
     >
       {children}

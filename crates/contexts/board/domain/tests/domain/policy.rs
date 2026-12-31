@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 18: what the board makes of a policy: its judgement, that a policy names each board once, that whoever a tag names by an address is a person of it and that it declares `paused` and `quarantined`, whose tests stand in `policy/paused.rs` and `policy/quarantined.rs`; and the listing of the open cards whose tags in effect disagree under it.
+//! Law 18: what the board makes of a policy: its judgement, that a policy names each board once, whose tests stand in `policy/boards.rs`, that whoever a tag names by an address is a person of it, that it declares `paused` and `quarantined`, whose tests stand in `policy/paused.rs` and `policy/quarantined.rs`, and that no tag requires the check `proof`, whose test stands in `policy/proof.rs`; and the listing of the open cards whose tags in effect disagree under it.
 
 #[cfg(test)]
+mod boards;
+#[cfg(test)]
 mod paused;
+#[cfg(test)]
+mod proof;
 #[cfg(test)]
 mod quarantined;
 
@@ -13,7 +17,7 @@ use firstorder_board_domain::policy::{disagreeing, problems};
 use firstorder_board_domain::{Acceptance, Card, Closed, Declared, Route};
 use serde_json::json;
 use wire::board::{TagAdded, TagId};
-use wire::policy::{self, Board, Disagreeing, Over, Policy, Setter};
+use wire::policy::{self, Disagreeing, Over, Policy, Setter};
 use wire::{Location, Problem, Sample};
 
 use self::paused::problem_of;
@@ -25,10 +29,11 @@ fn named(boards: &[(&str, &str)]) -> Policy {
     let sample = policy.boards.board.remove(0);
     policy.boards.board = boards
         .iter()
-        .map(|(board, prefix)| Board {
-            id: board.parse().unwrap(),
-            prefix: serde_json::from_value(json!(prefix)).unwrap(),
-            ..sample.clone()
+        .map(|(board, prefix)| {
+            let mut entry = sample.clone();
+            entry.id = board.parse().unwrap();
+            entry.spec.prefix = Some(serde_json::from_value(json!(prefix)).unwrap());
+            entry
         })
         .collect();
     policy
@@ -48,56 +53,6 @@ const BY_ID: &str = "a card names its board by its id";
 
 /// Why two boards may not share a prefix.
 const BY_PREFIX: &str = "a card's key opens with its board's prefix";
-
-/// A board whose id or prefix an earlier board has is a problem at its later entry, one for each key that repeats.
-///
-/// Scenario: a policy lists `main` with `FO`, `ops` with `OPS`, `main` with `FO` again, and `main` with `WEB`.
-///
-/// Expected behavior:
-/// - the third board is a problem of its id and of its prefix, each by the pointer of its own entry;
-/// - the fourth is a problem of its id, which two earlier boards have, once;
-/// - each message names the key, the name and why two boards may not share it.
-#[test]
-fn a_board_named_twice_is_a_problem_at_its_later_entry() {
-    let policy = named(&[
-        ("main", "FO"),
-        ("ops", "OPS"),
-        ("main", "FO"),
-        ("main", "WEB"),
-    ]);
-
-    let found = problems(&policy);
-
-    assert_eq!(
-        found,
-        [
-            twice(2, "id", "main", BY_ID),
-            twice(2, "prefix", "FO", BY_PREFIX),
-            twice(3, "id", "main", BY_ID),
-        ]
-    );
-}
-
-/// The problems come in the order of their entries, and of the keys within one entry, never of the keys first.
-///
-/// Scenario: the second board repeats the first's prefix, and the third repeats its id.
-///
-/// Expected behavior:
-/// - the second board's prefix comes before the third board's id.
-#[test]
-fn the_problems_come_in_the_order_of_their_entries() {
-    let policy = named(&[("main", "FO"), ("ops", "FO"), ("main", "WEB")]);
-
-    let found = problems(&policy);
-
-    assert_eq!(
-        found,
-        [
-            twice(1, "prefix", "FO", BY_PREFIX),
-            twice(2, "id", "main", BY_ID),
-        ]
-    );
-}
 
 /// A tag's lead whose email no person of the policy has is a problem at its lead, after the boards' problems, in the order of the tags' ids.
 ///

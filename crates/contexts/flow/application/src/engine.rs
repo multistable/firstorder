@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's use cases as two values, which the engine's loop calls each beat: [`Engine`], the whole cell's, which holds the lease, renews it and gives it back, reads which organisations have work and gives the value of one of them; and [`InOrganisation`], that one's, on whose stores alone the engine takes, follows, advances and performs. Neither holds a policy: each advance reads the one in force.
+//! The engine's use cases as two values, which the engine's loop calls each beat: [`Engine`], the whole cell's, which holds the lease, renews it and gives it back, reads where an engine has a place and which organisations have work, and gives the value of one of them; and [`InOrganisation`], that one's, on whose stores alone the engine looks for what no engine signed, takes, follows, advances and performs. Neither holds a policy: each advance reads the one in force.
 
 use std::future::Future;
 use std::num::NonZeroU16;
@@ -10,13 +10,14 @@ use flow_domain::{EffectId, KeptEffect, Lease, LeaseNumber};
 use flow_ports::{Attempts, Effects};
 use landing_application::Landing;
 use wire::Time;
-use wire::access::OrganisationId;
+use wire::access::{OrganisationId, Signatures};
 use wire::board::{ActorId, CardId};
 
 use crate::{
-    Advanced, Failing, Failure, Following, Performed, Rest, Taking, advance, cards_due,
+    Advanced, Failing, Failure, Following, Looking, Performed, Rest, Taking, advance, cards_due,
     effects_due, follow_once, give_back_lease, hold_lease, keep_failure, keep_untaken,
-    keep_untried, organisations_with_work, perform, renew_lease, take_once,
+    keep_untried, make_unsigned_due, organisations_followed, organisations_with_work, perform,
+    renew_lease, take_once,
 };
 
 /// The engine's use cases of the whole cell, as one value that holds what they run on: the loop calls it, and knows no store. What the engine does in an organisation goes through the value that [`Engine::in_organisation`] gives of that one, so that no call mixes two organisations' stores.
@@ -52,6 +53,15 @@ pub trait Engine: Send + Sync {
     /// As [`give_back_lease`](crate::give_back_lease) fails.
     fn give_back(&self, lease: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send;
 
+    /// Returns each organisation of the cell where an engine has a place, once, by ascending id, as [`organisations_followed`](crate::organisations_followed) does.
+    ///
+    /// # Errors
+    ///
+    /// As [`organisations_followed`](crate::organisations_followed) fails.
+    fn organisations_followed(
+        &self,
+    ) -> impl Future<Output = Result<Vec<OrganisationId>, Failure>> + Send;
+
     /// Returns each organisation of the cell that has work, once, by ascending id, with the forge resting until `rest`, where it rests, as [`organisations_with_work`](crate::organisations_with_work) does.
     ///
     /// # Errors
@@ -75,6 +85,16 @@ pub trait Engine: Send + Sync {
 
 /// The engine's use cases in one organisation, as one value that holds what they run on, that organisation's alone.
 pub trait InOrganisation: Send + Sync {
+    /// Looks, for the lease numbered `lease`, for the organisation's offers (of an attempt) that no engine signed, and makes the card of each due, as [`make_unsigned_due`](crate::make_unsigned_due) does.
+    ///
+    /// # Errors
+    ///
+    /// As [`make_unsigned_due`](crate::make_unsigned_due) fails.
+    fn make_unsigned_due(
+        &self,
+        lease: LeaseNumber,
+    ) -> impl Future<Output = Result<Looking, Failure>> + Send;
+
     /// Takes the organisation's next arrival for the lease numbered `lease`, as [`take_once`](crate::take_once) does.
     ///
     /// # Errors
@@ -215,6 +235,12 @@ where
         give_back_lease(&self.flow, lease)
     }
 
+    fn organisations_followed(
+        &self,
+    ) -> impl Future<Output = Result<Vec<OrganisationId>, Failure>> + Send {
+        organisations_followed(&self.flow)
+    }
+
     fn organisations_with_work(
         &self,
         rest: Option<Time>,
@@ -230,8 +256,8 @@ where
     }
 }
 
-/// The engine's parts in one organisation, what its use cases there run on: the board's store, the flow's, those of the attempts and of the effects, and access's, each of that organisation, landing over the forge that the program built, which every organisation's parts share, and the organisation itself and its platform's actor. It holds no policy, so that each advance is judged by the one in force.
-pub struct EngineParts<B, F, T, E, A> {
+/// The engine's parts in one organisation, what its use cases there run on: the board's store, the flow's, those of the attempts and of the effects, and access's, each of that organisation, landing over the forge that the program built and the engine's keys, which every organisation's parts share, and the organisation itself and its platform's actor. It holds no policy, so that each advance is judged by the one in force.
+pub struct EngineParts<B, F, T, E, A, S> {
     /// The board's store.
     pub board: B,
     /// The flow's store, which writes in the board's units.
@@ -248,16 +274,26 @@ pub struct EngineParts<B, F, T, E, A> {
     pub organisation: OrganisationId,
     /// The organisation's platform's actor, which the platform's moves are made by.
     pub actor: ActorId,
+    /// The engine's own keys, of which one signs each offer's work order: never those by which the program that answers a pool's calls signs, so that such a program cannot write an order.
+    pub signatures: S,
 }
 
-impl<B, F, T, E, A> InOrganisation for EngineParts<B, F, T, E, A>
+impl<B, F, T, E, A, S> InOrganisation for EngineParts<B, F, T, E, A, S>
 where
     B: Inbox,
     F: flow_ports::Store<Unit = B::Unit>,
     T: Attempts<Unit = B::Unit>,
     E: Effects<Unit = B::Unit>,
     A: access::Store,
+    S: Signatures,
 {
+    fn make_unsigned_due(
+        &self,
+        lease: LeaseNumber,
+    ) -> impl Future<Output = Result<Looking, Failure>> + Send {
+        make_unsigned_due(&self.board, &self.flow, &self.attempts, lease)
+    }
+
     fn take(&self, lease: LeaseNumber) -> impl Future<Output = Result<Taking, Failure>> + Send {
         take_once(self, lease)
     }

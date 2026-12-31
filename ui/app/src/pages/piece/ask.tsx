@@ -61,6 +61,7 @@ function waiting({ port, holding }: Drawn): Waiting | undefined {
           { word: "Close it", look: "quiet", press: turns(holding, { closing: true }, "closing") },
         ],
       };
+    case "working":
     case "waiting":
     case "paused":
     case "taken-over":

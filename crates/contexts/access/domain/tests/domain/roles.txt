@@ -18,6 +18,7 @@ card.link admin,maintainer,engineer - -
 card.attach admin,maintainer,engineer,reporter,guest - -
 card.ask admin,maintainer,engineer - -
 card.check admin,maintainer,engineer - -
+card.proof admin,maintainer,engineer - -
 card.restart admin,maintainer,engineer - -
 card.accept admin,maintainer,engineer - personal
 card.decline admin,maintainer,engineer - personal

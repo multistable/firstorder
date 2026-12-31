@@ -328,6 +328,102 @@
         "not_needed": "The card does not need it."
       }
     },
+    "ProofEntry": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "$ref": "#/$defs/RepositoryName",
+          "description": "The repository."
+        },
+        "said": {
+          "$ref": "#/$defs/ProofSaid",
+          "description": "What is said of it: that something ran, or that nothing did."
+        }
+      },
+      "required": [
+        "repository",
+        "said"
+      ],
+      "description": "What a proof says of one repository, as `proof` takes it."
+    },
+    "RepositoryName": {
+      "type": "string",
+      "description": "A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.",
+      "pattern": "^[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+/[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$"
+    },
+    "ProofSaid": {
+      "description": "What a proof says of a repository, from a set that may grow, written as one field named for the case. A command that holds a value that the program does not know is refused as invalid.",
+      "type": "object",
+      "properties": {
+        "ran": {
+          "$ref": "#/$defs/Ran",
+          "description": "Something ran, on one commit."
+        },
+        "not_run": {
+          "$ref": "#/$defs/NotRun",
+          "description": "Nothing ran, for a reason."
+        }
+      },
+      "minProperties": 1,
+      "maxProperties": 1
+    },
+    "Ran": {
+      "type": "object",
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/Commit",
+          "description": "The commit that it ran on."
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran, as it was given."
+        },
+        "ended": {
+          "$ref": "#/$defs/Ended",
+          "description": "How it ended."
+        }
+      },
+      "required": [
+        "commit",
+        "command",
+        "ended"
+      ],
+      "description": "A run, in one repository."
+    },
+    "Commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "A commit, by its id: forty lowercase hexadecimal digits."
+    },
+    "Ended": {
+      "description": "How a run ended, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `passed`: It passed. `failed`: It failed.",
+      "type": "string",
+      "examples": [
+        "passed",
+        "failed"
+      ],
+      "x-known-values": {
+        "passed": "It passed.",
+        "failed": "It failed."
+      }
+    },
+    "NotRun": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "Why nothing ran, in words."
+        },
+        "commit": {
+          "$ref": "#/$defs/Commit",
+          "description": "The commit on which nothing ran. Absent where there is none."
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "description": "Why nothing ran, in one repository."
+    },
     "create": {
       "type": "object",
       "properties": {
@@ -875,6 +971,22 @@
         "reason"
       ],
       "description": "What `waive` takes: the check, named by its subject and its name, as `check` names it."
+    },
+    "proof": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ProofEntry"
+          },
+          "description": "One entry for each repository, and one at the least."
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "description": "What `proof` takes: what whoever gives it says ran on the card's change, one entry for each repository that it names."
     },
     "Target.card": {
       "$ref": "#/$defs/CardId"
