@@ -9,7 +9,6 @@ use std::str::FromStr;
 use axum::http::HeaderMap;
 use board_application::CardsAsked;
 use firstorder_http::{Named, Stop};
-use percent_encoding::percent_decode_str;
 use wire::board::{CardId, CommandKey, Seq};
 use wire::endpoints::{
     AFTER, EXPECT, KEY, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE,
@@ -162,9 +161,7 @@ fn as_it_stands<T: FromStr>(value: &str) -> Option<T> {
     value.parse().ok()
 }
 
-/// Returns the name that `value`, one of a query, writes, a name being any text but the empty one: a board's id, or a type's. The one reader of a value that is a text: a `+` is a space, as a browser's own encoder writes one, `%` and two hex digits are the byte that they write, so that `%2B` is a plus, and any other character is itself. None where what is so written is no UTF-8, or no such name.
+/// Returns the name that `value`, one of a query, writes, as [`firstorder_http::decoded`] reads a text, a name being any text but the empty one: a board's id, or a type's. None where what is so written is no UTF-8, or no such name.
 fn decoded<T: FromStr>(value: &str) -> Option<T> {
-    let spaced = value.replace('+', " ");
-    let text = percent_decode_str(&spaced).decode_utf8().ok()?;
-    text.parse().ok()
+    firstorder_http::decoded(value)?.parse().ok()
 }

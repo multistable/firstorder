@@ -1340,7 +1340,6 @@ dependencies = [
  "firstorder-board-application",
  "firstorder-http",
  "firstorder-wire",
- "percent-encoding",
  "serde",
  "serde_json",
 ]

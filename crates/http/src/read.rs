@@ -129,7 +129,7 @@ fn given<const N: usize, E>(
     Ok(())
 }
 
-/// Returns the text that `value`, one of a query, writes, by the form in which a browser's own encoder writes one: a `+` is a space, `%` and two hex digits are the byte that they write, and any other character is itself. None where what is so written is no UTF-8.
+/// Returns the text that `value`, one of a query, writes, by the form in which a browser's own encoder writes one: a `+` is a space, `%` and two hex digits are the byte that they write, so that `%2B` is a plus, and any other character is itself. None where what is so written is no UTF-8.
 #[must_use]
 pub fn decoded(value: &str) -> Option<String> {
     let spaced = value.replace('+', " ");
