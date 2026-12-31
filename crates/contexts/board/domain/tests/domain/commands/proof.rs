@@ -70,12 +70,12 @@ fn met(card: &Card, command: &Command, caller: &Caller) -> Result<Vec<Event>, (C
         .map_err(|refusal| (code_of(&refusal), refusal.to_string()))
 }
 
-/// A proof is written as it was given, one entry for each repository in its order: what ran, and how it ended, a failure too; and what was not run as not run, with its reason, never as a run.
+/// A proof is written as it was given, one entry for each repository in its order, by its name as it was written: what ran, and how it ended, a failure too; and what was not run as not run, with its reason, never as a run.
 ///
-/// Scenario: an engineer's laptop gives the bug a proof of one repository, whose run failed; then a build's turn one of two, of which one ran and passed, and the other was not run, for a reason, at a commit.
+/// Scenario: an engineer's laptop gives the bug a proof of one repository, whose run failed; then a build's turn one of two, of which one ran and passed, and the other, whose name holds capitals, was not run, for a reason, at a commit.
 ///
 /// Expected behavior:
-/// - each writes one line, `proof.given`, whose entries are those given, the run that failed among them;
+/// - each writes one line, `proof.given`, whose entries are those given, the run that failed and the name with its capitals among them;
 /// - of the repository where nothing ran, the line says `not_run`, its reason and its commit, and nothing ran nor passed.
 #[test]
 fn a_proof_is_written_as_it_was_given_and_what_was_not_run_stays_said_so() {
@@ -83,7 +83,7 @@ fn a_proof_is_written_as_it_was_given_and_what_was_not_run_stays_said_so() {
     let failed = [("acme/app", ran(OLDER, "cargo test", Ended::Failed))];
     let two = [
         ("acme/app", ran(NEWER, "cargo test", Ended::Passed)),
-        ("acme/docs", not_run("It changes words alone.", Some(NEWER))),
+        ("Acme/Docs", not_run("It changes words alone.", Some(NEWER))),
     ];
 
     let first = met(&card, &proof(&failed), &laptop());
@@ -117,22 +117,25 @@ fn a_second_proof_leaves_nothing_of_the_first_in_force() {
     assert_eq!(card.unwrap().proof, Some(held(&one)));
 }
 
-/// A proof that says nothing is refused, and so is one that says two things of one repository, or that a command ran, or why none did, in no words.
+/// A proof that says nothing is refused, and so is one that says two things of one repository, whatever the capitals of its name, or that a command ran, or why none did, in no words.
 ///
-/// Scenario: an engineer's laptop gives the bug a proof with no entry, one that names a repository twice, one whose command is two spaces, and one whose reason is empty.
+/// Scenario: an engineer's laptop gives the bug a proof with no entry; one that names a repository twice; one that names it a second time in other capitals, where an older commit passed and a newer one failed; one whose command is two spaces; and one whose reason is empty.
 ///
 /// Expected behavior:
-/// - the first two are refused `bad_request`, each saying what to send, and the second the repository that it names twice;
+/// - the first three are refused `bad_request`, each saying what to send, and the second and the third the repository that is named twice, as its later entry writes it;
 /// - the last two are refused `empty_words`, each saying which words are missing.
 #[test]
 fn a_proof_with_no_entry_a_repository_twice_or_no_words_is_refused() {
     let card = bug().0;
     let passed = || ran(OLDER, "cargo test", Ended::Passed);
     let twice = proof(&[("acme/app", passed()), ("acme/app", passed())]);
+    let failed = ran(NEWER, "cargo test", Ended::Failed);
+    let in_capitals = proof(&[("acme/app", passed()), ("Acme/App", failed)]);
 
     let met = [
         proof(&[]),
         twice,
+        in_capitals,
         proof(&[("acme/app", ran(OLDER, "  ", Ended::Passed))]),
         proof(&[("acme/app", not_run("", None))]),
     ]
@@ -142,7 +145,8 @@ fn a_proof_with_no_entry_a_repository_twice_or_no_words_is_refused() {
         met,
         [
             (Code::BadRequest, "The proof has no entry: give one for each repository, that something ran or why nothing did."),
-            (Code::BadRequest, "The proof names `acme/app` twice: give one entry for each repository."),
+            (Code::BadRequest, "The proof names `acme/app` twice, whatever the capitals of its name: give one entry for each repository."),
+            (Code::BadRequest, "The proof names `Acme/App` twice, whatever the capitals of its name: give one entry for each repository."),
             (Code::EmptyWords, "The command is empty: give it words."),
             (Code::EmptyWords, "The reason is empty: give it words."),
         ]

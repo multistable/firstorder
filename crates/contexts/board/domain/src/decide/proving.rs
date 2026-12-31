@@ -25,11 +25,12 @@ pub(super) fn proof(command: &Proof, caller: &Caller) -> Result<Vec<Event>, Refu
     }
     let mut named = BTreeSet::new();
     for entry in &command.entries {
-        if !named.insert(&entry.repository) {
+        // The forge takes a name in other capitals for the same repository's.
+        if !named.insert(entry.repository.as_str().to_ascii_lowercase()) {
             return Err(refuse(
                 Code::BadRequest,
                 &format!(
-                    "The proof names `{}` twice: give one entry for each repository.",
+                    "The proof names `{}` twice, whatever the capitals of its name: give one entry for each repository.",
                     entry.repository
                 ),
             ));
