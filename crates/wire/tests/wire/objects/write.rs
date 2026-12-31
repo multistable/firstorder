@@ -2,9 +2,9 @@
 //! A client's write of an object: what its body takes, drops and refuses, and how it is judged against the object as held.
 
 use firstorder_wire::object::{
-    BoardSpec, Etag, Expect, Generation, Id, ManagedBy, Object, Write, judged,
+    BoardSpec, Etag, Expect, Generation, Id, ManagedBy, Object, SettingsSpec, Write, judged,
 };
-use firstorder_wire::policy::Boards;
+use firstorder_wire::policy::{Boards, Tag};
 use firstorder_wire::{Code, Location, Problem, Refusal, Sample};
 use serde_json::{Value, json};
 
@@ -35,43 +35,38 @@ fn held(managed_by: Option<ManagedBy>) -> Object<BoardSpec> {
     )
 }
 
-/// Returns a write of an empty spec, which hands the object to `managed_by`, or to no manager.
-fn handing(managed_by: Option<ManagedBy>) -> Write<BoardSpec> {
+/// Returns a write of an empty spec.
+fn empty() -> Write<BoardSpec> {
     Write {
         spec: BoardSpec::default(),
-        managed_by,
     }
 }
 
-/// A write with no spec makes an object from its id alone, and one with no manager names none.
+/// A write with no spec makes an object from its id alone.
 ///
 /// Scenario: the empty body is read as a write to the board `ops`.
 ///
 /// Expected behavior:
-/// - its spec is the empty one, and it hands the object to no manager.
+/// - its spec is the empty one.
 #[test]
 fn a_write_with_no_spec_makes_an_object_from_its_id_alone() {
     let write = Write::<BoardSpec>::read(&id("ops"), &json!({})).unwrap();
 
-    assert_eq!(
-        write,
-        Write {
-            spec: BoardSpec::default(),
-            managed_by: None,
-        }
-    );
+    assert_eq!(write, empty());
 }
 
-/// What a read answered is a write: the server's own fields are taken and dropped, and the id and the manager are read.
+/// What a read answered of an object that nobody manages is a write: the server's own fields are taken and dropped, and the id is read.
 ///
-/// Scenario: the sample board that a Terraform workspace manages is written as a read answers it, with its etag, generation, defaults and status, and read as a write to its own address, `core`.
+/// Scenario: the sample board `core`, managed by hand here, is written as a read answers it, with its etag, generation, defaults and status, and read as a write to its own address.
 ///
 /// Expected behavior:
-/// - its spec is the sample's, the prefix `CORE` and a reopen window of 7 days;
-/// - it hands the object to the manager that it names, `terraform` and `infra-main`.
+/// - its spec is the sample's, the prefix `CORE` and a reopen window of 7 days.
 #[test]
 fn a_read_edited_is_a_write_whose_servers_fields_are_dropped() {
-    let object = Object::<BoardSpec>::samples().remove(1);
+    let object = Object {
+        managed_by: None,
+        ..Object::<BoardSpec>::samples().remove(1)
+    };
     let body = serde_json::to_value(&object).unwrap();
 
     let write = Write::<BoardSpec>::read(&id("core"), &body).unwrap();
@@ -80,7 +75,41 @@ fn a_read_edited_is_a_write_whose_servers_fields_are_dropped() {
         serde_json::to_value(&write.spec).unwrap(),
         json!({"prefix": "CORE", "reopen_within_days": 7})
     );
-    assert_eq!(write.managed_by, Some(manager("terraform", "infra-main")));
+}
+
+/// A body names no manager, in any collection, since no request says which manager it comes from, and an object that a body handed over could be written over HTTP by nobody again.
+///
+/// Scenario: a write to the board `ops`, one to the settings and one to the tag `late` each name a Terraform workspace as the object's manager, beside a spec that reads; then the first names one that does not read.
+///
+/// Expected behavior:
+/// - each is refused `invalid`, with one problem, at `/managed_by`, in the words that this test writes out.
+#[test]
+fn a_write_names_no_manager_whatever_its_collection() {
+    let named = |spec: Value| {
+        let workspace = manager("terraform", "infra-main");
+        json!({"spec": spec, "managed_by": workspace})
+    };
+    let means = json!({"means": "It is late."});
+
+    let refused = [
+        Write::<BoardSpec>::read(&id("ops"), &named(json!({}))).map(|_| ()),
+        Write::<SettingsSpec>::read(&id("settings"), &named(json!({}))).map(|_| ()),
+        Write::<Tag>::read(&id("late"), &named(means)).map(|_| ()),
+        Write::<BoardSpec>::read(&id("ops"), &json!({"managed_by": "terraform"})).map(|_| ()),
+    ];
+
+    for refused in refused {
+        let refused = refused.unwrap_err();
+        assert_eq!(refused.code(), Code::Invalid);
+        assert_eq!(
+            written(&refused)["details"],
+            json!({"problems": [{
+                "location": "value",
+                "pointer": "/managed_by",
+                "message": "No request says yet which manager it comes from, so a write names none.",
+            }]})
+        );
+    }
 }
 
 /// A field that is the server's own is dropped whatever it holds, since a client may send back one that it could not read.
@@ -88,7 +117,7 @@ fn a_read_edited_is_a_write_whose_servers_fields_are_dropped() {
 /// Scenario: a write to `ops` gives a reopen window of 7 days, and beside its spec an etag that is a number, a generation that is a text, defaults that are a list and a status that is a text.
 ///
 /// Expected behavior:
-/// - it is read, with the reopen window alone in its spec, and hands the object to no manager.
+/// - it is read, with the reopen window alone in its spec.
 #[test]
 fn a_servers_field_of_the_wrong_type_is_dropped() {
     let body = json!({
@@ -105,13 +134,7 @@ fn a_servers_field_of_the_wrong_type_is_dropped() {
         reopen_within_days: Some(7),
         ..BoardSpec::default()
     };
-    assert_eq!(
-        write,
-        Write {
-            spec,
-            managed_by: None,
-        }
-    );
+    assert_eq!(write, Write { spec });
 }
 
 /// What a judge of the spec finds is said with what does not read, in one refusal, and the judge is given what does read.
@@ -184,7 +207,7 @@ fn a_write_refuses_each_field_that_it_does_not_know_at_its_path() {
         written(&refused)["details"],
         json!({"problems": [
             {"location": "value", "pointer": "/id", "message": "The id is the address's, `ops`, where the write gives one."},
-            {"location": "value", "pointer": "/kind", "message": "No field of a write has this name: it holds `spec`, and may hold `id` and `managed_by`."},
+            {"location": "value", "pointer": "/kind", "message": "No field of a write has this name: it holds `spec`, and may hold `id`."},
             {"location": "value", "pointer": "/spec/prefix", "message": "A board's prefix is one or more capitals from A to Z."},
             {"location": "value", "pointer": "/spec/colour", "message": "No field of this spec has this name."},
             {"location": "value", "pointer": "/spec/reopen_within_days", "message": "The value does not read: invalid value: integer `-1`, expected u32."},
@@ -238,10 +261,10 @@ fn a_write_is_refused_where_what_it_expects_does_not_hold() {
     let ops = held(None);
     let read = Expect::At(Etag::new("read"));
 
-    let write = handing(None);
-    let made = judged(Some(&ops), &Expect::Absent, None, &write).unwrap_err();
-    let gone = judged(None, &read, None, &write).unwrap_err();
-    let moved = judged(Some(&ops), &read, None, &write).unwrap_err();
+    let write = empty();
+    let made = judged(Some(&ops), &Expect::Absent, None, None, &write).unwrap_err();
+    let gone = judged(None, &read, None, None, &write).unwrap_err();
+    let moved = judged(Some(&ops), &read, None, None, &write).unwrap_err();
 
     assert_eq!(
         (made.code() == Code::AlreadyExists, made.status()),
@@ -269,9 +292,9 @@ fn only_the_manager_writes_an_object_that_one_manages() {
     let by_hand = held(None);
     let at = Expect::At(Etag::new("held"));
 
-    let write = handing(None);
-    let person = judged(Some(&managed), &at, None, &write).unwrap_err();
-    let elsewhere = judged(Some(&managed), &at, Some(&other), &write).unwrap_err();
+    let write = empty();
+    let person = judged(Some(&managed), &at, None, None, &write).unwrap_err();
+    let elsewhere = judged(Some(&managed), &at, Some(&other), None, &write).unwrap_err();
 
     for refused in [&person, &elsewhere] {
         assert_eq!(
@@ -284,22 +307,19 @@ fn only_the_manager_writes_an_object_that_one_manages() {
         );
     }
     assert_eq!(
-        judged(
-            Some(&managed),
-            &at,
-            Some(&workspace),
-            &handing(Some(folder.clone()))
-        )
-        .unwrap(),
+        judged(Some(&managed), &at, Some(&workspace), Some(&folder), &write).unwrap(),
         Some(folder)
     );
-    assert_eq!(judged(Some(&by_hand), &at, None, &write).unwrap(), None);
     assert_eq!(
-        judged(Some(&by_hand), &at, Some(&workspace), &write).unwrap(),
+        judged(Some(&by_hand), &at, None, None, &write).unwrap(),
+        None
+    );
+    assert_eq!(
+        judged(Some(&by_hand), &at, Some(&workspace), None, &write).unwrap(),
         Some(workspace.clone())
     );
     assert_eq!(
-        judged(None, &Expect::Absent, Some(&workspace), &write).unwrap(),
+        judged(None, &Expect::Absent, Some(&workspace), None, &write).unwrap(),
         Some(workspace)
     );
 }
@@ -332,11 +352,8 @@ fn a_write_that_changes_a_fixed_field_is_refused_at_the_field() {
         )
     };
     let write = |held: &Object<BoardSpec>, etag: &str, prefix: Option<&str>| {
-        let write = Write {
-            spec: spec(prefix),
-            managed_by: None,
-        };
-        judged(Some(held), &Expect::At(Etag::new(etag)), None, &write)
+        let write = Write { spec: spec(prefix) };
+        judged(Some(held), &Expect::At(Etag::new(etag)), None, None, &write)
     };
     let (gives, leaves_out) = (board(Some("OPS")), board(None));
 

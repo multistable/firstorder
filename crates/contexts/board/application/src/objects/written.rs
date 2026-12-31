@@ -28,6 +28,8 @@ pub struct SentWrite<'a> {
     pub expect: &'a Expect,
     /// The manager that writes. None for a person, who writes by hand.
     pub writer: Option<&'a ManagedBy>,
+    /// The manager that the writer hands the object to. None where the write leaves it whose it is.
+    pub hands_to: Option<&'a ManagedBy>,
     /// What becomes of it once it is judged.
     pub then: Then,
 }
@@ -102,7 +104,7 @@ async fn write<S: Store, A: Grants<S::Unit>>(
         kept.object.clone(),
     )?;
     let write = Write::read_and_judge(&id, sent.body, |spec| left_by(&policy, spec))?;
-    let manager = judged(Some(&held), sent.expect, sent.writer, &write)?;
+    let manager = judged(Some(&held), sent.expect, sent.writer, sent.hands_to, &write)?;
     let next = KeptObject {
         generation: if write.spec == policy.settings {
             kept.object.generation
