@@ -14,7 +14,7 @@ use board_ports::suite::{ByHand, Stores as _, created_on};
 use firstorder_board_application::{Fed, Judging, Sender, Store, feed, follow};
 use serde_json::{Value, json};
 use wire::access::{
-    At, Caller, Connector, GrantGiven, GrantRevoked, IdentityLinked, IdentityUnlinked, Kind,
+    At, Caller, Connector, GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, Kind,
     OrgCreated, Role, Surface, Turn,
 };
 use wire::board::{
@@ -104,7 +104,7 @@ fn told(page: &[Value]) -> (Vec<u64>, &str) {
 }
 
 /// Returns the lines of the whole log that this program reads, as the feed writes each whole, by their numbers from 1.
-async fn log(store: &PostgresStore) -> Vec<Value> {
+pub(super) async fn log(store: &PostgresStore) -> Vec<Value> {
     let followed = follow(store, None, NonZeroU16::MAX).await.unwrap();
     followed
         .lines
@@ -227,9 +227,13 @@ fn words() -> Vec<Event> {
     ]
 }
 
-/// Returns whether `view` shows the words of the comment or the ask that the item `item`, whose line is `entry`, writes of; none where it writes of neither.
+/// Returns whether `view` shows the words that `entry`, a line whole, writes: a comment's, an ask's as it was put, an answer's or a withdrawal's reason, these two as the line gives them; none where it writes of neither a comment nor an ask.
 fn viewed(view: &CardView, entry: &Value) -> Option<bool> {
     let payload = &entry["item"]["payload"];
+    let said = |field: &str, shown: Option<&str>| {
+        assert!(shown.is_none_or(|shown| payload[field] == shown), "{entry}");
+        shown.is_some()
+    };
     let comment = serde_json::from_value::<CommentId>(payload["comment"].clone()).ok();
     let ask = serde_json::from_value::<AskId>(payload["ask"].clone()).ok();
     let comments = view.comments.iter();
@@ -239,7 +243,11 @@ fn viewed(view: &CardView, entry: &Value) -> Option<bool> {
         .map(|shown| shown.body.is_some());
     let put = asks
         .filter(|shown| Some(shown.ask) == ask)
-        .map(|shown| shown.put.is_some());
+        .map(|shown| match entry["item"]["kind"].as_str() {
+            Some("ask.answered") => said("words", shown.words.as_deref()),
+            Some("ask.withdrawn") => said("reason", shown.reason.as_deref()),
+            _ => shown.put.is_some(),
+        });
     body.chain(put).next()
 }
 
@@ -248,7 +256,7 @@ fn viewed(view: &CardView, entry: &Value) -> Option<bool> {
 /// Scenario: the card 1 is created on `main` with a comment for everyone, one for its reporter alone, written again, and two asks of its engineer alone, one answered and one withdrawn. Four whom the policy lists as reporters, who hold no `private.read`, read the feed, and view the card: the writer, the card's reporter, its engineer, and one who is nobody to it; and so does the policy's first owner, who is nobody to it and holds every permission.
 ///
 /// Expected behavior:
-/// - for each reader and each of the seven lines, the line holds its payload where, and only where, the view shows the words of its comment or its ask;
+/// - for each reader and each of the seven lines, the line holds its payload where, and only where, the view shows the words of its comment or its ask: of the answer's line, the words of the answer, and of the withdrawal's, its reason, as the line gives them;
 /// - the writer is told each line whole; the reporter not the asks' four; the engineer not the comment's two; whoever is nobody to it none of the six; and the first owner each line whole;
 /// - a line without its words is what the log holds of it but its payload, and `to`, whom the words are for;
 /// - what whoever is nobody to it is told holds no private word.
@@ -330,8 +338,8 @@ async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
         Event::GrantGiven(given),
         Event::GrantRevoked(revoked),
         Event::PolicyChanged(PolicyChanged::samples().remove(0)),
-        Event::IdentityLinked(IdentityLinked::samples().remove(0)),
-        Event::IdentityUnlinked(IdentityUnlinked::samples().remove(0)),
+        Event::IdentityBound(IdentityBound::samples().remove(0)),
+        Event::IdentityUnbound(IdentityUnbound::samples().remove(0)),
     ]
     .map(|event| Line {
         card: None,

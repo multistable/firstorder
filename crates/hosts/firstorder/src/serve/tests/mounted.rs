@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use ::pages::FILES;
+use access_api::{BACK, LOGIN, LOGOUT, PAGE};
 use access_infrastructure::PostgresRoutes;
 use axum::Router;
 use board_infrastructure::PostgresStore;
@@ -14,7 +15,7 @@ use wire::access::OrganisationId;
 
 use super::mounts::{addresses, mounted, unasked};
 use crate::serve::signing::Keys;
-use crate::serve::{HEALTH, READY, router};
+use crate::serve::{HEALTH, READY, router, sign_in};
 
 /// The app's own table of its addresses, whose rows each open with a pattern.
 const TABLE: &str = include_str!("../../../../../../ui/app/src/shell/addresses.ts");
@@ -22,7 +23,7 @@ const TABLE: &str = include_str!("../../../../../../ui/app/src/shell/addresses.t
 /// What takes the deliveries of the forge's app in, of which no router here is given any.
 type Deliveries = ReceivingParts<Secret, PostgresRoutes, fn(&OrganisationId) -> PostgresStore>;
 
-/// Returns the router that `serve` serves where its line names no secret of the forge's app, whose stores and calls panic where they are asked for, since nothing here sends a request.
+/// Returns the router that `serve` serves where its line names no secret of the forge's app and no issuer, whose stores and calls panic where they are asked for, since nothing here sends a request.
 fn whole() -> Router<Database> {
     router(
         unasked,
@@ -30,7 +31,19 @@ fn whole() -> Router<Database> {
         Keys::drawn().ok().unwrap(),
         |_| panic!("a router is made without what its turn hosts ask"),
         None::<Deliveries>,
+        sign_in::addresses(None, |_| panic!("a router is made without its browsers")),
     )
+}
+
+/// Returns the addresses at which a person signs in from a browser, which are no endpoint of the table, since no client calls them.
+fn signing_in() -> BTreeSet<String> {
+    let at = [
+        ("get", LOGIN),
+        ("post", LOGIN),
+        ("get", BACK),
+        ("post", LOGOUT),
+    ];
+    at.map(|(method, path)| format!("{method} {path}")).into()
 }
 
 /// Returns the address of each row of `table`, a table of the app's addresses, as the router reads a pattern: `/plans/{plan}` for the app's `/plans/:plan`.
@@ -48,13 +61,14 @@ fn app(table: &str) -> BTreeSet<String> {
         .collect()
 }
 
-/// Returns what the program owes to mount: the address of each row of the table of the endpoints, its two paths of health, and its pages, which are the address of each row of `table` and the path of each embedded file but the index.
+/// Returns what the program owes to mount: the address of each row of the table of the endpoints, those of signing in, its two paths of health, and its pages, which are the address of each row of `table` and the path of each embedded file but the index.
 fn owed(table: &str) -> BTreeSet<String> {
     let files = FILES
         .iter()
         .filter(|file| file.path != "index.html")
         .map(|file| format!("/{}", file.path));
     let mut owed = addresses();
+    owed.extend(signing_in());
     owed.extend([HEALTH, READY].map(|path| format!("get {path}")));
     owed.extend(
         app(table)
@@ -65,14 +79,14 @@ fn owed(table: &str) -> BTreeSet<String> {
     owed
 }
 
-/// The program mounts, at the address of `--listen`, the addresses that the table of the endpoints declares, its two paths of health, its pages, and nothing else, so that nothing is answered that no row declares, wherever it was mounted. Its pages stand at the addresses of the app's own table, to which this holds the program's list of them, and at the paths of its files.
+/// The program mounts, at the address of `--listen`, the addresses that the table of the endpoints declares, the four of signing in from a browser, its two paths of health, its pages, and nothing else, so that nothing is answered that no row declares and no test names, wherever it was mounted. Its pages stand at the addresses of the app's own table, to which this holds the program's list of them, and at the paths of its files.
 ///
-/// Scenario: what the router that `serve` serves mounts is read beside the address of each row of the table, the two paths of its health, the address of each row of the app's table in `ui/app/src/shell/addresses.ts`, and the path of each embedded file but the index.
+/// Scenario: what the router that `serve` serves mounts is read beside the address of each row of the table, the four of signing in, the two paths of its health, the address of each row of the app's table in `ui/app/src/shell/addresses.ts`, and the path of each embedded file but the index.
 ///
 /// Expected behavior:
-/// - each address of the table is mounted, by its method and its path, and each path of health and each page by `get`;
+/// - each address of the table and each of signing in is mounted, by its method and its path, and each path of health and each page by `get`;
 /// - nothing else is, under any method or under all of them;
-/// - what is mounted under `/v1` is the table's alone.
+/// - what is mounted under `/v1` is the table's and those of signing in alone.
 #[test]
 fn the_program_mounts_the_table_its_health_and_its_pages_and_no_other() {
     let mounted = mounted(&whole());
@@ -82,7 +96,19 @@ fn the_program_mounts_the_table_its_health_and_its_pages_and_no_other() {
         .into_iter()
         .filter(|address| address.contains(" /v1"))
         .collect();
-    assert_eq!(under, addresses());
+    let ours = addresses().union(&signing_in()).cloned().collect();
+    assert_eq!(under, ours);
+}
+
+/// The page that a browser is sent to whose person was not signed in is a page of the app, by the app's own table of its addresses.
+///
+/// Scenario: the path of that page is looked for among the addresses of the app's table.
+///
+/// Expected behavior:
+/// - it is one of them.
+#[test]
+fn whoever_is_not_signed_in_is_sent_to_a_page_of_the_app() {
+    assert!(app(TABLE).contains(PAGE), "{PAGE}");
 }
 
 /// An address that the app's table gains, and the program's list does not, is found.

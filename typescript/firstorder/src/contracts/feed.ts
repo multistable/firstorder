@@ -103,9 +103,44 @@ export type ActorId = string;
 export type Via = string;
 
 /**
+ * Each value of `Via` that its contract knows.
+ */
+export const VIA_VALUES = [
+  "page",
+  "cli",
+  "laptop",
+  "turn",
+  "linear",
+  "slack",
+  "extension",
+  "automation",
+  "engine",
+] as const;
+
+/**
+ * A value of `Via` that its contract knows.
+ */
+export type KnownVia = (typeof VIA_VALUES)[number];
+
+/**
  * Whom words or an ask are for: who, never where, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.
  */
 export type Addressee = string;
+
+/**
+ * Each value of `Addressee` that its contract knows.
+ */
+export const ADDRESSEE_VALUES = [
+  "everyone",
+  "reporter",
+  "engineer",
+  "duplicate_reporters",
+] as const;
+
+/**
+ * A value of `Addressee` that its contract knows.
+ */
+export type KnownAddressee = (typeof ADDRESSEE_VALUES)[number];
 
 /**
  * The number of a policy that the install took, from 1. A policy with a greater number was taken later.
@@ -130,6 +165,19 @@ export interface FeedEnd {
  * Why a page of the feed ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `limit`: The page holds as many items as a page may, or as many lines were read for it as may be for one, and lines may stand past them. `closed`: The log held no more for this reader when it was read. It says nothing of a card that is closed, nor of a board that is.
  */
 export type FeedWhy = string;
+
+/**
+ * Each value of `FeedWhy` that its contract knows.
+ */
+export const FEED_WHY_VALUES = [
+  "limit",
+  "closed",
+] as const;
+
+/**
+ * A value of `FeedWhy` that its contract knows.
+ */
+export type KnownFeedWhy = (typeof FEED_WHY_VALUES)[number];
 
 /**
  * The answer of a command that did not do what was asked.

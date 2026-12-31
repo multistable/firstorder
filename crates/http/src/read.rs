@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What every endpoint reads of a request alike: its method, the token that it shows, its query, and its body.
+//! What every endpoint reads of a request alike: its method, the token that it shows, that it makes an object, its query, and its body.
 
 use std::future::poll_fn;
 use std::pin::Pin;
@@ -7,8 +7,9 @@ use std::pin::Pin;
 use axum::body::{Body, Bytes, HttpBody as _};
 use axum::http::{HeaderMap, header};
 use axum::routing::MethodFilter;
+use percent_encoding::percent_decode_str;
 use wire::Code;
-use wire::endpoints::Method;
+use wire::endpoints::{ABSENT, IF_NONE_MATCH, Method};
 
 use crate::answer::Stop;
 
@@ -30,6 +31,24 @@ pub fn shown(headers: &HeaderMap) -> Option<&str> {
         .to_str()
         .ok()?
         .strip_prefix("Bearer ")
+}
+
+/// Holds `headers`, those of a request that makes an object, to saying so: `If-None-Match` once, as `*`, and no `If-Match`, by which a write says which state of an object it replaces.
+///
+/// # Errors
+///
+/// `bad_request` where they say it in any other way, or not at all, with a fix that says how.
+pub fn makes(headers: &HeaderMap) -> Result<(), Stop> {
+    let mut said = headers.get_all(IF_NONE_MATCH).iter();
+    let once = said.next().is_some_and(|value| value == ABSENT) && said.next().is_none();
+    if once && !headers.contains_key(header::IF_MATCH) {
+        return Ok(());
+    }
+    Err(Stop::new(
+        Code::BadRequest,
+        "The request does not say that it makes an object and replaces none, as `If-None-Match: *` does, once and with no `If-Match`.",
+        "Send the request with the header `If-None-Match: *` and with no `If-Match`: this endpoint makes an object of an id that none has, and replaces none.",
+    ))
 }
 
 /// A name that a query may hold, once at the most: what its value is, and how it is read into its place.
@@ -72,14 +91,51 @@ impl<'a> Named<'a> {
 /// What `refused` returns of the first thing that the query does wrong, in its own order, given as what follows "The query" in a sentence: it holds a name that is none of `names`; it gives one more than once, whatever its value is then; or it gives one a value that is no such thing.
 pub fn query<const N: usize>(
     query: Option<&str>,
-    mut names: [Named<'_>; N],
+    names: [Named<'_>; N],
     refused: impl Fn(&str) -> Stop,
 ) -> Result<(), Stop> {
+    given(query, names, Others::Refused, refused)
+}
+
+/// Reads `query`, one that another program than a client of ours wrote, as an issuer writes the query of the address that it sends a browser back to, as [`query`] does, but passes over each name that is none of `names`, since such a program may add names of its own.
+///
+/// # Errors
+///
+/// What `refused` returns, as [`query`] says it, of a name of `names` that is given more than once, or whose value is no such thing.
+pub fn query_among<const N: usize, E>(
+    query: Option<&str>,
+    names: [Named<'_>; N],
+    refused: impl Fn(&str) -> E,
+) -> Result<(), E> {
+    given(query, names, Others::PassedOver, refused)
+}
+
+/// What becomes of a name that whoever reads a query does not read.
+#[derive(Clone, Copy)]
+enum Others {
+    /// It refuses the query.
+    Refused,
+    /// It is passed over, with its value.
+    PassedOver,
+}
+
+/// Reads `query` by `names`, as [`query`] says, and does with any other name what `others` says.
+fn given<const N: usize, E>(
+    query: Option<&str>,
+    mut names: [Named<'_>; N],
+    others: Others,
+    refused: impl Fn(&str) -> E,
+) -> Result<(), E> {
     let pairs = query.unwrap_or_default().split('&');
     for pair in pairs.filter(|pair| !pair.is_empty()) {
         let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
         let Some(known) = names.iter_mut().find(|known| known.name == name) else {
-            return Err(refused("holds a name that the endpoint does not read"));
+            match others {
+                Others::Refused => {
+                    return Err(refused("holds a name that the endpoint does not read"));
+                }
+                Others::PassedOver => continue,
+            }
         };
         let Some(read) = known.read.take() else {
             return Err(refused(&format!("gives `{name}` more than once")));
@@ -92,6 +148,14 @@ pub fn query<const N: usize>(
         }
     }
     Ok(())
+}
+
+/// Returns the text that `value`, one of a query, writes, by the form in which a browser's own encoder writes one: a `+` is a space, `%` and two hex digits are the byte that they write, so that `%2B` is a plus, and any other character is itself. None where what is so written is no UTF-8.
+#[must_use]
+pub fn decoded(value: &str) -> Option<String> {
+    let spaced = value.replace('+', " ");
+    let text = percent_decode_str(&spaced).decode_utf8().ok()?;
+    Some(text.into_owned())
 }
 
 /// Returns `body`, which `headers` came with, as its bytes came, read whole where it holds `limit` bytes at most, which the endpoint that asks says. A body that states a greater length is refused before any of it is read, or asked for, and one that does not is refused at its first byte past the limit. What the bytes say is the endpoint's to read.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. What its front makes of a delivery of the forge's app is in `deliveries`, the key that it signs with in `keys`, where its front's metrics are in `metrics`, what its pages answer, and to whom, in `pages`, its two parts beside each other are in `parts`, which build it says that it is in `ready`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
+//! `serve`, run by the built program on a test database of its own, asked over HTTP and stopped by a signal. What its front makes of a delivery of the forge's app is in `deliveries`, the key that it signs with in `keys`, where its front's metrics are in `metrics`, how it reads the issuer that people sign in at, and signs them in from a browser, in `sign_in`, what its pages answer, and to whom, in `pages`, its two parts beside each other are in `parts`, which build it says that it is in `ready`, its refusal of the forge's token as it starts in `token`, and what it does on a database that nobody made ready for it in `unfit`.
 
 mod deliveries;
 mod keys;
@@ -7,6 +7,7 @@ mod metrics;
 mod pages;
 mod parts;
 mod ready;
+mod sign_in;
 mod token;
 mod unfit;
 
@@ -394,7 +395,7 @@ fn a_signal_while_serve_starts_ends_it() {
 ///
 /// Expected behavior:
 /// - it exits 4 with one line, which the committed schema admits: the refusal `address_taken`, not to be tried again as it was sent, and not `away`, since it listens before it connects;
-/// - its details give the address, under `listen`.
+/// - its message names `--listen` and the address; its fix names the flag, and says how its address is written, as the program takes one; and its details give the address, under `listen`.
 #[test]
 fn an_address_that_another_program_holds_is_taken() {
     let held = TcpListener::bind("127.0.0.1:0").unwrap();
@@ -413,6 +414,13 @@ fn an_address_that_another_program_holds_is_taken() {
     assert_eq!(
         answer["error"]["details"],
         json!({ "listen": listen.to_string() })
+    );
+    let message = answer["error"]["message"].as_str().unwrap();
+    let names = format!("The address that `--listen` gives, `{listen}`, is held already: ");
+    assert!(message.starts_with(&names), "{message}");
+    assert_eq!(
+        answer["fix"],
+        "Give `--listen` an address that nothing holds, written `<IP address>:<port>`, or stop the program that holds this one."
     );
 }
 

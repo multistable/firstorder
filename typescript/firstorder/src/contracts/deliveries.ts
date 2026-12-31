@@ -29,6 +29,20 @@ export interface DeliveryAnswer {
 export type DeliveryOutcome = string;
 
 /**
+ * Each value of `DeliveryOutcome` that its contract knows.
+ */
+export const DELIVERY_OUTCOME_VALUES = [
+  "kept",
+  "no_pull",
+  "unreadable",
+] as const;
+
+/**
+ * A value of `DeliveryOutcome` that its contract knows.
+ */
+export type KnownDeliveryOutcome = (typeof DELIVERY_OUTCOME_VALUES)[number];
+
+/**
  * A command that can be run next.
  */
 export interface NextAction {

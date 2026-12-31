@@ -9,9 +9,9 @@ use wire::access::OrganisationId;
 
 use crate::{Failure, Place};
 
-/// The flow's store of the whole cell, bound to no organisation: what claims, renews and gives back the engine's lease, which no organisation owns, and what reads, of every organisation of the cell at once, the engine's place and whether it holds a card or an effect that is due. It writes no organisation's place, due time or effect, and reads nothing of an organisation's but those.
+/// The flow's store of the whole cell, bound to no organisation: what claims, renews and gives back the engine's lease, which no organisation owns, and what reads, of every organisation of the cell at once, the engine's place, whether it holds a card or an effect that is due, and since when the oldest of each is. It writes no organisation's place, due time or effect, and reads nothing of an organisation's but those.
 ///
-/// Each call runs in a transaction of its own, bound to no organisation: no caller hands it a unit, so that no organisation's unit claims the lease through it, and none of its reads runs inside an organisation's unit. A call that succeeds has kept its transaction, and one that fails has dropped it, but that a connection lost while the transaction finishes leaves it unknown whether it was kept. Its reads read only what a unit kept.
+/// Each call runs in a transaction of its own, bound to no organisation, but that [`Cell::renew`] runs a second once its first is kept: no caller hands it a unit, so that no organisation's unit claims the lease through it, and none of its reads runs inside an organisation's unit. A call that succeeds has kept what it ran, and one that fails has dropped it, but that a renewal may be kept though its call fails, as [`Cell::renew`] says, and that a connection lost while a transaction finishes leaves it unknown whether it was kept. Its reads read only what a unit kept.
 ///
 /// [`Cell::claim`], [`Cell::renew`] and [`Cell::give_back`] take the fleet's lock, which an organisation's [`Store::fence`](crate::Store::fence) takes too, and read their transaction's one time after it, so that a call that waited for the lock reads the time after its wait. A store keeps a time to the microsecond, and a call that reads its time, where that is before 24 November 4714 BC, 00:00:00 UTC, fails with [`Failure::Misused`], and keeps nothing.
 pub trait Cell: Send + Sync {
@@ -24,9 +24,11 @@ pub trait Cell: Send + Sync {
 
     /// Renews the lease numbered `number` where it is the last that a kept unit claimed and has not run out by the call's time: it then lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time, which is returned, and `failed_beats`, how many of the engine's beats have failed, one after another, is kept beside it, in the same write. None where it ran out by then, or where it is not the last claimed, and nothing is kept then.
     ///
+    /// Only once the renewal is kept, and in a transaction of its own, does the call write beside the lease since when the oldest work of the cell is due, over every organisation: the least due time of a card that is due, and the least time from which a try of an effect that is due could begin, each none where none is, and each by what the engine itself reads as due, as [`Store::due`](crate::Store::due) and [`Effects::due_effects`](crate::Effects::due_effects) read it. It writes neither where another lease was claimed since. They are for whoever watches the engine: no call of the engine reads them.
+    ///
     /// # Errors
     ///
-    /// As [`Cell::claim`] fails, but that what [`Failure::Lost`] may leave unknown is whether the renewal was kept. The caller holds the lease no longer by that answer than it did before the call; where the renewal was kept, the lease stands until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after the call's time. The caller may renew the same number again.
+    /// As [`Cell::claim`] fails, but that the renewal may be kept all the same: it is where the failure came after it, as the oldest work was read or written, and [`Failure::Lost`] may leave it unknown whether it is; the answer does not say which. The caller holds the lease no longer by that answer than it did before the call; where the renewal was kept, the lease stands until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after the call's time. The caller may renew the same number again.
     fn renew(
         &self,
         number: LeaseNumber,

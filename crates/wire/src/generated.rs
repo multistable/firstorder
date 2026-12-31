@@ -12,7 +12,9 @@ use crate::access::{
     PublishedPermission,
 };
 use crate::board::plan::Plan;
-use crate::board::{CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed};
+use crate::board::{
+    AskView, AsksPage, CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed,
+};
 use crate::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
@@ -80,10 +82,7 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/events.json",
             text: written(entries()),
         },
-        Generated {
-            path: "contracts/commands.json",
-            text: written(commands()),
-        },
+        Generated::of("contracts/commands.json", commands()),
         Generated {
             path: "contracts/policy-check.json",
             text: written(checked()),
@@ -98,6 +97,8 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/ready.json", schema::<Readiness>()),
         Generated::of("contracts/card-view.json", answered::<CardView>()),
         Generated::of("contracts/cards-page.json", answered::<CardsPage>()),
+        Generated::of("contracts/asks-page.json", answered::<AsksPage>()),
+        Generated::of("contracts/ask-view.json", answered::<AskView>()),
         Generated::of("contracts/committed.json", answered::<Committed>()),
         Generated::of("contracts/feed.json", feed()),
         Generated::of("contracts/feed-page.json", feed_page()),

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool, those of a pool's runner (of a pool) and that of a turn host, which answer for each organisation of the database, the one that the forge sends its deliveries to, as [`deliveries`] says, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool, those of a pool's runner (of a pool) and those of a turn host, which answer for each organisation of the database, the one that the forge sends its deliveries to, as [`deliveries`] says, the addresses at which a person signs in from a browser, as [`sign_in`] says, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod deliveries;
 mod engine;
@@ -10,6 +10,7 @@ mod pages;
 mod part;
 mod pools;
 mod ready;
+mod sign_in;
 mod signing;
 mod turns;
 
@@ -25,7 +26,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::get;
 use board_infrastructure::PostgresStore;
-use cli::{Part, Refused, Serve, Serving};
+use cli::{ListenFlag, Part, Refused, Serve, Serving};
 use flow_infrastructure::PostgresFleet;
 use landing_application::{Landing, Receiving};
 use landing_infrastructure::deliveries::Secret;
@@ -96,7 +97,7 @@ impl Serve for Server<'_> {
 
 /// Listens where `serving` says, where its part listens, and at the address of its metrics too, where the line gives one, opens the part's database, by `opener`, reads by [`standing`] whether the part may run on it, and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
-/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by, and of the secret of the forge's app, where the line names one. It listens before it connects, so that an address that it cannot take is refused before anything connects, by the flag that gave it.
+/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by, and of the secret of the forge's app, where the line names one, and the issuer that its line names. It listens before it connects, so that an address that it cannot take is refused before anything connects, by the flag that gave it.
 async fn served<S, F>(
     serving: Serving,
     opener: &Opener,
@@ -123,15 +124,17 @@ where
             signing_key,
             checking_key,
             delivery_secret,
+            issuer,
         } => {
             let keys = Keys::read(&signing_key, checking_key.as_deref())?;
             let secret = delivery_secret
                 .as_deref()
                 .map(deliveries::secret)
                 .transpose()?;
-            let (socket, listened) = bound(listen, unbound).await?;
+            let people = issuer.as_deref().map(sign_in::read).transpose()?;
+            let (socket, listened) = bound(listen, ListenFlag::REQUESTS).await?;
             let scraped = match metrics {
-                Some(metrics) => Some(bound(metrics, metrics::unbound).await?.0),
+                Some(metrics) => Some(bound(metrics, ListenFlag::METRICS).await?.0),
                 None => None,
             };
             let database = opening(FRONT).await?;
@@ -139,7 +142,7 @@ where
             let fleet = PostgresFleet::new(database.clone());
             let router = metrics::router(fleet, metrics::LIMIT);
             let answers = |stop| {
-                let front = answering(socket, database, keys, secret, stop, settings.stop);
+                let front = answering(socket, database, keys, secret, people, stop, settings.stop);
                 metrics::beside(scraped, router, front)
             };
             part::front(&line, answers, stops, saying).await?;
@@ -156,18 +159,18 @@ where
     Ok(Served { listened })
 }
 
-/// Listens on `listen`, and returns the socket with the address that it listens on, as a line says it: `listen`, or the port that the system chose where that is `0`. `refused` says why it could not be listened on, by the flag that gave it: [`unbound`] of `--listen`, and [`metrics::unbound`] of `--metrics`.
+/// Listens on `listen`, and returns the socket with the address that it listens on, as a line says it: `listen`, or the port that the system chose where that is `0`. `flag` is the one that gave it.
 ///
 /// # Errors
 ///
-/// What `refused` says; and `bug` where the system does not say where the socket listens.
+/// What [`unbound`] says; and `bug` where the system does not say where the socket listens.
 async fn bound(
     listen: SocketAddr,
-    refused: impl FnOnce(&io::Error, SocketAddr) -> Box<Refused>,
+    flag: ListenFlag,
 ) -> Result<(TcpListener, String), Box<Refused>> {
     let socket = TcpListener::bind(listen)
         .await
-        .map_err(|error| refused(&error, listen))?;
+        .map_err(|error| unbound(&error, flag, listen))?;
     let listened = socket.local_addr().map_err(|error| {
         Refused::bug(&format!("The address listened on is not known: {error}."))
     })?;
@@ -237,7 +240,7 @@ pub(crate) struct Ready {
     pub(crate) settings: Settings,
 }
 
-/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], so that one machine needs none, and takes no delivery of the forge's app, whose secret it is not given. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
+/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], so that one machine needs none, and takes no delivery of the forge's app, whose secret it is not given, and is told of no issuer. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
 ///
 /// It calls `stops` only once it serves. For `up` on a database that is named, as for a part that `serve` runs alone, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
 ///
@@ -266,7 +269,7 @@ where
     let stop = stops()?;
     listens(&line, saying)?;
     beside(
-        answering(socket, front, keys, None, stop, settings.stop),
+        answering(socket, front, keys, None, None, stop, settings.stop),
         |halted, standing| looped(engine, halted, standing),
         saying,
         settings.stop,
@@ -288,7 +291,7 @@ fn listens(line: &Saying, saying: &mut dyn FnMut(&Saying) -> bool) -> Result<(),
     ))
 }
 
-/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`] and [`turns::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and the deliveries of the forge's app told by `secret`, or none taken where there is none, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
+/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`] and [`turns::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and the deliveries of the forge's app told by `secret`, or none taken where there is none, and its people signed in by `people`, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
 ///
 /// # Errors
 ///
@@ -298,18 +301,20 @@ async fn answering(
     database: Database,
     keys: Keys,
     secret: Option<Secret>,
+    people: Option<sign_in::People>,
     stop: impl Future<Output = ()> + Send + 'static,
     bound: Duration,
 ) -> Result<(), Box<Refused>> {
     let (running, waits) = watch::channel(());
     let bind = binding(database.clone());
     let calls = pools::each(bind.clone(), keys.clone(), waits);
-    let hosts = turns::each(bind.clone());
+    let hosts = turns::each(bind.clone(), keys.clone());
+    let signing_in = sign_in::addresses(people, bind.clone());
     let stores = stores(bind);
     let made = stores.clone();
     let routes = PostgresRoutes::new(database.clone());
     let receiving = deliveries::receiving(secret, routes, move |of| made(of).board);
-    let endpoints = router(stores, calls, keys, hosts, receiving).with_state(database);
+    let endpoints = router(stores, calls, keys, hosts, receiving, signing_in).with_state(database);
     let (stopping, begun) = oneshot::channel();
     let server = axum::serve(socket, endpoints).with_graceful_shutdown(async move {
         stop.await;
@@ -336,7 +341,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; that of a turn host, which knows a token by `keys` and asks `hosts`; the endpoint of the forge's deliveries, which hands each to `receiving`, where there is one; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; those of a turn host, which know a token by `keys` and ask `hosts`; the endpoint of the forge's deliveries, which hands each to `receiving`, where there is one; the addresses of `signing_in`, at which a person signs in from a browser; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -349,6 +354,7 @@ fn router(
     keys: Keys,
     hosts: impl Fn(&OrganisationId) -> turns::Hosts + Clone + Send + Sync + 'static,
     receiving: Option<impl Receiving + 'static>,
+    signing_in: Router,
 ) -> Router<Database> {
     Router::new()
         .route(HEALTH, get(healthz))
@@ -358,6 +364,7 @@ fn router(
         .merge(flow_api::endpoints(calls).with_state::<Database>(()))
         .merge(flow_api::turn_endpoints(keys, hosts).with_state::<Database>(()))
         .merge(landing_api::endpoint(receiving).with_state::<Database>(()))
+        .merge(signing_in.with_state::<Database>(()))
         .merge(pages::pages())
         .fallback(nowhere::nowhere)
         // Last, since it gives the answer to the paths that the router holds by now.
@@ -446,21 +453,29 @@ async fn status(database: &Database) -> StatusCode {
     }
 }
 
-/// Reads why `listen`, the address that `--listen` gives, could not be listened on: held by another program, `address_taken`; for any other reason, `usage`, with the system's words, since the address is what is wrong.
-fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Refused> {
+/// Reads why `listen`, the address that `flag` gives, could not be listened on: held already, `address_taken`, by another program, or by this one, whose line may give two addresses that are spelled apart and that the system takes for one; for any other reason, `usage`, with the system's words, since the address is what is wrong. The fix says how the address is written as the flag's own reader takes it.
+fn unbound(error: &io::Error, flag: ListenFlag, listen: SocketAddr) -> Box<Refused> {
+    let ListenFlag { name, written } = flag;
     let unbound = if error.kind() == ErrorKind::AddrInUse {
         Refused::new(
             Code::AddressTaken,
-            &format!("The address to listen on, `{listen}`, is held by another program."),
-            "Listen elsewhere, with `--listen <host>:<port>`, or stop the program that holds the address.",
+            &format!(
+                "The address that `{name}` gives, `{listen}`, is held already: by another program, or by this one, where the two addresses that its line gives are one to the system."
+            ),
+            &format!(
+                "Give `{name}` an address that nothing holds, written `{written}`, or stop the program that holds this one."
+            ),
         )
     } else {
         Refused::usage(
             &format!("The address `{listen}` cannot be listened on: {error}."),
-            "Give `--listen` an address of this machine, and a port that its user may take.",
+            &format!(
+                "Give `{name}` an address of this machine, written `{written}`, with a port that its user may take."
+            ),
         )
     };
-    unbound.told([("listen", Value::from(listen.to_string()))])
+    let key = name.trim_start_matches('-');
+    unbound.told([(key, Value::from(listen.to_string()))])
 }
 
 #[cfg(test)]

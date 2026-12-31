@@ -9,6 +9,7 @@ members = [
     "crates/cli/cli",
     "crates/cli/client",
     "crates/cli/runner",
+    "crates/contexts/access/api",
     "crates/contexts/access/application",
     "crates/contexts/access/domain",
     "crates/contexts/access/infrastructure",
@@ -65,6 +66,7 @@ publish = false
 # whole workspace and not for a build of one crate, and the two would then write
 # two different schemas.
 [workspace.dependencies]
+access-api = { package = "firstorder-access-api", path = "crates/contexts/access/api" }
 access-application = { package = "firstorder-access-application", path = "crates/contexts/access/application" }
 access-domain = { package = "firstorder-access-domain", path = "crates/contexts/access/domain" }
 access-infrastructure = { package = "firstorder-access-infrastructure", path = "crates/contexts/access/infrastructure" }

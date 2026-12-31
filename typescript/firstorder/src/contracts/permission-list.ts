@@ -97,6 +97,90 @@ export interface PublishedPermission {
 export type Permission = string;
 
 /**
+ * Each value of `Permission` that its contract knows.
+ */
+export const PERMISSION_VALUES = [
+  "card.read",
+  "card.create",
+  "card.comment",
+  "card.edit",
+  "card.move",
+  "card.take",
+  "card.assign",
+  "card.tag",
+  "card.close",
+  "card.reopen",
+  "card.own",
+  "card.answer",
+  "card.split",
+  "card.note",
+  "card.link",
+  "card.attach",
+  "card.ask",
+  "card.check",
+  "card.restart",
+  "card.accept",
+  "card.decline",
+  "card.waive",
+  "card.raise",
+  "card.stop",
+  "card.pause",
+  "card.redact",
+  "card.tag_guarded",
+  "card.verdict",
+  "card.quarantine",
+  "card.clear",
+  "card.pass",
+  "card.signoff",
+  "card.withdraw",
+  "plan.brief",
+  "plan.accept",
+  "plan.sign",
+  "private.read",
+  "transcript.read",
+  "lake.read",
+  "lake.read_fenced",
+  "lake.manage",
+  "board.read",
+  "board.manage",
+  "channel.manage",
+  "channel.pause",
+  "webhook.manage",
+  "grant.give",
+  "grant.revoke",
+  "policy.read",
+  "policy.write",
+  "repository.read",
+  "repository.manage",
+  "pool.read",
+  "pool.manage",
+  "installation.read",
+  "installation.manage",
+  "extension.read",
+  "extension.manage",
+  "automation.read",
+  "automation.manage",
+  "credential.read",
+  "credential.manage",
+  "secret.read",
+  "secret.manage",
+  "member.read",
+  "member.manage",
+  "token.read",
+  "token.manage",
+  "settings.read",
+  "settings.manage",
+  "org.pause",
+  "org.merges",
+  "audit.read",
+] as const;
+
+/**
+ * A value of `Permission` that its contract knows.
+ */
+export type KnownPermission = (typeof PERMISSION_VALUES)[number];
+
+/**
  * A command that can be run next.
  */
 export interface NextAction {

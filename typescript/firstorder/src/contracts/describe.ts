@@ -75,14 +75,68 @@ export interface Description {
 export type Row = string;
 
 /**
+ * Each value of `Row` that its contract knows.
+ */
+export const ROW_VALUES = [
+  "hosts",
+  "desks",
+  "connectors",
+  "pages",
+  "cli",
+  "contexts",
+  "mechanisms",
+  "http",
+  "wire",
+  "utils",
+] as const;
+
+/**
+ * A value of `Row` that its contract knows.
+ */
+export type KnownRow = (typeof ROW_VALUES)[number];
+
+/**
  * A part of the program that decides, with its own words and its own code. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `lake`: The analytical store of the work: its files, and the tables published from them. `flow`: What happens next to a piece of work. `landing`: Whether a change may merge, and merging it. `board`: What the work is, and what people decided about it. `access`: Who is asking, and what they may do.
  */
 export type Context = string;
 
 /**
+ * Each value of `Context` that its contract knows.
+ */
+export const CONTEXT_VALUES = [
+  "lake",
+  "flow",
+  "landing",
+  "board",
+  "access",
+] as const;
+
+/**
+ * A value of `Context` that its contract knows.
+ */
+export type KnownContext = (typeof CONTEXT_VALUES)[number];
+
+/**
  * A level inside a context, whose code imports only from the layers below it. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `api`: What callers come in by. It adapts a transport, and never decides. `processes`: Long coordination that keeps state. `application`: The use cases: they apply what the domain decides, and talk to ports. `infrastructure`: The adapters: they implement the ports, and speak to outside systems. `ports`: The traits that the layers above call and infrastructure implements. `domain`: The pure core: no clock, no network, no file and no randomness.
  */
 export type Layer = string;
+
+/**
+ * Each value of `Layer` that its contract knows.
+ */
+export const LAYER_VALUES = [
+  "api",
+  "processes",
+  "application",
+  "infrastructure",
+  "ports",
+  "domain",
+] as const;
+
+/**
+ * A value of `Layer` that its contract knows.
+ */
+export type KnownLayer = (typeof LAYER_VALUES)[number];
 
 /**
  * One command, whole: all that a caller reads of it before running it.
@@ -212,6 +266,20 @@ export interface CommandEither {
  * What a command does to what it reaches, said of the worst that it can do. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `reads`: It changes nothing. `writes`: It makes or changes something, and destroys nothing: what it takes away, a later command can add again. `destroys`: It takes away something that no later command can add again.
  */
 export type Effect = string;
+
+/**
+ * Each value of `Effect` that its contract knows.
+ */
+export const EFFECT_VALUES = [
+  "reads",
+  "writes",
+  "destroys",
+] as const;
+
+/**
+ * A value of `Effect` that its contract knows.
+ */
+export type KnownEffect = (typeof EFFECT_VALUES)[number];
 
 /**
  * Who meets a command first, from 0 to 3: 0, one person on one machine; 1, one person on a real repository; 2, a team; 3, those who run the program and study it. The listing of the program or of a group shows the lowest level first, and no level before a lower one, so that a reader meets nothing of a higher level before a lower one.

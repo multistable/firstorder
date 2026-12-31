@@ -1,7 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 // Where a piece stands, from what the server says of its card.
-import type { AskPut, CardView } from "firstorder/contracts/card-view";
+import type {
+  AskPut,
+  CardView,
+  KnownAddressee,
+  KnownAskKind,
+  KnownClosing,
+  KnownRole,
+} from "firstorder/contracts/card-view";
 
+import { optionsOf } from "../../../shell/calls.ts";
 import type { Lacking } from "./lacking.ts";
 import type { Standing } from "../port.ts";
 import { lastLine, type PieceRead, textOf } from "./read.ts";
@@ -9,18 +17,23 @@ import { lastLine, type PieceRead, textOf } from "./read.ts";
 /** Returns the actor whom words or an ask are for, or nothing where they are for more than one. */
 export function addressee(card: CardView, to: string): string | undefined {
   switch (to) {
-    case "reporter":
+    case "reporter" satisfies KnownAddressee:
       return card.reporter;
-    case "engineer":
+    case "engineer" satisfies KnownAddressee:
       return card.engineer;
     default:
       return undefined;
   }
 }
 
+/** Returns whether a card stands in one of these roles, each of them one that the contract knows. */
+function standsIn({ role }: CardView, ...roles: readonly KnownRole[]): boolean {
+  return roles.some((known) => known === role);
+}
+
 /** Returns whether a card waits for a person's yes. Until it has one it ends by a decline, and the server refuses to close it as not planned. */
-export function waitsForYes({ role }: CardView): boolean {
-  return role === "intake" || role === "waiting_for_yes";
+export function waitsForYes(card: CardView): boolean {
+  return standsIn(card, "intake", "waiting_for_yes");
 }
 
 /** An open ask, as it was put, with the instant and the number of the line that put it. */
@@ -30,13 +43,13 @@ interface Open extends AskPut {
 }
 
 /** Returns the open asks of a kind that wait for the reader. */
-function openAsks({ card, lines }: PieceRead, kind: string, reader: string): readonly Open[] {
+function openAsks({ card, lines }: PieceRead, kind: KnownAskKind, reader: string): readonly Open[] {
   return card.asks.flatMap(({ ask, put, settled, to }) => {
     const line = lastLine(lines, "ask.put", "ask", ask);
     const waits =
       settled === undefined &&
       put?.kind === kind &&
-      (to === "everyone" || addressee(card, to) === reader);
+      (to === ("everyone" satisfies KnownAddressee) || addressee(card, to) === reader);
     return waits && line?.at !== undefined ? [{ ...put, asked: line.at, seq: line.seq }] : [];
   });
 }
@@ -50,7 +63,7 @@ export function restsOn(read: PieceRead, reader: string): Open | undefined {
   const open = openAsks(read, "question", reader).filter(({ options }) => options.length > 0);
   return (
     open.find(({ blocking }) => blocking) ??
-    (read.card.role === "needs_person" ? open[0] : undefined)
+    (standsIn(read.card, "needs_person") ? open[0] : undefined)
   );
 }
 
@@ -65,7 +78,7 @@ function tagged({ tags }: CardView, id: string): boolean {
 /** Returns where a closed piece stands: the one that closed with an answer has a signed board, and no other. */
 function closedAs({ card, lines }: PieceRead, lacking: Lacking): Standing | undefined {
   const answer = lines.findLast(({ kind }) => kind === "card.closed");
-  return card.closed?.how === "answer" && answer !== undefined
+  return card.closed?.how === ("answer" satisfies KnownClosing) && answer !== undefined
     ? {
         kind: "answered",
         at: card.closed.at,
@@ -111,11 +124,7 @@ function asking(read: PieceRead, { reader }: Lacking): Standing | undefined {
         kind: "question",
         asked: ask.asked,
         question: ask.question,
-        options: ask.options.map(({ key, text }) => ({
-          option: key,
-          says: text,
-          recommended: key === ask.recommend,
-        })),
+        options: optionsOf(ask),
       };
 }
 
@@ -133,6 +142,6 @@ export function standingOf(read: PieceRead, lacking: Lacking): Standing | undefi
     return mine ? { kind: "taken-over" } : undefined;
   }
   return (
-    asking(read, lacking) ?? (card.role === "waiting_to_start" ? { kind: "waiting" } : undefined)
+    asking(read, lacking) ?? (standsIn(card, "waiting_to_start") ? { kind: "waiting" } : undefined)
   );
 }

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoint by which the turn host of an attempt reads the attempt's work order: where a router mounts it, and its row of the table.
+//! The endpoints by which the turn host of an attempt reads the attempt's work order, reports how its turn goes and says how it ended: where a router mounts each, and their rows of the table.
 //!
-//! In its path `{org}` is the id of an organisation, `{card}` the id of a card of its own, and `{turn}` the number of a turn of that card: a card's key names it in no path of a turn host's.
+//! In each path `{org}` is the id of an organisation, `{card}` the id of a card of its own, and `{turn}` the number of a turn of that card: a card's key names it in no path of a turn host's.
 
 use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
 
-/// The contract that publishes what a turn host is answered.
+/// The contract that publishes what a turn host says, and what it is answered.
 const CONTRACT: &str = "turn-host.json";
 
 /// Where a router mounts `order`, by which a turn host reads the work order of the attempt that it runs.
@@ -14,17 +14,70 @@ pub const ORDER_AT: Address = Address {
     path: "/v1/orgs/{org}/turns/{card}/{turn}/order",
 };
 
-/// The row of the read of a work order.
-pub(super) const ROWS: &[Endpoint] = &[Endpoint {
-    collection: "turns",
-    act: "order",
-    address: ORDER_AT,
-    asks: Asks::Attempt,
-    query: &[],
-    takes: Takes::Nothing,
-    answers: Answers::Envelope(Shape {
+/// Where a router mounts `report`, by which a turn host says how its turn goes, and learns whether it goes on.
+pub const REPORT_AT: Address = Address {
+    method: Method::Post,
+    path: "/v1/orgs/{org}/turns/{card}/{turn}/report",
+};
+
+/// Where a router mounts `end`, by which a turn host says how the attempt that it ran has ended.
+pub const END_AT: Address = Address {
+    method: Method::Post,
+    path: "/v1/orgs/{org}/turns/{card}/{turn}/end",
+};
+
+/// The rows of a turn host's endpoints, in the order in which it first asks them.
+pub(super) const ROWS: &[Endpoint] = &[
+    asked(
+        "order",
+        ORDER_AT,
+        Takes::Nothing,
+        "OrderAnswered",
+        "Answers the work order of the attempt whose token the request shows, whole, as the attempt's claim handed it, as often as it is asked while the attempt is live. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone.",
+    ),
+    asked(
+        "report",
+        REPORT_AT,
+        taken("ReportCall"),
+        "ReportAnswered",
+        "Keeps what the turn does now and what the attempt whose token the request shows has spent so far, and that the attempt was heard to run, the first time. It answers whether the attempt is to stop, and does so too once the attempt is not live, where another endpoint refuses. While the attempt goes on, it gives a token anew once less than half of the life of the one that is shown is left. A spend that is less than an earlier report's leaves that one as it was.",
+    ),
+    asked(
+        "end",
+        END_AT,
+        taken("EndCall"),
+        "EndAnswered",
+        "Says how the attempt whose token the request shows has ended, with what it spent, once nothing of it runs. It is taken once the attempt is not live too. Sent again it is answered the same, and nothing more is kept.",
+    ),
+];
+
+/// Returns what an endpoint takes whose body is the definition `definition` of the turn hosts' contract.
+const fn taken(definition: &'static str) -> Takes {
+    Takes::Call(Shape {
         contract: CONTRACT,
-        definition: "OrderAnswered",
-    }),
-    says: "Answers the work order of the attempt whose token the request shows, whole, as the attempt's claim handed it, as often as it is asked while the attempt is live. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone.",
-}];
+        definition,
+    })
+}
+
+/// Returns the row of the act `act` at `address`, which `takes` its body, `says` what it does, and answers the definition `answered` of the turn hosts' contract.
+const fn asked(
+    act: &'static str,
+    address: Address,
+    takes: Takes,
+    answered: &'static str,
+    says: &'static str,
+) -> Endpoint {
+    Endpoint {
+        collection: "turns",
+        act,
+        address,
+        asks: Asks::Attempt,
+        query: &[],
+        takes,
+        answers: Answers::Envelope(Shape {
+            contract: CONTRACT,
+            definition: answered,
+        }),
+        says,
+    }
+}

@@ -207,9 +207,43 @@ export interface Holder {
 export type Role = string;
 
 /**
+ * Each value of `Role` that its contract knows.
+ */
+export const ROLE_VALUES = [
+  "intake",
+  "waiting_for_yes",
+  "waiting_to_start",
+  "working",
+  "needs_person",
+  "awaiting_signoff",
+  "landing",
+  "done",
+  "dropped",
+] as const;
+
+/**
+ * A value of `Role` that its contract knows.
+ */
+export type KnownRole = (typeof ROLE_VALUES)[number];
+
+/**
  * Whether a card's work waits for a person's yes, as its board judges it, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `gated`: It waits. `ungated`: It does not. `untyped`: The card has no type that its board knows.
  */
 export type Gate = string;
+
+/**
+ * Each value of `Gate` that its contract knows.
+ */
+export const GATE_VALUES = [
+  "gated",
+  "ungated",
+  "untyped",
+] as const;
+
+/**
+ * A value of `Gate` that its contract knows.
+ */
+export type KnownGate = (typeof GATE_VALUES)[number];
 
 /**
  * When and how a card was closed.
@@ -234,6 +268,22 @@ export type Time = string;
  * How a card was closed, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `merged`: Its work merged. `data`: Its work was done to data, outside any repository. `answer`: It was answered, in words. `duplicate`: It asks what another card asks, and that one goes on. `not_planned`: It ended with nothing done, since no one plans its work.
  */
 export type Closing = string;
+
+/**
+ * Each value of `Closing` that its contract knows.
+ */
+export const CLOSING_VALUES = [
+  "merged",
+  "data",
+  "answer",
+  "duplicate",
+  "not_planned",
+] as const;
+
+/**
+ * A value of `Closing` that its contract knows.
+ */
+export type KnownClosing = (typeof CLOSING_VALUES)[number];
 
 /**
  * The payload of `tag.added`.
@@ -281,6 +331,19 @@ export type LinkId = string;
  * What sort of thing a link ties a card to: any name. A kind that the program does not know is taken and kept, and no rule judges it. Known values: `duplicate`: The card asks what the card that the link points at asks, and that card is the one that goes on. `pull`: The link's address names a pull request of the card, written `owner/name#number`, whose state the card's log follows.
  */
 export type LinkKind = string;
+
+/**
+ * Each value of `LinkKind` that its contract knows.
+ */
+export const LINK_KIND_VALUES = [
+  "duplicate",
+  "pull",
+] as const;
+
+/**
+ * A value of `LinkKind` that its contract knows.
+ */
+export type KnownLinkKind = (typeof LINK_KIND_VALUES)[number];
 
 /**
  * What a link points at, in one of a set of forms that may grow.
@@ -357,14 +420,62 @@ export type CommentId = string;
 export type Via = string;
 
 /**
+ * Each value of `Via` that its contract knows.
+ */
+export const VIA_VALUES = [
+  "page",
+  "cli",
+  "laptop",
+  "turn",
+  "linear",
+  "slack",
+  "extension",
+  "automation",
+  "engine",
+] as const;
+
+/**
+ * A value of `Via` that its contract knows.
+ */
+export type KnownVia = (typeof VIA_VALUES)[number];
+
+/**
  * Whom words or an ask are for: who, never where, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.
  */
 export type Addressee = string;
 
 /**
+ * Each value of `Addressee` that its contract knows.
+ */
+export const ADDRESSEE_VALUES = [
+  "everyone",
+  "reporter",
+  "engineer",
+  "duplicate_reporters",
+] as const;
+
+/**
+ * A value of `Addressee` that its contract knows.
+ */
+export type KnownAddressee = (typeof ADDRESSEE_VALUES)[number];
+
+/**
  * Whether a comment or an ask still stands, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `stands`: It stands. `withdrawn`: Its author withdrew it.
  */
 export type Standing = string;
+
+/**
+ * Each value of `Standing` that its contract knows.
+ */
+export const STANDING_VALUES = [
+  "stands",
+  "withdrawn",
+] as const;
+
+/**
+ * A value of `Standing` that its contract knows.
+ */
+export type KnownStanding = (typeof STANDING_VALUES)[number];
 
 /**
  * The payload of `file.attached`.
@@ -403,7 +514,7 @@ export type FileId = string;
 export type Bytes = number;
 
 /**
- * An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board.
+ * An ask on a card: whom it is for, as it was put, and where it stands: open, or settled, with how, by whom, when and in what words. Where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board, it stands without what it asks and without what was said to it: the ask as it was put, the option and the words that answered it, and the reason that it was withdrawn for.
  */
 export interface AskView {
   /**
@@ -439,9 +550,29 @@ export interface AskView {
    */
   settled?: Settling;
   /**
+   * Who settled it: who answered it, or who withdrew it. Absent while it is open, and from the answer of an earlier program, which did not say.
+   */
+  settled_by?: ActorId;
+  /**
+   * When it was settled. Absent while it is open, and from the answer of an earlier program, which did not say.
+   */
+  settled_at?: Time;
+  /**
    * The option that answered it. Absent where words alone answered it, it is not answered, or the ask as it was put is absent.
    */
   option?: OptionKey;
+  /**
+   * The words that answered it. Absent where an option alone answered it, it is not answered, or the ask as it was put is absent, and from the answer of an earlier program, which did not say.
+   */
+  words?: string;
+  /**
+   * Why it was withdrawn, in words. Absent where it is not withdrawn, or the ask as it was put is absent, and from the answer of an earlier program, which did not say.
+   */
+  reason?: string;
+  /**
+   * Whether what was said as it was settled, the words that answered it or the reason that it was withdrawn for, holds hidden text. Absent where it holds none, where neither is there, and from the answer of an earlier program, which did not say.
+   */
+  settled_hides?: boolean;
 }
 
 /**
@@ -505,6 +636,21 @@ export interface AskPut {
 export type AskKind = string;
 
 /**
+ * Each value of `AskKind` that its contract knows.
+ */
+export const ASK_KIND_VALUES = [
+  "question",
+  "acceptance",
+  "signoff",
+  "trial",
+] as const;
+
+/**
+ * A value of `AskKind` that its contract knows.
+ */
+export type KnownAskKind = (typeof ASK_KIND_VALUES)[number];
+
+/**
  * One answer that an ask offers.
  */
 export interface AskOption {
@@ -548,9 +694,39 @@ export type Seconds = number;
 export type Need = string;
 
 /**
- * How an ask was settled, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `answered`: Answered, by an option, words or both. `withdrawn`: Withdrawn by who asked.
+ * Each value of `Need` that its contract knows.
+ */
+export const NEED_VALUES = [
+  "product_decision",
+  "missing_context",
+  "missing_access",
+  "friction",
+  "governance",
+  "findable",
+] as const;
+
+/**
+ * A value of `Need` that its contract knows.
+ */
+export type KnownNeed = (typeof NEED_VALUES)[number];
+
+/**
+ * How an ask was settled, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `answered`: Answered, by an option, words or both. `withdrawn`: Withdrawn, by who asked or by an engineer.
  */
 export type Settling = string;
+
+/**
+ * Each value of `Settling` that its contract knows.
+ */
+export const SETTLING_VALUES = [
+  "answered",
+  "withdrawn",
+] as const;
+
+/**
+ * A value of `Settling` that its contract knows.
+ */
+export type KnownSettling = (typeof SETTLING_VALUES)[number];
 
 /**
  * A check on a card: its latest state, and its setter.
@@ -607,14 +783,59 @@ export type CheckName = string;
 export type Subject = string;
 
 /**
+ * Each value of `Subject` that its contract knows.
+ */
+export const SUBJECT_VALUES = [
+  "card",
+] as const;
+
+/**
+ * A value of `Subject` that its contract knows.
+ */
+export type KnownSubject = (typeof SUBJECT_VALUES)[number];
+
+/**
  * What a check holds up until it passes, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `brief`: Handing in the brief. `build`: The first build. `landing`: The move into landing. `merge`: Every merge. `done`: Closing the card.
  */
 export type Stage = string;
 
 /**
+ * Each value of `Stage` that its contract knows.
+ */
+export const STAGE_VALUES = [
+  "brief",
+  "build",
+  "landing",
+  "merge",
+  "done",
+] as const;
+
+/**
+ * A value of `Stage` that its contract knows.
+ */
+export type KnownStage = (typeof STAGE_VALUES)[number];
+
+/**
  * Where a check stands, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `pending`: It is not judged yet. `passed`: It holds. `failed`: It does not hold, and the agent looks. `rejected`: It does not hold, and a person looks. `waived`: A person let it go. `not_needed`: The card does not need it.
  */
 export type CheckState = string;
+
+/**
+ * Each value of `CheckState` that its contract knows.
+ */
+export const CHECK_STATE_VALUES = [
+  "pending",
+  "passed",
+  "failed",
+  "rejected",
+  "waived",
+  "not_needed",
+] as const;
+
+/**
+ * A value of `CheckState` that its contract knows.
+ */
+export type KnownCheckState = (typeof CHECK_STATE_VALUES)[number];
 
 /**
  * A card's brief.

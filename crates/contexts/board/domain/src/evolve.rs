@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How each line of the log folds into the card. A fold reads nothing but the card and the line, so that replaying a card's lines in order gives the card again; and, in `listed`, what a list of cards tells of it.
+//! How each line of the log folds into the card. A fold reads nothing but the card and the line, so that replaying a card's lines in order gives the card again; in `listed`, what a list of cards tells of it; and, in `waits`, whom each of its asks waits for.
 
 mod listed;
+mod waits;
 
 use std::num::NonZeroU32;
 
 use wire::Open;
 use wire::board::{
-    ActorId, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet, CheckState,
-    Closing, CommentAdded, Grounds, Holder, Role,
+    ActorId, AskId, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet,
+    CheckState, Closing, CommentAdded, Grounds, Holder, Role,
 };
 use wire::log::{Entry, Event};
 
-use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Standing};
+use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing};
 use crate::moves::awaits_yes;
 
 pub use listed::{Listed, listed};
+pub use waits::{WaitingAsk, waiting, waits_for};
 
 /// Folds `entry` into `card`: the card that the log's lines before it made, absent before its `card.created`. A line about no card that exists folds into nothing.
 #[must_use]
@@ -87,8 +89,8 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::GrantRevoked(_)
         | Event::OrgCreated(_)
         | Event::PolicyChanged(_)
-        | Event::IdentityLinked(_)
-        | Event::IdentityUnlinked(_) => {}
+        | Event::IdentityBound(_)
+        | Event::IdentityUnbound(_) => {}
         Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
         Event::CardAccepted(accepted) => {
@@ -258,6 +260,17 @@ fn comment(added: &CommentAdded, entry: &Entry) -> Comment {
     }
 }
 
+/// Settles the ask `id` of `card` as `how` says, by the actor of `entry`, at its time; a card that holds no such ask stays as it is.
+fn settle(card: &mut Card, id: AskId, entry: &Entry, how: Settling) {
+    if let Some(ask) = card.asks.get_mut(&id) {
+        ask.settled = Some(Settled {
+            by: entry.actor,
+            at: entry.at,
+            how,
+        });
+    }
+}
+
 /// Folds a comment's or an ask's line.
 fn fold_words(card: &mut Card, entry: &Entry) {
     match &entry.event {
@@ -290,16 +303,17 @@ fn fold_words(card: &mut Card, entry: &Entry) {
             }
         }
         Event::AskAnswered(answered) => {
-            if let Some(ask) = card.asks.get_mut(&answered.ask) {
-                ask.settled = Some(Settled::Answered {
-                    option: answered.option.clone(),
-                });
-            }
+            let how = Settling::Answered {
+                option: answered.option.clone(),
+                words: answered.words.clone(),
+            };
+            settle(card, answered.ask, entry, how);
         }
         Event::AskWithdrawn(withdrawn) => {
-            if let Some(ask) = card.asks.get_mut(&withdrawn.ask) {
-                ask.settled = Some(Settled::Withdrawn);
-            }
+            let how = Settling::Withdrawn {
+                reason: withdrawn.reason.clone(),
+            };
+            settle(card, withdrawn.ask, entry, how);
         }
         Event::CardCreated(_)
         | Event::CardEdited(_)
@@ -336,7 +350,7 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::GrantRevoked(_)
         | Event::OrgCreated(_)
         | Event::PolicyChanged(_)
-        | Event::IdentityLinked(_)
-        | Event::IdentityUnlinked(_) => {}
+        | Event::IdentityBound(_)
+        | Event::IdentityUnbound(_) => {}
     }
 }

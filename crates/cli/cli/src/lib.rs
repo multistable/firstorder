@@ -4,6 +4,11 @@
 //! The commands are those of [`COMMANDS`], each one entry of the list and one leaf's file. A line of no word, or of a group's words, is answered with the groups and commands that it holds, the lowest level first; another line that is not a command is answered too: the refusal says what to run instead. Under the feature `testing`, `testing` holds the values that stand in for the program's parts, each written once, and the program made of them, which the command line's own tests and its unit tests run the commands with.
 
 mod answers;
+/// The commands that read the asks: `ask list`, those that wait for the caller or on one card, and `ask show`, one of a card's; each a leaf's file in `src/asked/`. Those that put, answer and withdraw one write to its card, and are of the group `card`.
+mod asked {
+    pub(crate) mod list;
+    pub(crate) mod show;
+}
 /// The command that makes an automation, whose leaf's file stands in `src/automation/`.
 mod automation {
     pub(crate) mod create;
@@ -58,5 +63,5 @@ pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
 pub use replay::DevReplay;
-pub use serve::{MAKES_SIGNING_KEY, Part, Serve, Serving};
+pub use serve::{IssuerGiven, ListenFlag, MAKES_SIGNING_KEY, Part, Serve, Serving};
 pub use serving::up::{Start, UP};

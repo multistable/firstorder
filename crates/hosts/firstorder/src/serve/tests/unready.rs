@@ -280,6 +280,7 @@ async fn unready_starts(test: &TestDatabase, own: &Serving) -> [Start; 4] {
             signing_key: _,
             checking_key: _,
             delivery_secret: _,
+            issuer: _,
         } => TestDatabase::ROLES.callers,
         Part::Engine => TestDatabase::ROLES.platform,
     };

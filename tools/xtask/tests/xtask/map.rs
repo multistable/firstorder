@@ -6,7 +6,7 @@ use crate::tree::{Said, Tree, unread};
 mod tests_may_import;
 
 /// Each crate by its folder, with the crates that it imports and what the map says of each import: a reason, or nothing where it is allowed.
-const CRATES: [(&str, &[(&str, &str)]); 25] = [
+const CRATES: [(&str, &[(&str, &str)]); 26] = [
     (
         "crates/hosts/firstorder",
         &[
@@ -54,6 +54,7 @@ const CRATES: [(&str, &[(&str, &str)]); 25] = [
     ("crates/utils/text", &[]),
     ("crates/utils/pg", &[]),
     ("crates/utils/objects", &[]),
+    ("crates/utils/outward", &[]),
     ("crates/utils/sandbox", &[]),
     ("crates/mechanisms/rules", &[("crates/utils/text", "")]),
     ("crates/mechanisms/webhooks", &[]),
@@ -127,17 +128,17 @@ const CRATES: [(&str, &[(&str, &str)]); 25] = [
             ("crates/mechanisms/webhooks", ""),
             (
                 "crates/utils/text",
-                "the layer `infrastructure` may import `ports`, `domain`, `wire`, `mechanisms/webhooks`, `utils/objects`, `utils/pg`, `utils/sandbox` alone",
+                "the layer `infrastructure` may import `ports`, `domain`, `wire`, `mechanisms/webhooks`, `utils/objects`, `utils/outward`, `utils/pg`, `utils/sandbox` alone",
             ),
             (
                 "crates/contexts/board/application",
-                "the layer `infrastructure` may import `ports`, `domain`, `wire`, `mechanisms/webhooks`, `utils/objects`, `utils/pg`, `utils/sandbox` alone",
+                "the layer `infrastructure` may import `ports`, `domain`, `wire`, `mechanisms/webhooks`, `utils/objects`, `utils/outward`, `utils/pg`, `utils/sandbox` alone",
             ),
         ],
     ),
     (
         "crates/contexts/landing/infrastructure",
-        &[("crates/utils/sandbox", "")],
+        &[("crates/utils/outward", ""), ("crates/utils/sandbox", "")],
     ),
     (
         "crates/contexts/lake/application",
@@ -351,8 +352,8 @@ fn a_map_that_names_what_it_does_not_list_is_refused() {
     let map = tree.read("crates/map.toml");
     let faults = [
         (
-            "\"utils/objects\", \"utils/pg\",",
-            "\"utils/objects\", \"helpers/pg\",",
+            "\"utils/outward\", \"utils/pg\",",
+            "\"utils/outward\", \"helpers/pg\",",
             "`infrastructure` names `helpers/pg`, which the map does not list",
         ),
         (

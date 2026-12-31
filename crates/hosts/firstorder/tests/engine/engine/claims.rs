@@ -38,7 +38,7 @@ pub(super) async fn begun(slots: u16) -> (Both, LeaseNumber) {
 }
 
 /// Makes the program's database, whose units wait for a lock and sit idle as `timeouts` say, with the pool `main` of `slots` slots of a build and its active runner `one`, and a lease of the engine's, and returns them.
-async fn begun_with(timeouts: Timeouts, slots: u16) -> (Both, LeaseNumber) {
+pub(super) async fn begun_with(timeouts: Timeouts, slots: u16) -> (Both, LeaseNumber) {
     let both = Both::create_with(timeouts).await;
     let lease = both.hold(0, None).await.unwrap().number;
     made(&both, &pool(POOL, slots)).await.unwrap();

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The fleet's row: the lease, claimed, renewed, given back and fenced under its lock, with how many of its engine's beats failed, one after another, and read with none for the front. It is no organisation's: the engine's place in each organisation's log is a row of that organisation's (`places`).
+//! The fleet's row: the lease, claimed, renewed, given back and fenced under its lock, with how many of its engine's beats failed, one after another, and since when the oldest work of the cell is due, which each renewal writes after it; and read with no lock for the front. It is no organisation's: the engine's place in each organisation's log is a row of that organisation's (`places`).
 
-use flow_domain::{LEASE_SECONDS, Lease, LeaseNumber};
+use flow_domain::{EffectKind, LEASE_SECONDS, Lease, LeaseNumber};
 use flow_ports::Failure;
 use pg::Transaction;
 use wire::Time;
@@ -10,13 +10,17 @@ use crate::columns::{lease_column, lease_number, time, written};
 use crate::failures::{of, read};
 use crate::steps::{FENCED, FLEET};
 
-/// What the front reads of the fleet's row, both of one moment.
+/// What the front reads of the fleet's row, all of one moment. Each time is in whole seconds since the start of 1970 in UTC, what is finer than a second dropped, by the database's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Fleet {
-    /// When the last lease that an engine claimed runs out, or ran out, in whole seconds since the start of 1970 in UTC, what is finer than a second dropped, by the clock by which the lease was written, the database's; none where no engine ever had one.
+    /// When the last lease that an engine claimed runs out, or ran out; none where no engine ever had one.
     pub runs_out: Option<i64>,
     /// How many of the engine's beats failed, one after another, as the last renewal of its lease wrote it, or 0 where it was claimed since.
     pub failed_beats: i64,
+    /// The due time of the card that has been due longest, of every organisation's, as the last renewal found it; none where none was due.
+    pub oldest_due_card: Option<i64>,
+    /// Since when the effect (an act owed outside) that has been due longest could be tried, of every organisation's, as the last renewal found it; none where none was due.
+    pub oldest_due_effect: Option<i64>,
 }
 
 /// Claims the lease in a unit of the claim's own, where the last ran out by the unit's time, as the cell's `claim` says, and begins the count of the failed beats at 0. Its number is drawn from the sequence `leases` only where the row is updated, so a claim that gives no lease draws none; a unit that is not kept does not give back the number that it drew.
@@ -81,6 +85,47 @@ pub(crate) async fn renew(
     Ok((unit, renewed.map(|_| until)))
 }
 
+/// Keeps beside the lease numbered `number`, where it is the last that a kept unit claimed, since when the oldest work of the cell is due by the unit's time: the least due time of a card, and the least time at which an effect's next try could begin, each over every organisation and none where nothing is due. The unit is its own and bound to no organisation, so that both reads reach every organisation's rows, to the platform's database role by the row rule's read across organisations. What counts as due is what the engine itself reads as due: a card as `runs::due` reads it, and an effect as `due_effects` does, of the kinds that this program knows.
+///
+/// It is one statement, which reads before it locks the fleet's row, so that no other engine's claim waits for the reads.
+///
+/// # Errors
+///
+/// [`Failure::Misused`] where the unit's time is before the least that the store keeps, or where the unit took a step before; [`Failure::Corrupt`] where the clock reads past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn keep_oldest_due(
+    mut unit: Transaction,
+    number: LeaseNumber,
+) -> Result<Transaction, Failure> {
+    unit.take(FLEET, &[])
+        .map_err(|_| Failure::Misused("The oldest due came after another step of its unit."))?;
+    let at = written(now(&mut unit).await?)?;
+    let Some(engine) = lease_column(number) else {
+        return Ok(unit);
+    };
+    let kinds = EffectKind::ALL.map(EffectKind::number);
+    sqlx::query!(
+        "UPDATE fleet SET
+            oldest_due_card = (
+                SELECT min(due_at) FROM runs
+                WHERE due_at <= timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
+            ),
+            oldest_due_effect = (
+                SELECT min(GREATEST(due_at, try_ends_at)) FROM effects
+                WHERE kind = ANY($4)
+                AND GREATEST(due_at, try_ends_at) <= timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
+            )
+        WHERE engine = $1",
+        engine,
+        at.seconds,
+        at.micros,
+        kinds.as_slice()
+    )
+    .execute(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    Ok(unit)
+}
+
 /// Gives back the lease numbered `number` in a unit of the give-back's own, as the cell's `give_back` says: where it is the last claimed and still stands by the unit's time, it runs out at that time, and the row keeps its number.
 ///
 /// # Errors
@@ -134,7 +179,7 @@ pub(crate) async fn fence(
     Ok(unit)
 }
 
-/// Returns what the front reads of the row, as [`PostgresFleet::read`](crate::PostgresFleet::read) says; where no engine ever had a lease, the row keeps one that ran out before every time. It reads two columns of the row, `until` and `failed_beats`, which are all that the front's database role may read of it, by one statement, so that both are of one moment, and takes no lock.
+/// Returns what the front reads of the row, as [`PostgresFleet::read`](crate::PostgresFleet::read) says; where no engine ever had a lease, the row keeps one that ran out before every time. It reads four columns of the row, `until`, `failed_beats`, `oldest_due_card` and `oldest_due_effect`, which are all that the front's database role may read of it, by one statement, so that they are of one moment, and takes no lock.
 ///
 /// # Errors
 ///
@@ -142,7 +187,11 @@ pub(crate) async fn fence(
 pub(crate) async fn stands(reading: &mut Transaction) -> Result<Fleet, Failure> {
     sqlx::query_as!(
         Fleet,
-        "SELECT CASE WHEN until <> '-infinity' THEN floor(extract(epoch FROM until))::bigint END AS runs_out, failed_beats FROM fleet"
+        "SELECT CASE WHEN until <> '-infinity' THEN floor(extract(epoch FROM until))::bigint END AS runs_out,
+            failed_beats,
+            floor(extract(epoch FROM oldest_due_card))::bigint AS oldest_due_card,
+            floor(extract(epoch FROM oldest_due_effect))::bigint AS oldest_due_effect
+        FROM fleet"
     )
     .fetch_optional(reading.connection())
     .await
@@ -175,7 +224,7 @@ async fn lasts(unit: &mut Transaction) -> Result<(Time, Time), Failure> {
     Ok((now, now.plus_seconds(LEASE_SECONDS)))
 }
 
-/// Returns the unit's time, read after the fleet's lock.
+/// Returns the unit's time, read after the fleet's lock, or, for the oldest due, before what it reads.
 ///
 /// # Errors
 ///

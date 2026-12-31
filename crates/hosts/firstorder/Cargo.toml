@@ -13,6 +13,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# The addresses at which a person signs in from a browser, which `serve` mounts.
+access-api.workspace = true
 access-application.workspace = true
 access-infrastructure.workspace = true
 # The credentials of the workload that the program is and the token that it logs in to its

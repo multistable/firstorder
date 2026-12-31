@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id, created, title, type, role,\n            CASE WHEN isfinite(since) AND since < timestamptz '294247-01-01 00:00:00+00'\n                THEN (extract(epoch FROM since) * 1000000)::bigint END AS since,\n            holder, owner, reporter, engineer, tags, open\n        FROM cards WHERE org = $1",
+  "query": "SELECT id, created, title, type, role,\n            CASE WHEN isfinite(since) AND since < timestamptz '294247-01-01 00:00:00+00'\n                THEN (extract(epoch FROM since) * 1000000)::bigint END AS since,\n            holder, owner, reporter, engineer, tags, open, asks\n        FROM cards WHERE org = $1",
   "describe": {
     "columns": [
       {
@@ -129,6 +129,17 @@
             "name": "open"
           }
         }
+      },
+      {
+        "ordinal": 12,
+        "name": "asks",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "asks"
+          }
+        }
       }
     ],
     "parameters": {
@@ -148,8 +159,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "6276f914d297c1f6785af2bfacaec50ae9265ea297281255d4bcbaa7520f1030"
+  "hash": "511754f4dec9d718bba1531b6e6830bd4a624441b10fd3ebccc267bb405d4185"
 }

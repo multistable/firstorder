@@ -2,6 +2,7 @@
 //! The table of the endpoints: each row's name, address and permission, what the one that asks several permissions is published to ask, and the commands that it holds.
 
 mod api;
+mod asked;
 mod deliveries;
 mod listed;
 mod turns;
@@ -17,7 +18,7 @@ use serde_json::{Value, json};
 use crate::contracts::{API, schema};
 
 /// Each endpoint of an organisation's by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 40] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 43] = [
     ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
@@ -107,6 +108,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 40] = [
     ("cards.check", "POST", "/{card}/check", Some("card.check")),
     ("cards.waive", "POST", "/{card}/waive", Some("card.waive")),
     ("cards.read", "GET", "/{card}", Some("card.read")),
+    ("asks.list", "GET", "", Some("card.read")),
     ("feed.read", "GET", "", Some("board.read")),
     ("settings.read", "GET", "", Some("settings.read")),
     ("tags.list", "GET", "", Some("policy.read")),
@@ -123,6 +125,8 @@ const ROWS: [(&str, &str, &str, Option<&str>); 40] = [
     ("pools.runner-return", "POST", "/{pool}/runner/return", None),
     ("pools.runner-retire", "POST", "/{pool}/runner/retire", None),
     ("turns.order", "GET", "/{card}/{turn}/order", None),
+    ("turns.report", "POST", "/{card}/{turn}/report", None),
+    ("turns.end", "POST", "/{card}/{turn}/end", None),
 ];
 
 /// The table declares each endpoint with its address and the permission that a caller needs to call it, the first of them where it asks several.
@@ -175,7 +179,7 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
 /// Expected behavior:
 /// - a connector alone calls `cards.confirm-shown`, and nothing else;
 /// - a pool's runner alone calls the four of a pool, and nothing else;
-/// - a turn host alone calls `turns.order`, and nothing else;
+/// - a turn host alone calls `turns.order`, `turns.report` and `turns.end`, and nothing else;
 /// - a forge alone calls `deliveries.receive`, by what it signs and with no token, and nothing else.
 #[test]
 fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
@@ -198,6 +202,8 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
             ("pools.runner-return", "runner"),
             ("pools.runner-retire", "runner"),
             ("turns.order", "turn host"),
+            ("turns.report", "turn host"),
+            ("turns.end", "turn host"),
             ("deliveries.receive", "forge"),
         ]
         .map(|(name, caller)| (name.to_owned(), caller))
@@ -268,7 +274,7 @@ fn the_read_of_the_whole_policy_names_each_permission_that_it_asks() {
 fn every_command_has_an_endpoint_of_its_own() {
     let commands: Vec<_> = declared()
         .filter_map(|endpoint| match endpoint.takes {
-            Takes::Nothing | Takes::Call(_) | Takes::Write(_) | Takes::Delivery => None,
+            Takes::Nothing | Takes::Call(_) | Takes::Make(_) | Takes::Delivery => None,
             Takes::Command(shape) => Some((endpoint.act, shape, endpoint.query)),
         })
         .collect();
@@ -325,7 +331,7 @@ fn an_endpoint_says_first_what_its_command_says() {
     );
     for endpoint in declared() {
         match endpoint.takes {
-            Takes::Nothing | Takes::Call(_) | Takes::Write(_) | Takes::Delivery => {}
+            Takes::Nothing | Takes::Call(_) | Takes::Make(_) | Takes::Delivery => {}
             Takes::Command(_) => {
                 let (act, says) = (endpoint.act, endpoint.says);
                 let sentence = sentences[act];
