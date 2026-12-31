@@ -4,8 +4,8 @@
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
-use board_ports::suite::{self, ByHand, Stores, board, card, created};
-use board_ports::{Fed, Line, ListReader, ListedAsks, Store};
+use board_ports::suite::{self, ByHand, Stores, board, card, created, organisation};
+use board_ports::{Fed, Line, ListReader, ListedAsks, Replay, Store};
 use firstorder_board_infrastructure::testing::Empty;
 use firstorder_board_infrastructure::{PostgresStore, migrate};
 use pg::TestDatabase;
@@ -219,18 +219,21 @@ async fn a_page_of_asks_and_its_place_are_read_in_one_snapshot() {
     assert_eq!(said(after), (vec![2, 3], 2, Seq::new(3)));
 }
 
-/// A run of the board's migrations tells which asks wait on each card that a release before kept, whose row it had written already but for them.
+/// A run of the board's migrations tells which asks wait on each card that a release before kept, whose row it had written already but for them, of every organisation, and a replay of each finds the asks as the card's lines say.
 ///
-/// Scenario: the cards 1 and 2 are created on `main`, two asks are put on the card 1, and each card's row is read. The database is then brought back to the shape before the asks: their column is dropped, and its migration is taken out of the history. The board's migrations are run, and each card's row is read again.
+/// Scenario: the cards 1 and 2 are created on `main` in the organisation of the tests, and two asks are put on the card 1; in `beta` the same two are created, and one ask is put on its card 1; and each card's row is read. The database is then brought back to the shape before the asks: their column is dropped, and its migration is taken out of the history. The board's migrations are run, each card's row is read again, and each organisation's log is replayed. Then the asks are taken out of every row by hand, and each is replayed again.
 ///
 /// Expected behavior:
-/// - the run ends well, and each row is as it was, the card 1's with both asks and the card 2's with none.
+/// - the run ends well, and each row is as it was: `beta`'s card 1 with its one ask, that of the tests with both, and each card 2 with none;
+/// - each organisation's first replay finds no drift, and its second names its card 1, and not its card 2.
 #[tokio::test]
 async fn a_run_of_the_migrations_tells_which_asks_wait_on_the_cards_kept_before() {
     let empty = Empty::create().await.unwrap();
-    let store = empty.store();
-    created_to(&store, 2).await;
-    putting(&store, &[put(1), put(2)]).await;
+    let stores = [empty.store_of(&organisation("beta")), empty.store()];
+    for (store, asks) in stores.iter().zip([&[put(1)][..], &[put(1), put(2)]]) {
+        created_to(store, 2).await;
+        putting(store, asks).await;
+    }
     let before = rows(&empty).await;
     empty
         .kept("ALTER TABLE cards DROP COLUMN asks")
@@ -240,6 +243,14 @@ async fn a_run_of_the_migrations_tells_which_asks_wait_on_the_cards_kept_before(
 
     let ran = migrate(empty.database(), TestDatabase::ROLES).await;
     let after = rows(&empty).await;
+    let mut replays = Vec::new();
+    for store in &stores {
+        replays.push(store.replay().await.unwrap());
+    }
+    empty.kept("UPDATE cards SET asks = '[]'").await.unwrap();
+    for store in &stores {
+        replays.push(store.replay().await.unwrap());
+    }
     empty.remove().await.unwrap();
 
     assert_eq!(ran, Ok(()));
@@ -250,7 +261,24 @@ async fn a_run_of_the_migrations_tells_which_asks_wait_on_the_cards_kept_before(
         let asks: serde_json::Value = serde_json::from_str(asks).unwrap();
         asks.as_array().unwrap().len()
     };
-    assert_eq!(after.iter().map(asks).collect::<Vec<_>>(), [2, 0]);
+    assert_eq!(after.iter().map(asks).collect::<Vec<_>>(), [1, 0, 2, 0]);
+    let replayed = |lines, drifted: &[_]| Replay {
+        cards: 2,
+        newer: 0,
+        lines,
+        drifted: drifted.to_vec(),
+        unread: Vec::new(),
+    };
+    let moved = [card(1)];
+    assert_eq!(
+        replays,
+        [
+            replayed(3, &[]),
+            replayed(4, &[]),
+            replayed(3, &moved),
+            replayed(4, &moved),
+        ]
+    );
 }
 
 /// Ten thousand open cards in each of two organisations, `test`, which the store is bound to, and `beta`: on five boards, a line each, of forty-one owners and forty-three reporters; one card in twenty holds an ask, five hundred in each, put by the card's own line, for one of five people.
