@@ -5,6 +5,22 @@
 //
 // Restart and the trace are not among them, since the page stands without either: the adapter gives no
 // `restart`, and says that the work is not traced, so that the page draws neither.
+//
+// An agent at work is not among them either: signed boards draw it and the page does too, but the adapter
+// gives no port for it, since no endpoint shows a person anything that a turn host's report keeps. What
+// each fact of it lacks, and what the server keeps in its place:
+//
+// - how its turn stands: no answer says it. The lines of the feed say what it can be told from: that a turn
+//   started, that an attempt of it was claimed, was heard to run or was lost, and that the turn was asked
+//   to stop, or ended.
+// - when its turn host last reported: nothing keeps that alone. `heard_at`, on the attempt's row, looks
+//   like it and is not: each claim of the attempt's pool that lists it moves it too, so that a lamp lit by
+//   it would stay lit for as long as the pool calls, whatever became of the agent.
+// - when the server answered: no answer's body says it, and the TypeScript client passes on no header.
+// - what it does, since when: `doing`, on the same row, holds the words, 200 characters of them at most.
+//   `doing_at` looks like the instant and is not: it is when a report last said the words, moved by each
+//   that says them again, and never since when the agent does it.
+// - how much of its checklist is done: no report says it, and nothing keeps it.
 import type { Within } from "firstorder-kit/frame";
 
 import type { Done, FramePort } from "../../../shell/port.ts";
