@@ -19,6 +19,7 @@
 //! A request that the program failed is answered as a [`bug`], by the failure's code and never by its sentence, and [`refused`] writes the one log line of it, at `error`: the organisation, the endpoint and the code. No other line is written here, and no line holds a header's value, a word of a body, or a text of the path but the id of an organisation, at any level.
 
 mod answer;
+mod browser;
 mod read;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -27,4 +28,5 @@ pub use answer::{
     Asked, ELSEWHERE, REPORT, Stop, answered, bug, lines, not_looked_up, nowhere, refused, unended,
     unread,
 };
+pub use browser::PublicAddress;
 pub use read::{Named, body, filter, query, shown};

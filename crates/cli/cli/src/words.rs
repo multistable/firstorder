@@ -159,7 +159,7 @@ pub(crate) struct Flag {
     required: bool,
     /// What the refusal of a line that leaves it out offers to run instead, as its fix says it; none where it offers nothing.
     instead: Option<&'static str>,
-    /// The flag that a line gives together with it, or gives neither.
+    /// The flag that a line gives wherever it gives this one: of two that go together each names the other, and of three each names the next, round.
     together: Option<&'static str>,
     /// The other flag, and the value of it, with which no line gives this one.
     barred: Option<(&'static str, &'static str)>,
@@ -317,7 +317,7 @@ pub(crate) enum Chosen<'a> {
 ///
 /// # Errors
 ///
-/// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, one of two that go together given alone, one that another's value bars, neither or both of its either, or fewer or more words by place than it takes.
+/// Why `form` does not take `words`: words that are no command's where the form takes one's, a word that is no UTF-8 text, a flag that it does not take, a flag in one word with its value, a flag twice, a flag with no value, a value outside its choice or not written as it must be, a flag that it requires left out, one of those that go together given without the others, one that another's value bars, neither or both of its either, or fewer or more words by place than it takes.
 pub(crate) fn reading<'a>(form: &Form, words: &'a [OsString]) -> Result<Given<'a>, Unread> {
     let words: Vec<&str> = words
         .iter()

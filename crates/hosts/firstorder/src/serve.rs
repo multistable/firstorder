@@ -9,6 +9,7 @@ mod pages;
 mod part;
 mod pools;
 mod ready;
+mod sign_in;
 mod signing;
 mod turns;
 
@@ -23,7 +24,7 @@ use axum::http::StatusCode;
 use axum::response::Response;
 use axum::routing::get;
 use board_infrastructure::PostgresStore;
-use cli::{Part, Refused, Serve, Serving};
+use cli::{ListenFlag, Part, Refused, Serve, Serving};
 use flow_infrastructure::PostgresFleet;
 use landing_application::Landing;
 use pg::{Address, Bound, Database, Reading};
@@ -93,7 +94,7 @@ impl Serve for Server<'_> {
 
 /// Listens where `serving` says, where its part listens, and at the address of its metrics too, where the line gives one, opens the part's database, by `opener`, reads by [`standing`] whether the part may run on it, and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
-/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by. It listens before it connects, so that an address that it cannot take is refused before anything connects, by the flag that gave it.
+/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by, and the issuer that its line names. It listens before it connects, so that an address that it cannot take is refused before anything connects, by the flag that gave it.
 async fn served<S, F>(
     serving: Serving,
     opener: &Opener,
@@ -119,11 +120,13 @@ where
             metrics,
             signing_key,
             checking_key,
+            issuer,
         } => {
             let keys = Keys::read(&signing_key, checking_key.as_deref())?;
-            let (socket, listened) = bound(listen, unbound).await?;
+            issuer.as_ref().map(sign_in::read).transpose()?;
+            let (socket, listened) = bound(listen, ListenFlag::REQUESTS).await?;
             let scraped = match metrics {
-                Some(metrics) => Some(bound(metrics, metrics::unbound).await?.0),
+                Some(metrics) => Some(bound(metrics, ListenFlag::METRICS).await?.0),
                 None => None,
             };
             let database = opening(FRONT).await?;
@@ -148,18 +151,18 @@ where
     Ok(Served { listened })
 }
 
-/// Listens on `listen`, and returns the socket with the address that it listens on, as a line says it: `listen`, or the port that the system chose where that is `0`. `refused` says why it could not be listened on, by the flag that gave it: [`unbound`] of `--listen`, and [`metrics::unbound`] of `--metrics`.
+/// Listens on `listen`, and returns the socket with the address that it listens on, as a line says it: `listen`, or the port that the system chose where that is `0`. `flag` is the one that gave it.
 ///
 /// # Errors
 ///
-/// What `refused` says; and `bug` where the system does not say where the socket listens.
+/// What [`unbound`] says; and `bug` where the system does not say where the socket listens.
 async fn bound(
     listen: SocketAddr,
-    refused: impl FnOnce(&io::Error, SocketAddr) -> Box<Refused>,
+    flag: ListenFlag,
 ) -> Result<(TcpListener, String), Box<Refused>> {
     let socket = TcpListener::bind(listen)
         .await
-        .map_err(|error| refused(&error, listen))?;
+        .map_err(|error| unbound(&error, flag, listen))?;
     let listened = socket.local_addr().map_err(|error| {
         Refused::bug(&format!("The address listened on is not known: {error}."))
     })?;
@@ -431,21 +434,29 @@ async fn status(database: &Database) -> StatusCode {
     }
 }
 
-/// Reads why `listen`, the address that `--listen` gives, could not be listened on: held by another program, `address_taken`; for any other reason, `usage`, with the system's words, since the address is what is wrong.
-fn unbound(error: &io::Error, listen: SocketAddr) -> Box<Refused> {
+/// Reads why `listen`, the address that `flag` gives, could not be listened on: held already, `address_taken`, by another program, or by this one, whose line may give two addresses that are spelled apart and that the system takes for one; for any other reason, `usage`, with the system's words, since the address is what is wrong. The fix says how the address is written as the flag's own reader takes it.
+fn unbound(error: &io::Error, flag: ListenFlag, listen: SocketAddr) -> Box<Refused> {
+    let ListenFlag { name, written } = flag;
     let unbound = if error.kind() == ErrorKind::AddrInUse {
         Refused::new(
             Code::AddressTaken,
-            &format!("The address to listen on, `{listen}`, is held by another program."),
-            "Listen elsewhere, with `--listen <host>:<port>`, or stop the program that holds the address.",
+            &format!(
+                "The address that `{name}` gives, `{listen}`, is held already: by another program, or by this one, where the two addresses that its line gives are one to the system."
+            ),
+            &format!(
+                "Give `{name}` an address that nothing holds, written `{written}`, or stop the program that holds this one."
+            ),
         )
     } else {
         Refused::usage(
             &format!("The address `{listen}` cannot be listened on: {error}."),
-            "Give `--listen` an address of this machine, and a port that its user may take.",
+            &format!(
+                "Give `{name}` an address of this machine, written `{written}`, with a port that its user may take."
+            ),
         )
     };
-    unbound.told([("listen", Value::from(listen.to_string()))])
+    let key = name.trim_start_matches('-');
+    unbound.told([(key, Value::from(listen.to_string()))])
 }
 
 #[cfg(test)]

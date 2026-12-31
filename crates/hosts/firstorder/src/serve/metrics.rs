@@ -2,8 +2,6 @@
 //! The front's metrics: `/metrics` alone, answered on a socket of its own, apart from the API, at the address that `--metrics` gives. It says how the engine stands, which nothing can ask of the engine itself: when its lease runs out, and how many of its beats failed, one after another, read from the fleet's row at each request. It asks no token and names no organisation, no card and no person; who reaches the address is for whoever gives it, as the cell's chart does by the front's network policy.
 
 use std::future::{Future, IntoFuture};
-use std::io::{self, ErrorKind};
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -14,9 +12,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use cli::Refused;
 use flow_infrastructure::{Fleet, PostgresFleet};
-use serde_json::Value;
 use tokio::net::TcpListener;
-use wire::Code;
 
 /// The path at which the metrics are answered, which the chart's page names.
 const METRICS: &str = "/metrics";
@@ -81,23 +77,4 @@ fn text(fleet: Fleet) -> String {
     format!(
         "# HELP {LEASE_END} The time at which the engine's lease runs out, in seconds since the start of 1970 in UTC. It is by the database's clock. It is 0 where no engine ever had the lease.\n# TYPE {LEASE_END} gauge\n{LEASE_END} {runs_out}\n# HELP {FAILED_BEATS} How many of the engine's beats failed, one after another, as it stood at the last renewal of its lease. A whole beat takes it to 0 at the next renewal, and a claim of the lease begins it at 0.\n# TYPE {FAILED_BEATS} gauge\n{FAILED_BEATS} {failed_beats}\n"
     )
-}
-
-/// Reads why `metrics`, the address that `--metrics` gives, could not be listened on, and names that flag: held already, `address_taken`, by another program, or by this one, which listens at the address of `--listen` before, where the two are spelled apart and the system takes them for one; for any other reason, `usage`, with the system's words, since the address is what is wrong.
-pub(super) fn unbound(error: &io::Error, metrics: SocketAddr) -> Box<Refused> {
-    let unbound = if error.kind() == ErrorKind::AddrInUse {
-        Refused::new(
-            Code::AddressTaken,
-            &format!(
-                "The address that `--metrics` gives, `{metrics}`, is held already, by another program or by this one's `--listen`."
-            ),
-            "Give `--metrics` an address that nothing holds, or stop the program that holds this one.",
-        )
-    } else {
-        Refused::usage(
-            &format!("The address `{metrics}` cannot be listened on: {error}."),
-            "Give `--metrics` an address of this machine, and a port that its user may take.",
-        )
-    };
-    unbound.told([("metrics", Value::from(metrics.to_string()))])
 }

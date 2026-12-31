@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What every endpoint does alike, asked as a context's `api` asks it: what is read of a request, in `read`, how an answer is written, in `answer`, the log line of a request that the program failed, in `logged`, and what a refusal's fix may name, in `fixes`. That every endpoint of the program takes its steps in the one order is held over the built program, by the host's tests.
+//! What every endpoint does alike, asked as a context's `api` asks it: what is read of a request, in `read`, how an answer is written, in `answer`, what is asked of a person's browser, in `browser`, the log line of a request that the program failed, in `logged`, and what a refusal's fix may name, in `fixes`. That every endpoint of the program takes its steps in the one order is held over the built program, by the host's tests.
 
 #[cfg(test)]
 mod answer;
+#[cfg(test)]
+mod browser;
 #[cfg(test)]
 mod fixes;
 #[cfg(test)]

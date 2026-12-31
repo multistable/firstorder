@@ -16,9 +16,11 @@ mod sign_in;
 mod unjudged;
 
 pub use access_domain::check::{Board, Card, Missing, Resource, Step, Target};
+/// An issuer, by its name: the domain's type, which goes by this word here, beside the port [`Issuer`], by which one is asked.
+pub use access_domain::sign_in::Issuer as IssuerName;
 pub use access_domain::sign_in::{
-    Asked, Challenge, Claims, Draws, Expected, InvitationCode, Nonce, NotAdmitted, NotProven,
-    NotReturned, RequestState, Return, Returned, Secret, SignInSecret,
+    Asked, Challenge, Claims, Client, Draws, Expected, InvitationCode, Nonce, NotAdmitted,
+    NotProven, NotReturned, RequestState, Return, Returned, Secret, SignInSecret,
 };
 pub use access_domain::{
     Bearer, DefaultRole, Email, Relation, Token, TokenType, owners, role, roles,
