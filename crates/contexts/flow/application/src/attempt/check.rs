@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check that every request of a turn host passes once its token was judged: whether the attempt that the token is of is live still. A token lasts to its end whatever becomes of its attempt, so that only the store tells: of a report and an end in the unit that keeps them; and of the read of a card after the card was read, in a unit that does nothing else, so that what is told was read while the attempt was live.
+//! The check that every request of a turn host passes once its token was judged: whether the attempt that the token is of is live still. A token lasts to its end whatever becomes of its attempt, so that only the store tells: of a report and an end in the unit that keeps them; of the read of a card after the card was read, in a unit that does nothing else, so that what is told was read while the attempt was live; and of a command that a turn sends in such a unit too, just before the board's own.
 
 use flow_domain::{KeptAttempt, NotLive, live};
 use flow_ports::TurnHosts;
@@ -10,9 +10,9 @@ use crate::pool::AttemptBearer;
 /// How a unit holds the attempt that a request is for, from the check until it ends.
 #[derive(Clone, Copy, Debug)]
 pub(super) enum Hold {
-    /// Shared with other units that only read it: for a request that writes nothing.
+    /// Shared with other units that only read it: for a unit that writes nothing.
     Shared,
-    /// Alone, from the check on: for a request that writes. Two units that shared it first, and then wrote on it, would each wait for the other.
+    /// Alone, from the check on: for a unit that writes. Two units that shared it first, and then wrote on it, would each wait for the other.
     Alone,
 }
 

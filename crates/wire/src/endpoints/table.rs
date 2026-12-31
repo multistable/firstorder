@@ -9,7 +9,7 @@ use super::cards::CARDS;
 use super::{asked, boards, feed, listed, policy, pools, runners, settings, tags, turns};
 use crate::access::Permission;
 
-/// The rows of the table, by the collection that they are of. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
+/// The rows of the table that stand written, by the collection that they are of; those of a turn's commands, which are worked out from the cards' own, come after them, as [`declared`] gives them. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
 const TABLE: &[&[Endpoint]] = &[
     listed::ROWS,
     CARDS,
@@ -26,7 +26,7 @@ const TABLE: &[&[Endpoint]] = &[
 
 /// Returns every endpoint of the table, each once, in the table's order.
 pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
-    TABLE.iter().copied().flatten()
+    TABLE.iter().copied().flatten().chain(turns::sent())
 }
 
 /// One endpoint, as the table declares it.
@@ -34,9 +34,9 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 pub struct Endpoint {
     /// The collection that it is of, as its path says it: `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `policy`, `pools` or `turns`.
     pub collection: &'static str,
-    /// What it does there: a command's name, `read`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report` or `end`. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report`, `end` or the name of a command that its turn sends. No two rows of a collection have one act.
     pub act: &'static str,
-    /// Where a router mounts it, which the endpoints of a card's commands share.
+    /// Where a router mounts it, which the endpoints of a card's commands share, and those of a turn's.
     pub address: Address,
     /// What a caller needs to call it.
     pub asks: Asks,
@@ -107,7 +107,7 @@ pub enum Asks {
     Connector,
     /// No permission: a pool's runner (of a pool) alone sends it, and shows the token of the pool that its path names.
     Pool,
-    /// No permission: a turn host alone sends it, and shows the token of the attempt that it runs, of the turn that its path names.
+    /// No permission that a token holds: a turn host alone sends it, and shows the token of the attempt that it runs, of the turn that its path names. A command that it sends is judged as the same command to a card is, by the permission that the card's row gives, and it is the kind (of session) of the turn that holds that one or not.
     Attempt,
 }
 

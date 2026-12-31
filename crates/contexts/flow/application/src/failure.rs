@@ -23,7 +23,7 @@ pub enum Failure {
     NoSuchCard(CardId),
     /// The board refused the platform's move that it offered on the card in the same unit: the offer and the board's decision disagree. Out of reach while board's offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move.
     Refused(Box<Refusal>),
-    /// The engine has no actor to act by in an organisation: the program could draw no id for the organisation's platform's actor, which it needs where access keeps none yet.
+    /// The engine, or a turn, has no actor to act by in an organisation: the program could draw no id for the platform's actor there, or for that of a kind of agents, which it needs where access keeps none yet.
     NoActor,
     /// A `claim` has no attempt token to hand, since the program could not sign one, or a pool to be made no token of its own, since it could draw no bytes at random to write one from. What the pool claimed by such a `claim` is kept, and its next call is handed it again; of such a pool nothing is kept.
     NoToken,

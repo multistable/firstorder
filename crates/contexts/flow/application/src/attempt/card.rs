@@ -2,27 +2,24 @@
 //! A turn's read of its card, while its attempt is live. What a turn is told of its card is the board's to say, which knows a turn as a reader and no attempt of it; whether the attempt that asks is live is the flow's. The two meet here, and nowhere else.
 
 use access_application::Store as Access;
-use board_application::{Inbox, begin, read_judging, turn_card};
+use board_application::{Inbox, begin, turn_card};
 use flow_domain::NotLive;
 use flow_ports::TurnHosts;
-use wire::access::Turn;
-use wire::board::{ActorId, TurnCard};
-use wire::{Code, Open, Refusal};
+use wire::Refusal;
+use wire::board::TurnCard;
 
+use super::caller::caller;
 use super::calls::TurnParts;
 use super::check::{Hold, check};
 use crate::failure::Failure;
 use crate::pool::AttemptBearer;
 
-/// The actor that a turn reads its card as: nobody's, since no actor is made for an agent, so that no card, comment or ask names it.
-const NOBODY: ActorId = ActorId::of_bytes([0; 16]);
-
-/// Why a turn is not told its card, where no store failed as the attempt was asked for.
+/// Why a turn is not told its card, or what its command wrote, where no store failed before the board was asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Untold {
-    /// The attempt that asks is not live, whatever its card says.
+    /// The attempt that asks is not live, whatever its card says and whatever it sends.
     NotLive(NotLive),
-    /// The board refused the read, or a store failed as the board read: the card holds what a newer program wrote, or does not read, or is not there. Or the turn is of a kind that this program does not know, so that nobody here says what it reads.
+    /// The board refused the read or the command, or a store failed as the board did it. Or the turn is of a kind that this program does not know, so that nobody here says what it reads and sends.
     Refused(Box<Refusal>),
 }
 
@@ -52,11 +49,11 @@ where
     }
 }
 
-/// Returns what the board tells the turn of the attempt that `bearer` is of, under the policy in force, whether or not the attempt is live; or the board's refusal.
+/// Returns what the board tells the turn of the attempt that `bearer` is of, under the policy in force, whether or not the attempt is live, which is known once the card was read; or the board's refusal.
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the policy in force was not read.
+/// As [`caller`] fails.
 async fn read<A, B, T, S>(
     parts: &TurnParts<A, B, T, S>,
     bearer: &AttemptBearer,
@@ -65,25 +62,10 @@ where
     A: Access<Unit = B::Unit>,
     B: Inbox,
 {
+    let (turn, judging) = match caller(parts, bearer).await? {
+        Ok(caller) => caller,
+        Err(refusal) => return Ok(Err(refusal)),
+    };
     let (board, access) = (&parts.board, &parts.access);
-    let kind = match &bearer.kind {
-        Open::Known(kind) => *kind,
-        Open::Unknown(_) => {
-            let message = format!(
-                "The turn is of the kind `{}`, which a newer program started, and this one does not know what a turn of it reads.",
-                bearer.kind
-            );
-            return Ok(Err(Box::new(Refusal::new(Code::NewerCard, &message))));
-        }
-    };
-    let judging = read_judging(board, access).await.map_err(Failure::Board)?;
-    let turn = Turn {
-        actor: NOBODY,
-        kind,
-        card: bearer.attempt.card,
-        number: bearer.attempt.turn,
-        // Said before it is known, since what is read is told only where the attempt is live.
-        live: true,
-    };
     Ok(turn_card(board, access, &judging, &parts.organisation, turn).await)
 }
