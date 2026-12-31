@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands of the marks on a card, of the built program, against a served program: what each does to the card's tags and links, and what the board, and access's check before it, refuse of them.
+//! The commands of the marks on a card, of the built program, against a served program: what each does to the card's tags, its pause among them, and to its links, and what the board, and access's check before it, refuse of them.
 
 use serde_json::{Value, json};
 
 use super::served::commanded;
 use crate::calls::served;
 use crate::policy::folder;
-use crate::refusals::{A_PERSON, RESERVED_TAG};
+use crate::refusals::{A_PERSON, AS_ASKED, RESERVED_TAG};
 use crate::serve::fresh;
 
 /// Each command of the marks on a card acts on a served card as its sentence says, and the board refuses a mark that the card has already, or has not, and an unlink that says no reason.
@@ -77,6 +77,72 @@ async fn each_command_of_the_marks_on_a_card_changes_a_served_card() {
     );
     for (_, said) in [&unlinked.0, &unlinked_again] {
         assert!(!said.to_string().contains("Superseded"), "{said}");
+    }
+}
+
+/// A card is paused and resumed by its two commands, run on the laptop of an engineer: the card says who paused it for as long as it stands so, a second pause and a second resume are told that nothing is to be done, and a split of the paused card is refused until it is resumed.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with its first admin's first token, a laptop's; `card create` makes a card, which `card close` and `card reopen` bring to working; `card pause` pauses it, for a reason, twice; `card split` splits it; and `card resume` resumes it, twice. `card show` reads the card after the pause and after the resume.
+///
+/// Expected behavior:
+/// - the first pause and the first resume exit 0;
+/// - the paused card says under `paused` that whoever created it paused it, through a laptop, and its tag `paused` holds the reason; the resumed one holds neither;
+/// - the second pause is refused `already_paused`, the split `held` and the second resume `not_paused`, each exit 4 and with the fix that this test holds it to; the split's offers `card show` of the card first;
+/// - no answer but the card's holds the reason.
+#[tokio::test]
+async fn a_card_is_paused_and_resumed_by_its_two_commands() {
+    let test = fresh().await;
+    let policy = folder("commands pause", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "commands pause", &[]);
+    let create = ["card", "create", "Export", "--board", "fo"];
+    let created = commanded(&server, &create).1;
+    let card = created["args"]["card"].as_str().unwrap_or_default();
+    let sent = |command: &str, more: &[&str]| {
+        let line = [&["card", command, card], more].concat();
+        commanded(&server, &line)
+    };
+    let shown = || sent("show", &[]).1["result"].clone();
+    let why = ["--reason", "Swordfish"];
+    let pieces = ["--pieces", r#"[{"title":"Read the export"}]"#];
+
+    let closed = sent("close", &["--how", "answer", "--words", "Read the page."]);
+    let reopened = sent("reopen", &["--reason", "The page is gone."]);
+    let paused = (sent("pause", &why), shown());
+    let refused = [sent("pause", &why), sent("split", &pieces)];
+    let resumed = (sent("resume", &[]), shown());
+    let refused = [refused.to_vec(), vec![sent("resume", &[])]].concat();
+    drop(server);
+    test.remove().await.unwrap();
+
+    for (exit, said) in [&closed, &reopened, &paused.0, &resumed.0] {
+        assert_eq!(*exit, Some(0), "{said}");
+    }
+    let (view, by) = (&paused.1, &paused.1["paused"]);
+    assert_eq!(
+        json!([by["by"], by["via"]]),
+        json!([view["creator"], "laptop"])
+    );
+    let tag = json!([{ "tag": "paused", "plain": false, "reason": "Swordfish" }]);
+    assert_eq!(view["tags"], tag);
+    assert_eq!(
+        json!([resumed.1["paused"], resumed.1["tags"]]),
+        json!([null, []])
+    );
+    let held = "Read the card, whose card view says under `paused` who paused it, and once it is resumed, send the command again under a new key.";
+    let expected = [
+        ("already_paused", AS_ASKED),
+        ("held", held),
+        ("not_paused", AS_ASKED),
+    ];
+    for ((exit, said), (code, fix)) in refused.iter().zip(expected) {
+        let met = (*exit, &said["error"]["code"], &said["fix"]);
+        assert_eq!(met, (Some(4), &json!(code), &json!(fix)), "{said}");
+    }
+    let show = format!("firstorder card show {card}");
+    assert_eq!(refused[1].1["next_actions"][0]["command"], show);
+    let answers = [&paused.0.1, &refused[1].1, &resumed.0.1];
+    for said in answers {
+        assert!(!said.to_string().contains("Swordfish"), "{said}");
     }
 }
 
