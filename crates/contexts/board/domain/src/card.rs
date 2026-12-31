@@ -143,7 +143,7 @@ pub struct Ask {
 /// How an ask was settled, by whom and when.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Settled {
-    /// Who settled it: the actor of the line that did.
+    /// Who settled it: the actor of the line that did, the ask's answer, its withdrawal or the act that it asked for.
     pub by: ActorId,
     /// When: the time of that line.
     pub at: Time,
@@ -154,11 +154,11 @@ pub struct Settled {
 /// How an ask was settled, with what was said.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Settling {
-    /// Answered, by an option, words or both.
+    /// Answered, by an option, words or both, or, of an ask of an acceptance or of a sign-off, by the act that it asked for, which gives neither.
     Answered {
-        /// The option chosen. Absent where words alone answered it.
+        /// The option chosen. Absent where words alone, or the act that it asked for, answered it.
         option: Option<OptionKey>,
-        /// The words of the answer. Absent where an option alone answered it.
+        /// The words of the answer. Absent where an option alone, or the act that it asked for, answered it.
         words: Option<String>,
     },
     /// Withdrawn, by who asked or by an engineer.
