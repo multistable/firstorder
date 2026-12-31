@@ -15,8 +15,8 @@ mod unjudged;
 
 pub use access_domain::check::{Board, Card, Missing, Resource, Step, Target};
 pub use access_domain::sign_in::{
-    Admitted, Asked, Challenge, Draws, InvitationCode, Linked, Nonce, NotAdmitted, NotReturned,
-    Proven, RequestState, Return, Returned, Secret, SignIn, SignInSecret, Unlinked,
+    Admitted, Asked, Challenge, Draws, InvitationCode, Nonce, NotAdmitted, NotReturned, Proven,
+    RequestState, Return, Returned, Secret, SignIn, SignInSecret,
 };
 pub use access_domain::{
     Bearer, DefaultRole, Email, Relation, Token, TokenType, owners, role, roles,
