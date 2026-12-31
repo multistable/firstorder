@@ -29,7 +29,7 @@ use wire::endpoints::{DELIVERY_AT, DELIVERY_LIMIT};
 
 use crate::answer::{late, no_such_app, said, too_long, unread};
 
-/// The most deliveries that the program holds at once, each with its body, from before anything is asked of its body until it is answered. So what whoever calls can have it hold is this many bodies of [`DELIVERY_LIMIT`] bytes, beside the read buffer of each one's connection.
+/// The most deliveries that the program holds at once, each with its body, from before anything is asked of its body until it is answered. So what callers who have no signature of the forge's can have it hold, all together, is this many bodies of [`DELIVERY_LIMIT`] bytes, beside the read buffer of each one's connection. A body that the forge did sign is held more than once while it is read and kept: the fields of it that the program reads, and the copies that the inbox is given.
 pub const DELIVERIES_AT_ONCE: usize = 32;
 
 /// The longest that a delivery is held, in seconds, from its arrival until it is answered: the wait for one of the [`DELIVERIES_AT_ONCE`] places, the reading of its body and the keeping of it together. The forge itself waits no longer for an answer.
