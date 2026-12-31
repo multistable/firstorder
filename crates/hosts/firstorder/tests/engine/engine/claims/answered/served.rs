@@ -79,7 +79,7 @@ async fn a_pools_runner_is_served_from_its_register_to_its_retire() {
     let shown = token_of_main(&both).await;
     let database = both.empty.database().clone();
     let key = || KeyId::read(KEY).unwrap();
-    let endpoints = flow_api::endpoints(move |organisation: &OrganisationId| {
+    let calls = move |organisation: &OrganisationId| {
         let bound = bound_to(database.clone(), organisation);
         PoolParts {
             organisation: organisation.clone(),
@@ -89,7 +89,8 @@ async fn a_pools_runner_is_served_from_its_register_to_its_retire() {
             means: Same(key()),
             signatures: Same(key()),
         }
-    });
+    };
+    let endpoints = flow_api::endpoints(calls, None);
     let claim = |id, names| json!(claiming(id, Some(names), 1)).to_string();
     let (nothing, held) = ([], [first.attempt_ref()]);
     let back = [

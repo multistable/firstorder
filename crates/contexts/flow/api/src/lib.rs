@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's endpoints over HTTP: the making of a pool, by [`making`], the four calls that a pool's runner (of a pool) makes, by [`endpoints`], and the three of a turn host, which reads its work order, reports how its turn goes and says how its attempt ended, by [`turn_endpoints`], mounted where `wire::endpoints` gives their addresses.
+//! The flow's endpoints over HTTP: the making of a pool, by [`making`], the four calls that a pool's runner (of a pool) makes, by [`endpoints`], and the three of a turn host, which reads its card, reports how its turn goes and says how its attempt ended, by [`turn_endpoints`], mounted where `wire::endpoints` gives their addresses.
 //!
-//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. A request is read in the one order that `firstorder_http` states for every endpoint that takes a token, and answered as it says. What a making reads in that order is in the file `make`, and what a turn host's request does in the file `turns`. A call takes a pool's token and no other; its path's pool must read as an id, and be the one that the token is of; and then its body is read, and the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each refusal has a fix for whoever runs the pool's runner (of a pool).
+//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. A request is read in the one order that `firstorder_http` states for every endpoint that a credential opens, and answered as it says. What a making reads in that order is in the file `make`, and what a turn host's request does in the file `turns`. A call takes a pool's token and no other; its path's pool must read as an id, and be the one that the token is of; and then its body is read, and the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each refusal has a fix for whoever runs the pool's runner (of a pool).
 //!
 //! A request's work ends with its caller: a pool whose maker has gone before it is kept is not made. So a `claim` that waits is judged no more once its runner (of a pool) gave it up; and a call that is cut as it is kept is kept whole or not at all, as one whose answer was lost; and so is what a turn host tells.
 //!
@@ -13,16 +13,15 @@ mod turns;
 
 use axum::Router;
 use axum::extract::Request;
-use axum::http::HeaderMap;
 use axum::response::Response;
-use firstorder_http::{Asked, Stop, body, ended, endpoint, shown};
+use firstorder_http::{Asked, PublicAddress, Stop, body, ended, endpoint, shown};
 use flow_application::{PoolCalls, pool_token_at};
 use wire::access::OrganisationId;
 use wire::endpoints::{Address, CLAIM_AT, LIMIT, REGISTER_AT, RETIRE_AT, RETURN_AT};
 use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
 use wire::object::Id;
 
-use crate::http::{bounded, no_pool, read, said, unlooked, unproven, unread};
+use crate::http::{WHOSE_TOKEN, bounded, no_pool, read, said, unlooked, unproven, unread};
 
 pub use make::making;
 pub use turns::turn_endpoints;
@@ -68,35 +67,39 @@ impl Call {
 /// The texts by which a path names an organisation, and a pool of its.
 type Named = (String, String);
 
-/// Returns the four endpoints alone, with no answer of their own to any other path. `calls` gives the calls of one organisation's pools: each request asks it once at most, for the organisation that its path names, and drops what it gave as it ends, so giving them must ask the database nothing.
-pub fn endpoints<C, M>(calls: M) -> Router
+/// Returns the four endpoints alone, with no answer of their own to any other path. `calls` gives the calls of one organisation's pools: each request asks it once at most, for the organisation that its path names, and drops what it gave as it ends, so giving them must ask the database nothing. `public` is the address at which people's browsers reach the program, or none where nobody signs in to it from one: no browser's sign-in opens a call, and a request that shows one beside a token is refused here as everywhere.
+pub fn endpoints<C, M>(calls: M, public: Option<PublicAddress>) -> Router
 where
     C: PoolCalls + 'static,
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
 {
+    let given = (calls, public);
     Call::ALL.into_iter().fold(Router::new(), |router, call| {
-        let calls = calls.clone();
+        let (calls, public) = given.clone();
         router.merge(endpoint(
             call.address(),
             move |_| call.name(),
             unread,
             move |asked, named, request| {
-                ended(asked.clone(), taken(call, asked, named, request, calls))
+                let taken = taken(call, asked.clone(), named, request, calls, public);
+                ended(asked, taken)
             },
         ))
     })
 }
 
-/// Takes `request`, which makes `call` of the pool that its path names, by `named`, on what `calls` gives for its organisation, and returns the answer to what was `asked`.
+/// Takes `request`, which makes `call` of the pool that its path names, by `named`, on what `calls` gives for its organisation, and returns the answer to what was `asked`. `public` is as [`endpoints`] says.
 async fn taken<C: PoolCalls>(
     call: Call,
     asked: Asked,
     named: Named,
     request: Request,
     calls: impl Fn(&OrganisationId) -> C,
+    public: Option<PublicAddress>,
 ) -> Result<Response, Stop> {
     let (head, sent) = request.into_parts();
-    let (calls, pool) = entered(&named, &head.headers, calls).await?;
+    let shown = shown(&head.headers, public.as_ref())?.token();
+    let (calls, pool) = entered(&named, shown, calls).await?;
     let body = body(&head.headers, sent, LIMIT).await?;
     match call {
         Call::Register => {
@@ -122,23 +125,23 @@ async fn taken<C: PoolCalls>(
     }
 }
 
-/// Returns the calls that `calls` gives for the organisation that a path names, by the first of `named`, and the pool of its that the path names, by the second, once the token that `headers` show is that pool's own.
+/// Returns the calls that `calls` gives for the organisation that a path names, by the first of `named`, and the pool of its that the path names, by the second, once the token that the request shows, as `shown`, is that pool's own.
 ///
 /// # Errors
 ///
-/// What [`unproven`] refuses, where they show no live token of a pool of that organisation; `no_pool` where the path's pool is no id, or is not the token's; and what [`unlooked`] refuses, where the token could not be looked up.
+/// What [`unproven`] refuses, where it is no live token of a pool of that organisation; `no_pool` where the path's pool is no id, or is not the token's; and what [`unlooked`] refuses, where the token could not be looked up.
 async fn entered<C: PoolCalls>(
     (organisation, pool): &Named,
-    headers: &HeaderMap,
+    shown: Option<&str>,
     calls: impl Fn(&OrganisationId) -> C,
 ) -> Result<(C, Id), Stop> {
-    let token = pool_token_at(organisation, shown(headers)).map_err(unproven)?;
+    let token = pool_token_at(organisation, shown).map_err(unproven)?;
     let pool: Id = pool.parse().map_err(|_| no_pool())?;
     let calls = calls(token.organisation());
     let own = calls
         .pool_of(&token)
         .await
-        .map_err(|failure| unlooked(&failure))?;
+        .map_err(|failure| unlooked(&failure, WHOSE_TOKEN))?;
     if own.map_err(unproven)? != pool {
         return Err(no_pool());
     }

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What every endpoint reads of a request alike: its method, the token that it shows, that it makes an object, its query, and its body.
+//! What every endpoint reads of a request alike, but for who calls, which `credential` reads: its method, that it makes an object, its query, and its body.
 
 use std::future::poll_fn;
 use std::pin::Pin;
@@ -21,16 +21,6 @@ pub const fn filter(method: Method) -> MethodFilter {
         Method::Post => MethodFilter::POST,
         Method::Put => MethodFilter::PUT,
     }
-}
-
-/// Returns the text of the token that `headers` show, as `Authorization: Bearer <token>`; none where they show none, or one not written so.
-#[must_use]
-pub fn shown(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get(header::AUTHORIZATION)?
-        .to_str()
-        .ok()?
-        .strip_prefix("Bearer ")
 }
 
 /// Holds `headers`, those of a request that makes an object, to saying so: `If-None-Match` once, as `*`, and no `If-Match`, by which a write says which state of an object it replaces.

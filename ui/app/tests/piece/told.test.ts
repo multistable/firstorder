@@ -89,11 +89,18 @@ const NOBODY = [[{ kind: "unstarted" }], []];
 /** What is said last of one that an agent worked on. */
 const AN_AGENT = [[], [{ kind: "saved", branch: "saved/PLT-28" }]];
 
-/** Lines that say that an agent worked on a piece, each alone, and one of a person's that says no such thing. */
+/** Returns a line about a turn, which the engine writes as the platform. */
+function engines(kind: string, payload: FeedItem["payload"] = {}): FeedItem {
+  return { ...line(2, "a-platform", kind, payload), via: "engine" };
+}
+
+/** Lines that say that an agent worked on a piece, each alone, and three that say no such thing: a person's; that a turn started, which is written as the turn is offered; and that one ended because it was asked to stop, which it may have been before any agent ran. */
 const LINES: readonly (readonly [string, FeedItem, typeof NOBODY | typeof AN_AGENT])[] = [
   ["a person's comment", line(2, PEOPLE.jun, "comment.added", { comment: "m-1" }), NOBODY],
-  ["the start of a turn", line(2, PEOPLE.agent, "turn.started"), AN_AGENT],
-  ["the start of an attempt", line(2, PEOPLE.agent, "attempt.started"), AN_AGENT],
+  ["the start of a turn", engines("turn.started"), NOBODY],
+  ["the end of a turn that was stopped", engines("turn.ended", { how: "stopped" }), NOBODY],
+  ["the end of a turn that did its work", engines("turn.ended", { how: "completed" }), AN_AGENT],
+  ["the start of an attempt", engines("attempt.started"), AN_AGENT],
   [
     "a note from a person's laptop",
     { ...line(2, PEOPLE.jun, "note.added", { text: "Reading" }), via: "laptop" },
@@ -107,13 +114,15 @@ const LINES: readonly (readonly [string, FeedItem, typeof NOBODY | typeof AN_AGE
  * work is saved only where one worked.
  *
  * Scenario: a card that waits to start, and one that its reader took over, are read with one line beside
- * the one that made them: a person's comment, the start of a turn, that of an attempt, a note, or a brief
- * that a turn wrote.
+ * the one that made them: a person's comment, the start of a turn, the end of one that was stopped and
+ * of one that did its work, the start of an attempt, a note, or a brief that a turn wrote.
  *
  * Expected behavior:
- * - after the person's comment, the first says that no agent has started it, and the second says
- *   nothing of saved work;
- * - after any other, the first does not say so, and the second says where the agent's work is saved.
+ * - after the person's comment, the start of a turn, which no agent may have taken yet, and the end of one
+ *   that was stopped, which none may ever have taken, the first says that no agent has started it, and the
+ *   second says nothing of saved work;
+ * - after any other, the end of a turn that did its work among them, of which no report may have come, the
+ *   first does not say so, and the second says where the agent's work is saved.
  */
 test.for(LINES)("what is said of an agent after %s", async ([, one, said]) => {
   const given = [await told({}, [CREATED, one]), await told(TAKEN, [CREATED, one])];
@@ -121,6 +130,26 @@ test.for(LINES)("what is said of an agent after %s", async ([, one, said]) => {
   expect(
     given.map((entries) => entries.filter(({ kind }) => ["unstarted", "saved"].includes(kind))),
   ).toEqual(said);
+});
+
+/**
+ * A note is told with whose agent wrote it, so that a person's laptop is not taken for the piece's own agent.
+ *
+ * Scenario: a card has two notes, one that came through a turn and one through Jun Hale's laptop.
+ *
+ * Expected behavior:
+ * - the first is told as the piece's own agent's, and the second as that of an agent of Jun Hale's.
+ */
+test("a note from a laptop is told as that person's agent's", async () => {
+  const activity = await told({}, [
+    line(2, PEOPLE.agent, "note.added", { text: "Reading the schema" }),
+    { ...line(3, PEOPLE.jun, "note.added", { text: "Reading the plan" }), via: "laptop" },
+  ]);
+
+  expect(activity).toEqual([
+    { kind: "note", at: "2026-12-10T09:02:00Z", says: "Reading the schema" },
+    { kind: "note", at: "2026-12-10T09:03:00Z", says: "Reading the plan", of: "Jun Hale" },
+  ]);
 });
 
 /** A comment of Tomás Reyes's as it is told: as his, with when it reached the agent, or as an agent's. */

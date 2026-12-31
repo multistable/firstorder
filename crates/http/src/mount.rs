@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How an endpoint is mounted, the same for every one that a token guards: its path is read, what was asked is named, and its work is run, to its own end or until its caller goes. The crate's page says where each of the two endings is right, and an endpoint's context says which one it takes.
+//! How an endpoint is mounted, the same for every one that a credential opens: its path is read, what was asked is named, and its work is run, to its own end or until its caller goes. The crate's page says where each of the two endings is right, and an endpoint's context says which one it takes.
 
 use std::future::Future;
 
 use axum::Router;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, Request};
+use axum::http::header::COOKIE;
 use axum::http::{Method, Uri};
 use axum::response::Response;
 use axum::routing::on;
@@ -13,10 +14,10 @@ use serde::de::DeserializeOwned;
 use tokio::task::JoinSet;
 use wire::endpoints::Address;
 
-use crate::answer::{Asked, Stop, refused, unended};
+use crate::answer::{Asked, Stop, refused, unended, unstored};
 use crate::read::filter;
 
-/// Returns the endpoint at `at` alone, with no answer of its own to any other path or method. `unread` answers a request a part of whose path is no text, by the method and the address of that request, and nothing more is done of it. Of any other, `name` says which command it asks for, by what its path names, before any of that is judged; and `work` is given what was asked, what the path names, a text for each of its parts in braces, and the request, and answers it by one of the two endings, [`whole`] or [`ended`].
+/// Returns the endpoint at `at` alone, with no answer of its own to any other path or method. `unread` answers a request a part of whose path is no text, by the method and the address of that request, and nothing more is done of it. Of any other, `name` says which command it asks for, by what its path names, before any of that is judged; and `work` is given what was asked, what the path names, a text for each of its parts in braces, and the request, and answers it by one of the two endings, [`whole`] or [`ended`]. An answer to a request that shows a cookie, whichever it is, is never stored, as [`unstored`] says, so that no endpoint has to say so of its own.
 pub fn endpoint<P, N, F, W>(
     at: Address,
     name: N,
@@ -30,13 +31,15 @@ where
     W: FnOnce(Asked, P, Request) -> F + Clone + Send + Sync + 'static,
 {
     let handler = move |path: Result<Path<P>, PathRejection>, request: Request| async move {
-        match path {
+        let by_cookie = request.headers().contains_key(COOKIE);
+        let answer = match path {
             Ok(Path(named)) => {
                 let asked = Asked::new(name(&named), at, request.uri());
                 work(asked, named, request).await
             }
             Err(_) => unread(request.method(), request.uri()),
-        }
+        };
+        if by_cookie { unstored(answer) } else { answer }
     };
     Router::new().route(at.path, on(filter(at.method), handler))
 }

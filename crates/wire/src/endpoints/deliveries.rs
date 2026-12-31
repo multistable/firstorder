@@ -15,6 +15,7 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     act: "receive",
     address: DELIVERY_AT,
     asks: Asks::Signature,
+    opened_by: &[],
     query: &[],
     takes: Takes::Delivery,
     answers: Answers::Envelope(Shape {

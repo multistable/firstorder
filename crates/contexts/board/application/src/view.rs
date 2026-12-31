@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a door answers of a card: the card found by its id or its key, and its view under the policy in force, to whoever may read it; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, and in `asked`, of a list of the asks that wait, whose private words are each shown by that one rule; and in `listed`, of a list of the open cards, which holds no words but a card's title.
+//! What a door answers of a card: the card found by its id or its key, and its view under the policy in force, to whoever may read it; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, and in `asked`, of a list of the asks that wait, whose private words are each shown by that one rule; in `listed`, of a list of the open cards, which holds no words but a card's title; and in `turn`, what a turn is told of its own card, by the same view.
 
 mod asked;
 mod feed;
 mod listed;
 pub(crate) mod page;
+mod turn;
 
 use std::num::NonZeroU16;
 
@@ -27,6 +28,7 @@ use crate::lookups;
 pub use asked::{AsksAsked, list_asks};
 pub use feed::feed;
 pub use listed::{CardsAsked, list_cards};
+pub use turn::turn_card;
 
 /// Returns the card that `named` names, by its id or its key, as the store reads it outside any unit, under `judging`, or the store's failure; none where no card has it.
 ///
@@ -237,6 +239,7 @@ fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box
                 set: check.set,
             })
             .collect(),
+        proof: card.proof,
         brief: card.brief.map(|brief| published::BriefView {
             comment: brief.comment,
             revision: brief.revision,

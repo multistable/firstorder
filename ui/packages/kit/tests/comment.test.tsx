@@ -8,8 +8,9 @@ import { boards, parts, changed, press, wired } from "./helpers/page.ts";
 /**
  * Every comment of the signed boards is the kit's.
  *
- * Scenario: the four comments that the boards draw are drawn: a question of the agent's, which has no
- * initials and reaches no agent, two answers, and a comment that answers nothing.
+ * Scenario: the five comments that the boards draw are drawn: a question of the agent's, which has no
+ * initials and reaches no agent, two answers, and two comments that answer nothing, one of which has not
+ * reached the agent.
  *
  * Expected behavior:
  * - the kit's comments and the boards' are the same, and neither has one that the other lacks.
@@ -45,6 +46,9 @@ test("every comment is drawn as the signed boards draw it", () => {
       reached="reached the agent at 13:59"
     >
       {"Keep 15's last invoice number in the pull request's note, so the undo can set it back."}
+    </Comment>,
+    <Comment key="sent" initials="TR" head="Tomás Reyes" at="14:20" reached="not yet reached">
+      {"Rehearse it at the peak hour's write rate, not the day's average."}
     </Comment>,
   ]);
 

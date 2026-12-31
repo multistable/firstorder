@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints by which the turn host of an attempt reads the attempt's work order, reports how its turn goes and says how it ended: where a router mounts each, and their rows of the table.
+//! The endpoints by which the turn host of an attempt reads the card that its turn works on, reports how the turn goes and says how it ended: where a router mounts each, and their rows of the table.
 //!
 //! In each path `{org}` is the id of an organisation, `{card}` the id of a card of its own, and `{turn}` the number of a turn of that card: a card's key names it in no path of a turn host's.
 
-use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
+use super::table::{Address, Answers, Asks, Credential, Endpoint, Method, Shape, Takes};
 
 /// The contract that publishes what a turn host says, and what it is answered.
 const CONTRACT: &str = "turn-host.json";
 
-/// Where a router mounts `order`, by which a turn host reads the work order of the attempt that it runs.
-pub const ORDER_AT: Address = Address {
+/// Where a router mounts `card`, by which a turn host reads the card that the turn of its attempt works on.
+pub const TURN_CARD_AT: Address = Address {
     method: Method::Get,
-    path: "/v1/orgs/{org}/turns/{card}/{turn}/order",
+    path: "/v1/orgs/{org}/turns/{card}/{turn}/card",
 };
 
 /// Where a router mounts `report`, by which a turn host says how its turn goes, and learns whether it goes on.
@@ -29,11 +29,11 @@ pub const END_AT: Address = Address {
 /// The rows of a turn host's endpoints, in the order in which it first asks them.
 pub(super) const ROWS: &[Endpoint] = &[
     asked(
-        "order",
-        ORDER_AT,
+        "card",
+        TURN_CARD_AT,
         Takes::Nothing,
-        "OrderAnswered",
-        "Answers the work order of the attempt whose token the request shows, whole, as the attempt's claim handed it, as often as it is asked while the attempt is live. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone.",
+        "CardAnswered",
+        "Answers the card that the turn works on, as the turn may read it, with the people whom it names and the number of its last line, as often as it is asked while the attempt whose token the request shows is live. Private words for somebody else are left out. Every text is told without the characters that hide text, by the one list that the crate `hidden-text` holds: a character that shows nothing and is not on it is told as it stands. The title, the body, a comment and an ask, with what settled it, each stand beside a mark where the text held some as it was given; any other text has no mark. It keeps nothing. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone.",
     ),
     asked(
         "report",
@@ -72,6 +72,7 @@ const fn asked(
         act,
         address,
         asks: Asks::Attempt,
+        opened_by: &[Credential::Attempt],
         query: &[],
         takes,
         answers: Answers::Envelope(Shape {

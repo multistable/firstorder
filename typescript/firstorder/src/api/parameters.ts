@@ -8,7 +8,7 @@ import type * as commands from "../contracts/commands.ts";
 import type * as feed from "../contracts/feed.ts";
 import type * as organisationId from "../contracts/organisation-id.ts";
 
-/** The organisation, by its id: the one that the caller's token names. */
+/** The organisation, by its id: the one that the caller's credential names. */
 export interface Org {
   org: organisationId.OrganisationId;
 }

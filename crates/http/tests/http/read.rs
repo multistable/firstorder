@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is read of a request alike at every endpoint: its method, its token, that it makes an object, its query, by the names that the endpoint reads, and its body up to the endpoint's limit.
+//! What is read of a request alike at every endpoint, but for who calls: its method, that it makes an object, its query, by the names that the endpoint reads, and its body up to the endpoint's limit.
 
 use std::convert::Infallible;
 use std::pin::Pin;
@@ -11,7 +11,7 @@ use std::vec::IntoIter;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::routing::MethodFilter;
-use firstorder_http::{Named, Stop, body, decoded, filter, makes, query, query_among, shown};
+use firstorder_http::{Named, Stop, body, decoded, filter, makes, query, query_among};
 use http_body::Frame;
 use wire::Code;
 use wire::endpoints::Method;
@@ -109,34 +109,6 @@ fn each_method_is_matched_by_its_own_filter() {
     assert_eq!(
         filters,
         [MethodFilter::GET, MethodFilter::POST, MethodFilter::PUT]
-    );
-}
-
-/// A token is shown as `Authorization: Bearer <token>` and in no other form.
-///
-/// Scenario: the headers of a request hold no `Authorization`; then one of `Bearer fo_laptop_1`; of the same with a small `b`; of `Basic fo_laptop_1`; of the token alone; and of `Bearer` and a byte that is no text.
-///
-/// Expected behavior:
-/// - the second alone shows a token, `fo_laptop_1`.
-#[test]
-fn a_token_is_shown_as_a_bearers_alone() {
-    let given: [&[u8]; 5] = [
-        b"Bearer fo_laptop_1",
-        b"bearer fo_laptop_1",
-        b"Basic fo_laptop_1",
-        b"fo_laptop_1",
-        b"Bearer \xFF",
-    ];
-
-    let read = given.map(|value| {
-        let headers = holding(header::AUTHORIZATION, value);
-        shown(&headers).map(str::to_owned)
-    });
-
-    assert_eq!(shown(&HeaderMap::new()), None);
-    assert_eq!(
-        read,
-        [Some("fo_laptop_1".to_owned()), None, None, None, None]
     );
 }
 

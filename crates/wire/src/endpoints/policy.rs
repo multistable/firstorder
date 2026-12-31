@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint of an organisation's policy, read whole: where a router mounts it, the permissions that it asks, and its row of the table.
 
-use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
+use super::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Shape, Takes,
+};
 use crate::access::Permission;
 
 /// Where a router mounts the read of the whole policy in force of the organisation that `{org}` names, with no body. The server sets no bound to its answer: a person writes a policy, and it is as long as they wrote it. The program's client reads [`LONGEST_ANSWER`](super::LONGEST_ANSWER) bytes at the most, 10 MiB, so that `policy show` of a longer one is refused by the client.
@@ -24,6 +26,7 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     act: "read",
     address: POLICY_AT,
     asks: Asks::Permission(POLICY_ASKS[0]),
+    opened_by: PEOPLE_AND_AUTOMATIONS,
     query: &[],
     takes: Takes::Nothing,
     answers: Answers::Envelope(Shape {

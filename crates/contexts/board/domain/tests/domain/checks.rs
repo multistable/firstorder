@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Checks: who may set a check's state and who may waive it, judged by one guard for both commands.
 
-use firstorder_board_domain::{Attempt, Author, Card, Given, decide};
+use firstorder_board_domain::{Attempt, Author, Card, Given, decide, evolve};
 use serde_json::json;
 use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
-    Check, CheckSet, CheckState, CheckWaived, Command, Comment, Role, Split, Subject, Waive,
+    Check, CheckSet, CheckState, CheckWaived, Command, Comment, Proof, Role, Split, Subject, Waive,
 };
 use wire::log::Event;
-use wire::{Code, Open};
+use wire::{Code, Open, Sample};
 
 use crate::fixtures::{
-    ada, apply, bug, code_of, engineer, given, grace, id, in_role, now, person, reporter, turn,
+    ada, apply, bug, code_of, engineer, entry, given, grace, id, in_role, now, person, reporter,
+    turn,
 };
 
 /// Returns a `check` of `name` in `state`, said of the card.
@@ -362,4 +363,105 @@ fn a_check_that_would_waive_and_a_split_without_a_piece_are_refused_bad_request(
             ),
         ]
     );
+}
+
+/// No check is named `proof`, in any state and by anyone who sets checks, so that a check's state is never read as what ran on a change: each is refused, and told the command that says it.
+///
+/// Scenario: on the bug, an engineer, their laptop, a build's turn and the platform each set the check `proof`, passed and then pending; an investigation's turn, which sets no check, sets it too.
+///
+/// Expected behavior:
+/// - each of the four is refused `bad_request`, in a sentence that names the command `proof` and who sends it;
+/// - the investigation's is refused `not_yours`, as each check of its is.
+#[test]
+fn no_check_is_named_proof() {
+    let card = bug().0;
+    let laptop = Caller::Laptop {
+        actor: ada(),
+        role: PersonRole::Engineer,
+    };
+    let build = turn(Kind::Build, Attempt::Live);
+    let sentence = "No check is named `proof`: say what ran on the card's change by the command `proof`, with one entry for each repository. An engineer's laptop sends it, or a build's turn.";
+
+    for caller in [engineer(), laptop, build, platform()] {
+        for state in [CheckState::Passed, CheckState::Pending] {
+            let set = decide(
+                Some(&card),
+                &check("proof", state),
+                &caller,
+                &given(),
+                now(),
+            );
+            let refused = set.map_err(|refusal| (code_of(&refusal), refusal.to_string()));
+            assert_eq!(
+                refused,
+                Err((Code::BadRequest, sentence.to_owned())),
+                "{caller:?} {state:?}"
+            );
+        }
+    }
+    assert_eq!(
+        met(
+            &card,
+            &check("proof", CheckState::Passed),
+            &turn(Kind::Investigate, Attempt::Live),
+            &given()
+        ),
+        Err("not_yours".to_owned())
+    );
+}
+
+/// A check named `proof` that a card holds already, from a release that took the name, stays on its card as it was: nobody sets it again, the actor that set it among them, and an engineer's waiver lets it go.
+///
+/// Scenario: the log of the bug holds the check `proof`, pending, as a build's turn set it, and then a proof that a laptop gave. The turn sets the check passed; and an engineer waives it.
+///
+/// Expected behavior:
+/// - the card holds the check as its line says it, its setter the turn's actor;
+/// - the turn is refused `bad_request`;
+/// - the waiver writes `check.waived` and nothing else, and the card then holds the check as waived.
+#[test]
+fn a_check_named_proof_that_a_card_holds_already_is_let_go_by_a_waiver_alone() {
+    let build = turn(Kind::Build, Attempt::Live);
+    let laptop = Caller::Laptop {
+        actor: ada(),
+        role: PersonRole::Engineer,
+    };
+    let kept = set("proof", CheckState::Pending);
+    let mut seq = 2;
+    let card = evolve(Some(bug().0), &entry(seq, &build, now(), &kept));
+    let given_one = Command::Proof(Proof::sample());
+    let card = apply(card, &given_one, &laptop, now(), &mut seq).0.unwrap();
+    let waiver = Command::Waive(Waive {
+        check: "proof".parse().unwrap(),
+        subject: Subject::Card,
+        reason: "The card's proof says what ran.".to_owned(),
+        cites: None,
+    });
+
+    let again = met(&card, &check("proof", CheckState::Passed), &build, &given());
+    let (after, written) = apply(Some(card.clone()), &waiver, &engineer(), now(), &mut seq);
+
+    let on: Vec<_> = card
+        .checks
+        .iter()
+        .map(|on| (on.setter, Event::CheckSet(on.set.clone())))
+        .collect();
+    assert_eq!(on, [(*build.actor(), kept)]);
+    assert_eq!(again, Err("bad_request".to_owned()));
+    let events: Vec<Event> = written.into_iter().map(|line| line.event).collect();
+    assert_eq!(
+        events,
+        [Event::CheckWaived(CheckWaived {
+            check: "proof".parse().unwrap(),
+            subject: Open::Known(Subject::Card),
+            reason: "The card's proof says what ran.".to_owned(),
+            cites: None,
+        })]
+    );
+    let states: Vec<_> = after
+        .unwrap()
+        .checks
+        .into_iter()
+        .map(|on| on.set.state)
+        .collect();
+    assert_eq!(states, [Open::Known(CheckState::Waived)]);
 }

@@ -13,7 +13,7 @@ use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
     CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardOwnerSet, CardReopened,
     CardSplit, CardTaken, CheckSet, CheckWaived, CommentAdded, CommentEdited, CommentWithdrawn,
-    FileAttached, LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
+    FileAttached, LinkAdded, LinkRemoved, NoteAdded, ProofGiven, TagAdded, TagRemoved,
 };
 use crate::flow::{
     AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, EffectFailed, PullClosed,
@@ -158,6 +158,9 @@ pub enum Event {
     /// An act that the program owes outside for a card has failed for an hour, and the program goes on trying.
     #[serde(rename = "effect.failed")]
     EffectFailed(EffectFailed),
+    /// A card's proof was given: what whoever gave it says ran on the card's change, one entry for each repository that it names.
+    #[serde(rename = "proof.given")]
+    ProofGiven(ProofGiven),
 }
 
 impl Event {
@@ -207,6 +210,7 @@ impl Event {
         ("identity.bound", NonZeroU16::MIN),
         ("identity.unbound", NonZeroU16::MIN),
         ("effect.failed", NonZeroU16::MIN),
+        ("proof.given", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -268,6 +272,7 @@ impl Event {
             Self::IdentityBound(_) => Self::at::<41>(),
             Self::IdentityUnbound(_) => Self::at::<42>(),
             Self::EffectFailed(_) => Self::at::<43>(),
+            Self::ProofGiven(_) => Self::at::<44>(),
         }
     }
 
@@ -362,6 +367,7 @@ impl Sample for Event {
                 .map(Self::IdentityUnbound),
         );
         all.extend(EffectFailed::samples().into_iter().map(Self::EffectFailed));
+        all.extend(ProofGiven::samples().into_iter().map(Self::ProofGiven));
         all
     }
 }

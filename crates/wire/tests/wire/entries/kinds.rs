@@ -75,5 +75,6 @@ const fn placed(event: &Event) -> usize {
         Event::IdentityBound(_) => 41,
         Event::IdentityUnbound(_) => 42,
         Event::EffectFailed(_) => 43,
+        Event::ProofGiven(_) => 44,
     }
 }

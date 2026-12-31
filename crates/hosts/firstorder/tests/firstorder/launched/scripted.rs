@@ -14,8 +14,8 @@ use board_ports::ArrivalKind;
 use client::Server;
 use runner::suite::{attempt, claim};
 use runner::{
-    Ending, Finished, Launcher as _, MachineLauncher, Process, Program, ProgramOverHttp, Runner,
-    Standing, Waits, Word,
+    Ending, Finished, Launcher as _, MachineLauncher, Orders, Process, Program, ProgramOverHttp,
+    Runner, Standing, Waits, Word,
 };
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -93,7 +93,7 @@ fn enveloped(result: impl serde::Serialize) -> String {
     serde_json::to_string(&Envelope::answered("turn", result, Vec::new())).unwrap()
 }
 
-/// Serves the endpoints of a turn host while `playing` runs, which is handed the server's address and where each call is told once it came, and returns what `playing` returned and what the server was asked. It answers its first call with `first`, where that is a report; each other report, that the turn goes on; an end, that it was taken; and a read of the work order, the order of another attempt, of card 2.
+/// Serves the report and the end of a turn host while `playing` runs, which is handed the server's address and where each call is told once it came, and returns what `playing` returned and what the server was asked. It answers its first call with `first`, where that is a report; each other report, that the turn goes on; and an end, that it was taken.
 async fn fronted<T: Send + 'static>(
     first: ReportAnswer,
     playing: impl FnOnce(&str, &Receiver<()>) -> T + Send + 'static,
@@ -120,7 +120,6 @@ async fn fronted<T: Send + 'static>(
                 attempt_token: None,
             };
             match path.rsplit('/').next() {
-                Some("order") => enveloped(WorkOrder::samples().remove(1)),
                 Some("report") if asked.len() == 1 => enveloped(first),
                 Some("report") => enveloped(goes_on),
                 Some(_) | None => enveloped(Acknowledged::default()),
@@ -146,7 +145,7 @@ fn goes_on(anew: Option<&str>) -> ReportAnswer {
     }
 }
 
-/// Returns what each call of `asked` was made to, of the turn of card 1 or of another: its method and its path.
+/// Returns what each call of `asked` was made to: its method and its path.
 fn paths(asked: &Asked) -> Vec<&str> {
     asked.iter().map(|(to, ..)| to.as_str()).collect()
 }
@@ -164,7 +163,7 @@ fn how(asked: &Asked) -> &Value {
 
 /// A pool plays a turn to its end by a script: its runner claims the attempt, the built program is started from it as a scripted turn, and the program that serves is told that the attempt ran and that its turn completed, having spent nothing.
 ///
-/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine runs beside it; there are a pool `main` and its live token, both kept by hand, and an attempt is offered to that pool, of a card that the board does not hold, so that the engine takes nothing of what arrives for it. A runner runs over a launcher for a machine that starts the built program as a scripted turn, until its pool holds nothing again, and is then had to retire.
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine runs beside it; there are a pool `main` and its live token, both kept by hand, and an attempt is offered to that pool, of a card that the board does not hold, so that the engine takes nothing of what arrives for it. A runner that was given no key to check its work orders by runs over a launcher for a machine that starts the built program as a scripted turn, until its pool holds nothing again, and is then had to retire.
 ///
 /// Expected behavior:
 /// - the runner ends as retired;
@@ -193,6 +192,7 @@ async fn a_pool_plays_a_scripted_turn_to_its_end() {
         org: LOCAL.parse().unwrap(),
         pool: POOL.parse().unwrap(),
         waits: Seconds::new(NonZeroU32::MIN),
+        orders: Orders::Unchecked,
     };
     let mut registered = false;
 
@@ -248,9 +248,9 @@ async fn a_pool_plays_a_scripted_turn_to_its_end() {
     );
 }
 
-/// A scripted turn plays the work order that its launcher left, whatever order the server would answer, and says that no agent runs.
+/// A scripted turn plays the work order that its launcher left, and says that no agent runs.
 ///
-/// Scenario: the launcher starts the claim of card 1's first attempt, against a front that answers a read of the work order with that of an attempt of card 2.
+/// Scenario: the launcher starts the claim of card 1's first attempt, against a front that takes its reports and its end.
 ///
 /// Expected behavior:
 /// - every call is card 1's: three reports and an end;

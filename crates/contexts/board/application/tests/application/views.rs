@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel and its owner, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Which of its texts hide something is in `hidden`, the feed's pages, as each caller reads them, in `feed`, the list of the open cards in `listed`, and that of the asks that wait in `asked`. What it tells of an ask that is settled is in `settled`.
+//! A card's view, as each caller reads it: private words for their writer, whom they are for, the card's engineer among them, and whoever holds `private.read` on its board; and the card's channel, its owner and its proof, for everyone. Who may read a card of a board that the policy closes, and one that a newer program wrote, is in `closed`. Which of its texts hide something is in `hidden`, the feed's pages, as each caller reads them, in `feed`, the list of the open cards in `listed`, and that of the asks that wait in `asked`. What it tells of an ask that is settled is in `settled`, and what a turn is told of its own card in `turn`.
 
 mod asked;
 mod closed;
@@ -7,11 +7,12 @@ mod feed;
 mod hidden;
 mod listed;
 mod settled;
+mod turn;
 
 use firstorder_board_application::{Engineer, Judging, Presence, Store};
 use wire::Sample;
 use wire::access::{Caller, Role, Surface};
-use wire::board::{ActorId, Addressee, Ask, Assign, CardView, Command, Comment};
+use wire::board::{ActorId, Addressee, Ask, Assign, CardView, Command, Comment, Proof, ProofGiven};
 
 use crate::given::{self, Granted, comment_id, commit, create, judging, kept, sent};
 
@@ -240,6 +241,44 @@ async fn a_card_shows_its_channel_and_its_owner() {
         assert_eq!(view.owner, Some(given::first_owner()));
         assert_eq!(view.reporter, *guest.actor());
     }
+}
+
+/// A card's view shows the last proof that was given, whole, to whoever reads the card, and nothing of the one before it; and of a card with none, that there is none.
+///
+/// Scenario: the person of the tests creates the card 1, which their laptop gives a proof of two repositories, and then one of a single repository, whose run failed. The card is viewed before the first, after it and after the second by its engineer, and at last by a reporter who is nobody to it, each through their laptop.
+///
+/// Expected behavior:
+/// - before the first, the view holds no proof;
+/// - after each, it holds the entries of that one and no other;
+/// - the reporter is shown what the engineer is.
+#[tokio::test]
+async fn a_card_shows_its_last_proof_to_whoever_reads_it() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    sent(&store, given::card(1), &create(1, None), "create-1")
+        .await
+        .unwrap();
+    let third = ActorId::numbered(0xe003);
+    let reading = reading(&[third]);
+    let laptop = Caller::Laptop {
+        actor: given::person(),
+        role: Role::Engineer,
+    };
+
+    let mut shown = vec![viewed(&store, &reading, given::person()).await.proof];
+    for (at, proof) in Proof::samples().into_iter().take(2).enumerate() {
+        let (command, key) = (Command::Proof(proof), given::key(&format!("proof-{at}")));
+        let card = given::card(1);
+        commit(&store, &reading, card, &command, &laptop, &key, None)
+            .await
+            .unwrap();
+        shown.push(viewed(&store, &reading, given::person()).await.proof);
+    }
+    shown.push(viewed(&store, &reading, third).await.proof);
+    empty.remove().await.unwrap();
+
+    let [two, one, _] = ProofGiven::samples().try_into().unwrap();
+    assert_eq!(shown, [None, Some(two), Some(one.clone()), Some(one)]);
 }
 
 /// Returns the card 1 as the laptop of `reader` views it under `reading`, where nobody holds a grant but the one that the policy implies.

@@ -156,7 +156,7 @@ async fn a_path_that_no_endpoint_holds_is_refused_in_one_sentence() {
     assert_eq!(answer, object(422, body));
 }
 
-/// A token that the store did not look up is refused as what may pass, in a sentence that says that nothing was done.
+/// A credential that the store did not look up is refused as what may pass, in a sentence that says what the store did not say, and that nothing was done.
 ///
 /// Scenario: a request whose token was not looked up is refused.
 ///
@@ -164,7 +164,7 @@ async fn a_path_that_no_endpoint_holds_is_refused_in_one_sentence() {
 /// - it is 503 `busy`, worth sending again, and says so.
 #[tokio::test]
 async fn a_token_that_was_not_looked_up_is_busy() {
-    let answer = stopped(not_looked_up()).await;
+    let answer = stopped(not_looked_up("whose the request's token is")).await;
 
     let body = r#"{"ok":false,"command":"edit","error":{"code":"busy","class":"transient","message":"The store did not answer in time, or the connection to it went, before it said whose the request's token is, so nothing that the request asks was done.","retryable":true},"fix":"Make the same request again once the store answers.","next_actions":[]}"#;
     assert_eq!(answer, object(503, body));

@@ -91,11 +91,12 @@ fn front(test: &TestDatabase, folder: &Folder) -> Serving {
     }
 }
 
-/// Returns what `serve` is asked to serve: its engine on the test database, as the platform's database role.
-fn engine(test: &TestDatabase) -> Serving {
+/// Returns what `serve` is asked to serve: its engine on the test database, as the platform's database role, with a key drawn for the test, which `folder` holds.
+fn engine(test: &TestDatabase, folder: &Folder) -> Serving {
+    let [order_signing_key, _] = folder.key("engine");
     Serving {
         database: by_password(address_as(test, TestDatabase::ROLES.platform)),
-        part: Part::Engine,
+        part: Part::Engine { order_signing_key },
     }
 }
 

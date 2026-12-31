@@ -289,7 +289,7 @@ fn an_address_to_listen_on_that_is_none_is_refused_and_never_said_back() {
 
 /// `serve` prints the part that it is given, the address to listen on where that part listens, and that of the metrics where the line gives one, since it has no default: the engine listens nowhere, so none is printed of it. What names the file of a key or of a secret is never printed, since it may be its own text, given in its file's place.
 ///
-/// Scenario: `serve` is given `--part front` with a key to sign with, then that with `--listen`, `--metrics`, a second key to check by and the secret of the forge's app, and then `--part engine`; each names no database, so that it is refused before the server is asked to serve.
+/// Scenario: `serve` is given `--part front` with a key to sign with, then that with `--listen`, `--metrics`, a second key to check by and the secret of the forge's app, and then `--part engine` with its own; each names no database, so that it is refused before the server is asked to serve.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, since no database is named;
@@ -303,7 +303,10 @@ fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
             "serve --part front --listen 127.0.0.1:0 --metrics 127.0.0.1:7172 --signing-key key.pem --checking-key last.pem --delivery-secret shared.txt",
             json!({"part": "front", "listen": "127.0.0.1:0", "metrics": "127.0.0.1:7172"}),
         ),
-        ("serve --part engine", json!({"part": "engine"})),
+        (
+            "serve --part engine --order-signing-key order.pem",
+            json!({"part": "engine"}),
+        ),
     ];
 
     for (line, args) in lines {
@@ -314,41 +317,47 @@ fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
         let message = said["error"]["message"].as_str().unwrap();
         assert!(message.starts_with("No database is named"), "{message}");
         assert_eq!(said["args"], args, "{line}");
-        for given in ["key.pem", "last.pem", "shared.txt"] {
+        for given in ["key.pem", "last.pem", "shared.txt", "order.pem"] {
             assert!(!text.contains(given), "{text}");
         }
     }
 }
 
-/// The front with no key to sign with is refused, by its own line, whatever its database: it draws none, since no other front would take what it signed.
+/// Each part with no key to sign with is refused, by its own line, whatever its database: it draws none, since no other front would take what it signed, and no runner (of a pool) would know the engine's.
 ///
-/// Scenario: `serve` is given `--part front` alone, and then with a key to check by, `FIRSTORDER_DATABASE` naming a database, and then none.
+/// Scenario: `serve` is given `--part front` alone, then with a key to check by, and then `--part engine` alone, `FIRSTORDER_DATABASE` naming a database, and then none.
 ///
 /// Expected behavior:
-/// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`, and before the want of a database is told: the answer, whole, gives `--signing-key` under `argument`, prints the part and the address to listen on, and offers `describe` alone; its fix gives the whole command that makes a key's file, and names `up`, which draws a key.
+/// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`, and before the want of a database is told: the answer, whole, gives the part's own flag under `argument`, `--signing-key` or `--order-signing-key`, prints the part, with the front's address to listen on, and offers `describe` alone; its fix gives the whole command that makes a key's file, which bears the name of that key, and names `up`, which draws a key.
 #[test]
-fn a_front_that_is_given_no_key_to_sign_with_is_refused() {
-    for more in ["", " --checking-key last.pem"] {
+fn a_part_that_is_given_no_key_to_sign_with_is_refused() {
+    let front = json!({"part": "front", "listen": "127.0.0.1:7171"});
+    let engine = json!({"part": "engine"});
+    for (part, more, key, args) in [
+        ("front", "", "signing-key", &front),
+        ("front", " --checking-key last.pem", "signing-key", &front),
+        ("engine", "", "order-signing-key", &engine),
+    ] {
         for named in [
             Some("postgresql://keeper@db.example/firstorder".into()),
             None,
         ] {
-            let line = format!("serve --part front{more}");
+            let line = format!("serve --part {part}{more}");
             let (exit, text) = answered(&line, named, AddressRead::Address);
             let said: Value = serde_json::from_str(&text).unwrap();
 
             let refused = json!({
                 "ok": false,
                 "command": "firstorder serve",
-                "args": {"part": "front", "listen": "127.0.0.1:7171"},
+                "args": args,
                 "error": {
                     "code": "usage",
                     "class": "usage",
-                    "message": "This line gives `serve` `--part front` and no `--signing-key`, which the front always takes.",
+                    "message": format!("This line gives `serve` `--part {part}` and no `--{key}`, which the {part} always takes."),
                     "retryable": false,
-                    "details": {"argument": "--signing-key"},
+                    "details": {"argument": format!("--{key}")},
                 },
-                "fix": "Give `serve` `--signing-key` and the file of a private key of P-256 in PEM, as `(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > signing-key.pem)` makes one, or run `up`, which draws one and runs both parts on one machine.",
+                "fix": format!("Give `serve` `--{key}` and the file of a private key of P-256 in PEM, as `(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > {key}.pem)` makes one, or run `up`, which draws one and runs both parts on one machine."),
                 "next_actions": [testing::describe_action()],
             });
             assert_eq!((exit, said), (2, refused), "{line}");
@@ -356,26 +365,30 @@ fn a_front_that_is_given_no_key_to_sign_with_is_refused() {
     }
 }
 
-/// `--listen`, `--metrics`, each flag that names a key, and the one that names the secret of the forge's app, beside `--part engine` is refused, since the engine listens nowhere, signs nothing and takes no delivery from the forge, and is never said back.
+/// `--listen`, `--metrics`, each flag that names a key of the front's, and the one that names the secret of the forge's app, beside `--part engine` is refused, since the engine listens nowhere, signs no token and takes no delivery from the forge, and so is the engine's key beside `--part front`, which so holds none that signs a work order; and none is said back.
 ///
-/// Scenario: `serve` is given `--part engine` and then one of the five with its value, and then the two the other way round, with `FIRSTORDER_DATABASE` naming a database.
+/// Scenario: `serve` is given `--part engine` and then one of the five with its value, and then the two the other way round; and then `--part front` and the engine's key, both ways round too; with `FIRSTORDER_DATABASE` naming a database.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`: the answer, whole, names both flags under `flags`, says how each is given, has no `args`, offers `describe` alone, and holds the value nowhere.
 #[test]
-fn what_the_front_alone_takes_is_refused_beside_the_engine() {
-    let flags = [
-        ("--listen", "127.0.0.1:7272"),
-        ("--metrics", "127.0.0.1:7272"),
-        ("--signing-key", "key.pem"),
-        ("--checking-key", "last.pem"),
-        ("--delivery-secret", "shared.txt"),
+fn what_one_part_alone_takes_is_refused_beside_the_other() {
+    let each = [
+        ("engine", "--listen", "127.0.0.1:7272"),
+        ("engine", "--metrics", "127.0.0.1:7272"),
+        ("engine", "--signing-key", "key.pem"),
+        ("engine", "--checking-key", "last.pem"),
+        ("engine", "--delivery-secret", "shared.txt"),
+        ("front", "--order-signing-key", "order.pem"),
     ];
-    for (flag, line) in flags.into_iter().flat_map(|(flag, value)| {
-        let after = format!("serve --part engine {flag} {value}");
-        let before = format!("serve {flag} {value} --part engine");
-        [(flag, after), (flag, before)]
-    }) {
+    let lines = each.iter().flat_map(|(part, flag, value)| {
+        [
+            format!("serve --part {part} {flag} {value}"),
+            format!("serve {flag} {value} --part {part}"),
+        ]
+        .map(|line| (*part, *flag, line))
+    });
+    for (part, flag, line) in lines {
         let named = Some("postgresql://keeper@db.example/firstorder".into());
         let (exit, text) = answered(&line, named, AddressRead::Address);
         let said: Value = serde_json::from_str(&text).unwrap();
@@ -386,11 +399,11 @@ fn what_the_front_alone_takes_is_refused_beside_the_engine() {
             "error": {
                 "code": "usage",
                 "class": "usage",
-                "message": format!("This line gives `serve` `{flag}` beside `--part engine`, and it takes no `{flag}` then."),
+                "message": format!("This line gives `serve` `{flag}` beside `--part {part}`, and it takes no `{flag}` then."),
                 "retryable": false,
                 "details": {"flags": [flag, "--part"]},
             },
-            "fix": format!("Give `serve` `--part engine` with no `{flag}`, or `{flag}` with no `--part engine`."),
+            "fix": format!("Give `serve` `--part {part}` with no `{flag}`, or `{flag}` with no `--part {part}`."),
             "next_actions": [testing::describe_action()],
         });
         assert_eq!((exit, said), (2, refused), "{line}");

@@ -17,7 +17,7 @@ use crate::board::{
 };
 use crate::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
 use crate::log::{Entry, FeedAnswer, FeedPage};
-use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
+use crate::open::{FIELD_KEPT, KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, PolicyWhole};
 use crate::{
     CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Refused, Saying,
@@ -160,11 +160,17 @@ fn entries() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the definitions of the commands' arguments, each named for its command. No union of them is published, since a request's body holds the arguments alone, and its endpoint says which command they are of.
+/// Returns the definitions of the commands' arguments, each named for its command. No union of them is published, since a request's body holds the arguments alone, and its endpoint says which command they are of. What an entry of a proof says is the one sum of theirs written as one field named for its case, and one that the program does not know is refused as any other value is.
 fn commands() -> Map<String, Value> {
     let mut root = schema::<Command>();
     by_case(&mut root, "command", "args");
     open_within(&mut root, "Target", "form", "locator");
+    if let Some(Value::String(says)) = root
+        .get_mut("$defs")
+        .and_then(|definitions| definitions.pointer_mut("/ProofSaid/description"))
+    {
+        *says = says.replace(FIELD_KEPT, REFUSED);
+    }
     root.values_mut().for_each(bounded);
     said(root, REFUSED)
 }

@@ -30,7 +30,7 @@ use crate::serve::{LOCAL, LOOPBACK};
 const WORDS: &str = "Tapirwords";
 
 /// The word by which each endpoint of the table names itself in its answers, beside the endpoint's name. It is written by hand, from no row and no answer, so that an endpoint that is added fails the walk until its word stands here.
-const NAMED: [(&str, &str); 46] = [
+const NAMED: [(&str, &str); 47] = [
     ("cards.list", "cards"),
     ("cards.create", "create"),
     ("cards.edit", "edit"),
@@ -59,6 +59,7 @@ const NAMED: [(&str, &str); 46] = [
     ("cards.confirm-shown", "confirm-shown"),
     ("cards.check", "check"),
     ("cards.waive", "waive"),
+    ("cards.proof", "proof"),
     ("cards.read", "card"),
     ("asks.list", "asks"),
     ("feed.read", "feed"),
@@ -73,7 +74,7 @@ const NAMED: [(&str, &str); 46] = [
     ("pools.runner-claim", "claim"),
     ("pools.runner-return", "return"),
     ("pools.runner-retire", "retire"),
-    ("turns.order", "order"),
+    ("turns.card", "card"),
     ("turns.report", "report"),
     ("turns.end", "end"),
     ("deliveries.receive", "receive"),
@@ -143,9 +144,12 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
     let (unmade, unreceived) = (made.clone(), Unreceived(made.clone()));
     let stores = move |_: &OrganisationId| -> Stores<BoardStore, AccessStore> { unmade() };
     let unmade = made.clone();
-    let hosts = move |_: &OrganisationId| -> TurnParts<BoardStore, PostgresAttempts, Credulous> {
-        unmade()
-    };
+    let hosts = move |_: &OrganisationId| -> TurnParts<
+        AccessStore,
+        BoardStore,
+        PostgresAttempts,
+        Credulous,
+    > { unmade() };
     let parts = move |_: &OrganisationId| -> PoolParts<
         AccessStore,
         BoardStore,
@@ -153,10 +157,10 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
         Unmade,
         Unmade,
     > { made() };
-    board_api::endpoints(stores)
-        .merge(flow_api::making(parts.clone()))
-        .merge(flow_api::endpoints(parts))
-        .merge(flow_api::turn_endpoints(Credulous, hosts))
+    board_api::endpoints(stores, None)
+        .merge(flow_api::making(parts.clone(), None))
+        .merge(flow_api::endpoints(parts, None))
+        .merge(flow_api::turn_endpoints(Credulous, hosts, None))
         .merge(landing_api::endpoint(Some(unreceived)))
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The keys that the front signs with and checks by, held in the program itself: read from the files that a line of `serve` names, or, for `up`, drawn as it starts. Each is a key of ECDSA over P-256. A private half leaves this module in no answer, no refusal and no log line. Which files are read, and how each other is refused, is in `files`.
+//! The keys that the front signs attempt tokens with and checks them by, and the key that the engine signs work orders with, held in the program itself: read from the files that a line of `serve` names, or, for `up`, drawn as it starts. Each is a key of ECDSA over P-256. A private half leaves this module in no answer, no refusal and no log line. Which files are read, and how each other is refused, is in `files`.
 
 mod files;
 
@@ -24,6 +24,7 @@ use sha2::{Digest, Sha256};
 use wire::access::{KeyId, Signature, Signatures, Unsigned};
 
 use files::Half;
+pub(super) use files::Signer;
 
 #[cfg(test)]
 pub(super) mod tests;
@@ -34,7 +35,7 @@ const PUBLIC_HALF: [u8; 26] = [
     0x86, 0x48, 0xce, 0x3d, 0x03, 0x01, 0x07, 0x03, 0x42, 0x00,
 ];
 
-/// The keys that a front holds: one that signs, and at most one more, which signs nothing and whose signatures it still takes, so that a key is replaced while what the last one signed goes on. A clone is of the handle, and copies no key.
+/// The keys that a part of the program holds: one that signs, and, for the front, at most one more, which signs nothing and whose signatures it still takes, so that a key is replaced while what the last one signed goes on. A clone is of the handle, and copies no key.
 #[derive(Clone)]
 pub(super) struct Keys(Arc<Held>);
 
@@ -57,26 +58,55 @@ impl Keys {
     ///
     /// `usage` where a file is not read, as [`Half::read`] says, or holds no such key.
     pub(super) fn read(signing: &Path, checking: Option<&Path>) -> Result<Self, Box<Refused>> {
-        let held = Half::Private.read(signing)?;
-        let other = checking.map(PublicHalf::read).transpose()?;
+        Self::private(Signer::Front, signing, || {
+            checking.map(PublicHalf::read).transpose()
+        })
+    }
+
+    /// Reads the key of an engine from its file `signing`, a private key as PKCS#8 in PEM, which signs. It holds no other, since the engine checks no signature: a runner (of a pool) does.
+    ///
+    /// # Errors
+    ///
+    /// `usage` where the file is not read, as [`Half::read`] says, or holds no such key.
+    pub(super) fn read_engines(signing: &Path) -> Result<Self, Box<Refused>> {
+        Self::private(Signer::Engine, signing, || Ok(None))
+    }
+
+    /// Reads the private key of `signer` from the file `path`, and then what `other` gives beside it, which signs nothing.
+    ///
+    /// # Errors
+    ///
+    /// What `other` refuses; and `usage` where the file is not read, as [`Half::read`] says, or holds no such key.
+    fn private(
+        signer: Signer,
+        path: &Path,
+        other: impl FnOnce() -> Result<Option<PublicHalf>, Box<Refused>>,
+    ) -> Result<Self, Box<Refused>> {
+        let half = Half::Private(signer);
+        let held = half.read(path)?;
+        let other = other()?;
         PrivatePkcs8KeyDer::from_pem_slice(&held)
             .ok()
             .and_then(|der| Self::of(der.secret_pkcs8_der(), other))
-            .ok_or_else(|| Half::Private.keyless(signing))
+            .ok_or_else(|| half.keyless(path))
     }
 
-    /// Draws the key of a front that no line names one for, which `up` runs, and says on a log line at `info` that it did. The key is kept nowhere, so no program that starts after takes what it signed.
+    /// Draws the key of `signer`, a part that no line names one for, which `up` runs, and says on a log line at `info` that it did, and for which part. The key is kept nowhere, so no program that starts after takes what it signed.
     ///
     /// # Errors
     ///
     /// `bug` where the system gives no random bytes.
-    pub(super) fn drawn() -> Result<Self, Box<Refused>> {
+    pub(super) fn drawn(signer: Signer) -> Result<Self, Box<Refused>> {
         let random = SystemRandom::new();
         let keys = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_FIXED_SIGNING, &random)
             .ok()
             .and_then(|der| Self::of(der.as_ref(), None))
             .ok_or_else(|| Refused::bug("The system gave no random bytes to draw a key from."))?;
-        tracing::info!(event = "serve.signing_key", outcome = "drawn");
+        tracing::info!(
+            event = "serve.signing_key",
+            outcome = "drawn",
+            part = signer.part()
+        );
         Ok(keys)
     }
 

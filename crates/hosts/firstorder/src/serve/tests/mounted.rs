@@ -14,7 +14,7 @@ use pg::Database;
 use wire::access::OrganisationId;
 
 use super::mounts::{addresses, mounted, unasked};
-use crate::serve::signing::Keys;
+use crate::serve::signing::{Keys, Signer};
 use crate::serve::{HEALTH, READY, router, sign_in};
 
 /// The app's own table of its addresses, whose rows each open with a pattern.
@@ -28,10 +28,11 @@ fn whole() -> Router<Database> {
     router(
         unasked,
         |_| panic!("a router is made without its calls"),
-        Keys::drawn().ok().unwrap(),
+        Keys::drawn(Signer::Front).ok().unwrap(),
         |_| panic!("a router is made without what its turn hosts ask"),
         None::<Deliveries>,
         sign_in::addresses(None, |_| panic!("a router is made without its browsers")),
+        None,
     )
 }
 

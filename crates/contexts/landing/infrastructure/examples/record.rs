@@ -8,9 +8,13 @@
 //! It asks as the account whose token `FIRSTORDER_FORGE_TOKEN` holds, or as none where it is not set, and writes each answer to `tests/infrastructure/recorded/pull-<number>.json`: its status, the headers that the adapter reads and no other, and its body. Read each file before it is committed: a pull's text and its author are public, and nothing else of the account that asked is kept.
 
 use std::path::Path;
+use std::time::Duration;
 
-use http_body_util::BodyExt;
-use octocrab::Octocrab;
+use bytes::Bytes;
+use firstorder_landing_infrastructure::ADDRESS;
+use http::HeaderMap;
+use http::header::{AUTHORIZATION, USER_AGENT};
+use outward::{Outward, Question, Redirects, called};
 use serde_json::{Map, Value, json};
 
 /// The repository whose pulls are recorded.
@@ -37,29 +41,43 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .enable_all()
         .build()?;
     runtime.block_on(async {
-        let builder = Octocrab::builder()
-            .add_header("x-github-api-version".parse()?, "2022-11-28".to_owned());
-        let client = match std::env::var("FIRSTORDER_FORGE_TOKEN") {
-            Ok(token) if !token.is_empty() => builder.personal_token(token).build()?,
-            Ok(_) | Err(_) => builder.build()?,
-        };
+        let mut headers = HeaderMap::new();
+        headers.insert("x-github-api-version", "2022-11-28".parse()?);
+        headers.insert(USER_AGENT, "firstorder".parse()?);
+        match std::env::var("FIRSTORDER_FORGE_TOKEN") {
+            Ok(token) if !token.is_empty() => {
+                headers.insert(AUTHORIZATION, format!("Bearer {token}").parse()?);
+            }
+            Ok(_) | Err(_) => {}
+        }
+        let outward = Outward::new()?;
         for number in numbers {
-            let answer = client
-                ._get(format!("/repos/{REPOSITORY}/pulls/{number}"))
-                .await?;
-            let (parts, body) = answer.into_parts();
-            let body = body.collect().await?.to_bytes();
+            let answer = outward
+                .ask(Question {
+                    called: called!(GET, "/repos/{owner}/{repo}/pulls/{pull_number}"),
+                    address: format!("{ADDRESS}/repos/{REPOSITORY}/pulls/{number}").parse()?,
+                    headers: headers.clone(),
+                    body: Bytes::new(),
+                    longest: Duration::from_secs(30),
+                    greatest: 1024 * 1024,
+                    redirects: Redirects::OnceOnTheSameServer,
+                })
+                .await
+                .map_err(|unanswered| {
+                    format!("the pull {number} was not answered: {unanswered:?}")
+                })?;
             let headers: Map<String, Value> = KEPT
                 .iter()
                 .filter_map(|name| {
-                    let value = parts.headers.get(*name)?.to_str().ok()?;
+                    let value = answer.headers.get(*name)?.to_str().ok()?;
                     Some(((*name).to_owned(), Value::from(value)))
                 })
                 .collect();
-            let body = serde_json::from_slice::<Value>(&body)
-                .unwrap_or_else(|_| Value::from(String::from_utf8_lossy(&body).into_owned()));
+            let body = serde_json::from_slice::<Value>(&answer.body).unwrap_or_else(|_| {
+                Value::from(String::from_utf8_lossy(&answer.body).into_owned())
+            });
             let recorded = json!({
-                "status": parts.status.as_u16(),
+                "status": answer.status.as_u16(),
                 "headers": headers,
                 "body": body,
             });

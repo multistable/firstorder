@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The table of the endpoints: one row for each that the program answers, for an organisation or to a forge that tells it something, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers.
+//! The table of the endpoints: one row for each that the program answers, for an organisation or to a forge that tells it something, with its method, its path, what a caller needs to call it, which credentials open it, and the shapes that it reads and answers.
 //!
 //! What mounts an endpoint, publishes it or calls it reads its row, and declares nothing of it again. Each collection states its rows in a file beside this one, as [`CARDS`] are the cards', and [`declared`] joins them. A row holds texts, a permission and the names of contracts, so that no row brings a part's code here.
 
@@ -37,12 +37,14 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 pub struct Endpoint {
     /// The collection that it is of, as its path says it: `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `policy`, `pools`, `turns` or `deliveries`.
     pub collection: &'static str,
-    /// What it does there: a command's name, `read`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `order`, `report` or `end`, or `receive`. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report` or `end`, or `receive`. No two rows of a collection have one act.
     pub act: &'static str,
     /// Where a router mounts it, which the endpoints of a card's commands share.
     pub address: Address,
     /// What a caller needs to call it.
     pub asks: Asks,
+    /// What opens it: each credential that it takes, and it refuses every other. Empty where a signature opens it, as [`Asks::Signature`] says: such an endpoint reads no credential, whatever its request shows.
+    pub opened_by: &'static [Credential],
     /// The names that its query may hold, each at most once.
     pub query: &'static [Query],
     /// What it takes beside its path and its query.
@@ -101,7 +103,7 @@ pub enum Method {
     Put,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. Which types of token an endpoint takes is no field of its row: the board's endpoints take one list, a laptop's and an automation's; the making of a pool another, a laptop's alone, as its description says; those of a pool's runner (of a pool) a third, a pool's alone; and those of a turn host a fourth, an attempt's alone; and each refuses every other. The one that a forge calls takes none.
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. By which credentials a caller may show who they are is said beside it, as [`Endpoint::opened_by`]; the one that a forge calls takes none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
@@ -112,9 +114,31 @@ pub enum Asks {
     Pool,
     /// No permission: a turn host alone sends it, and shows the token of the attempt that it runs, of the turn that its path names.
     Attempt,
-    /// No permission and no token: a forge alone sends it, and signs it with the secret of the app that its path names. It is the one way in that nobody signs in to.
+    /// No permission, and no credential opens it: a forge alone sends it, and signs it with the secret of the app that its path names. It is the one way in that nobody signs in to.
     Signature,
 }
+
+/// What a request shows to say who calls: a token of one type, or the sign-in of a person's browser. A request shows one, and one that shows two is refused at each endpoint that one opens.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Credential {
+    /// A laptop's token.
+    Laptop,
+    /// An automation's token.
+    Automation,
+    /// A pool's token.
+    Pool,
+    /// An attempt's token.
+    Attempt,
+    /// The sign-in (of a browser) of a person, by the cookie that their browser holds. A request by it is taken from a page of the program's own alone.
+    SignIn,
+}
+
+/// What opens an endpoint that a person calls, from their laptop or from a page, and an automation too.
+pub(super) const PEOPLE_AND_AUTOMATIONS: &[Credential] = &[
+    Credential::Laptop,
+    Credential::Automation,
+    Credential::SignIn,
+];
 
 /// A name that an endpoint's query may hold.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

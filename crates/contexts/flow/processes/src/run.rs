@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The engine's loop: a beat each tick that it is handed, until it is stopped, then its lease given back, and what a person reads of it.
+//! The engine's loop: a beat each tick that it is handed, and sooner where work waits, until it is stopped, then its lease given back, and what a person reads of it.
 
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -16,8 +16,9 @@ use crate::beat::{
     Beat, FailedTaking, FailedTry, NotAdvanced, NotWorked, Tried, Worked, beat_after,
 };
 use crate::holding::Unrenewed;
+use crate::looks::Looks;
 use crate::portion::Rotation;
-use crate::ticks::Ticks;
+use crate::ticks::{Next, Ticks};
 
 /// Why an organisation's next arrival was not taken.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -101,7 +102,7 @@ pub enum Told {
         /// The card.
         card: CardId,
     },
-    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them: told each time. The other organisations' portions went on, and the next beat tries again.
+    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them, or the look there for the offers (of an attempt) that no engine signed did: told each time, but a look's where the read of which organisations have work then fails, which is told alone. The other organisations' portions and looks went on, and the next beat tries again.
     NotWorked {
         /// The organisation.
         organisation: OrganisationId,
@@ -123,7 +124,7 @@ pub enum Told {
     NotGivenBack(Failure),
 }
 
-/// Beats for `engine` once each tick of `ticks`, until `stop` ends, and tells `tell` what a person reads of each beat. It beats at the first tick whenever the stop comes, so that an engine beats once, however soon its program is stopped; before each later beat it waits for the next tick, which a stop cuts short. It counts the beats that failed, one after another, and each renewal of the lease writes how many there were. A stop ends the loop after the beat in flight, and before the next. Then, as its last act, the engine gives back the lease that its last beat left it, so that another engine claims one at once; one that has none, as where it stands by, gives none back. A give-back that fails is told, and not tried again: another engine then claims a lease once this one runs out.
+/// Beats for `engine` once each tick of `ticks`, and sooner where work waits, until `stop` ends, and tells `tell` what a person reads of each beat. It beats at the first tick whenever the stop comes, so that an engine beats once, however soon its program is stopped; before each later beat it waits for the next tick, which a stop cuts short. While the engine has its lease, the loop asks once a second of that wait which organisations have work, by the read that opens a beat, and begins the next beat once one has, but for those in which a beat since the last tick finished nothing; and it begins the one after a full beat at once. It asks nothing where the engine stands by or its beat failed. It counts the beats that failed, one after another, and each renewal of the lease writes how many there were. A stop ends the loop after the beat in flight, and before the next. Then, as its last act, the engine gives back the lease that its last beat left it, so that another engine claims one at once; one that has none, as where it stands by, gives none back. A give-back that fails is told, and not tried again: another engine then claims a lease once this one runs out.
 pub async fn run<E: Engine>(
     engine: &E,
     ticks: &mut impl Ticks,
@@ -133,20 +134,24 @@ pub async fn run<E: Engine>(
     let mut stop = pin!(stop);
     let mut mine = None;
     let mut failed_beats = 0;
+    let mut looks = Looks::default();
     let mut rest = None;
     let mut rotation = Rotation::default();
     let mut standing_by = false;
+    let mut quiet = BTreeSet::new();
     ticks.tick().await;
     loop {
         let beaten = beat_after(
             engine,
             &mut mine,
             &mut failed_beats,
+            &mut looks,
             &mut rest,
             &mut rotation,
         )
         .await;
         failed_beats = counted(failed_beats, &beaten);
+        let next = Next::after(&beaten, &mut quiet);
         match beaten {
             Ok(Beat::StandsBy) => {
                 if !standing_by {
@@ -174,7 +179,7 @@ pub async fn run<E: Engine>(
         tokio::select! {
             biased;
             () = &mut stop => break,
-            () = ticks.tick() => {}
+            () = next.comes(engine, ticks, rest, &mut quiet) => {}
         }
     }
     if let Some(number) = mine

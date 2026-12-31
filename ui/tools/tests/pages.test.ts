@@ -61,8 +61,8 @@ test("the kit's classes are read under its headings", () => {
     "",
     "/* chip: a state */ ",
     ".k-chip, .k-chip.is-focus { gap: 4px; }",
-    ".k-stop { gap: 0; } /* for the dial */",
-    ".k-stop-guard { gap: 0; }",
+    ".k-field { gap: 0; } /* for the dial */",
+    ".k-field-label { gap: 0; }",
     "/* a note on its own line */",
     ".k-node .k-chip { gap: 2px; }",
     "",
@@ -102,7 +102,7 @@ test("the kit's classes are read under its headings", () => {
     kind: "taken",
     headings: [
       ["base", ["k-board"]],
-      ["chip: a state", ["k-chip", "is-focus", "k-stop", "k-stop-guard", "k-node"]],
+      ["chip: a state", ["k-chip", "is-focus", "k-field", "k-field-label", "k-node"]],
       [
         "two lines, .k-ghost too",
         [

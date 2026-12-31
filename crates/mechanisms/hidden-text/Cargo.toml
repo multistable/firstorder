@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-hidden-text"
-description = "Text that a reader does not see: the list of the characters that hide text, and whether a text holds one."
+description = "Text that a reader does not see: the list of the characters that hide text, whether a text holds one, and the text without them."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
