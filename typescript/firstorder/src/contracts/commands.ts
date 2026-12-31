@@ -358,7 +358,7 @@ export interface Create {
    */
   board?: BoardId;
   /**
-   * The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none.
+   * The card that it grows out of, which passes its reporter and its place to it where its caller may read that card, and else nothing, as a card that is not there. Absent where it grows out of none. A card that a turn creates takes its reporter and its owner from the turn's own card, whatever this names.
    */
   from?: CardId;
   /**

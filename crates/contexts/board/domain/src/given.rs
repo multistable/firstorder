@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the board's channels, who may own a card, the number to give, today's count for each capped tag, the engineers in their order, the cited comment's author, and an attached file's facts.
+//! What a decision reads beside the card, the command and the caller: the policy as the board judges it, the board's channels, who may own a card, the people whom a new card takes from another, the number to give, today's count for each capped tag, the engineers in their order, the cited comment's author, and an attached file's facts.
 //!
 //! The store and the policy's reader build it in the transaction that decides, and speak ids throughout: a name that a person wrote in a policy file is translated at the policy's edge, never here.
 
@@ -23,6 +23,8 @@ pub struct Given {
     pub tags: BTreeMap<TagId, Declared>,
     /// The reporter of the card that a new card grows out of, which passes to it. Absent where the command names no such card.
     pub from_reporter: Option<ActorId>,
+    /// The people of the own card of the turn that creates a card, who pass to it, whatever card it grows out of. Absent where no turn creates one.
+    pub turns_card: Option<TurnsCard>,
     /// The number to give the first card that the command makes; a split's pieces take the numbers after it, in their order.
     pub number: NonZeroU32,
     /// How many cards each capped tag has brought to the card's board today.
@@ -33,6 +35,15 @@ pub struct Given {
     pub cited: Option<Author>,
     /// The file that an `attach` names, as the store holds it. Absent from any other command.
     pub file: Option<Stored>,
+}
+
+/// The people of a turn's own card, who pass to a card that the turn creates, so that whoever is asked about that one is who is asked about the work that it came from, and never an agent.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TurnsCard {
+    /// Who asked for it.
+    pub reporter: ActorId,
+    /// Who owns it.
+    pub owner: ActorId,
 }
 
 /// A channel of a board, as the board judges a create by it.

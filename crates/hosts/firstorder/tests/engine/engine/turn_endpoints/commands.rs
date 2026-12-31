@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::convert::identity;
 
+use board_application::read_card;
 use board_ports::Line;
 use flow_application::Turned;
 use serde_json::{Value, json};
@@ -63,9 +64,21 @@ impl Program {
     async fn comments(&self, card: CardId) -> usize {
         self.both.read(card).await.comments.len()
     }
+
+    /// Sends what the turn that `claim` hands says, the comment `n`, and a create of an investigation of the same card, whose token is that claim's but for its kind, each under a key that ends in `n`; and returns what each is answered, and whether the board holds the card that the second makes.
+    async fn says_and_files(&mut self, claim: &HandedClaim, n: u32) -> (Vec<(u16, Value)>, bool) {
+        let own = token_of(claim);
+        let says = commented(n, &format!("comment-{n}"), "It drops a line.");
+        let files = ("create", format!("create-{n}"), arguments("create"));
+        let mut answers = self.sends(claim, &own, vec![says]).await;
+        let investigation = of_kind(&own, "investigate");
+        answers.extend(self.sends(claim, &investigation, vec![files]).await);
+        let made = read_card(&self.both.board(0), id(90).parse().unwrap()).await;
+        (answers, made.unwrap().is_some())
+    }
 }
 
-/// Returns a program whose policy lists Grace, an owner, who owns a card that an agent asks for, and Alan, a reporter, and whose pool claimed two attempts, that of the card 1's build and that of the card 2's investigation, both taken by the engine; and the two claims, in that order, each with its token signed by the one signature that [`Known`] takes.
+/// Returns a program whose policy lists Grace, an owner, whose words a turn may cite, and Alan, a reporter, and whose pool claimed two attempts, that of the card 1's build and that of the card 2's investigation, both taken by the engine; and the two claims, in that order, each with its token signed by the one signature that [`Known`] takes.
 async fn of_each_kind() -> (Program, [HandedClaim; 2]) {
     let (both, lease) = begun(1).await;
     let mut program = both.driven(lease, 1);
@@ -222,13 +235,13 @@ async fn a_build_is_told_no_private_word_that_an_investigation_wrote() {
     assert_eq!(told(&to_its_own), written(json!("Swordfish.")));
 }
 
-/// A command that is sent once its attempt was stopped writes nothing, and nor does one that was kept before, sent again: each is told that the attempt was stopped.
+/// A command that is sent once its attempt was stopped writes nothing, an investigation's create no card, and nor does one that was kept before, sent again: each is told that the attempt was stopped.
 ///
-/// Scenario: a card's turn is begun and claimed, and the claim taken; the turn comments. The engine stops the attempt; the turn comments once more under another key, and sends the first comment again under its own.
+/// Scenario: a card's turn is begun and claimed, and the claim taken; the turn comments. The engine stops the attempt; the turn comments once more under another key, and sends the first comment again under its own; and an investigation of the card, whose token is that attempt's but for its kind, creates a card.
 ///
 /// Expected behavior:
-/// - the first is taken, and the other two are 409 `not_live`, `stopped`;
-/// - the card holds the first comment alone.
+/// - the first is taken, and the other three are 409 `not_live`, `stopped`;
+/// - the card holds the first comment alone, and the board no card that the turn made.
 #[tokio::test]
 async fn a_command_sent_once_its_attempt_was_stopped_writes_nothing() {
     let (mut program, lease, card, claim) = claimed().await;
@@ -238,15 +251,16 @@ async fn a_command_sent_once_its_attempt_was_stopped_writes_nothing() {
 
     let live = program.sends(&claim, &own, vec![first()]).await;
     stopped(&program.both, program.seconds, lease, 1).await;
-    let late = vec![commented(2, "comment-2", "It drops two."), first()];
-    let over = program.sends(&claim, &own, late).await;
+    let mut over = program.sends(&claim, &own, vec![first()]).await;
+    let (late, made) = program.says_and_files(&claim, 2).await;
+    over.extend(late);
     let comments = program.comments(card).await;
     program.both.remove().await;
 
     assert_eq!(live[0].0, 200, "{live:?}");
     let refusals: Vec<_> = over.iter().map(refusal).collect();
-    assert_eq!(refusals, [not_live("stopped"); 2]);
-    assert_eq!(comments, 1);
+    assert_eq!(refusals, [not_live("stopped"); 3]);
+    assert_eq!((comments, made), (1, false));
 }
 
 /// A turn commands its own card alone: at another card's address its command is told what a request is told that names a turn that is not there, and is written on no card.
@@ -359,32 +373,33 @@ async fn a_turns_command_is_kept_once_and_its_line_names_its_kinds_actor_and_its
     assert!(actors.iter().all(|actor| !others.contains(actor)));
 }
 
-/// A person's take of a card holds a turn's commands from then on, though the engine has not come to the card and the attempt is live: the board refuses each, as long as a person holds the card.
+/// A person's take of a card holds a turn's commands from then on, those on the card and an investigation's create, which makes another, though the engine has not come to the card and the attempt is live: the board refuses each, as long as a person holds the card.
 ///
-/// Scenario: a card's turn is begun and claimed, and the claim taken. A person takes the card from the program, and the turn comments; the engine advances the card, and the turn comments again.
+/// Scenario: a card's turn is begun and claimed, and the claim taken. A person takes the card from the program; the turn comments, and an investigation of the card, whose token is that attempt's but for its kind, creates a card. The engine advances the card, and both are sent again.
 ///
 /// Expected behavior:
-/// - the first comment is 409 `taken`;
-/// - the advance stops the attempt, and the second is 409 `not_live`, `stopped`.
+/// - the comment and the create are 409 `taken`;
+/// - the advance stops the attempt, and both are 409 `not_live`, `stopped`;
+/// - no card is made.
 #[tokio::test]
 async fn a_persons_take_of_the_card_holds_its_turns_commands_before_the_engine_comes() {
     let (mut program, _, card, claim) = claimed().await;
     program.takes(card).await;
-    let own = token_of(&claim);
     let taken = CardTaken {
         from: Open::Known(Holder::Program),
     };
     program.writes(Event::CardTaken(taken), card).await;
 
-    let first = vec![commented(1, "comment-1", "It drops a line.")];
-    let between = program.sends(&claim, &own, first).await;
+    let (between, _) = program.says_and_files(&claim, 1).await;
     let marked = program.advances(card).await;
-    let second = vec![commented(1, "comment-2", "It drops a line.")];
-    let after = program.sends(&claim, &own, second).await;
+    let (after, made) = program.says_and_files(&claim, 2).await;
     program.both.remove().await;
 
-    assert_eq!(refusal(&between[0]), (409, "taken", ""));
+    let held: Vec<_> = between.iter().map(refusal).collect();
+    assert_eq!(held, [(409, "taken", ""); 2]);
     let stopping = Turned::Stopping(super::reference(1, 1));
     assert_eq!(marked, super::Advanced::Turned(stopping));
-    assert_eq!(refusal(&after[0]), not_live("stopped"));
+    let over: Vec<_> = after.iter().map(refusal).collect();
+    assert_eq!(over, [not_live("stopped"); 2]);
+    assert!(!made);
 }

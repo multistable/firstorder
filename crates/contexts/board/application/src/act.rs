@@ -6,7 +6,7 @@ mod turn;
 
 use std::num::NonZeroU32;
 
-use board_domain::{Card, Written, decide, decide_platform, evolve};
+use board_domain::{Card, Given, Written, decide, decide_platform, evolve};
 use board_ports::{Facts, Failure, Line, Store, Wanted};
 use wire::access::Caller;
 use wire::board::{ActorId, LinkId, LinkKind, PlatformCommand, Seq, Via};
@@ -279,7 +279,10 @@ fn decided(
     let written = match acting {
         Acting::Command(permitted) => {
             let (card, command, caller) = permitted.parts();
-            let given = judging.given(board, number, facts, permitted.cited(judging));
+            let given = Given {
+                turns_card: permitted.turns_card(),
+                ..judging.given(board, number, facts, permitted.cited(judging))
+            };
             decide(card, command, caller, &given, now)
         }
         Acting::Own {

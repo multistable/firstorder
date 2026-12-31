@@ -237,23 +237,27 @@ async fn a_create_whose_caller_is_given_another_board_meanwhile_goes_to_the_one_
     assert_eq!(second, Some((Code::BadRef, several.to_owned())));
 }
 
-/// A create that grows out of a card that its caller may not read is as one that grows out of a card that is not there: it commits, keeps the id that it was given, and takes nobody's name from that card.
+/// A create that grows out of a card that its caller may not read is as one that grows out of a card that is not there: it commits, keeps the id that it was given, and takes nobody's name from that card. A turn's takes its people from the turn's own card, whatever card it grows out of.
 ///
-/// Scenario: the reporter whom the policy lists creates the card 1 on `main`, and the cards 6 and 7 on `side`, and the policy closes `main`. A member creates the card 2 on `side`, out of the card 1, and the card 3, out of the card 9, which nobody created; an engineer creates the card 4 there, out of the card 1; and an investigation's turn on the card 6 creates the card 8 there, out of its own, and the card 10, out of the card 7. While `main` is open, the member creates the card 5 out of the card 1, and a guest creates the card 11 out of it too.
+/// Scenario: the reporter whom the policy lists creates the card 1 on `main`, and the card 6 on `side`, where an engineer creates the card 7; and the policy closes `main`. A member creates the card 2 on `side`, out of the card 1, and the card 3, out of the card 9, which nobody created; an engineer creates the card 4 there, out of the card 1; and an investigation's turn on the card 6 creates the card 8 there, out of its own, and the card 10, out of the card 7. While `main` is open, the member creates the card 5 out of the card 1, and a guest creates the card 11 out of it too.
 ///
 /// Expected behavior:
 /// - each commits, and holds the id that it was given as what it grew out of;
 /// - the member reported the cards 2 and 3 alike, and the check was asked as often for the one as for the other;
-/// - the reporter reported the cards 4 and 5, whose creators read the card 1, and the card 8, whose turn reads its own;
-/// - the turn reported the card 10, and the guest the card 11, since neither reads the card that it grew out of.
+/// - the reporter reported the cards 4 and 5, whose creators read the card 1, and the cards 8 and 10, as they did the turn's own;
+/// - the guest reported the card 11, since they do not read the card that it grew out of.
 #[tokio::test]
 async fn a_create_takes_nothing_of_a_card_that_its_caller_may_not_read() {
     let empty = kept(&["main", "side"]).await;
     let mut door = Door::on(empty.store(), &["main", "side"]);
     let member = member(&door.access);
-    for (n, on) in [(1, "main"), (6, "side"), (7, "side")] {
+    for (n, on, by) in [
+        (1, "main", reporter()),
+        (6, "side", reporter()),
+        (7, "side", caller()),
+    ] {
         let theirs = growing(n, Some(on), None);
-        door.commits(&reporter(), card(n), &theirs, &format!("theirs-{n}"), None)
+        door.commits(&by, card(n), &theirs, &format!("theirs-{n}"), None)
             .await
             .unwrap();
     }
@@ -289,7 +293,7 @@ async fn a_create_takes_nothing_of_a_card_that_its_caller_may_not_read() {
             (Some(card(9)), members),
             (Some(card(1)), first),
             (Some(card(6)), first),
-            (Some(card(7)), *investigation.actor()),
+            (Some(card(7)), first),
             (Some(card(1)), first),
             (Some(card(1)), *guest().actor()),
         ]

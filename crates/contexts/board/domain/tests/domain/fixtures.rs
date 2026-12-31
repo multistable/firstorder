@@ -77,6 +77,7 @@ pub(crate) fn given() -> Given {
         may_own: BTreeSet::from([ada(), grace(), reporter(), steward()]),
         tags: BTreeMap::new(),
         from_reporter: None,
+        turns_card: None,
         number: NonZeroU32::new(7).unwrap(),
         today: BTreeMap::new(),
         engineers: vec![
