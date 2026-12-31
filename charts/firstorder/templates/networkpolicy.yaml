@@ -53,16 +53,7 @@ spec:
     # What it calls outside, over HTTPS. The schema refuses a range that holds the node's
     # metadata address, 169.254.169.254, and does not leave it out.
     - to:
-        {{- range .Values.network.outside }}
-        - ipBlock:
-            cidr: {{ .cidr | quote }}
-            {{- with .except }}
-            except:
-              {{- range . }}
-              - {{ . | quote }}
-              {{- end }}
-            {{- end }}
-        {{- end }}
+        {{- include "firstorder.network.ranges" .Values.network.outside | nindent 8 }}
       ports:
         - port: 443
           protocol: TCP
