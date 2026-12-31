@@ -2,12 +2,11 @@
 //! The end of an attempt, as its turn host says it: kept in the organisation's inbox, once, for the engine to take. The engine holds what is kept here against its card's turn and against nothing else, so what it believes of it is held here: the attempt is the token's own, a pool claimed it, its spend is no less than what it reported, and it names no line past what the program gave the attempt.
 
 use board_application::{Arrival, Inbox, Read, Store, begin, finish, keep_arrivals, lines, lock};
-use flow_domain::NotLive;
+use flow_domain::{NotLive, Run, Turn, fold};
 use flow_ports::TurnHosts;
 use wire::Open;
 use wire::board::Seq;
 use wire::flow::{Acknowledged, AttemptArrival, AttemptRef, EndCall, EndedArrival};
-use wire::log::{Entry, Event};
 
 use super::calls::TurnParts;
 use super::check::{Hold, check};
@@ -63,7 +62,7 @@ where
     Ok(Acknowledged::default())
 }
 
-/// Returns the last line (of the log) that the program gave `attempt`, whose card `unit` locks: the start of its turn, which was begun on the lines before it, since no endpoint gives a turn host a line yet. None where the card holds a line that a newer program wrote, so that this program cannot read which line that is, or where no start of the turn is there.
+/// Returns the last line (of the log) that the program gave `attempt`, whose card `unit` locks: the start of its turn, which was begun on the lines before it, since no endpoint gives a turn host a line yet. None where the card holds a line that a newer program wrote, so that this program cannot read which line that is, or where the turn runs no more, whose end owes the log no line.
 ///
 /// # Errors
 ///
@@ -78,16 +77,23 @@ async fn given<B: Store>(
         .map_err(Failure::Board)?;
     match card {
         Some(Read::Card(_)) => {}
-        Some(Read::Newer { .. }) | None => return Ok((unit, None)),
+        Some(Read::Newer {
+            board: _,
+            kind: _,
+            v: _,
+        })
+        | None => return Ok((unit, None)),
     }
     let (unit, entries) = lines(board, unit, attempt.card)
         .await
         .map_err(Failure::Board)?;
-    let start = |entry: &Entry| {
-        let Event::TurnStarted(started) = &entry.event else {
-            return None;
-        };
-        (started.turn == attempt.turn).then_some(entry.seq)
+    let run = entries.iter().fold(Run::default(), fold);
+    let given = match &run.turn {
+        Turn::Running(running) if running.turn == attempt.turn => {
+            let session = run.sessions.get(&running.session);
+            session.map(|session| session.last_start)
+        }
+        Turn::Running(_) | Turn::Settled(_) => None,
     };
-    Ok((unit, entries.iter().rev().find_map(start)))
+    Ok((unit, given))
 }
