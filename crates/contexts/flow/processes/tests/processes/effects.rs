@@ -252,6 +252,8 @@ async fn a_busy_head_leaves_its_organisations_effects_due() {
         Call::Owed(_) => true,
         Call::Hold(_)
         | Call::Renew(_)
+        | Call::Places
+        | Call::Look(_)
         | Call::Working
         | Call::Take(_)
         | Call::Untaken(_)

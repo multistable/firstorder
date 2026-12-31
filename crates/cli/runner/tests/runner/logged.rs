@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The log lines of the loop: one at `warn` for each thing that went wrong, each time that it did; and none that holds what a launcher said.
+//! The log lines of the loop: one at `warn` as it starts, where it checks no work order; one for each thing that went wrong, each time that it did; and none that holds what a launcher said.
 
 use std::io::{self, Write};
 use std::sync::{Arc, Mutex};
 
 use client::Stop;
-use firstorder_runner::testing::{Fault, LauncherInMemory, Play, ProgramOfAPool};
-use firstorder_runner::{Unanswered, Went, Word};
+use firstorder_runner::testing::{EngineKey, Fault, LauncherInMemory, Play, ProgramOfAPool};
+use firstorder_runner::{Orders, Runner, Unanswered, Went, Word};
 use serde_json::{Value, json};
 use tracing_subscriber::fmt;
 use wire::Code;
@@ -29,8 +29,31 @@ impl Write for Kept {
     }
 }
 
-/// Returns each log line, without its time and its target, that the runner writes as it registers and goes round `rounds` times.
+/// Returns each log line, without its time and its target, that the runner writes as it registers and goes round `rounds` times, after the one that says that it checks no work order, which it writes first.
 fn lines_of(program: &ProgramOfAPool, launcher: &LauncherInMemory, rounds: usize) -> Vec<Value> {
+    let mut lines = lines_by(&runner(), program, launcher, rounds);
+    assert_eq!(lines.remove(0), unchecked());
+    lines
+}
+
+/// Returns the log line of a runner that was given no key.
+fn unchecked() -> Value {
+    json!({
+        "level": "WARN",
+        "event": "runner.orders",
+        "outcome": "unchecked",
+        "org": "acme",
+        "pool": "default",
+    })
+}
+
+/// Returns each log line, without its time and its target, that `runner` writes as it registers and goes round `rounds` times.
+fn lines_by(
+    runner: &Runner,
+    program: &ProgramOfAPool,
+    launcher: &LauncherInMemory,
+    rounds: usize,
+) -> Vec<Value> {
     let kept = Kept::default();
     let writer = kept.clone();
     let logger = fmt()
@@ -49,7 +72,7 @@ fn lines_of(program: &ProgramOfAPool, launcher: &LauncherInMemory, rounds: usize
     };
 
     tracing::subscriber::with_default(logger, || {
-        let _ = runner().run(program, launcher, last_time, rest);
+        let _ = runner.run(program, launcher, last_time, rest);
     });
 
     let written = String::from_utf8(kept.0.lock().unwrap().clone()).unwrap();
@@ -63,6 +86,37 @@ fn lines_of(program: &ProgramOfAPool, launcher: &LauncherInMemory, rounds: usize
             line
         })
         .collect()
+}
+
+/// A runner that was given no key to check its work orders by says so once, as it starts, before any call, and one that was given it says nothing of it.
+///
+/// Scenario: a runner with no key registers, which nothing answers, registers again, and goes round twice; and so does one that was given the engine's key.
+///
+/// Expected behavior:
+/// - the first writes two lines, at `warn`: that it checks no order, with its organisation and its pool, and then that a call was not answered;
+/// - the second writes the second line alone.
+#[test]
+fn a_runner_with_no_key_says_once_as_it_starts_that_it_checks_no_order() {
+    let keyed = Runner {
+        orders: Orders::SignedBy(Arc::new(EngineKey::read(&"k".repeat(43)).unwrap())),
+        ..runner()
+    };
+
+    let written = [runner(), keyed].map(|runner| {
+        let program = ProgramOfAPool::new(runner.id.clone());
+        program.play(vec![Play::Return(Err(Unanswered::Away))]);
+        lines_by(&runner, &program, &LauncherInMemory::default(), 3)
+    });
+
+    let away = json!({
+        "level": "WARN",
+        "event": "runner.call",
+        "outcome": "failed",
+        "org": "acme",
+        "pool": "default",
+        "code": "away",
+    });
+    assert_eq!(written, [vec![unchecked(), away.clone()], vec![away]]);
 }
 
 /// An attempt that cannot be removed is a log line at `warn`, each time that its removal fails.

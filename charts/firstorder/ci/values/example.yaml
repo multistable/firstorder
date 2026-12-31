@@ -25,6 +25,9 @@ front:
     secret: cells-example-app
     key: webhook
 engine:
+  orderSigningKey:
+    secret: cells-example-engine
+    key: orders.pem
   clientSecret:
     secret: cells-example-app
     key: client

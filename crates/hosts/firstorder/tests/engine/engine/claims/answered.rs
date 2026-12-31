@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, what the token of one says and costs in `signed`, that a call and what it tells the inbox are kept together in `together`, and the calls made over HTTP in `served`.
+//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, what the token of one says and costs in `signed`, what the program says of a `return` that says why in `why`, that a call and what it tells the inbox are kept together in `together`, and the calls made over HTTP in `served`.
 
 mod served;
 mod signed;
 mod together;
 mod waiting;
+mod why;
 
 use std::future::{Future, ready};
 use std::num::NonZeroU32;
@@ -30,6 +31,7 @@ use wire::flow::{
     ReturnCall, ReturnedLoss, RunnerId, WorkOrder,
 };
 
+use super::super::offers::signed_order;
 use super::{Both, LAPSE, POOL, begun, begun_with, offered, order, registered, runner, stopped};
 use crate::asking::KEY;
 use crate::by_hand::told;
@@ -198,6 +200,7 @@ async fn tried(
         turn: attempt.turn,
         attempt: attempt.attempt,
         how: ReturnedLoss::Crashed,
+        why: None,
     };
     let (both, _) = given.of;
     calls(both, 7, given).take_return(&main, &call).await
@@ -244,7 +247,7 @@ fn handing(order: &WorkOrder, n: u8) -> HandedClaim {
     handing_at(order, n, 6)
 }
 
-/// Returns `order`'s attempt as a claim of `local`'s pool in a unit at `seconds` hands it, handed out then, its attempt token whole, by the `n`th signature.
+/// Returns `order`'s attempt as a claim of `local`'s pool in a unit at `seconds` hands it, handed out then, its attempt token whole, by the `n`th signature, and its order as the engine signed it.
 fn handing_at(order: &WorkOrder, n: u8, seconds: u32) -> HandedClaim {
     let says = json!({
         "card": order.card,
@@ -263,6 +266,7 @@ fn handing_at(order: &WorkOrder, n: u8, seconds: u32) -> HandedClaim {
         attempt: order.attempt,
         attempt_token: token.try_into().unwrap(),
         work_order: serde_json::from_value(json!(order)).unwrap(),
+        signed_order: Some(signed_order(order)),
         claimed: Some(serde_json::from_value(claimed).unwrap()),
     }
 }

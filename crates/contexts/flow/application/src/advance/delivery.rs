@@ -28,8 +28,8 @@ pub enum Dropped {
 /// # Errors
 ///
 /// [`Failure::Board`] or [`Failure::Flow`] where a store fails, but for a later lease, which answers [`Taking::Superseded`]. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
-pub(super) async fn taken<B, F, T, E, A>(
-    parts: &EngineParts<B, F, T, E, A>,
+pub(super) async fn taken<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     lease: LeaseNumber,
     number: ArrivalNumber,
     delivery: &DeliveryArrival,
