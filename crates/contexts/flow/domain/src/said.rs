@@ -2,7 +2,7 @@
 //! What a line (of the log) says to a card's run, besides whether it is news. Every kind of the log is named here, so that a kind added to it stops the build until the run says what that kind does.
 
 use wire::Open;
-use wire::board::{ActorId, CardMoved, Grounds, LinkId, LinkKind, Role};
+use wire::board::{ActorId, CardMoved, Grounds, LinkId, LinkKind, Role, TagId};
 use wire::landing::Commit;
 use wire::log::Event;
 
@@ -45,6 +45,10 @@ pub(crate) enum Said<'a> {
     PullClosed(&'a LinkId),
     /// This link was taken away, and with it any pull that it tied to the card.
     Unlinked(&'a LinkId),
+    /// This tag was put on the card: a hold that it brings, now or by a later policy, is named by this line.
+    Tagged(&'a TagId),
+    /// This tag was taken off the card.
+    Untagged(&'a TagId),
     /// Nothing of the run.
     Nothing,
 }
@@ -75,6 +79,8 @@ impl<'a> Said<'a> {
             Event::PullMerged(merged) => Self::PullMerged(&merged.link, &merged.commit),
             Event::PullClosed(closed) => Self::PullClosed(&closed.link),
             Event::LinkRemoved(removed) => Self::Unlinked(&removed.link),
+            Event::TagAdded(added) => Self::Tagged(&added.tag),
+            Event::TagRemoved(removed) => Self::Untagged(&removed.tag),
             Event::CardEdited(_)
             | Event::CardSplit(_)
             | Event::CardTaken(_)
@@ -84,8 +90,6 @@ impl<'a> Said<'a> {
             | Event::CommentEdited(_)
             | Event::CommentWithdrawn(_)
             | Event::NoteAdded(_)
-            | Event::TagAdded(_)
-            | Event::TagRemoved(_)
             | Event::LinkAdded(_)
             | Event::FileAttached(_)
             | Event::AskPut(_)

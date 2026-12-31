@@ -41,6 +41,7 @@ fn turns_run() -> Vec<Case> {
     let stop = Step::Stop {
         turn: turn(1),
         attempt: attempt(1),
+        cause: None,
     };
     let end = Step::End {
         turn: turn(1),

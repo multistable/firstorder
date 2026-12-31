@@ -7,7 +7,7 @@ use flow_domain::{
     limit_line, start_line, stop_line,
 };
 use flow_ports::{Attempts, Failure as Flow, OfferTo};
-use wire::board::{ActorId, PlatformCommand, Why};
+use wire::board::{ActorId, PlatformCommand, Seq, Why};
 use wire::flow::{AttemptNumber, AttemptRef, CardHandedOn, Ending, TurnNumber};
 use wire::log::Entry;
 use wire::{Open, Time};
@@ -86,7 +86,8 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
             Step::Stop {
                 turn: _,
                 attempt: _,
-            } => self.stop(unit).await?,
+                cause,
+            } => self.stop(unit, cause).await?,
             Step::End {
                 turn: _,
                 attempt: _,
@@ -174,8 +175,12 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
         }
     }
 
-    /// Stops the turn that runs, as its attempt is kept: an offer that no pool claimed is withdrawn, and its turn ends, stopped; a claimed attempt is asked to go, and its turn is stopping until it is gone. An attempt that is kept nowhere is not offered yet, so nothing runs, and its turn ends likewise.
-    async fn stop(&self, unit: B::Unit) -> Result<(B::Unit, Advanced), Failure> {
+    /// Stops the turn that runs, as its attempt is kept: an offer that no pool claimed is withdrawn, and its turn ends, stopped; a claimed attempt is asked to go, and its turn is stopping until it is gone, by the line that names `cause` as what led to it. An attempt that is kept nowhere is not offered yet, so nothing runs, and its turn ends likewise.
+    async fn stop(
+        &self,
+        unit: B::Unit,
+        cause: Option<Seq>,
+    ) -> Result<(B::Unit, Advanced), Failure> {
         let running = self.running()?;
         let attempt = self.named(running.turn, running.attempt);
         let kept = self.kept_of(running);
@@ -190,7 +195,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
         let unit = self.asked_to_go(unit, kept).await?;
         let (line, turned) = match line {
             StopLine::Stopping(line) => (
-                TurnLine::Stopping { line, cause: None },
+                TurnLine::Stopping { line, cause },
                 Turned::Stopping(attempt),
             ),
             StopLine::Ended(line) => (

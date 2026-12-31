@@ -313,6 +313,7 @@ async fn written<B: Inbox>(
         | Step::Stop {
             turn: _,
             attempt: _,
+            cause: _,
         }
         | Step::Wait { until: _ }
         | Step::HandOn { turn: _ }

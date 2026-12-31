@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The judgement (of a card): the one thing decided next for it, its step, as the first row of the flow's page's table of steps that holds of its run, its situation and the time, with what made that row hold; and what the attempts of the card that the store keeps make of the step.
 
-use wire::board::{PlatformCommand, Role, Why};
+use wire::board::{PlatformCommand, Role, Seq, TagId, Why};
 use wire::flow::{AttemptNumber, AttemptRef, Ending, Occasion, TurnNumber};
 use wire::{Open, Time};
 
@@ -28,6 +28,8 @@ pub enum Step {
         turn: TurnNumber,
         /// Its attempt that runs.
         attempt: AttemptNumber,
+        /// The line (of the log) that put on the card the hold that stops the turn, where a hold of turns is what stops it.
+        cause: Option<Seq>,
     },
     /// Wait until `until`, or, where it says no time, until a line (of the log) about the card comes.
     Wait {
@@ -107,20 +109,26 @@ fn over_limit(run: &Run, now: Time) -> Option<Judgement> {
     }
 }
 
-/// The second row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where a hold of turns stands, on an open card or a closed one alike.
+/// The second row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where a hold of turns stands, on an open card or a closed one alike. A stop by a hold has a cause, as [`put_on`] says, and any other has none.
 fn stop(run: &Run, situation: &Situation) -> Option<Judgement> {
     match &run.turn {
         Turn::Running(running) => match running.phase {
             Phase::Going => {
                 let telling = running.occasion == Open::Known(Occasion::Declined);
+                let by_a_hold = || {
+                    let reason = situation.turns_held()?;
+                    Some((reason, put_on(run, &situation.turns_held_by)))
+                };
                 (situation.closed && !telling)
                     .then_some(Reason::Closed)
                     .or_else(|| situation.held_by_another())
-                    .or_else(|| situation.turns_held())
-                    .map(|reason| Judgement {
+                    .map(|reason| (reason, None))
+                    .or_else(by_a_hold)
+                    .map(|(reason, cause)| Judgement {
                         step: Step::Stop {
                             turn: running.turn,
                             attempt: running.attempt,
+                            cause,
                         },
                         reason,
                     })
@@ -129,6 +137,12 @@ fn stop(run: &Run, situation: &Situation) -> Option<Judgement> {
         },
         Turn::Settled(_) => None,
     }
+}
+
+/// Returns the earliest of the lines (of the log) that last put each of `tags` on the card of `run`, since the hold that came first is the one that stopped its turn. None where the run knows no line of any.
+fn put_on(run: &Run, tags: &[TagId]) -> Option<Seq> {
+    let lines = tags.iter().filter_map(|tag| run.tagged.get(tag));
+    lines.min().copied()
 }
 
 /// The third row: a card moves for `begun`, as the board offers that move on it, once a pool has claimed its going turn, so that it waits to start until its turn's first claim.
@@ -284,6 +298,7 @@ pub fn judge_step(step: Step, run: &Run, kept: &[KeptAttempt], now: Time) -> Jud
         | Step::Stop {
             turn: _,
             attempt: _,
+            cause: _,
         }
         | Step::HandOn { turn: _ }
         | Step::Move { to: _, why: _ }
