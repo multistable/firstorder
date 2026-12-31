@@ -3,10 +3,11 @@
 
 use std::collections::BTreeSet;
 use std::future::Future;
+use std::num::NonZeroU16;
 use std::time::Duration;
 
 use flow_application::{
-    Advanced, Engine, Failing, Failure, Following, LEASE_SECONDS, Performed, RENEW_SECONDS, Taking,
+    Advanced, Engine, Failure, Following, LEASE_SECONDS, Performed, RENEW_SECONDS, Taking,
 };
 use tokio::time::{Interval, MissedTickBehavior, interval};
 use wire::Time;
@@ -45,34 +46,23 @@ impl Ticks for Every {
     }
 }
 
-/// When the next beat begins, as the last one leaves it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// When the next beat begins, as the last one leaves it. Beside it the loop keeps the quiet organisations, those in which a beat since the last tick finished nothing: whatever is there, a beat would only meet it again, so none begins for them before the tick, which ends their quiet.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Next {
     /// At once: the last beat was full.
     AtOnce,
     /// At the tick, with nothing asked before it: the engine has no lease, or its last beat failed.
     AtTheTick,
-    /// At the tick, or once an organisation has work that is not among `left`, those in which the last beat left something as it was: that would be met as before, so it waits for the tick, and what is new there with it, since what the engine reads names organisations alone.
-    OnceWorkWaits {
-        /// The organisations whose work waits for the tick.
-        left: BTreeSet<OrganisationId>,
-    },
-}
-
-/// What became of something that waited for a beat, an arrival, a card or an effect, once the beat came to it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Met {
-    /// It waits no more: it was taken, or is due later, as what failed is, or at no time.
-    Done,
-    /// It was left as it was, and a beat that began now would meet it again.
-    Left,
-    /// It was left as it was, since the lease was found another's.
-    Superseded,
+    /// At the tick, or once an organisation that is not quiet has work.
+    OnceWorkWaits,
 }
 
 impl Next {
-    /// Returns when the beat after the one that answered `beaten` begins: at once after one that was full, which took as many arrivals, lines, cards or effects as one beat takes, in every organisation together, unless it left them all as they were, since the next would meet the same.
-    pub(crate) fn after(beaten: &Result<Beat, Failure>) -> Self {
+    /// Returns when the beat after the one that answered `beaten` begins, and adds to `quiet` each organisation in which that one finished nothing. It begins at once after one that was full, which took as many arrivals, lines, cards or effects as one beat takes, in every organisation together, unless that finished nothing anywhere.
+    pub(crate) fn after(
+        beaten: &Result<Beat, Failure>,
+        quiet: &mut BTreeSet<OrganisationId>,
+    ) -> Self {
         let (until, worked) = match beaten {
             Ok(Beat::Held {
                 lease,
@@ -89,97 +79,105 @@ impl Next {
             )
             | Err(_) => return Self::AtTheTick,
         };
-        let (mut left, mut done, mut took) = (BTreeSet::new(), false, [0; 4]);
+        let whole = || worked.iter().filter_map(|(_, did)| did.as_ref().ok());
+        if whole().any(Worked::superseded) {
+            return Self::AtTheTick;
+        }
         for (organisation, did) in worked {
-            let Ok(did) = did else {
-                left.insert(organisation.clone());
-                continue;
-            };
-            let lines = match &did.followed {
-                Following::Followed {
-                    lines,
-                    more: _,
-                    unread: _,
-                } => *lines,
-                Following::Superseded => return Self::AtTheTick,
-            };
-            let met = met(did, until);
-            if met.contains(&Met::Superseded) {
-                return Self::AtTheTick;
-            }
-            if met.contains(&Met::Left) || did.performed.is_err() {
-                left.insert(organisation.clone());
-            }
-            done |= lines > 0 || met.contains(&Met::Done);
-            let effects = did.performed.as_ref().map_or(0, Vec::len);
-            let here = [did.taken.len(), lines, did.advanced.len(), effects];
-            for (all, here) in took.iter_mut().zip(here) {
-                *all += here;
+            if !did.as_ref().is_ok_and(|did| finished(did, until)) {
+                quiet.insert(organisation.clone());
             }
         }
-        let most = [CARDS_A_BEAT, LINES_A_BEAT, CARDS_A_BEAT, READS_A_BEAT];
-        let mut each = took.into_iter().zip(most);
-        if done && each.any(|(took, most)| took >= most.get().into()) {
+        let took = |of: fn(&Worked) -> usize, most: NonZeroU16| {
+            whole().map(of).sum::<usize>() >= most.get().into()
+        };
+        let full = took(|did| did.taken.len(), CARDS_A_BEAT)
+            || took(lines, LINES_A_BEAT)
+            || took(|did| did.advanced.len(), CARDS_A_BEAT)
+            || took(|did| did.performed.iter().flatten().count(), READS_A_BEAT);
+        if full && whole().any(|did| finished(did, until)) {
             Self::AtOnce
         } else {
-            Self::OnceWorkWaits { left }
+            Self::OnceWorkWaits
         }
     }
 
-    /// Ends once the next beat of `engine` is to begin: at once, at the next of `ticks`, or before it, as this says, once a second's asking finds work, by the read that opens a beat, with the forge resting until `rest`, where it rests. The tick goes before an asking, and cuts one that is slow, so that the beat that renews the lease waits for none.
+    /// Ends once the next beat of `engine` is to begin: at once, at the next of `ticks`, which empties `quiet`, or before it, as this says, once a second's asking finds work in an organisation that is not `quiet`, by the read that opens a beat, with the forge resting until `rest`, where it rests. The tick goes before an asking, and cuts one that is slow, so that the beat that renews the lease waits for none.
     pub(crate) async fn comes<E: Engine>(
         self,
         engine: &E,
         ticks: &mut impl Ticks,
         rest: Option<Time>,
+        quiet: &mut BTreeSet<OrganisationId>,
     ) {
         match self {
             Self::AtOnce => {}
-            Self::AtTheTick => ticks.tick().await,
-            Self::OnceWorkWaits { left } => tokio::select! {
+            Self::AtTheTick => {
+                ticks.tick().await;
+                quiet.clear();
+            }
+            Self::OnceWorkWaits => tokio::select! {
                 biased;
-                () = ticks.tick() => {}
-                () = work_waits(engine, rest, &left) => {}
+                () = ticks.tick() => quiet.clear(),
+                () = work_waits(engine, rest, quiet) => {}
             },
         }
     }
 }
 
-/// Asks once a second which organisations have work, and ends once one has that is not among `left`; and once an asking fails, since the beat that then begins reads the same, and tells its failure as any beat's.
-async fn work_waits<E: Engine>(engine: &E, rest: Option<Time>, left: &BTreeSet<OrganisationId>) {
+/// Asks once a second which organisations have work, and ends once one has that is not `quiet`; and once an asking fails, since the beat that then begins reads the same, and tells its failure as any beat's.
+async fn work_waits<E: Engine>(engine: &E, rest: Option<Time>, quiet: &BTreeSet<OrganisationId>) {
     let mut asks = Every::new(ASKS_EVERY);
     // The first comes at once, and the beat that has just ended asked already.
     asks.tick().await;
     loop {
         asks.tick().await;
         match engine.organisations_with_work(rest).await {
-            Ok(working) if working.iter().all(|each| left.contains(each)) => {}
+            Ok(working) if working.iter().all(|each| quiet.contains(each)) => {}
             Ok(_) | Err(_) => return,
         }
     }
 }
 
-/// Returns what became of each thing that a beat came to in an organisation, where it did `did`, and where its lease runs out at `until`.
-fn met(did: &Worked, until: Time) -> Vec<Met> {
-    let arrivals = did.taken.iter().map(of_arrival);
-    let cards = did.advanced.iter().map(|(_, answer)| of_card(answer));
-    let performed = did.performed.iter().flatten();
-    let effects = performed.map(|tried| of_effect(tried, until));
-    arrivals.chain(cards).chain(effects).collect()
+/// Returns whether a beat finished anything in an organisation, where it did `did`, and where its lease runs out at `until`: it followed a line there, or an arrival, a card or an effect that it met waits no more.
+fn finished(did: &Worked, until: Time) -> bool {
+    let mut effects = did.performed.iter().flatten();
+    lines(did) > 0
+        || did.taken.iter().any(is_taken)
+        || did.advanced.iter().any(|(_, answer)| is_advanced(answer))
+        || effects.any(|tried| is_performed(tried, until))
 }
 
-/// Returns what became of the arrival whose taking answered `took`: one that was not taken is the organisation's next still, or the one behind it is, which no beat before the tick takes either.
-const fn of_arrival(took: &Result<Taking, FailedTaking>) -> Met {
-    match took {
-        Ok(Taking::Taken(_) | Taking::Dropped(_) | Taking::Nothing) => Met::Done,
-        Ok(Taking::Unknown(_) | Taking::PassedOver(_) | Taking::Newer(_) | Taking::Overtaken)
-        | Err(_) => Met::Left,
-        Ok(Taking::Superseded) => Met::Superseded,
+/// Returns how many lines a beat followed in an organisation, where it did `did`.
+const fn lines(did: &Worked) -> usize {
+    match &did.followed {
+        Following::Followed {
+            lines,
+            more: _,
+            unread: _,
+        } => *lines,
+        Following::Superseded => 0,
     }
 }
 
-/// Returns what became of the card whose advance answered `answer`: one that failed is due later once that is kept, but a busy head of its organisation's log holds up all that is left there.
-fn of_card(answer: &Result<Advanced, NotAdvanced>) -> Met {
+/// Returns whether the arrival whose taking answered `took` waits no more.
+const fn is_taken(took: &Result<Taking, FailedTaking>) -> bool {
+    match took {
+        Ok(Taking::Taken(_) | Taking::Dropped(_)) => true,
+        Ok(
+            Taking::Nothing
+            | Taking::Unknown(_)
+            | Taking::PassedOver(_)
+            | Taking::Newer(_)
+            | Taking::Superseded
+            | Taking::Overtaken,
+        )
+        | Err(_) => false,
+    }
+}
+
+/// Returns whether the card whose advance answered `answer` waits no more: one that failed is due later once that is kept, but one that found the head of its organisation's log busy brings nothing forward, since the cards behind it wait for the same head.
+fn is_advanced(answer: &Result<Advanced, NotAdvanced>) -> bool {
     match answer {
         Ok(
             Advanced::Moved { to: _, why: _ }
@@ -189,35 +187,18 @@ fn of_card(answer: &Result<Advanced, NotAdvanced>) -> Met {
             | Advanced::Left { step: _, why: _ }
             | Advanced::Newer { kind: _, v: _ }
             | Advanced::Unjudged,
-        ) => Met::Done,
-        Ok(Advanced::PassedOver | Advanced::Overtaken) => Met::Left,
-        Ok(Advanced::Superseded) => Met::Superseded,
-        Err(NotAdvanced { failure, kept }) => match kept {
-            Ok(Failing::Superseded) => Met::Superseded,
-            Ok(Failing::Since(_)) if *failure != Failure::HeadBusy => Met::Done,
-            Ok(Failing::Since(_)) | Err(_) => Met::Left,
-        },
+        ) => true,
+        Ok(Advanced::PassedOver | Advanced::Overtaken | Advanced::Superseded) => false,
+        Err(NotAdvanced { failure, kept }) => kept.is_ok() && *failure != Failure::HeadBusy,
     }
 }
 
-/// Returns what became of the effect that `tried` says, where the beat's lease runs out at `until`. One that is due again within [`RENEW_SECONDS`] of the lease's last renewal waits for the tick, as where another unit held its card's lock, so that no try of it began: what fails, and what comes round, is due later than that.
-fn of_effect(tried: &Tried, until: Time) -> Met {
-    let soon = |at: Time| at.plus_seconds(LEASE_SECONDS - RENEW_SECONDS) < until;
+/// Returns whether the effect that `tried` says waits no more, where the beat's lease runs out at `until`. One that is due again within [`RENEW_SECONDS`] of the lease's last renewal waits still, as where another unit held its card's lock, so that no try of it began: what fails, and what comes round, is due later than that. A busy head is as [`is_advanced`] says.
+fn is_performed(tried: &Tried, until: Time) -> bool {
     match &tried.became {
-        Ok(Performed::Again { at }) if soon(*at) => Met::Left,
-        Ok(
-            Performed::Settled
-            | Performed::Again { at: _ }
-            | Performed::Late
-            | Performed::Overtaken,
-        ) => Met::Done,
-        Err(FailedTry { failure, unkept }) => {
-            if unkept.is_some() || *failure == Failure::HeadBusy {
-                Met::Left
-            } else {
-                Met::Done
-            }
-        }
+        Ok(Performed::Again { at }) => at.plus_seconds(LEASE_SECONDS - RENEW_SECONDS) >= until,
+        Ok(Performed::Settled | Performed::Late | Performed::Overtaken) => true,
+        Err(FailedTry { failure, unkept }) => unkept.is_none() && *failure != Failure::HeadBusy,
     }
 }
 
@@ -225,14 +206,13 @@ fn of_effect(tried: &Tried, until: Time) -> Met {
 mod tests {
     use std::collections::BTreeSet;
 
-    use flow_application::{Advanced, Following, Lease, LeaseNumber};
+    use flow_application::{Following, Lease, LeaseNumber};
     use serde_json::{from_value, json};
-    use wire::board::CardId;
 
     use super::{Beat, Next, Worked};
 
-    /// Returns when the beat begins after one that followed so many lines in each organisation of `followed`, and advanced a card in each, as `advanced` answers.
-    fn after(followed: &[(&str, usize)], advanced: &Advanced) -> Next {
+    /// Returns when the beat begins after one that followed so many lines in each organisation of `followed`, and met nothing else there, and how many organisations are quiet then.
+    fn after(followed: &[(&str, usize)]) -> (Next, usize) {
         let worked = followed.iter().map(|(organisation, lines)| {
             let did = Worked {
                 taken: Vec::new(),
@@ -242,39 +222,36 @@ mod tests {
                     more: false,
                     unread: Vec::new(),
                 },
-                advanced: vec![(CardId::numbered(1), Ok(advanced.clone()))],
+                advanced: Vec::new(),
                 performed: Ok(Vec::new()),
             };
             (organisation.parse().unwrap(), Ok(did))
         });
-        Next::after(&Ok(Beat::Held {
+        let beaten = Ok(Beat::Held {
             lease: Lease {
                 number: LeaseNumber::FIRST,
                 until: from_value(json!("2027-01-01T00:00:45Z")).unwrap(),
             },
             worked: worked.collect(),
             unrenewed: None,
-        }))
+        });
+        let mut quiet = BTreeSet::new();
+        (Next::after(&beaten, &mut quiet), quiet.len())
     }
 
-    /// A beat is full by its lines too, and an advance overtaken by a kept policy leaves its card's organisation to the tick, though it left nothing else. No caller of the crate shows either, since the log of the stand-in that its tests run the loop on holds no line, and no advance there is overtaken.
+    /// A beat is full by its lines too, and has finished something where it followed one. No caller of the crate shows it, since the log of the stand-in that its tests run the loop on holds no line.
     ///
-    /// Scenario: a beat follows 250 lines in `acme` and 250 in `beta`, and one follows a line fewer, each with a card retired in both; and one follows none, whose advance in `acme` is overtaken.
+    /// Scenario: a beat follows 250 lines in `acme` and 250 in `beta`; and one follows 500 less one, all in `acme`, and none in `beta`.
     ///
     /// Expected behavior:
-    /// - the beat after the first begins at once;
-    /// - after the second, it begins at the tick or once any organisation has work;
-    /// - after the third, at the tick or once another organisation than `acme` has.
+    /// - the beat after the first begins at once, and no organisation is quiet;
+    /// - after the second it begins at the tick, or once work waits, and one organisation is quiet.
     #[test]
-    fn a_beat_is_full_by_its_lines_too_and_an_overtaken_advance_waits_for_the_tick() {
-        let full = after(&[("acme", 250), ("beta", 250)], &Advanced::Retired);
-        let one_fewer = after(&[("acme", 250), ("beta", 249)], &Advanced::Retired);
-        let overtaken = after(&[("acme", 0)], &Advanced::Overtaken);
+    fn a_beat_is_full_by_its_lines_too() {
+        let full = after(&[("acme", 250), ("beta", 250)]);
+        let one_fewer = after(&[("acme", 499), ("beta", 0)]);
 
-        assert_eq!(full, Next::AtOnce);
-        let left = BTreeSet::new();
-        assert_eq!(one_fewer, Next::OnceWorkWaits { left });
-        let left = BTreeSet::from(["acme".parse().unwrap()]);
-        assert_eq!(overtaken, Next::OnceWorkWaits { left });
+        assert_eq!(full, (Next::AtOnce, 0));
+        assert_eq!(one_fewer, (Next::OnceWorkWaits, 1));
     }
 }
