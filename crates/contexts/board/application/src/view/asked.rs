@@ -97,7 +97,7 @@ pub async fn list_asks<S: Store, A: Grants<S::Unit>>(
     })
 }
 
-/// What a page that lists no ask, and that was asked after none, says.
+/// What a page of a list that holds no ask says.
 const NONE: &str = "No ask that the caller may see waits among those that were asked for.";
 
 /// An ask of a page: its card, and what this program reads of its line.

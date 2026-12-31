@@ -2,16 +2,16 @@
 //! The pools' side of the store on Postgres: the pools, the runners (of a pool) that registered with each, the organisation's row, and the attempts that wait for a pool or that a pool claimed, each call but one in a unit of the board's store of the organisation: whether a pool could claim now is read in a transaction of its own.
 
 use flow_domain::{ClaimedAttempt, KeptPool, Pause, Pool, Proof, Runner, Slots};
-use flow_ports::{Failure, NOT_THE_POOLS_ORGANISATIONS, Pools};
+use flow_ports::{ClaimedOrder, Failure, NOT_THE_POOLS_ORGANISATIONS, Pools};
 use pg::{Bound, Transaction};
 use wire::Time;
 use wire::board::ActorId;
-use wire::flow::{AttemptRef, HandedOrder, RunnerId};
+use wire::flow::{AttemptRef, RunnerId};
 use wire::object::Id;
 
 use crate::claims;
 use crate::columns::{time, written};
-use crate::failures::of;
+use crate::failures::{of, read};
 use crate::steps::{ORGANISATION, POOL};
 
 /// The key of the step of the lock of the organisation's row that a unit takes alone.
@@ -91,6 +91,22 @@ impl Pools for PostgresPools {
             return Ok(None);
         }
         lock_row(&mut unit, org).await?;
+        // Read once both locks are held, so that the time is after any wait for them.
+        let at = written(time(unit.time().await.map_err(read)?)?)?;
+        // This row makes due, once the unit is kept, each card that waits for a pool, and the
+        // first pool's stays. The conflict names no column, since the callers' role, which may
+        // not read the table, may name none.
+        sqlx::query!(
+            "INSERT INTO pooled (org, made_at)
+            VALUES ($1, timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond')
+            ON CONFLICT DO NOTHING",
+            org,
+            at.seconds,
+            at.micros
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
         Ok(Some(unit))
     }
 
@@ -284,7 +300,7 @@ impl Pools for PostgresPools {
         attempt: AttemptRef,
         runner: &RunnerId,
         at: Time,
-    ) -> Result<(Transaction, HandedOrder), Failure> {
+    ) -> Result<(Transaction, ClaimedOrder), Failure> {
         let org = self.ours(&unit)?;
         let order = claims::keep_claim(&mut unit, org, id, attempt, runner, at).await?;
         Ok((unit, order))

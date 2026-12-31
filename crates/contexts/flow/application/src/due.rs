@@ -30,8 +30,8 @@ where
 /// # Errors
 ///
 /// [`Failure::Board`] where the board's store fails to begin or finish the unit or to read its time, and [`Failure::Flow`] where the flow's store fails to read the effects.
-pub async fn effects_due<B, F, T, E, A>(
-    parts: &EngineParts<B, F, T, E, A>,
+pub async fn effects_due<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     limit: NonZeroU16,
     rest: Option<Time>,
 ) -> Result<Vec<KeptEffect>, Failure>

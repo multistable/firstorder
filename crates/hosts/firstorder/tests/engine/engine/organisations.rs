@@ -25,6 +25,7 @@ use wire::log::Event;
 
 use super::advance::{Parts, accepted, left_investigation, platform, unheld};
 use super::effects::{again, scripted};
+use super::offers::EngineKey;
 use super::{Both, at, card, each, following, line, micros};
 use crate::policy::policy;
 
@@ -56,6 +57,7 @@ impl Organisations for Within<'_> {
             effects: PostgresEffects::new(bound),
             access,
             landing: Landing::new(self.forge.clone()).into(),
+            signatures: EngineKey::held(),
             organisation: organisation.clone(),
             actor,
         })
@@ -100,7 +102,7 @@ impl Both {
 type Answers = Vec<(CardId, Result<Advanced, NotAdvanced>)>;
 
 /// Returns each organisation of `beaten`, in order, with what the advance of each of its cards answered.
-fn advanced(beaten: Vec<(OrganisationId, Worked)>) -> Vec<(OrganisationId, Answers)> {
+pub(super) fn advanced(beaten: Vec<(OrganisationId, Worked)>) -> Vec<(OrganisationId, Answers)> {
     let each = beaten.into_iter();
     each.map(|(name, worked)| (name, worked.advanced)).collect()
 }

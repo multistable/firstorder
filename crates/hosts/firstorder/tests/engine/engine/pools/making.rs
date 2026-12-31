@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A pool made for a caller who asks for it: who may, what is kept with it, and what its maker is shown. Callers are given here by their kind, a person signed in as themselves among them, whom no endpoint knows yet; what a request is answered is in the test target `firstorder`, in `endpoints/pools.rs`.
+//! A pool made for a caller who asks for it: who may, what is kept with it, and what its maker is shown. Callers are given here by their kind, a person signed in as themselves among them, whom no endpoint knows yet; what a request is answered is in the test target `firstorder`, in `endpoints/pools.rs`. What the first one does for the cards that wait for it is in `waiting`.
+
+mod waiting;
 
 use access_domain::{Bearer, Email, Token, TokenType};
 use access_ports::Store as _;
@@ -31,32 +33,38 @@ const ONE_UNIT: &str = "DO $$ BEGIN
     ASSERT (SELECT pools.xmin = tokens.xmin FROM pools, tokens);
 END $$";
 
+impl Both {
+    /// Keeps the tests' policy with these `people` as the next, each with their address, their name, their role and the number of the actor that access keeps for them.
+    pub(in crate::engine) async fn lists(&self, people: [(&str, &str, &str, u128); 2]) {
+        let mut files = policy();
+        let listed = people.map(|(address, name, role, _)| {
+            format!("[[person]]\nemail = \"{address}\"\nname = \"{name}\"\nrole = \"{role}\"\n\n")
+        });
+        files.insert("people.toml".to_owned(), listed.concat());
+        self.keep(&files).await;
+        let (board, access) = (self.board(0), self.access());
+        let addresses = people.map(|(address, ..)| {
+            let address: policy::Email = address.parse().unwrap();
+            Email::read(&address)
+        });
+        let unit = board.begin().await.unwrap();
+        let (mut unit, _) = access.live(unit, &addresses).await.unwrap();
+        for (address, (.., id)) in addresses.iter().zip(people) {
+            let actor = access.actor(unit, address, ActorId::numbered(id)).await;
+            unit = actor.unwrap().0;
+        }
+        board.finish(unit).await.unwrap();
+    }
+}
+
 /// Returns the program's database, whose organisation `local` lists Grace and Alan, and the engine's lease, claimed at 0 s.
 async fn peopled() -> (Both, LeaseNumber) {
     let both = Both::create().await;
-    let person = |address: &str, name: &str, role: &str| {
-        format!("[[person]]\nemail = \"{address}\"\nname = \"{name}\"\nrole = \"{role}\"\n\n")
-    };
-    let people = [
+    both.lists([
         ("grace@example.com", "Grace", "owner", GRACE),
         ("alan@example.com", "Alan", "reporter", ALAN),
-    ];
-    let mut files = policy();
-    let listed = people.map(|(address, name, role, _)| person(address, name, role));
-    files.insert("people.toml".to_owned(), listed.concat());
-    both.keep(&files).await;
-    let (board, access) = (both.board(0), both.access());
-    let addresses = people.map(|(address, ..)| {
-        let address: policy::Email = address.parse().unwrap();
-        Email::read(&address)
-    });
-    let unit = board.begin().await.unwrap();
-    let (mut unit, _) = access.live(unit, &addresses).await.unwrap();
-    for (address, (.., id)) in addresses.iter().zip(people) {
-        let actor = access.actor(unit, address, ActorId::numbered(id)).await;
-        unit = actor.unwrap().0;
-    }
-    board.finish(unit).await.unwrap();
+    ])
+    .await;
     let lease = both.hold(0, None).await.unwrap().number;
     (both, lease)
 }

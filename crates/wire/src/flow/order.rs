@@ -8,7 +8,7 @@ use std::num::NonZeroU32;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::access::{Kind, OrganisationId};
+use crate::access::{KeyId, Kind, OrganisationId, Signature};
 use crate::board::CardId;
 use crate::flow::{AttemptNumber, Occasion, SessionNumber, TurnNumber};
 use crate::landing::{BranchName, RepositoryName};
@@ -47,6 +47,37 @@ pub struct WorkOrder {
     pub opening: String,
     /// The last time at which the attempt may be started from the order.
     pub not_after: Time,
+}
+
+/// A work order as its engine signed it: the text that it wrote, and its signature of that text. Whoever holds the public half of the engine's key knows by it that the engine wrote the order, whoever handed it on.
+///
+/// The three are kept as they came, and nothing is asked of them as they are read, so that an order whose signature is written in a way that its reader does not know costs its own claim alone.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct SignedOrder {
+    /// The order as its engine wrote it, the JSON object that `contracts/work-order.json` states, in a text. The signature is of this text's bytes in UTF-8, so a reader reads the order from this text alone, once the signature holds, and never signs or checks a writing of its own.
+    pub text: String,
+    /// The id of the key that signed it: the SHA-256 of the key's public half, as RFC 7638 has it, in 43 characters of the URL-safe alphabet.
+    pub key: String,
+    /// The signature, by ECDSA over the curve P-256 with SHA-256: its r and its s, 32 bytes each, in 86 characters of the URL-safe alphabet, unpadded.
+    pub signature: String,
+}
+
+impl SignedOrder {
+    /// Returns the order that `text` writes, whose signature by the key `key` is `signature`.
+    #[must_use]
+    pub fn new(text: String, key: &KeyId, signature: &Signature) -> Self {
+        Self {
+            text,
+            key: key.as_str().to_owned(),
+            signature: signature.written(),
+        }
+    }
+
+    /// Reads which key signed the text, and the signature; none where either is not written as a key's id or a signature is. It says nothing of whether the signature holds.
+    #[must_use]
+    pub fn signed_by(&self) -> Option<(KeyId, Signature)> {
+        KeyId::read(&self.key).zip(Signature::read(&self.signature))
+    }
 }
 
 /// The shape of a work order, from 1: this program writes and reads 1, and refuses any other.

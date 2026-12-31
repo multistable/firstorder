@@ -3,6 +3,7 @@
 
 use std::net::SocketAddr;
 use std::num::NonZeroU32;
+use std::sync::Arc;
 use std::time::Duration;
 
 use access_ports::suite::LONG_AGO;
@@ -14,7 +15,8 @@ use pg::TestDatabase;
 use runner::suite::{End, PoolUnderTest as _};
 use runner::testing::LauncherInMemory;
 use runner::{
-    Finished, Launcher as _, ProgramCalls as _, ProgramOverHttp, Runner, Unanswered, Went, Word,
+    Finished, Launcher as _, Orders, ProgramCalls as _, ProgramOverHttp, Runner, Unanswered, Went,
+    Word,
 };
 use serde_json::json;
 use wire::board::Seconds;
@@ -25,6 +27,7 @@ use wire::flow::{
 use wire::{Code, Envelope, Open, Refusal, Sample as _};
 
 use super::pool::OnThisMachine;
+use super::signing::EnginesKey;
 use crate::by_hand::{self, told};
 use crate::calls::{made_up, served};
 use crate::cards::http::{Canned, answer, nowhere};
@@ -37,7 +40,7 @@ use crate::served_engine::held;
 /// The pool whose runner calls here.
 const POOL: &str = "main";
 
-/// Returns the runner `id` of `local`'s pool `pool`, of the build `build`, each of whose `claim`s waits for a second at most.
+/// Returns the runner `id` of `local`'s pool `pool`, of the build `build`, each of whose `claim`s waits for a second at most, and which was given no key to check its work orders by.
 fn runner_of(id: &str, build: &str, pool: &str) -> Runner {
     Runner {
         id: id.parse().unwrap(),
@@ -46,6 +49,7 @@ fn runner_of(id: &str, build: &str, pool: &str) -> Runner {
         org: LOCAL.parse().unwrap(),
         pool: pool.parse().unwrap(),
         waits: Seconds::new(NonZeroU32::MIN),
+        orders: Orders::Unchecked,
     }
 }
 
@@ -103,17 +107,21 @@ fn run(runner: &Runner, program: &ProgramOverHttp) -> (Finished, Vec<Went>) {
     (ended, all)
 }
 
-/// Offers `order`'s attempt on `test`, in a unit fenced for the lease of the engine that runs there, as that engine does.
-pub(crate) async fn offered(test: &TestDatabase, order: &WorkOrder) {
+/// Offers `order`'s attempt on `test`, in a unit fenced for the lease of the engine that runs there, as that engine does, with the signature of what the store keeps of the order by a key drawn for it, which it returns.
+pub(crate) async fn offered(test: &TestDatabase, order: &WorkOrder) -> EnginesKey {
     held(test).await;
     let (bound, first) = (local(test), LeaseNumber::FIRST);
     let attempts = PostgresAttempts::new(bound.clone());
-    assert!(by_hand::offered(&bound, &attempts, first, order).await);
+    let key = EnginesKey::drawn();
+    let signs = async |text| key.signs(text);
+    let signed = by_hand::offered(&bound, &attempts, first, order, signs).await;
+    assert!(signed.is_some());
+    key
 }
 
-/// A runner registers with a program that serves, claims the attempt that is offered, starts it from its order and its token, hands it back once it crashed, and retires, each by a call over HTTP with its pool's token.
+/// A runner registers with a program that serves, claims the attempt that is offered, starts it from its order, once it knows it for the engine's by the key that it was given, and from its token, hands it back once it crashed, and retires, each by a call over HTTP with its pool's token.
 ///
-/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine runs beside it; there are a pool `main` and its live token, both kept by hand, and an attempt is offered to that pool, of a card that the board does not hold, so that the engine takes nothing of what arrives for it. A runner runs over the launcher for a machine; once its first round is over, the program of the attempt that it started crashes; it goes round again, and is then had to retire.
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine runs beside it; there are a pool `main` and its live token, both kept by hand, and an attempt is offered to that pool, of a card that the board does not hold, so that the engine takes nothing of what arrives for it, its order signed by a key drawn for the test. A runner that was given that key runs over the launcher for a machine; once its first round is over, the program of the attempt that it started crashes; it goes round again, and is then had to retire.
 ///
 /// Expected behavior:
 /// - the attempt was started once, from the order that was offered, and from a token;
@@ -131,7 +139,7 @@ async fn a_runner_works_a_pool_of_a_program_that_serves() {
     let mut order = WorkOrder::samples().remove(0);
     order.org = LOCAL.parse().unwrap();
     order.pool = POOL.parse().unwrap();
-    offered(&test, &order).await;
+    let key = offered(&test, &order).await;
     let attempt = AttemptRef {
         card: order.card,
         turn: order.turn,
@@ -141,7 +149,11 @@ async fn a_runner_works_a_pool_of_a_program_that_serves() {
     let mut went = Vec::new();
     let mut started = None;
 
-    let ended = runner_of("runner-1", "1a2b3c4", POOL).run(
+    let runner = Runner {
+        orders: Orders::SignedBy(Arc::new(key)),
+        ..runner_of("runner-1", "1a2b3c4", POOL)
+    };
+    let ended = runner.run(
         &program(&at(server.listen), &own, POOL),
         machine.launcher(),
         || order.not_after,

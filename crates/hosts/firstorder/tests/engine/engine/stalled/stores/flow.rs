@@ -17,6 +17,7 @@ use wire::board::{CardId, Seq};
 
 use super::super::Within;
 use super::Stalled;
+use crate::engine::offers::EngineKey;
 
 impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
     type Unit = S::Unit;
@@ -82,6 +83,17 @@ impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
     ) -> Result<S::Unit, Flow> {
         let acting = self.store.keep_due(unit, card, due);
         self.stall.through("keep_due", acting).await
+    }
+
+    async fn await_pool(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+        at: Time,
+        due: Option<Time>,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.await_pool(unit, card, at, due);
+        self.stall.through("await_pool", acting).await
     }
 
     async fn failing_since(
@@ -190,6 +202,7 @@ impl Organisations for Stalled<Within<'_>> {
         Stalled<PostgresAttempts>,
         Stalled<PostgresEffects>,
         AccessStore,
+        EngineKey,
     >;
 
     /// The parts are given by one call of the stall, `parts`, whatever they read and keep of the platform's actor; the board's store, the flow's and those of the attempts and of the effects among them are wrapped.
@@ -203,6 +216,7 @@ impl Organisations for Stalled<Within<'_>> {
             effects: self.stall.over(parts.effects),
             access: parts.access,
             landing: parts.landing,
+            signatures: parts.signatures,
             organisation: parts.organisation,
             actor: parts.actor,
         })

@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, what the token of one says and costs in `signed`, that a call and what it tells the inbox are kept together in `together`, and the calls made over HTTP in `served`.
+//! The four calls of a pool answered whole: what each answers, and what the organisation's inbox holds after. How long a `claim` waits is in `waiting`, what the token of one says and costs in `signed`, what the program says of a `return` that says why in `why`, that a call and what it tells the inbox are kept together in `together`, and the calls made over HTTP in `served`.
 
 mod served;
 mod signed;
 mod together;
 mod waiting;
+mod why;
 
 use std::future::{Future, ready};
 use std::num::NonZeroU32;
@@ -30,6 +31,7 @@ use wire::flow::{
     ReturnCall, ReturnedLoss, RunnerId, WorkOrder,
 };
 
+use super::super::offers::signed_order;
 use super::{Both, LAPSE, POOL, begun, begun_with, offered, order, registered, runner, stopped};
 use crate::asking::KEY;
 use crate::by_hand::told;
@@ -198,6 +200,7 @@ async fn tried(
         turn: attempt.turn,
         attempt: attempt.attempt,
         how: ReturnedLoss::Crashed,
+        why: None,
     };
     let (both, _) = given.of;
     calls(both, 7, given).take_return(&main, &call).await
@@ -239,15 +242,21 @@ async fn inbox(both: &Both) -> Vec<(Open<ArrivalKind>, Value)> {
     told(&both.bound()).await
 }
 
-/// Returns `order`'s attempt as a claim of `local`'s pool in a unit at 6 s hands it, its attempt token whole, by the `n`th signature.
+/// Returns `order`'s attempt as a claim of `local`'s pool in a unit at 6 s hands it, by the `n`th signature.
 fn handing(order: &WorkOrder, n: u8) -> HandedClaim {
+    handing_at(order, n, 6)
+}
+
+/// Returns `order`'s attempt as a claim of `local`'s pool in a unit at `seconds` hands it, handed out then, its attempt token whole, by the `n`th signature, and its order as the engine signed it.
+fn handing_at(order: &WorkOrder, n: u8, seconds: u32) -> HandedClaim {
     let says = json!({
         "card": order.card,
         "turn": order.turn,
         "attempt": order.attempt,
         "kind": "build",
-        "ends": "2027-01-01T00:30:06Z",
+        "ends": format!("2027-01-01T00:30:{seconds:02}Z"),
     });
+    let claimed = json!(format!("2027-01-01T00:00:{seconds:02}Z"));
     let [says, signature] =
         [says.to_string().as_bytes(), &[n; 64]].map(|part| URL_SAFE_NO_PAD.encode(part));
     let token = format!("fo_attempt_local_{KEY}.{says}.{signature}");
@@ -257,6 +266,8 @@ fn handing(order: &WorkOrder, n: u8) -> HandedClaim {
         attempt: order.attempt,
         attempt_token: token.try_into().unwrap(),
         work_order: serde_json::from_value(json!(order)).unwrap(),
+        signed_order: Some(signed_order(order)),
+        claimed: Some(serde_json::from_value(claimed).unwrap()),
     }
 }
 
@@ -285,12 +296,12 @@ fn claimed(order: &WorkOrder) -> (Open<ArrivalKind>, Value) {
     (Open::Known(ArrivalKind::Claimed), json!(claim_told(order)))
 }
 
-/// Each claim that a call takes, and each attempt that a call or a return shows to be gone, is told the inbox once, however often the call is made; and a claim that is handed out again is told by no second arrival, and bears another attempt token.
+/// Each claim that a call takes, and each attempt that a call or a return shows to be gone, is told the inbox once, however often the call is made; and a claim that is handed out again is told by no second arrival, and bears another attempt token and the later time.
 ///
-/// Scenario: three attempts are offered to a pool of 3 slots, and a `claim` takes them all. Its answer is lost: the runner says again that the pool holds nothing. It then names the three; then the last two alone, twice; and returns the second, twice, and the third, once it is stopped.
+/// Scenario: three attempts are offered to a pool of 3 slots, and a `claim` takes them all. Its answer is lost: a second later the runner says again that the pool holds nothing. It then names the three; then the last two alone, twice; and returns the second, twice, and the third, once it is stopped.
 ///
 /// Expected behavior:
-/// - the first two calls hand the three, with six tokens between them, and each call after nothing;
+/// - the first two calls hand the three, each as handed out at the time of the call, with six tokens between them, and each call after nothing;
 /// - each return is taken;
 /// - the inbox holds one arrival that each was claimed, by the pool `main` and the runner `one`, then one that the first is gone, vanished, and one that each of the two others was returned, crashed, the one that was stopping too.
 #[tokio::test]
@@ -303,10 +314,12 @@ async fn each_claim_and_each_attempt_that_is_gone_is_told_the_inbox_once() {
     let [one, two, three] = orders.each_ref().map(WorkOrder::attempt_ref);
     let given = Given::new(&both, lease);
 
-    let (mut answers, last) = (Vec::new(), vec![two, three]);
-    for names in [vec![], vec![], vec![one, two, three], last.clone(), last] {
+    let (main, mut answers, last) = (POOL.parse().unwrap(), Vec::new(), vec![two, three]);
+    let named = [vec![], vec![], vec![one, two, three], last.clone(), last];
+    for (seconds, names) in [6, 7, 7, 7, 7].into_iter().zip(named) {
         let call = claiming("one", Some(&names), 1);
-        answers.push(answered(&both, &given, &call).await.unwrap());
+        let answer = calls(&both, seconds, &given).claim(&main, &call).await;
+        answers.push(answer.unwrap());
     }
     let mut taken = vec![returning(&given, "one", two).await];
     taken.push(returning(&given, "one", two).await);
@@ -315,20 +328,13 @@ async fn each_claim_and_each_attempt_that_is_gone_is_told_the_inbox_once() {
     let held = inbox(&both).await;
     both.remove().await;
 
-    let all_from = |first: u8| {
-        let each = orders.iter().zip(first..);
-        Some(hands(each.map(|(one, n)| handing(one, n)).collect()))
+    let all = |from, seconds| {
+        let each = (from..).zip(&orders);
+        let each = each.map(|(n, order)| handing_at(order, n, seconds));
+        Some(hands(each.collect()))
     };
-    assert_eq!(
-        answers,
-        [
-            all_from(1),
-            all_from(4),
-            Some(hands(vec![])),
-            Some(hands(vec![])),
-            Some(hands(vec![])),
-        ]
-    );
+    let none = || Some(hands(vec![]));
+    assert_eq!(answers, [all(1, 6), all(4, 7), none(), none(), none()]);
     let acknowledged = Some(ReturnAnswer::Acknowledged(Acknowledged::default()));
     assert_eq!(taken, [acknowledged; 3]);
     let gone = GoneArrival {

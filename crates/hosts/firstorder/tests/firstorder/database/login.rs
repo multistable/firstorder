@@ -12,7 +12,7 @@ use std::thread;
 use serde_json::{Value, json};
 
 use crate::running::{ended, program};
-use crate::serve::{LOOPBACK, VARIABLE, front, serve};
+use crate::serve::{LOOPBACK, VARIABLE, engine, front};
 
 /// A database's server that ends each connection as it takes it, and counts them, so that a line that is not refused ends soon.
 struct Counted {
@@ -73,7 +73,7 @@ fn each_command_that_opens_a_database_logs_in_as_its_line_says() {
     ];
     let lines = [
         ("serve", front(&["--listen", LOOPBACK])),
-        ("serve", serve(&["--part", "engine"])),
+        ("serve", engine()),
         (
             "migrate",
             program(&["migrate", "--callers-role", "a", "--platform-role", "b"]),

@@ -1211,6 +1211,7 @@ dependencies = [
  "firstorder-pg",
  "firstorder-postgres-server",
  "firstorder-runner",
+ "firstorder-turn",
  "firstorder-wire",
  "getrandom 0.4.3",
  "hex",
@@ -1365,6 +1366,7 @@ dependencies = [
 name = "firstorder-board-domain"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "firstorder-hidden-text",
  "firstorder-wire",
  "hex",
  "jiff-tzdb",
@@ -1455,6 +1457,7 @@ dependencies = [
  "firstorder-board-application",
  "firstorder-flow-domain",
  "firstorder-flow-ports",
+ "firstorder-hidden-text",
  "firstorder-landing-application",
  "firstorder-wire",
  "serde",
@@ -1493,6 +1496,7 @@ dependencies = [
  "firstorder-flow-domain",
  "firstorder-wire",
  "jiff",
+ "serde_json",
 ]
 
 [[package]]
@@ -1658,6 +1662,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-turn"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "firstorder-client",
+ "firstorder-wire",
+ "nix 0.32.0",
+ "serde",
+ "serde_json",
+ "tracing",
+]
+
+[[package]]
 name = "firstorder-webhooks"
 version = "0.1.0-alpha.1"
 
@@ -1665,6 +1681,7 @@ version = "0.1.0-alpha.1"
 name = "firstorder-wire"
 version = "0.1.0-alpha.1"
 dependencies = [
+ "base64 0.23.1",
  "jiff",
  "jsonschema",
  "schemars",

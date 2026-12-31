@@ -1859,6 +1859,95 @@
         }
       }
     },
+    "/v1/orgs/{org}/boards": {
+      "get": {
+        "operationId": "boards.list",
+        "description": "Lists a page of an organisation's boards, in the order of their ids, each as the read of it answers it: those on which its caller holds the permission, and no word of any other. An automation is asked `board.manage` in its place, and is listed every board. One that the policy hides is listed too, since the list is the configuration. Where more follow, the page's `after` says after which board the next begins.",
+        "security": [
+          {
+            "token": [
+              "board.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/after-id"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "boards.json#/$defs/ListAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "boards.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/boards/{board}": {
+      "get": {
+        "operationId": "boards.read",
+        "description": "Reads a board of an organisation as it is configured: what its spec says, its name among it, and each value in force that it left out, with where that value comes from. The permission is asked on the board, and of an automation `board.manage` in its place. A closed board that is hidden from its caller is answered as one that is not there.",
+        "security": [
+          {
+            "token": [
+              "board.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/board"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "boards.json#/$defs/ReadAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "boards.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/tags": {
       "get": {
         "operationId": "tags.list",
@@ -2253,10 +2342,10 @@
         }
       }
     },
-    "/v1/orgs/{org}/turns/{card}/{turn}/order": {
+    "/v1/orgs/{org}/turns/{card}/{turn}/card": {
       "get": {
-        "operationId": "turns.order",
-        "description": "Answers the work order of the attempt whose token the request shows, whole, as the attempt's claim handed it, as often as it is asked while the attempt is live. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone. The attempt's turn host alone calls it, with the attempt's token, and it asks no permission.",
+        "operationId": "turns.card",
+        "description": "Answers the card that the turn works on, as the turn may read it, with the people whom it names and the number of its last line, as often as it is asked while the attempt whose token the request shows is live. Private words for somebody else are left out. Every text is told without the characters that hide text, by the one list that the crate `hidden-text` holds: a character that shows nothing and is not on it is told as it stands. The title, the body, a comment and an ask, with what settled it, each stand beside a mark where the text held some as it was given; any other text has no mark. It keeps nothing. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone. The attempt's turn host alone calls it, with the attempt's token, and it asks no permission.",
         "security": [
           {
             "attempt": []
@@ -2279,7 +2368,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "turn-host.json#/$defs/OrderAnswered"
+                  "$ref": "turn-host.json#/$defs/CardAnswered"
                 }
               }
             }
@@ -2442,6 +2531,15 @@
         "in": "path",
         "required": true,
         "description": "The pool, by its id: the one whose token its runner shows, or the one to make.",
+        "schema": {
+          "type": "string"
+        }
+      },
+      "board": {
+        "name": "board",
+        "in": "path",
+        "required": true,
+        "description": "The board, by its id.",
         "schema": {
           "type": "string"
         }

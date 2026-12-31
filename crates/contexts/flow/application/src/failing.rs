@@ -62,8 +62,8 @@ where
 /// # Errors
 ///
 /// [`Failure::Board`] where the board's store fails to begin or finish the unit, or to read its time; [`Failure::Flow`] where the flow's store fails. Nothing of the unit is kept then, and the effect stays due as it was; but where the connection went while the unit finished, it is unknown whether the unit was kept, as [`Store::finish`] says.
-pub async fn keep_untried<B, F, T, E, A>(
-    parts: &EngineParts<B, F, T, E, A>,
+pub async fn keep_untried<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     id: EffectId,
 ) -> Result<(), Failure>
 where

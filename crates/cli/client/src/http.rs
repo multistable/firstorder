@@ -10,10 +10,12 @@ use ureq::tls::TlsConfig;
 use ureq::unversioned::resolver::DefaultResolver;
 use wire::board::{CardFilter, CardId, CommandKey, Seq};
 use wire::endpoints::{
-    AFTER, ASKS_AT, Address, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT,
-    KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE,
-    PAGE_LIMIT, POLICY_AT, REGISTER_AT, RETIRE_AT, RETURN_AT, TOKEN, written_holder,
+    AFTER, ASKS_AT, Address, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT, EXPECT,
+    FEED_AT, KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG,
+    OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, RETIRE_AT, RETURN_AT, TOKEN,
+    written_holder,
 };
+use wire::flow::TurnNumber;
 use wire::object::Id;
 use wire::{Code, Refusal};
 
@@ -137,6 +139,10 @@ impl Transport for Http {
             Call::Claim { pool, call } => of_a_pool(server, CLAIM_AT, pool, json(call)?),
             Call::Return { pool, call } => of_a_pool(server, RETURN_AT, pool, json(call)?),
             Call::Retire { pool, call } => of_a_pool(server, RETIRE_AT, pool, json(call)?),
+            Call::Report { card, turn, call } => {
+                of_a_turn(server, REPORT_AT, (card, turn), json(call)?)
+            }
+            Call::End { card, turn, call } => of_a_turn(server, END_AT, (card, turn), json(call)?),
         };
         let url = format!("{}{path}", server.url());
         let token = format!("Bearer {}", server.token());
@@ -199,6 +205,19 @@ fn of_a_pool(
     body: Vec<u8>,
 ) -> (Method, String, Option<&'static CommandKey>, Vec<u8>) {
     let path = of(server, address).replace("{pool}", &segment(pool.as_str()));
+    (address.method, path, None, body)
+}
+
+/// Returns what a call of a turn sends, at `address`, that of its `report` or of its `end`: its method; its path, with its `{org}` filled in as [`of`] does, and its `{card}` and `{turn}` with `card` and `turn`; no key, since such a call has none; and `body`, what it says.
+fn of_a_turn(
+    server: &Server,
+    address: Address,
+    (card, turn): (CardId, TurnNumber),
+    body: Vec<u8>,
+) -> (Method, String, Option<&'static CommandKey>, Vec<u8>) {
+    let path = of(server, address)
+        .replace("{card}", &segment(&card.to_string()))
+        .replace("{turn}", &segment(&turn.to_string()));
     (address.method, path, None, body)
 }
 

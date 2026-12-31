@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The check that every request of a turn host passes once its token was judged: whether the attempt that the token is of is live still. A token lasts to its end whatever becomes of its attempt, so that only the store tells, and only in the unit that acts.
+//! The check that every request of a turn host passes once its token was judged: whether the attempt that the token is of is live still. A token lasts to its end whatever becomes of its attempt, so that only the store tells: of a report and an end in the unit that keeps them; and of the read of a card after the card was read, in a unit that does nothing else, so that what is told was read while the attempt was live.
 
 use flow_domain::{KeptAttempt, NotLive, live};
 use flow_ports::TurnHosts;

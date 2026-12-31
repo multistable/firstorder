@@ -63,7 +63,7 @@ pub trait PoolCalls: Send + Sync {
         call: &ClaimCall,
     ) -> impl Future<Output = Result<Option<ClaimAnswer>, Failure>> + Send;
 
-    /// Takes `call`, a `return` of the pool `id`, as [`return_attempt`](crate::return_attempt) does, and keeps with it the arrival that says that the attempt is gone. A return of an attempt that the pool has not claimed is taken too, since its runner (of a pool) removes the attempt only once it was: nothing is kept of it, and one log line at `info` says so, the event `flow.return`, with the organisation, the pool and the attempt.
+    /// Takes `call`, a `return` of the pool `id`, as [`return_attempt`](crate::return_attempt) does, and keeps with it the arrival that says that the attempt is gone. A return of an attempt that the pool has not claimed is taken too, since its runner (of a pool) removes the attempt only once it was: nothing is kept of it, and one log line at `info` says so, the event `flow.return` with the outcome `not_claimed`, the organisation, the pool and the attempt. A return that says why its attempt never started is such a line too, with that `code`, and the outcome `returned` where the attempt is gone by it: what the runner says is kept nowhere else, and decides nothing.
     ///
     /// # Errors
     ///
@@ -181,16 +181,13 @@ where
         let (board, pools) = (&self.board, &self.pools);
         let unit = begin(board).await.map_err(Failure::Board)?;
         match return_attempt(board, pools, unit, id, &call.runner, attempt, call.how).await? {
-            Returning::Gone(unit, gone) => self.keep(unit, returned(gone).as_slice()).await?,
-            Returning::NotClaimed => tracing::info!(
-                event = "flow.return",
-                outcome = "not_claimed",
-                org = %self.organisation,
-                pool = %id,
-                card = %attempt.card,
-                turn = %attempt.turn,
-                attempt = %attempt.attempt
-            ),
+            Returning::Gone(unit, gone) => {
+                self.keep(unit, returned(gone).as_slice()).await?;
+                if call.why.is_some() {
+                    self.tell_return(id, call, "returned");
+                }
+            }
+            Returning::NotClaimed => self.tell_return(id, call, "not_claimed"),
             Returning::NotActive => {
                 return Ok(Some(ReturnAnswer::NotActive(NotActive::default())));
             }
@@ -247,7 +244,7 @@ where
         })))
     }
 
-    /// Returns `handed` as its pool is told it, with an attempt token that is signed anew each time that a claim is handed out.
+    /// Returns `handed` as its pool is told it, with when it was handed out and with an attempt token that is signed anew, each time that a claim is handed out.
     async fn handing(&self, handed: Handed) -> Result<HandedClaim, Failure> {
         let AttemptRef {
             card,
@@ -259,8 +256,28 @@ where
             turn,
             attempt,
             attempt_token: attempt_token(&self.organisation, &handed, &self.signatures).await?,
-            work_order: handed.order,
+            work_order: handed.order.order,
+            signed_order: handed.order.signed,
+            claimed: Some(handed.at),
         })
+    }
+
+    /// Writes the log line of the `return` that `call` is of the pool `id`, which came to `outcome`: with why its attempt never started, where it says so, as the code that this program knows for it, or `unknown`, since any other is a text of the caller's own.
+    fn tell_return(&self, id: &Id, call: &ReturnCall, outcome: &str) {
+        let code = call.why.as_ref().map(|why| match why {
+            Open::Known(_) => why.to_string(),
+            Open::Unknown(_) => "unknown".to_owned(),
+        });
+        tracing::info!(
+            event = "flow.return",
+            outcome,
+            org = %self.organisation,
+            pool = %id,
+            card = %call.card,
+            turn = %call.turn,
+            attempt = %call.attempt,
+            code
+        );
     }
 
     /// Keeps `arrivals` in the organisation's inbox, in `unit`, and finishes it.

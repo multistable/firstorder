@@ -5,10 +5,10 @@ use std::sync::Mutex;
 
 use flow_application::{Attempt, Attempts, KeptAttempt, LeaseNumber, OfferTo, Store as _};
 use flow_infrastructure::PostgresAttempts;
-use flow_ports::Failure;
+use flow_ports::{Failure, KeptOffer};
 use wire::Time;
 use wire::board::CardId;
-use wire::flow::{AttemptRef, TurnNumber, WorkOrder};
+use wire::flow::{AttemptRef, SignedOrder, TurnNumber, WorkOrder};
 
 use super::{Both, at, card, offered, order, stopped};
 
@@ -46,6 +46,27 @@ impl Attempts for Noted {
     ) -> Result<Option<Unit>, Failure> {
         self.times.lock().unwrap().push(at);
         self.real.keep_offer(unit, order, at).await
+    }
+
+    async fn offer_of(
+        &self,
+        unit: Unit,
+        card: CardId,
+    ) -> Result<(Unit, Option<KeptOffer>), Failure> {
+        self.real.offer_of(unit, card).await
+    }
+
+    async fn unsigned(&self, unit: Unit) -> Result<(Unit, Vec<CardId>), Failure> {
+        self.real.unsigned(unit).await
+    }
+
+    async fn keep_signature(
+        &self,
+        unit: Unit,
+        attempt: AttemptRef,
+        signed: &SignedOrder,
+    ) -> Result<Unit, Failure> {
+        self.real.keep_signature(unit, attempt, signed).await
     }
 
     async fn remove_offer(

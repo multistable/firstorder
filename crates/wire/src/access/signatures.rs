@@ -6,6 +6,9 @@
 use std::fmt::{self, Debug, Formatter};
 use std::future::Future;
 
+use base64::Engine;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+
 /// How many characters a key's id has.
 const CHARACTERS: usize = 43;
 
@@ -55,10 +58,23 @@ impl Signature {
         Self(bytes)
     }
 
+    /// Reads a signature as it is written in a text; none where `text` is not 64 bytes in the URL-safe alphabet, unpadded.
+    #[must_use]
+    pub fn read(text: &str) -> Option<Self> {
+        let bytes = URL_SAFE_NO_PAD.decode(text).ok()?;
+        bytes.try_into().ok().map(Self)
+    }
+
     /// Returns its bytes.
     #[must_use]
     pub const fn bytes(&self) -> &[u8; 64] {
         &self.0
+    }
+
+    /// Returns the signature as a text writes it: 86 characters of the URL-safe alphabet, unpadded.
+    #[must_use]
+    pub fn written(&self) -> String {
+        URL_SAFE_NO_PAD.encode(self.0)
     }
 }
 

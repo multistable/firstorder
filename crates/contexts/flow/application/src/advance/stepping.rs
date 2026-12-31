@@ -7,7 +7,7 @@ use flow_domain::{
     limit_line, start_line, stop_line,
 };
 use flow_ports::{Attempts, Failure as Flow, OfferTo};
-use wire::board::{ActorId, PlatformCommand, Why};
+use wire::board::{ActorId, CardId, PlatformCommand, Why};
 use wire::flow::{AttemptNumber, AttemptRef, CardHandedOn, Ending, TurnNumber};
 use wire::log::Entry;
 use wire::{Open, Time};
@@ -35,9 +35,9 @@ const OUT_OF_MONEY: &str = "The card's last turn spent all that it may spend, an
 const NOT_KNOWN: &str = "The card's last turn ended in a way that this program does not know.";
 
 /// A card whose step the engine takes, as its unit locked it and read it: `card` as the unit's last act left it, its `run`, and the attempts of it that the store keeps, `kept`; at the unit's time, `at`, under the policy of `judging`.
-pub(super) struct Stepping<'a, B, F, T, E, A> {
+pub(super) struct Stepping<'a, B, F, T, E, A, S> {
     /// The engine's parts in the card's organisation.
-    pub(super) parts: &'a EngineParts<B, F, T, E, A>,
+    pub(super) parts: &'a EngineParts<B, F, T, E, A, S>,
     /// The policy in force.
     pub(super) judging: &'a Judging,
     /// The card.
@@ -50,8 +50,52 @@ pub(super) struct Stepping<'a, B, F, T, E, A> {
     pub(super) at: Time,
 }
 
-impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A> {
-    /// Takes `step` in `unit`, and returns the unit, when the card is next due and what was done.
+/// What makes a card due again, as the step that was decided of it leaves it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Due {
+    /// This time, or no time where none.
+    At(Option<Time>),
+    /// A pool of the card's organisation, which the offer of its turn's attempt found none of; or this time before, where there is one.
+    WithPool(Option<Time>),
+}
+
+impl Due {
+    /// Returns what makes a card due again whose offer went nowhere for `why`, and which is due at `until` whatever becomes of that.
+    const fn unoffered(why: Unable, until: Option<Time>) -> Self {
+        match why {
+            Unable::NoPool => Self::WithPool(until),
+            Unable::Paused | Unable::AttemptStands => Self::At(until),
+        }
+    }
+
+    /// Returns the time at which this makes a card due again, whatever becomes of a pool: no time where none.
+    pub(super) const fn time(self) -> Option<Time> {
+        match self {
+            Self::At(due) | Self::WithPool(due) => due,
+        }
+    }
+
+    /// Keeps in `unit`, at its time `at`, that this makes `card` due again, in the place of what did.
+    ///
+    /// # Errors
+    ///
+    /// The store's failure.
+    pub(super) async fn keep<F: flow_ports::Store>(
+        self,
+        flow: &F,
+        unit: F::Unit,
+        card: CardId,
+        at: Time,
+    ) -> Result<F::Unit, Flow> {
+        match self {
+            Self::At(due) => flow.keep_due(unit, card, due).await,
+            Self::WithPool(due) => flow.await_pool(unit, card, at, due).await,
+        }
+    }
+}
+
+impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E, A, S> {
+    /// Takes `step` in `unit`, and returns the unit, what makes the card due again and what was done.
     ///
     /// The step is judged first by the attempts of the card that the store keeps, as [`judge_step`] says.
     ///
@@ -62,12 +106,12 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
         &self,
         unit: B::Unit,
         step: Step,
-    ) -> Result<(B::Unit, Option<Time>, Advanced), Failure> {
+    ) -> Result<(B::Unit, Due, Advanced), Failure> {
         let step = match judge_step(step, self.run, self.kept, self.at) {
             JudgedStep::Taken(step) => step,
             JudgedStep::AttemptStands => {
                 let why = Unable::AttemptStands;
-                return Ok((unit, None, Advanced::Left { step, why }));
+                return Ok((unit, Due::At(None), Advanced::Left { step, why }));
             }
             JudgedStep::NextUnoffered { until } => return self.next(unit, until).await,
             JudgedStep::Lapsed { attempt, until } => {
@@ -80,9 +124,9 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
                 let unit = self.moved(unit, self.card, command).await?;
                 (unit, Advanced::Moved { to, why })
             }
-            Step::Wait { until } => return Ok((unit, until, Advanced::Waits { until })),
+            Step::Wait { until } => return Ok((unit, Due::At(until), Advanced::Waits { until })),
             Step::Retire => (unit, Advanced::Retired),
-            Step::Begin(begin) => self.begin(unit, begin).await?,
+            Step::Begin(begin) => return self.begin(unit, begin).await,
             Step::Stop {
                 turn: _,
                 attempt: _,
@@ -93,23 +137,29 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
             } => self.end(unit).await?,
             Step::HandOn { turn } => self.hand_on(unit, turn).await?,
         };
-        Ok((unit, None, advanced))
+        Ok((unit, Due::At(None), advanced))
     }
 
     /// Begins the turn `begin`: offers its first attempt, and writes its start. It is left where the offer goes nowhere.
-    async fn begin(&self, unit: B::Unit, begin: Begin) -> Result<(B::Unit, Advanced), Failure> {
+    async fn begin(
+        &self,
+        unit: B::Unit,
+        begin: Begin,
+    ) -> Result<(B::Unit, Due, Advanced), Failure> {
         let attempt = self.named(begin.turn, AttemptNumber::FIRST);
         let offered = Offered::first(attempt, &begin);
         let unit = match self.offer(unit, offered).await? {
             (unit, None) => unit,
             (unit, Some(why)) => {
                 let step = Step::Begin(begin);
-                return Ok((unit, Advanced::Left { step, why }));
+                let due = Due::unoffered(why, None);
+                return Ok((unit, due, Advanced::Left { step, why }));
             }
         };
         let line = TurnLine::Started(start_line(&begin));
         let (unit, _) = self.told(unit, line).await?;
-        Ok((unit, Advanced::Turned(Turned::Began(attempt))))
+        let turned = Advanced::Turned(Turned::Began(attempt));
+        Ok((unit, Due::At(None), turned))
     }
 
     /// Offers the attempt that the turn that runs goes on with, since the one before it is gone. No line says so: the loss before it does. The card waits until `until`, which is returned too, though the offer goes nowhere.
@@ -117,15 +167,19 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
         &self,
         unit: B::Unit,
         until: Option<Time>,
-    ) -> Result<(B::Unit, Option<Time>, Advanced), Failure> {
+    ) -> Result<(B::Unit, Due, Advanced), Failure> {
         let running = self.running()?;
         let attempt = self.named(running.turn, running.attempt);
         let session = self.run.sessions.get(&running.session);
         let kind = session.ok_or_else(apart)?.kind.clone();
         let offered = Offered::next(attempt, running, kind, self.at);
-        Ok(match self.offer(unit, offered).await? {
-            (unit, None) => (unit, until, Advanced::Turned(Turned::Offered(attempt))),
-            (unit, Some(_)) => (unit, until, Advanced::Waits { until }),
+        let (unit, held) = self.offer(unit, offered).await?;
+        Ok(match held {
+            None => {
+                let offered = Advanced::Turned(Turned::Offered(attempt));
+                (unit, Due::At(until), offered)
+            }
+            Some(why) => (unit, Due::unoffered(why, until), Advanced::Waits { until }),
         })
     }
 
@@ -135,11 +189,12 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
         unit: B::Unit,
         attempt: AttemptRef,
         until: Option<Time>,
-    ) -> Result<(B::Unit, Option<Time>, Advanced), Failure> {
+    ) -> Result<(B::Unit, Due, Advanced), Failure> {
         let attempts = &self.parts.attempts;
         let kept = attempts.keep_lapsed(unit, attempt.card, attempt.turn, self.at);
         let unit = kept.await.map_err(Failure::Flow)?;
-        Ok((unit, until, Advanced::Turned(Turned::Lapsed(attempt))))
+        let lapsed = Advanced::Turned(Turned::Lapsed(attempt));
+        Ok((unit, Due::At(until), lapsed))
     }
 
     /// Offers `offered` in `unit`, where an offer (of an attempt) goes; or returns why it goes nowhere, and writes nothing.
@@ -157,6 +212,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
             landing: _,
             organisation,
             actor: _,
+            signatures: _,
         } = self.parts;
         let to = attempts.offer_to(unit).await;
         let (unit, to) = to.map_err(Failure::Flow)?;
