@@ -286,20 +286,20 @@ fn an_address_to_listen_on_that_is_none_is_refused_and_never_said_back() {
     }
 }
 
-/// `serve` prints the part that it is given, the address to listen on where that part listens, and that of the metrics where the line gives one, since it has no default: the engine listens nowhere, so none is printed of it. What names the file of a key is never printed, since it may be the key's own text, given in its file's place.
+/// `serve` prints the part that it is given, the address to listen on where that part listens, and that of the metrics where the line gives one, since it has no default: the engine listens nowhere, so none is printed of it. What names the file of a key or of a secret is never printed, since it may be its own text, given in its file's place.
 ///
-/// Scenario: `serve` is given `--part front` with a key to sign with, then that with `--listen`, `--metrics` and a second key to check by, and then `--part engine`; each names no database, so that it is refused before the server is asked to serve.
+/// Scenario: `serve` is given `--part front` with a key to sign with, then that with `--listen`, `--metrics`, a second key to check by and the secret of the forge's app, and then `--part engine`; each names no database, so that it is refused before the server is asked to serve.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, since no database is named;
 /// - the front's arguments are its part and the default address, or the one that it was given, and that of the metrics where it was given one, and the engine's are its part alone;
-/// - no answer holds what was given to either flag of a key.
+/// - no answer holds what was given to either flag of a key, or to the secret's.
 #[test]
 fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
     let lines = [
         (FRONT, json!({"part": "front", "listen": "127.0.0.1:7171"})),
         (
-            "serve --part front --listen 127.0.0.1:0 --metrics 127.0.0.1:7172 --signing-key key.pem --checking-key last.pem",
+            "serve --part front --listen 127.0.0.1:0 --metrics 127.0.0.1:7172 --signing-key key.pem --checking-key last.pem --delivery-secret shared.txt",
             json!({"part": "front", "listen": "127.0.0.1:0", "metrics": "127.0.0.1:7172"}),
         ),
         ("serve --part engine", json!({"part": "engine"})),
@@ -313,7 +313,7 @@ fn an_address_to_listen_on_is_printed_of_a_part_that_listens_alone() {
         let message = said["error"]["message"].as_str().unwrap();
         assert!(message.starts_with("No database is named"), "{message}");
         assert_eq!(said["args"], args, "{line}");
-        for given in ["key.pem", "last.pem"] {
+        for given in ["key.pem", "last.pem", "shared.txt"] {
             assert!(!text.contains(given), "{text}");
         }
     }
@@ -355,9 +355,9 @@ fn a_front_that_is_given_no_key_to_sign_with_is_refused() {
     }
 }
 
-/// `--listen`, `--metrics`, and each flag that names a key, beside `--part engine` is refused, since the engine listens nowhere and signs nothing, and is never said back.
+/// `--listen`, `--metrics`, each flag that names a key, and the one that names the secret of the forge's app, beside `--part engine` is refused, since the engine listens nowhere, signs nothing and takes no delivery from the forge, and is never said back.
 ///
-/// Scenario: `serve` is given `--part engine` and then one of the four with its value, and then the two the other way round, with `FIRSTORDER_DATABASE` naming a database.
+/// Scenario: `serve` is given `--part engine` and then one of the five with its value, and then the two the other way round, with `FIRSTORDER_DATABASE` naming a database.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exit 2, before the server is asked to serve, which would refuse `bug`: the answer, whole, names both flags under `flags`, says how each is given, has no `args`, offers `describe` alone, and holds the value nowhere.
@@ -368,6 +368,7 @@ fn what_the_front_alone_takes_is_refused_beside_the_engine() {
         ("--metrics", "127.0.0.1:7272"),
         ("--signing-key", "key.pem"),
         ("--checking-key", "last.pem"),
+        ("--delivery-secret", "shared.txt"),
     ];
     for (flag, line) in flags.into_iter().flat_map(|(flag, value)| {
         let after = format!("serve --part engine {flag} {value}");

@@ -5,9 +5,9 @@ use serde_json::{Map, Value, json};
 
 use crate::Page;
 use crate::endpoints::{
-    AFTER, Answers, Asks, EXPECT, Endpoint, KEY, LIMIT, LINES, LONGEST_RUNNER, Method, OF_BOARD,
-    OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE, PAGE_LIMIT, Query, REFUSED, Shape,
-    Takes, declared,
+    AFTER, Answers, Asks, DELIVERY_LIMIT, EXPECT, Endpoint, KEY, LIMIT, LINES, LONGEST_RUNNER,
+    Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE, PAGE_LIMIT, Query,
+    REFUSED, Shape, Takes, declared,
 };
 
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
@@ -43,7 +43,7 @@ pub(super) fn api() -> Value {
         "info": {
             "title": "firstorder",
             "version": VERSION,
-            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
+            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. One is no organisation's: a forge sends its deliveries there, shows no token and signs each, and the program finds whose it is. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
         },
         "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
         "paths": paths,
@@ -67,21 +67,28 @@ pub(super) fn api() -> Value {
 
 /// Returns what the document says of `endpoint`.
 fn operation(endpoint: &Endpoint) -> Map<String, Value> {
-    let (scheme, permissions, says) = match endpoint.asks {
-        Asks::Permission(permission) => (SCHEME, json!([permission]), endpoint.says.to_owned()),
+    let (security, says) = match endpoint.asks {
+        Asks::Permission(permission) => {
+            (json!([{ SCHEME: [permission] }]), endpoint.says.to_owned())
+        }
         Asks::Connector => (
-            SCHEME,
-            json!([]),
+            json!([{ SCHEME: [] }]),
             format!(
                 "{} A connector alone calls it, or the platform, and it asks no permission.",
                 endpoint.says
             ),
         ),
         Asks::Pool => (
-            POOL,
-            json!([]),
+            json!([{ POOL: [] }]),
             format!(
                 "{} The pool's runner alone calls it, with the pool's token, and it asks no permission.",
+                endpoint.says
+            ),
+        ),
+        Asks::Signature => (
+            json!([]),
+            format!(
+                "{} A forge alone calls it, with no token: it signs what it sends with the secret of the app that the path names, and the endpoint asks no permission.",
                 endpoint.says
             ),
         ),
@@ -95,7 +102,7 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         .collect();
     match endpoint.takes {
         Takes::Command(_) => names.push("key"),
-        Takes::Nothing | Takes::Call(_) | Takes::Write(_) => {}
+        Takes::Nothing | Takes::Call(_) | Takes::Write(_) | Takes::Delivery => {}
     }
     names.extend(endpoint.query.iter().map(|name| match name {
         Query::Expect => "expect",
@@ -114,7 +121,7 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
     let mut operation = Map::from_iter([
         ("operationId".to_owned(), endpoint.name().into()),
         ("description".to_owned(), says.into()),
-        ("security".to_owned(), json!([{ scheme: permissions }])),
+        ("security".to_owned(), security),
         (
             "parameters".to_owned(),
             names
@@ -132,20 +139,36 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
 
 /// Returns what the document says of the body of a request that takes `takes`, none where it takes none.
 fn body(takes: Takes) -> Option<Value> {
-    let (shape, what, more) = match takes {
+    let (held, what, limit, more) = match takes {
         Takes::Nothing => return None,
-        Takes::Command(shape) => (shape, "The command's arguments", String::new()),
+        Takes::Command(shape) => (
+            content(JSON, shape),
+            "The command's arguments",
+            LIMIT,
+            String::new(),
+        ),
         Takes::Call(shape) => {
             let longest =
                 format!(" The id that its `runner` gives is {LONGEST_RUNNER} characters at most.");
-            (shape, "What the call says", longest)
+            (content(JSON, shape), "What the call says", LIMIT, longest)
         }
-        Takes::Write(shape) => (shape, "What the caller writes of the object", String::new()),
+        Takes::Write(shape) => (
+            content(JSON, shape),
+            "What the caller writes of the object",
+            LIMIT,
+            String::new(),
+        ),
+        Takes::Delivery => (
+            json!({ JSON: {} }),
+            "The delivery, as its forge writes one",
+            DELIVERY_LIMIT,
+            String::new(),
+        ),
     };
     Some(json!({
-        "description": format!("{what}, in {LIMIT} bytes at most: a longer body is refused before it is read whole.{more}"),
+        "description": format!("{what}, in {limit} bytes at most: a longer body is refused before it is read whole.{more}"),
         "required": true,
-        "content": content(JSON, shape),
+        "content": held,
     }))
 }
 
@@ -218,6 +241,7 @@ fn parameters() -> Value {
             "description": "The tag, by its id.",
             "schema": { "type": "string" },
         },
+        "app": app(),
         "key": {
             "name": KEY,
             "in": "header",
@@ -265,6 +289,17 @@ fn parameters() -> Value {
         all.extend(of_a_list_of_cards());
     }
     all
+}
+
+/// Returns the parameter that the path of the endpoint of a forge's deliveries alone holds.
+fn app() -> Value {
+    json!({
+        "name": "app",
+        "in": "path",
+        "required": true,
+        "description": "The app that the delivery is told to, by the name of its forge: `github`.",
+        "schema": { "type": "string" },
+    })
 }
 
 /// Returns each parameter that the query of a list of cards alone may hold: what narrows it, and the card after which its page begins.

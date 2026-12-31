@@ -2,6 +2,7 @@
 //! The table of the endpoints: each row's name, address and permission, what the one that asks several permissions is published to ask, and the commands that it holds.
 
 mod api;
+mod deliveries;
 mod listed;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,7 +15,7 @@ use serde_json::{Value, json};
 
 use crate::contracts::{API, schema};
 
-/// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
+/// Each endpoint of an organisation's by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
 const ROWS: [(&str, &str, &str, Option<&str>); 39] = [
     ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
@@ -124,10 +125,11 @@ const ROWS: [(&str, &str, &str, Option<&str>); 39] = [
 
 /// The table declares each endpoint with its address and the permission that a caller needs to call it, the first of them where it asks several.
 ///
-/// Scenario: each row of the table is read beside the list of this file.
+/// Scenario: each row of the table is read beside the list of this file, and the one endpoint that is no organisation's after it.
 ///
 /// Expected behavior:
-/// - the rows are those of the list, in its order, each with its name, its method, its path and its permission.
+/// - the rows are those of the list, in its order, each with its name, its method, its path and its permission;
+/// - the last is `deliveries.receive`, whose path names no organisation, and which holds no permission.
 #[test]
 fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     let rows: Vec<_> = declared()
@@ -139,7 +141,7 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
             };
             let asks = match endpoint.asks {
                 Asks::Permission(permission) => Some(json!(permission)),
-                Asks::Connector | Asks::Pool => None,
+                Asks::Connector | Asks::Pool | Asks::Signature => None,
             };
             (endpoint.name(), method, endpoint.path(), asks)
         })
@@ -153,6 +155,13 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
             permission.map(|permission| json!(permission)),
         )
     });
+    let mut listed = listed.to_vec();
+    listed.push((
+        "deliveries.receive".to_owned(),
+        "POST",
+        "/v1/deliveries/{app}".to_owned(),
+        None,
+    ));
 
     assert_eq!(rows, listed);
 }
@@ -163,7 +172,8 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
 ///
 /// Expected behavior:
 /// - a connector alone calls `cards.confirm-shown`, and nothing else;
-/// - a pool's runner alone calls the four of a pool, and nothing else.
+/// - a pool's runner alone calls the four of a pool, and nothing else;
+/// - a forge alone calls `deliveries.receive`, by what it signs and with no token, and nothing else.
 #[test]
 fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
     let none: Vec<(String, &str)> = declared()
@@ -171,6 +181,7 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
             Asks::Permission(_) => None,
             Asks::Connector => Some((endpoint.name(), "connector")),
             Asks::Pool => Some((endpoint.name(), "runner")),
+            Asks::Signature => Some((endpoint.name(), "forge")),
         })
         .collect();
 
@@ -182,6 +193,7 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
             ("pools.runner-claim", "runner"),
             ("pools.runner-return", "runner"),
             ("pools.runner-retire", "runner"),
+            ("deliveries.receive", "forge"),
         ]
         .map(|(name, caller)| (name.to_owned(), caller))
     );
@@ -251,7 +263,7 @@ fn the_read_of_the_whole_policy_names_each_permission_that_it_asks() {
 fn every_command_has_an_endpoint_of_its_own() {
     let commands: Vec<_> = declared()
         .filter_map(|endpoint| match endpoint.takes {
-            Takes::Nothing | Takes::Call(_) | Takes::Write(_) => None,
+            Takes::Nothing | Takes::Call(_) | Takes::Write(_) | Takes::Delivery => None,
             Takes::Command(shape) => Some((endpoint.act, shape, endpoint.query)),
         })
         .collect();
@@ -308,7 +320,7 @@ fn an_endpoint_says_first_what_its_command_says() {
     );
     for endpoint in declared() {
         match endpoint.takes {
-            Takes::Nothing | Takes::Call(_) | Takes::Write(_) => {}
+            Takes::Nothing | Takes::Call(_) | Takes::Write(_) | Takes::Delivery => {}
             Takes::Command(_) => {
                 let (act, says) = (endpoint.act, endpoint.says);
                 let sentence = sentences[act];

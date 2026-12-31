@@ -4,8 +4,13 @@
 use std::collections::BTreeSet;
 
 use ::pages::FILES;
+use access_infrastructure::PostgresRoutes;
 use axum::Router;
+use board_infrastructure::PostgresStore;
+use landing_application::ReceivingParts;
+use landing_infrastructure::deliveries::Secret;
 use pg::Database;
+use wire::access::OrganisationId;
 
 use super::mounts::{addresses, mounted, unasked};
 use crate::serve::{HEALTH, READY, router};
@@ -13,9 +18,13 @@ use crate::serve::{HEALTH, READY, router};
 /// The app's own table of its addresses, whose rows each open with a pattern.
 const TABLE: &str = include_str!("../../../../../../ui/app/src/shell/addresses.ts");
 
-/// Returns the router that `serve` serves, whose stores and calls panic where they are asked for, since nothing here sends a request.
+/// What takes the deliveries of the forge's app in, of which no router here is given any.
+type Deliveries = ReceivingParts<Secret, PostgresRoutes, fn(&OrganisationId) -> PostgresStore>;
+
+/// Returns the router that `serve` serves where its line names no secret of the forge's app, whose stores and calls panic where they are asked for, since nothing here sends a request.
 fn whole() -> Router<Database> {
-    router(unasked, |_| panic!("a router is made without its calls"))
+    let calls = |_: &OrganisationId| panic!("a router is made without its calls");
+    router(unasked, calls, None::<Deliveries>)
 }
 
 /// Returns the address of each row of `table`, a table of the app's addresses, as the router reads a pattern: `/plans/{plan}` for the app's `/plans/:plan`.

@@ -53,7 +53,7 @@ fn nowhere() -> Landing {
 }
 
 /// Makes a test database of its own, brought to the program's tables, which holds no organisation, and which the tests' two database roles reach.
-async fn fresh() -> TestDatabase {
+pub(super) async fn fresh() -> TestDatabase {
     fresh_with(TestDatabase::TIMEOUTS).await
 }
 
@@ -82,6 +82,7 @@ fn front(test: &TestDatabase, folder: &Folder) -> Serving {
             metrics: None,
             signing_key,
             checking_key: None,
+            delivery_secret: None,
         },
     }
 }

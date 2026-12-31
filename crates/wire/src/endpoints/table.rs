@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The table of the endpoints: one row for each that the program answers for an organisation, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers.
+//! The table of the endpoints: one row for each that the program answers, for an organisation or to a forge that tells it something, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers.
 //!
 //! What mounts an endpoint, publishes it or calls it reads its row, and declares nothing of it again. Each collection states its rows in a file beside this one, as [`CARDS`] are the cards', and [`declared`] joins them. A row holds texts, a permission and the names of contracts, so that no row brings a part's code here.
 
 use std::fmt::{self, Display, Formatter};
 
 use super::cards::CARDS;
-use super::{feed, listed, policy, pools, runners, settings, tags};
+use super::{deliveries, feed, listed, policy, pools, runners, settings, tags};
 use crate::access::Permission;
 
 /// The rows of the table, by the collection that they are of. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
@@ -19,6 +19,7 @@ const TABLE: &[&[Endpoint]] = &[
     policy::ROWS,
     pools::ROWS,
     runners::ROWS,
+    deliveries::ROWS,
 ];
 
 /// Returns every endpoint of the table, each once, in the table's order.
@@ -29,9 +30,9 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `cards`, `feed`, `settings`, `tags`, `policy` or `pools`.
+    /// The collection that it is of, as its path says it: `cards`, `feed`, `settings`, `tags`, `policy`, `pools` or `deliveries`.
     pub collection: &'static str,
-    /// What it does there: a command's name, `read`, `list`, `make`, or `runner-` and the name of a call that a pool's runner (of a pool) makes. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, `list`, `make`, `receive`, or `runner-` and the name of a call that a pool's runner (of a pool) makes. No two rows of a collection have one act.
     pub act: &'static str,
     /// Where a router mounts it, which the endpoints of a card's commands share.
     pub address: Address,
@@ -95,7 +96,7 @@ pub enum Method {
     Put,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. Which types of token an endpoint takes is no field of its row: the board's endpoints take one list, a laptop's and an automation's; the making of a pool another, a laptop's alone, as its description says; and those of a pool's runner (of a pool) a third, a pool's alone; and each refuses every other.
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. Which types of token an endpoint takes is no field of its row: the board's endpoints take one list, a laptop's and an automation's; the making of a pool another, a laptop's alone, as its description says; and those of a pool's runner (of a pool) a third, a pool's alone; and each refuses every other. The one that a forge calls takes none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
@@ -104,6 +105,8 @@ pub enum Asks {
     Connector,
     /// No permission: a pool's runner (of a pool) alone sends it, and shows the token of the pool that its path names.
     Pool,
+    /// No permission and no token: a forge alone sends it, and signs it with the secret of the app that its path names. It is the one way in that nobody signs in to.
+    Signature,
 }
 
 /// A name that an endpoint's query may hold.
@@ -146,6 +149,8 @@ pub enum Takes {
     Call(Shape),
     /// A write of the object that its path names: its body, of [`LIMIT`](super::LIMIT) bytes at most, with no key, since the object's id tells whether it was made.
     Write(Shape),
+    /// A delivery of a forge: its body, of [`DELIVERY_LIMIT`](super::DELIVERY_LIMIT) bytes at most, in the forge's own form, so that no contract of the program's states its shape. The forge says in headers of its own which delivery it is, of what event, and how it signed it.
+    Delivery,
 }
 
 /// What an endpoint answers. Its refusal is the envelope's, one object of JSON, whichever its result is, and the contract publishes it as [`REFUSED`].

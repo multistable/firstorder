@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's endpoints served in a test's own process, at a free port of this machine, and asked over HTTP. The built program serves them too, whose tests are in `firstorder`, in `endpoints/runners.rs`.
+//! The flow's endpoints, and landing's, served in a test's own process, at a free port of this machine, and asked over HTTP. The built program serves them too, whose tests are in `firstorder`, in `endpoints/runners.rs` and `serve/deliveries.rs`.
 
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
@@ -67,6 +67,20 @@ pub(crate) fn post(
     body: &str,
 ) -> (u16, Value) {
     answered(sent(listen, path, shown, body))
+}
+
+/// Sends `body` to `path` at `listen` beside `headers`, showing no token, and returns the status and the JSON that it answers.
+pub(crate) fn posted(
+    listen: SocketAddr,
+    path: &str,
+    headers: &[(&str, String)],
+    body: &str,
+) -> (u16, Value) {
+    let length = format!("Content-Length: {}\r\n", body.len());
+    let more = headers.iter().fold(length, |lines, (name, value)| {
+        lines + name + ": " + value + "\r\n"
+    });
+    answered(begun(listen, &format!("POST {path}"), None, &more, body))
 }
 
 /// Sends `body` by a `PUT` of `path` at `listen`, showing `shown`, and returns the status and the JSON that it answers.

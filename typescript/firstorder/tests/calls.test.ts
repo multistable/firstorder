@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The calls against the document of the endpoints that they are written from: each endpoint of the
-// repository's has one, and a document placed in a folder of its own is written as it says, or
-// refused. What a call sends, and what answers it, is held against the built program, by the tests
+// repository's that takes a token has one, and a document placed in a folder of its own is written
+// as it says, or refused. What a call sends, and what answers it, is held against the built program, by the tests
 // of `crates/hosts/firstorder`.
 import { readdir, readFile, writeFile } from "node:fs/promises";
 
@@ -68,19 +68,24 @@ function document(endpoint: unknown): Record<string, unknown> {
 }
 
 /**
- * Each endpoint that the program publishes has a call in the TypeScript client, in the module of its collection.
+ * Each endpoint that the program publishes has a call in the TypeScript client, in the module of its collection, but the one that no token opens, which is named here so that another is seen.
  *
- * Scenario: the endpoints of `contracts/api.json` are listed by their names, beside the functions that the committed modules of `src/api/` export.
+ * Scenario: the endpoints of `contracts/api.json` are listed by their names, and those whose `security` is an empty list, beside the functions that the committed modules of `src/api/` export.
  *
  * Expected behavior:
- * - each endpoint has the function of its name, `cards.hand-back` that of `handBack` in `cards.ts`, and no module exports another;
+ * - `deliveries.receive` alone lists no security;
+ * - each other endpoint has the function of its name, `cards.hand-back` that of `handBack` in `cards.ts`, and no module exports another;
  * - there are endpoints.
  */
 test("each endpoint that the program publishes has a call", async () => {
   const api = await readFile(new URL("contracts/api.json", ROOT), "utf8");
-  const names = matched(api, /"operationId": "([^"]+)"/gu).map((name) =>
-    name.replaceAll(/-(.)/gu, (_whole, first: string) => first.toUpperCase()),
+  const tokenless = matched(
+    api,
+    /"operationId": "([^"]+)",\n *"description": "[^\n]+",\n *"security": \[\]/gu,
   );
+  const names = matched(api, /"operationId": "([^"]+)"/gu)
+    .filter((name) => !tokenless.includes(name))
+    .map((name) => name.replaceAll(/-(.)/gu, (_whole, first: string) => first.toUpperCase()));
 
   const folder = new URL("typescript/firstorder/src/api/", ROOT);
   const modules = await Promise.all(
@@ -91,6 +96,7 @@ test("each endpoint that the program publishes has a call", async () => {
     }),
   );
 
+  expect(tokenless).toEqual(["deliveries.receive"]);
   expect(modules.flat().toSorted()).toEqual(names.toSorted());
   expect(names.length).toBeGreaterThan(0);
 });
@@ -211,6 +217,27 @@ test("a call by a pool's token asks no permission", async () => {
   const [, deals] = await called(place);
 
   expect(deals?.[1]).toContain("\n/** Hands a deal back. */\nexport function handBack(");
+});
+
+/**
+ * An endpoint that takes no token has no call, since a forge alone calls it, and a collection of such endpoints alone has no module.
+ *
+ * Scenario: the calls of a document of two endpoints are written, the second of another collection, whose `security` is an empty list.
+ *
+ * Expected behavior:
+ * - the parameters' module is written, and that of the first endpoint's collection, and no other.
+ */
+test("an endpoint that takes no token has no call", async () => {
+  const told = { ...EDIT, operationId: "deliveries.receive", security: [] };
+  const paths = { "/deals/{deal}": { post: EDIT }, "/deliveries": { post: told } };
+  const place = await placed({
+    "seen.json": SIGHTING,
+    "api.json": { ...document(EDIT), paths },
+  });
+
+  const modules = await called(place);
+
+  expect(modules.map(([path]) => path)).toEqual(["calls/parameters.ts", "calls/deals.ts"]);
 });
 
 /**

@@ -180,7 +180,9 @@ fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
                 assert_eq!(asks, expected, "{name}");
             }
             Asks::Connector => assert_eq!((*name, asks), ("confirm_shown", Asked::Connector)),
-            Asks::Pool => panic!("`{name}`: a command's endpoint takes a pool's token"),
+            Asks::Pool | Asks::Signature => {
+                panic!("`{name}`: a command's endpoint takes no person's token")
+            }
         }
     }
     assert_eq!(permissions, 26);

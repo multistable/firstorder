@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `serve`: one of the program's two parts, the front, which serves the API, or the engine, run on a database until a signal stops it. A line names one address, which logs in as one database role, and each part runs as its own, so a line names one part; `up` runs both.
 //!
-//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of the front's keys, the database's address and the login there, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens no key's file, so it says none of their names back: the host that opens one says it where the file is refused. And it knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
+//! This crate reads which part to run, the address to listen on, that of the front's metrics, the files of the front's keys and of the secret of the forge's app, the database's address and the login there, from what the command's form read, and refuses what they get wrong before anything connects, an argument that holds a password among them. It opens none of those files, so it says none of their names back: the host that opens one says it where the file is refused. And it knows no server and no database: the [`Addresses`] that it is handed reads the database's address, the one reader that decides what an address is, and the [`Serve`] serves.
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -60,10 +60,15 @@ pub(crate) const CHECKING_KEY: Flag = Flag::valued("--checking-key")
     .withheld()
     .not_with("--part", ENGINE);
 
+/// The flag that names the file of the secret by which the forge's app signs its deliveries, which the front takes where a line gives it. Its value is said back as [`SIGNING_KEY`]'s is, since the secret itself may be given to it.
+pub(crate) const DELIVERY_SECRET: Flag = Flag::valued("--delivery-secret")
+    .withheld()
+    .not_with("--part", ENGINE);
+
 /// The command that makes a key for the front to sign with, whole, as each fix that asks for a key gives it: it writes the key to a new file that its maker alone may read, and prints nothing of it. The shell opens that file, and where one of its name stands already it refuses and runs nothing, so that no key is lost; what it sets for that is set in a shell of its own, and not in its reader's. It asks for the curve by its name, since the `openssl` of macOS writes the curve's numbers where it is not asked, and a key written so is not read.
 pub const MAKES_SIGNING_KEY: &str = "(umask 077; set -C; openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -pkeyopt ec_param_enc:named_curve > signing-key.pem)";
 
-/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, or two, and only the front signs. It is never printed, since what names the file of a key may be the key's own text.
+/// Which of the program's two parts `serve` runs, each with what it alone needs: only a part that listens holds an address, or two, and only the front signs. It is never printed, since what names the file of a key, or of a secret, may be its own text.
 #[derive(Clone)]
 pub enum Part {
     /// The front, which answers requests.
@@ -76,6 +81,8 @@ pub enum Part {
         signing_key: PathBuf,
         /// The file of the public half of one more key, whose signatures it takes, where the line names one.
         checking_key: Option<PathBuf>,
+        /// The file of the secret by which the forge's app signs its deliveries, which is not opened here, where the line names one: a front that is given none takes no delivery.
+        delivery_secret: Option<PathBuf>,
     },
     /// The engine, which listens nowhere.
     Engine,
@@ -133,6 +140,7 @@ pub(crate) fn answer(
                 metrics,
                 signing_key,
                 checking_key: given.value(CHECKING_KEY.name).map(PathBuf::from),
+                delivery_secret: given.value(DELIVERY_SECRET.name).map(PathBuf::from),
             }
         }
         Some(ENGINE) => Part::Engine,

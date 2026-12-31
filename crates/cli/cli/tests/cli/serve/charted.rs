@@ -12,6 +12,9 @@ const BY_PASSWORD: &str =
 /// What it renders for a cell whose three database roles log in by a token, and which gives no such secret either.
 const BY_TOKEN: &str = include_str!("../../../../../../charts/firstorder/ci/rendered/cell.yaml");
 
+/// What it renders for a cell that gives every one of its values, the secret of the forge's app among them.
+const WHOLE: &str = include_str!("../../../../../../charts/firstorder/ci/rendered/example.yaml");
+
 /// Returns the words of each list of `args` that `rendered` gives a container, in their order, and each word with no quotes around it.
 fn passed(rendered: &str) -> Vec<Vec<OsString>> {
     let word = |line: &str| Some(line.trim().strip_prefix("- ")?.trim_matches('"').into());
@@ -54,4 +57,31 @@ fn the_program_takes_each_line_that_its_chart_passes_it() {
     assert_eq!(logins, [vec![], vec![0, 1, 2]]);
     assert_eq!(taken(&measured), [true, false, true], "{measured:?}");
     assert_eq!(taken(&tokened), [false; 3], "{tokened:?}");
+}
+
+/// The program takes the line of a front whose cell gives it the secret of the forge's app; and a chart that gave the secret by a flag that the program does not take would be told.
+///
+/// Scenario: the front's `args` are read from what the chart renders for a cell that gives every one of its values, and the program's own reader is asked whether it takes them; then the same, where the line writes `--delivery-key` for `--delivery-secret`.
+///
+/// Expected behavior:
+/// - that line, and no other of the copy, gives `--delivery-secret` with the file that the chart mounts, `/etc/firstorder/secrets/delivery-secret`;
+/// - the program takes it, and does not once the flag is renamed.
+#[test]
+fn the_program_takes_the_line_that_gives_its_front_the_secret_of_the_forges_app() {
+    let lines = passed(WHOLE);
+    let renamed = passed(&WHOLE.replace("--delivery-secret", "--delivery-key"));
+    let fronts = holding(&lines, "front");
+
+    assert_eq!(holding(&lines, "--delivery-secret"), fronts);
+    let [front] = fronts.as_slice() else {
+        panic!("one front: {lines:?}");
+    };
+    let given = [
+        "--delivery-secret",
+        "/etc/firstorder/secrets/delivery-secret",
+    ];
+    let pairs = lines[*front].windows(2);
+    assert_eq!(pairs.filter(|pair| *pair == given).count(), 1, "{lines:?}");
+    assert!(takes(&lines[*front]), "{lines:?}");
+    assert!(!takes(&renamed[*front]), "{renamed:?}");
 }

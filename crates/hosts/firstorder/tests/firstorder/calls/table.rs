@@ -13,13 +13,17 @@ use super::{CARD, OTHER, answer_text, by, pairs};
 use crate::endpoints::runners;
 use crate::serve::LOCAL;
 
-/// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks.
-pub(crate) const HELD: [(&str, &str); 4] = [
+/// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks; and the app at GitHub, whose secret each front of the tests is given.
+pub(crate) const HELD: [(&str, &str); 5] = [
     ("{org}", LOCAL),
     ("{card}", CARD),
     ("{pool}", "main"),
     ("{tag}", "paused"),
+    ("{app}", "github"),
 ];
+
+/// The body of a delivery that is of no installation (of the forge's app), as GitHub sends one to an app's own address as the address is given.
+const DELIVERY: &str = r#"{"zen":"Keep it logically awesome."}"#;
 
 /// A request that an endpoint reads.
 #[derive(Debug, PartialEq, Eq)]
@@ -86,6 +90,7 @@ fn asked_of(org: &str, endpoint: &Endpoint) -> Result<Asked, String> {
         Takes::Nothing => (None, String::new()),
         Takes::Command(shape) => (Some(name.clone()), body(shape)?),
         Takes::Call(shape) | Takes::Write(shape) => (None, body(shape)?),
+        Takes::Delivery => (None, DELIVERY.to_owned()),
     };
     let address = endpoint.address.to_string();
     let (method, _) = address.split_once(' ').unwrap();
@@ -100,9 +105,9 @@ fn asked_of(org: &str, endpoint: &Endpoint) -> Result<Asked, String> {
     })
 }
 
-/// Returns a request for each endpoint of the table that a laptop's token opens, which is every one but those of a pool's runner (of a pool), at an address of the organisation that `org` gives, whatever text it is. A create is of the card 2 on `fo`, a board of the tests' policy, so that a read finds the card where one was made that should not have been.
+/// Returns a request for each endpoint of the table that a laptop's token opens, which is every one but those of a pool's runner (of a pool) and the one that a forge calls, at an address of the organisation that `org` gives, whatever text it is. A create is of the card 2 on `fo`, a board of the tests' policy, so that a read finds the card where one was made that should not have been.
 pub(crate) fn asked_of_each(org: &str) -> Vec<Asked> {
-    let rows = declared().filter(|row| row.asks != Asks::Pool);
+    let rows = declared().filter(|row| ![Asks::Pool, Asks::Signature].contains(&row.asks));
     let each: Vec<Asked> = rows
         .map(|row| {
             let request = asked_of(org, row).unwrap();

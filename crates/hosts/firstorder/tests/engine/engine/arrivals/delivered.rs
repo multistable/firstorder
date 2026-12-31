@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A delivery (of the forge) taken by the engine: which cards' readings it brings forward, and when, what a delivery that names no pull or does not read leaves, and what a taking leaves whose unit was not kept, whose lease was another's or whose arrival another engine took. A test keeps a delivery by the board's port, since no endpoint of the program receives one.
+//! A delivery (of the forge) taken by the engine: which cards' readings it brings forward, and when, what a delivery that names no pull or does not read leaves, and what a taking leaves whose unit was not kept, whose lease was another's or whose arrival another engine took. A test keeps a delivery by the board's port, as the endpoint that receives one does, whose own tests are in `received`.
 
 use std::num::NonZeroU64;
 use std::sync::{Arc, Mutex};
@@ -70,7 +70,7 @@ impl Both {
     }
 
     /// Takes the organisation's next arrival at `seconds` for the lease `lease`, where `landing` hears a delivery.
-    async fn hears(
+    pub(super) async fn hears(
         &self,
         seconds: u32,
         lease: LeaseNumber,
@@ -94,7 +94,7 @@ impl Both {
     }
 
     /// Makes a card for each of `pulls`, linked to the pull of that number, and reads each one's pull at 10 s, open, so that its reading is due again at 910 s; returns the cards.
-    async fn reading(&mut self, lease: LeaseNumber, pulls: &[u32]) -> Vec<CardId> {
+    pub(super) async fn reading(&mut self, lease: LeaseNumber, pulls: &[u32]) -> Vec<CardId> {
         let count = pulls.len().try_into().unwrap();
         let cards = self.created(5, count).await;
         for ((card, pull), n) in cards.iter().zip(pulls).zip(1..) {
@@ -111,7 +111,7 @@ impl Both {
     }
 
     /// Returns each card of the organisation that owes the reading of its pulls, by its id, with when that is due.
-    async fn readings(&self) -> Vec<(CardId, Time)> {
+    pub(super) async fn readings(&self) -> Vec<(CardId, Time)> {
         let owed = self.owed(FAR).await;
         let mut due: Vec<_> = owed.iter().map(|kept| (kept.card, kept.due)).collect();
         due.sort_unstable();
@@ -141,12 +141,12 @@ fn over(forge: impl Forge + 'static) -> Arc<Landing> {
 }
 
 /// Returns landing over GitHub at an address where nothing listens, so that a test that asks it anything fails. A test makes one alone, since each reads the machine's roots of trust.
-fn github() -> Arc<Landing> {
+pub(super) fn github() -> Arc<Landing> {
     over(GitHub::new("http://127.0.0.1:1", None).unwrap())
 }
 
 /// Returns a body as GitHub writes one that says that `action` was done to pull 1, with the fields that the program reads of every event that names a pull.
-fn body(action: &str) -> Value {
+pub(super) fn body(action: &str) -> Value {
     json!({
         "action": action,
         "pull_request": {"number": 1, "head": {"sha": LATEST}},

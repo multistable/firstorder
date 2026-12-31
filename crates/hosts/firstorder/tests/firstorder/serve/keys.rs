@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The keys of the built program's front, as a line names their files: the one that every test's front signs with, and a front that is given none, one whose file is not there, or a key's own text in its file's place.
+//! The keys of the built program's front, as a line names their files: the one that every test's front signs with, with the secret of the forge's app that it is given beside, and a front that is given none, one whose file is not there, or a key's own text in its file's place.
 
 use std::fs::{self, OpenOptions};
 use std::io::Write as _;
@@ -18,6 +18,7 @@ use serde_json::json;
 use super::{SCHEMA, VARIABLE, serve};
 use crate::running::ended;
 use crate::schema::admitted;
+use crate::signed::SHARED;
 use crate::unreached::NOWHERE;
 
 /// The file of the key that every test's front signs with, in the folder that cargo keeps for the tests.
@@ -26,15 +27,24 @@ const SIGNING_KEY: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/signing-key.pem
 /// A file that is not there.
 const NO_FILE: &str = "/firstorder-no-such-folder/key.pem";
 
-/// The one making of the key's file in this process.
+/// The file of the secret of the forge's app that every test's front is given, beside that of the key: it holds [`SHARED`], and the end of a line after it, as an editor writes one.
+const DELIVERY_SECRET: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/delivery-secret.txt");
+
+/// The one making of the two files in this process.
 static MADE: Once = Once::new();
 
-/// Returns `serve` of the built program for its front, which signs with the key in [`SIGNING_KEY`], with `words` after that and no `FIRSTORDER_DATABASE`.
+/// Returns `serve` of the built program for its front, which signs with the key in [`SIGNING_KEY`] and takes the deliveries that the secret in [`DELIVERY_SECRET`] signs, with `words` after that and no `FIRSTORDER_DATABASE`.
 pub(crate) fn front(words: &[&str]) -> Command {
-    MADE.call_once(made);
-    let mut command = serve(&["--part", "front", "--signing-key", SIGNING_KEY]);
+    let mut command = with_no_secret();
+    command.args(["--delivery-secret", DELIVERY_SECRET]);
     command.args(words);
     command
+}
+
+/// Returns `serve` of the built program for its front as [`front`] does, but that it is given no secret of the forge's app.
+pub(super) fn with_no_secret() -> Command {
+    MADE.call_once(made);
+    serve(&["--part", "front", "--signing-key", SIGNING_KEY])
 }
 
 /// Draws a key for a test, and returns it as PKCS#8 in base64, on one line.
@@ -55,9 +65,15 @@ fn pem(body: &str) -> String {
     )
 }
 
-/// Draws a key for the tests and writes it to [`SIGNING_KEY`], its owner's alone. Each process that runs a test writes a file of its own and then gives it that name, so a program reads one key or another, and never a part of one.
+/// Draws a key for the tests and writes it to [`SIGNING_KEY`], and the secret to [`DELIVERY_SECRET`].
 fn made() {
-    let own = Path::new(SIGNING_KEY).with_extension(std::process::id().to_string());
+    owned(SIGNING_KEY, &pem(&drawn()));
+    owned(DELIVERY_SECRET, &format!("{SHARED}\n"));
+}
+
+/// Writes `text` to the file `path`, its owner's alone. Each process that runs a test writes a file of its own and then gives it that name, so a program reads one text or another, and never a part of one.
+fn owned(path: &str, text: &str) {
+    let own = Path::new(path).with_extension(std::process::id().to_string());
     let mut file = OpenOptions::new()
         .write(true)
         .create(true)
@@ -65,8 +81,8 @@ fn made() {
         .mode(0o600)
         .open(&own)
         .unwrap();
-    file.write_all(pem(&drawn()).as_bytes()).unwrap();
-    fs::rename(own, SIGNING_KEY).unwrap();
+    file.write_all(text.as_bytes()).unwrap();
+    fs::rename(own, path).unwrap();
 }
 
 /// A front that has no key to sign with does not start: it draws none, since no other front would take what it signed. It is told so before it listens, and before its database is asked anything.

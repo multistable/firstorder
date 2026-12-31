@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What arrived, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival that a pool's calls keep makes is in `kinds`, what the word of what runs an attempt makes in `ended`, one that keeps failing in `aside`, and the policy that judges a taking, with one that states no board of an arrival's card, in `judged`; and a delivery (of the forge) in `delivered`. A test keeps an arrival by the board's port, as a pool's calls keep theirs.
+//! What arrived, taken by the engine: in the order of the arrivals' numbers, each once and whole, one organisation's apart from another's, and none of a kind that the program does not know. What each kind of arrival that a pool's calls keep makes is in `kinds`, what the word of what runs an attempt makes in `ended`, one that keeps failing in `aside`, and the policy that judges a taking, with one that states no board of an arrival's card, in `judged`; a delivery (of the forge) in `delivered`; and what the endpoint of the deliveries keeps, for the engine to take, in `received`. Each other test keeps an arrival by the board's port, as a pool's calls keep theirs.
 
 mod aside;
 mod delivered;
 pub(super) mod ended;
 mod judged;
 pub(super) mod kinds;
+mod received;
 
 use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::Mutex;

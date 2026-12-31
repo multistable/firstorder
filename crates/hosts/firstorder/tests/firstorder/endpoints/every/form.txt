@@ -62,6 +62,14 @@ POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
 
+[no signature]
+100 Continue, 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The delivery carries no signature of the forge's of its body.","retryable":false},"fix":"Give the forge's app and the program the same secret, and have the forge send the delivery again.","next_actions":[]}
+POST /v1/deliveries/{app}
+
+[a signature by another secret]
+100 Continue, 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The delivery carries no signature of the forge's of its body.","retryable":false},"fix":"Give the forge's app and the program the same secret, and have the forge send the delivery again.","next_actions":[]}
+POST /v1/deliveries/{app}
+
 [a path whose `{org}` is no text]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
 GET /v1/orgs/{org}/cards
@@ -100,6 +108,10 @@ POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
+
+[a path whose `{app}` is no text]
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{app}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the app by its word, as `POST /v1/deliveries/{app}` takes it.","next_actions":[]}
+POST /v1/deliveries/{app}
 
 [a query of another name]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The command's query holds a name that the endpoint does not read: it holds `expect` alone, at most once, with the revision of the card that the command expects.","retryable":false},"fix":"Send the command with no query, or with `?expect=<revision>`, a whole number from 1, as the card view shows the card's `revision`.","next_actions":[]}
@@ -225,6 +237,9 @@ POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
 
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body holds more than 2097152 bytes, the most that this endpoint reads.","retryable":false},"fix":"Send a body of 2097152 bytes at most.","next_actions":[]}
+POST /v1/deliveries/{app}
+
 [a body past the limit that states no length]
 100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body was not read whole: it holds more than 262144 bytes, the most that this endpoint reads, or did not arrive whole.","retryable":false},"fix":"Send a body of 262144 bytes at most, whole.","next_actions":[]}
 POST /v1/orgs/{org}/cards
@@ -234,6 +249,9 @@ POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
+
+100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body was not read whole: it holds more than 2097152 bytes, the most that this endpoint reads, or did not arrive whole.","retryable":false},"fix":"Send a body of 2097152 bytes at most, whole.","next_actions":[]}
+POST /v1/deliveries/{app}
 
 [a body that is no JSON]
 100 Continue, 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The body is not the arguments of `WORD`: it is no JSON: expected ident at line 1 column 2.","retryable":false},"fix":"Send the arguments of `WORD` as JSON, as the contract `contracts/commands.json` states them.","next_actions":[]}

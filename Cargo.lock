@@ -1202,6 +1202,7 @@ dependencies = [
  "firstorder-flow-ports",
  "firstorder-flow-processes",
  "firstorder-http",
+ "firstorder-landing-api",
  "firstorder-landing-application",
  "firstorder-landing-domain",
  "firstorder-landing-infrastructure",
