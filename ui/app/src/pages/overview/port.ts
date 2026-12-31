@@ -50,7 +50,7 @@ export interface Asked {
 export type Wants =
   /** Their sign-off of what a piece made. */
   | { readonly kind: "sign-off" }
-  /** Their acceptance of a plan as it was revised. */
+  /** Their acceptance of a piece's brief, or of a plan as it was revised. */
   | { readonly kind: "acceptance" }
   /** Their word on a piece that spent its budget, which they may raise to a sum in whole dollars. */
   | { readonly kind: "budget"; readonly to: number }
