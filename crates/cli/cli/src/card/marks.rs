@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the commands of the marks on a card share, the tag that a line names; and, beneath, the leaves that put a tag or a link on a card and take one off it. The board judges who may: a leaf sends what its line says.
+//! What the commands of the marks on a card share, the tag that a line names; and, beneath, the leaves that put a tag or a link on a card and take one off it, and the one that notes a step there. The board judges who may: a leaf sends what its line says.
 
 pub(crate) mod link;
+pub(crate) mod note;
 pub(crate) mod tag;
 pub(crate) mod unlink;
 pub(crate) mod untag;
