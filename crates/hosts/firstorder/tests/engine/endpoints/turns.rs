@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoint of a turn host, asked over HTTP, on a stand-in for what it hands on: in what order it reads a request, which turn it takes an address for, and what each of its refusals says to do. The endpoint over the program's own stores is in `engine`, in `turn_endpoints.rs`.
+//! The endpoints of a turn host, asked over HTTP, on a stand-in for what they hand on: here the read of a work order, in what order it reads a request, which turn it takes an address for, and what each of its refusals says to do, and in `told` what a report and an end add to that. The endpoints over the program's own stores are in `engine`, in `turn_endpoints.rs`.
+
+mod told;
 
 use std::future::ready;
 use std::net::SocketAddr;
@@ -12,7 +14,7 @@ use flow_api::turn_endpoints;
 use flow_application::{AttemptBearer, Failure, NoAttempt, NotLive, SignedAttempt, TurnCalls};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
-use wire::flow::{HandedOrder, WorkOrder};
+use wire::flow::{Acknowledged, EndCall, HandedOrder, ReportAnswer, ReportCall, WorkOrder};
 use wire::{Sample as _, Time};
 
 use super::refusal;
@@ -34,9 +36,9 @@ const LASTS: &str = "2027-01-01T00:30:01Z";
 /// What the stand-in does.
 #[derive(Clone)]
 enum Does {
-    /// It answers the work order of [`order`].
+    /// It answers the work order of [`order`], and a report so that the attempt goes on, by a token anew.
     Answers,
-    /// It says that the attempt is not live, for this reason.
+    /// It says that the attempt is not live, for this reason, and answers a report so that the attempt stops.
     IsNotLive(NotLive),
     /// It fails so before any attempt is asked for, as it reads the store's time.
     TellsNoTime(Failure),
@@ -76,6 +78,34 @@ impl TurnCalls for Standing {
         ready(match &self.does {
             Does::Answers => Ok(Ok(serde_json::from_value(order()).unwrap())),
             Does::IsNotLive(why) => Ok(Err(*why)),
+            Does::TellsNoTime(failure) | Does::Fails(failure) => Err(failure.clone()),
+        })
+    }
+
+    fn report(
+        &self,
+        bearer: &AttemptBearer,
+        call: ReportCall,
+    ) -> impl Future<Output = Result<ReportAnswer, Failure>> + Send {
+        let says = json!([self.organisation, "report", bearer, call]);
+        self.asked.send(says).unwrap();
+        let [_, anew, stop] = <[ReportAnswer; 3]>::try_from(ReportAnswer::samples()).unwrap();
+        ready(match &self.does {
+            Does::Answers => Ok(anew),
+            Does::IsNotLive(_) => Ok(stop),
+            Does::TellsNoTime(failure) | Does::Fails(failure) => Err(failure.clone()),
+        })
+    }
+
+    fn end(
+        &self,
+        bearer: &AttemptBearer,
+        call: &EndCall,
+    ) -> impl Future<Output = Result<Acknowledged, Failure>> + Send {
+        let says = json!([self.organisation, "end", bearer, call]);
+        self.asked.send(says).unwrap();
+        ready(match &self.does {
+            Does::Answers | Does::IsNotLive(_) => Ok(Acknowledged::default()),
             Does::TellsNoTime(failure) | Does::Fails(failure) => Err(failure.clone()),
         })
     }
@@ -119,7 +149,7 @@ fn path(org: &str, card: &str, turn: &str) -> String {
     format!("/v1/orgs/{org}/turns/{card}/{turn}/order")
 }
 
-/// Serves the endpoint over a stand-in that does `does`, while `asking` asks it at the address that it is handed; and returns what `asking` returns, beside all that the stand-in was asked.
+/// Serves the endpoints over a stand-in that does `does`, while `asking` asks it at the address that it is handed; and returns what `asking` returns, beside all that the stand-in was asked.
 async fn stood<T: Send + 'static>(
     does: Does,
     asking: impl FnOnce(SocketAddr) -> T + Send + 'static,
@@ -214,7 +244,7 @@ async fn an_address_of_another_turn_than_the_tokens_is_refused_in_the_same_words
     let answer = refused(
         "no_turn",
         "not_found",
-        "The address is of another turn than the one whose attempt the request's token is of.",
+        "The address is of another turn than the one whose attempt the request's token is of, or writes that turn's card or its number in another text than the attempt's claim gave.",
         "Name in the address the turn whose attempt the token is of: its card by the card's id, and the turn by its number, both as the attempt's claim gave them.",
     );
     assert_eq!(answers.to_vec(), vec![(404, answer); many]);
@@ -266,7 +296,7 @@ async fn a_request_that_shows_no_live_token_of_an_attempt_is_refused_by_one_answ
         "token_ended",
         "unauthenticated",
         "The request's token has ended.",
-        "End what runs the attempt: no request gives it another token yet.",
+        "End what runs the attempt: the answer to a report gives another token only before the one that it shows has ended.",
     );
     let mut expected = vec![(401, unknown); 6];
     expected.extend(vec![(404, elsewhere); 3]);
