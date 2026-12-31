@@ -73,6 +73,7 @@ fn a_runner_registers_goes_round_and_retires_as_its_caller_says() {
         turn: attempt(1).turn,
         attempt: attempt(1).attempt,
         how: ReturnedLoss::Preempted,
+        why: None,
     });
     assert_eq!(
         program.calls(),
