@@ -3,15 +3,15 @@
 
 mod pulls;
 
-use firstorder_flow_domain::{Begin, Follows, Situation, Step, next_step};
+use firstorder_flow_domain::{Begin, Follows, Situation, Step};
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{Grounds, Holder, Role, Via, Why};
 use wire::flow::{Ending, Loss, Occasion};
 
 use crate::fixtures::{
-    Log, at, claimed, declined, duplicate, ended, into, lost, moved, newer_end, person, platform,
-    pull, sample, session, situation, started, stopping, turn, unlinked,
+    Log, at, claimed, declined, duplicate, ended, into, lost, moved, newer_end, next_step, person,
+    platform, pull, sample, session, situation, started, stopping, turn, unlinked,
 };
 
 /// Returns a log in which an investigation ran its first turn in session 1.
