@@ -17,25 +17,26 @@ Status: accepted
 
 ## Alternatives
 
-- **The front reads the two tables across organisations.** For it: the engine would write nothing more, and each number would be as of the scrape. Refused: the part that the internet reaches would read each card's id and due time in every organisation, which flow's law 33 leaves to the platform's database role alone.
+- **The front reads the two tables across organisations.** For it: the engine would write nothing more, and each number would be as of the scrape. Refused: the part that the internet reaches would read every due time of every organisation, which flow's law 33 leaves to the platform's database role alone.
 - **The front asks each organisation in turn.** For it: no database role would read across organisations. Refused: the front would be granted the read of both tables. It would run a query for each organisation at each scrape, and would have to know every organisation of the cell.
 - **A function of the database that runs with its owner's rights answers the two.** For it: the front would be granted the call of the function alone. Refused: such a function passes the row rule by, and flow keeps none, so that its tables hold each organisation's rows apart whatever calls them.
 - **The statement that renews the lease writes the two as well.** For it: one statement and one transaction, as the count of the failed beats is written. Refused: a read that is slow, or that fails, would then take the lease with it. Another engine would claim a lease, and each claim begins the count of the failed beats at 0, so the second number would not show it either. To read first and then renew is no better: it would hold back the renewal for as long as the read takes.
-- **A failed read of what is due is passed over, and the beat goes on.** For it: a number for whoever watches would never cost a beat. Refused: the failure would be told to nobody. The engine reads the same two tables next, to find which organisations have work, so a database that cannot answer the one seldom answers the other.
+- **A failed read of what is due is passed over, and the beat goes on.** For it: a number for whoever watches would never cost a beat. Refused: the engine reads the same two tables next, to find which organisations have work, so a database that cannot answer the one seldom answers the other.
 - **The engine says how many cards are due.** For it: a count shows how much waits. Refused: it does not say how late the engine is, and a large one is no fault where the engine takes each card up in time.
 
 ## Consequences
 
-- **Whoever runs a cell can make an alert of each,** and chooses its bound. Where the engine is well, each time is no further back than about when the beat before began, or there is none.
+- **Whoever runs a cell can make an alert of each,** and chooses its bound. Where the engine is well, and does not rest from asking the forge, each time is no further back than about when the beat before began, or there is none.
 - **The two show an engine that has more than it can do, and neither of the first two numbers does.** The lease's end moves on, no beat fails, and the oldest work falls further behind the clock from one scrape to the next. How much one beat takes up is for flow's page to say, and not for this record.
-- **They are as the last renewal found them.** Where no engine renews its lease they stand still, and the first number shows that. A claim leaves them as it found them, until the first renewal of the engine that claimed.
-- **An effect that is due counts while the engine rests from asking the forge,** so the fourth number falls back for as long as that rest lasts.
+- **An organisation whose part of a beat fails each time, and a card that is passed over again and again, leave a time where it was, too.** The engine's log lines say which.
+- **They are as the last renewal found them.** A claim leaves them as it found them, until the first renewal of the engine that claimed. Where no engine has the lease they stand still, and the first number shows that. They stand still too, and none of the four numbers shows it, where an engine claims the lease and ends before it renews it, again and again, and where an engine of the release before this one runs, which renews its lease and writes neither.
+- **An effect that is due counts while the engine rests from asking the forge,** so the fourth number stands still for as long as that rest lasts, and an alert whose bound is shorter than the rest fires though the engine is well.
 - **A read of what is due that keeps failing stops the engine's work.** Each beat fails before it takes up any organisation, the lease stands, and no other engine takes over. The second number shows it.
-- **Each renewal costs one more transaction,** which reads every organisation's due times and effects by an index. It takes longer the more of them the cell keeps, and it comes after the renewal, so it holds no lease back.
+- **Each renewal costs one more transaction,** which reads every organisation's due times and effects. It takes longer the more of them the cell keeps, and it comes after the renewal, so it holds no lease back unless it outlasts one.
 - **What neither time shows:**
   - A line of a log that the engine has not followed yet, and an arrival that it has not taken yet. The card of each is due only once the engine has read it.
   - A card or an effect that fails again and again. Each failure puts it off, so it is due later each time. The engine's log lines say it.
   - How many are due, and whose they are.
-- **By this grant, a front that was taken over learns how late the engine is over the whole cell, too,** and nothing of any organisation, card or person. It can change neither time in the row. It can answer `/metrics` with false numbers, as before.
+- **By this grant, a front that was taken over learns since when one card of the cell and one effect are due, too,** and so how late the engine is, but neither which they are nor whose. In a cell of one organisation they are that organisation's. It can change neither time in the row. It can answer `/metrics` with false numbers, as before.
 - **The two names are read outside this repository,** in the rules of each cell's alerts. A later change of a name breaks those rules, and nothing here would show it.
 - Its home is flow's page, [`docs/spec/flow.md`](../spec/flow.md): law 86 says what each time counts, law 14 when the engine writes it, and law 33 what each database role may read. Each names what holds it.
