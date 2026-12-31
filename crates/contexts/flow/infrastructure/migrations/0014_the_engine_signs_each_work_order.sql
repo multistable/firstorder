@@ -11,12 +11,10 @@ ALTER TABLE attempts
     ADD COLUMN signature text,
     ADD CHECK ((signed_by IS NULL) = (signature IS NULL));
 
--- The release before this one signs none, and nothing else would have the engine look at the
--- card of an offer that it left: each such card is due now, so that the engine signs its offer.
--- One that is due sooner stays so, and since when each has failed is left as it was.
-INSERT INTO runs (org, card, due_at)
-    SELECT DISTINCT org, card, now() FROM attempts WHERE runner IS NULL
-    ON CONFLICT (org, card) DO UPDATE SET due_at = LEAST(runs.due_at, EXCLUDED.due_at);
+-- The release before this one signs none, and its engines may still work while this runs and
+-- after it: what they left before, and what they leave yet, is an offer with neither. So no
+-- row of `runs` is written here. An engine of this release looks for such offers under each
+-- lease that it claims, and no engine of an earlier lease keeps anything from then on.
 
 -- The platform's database role, which runs the engine, writes both columns, and the callers'
 -- reads them by what it holds on the whole table, to hand both to a pool. A run that is not

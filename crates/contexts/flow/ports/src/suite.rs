@@ -29,6 +29,7 @@ pub use attempts::{
     an_attempt_whose_claim_lapsed_stands_and_is_stopped_at_no_time,
     an_offer_goes_to_the_first_pool_made_unless_the_organisation_is_paused,
     an_offer_is_found_once_its_engine_signed_it, an_order_written_anew_has_no_signature,
+    the_cards_of_the_offers_that_no_engine_signed_are_read_once_by_their_ids,
 };
 pub use attempts_apart::{
     a_call_of_the_attempts_out_of_order_is_misused,

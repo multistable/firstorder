@@ -42,7 +42,7 @@ pub struct KeptOffer {
 ///
 /// Its caller writes in a unit of the board's store of the same organisation, which this store names as its own [`Attempts::Unit`], as [`Store`](crate::Store) does. A call of a unit that is not bound to the store's organisation, bound to another or to none, fails with [`Failure::Misused`] of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, and writes nothing.
 ///
-/// A unit locks a card's attempts in the order that the board's store states: after the cards' and the pools' locks, and before the organisation's row, the fleet's lock and the board's time, each card's by ascending id. So the engine never waits for a claim of a pool's while it holds the fleet. Every other call that writes comes after that lock, of the card that it writes of, and after [`Store::fence`](crate::Store::fence), since only the engine makes it; [`Attempts::offer_to`] and [`Attempts::offer_of`] write nothing, lock nothing, and may come at any time. A call out of that order fails with [`Failure::Misused`].
+/// A unit locks a card's attempts in the order that the board's store states: after the cards' and the pools' locks, and before the organisation's row, the fleet's lock and the board's time, each card's by ascending id. So the engine never waits for a claim of a pool's while it holds the fleet. Every other call that writes comes after that lock, of the card that it writes of, and after [`Store::fence`](crate::Store::fence), since only the engine makes it; [`Attempts::offer_to`], [`Attempts::offer_of`] and [`Attempts::unsigned`] write nothing, lock nothing, and may come at any time. A call out of that order fails with [`Failure::Misused`].
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and no call reads the unit's own time.
 pub trait Attempts: Send + Sync {
@@ -92,6 +92,16 @@ pub trait Attempts: Send + Sync {
         unit: Self::Unit,
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<KeptOffer>), Failure>> + Send;
+
+    /// Returns each card of the organisation that has an offer (of an attempt) which no pool claimed and whose work order has no signature, once, by ascending id, as the unit left them: those that no claim finds, each for its engine to sign.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    fn unsigned(
+        &self,
+        unit: Self::Unit,
+    ) -> impl Future<Output = Result<(Self::Unit, Vec<CardId>), Failure>> + Send;
 
     /// Keeps, beside the work order of `attempt`, the signature of `signed` and the key that made it, whatever stood before, so that a claim finds the attempt where it is offered, and is handed both.
     ///

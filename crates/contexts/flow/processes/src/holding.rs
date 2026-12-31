@@ -6,7 +6,7 @@ use std::time::Duration;
 use flow_application::{Engine, Failure, Lease, LeaseNumber, RENEW_SECONDS};
 use tokio::time::Instant;
 
-/// Why a beat could not renew its lease, which ends the beat: the lease may be another engine's by then.
+/// Why a beat could not renew its lease, or found it another's as it looked in an organisation, which ends the beat: the lease may be another engine's by then.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unrenewed {
     /// The lease no longer stood: it had run out, or another engine had claimed a later one.
@@ -19,7 +19,7 @@ pub enum Unrenewed {
 pub(crate) struct Holding {
     /// The lease, as the hold or the last renewal answered it.
     pub(crate) lease: Lease,
-    /// Why the beat could not renew it, once it could not.
+    /// Why the beat could not renew it, once it could not, or that a look found it another's.
     pub(crate) unrenewed: Option<Unrenewed>,
     /// When the beat last asked for it, read before the asking, so that the lease stands for its whole length after this at least.
     asked: Instant,

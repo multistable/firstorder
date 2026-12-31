@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the signature that an engine keeps beside a work order: no claim finds an offer (of an attempt) before it, each reads the order's own text, and an order written anew has none until it is signed again.
+//! The clauses of the signature that an engine keeps beside a work order: no claim finds an offer (of an attempt) before it, each reads the order's own text, an order written anew has none until it is signed again, and the cards whose offers have none are read.
 
+use wire::access::OrganisationId;
 use wire::flow::{SignedOrder, WorkOrder};
 
 use crate::suite::Stores;
 use crate::suite::given::{
     ORGANISATION, active, at, by_token, card, case, engine, keep, offer, order, organisation,
-    pool_id, ready, runner, signed, sure,
+    pool_id, ready, runner, signed, sure, turn,
 };
 use crate::{Attempts, ClaimedOrder, KeptOffer, Pools};
 
@@ -139,4 +140,55 @@ pub async fn an_order_written_anew_has_no_signature<S: Stores>(stores: &S) {
     assert_eq!([within, after], [(); 2].map(|()| Some(kept(&anew, None))));
     assert!(!could);
     assert_eq!(offered(stores).await, Some(kept(&second, None)));
+}
+
+/// The cards of an organisation whose offers (of an attempt) no pool claimed and no engine signed are read once each, by their ids: none whose offer is signed, none whose attempt a pool claimed, as a release before the signature had it, and no other organisation's.
+///
+/// Scenario: the engine offers, in this order and with no signature, the attempts of the cards 3, 1, 2 and 4 of `acme`, and of the card 1 the next turn's too; and that of the card 5 of `beta`. That of the card 2 is signed, and a pool claims that of the card 4. A unit of each organisation reads its cards, and once more in `acme` after the card 1's last offer is signed.
+///
+/// Expected behavior:
+/// - `acme` has the cards 1 and 3, and `beta` the card 5;
+/// - `acme` has the two still, since the card 1's first offer has no signature.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn the_cards_of_the_offers_that_no_engine_signed_are_read_once_by_their_ids<S: Stores>(
+    stores: &S,
+) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation("beta"));
+    let number = engine(stores, at(0, 0)).await;
+    for (id, n, of) in [
+        (&acme, 3, 1),
+        (&acme, 1, 1),
+        (&acme, 1, 2),
+        (&acme, 2, 1),
+        (&acme, 4, 1),
+        (&beta, 5, 1),
+    ] {
+        let order = order(id.as_str(), n, of, 1);
+        assert!(offer(stores, id, number, at(1, 0), &order).await);
+    }
+    let sign = async |n, of| {
+        let order = order(ORGANISATION, n, of, 1);
+        let unit = ready(stores, &acme, at(2, 0), number, card(n)).await;
+        let (attempts, own) = (stores.attempts(), signed(&order));
+        let written = attempts.keep_signature(unit, order.attempt_ref(), &own);
+        stores.finish(sure(written.await, "keep_signature")).await;
+    };
+    let read = async |id: &OrganisationId| {
+        let unit = stores.begin_in(id.clone(), at(3, 0)).await;
+        let attempts = stores.attempts_of(id);
+        sure(attempts.unsigned(unit).await, "unsigned").1
+    };
+    sign(2, 1).await;
+    stores.take_attempt(&acme, card(4), turn(1)).await;
+
+    let before = (read(&acme).await, read(&beta).await);
+    sign(1, 2).await;
+    let after = read(&acme).await;
+
+    let ours = vec![card(1), card(3)];
+    assert_eq!(before, (ours.clone(), vec![card(5)]));
+    assert_eq!(after, ours);
 }

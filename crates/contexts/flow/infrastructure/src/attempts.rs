@@ -176,6 +176,12 @@ impl Attempts for PostgresAttempts {
         Ok((unit, offer))
     }
 
+    async fn unsigned(&self, mut unit: Transaction) -> Result<(Transaction, Vec<CardId>), Failure> {
+        let org = self.ours(&unit)?;
+        let cards = offers::unsigned(&mut unit, org).await?;
+        Ok((unit, cards))
+    }
+
     async fn keep_signature(
         &self,
         mut unit: Transaction,

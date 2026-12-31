@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The signature of each attempt's work order: the engine signs what it kept, once it kept it, no pool claims an offer (of an attempt) that is not signed, and an order whose last time nears is written anew and signed again.
+//! The signature of each attempt's work order: the engine signs what it kept, once it kept it, no pool claims an offer (of an attempt) that is not signed, an engine that claims the lease finds one that no engine signed, and an order whose last time nears is written anew and signed again.
 
 use board_ports::Store as _;
 use flow_application::{
-    Advanced, Attempt, Attempts as _, EngineParts, Failure, advance, hold_lease,
+    Advanced, Attempt, Attempts as _, EngineParts, Failure, LeaseNumber, Looking, Store as _,
+    advance, hold_lease, make_unsigned_due,
 };
 use flow_infrastructure::PostgresCell;
+use flow_processes::{NotAdvanced, Rotation, beat};
+use landing_application::testing::Scripted;
 use wire::access::{KeyId, Signature, Signatures, Unsigned};
 use wire::board::CardId;
 use wire::flow::{HandedClaim, ReturnedLoss, WorkOrder};
 
 use super::whole::{Program, handed, kinds};
 use crate::engine::arrivals::reference;
-use crate::engine::at;
 use crate::engine::claims::begun;
 use crate::engine::offers::{EngineKey, signed_order};
+use crate::engine::{MANY, at, each};
 
 /// How long after its offer an attempt may be started, in seconds: a day.
 const DAY: u32 = 86_400;
@@ -72,7 +75,32 @@ impl Program {
     async fn handed_out(&mut self) -> Vec<HandedClaim> {
         self.claims(&[]).await.claims
     }
+
+    /// Has an engine of a release that signs nothing, which has the program's lease, begin the turn of `card`, follow the log to its end, and keep the card due at no time, as that release keeps one whose offer (of an attempt) stands.
+    async fn leaves_unsigned(&mut self, card: CardId) {
+        let unsigned = self.advances_by(card, EngineKey::away()).await;
+        assert_eq!(unsigned, Err(Failure::NoSignature));
+        let seconds = self.next();
+        self.both.follow(seconds, self.lease, MANY).await;
+        let (seconds, flow) = (self.next(), self.both.flow());
+        let unit = self.both.locked(seconds, &[card]).await;
+        let unit = flow.fence(unit, self.lease).await.unwrap();
+        let unit = flow.keep_due(unit, card, None).await.unwrap();
+        self.both.board(seconds).finish(unit).await.unwrap();
+    }
+
+    /// Has the engine that signs, whose lease is numbered `mine` or that has none, beat at `seconds`, from which the program goes on, and returns each card that it advanced, with what the advance answered.
+    async fn beats(&mut self, seconds: u32, mine: &mut Option<LeaseNumber>) -> Answers {
+        self.seconds = seconds;
+        let engine = self.both.engine(seconds, &Scripted::default());
+        let beaten = beat(&engine, mine, &mut None, &mut Rotation::default()).await;
+        let worked = each(beaten).into_iter();
+        worked.flat_map(|(_, did)| did.advanced).collect()
+    }
 }
+
+/// What the advance of each card of a beat answered, in order.
+type Answers = Vec<(CardId, Result<Advanced, NotAdvanced>)>;
 
 /// Returns the work order of the one claim of `claims`, as it reads, once it was handed as the tests' engine signs it.
 fn signed_one(claims: &[HandedClaim]) -> WorkOrder {
@@ -239,4 +267,86 @@ async fn an_engine_whose_lease_another_claimed_meanwhile_keeps_no_signature() {
     assert_eq!(nothing, []);
     assert_eq!(signs, Advanced::Waits { until: None });
     assert_eq!(order.attempt_ref(), reference(1, 1));
+}
+
+/// An offer (of an attempt) that an engine of a release before left with no signature, its card due at no time, is signed in the first beat of an engine that signs: that engine looks for such an offer as it claims the lease, and waits for no line (of the log) and no due time to bring it to the card.
+///
+/// Scenario: on a database that ran every migration, an engine that signs nothing begins a card's turn, follows the log and keeps the card due at no time, and the pool claims. An engine that signs beats at 100 s, once the first's lease ran out, and the pool claims again.
+///
+/// Expected behavior:
+/// - before that beat, no card is due, however late, and the call is handed nothing;
+/// - the beat advances the card, which waits for no time, and the call after it is handed the attempt, signed.
+#[tokio::test]
+async fn an_offer_that_no_engine_signed_is_signed_in_the_first_beat_of_one_that_signs() {
+    let mut program = Program::begun().await;
+    let card = program.waiting().await;
+    program.leaves_unsigned(card).await;
+    let before = (program.both.due(10 * DAY).await, program.handed_out().await);
+
+    let advanced = program.beats(100, &mut None).await;
+    let claims = program.handed_out().await;
+    program.both.remove().await;
+
+    assert_eq!(before, (vec![], vec![]));
+    assert_eq!(advanced, [(card, Ok(Advanced::Waits { until: None }))]);
+    assert_eq!(signed_one(&claims).attempt_ref(), reference(1, 1));
+}
+
+/// A look for the offers (of an attempt) that no engine signed is fenced for its engine's lease: once another engine claimed a later one, it makes no card due, and answers so.
+///
+/// Scenario: an engine that signs nothing leaves the offer of a card with its card due at no time. Another claims the lease at 100 s, once the first's ran out; at 101 s, the first looks for its own lease, and then the other for the later one.
+///
+/// Expected behavior:
+/// - the first look answers that the lease is another's, and no card is due after it, however late;
+/// - the second answers that it looked, and the card is due since that look, and not a second before.
+#[tokio::test]
+async fn a_look_for_a_lease_that_another_engine_claimed_since_makes_no_card_due() {
+    let mut program = Program::begun().await;
+    let card = program.waiting().await;
+    program.leaves_unsigned(card).await;
+    let both = &program.both;
+    let later = both.hold(100, None).await.unwrap().number;
+    let look = async |lease| {
+        let (board, flow) = (both.board(101), both.flow());
+        make_unsigned_due(&board, &flow, &both.attempts(), lease).await
+    };
+
+    let superseded = look(program.lease).await;
+    let after = both.due(10 * DAY).await;
+    let looked = look(later).await;
+    let due = [both.due(100).await, both.due(101).await];
+    program.both.remove().await;
+
+    assert_eq!((superseded, after), (Ok(Looking::Superseded), vec![]));
+    assert_eq!((looked, due), (Ok(Looking::Looked), [vec![], vec![card]]));
+}
+
+/// An engine looks for the offers (of an attempt) that no engine signed under each lease that it claims: one that an engine of a release before left while it had the lease between two of this one's is signed under the second.
+///
+/// Scenario: an engine that signs nothing leaves the offer of a card, as the test before does. An engine that signs beats at 100 s. The first claims the lease at 200 s, once that ran out, and leaves the offer of another card so. The second beats at 300 s, with the lease that it had, which ran out, and the pool claims.
+///
+/// Expected behavior:
+/// - the first beat advances the first card alone, and the second the second alone;
+/// - the call is handed the attempts of both, each signed.
+#[tokio::test]
+async fn each_lease_that_an_engine_claims_has_it_sign_what_no_engine_signed() {
+    let mut program = Program::begun().await;
+    let card = program.waiting().await;
+    program.leaves_unsigned(card).await;
+
+    let mut mine = None;
+    let first = program.beats(100, &mut mine).await;
+    program.seconds = 200;
+    program.lease = program.both.hold(200, None).await.unwrap().number;
+    let other = program.waiting().await;
+    program.leaves_unsigned(other).await;
+    let second = program.beats(300, &mut mine).await;
+    let claims = program.handed_out().await;
+    program.both.remove().await;
+
+    let waits = |card| [(card, Ok(Advanced::Waits { until: None }))];
+    assert_eq!((first, second), (waits(card).into(), waits(other).into()));
+    let orders = claims.chunks(1).map(signed_one);
+    let cards: Vec<_> = orders.map(|order| order.card).collect();
+    assert_eq!(cards, [card, other]);
 }

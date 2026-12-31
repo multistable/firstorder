@@ -16,6 +16,7 @@ use crate::{Attempts, OfferTo, Store};
 
 pub use signed::{
     an_offer_is_found_once_its_engine_signed_it, an_order_written_anew_has_no_signature,
+    the_cards_of_the_offers_that_no_engine_signed_are_read_once_by_their_ids,
 };
 
 /// Returns the attempt that `order(card, turn, attempt)` names, which is as `is` says, stopped since `stopped`, and heard of at 1 s, the time of its offer, where a pool claimed it.

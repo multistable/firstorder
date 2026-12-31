@@ -356,6 +356,11 @@ impl<S: flow_ports::Attempts> flow_ports::Attempts for Stalled<S> {
         self.stall.through("offer_of", acting).await
     }
 
+    async fn unsigned(&self, unit: S::Unit) -> Result<(S::Unit, Vec<CardId>), Flow> {
+        let acting = self.store.unsigned(unit);
+        self.stall.through("unsigned", acting).await
+    }
+
     async fn keep_signature(
         &self,
         unit: S::Unit,

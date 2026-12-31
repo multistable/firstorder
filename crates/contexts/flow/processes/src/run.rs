@@ -12,8 +12,11 @@ use wire::access::OrganisationId;
 use wire::board::{CardId, Seq};
 use wire::landing::EventName;
 
-use crate::beat::{Beat, FailedTaking, FailedTry, NotAdvanced, NotWorked, Tried, Worked, beat};
+use crate::beat::{
+    Beat, FailedTaking, FailedTry, NotAdvanced, NotWorked, Tried, Worked, beat_after,
+};
 use crate::holding::Unrenewed;
+use crate::looks::Looks;
 use crate::portion::Rotation;
 use crate::ticks::Ticks;
 
@@ -99,14 +102,14 @@ pub enum Told {
         /// The card.
         card: CardId,
     },
-    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them: told each time. The other organisations' portions went on, and the next beat tries again.
+    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them, or the look there for the offers (of an attempt) that no engine signed did: told each time. The other organisations' portions and looks went on, and the next beat tries again.
     NotWorked {
         /// The organisation.
         organisation: OrganisationId,
         /// The failure.
         failure: Failure,
     },
-    /// The beat failed, as given, before any organisation's portion, or as it renewed its lease, after which it took up nothing more: told each time, and the next beat tries again.
+    /// The beat failed, as given, before any organisation's portion or look, or as it renewed its lease, after which it took up nothing more: told each time, and the next beat tries again.
     Failed(Failure),
     /// An effect that the organisation's card owes was not performed: told each time. The card is due as it was.
     NotPerformed {
@@ -130,12 +133,13 @@ pub async fn run<E: Engine>(
 ) {
     let mut stop = pin!(stop);
     let mut mine = None;
+    let mut looks = Looks::default();
     let mut rest = None;
     let mut rotation = Rotation::default();
     let mut standing_by = false;
     ticks.tick().await;
     loop {
-        match beat(engine, &mut mine, &mut rest, &mut rotation).await {
+        match beat_after(engine, &mut mine, &mut looks, &mut rest, &mut rotation).await {
             Ok(Beat::StandsBy) => {
                 if !standing_by {
                     standing_by = true;

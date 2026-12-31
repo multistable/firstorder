@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The signature that an engine keeps beside a work order, on Postgres, held to each clause of the port's suite; and the migration that keeps it: what it makes of the offers (of an attempt) that a release before left, what it grants, and the half of a signature that the table refuses.
+//! The signature that an engine keeps beside a work order, on Postgres, held to each clause of the port's suite; and the migration that keeps it: what is read after it of the offers (of an attempt) that a release before left, what it grants, and the half of a signature that the table refuses.
 
 use firstorder_flow_infrastructure::{HISTORY, migrate};
-use flow_ports::suite;
+use flow_ports::Attempts as _;
+use flow_ports::suite::{self, Stores as _};
 use pg::{Failure as Postgres, TestDatabase, Unmigrated};
 
 use crate::empty::{DatabaseRole, Empty, ours, texts};
@@ -33,16 +34,28 @@ async fn an_order_written_anew_has_no_signature() {
     empty.remove().await.unwrap();
 }
 
-/// The card of an offer (of an attempt) that a release before this one left, which signs none, is due once this one's migrations ran, so that the engine signs the offer; and no other card's due time changes.
+/// The cards of an organisation whose offers (of an attempt) no pool claimed and no engine signed are read once each, by their ids, and no other's.
 ///
-/// Scenario: an empty database runs the flow's migrations before the fourteenth, and is given by hand the attempts of four cards: offers of the card 1, which has no due time, of the card 2, due in the year 2200 and failing since the year 2000, and of the card 3, due in the year 2000; and one of the card 4 that a pool claimed, due in the year 2200. It then runs every migration, and the due times are read, with which of the four orders are signed.
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role, as which the engine looks for them.
 ///
 /// Expected behavior:
-/// - the cards 1 and 2 are due now, the card 2 failing since when it was, and the card 3 since when it was due;
-/// - the card 4 is due when it was;
-/// - none of the four is signed.
+/// - each outcome that the clause's doc lists.
 #[tokio::test]
-async fn the_cards_of_the_offers_that_a_release_before_left_are_due() {
+async fn the_cards_of_the_offers_that_no_engine_signed_are_read_once_by_their_ids() {
+    let empty = Empty::create().await.unwrap();
+    suite::the_cards_of_the_offers_that_no_engine_signed_are_read_once_by_their_ids(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// The offers (of an attempt) that a release before this one left, which signs none, are read as unsigned once this one's migrations ran, for the engine that claims the lease to sign, and the run itself changes when no card is due: the engines of that release still work beside it, and leave such offers after it too.
+///
+/// Scenario: an empty database runs the flow's migrations before the fourteenth, and is given by hand the attempts of four cards: offers of the card 1, which has no due time, of the card 2, due in the year 2200 and failing since the year 2000, and of the card 3, due in the year 2000; and one of the card 4 that a pool claimed, due in the year 2200. It then runs every migration; the cards of the unsigned offers are read, as the platform's database role, and then the due times.
+///
+/// Expected behavior:
+/// - the cards 1, 2 and 3 have an unsigned offer, and the card 4 has none;
+/// - each card is due when it was, and failing since when it was: the card 1 at no time.
+#[tokio::test]
+async fn the_offers_that_a_release_before_left_are_read_as_unsigned() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
     empty.migrated_below(14).await.unwrap();
     empty
@@ -65,25 +78,27 @@ async fn the_cards_of_the_offers_that_a_release_before_left_are_due() {
     migrate(empty.database(), TestDatabase::ROLES)
         .await
         .unwrap();
-    let read = texts(
+    let unit = ours(empty.served()).begin().await.unwrap();
+    let (unit, unsigned) = empty.attempts().unsigned(unit).await.unwrap();
+    empty.finish(unit).await;
+    let due = texts(
         &empty,
-        "SELECT concat_ws(' ', right(runs.card::text, 1),
-            CASE WHEN due_at > now() - interval '1 hour' AND due_at <= now() THEN 'now'
-                ELSE to_char(due_at AT TIME ZONE 'UTC', 'YYYY') END,
-            'failing', coalesce(to_char(failing_since AT TIME ZONE 'UTC', 'YYYY'), 'never'),
-            'signed', num_nonnulls(signed_by, signature))
-        FROM runs JOIN attempts USING (org, card) ORDER BY 1",
+        "SELECT concat_ws(' ', right(card::text, 1), to_char(due_at AT TIME ZONE 'UTC', 'YYYY'),
+            'failing', coalesce(to_char(failing_since AT TIME ZONE 'UTC', 'YYYY'), 'never'))
+        FROM runs ORDER BY 1",
     )
     .await;
     empty.remove().await.unwrap();
 
+    let unsigned: Vec<_> = unsigned.iter().map(ToString::to_string).collect();
+    let cards = [1, 2, 3].map(|n| format!("00000000-0000-0000-0000-{n:012}"));
+    assert_eq!(unsigned, cards);
     assert_eq!(
-        read,
+        due,
         [
-            "1 now failing never signed 0",
-            "2 now failing 2000 signed 0",
-            "3 2000 failing never signed 0",
-            "4 2200 failing never signed 0",
+            "2 2200 failing 2000",
+            "3 2000 failing never",
+            "4 2200 failing never",
         ]
     );
 }

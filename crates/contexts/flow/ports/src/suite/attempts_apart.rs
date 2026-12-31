@@ -62,10 +62,10 @@ pub async fn one_turn_has_an_attempt_in_each_of_two_organisations_apart<S: Store
 
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of the attempts' side, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: `acme` and `beta` each keep as offered the attempt of their card 1's turn 1, and a pool of each claims that of their turn 2. `acme`'s store is handed a unit of `beta` for each of its nine calls, then a unit bound to none for each: to lock the card 1's attempts, to say where an offer goes, to read the card's offer, to keep one of the turn 3 as offered, to keep a signature of that of the turn 1 and to remove it, to stop that of the turn 2, to keep that its claim lapsed and to remove that as gone. None of the units took a lock, so that six of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's attempts are read.
+/// Scenario: `acme` and `beta` each keep as offered the attempt of their card 1's turn 1, and a pool of each claims that of their turn 2. `acme`'s store is handed a unit of `beta` for each of its ten calls, then a unit bound to none for each: to lock the card 1's attempts, to say where an offer goes, to read the card's offer, to read the cards whose offers are not signed, to keep one of the turn 3 as offered, to keep a signature of that of the turn 1 and to remove it, to stop that of the turn 2, to keep that its claim lapsed and to remove that as gone. None of the units took a lock, so that six of the calls would refuse one for its order too, were its organisation not asked first. Last, each organisation's attempts are read.
 ///
 /// Expected behavior:
-/// - each of the eighteen calls is `Misused` of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the twenty calls is `Misused` of [`NOT_THE_ATTEMPTS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - each organisation has its two attempts, as they were.
 ///
 /// # Panics
@@ -98,6 +98,7 @@ pub async fn a_unit_that_is_not_the_attempts_organisations_is_misused<S: Stores>
         met.push(attempts.lock_attempts(begun().await, card).await.err());
         met.push(attempts.offer_to(begun().await).await.err());
         met.push(attempts.offer_of(begun().await, card).await.err());
+        met.push(attempts.unsigned(begun().await).await.err());
         let offered = order(ORGANISATION, 1, 1, 1).attempt_ref();
         let written = attempts.keep_signature(begun().await, offered, &first);
         met.push(written.await.err());
@@ -127,7 +128,7 @@ pub async fn a_unit_that_is_not_the_attempts_organisations_is_misused<S: Stores>
     }
 
     let refused = Some(Failure::Misused(NOT_THE_ATTEMPTS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 18]);
+    assert_eq!(met, vec![refused; 20]);
     assert_eq!(read, vec![vec![Attempt::Offered, Attempt::Claimed]; 2]);
 }
 

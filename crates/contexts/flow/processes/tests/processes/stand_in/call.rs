@@ -13,6 +13,10 @@ pub(crate) enum Call {
     Hold(Option<LeaseNumber>),
     /// `renew`, for the lease.
     Renew(LeaseNumber),
+    /// `organisations_followed`.
+    Places,
+    /// `make_unsigned_due`, for the lease.
+    Look(LeaseNumber),
     /// `organisations_with_work`.
     Working,
     /// `take`, for the lease.
@@ -43,6 +47,8 @@ impl Call {
         match self {
             Self::Hold(_) => true,
             Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
             | Self::Untaken(_)
@@ -63,6 +69,8 @@ impl Call {
             Self::Follow(_, _) => true,
             Self::Hold(_)
             | Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
             | Self::Untaken(_)
@@ -82,6 +90,8 @@ impl Call {
             Self::Advance(_, _) => true,
             Self::Hold(_)
             | Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
             | Self::Untaken(_)
@@ -101,6 +111,8 @@ impl Call {
             Self::GiveBack(_) => true,
             Self::Hold(_)
             | Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
             | Self::Untaken(_)
@@ -120,6 +132,8 @@ impl Call {
             Self::Keep(_, _) => true,
             Self::Hold(_)
             | Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
             | Self::Untaken(_)
@@ -139,6 +153,8 @@ impl Call {
             Self::Perform(_, card) => Some(card),
             Self::Hold(_)
             | Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
             | Self::Untaken(_)

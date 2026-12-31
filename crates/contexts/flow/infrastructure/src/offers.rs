@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The statements of the attempts' side that read an offer (of an attempt) back whole and keep its engine's signature, each in a unit of the board's store of the organisation: [`PostgresAttempts`](crate::PostgresAttempts) calls them, once it has checked that the unit is its organisation's.
+//! The statements of the attempts' side that read an offer (of an attempt) back whole, read which cards have one that no engine signed and keep its engine's signature, each in a unit of the board's store of the organisation: [`PostgresAttempts`](crate::PostgresAttempts) calls them, once it has checked that the unit is its organisation's.
 
 use flow_ports::{Failure, KeptOffer};
 use pg::Transaction;
@@ -44,6 +44,24 @@ pub(crate) async fn offer_of(
         offered: time(row.offered)?,
         is_signed: row.is_signed,
     }))
+}
+
+/// Reads in `unit` each card of the organisation `org` that has an offer (of an attempt) which no pool claimed and which has no signature, once, by ascending id, and locks none.
+///
+/// # Errors
+///
+/// [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+pub(crate) async fn unsigned(unit: &mut Transaction, org: &str) -> Result<Vec<CardId>, Failure> {
+    let ids = sqlx::query_scalar!(
+        "SELECT DISTINCT card FROM attempts
+        WHERE org = $1 AND runner IS NULL AND signature IS NULL
+        ORDER BY card",
+        org
+    )
+    .fetch_all(unit.connection())
+    .await
+    .map_err(|error| of(&error))?;
+    Ok(ids.into_iter().map(CardId::from_uuid).collect())
 }
 
 /// Writes in `unit`, beside the work order of `attempt` that the organisation `org` keeps, the signature of `signed` and the key that made it, where that order is the text of `signed`, byte for byte.

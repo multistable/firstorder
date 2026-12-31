@@ -56,6 +56,10 @@ impl Attempts for Noted {
         self.real.offer_of(unit, card).await
     }
 
+    async fn unsigned(&self, unit: Unit) -> Result<(Unit, Vec<CardId>), Failure> {
+        self.real.unsigned(unit).await
+    }
+
     async fn keep_signature(
         &self,
         unit: Unit,
