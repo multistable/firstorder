@@ -8,7 +8,7 @@ use std::num::NonZeroU16;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::access::{GrantGiven, GrantRevoked, OrgCreated};
+use crate::access::{GrantGiven, GrantRevoked, IdentityLinked, IdentityUnlinked, OrgCreated};
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
     CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardOwnerSet, CardReopened,
@@ -149,6 +149,12 @@ pub enum Event {
     /// Objects of the policy were written or removed, and the policy took its next number.
     #[serde(rename = "policy.changed")]
     PolicyChanged(PolicyChanged),
+    /// A member was bound to the identity by which they sign in.
+    #[serde(rename = "identity.linked")]
+    IdentityLinked(IdentityLinked),
+    /// A member was unbound from the identity by which they signed in.
+    #[serde(rename = "identity.unlinked")]
+    IdentityUnlinked(IdentityUnlinked),
 }
 
 impl Event {
@@ -195,6 +201,8 @@ impl Event {
         ("card.owner_set", NonZeroU16::MIN),
         ("org.created", NonZeroU16::MIN),
         ("policy.changed", NonZeroU16::MIN),
+        ("identity.linked", NonZeroU16::MIN),
+        ("identity.unlinked", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -253,6 +261,8 @@ impl Event {
             Self::CardOwnerSet(_) => Self::at::<38>(),
             Self::OrgCreated(_) => Self::at::<39>(),
             Self::PolicyChanged(_) => Self::at::<40>(),
+            Self::IdentityLinked(_) => Self::at::<41>(),
+            Self::IdentityUnlinked(_) => Self::at::<42>(),
         }
     }
 
@@ -335,6 +345,16 @@ impl Sample for Event {
             PolicyChanged::samples()
                 .into_iter()
                 .map(Self::PolicyChanged),
+        );
+        all.extend(
+            IdentityLinked::samples()
+                .into_iter()
+                .map(Self::IdentityLinked),
+        );
+        all.extend(
+            IdentityUnlinked::samples()
+                .into_iter()
+                .map(Self::IdentityUnlinked),
         );
         all
     }
