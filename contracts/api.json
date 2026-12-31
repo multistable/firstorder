@@ -1724,6 +1724,55 @@
         }
       }
     },
+    "/v1/orgs/{org}/asks": {
+      "get": {
+        "operationId": "asks.list",
+        "description": "Lists a page of what waits for the caller on the open cards that they may read, the one put first first: each ask that is not settled and is for its card's reporter or its engineer, where they are that person, or for everyone, where they own the card, reported it, hold it or are its engineer. With `card` it lists every ask of that card that is not settled, whomever it waits for. Beside the page stand the total, every board that holds one, and `place`, the log's last line at the reading. An ask on a board that the policy hides is listed as any other. One that is private stands without its words where the caller may not read them. Where more follow, the page's `after` says after which ask the next begins: ask again with it, and with the rest of the query as it was.",
+        "security": [
+          {
+            "token": [
+              "card.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/asks-of-card"
+          },
+          {
+            "$ref": "#/components/parameters/limit"
+          },
+          {
+            "$ref": "#/components/parameters/after-ask"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "asks-page.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "asks-page.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/feed": {
       "get": {
         "operationId": "feed.read",
@@ -2360,6 +2409,25 @@
         "in": "query",
         "required": false,
         "description": "The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest.",
+        "schema": {
+          "type": "string",
+          "pattern": "^0*[1-9][0-9]*$"
+        }
+      },
+      "asks-of-card": {
+        "name": "card",
+        "in": "query",
+        "required": false,
+        "description": "The one open card whose asks the list holds, by its id: every one that is not settled, whomever it waits for. Without it the list is of the asks that wait for the caller, on every open card that they may read.",
+        "schema": {
+          "$ref": "asks-page.json#/$defs/CardId"
+        }
+      },
+      "after-ask": {
+        "name": "after",
+        "in": "query",
+        "required": false,
+        "description": "The ask after which the page begins, the one put first first, by the number of the line that put it: the `after` of the page before, which holds its place though that ask was settled since. Without it the page begins at the one put first.",
         "schema": {
           "type": "string",
           "pattern": "^0*[1-9][0-9]*$"

@@ -429,6 +429,8 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/up.json",
             "contracts/card-view.json",
             "contracts/cards-page.json",
+            "contracts/asks-page.json",
+            "contracts/ask-view.json",
             "contracts/committed.json",
             "contracts/feed.json",
             "contracts/feed-page.json",

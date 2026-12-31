@@ -6,13 +6,14 @@
 use std::fmt::{self, Display, Formatter};
 
 use super::cards::CARDS;
-use super::{feed, listed, policy, pools, runners, settings, tags};
+use super::{asked, feed, listed, policy, pools, runners, settings, tags};
 use crate::access::Permission;
 
 /// The rows of the table, by the collection that they are of. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
 const TABLE: &[&[Endpoint]] = &[
     listed::ROWS,
     CARDS,
+    asked::ROWS,
     feed::ROWS,
     settings::ROWS,
     tags::ROWS,
@@ -29,7 +30,7 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `cards`, `feed`, `settings`, `tags`, `policy` or `pools`.
+    /// The collection that it is of, as its path says it: `cards`, `asks`, `feed`, `settings`, `tags`, `policy` or `pools`.
     pub collection: &'static str,
     /// What it does there: a command's name, `read`, `list`, `make`, or `runner-` and the name of a call that a pool's runner (of a pool) makes. No two rows of a collection have one act.
     pub act: &'static str,
@@ -133,6 +134,10 @@ pub enum Query {
     OfTag,
     /// [`OF_TYPE`](super::OF_TYPE): the type whose cards alone a list holds.
     OfType,
+    /// [`OF_CARD`](super::OF_CARD): the card whose asks alone, whomever they wait for, a list of asks holds.
+    AsksOfCard,
+    /// [`AFTER`](super::AFTER): the ask after which a page of a list of asks begins, by the number of the line that put it.
+    AfterAsk,
 }
 
 /// What an endpoint takes beside its path and its query.

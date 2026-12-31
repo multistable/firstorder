@@ -7,11 +7,11 @@ use firstorder_wire::{Generated, Listing, Sample, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    API, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CARD_VIEW, CARDS_PAGE, COMMANDS, COMMITTED,
-    DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING,
-    MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN,
-    POLICY, POLICY_CHECK, POOL_RUNNER, POOLS, READY, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS,
-    SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
+    API, ASK_VIEW, ASKS_PAGE, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CARD_VIEW, CARDS_PAGE,
+    COMMANDS, COMMITTED, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY, EVENTS, FEED,
+    FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID,
+    PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUNNER, POOLS, READY, RECEIPT,
+    REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -78,6 +78,8 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/ready.json", READY),
         ("contracts/card-view.json", CARD_VIEW),
         ("contracts/cards-page.json", CARDS_PAGE),
+        ("contracts/asks-page.json", ASKS_PAGE),
+        ("contracts/ask-view.json", ASK_VIEW),
         ("contracts/committed.json", COMMITTED),
         ("contracts/feed.json", FEED),
         ("contracts/feed-page.json", FEED_PAGE),
@@ -282,7 +284,7 @@ fn line_at(field: &str, n: u64) -> Value {
 ///
 /// Expected behavior:
 /// - in the events', the commands', the receipt's, `serve`'s sayings', the plan's, a work order's, an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards, a board's as an object, the settings', the tags', a pool's calls', a pool's as an object, `dev replay`, the listing, `permission list`, `feed` and the whole policy's, only the scalar's number has neither;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards and one of the asks, an ask's, a board's as an object, the settings', the tags', a pool's calls', a pool's as an object, `dev replay`, the listing, `permission list`, `feed` and the whole policy's, only the scalar's number has neither;
 /// - each planted number is found.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded() {
@@ -298,6 +300,8 @@ fn each_whole_number_in_a_contract_is_bounded() {
         SERVE_SAYINGS,
         CARD_VIEW,
         CARDS_PAGE,
+        ASKS_PAGE,
+        ASK_VIEW,
         COMMITTED,
         DEV_REPLAY,
         BOARDS,
@@ -333,6 +337,8 @@ fn each_whole_number_in_a_contract_is_bounded() {
             Vec::new(),
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             Vec::new(),
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
+            vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
             vec!["/$defs/Scalar/anyOf/0".to_owned()],
