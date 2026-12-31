@@ -32,7 +32,7 @@ const TWO_WAIT: &str = "DO $$ BEGIN
 END $$";
 
 impl Program {
-    /// Begins a unit that shares the attempt 1 of the card 1, as the read of its order does, and returns it: it holds the attempt until it is finished.
+    /// Begins a unit that shares the attempt 1 of the card 1, as the read of its card does, and returns it: it holds the attempt until it is finished.
     async fn sharing(&self) -> Transaction {
         let unit = self.both.board(self.seconds).begin().await.unwrap();
         let attempts = self.both.attempts();

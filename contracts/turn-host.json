@@ -1,12 +1,91 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "What the endpoints of a turn host take and answer, each a definition: `ReportCall` and `EndCall`, what `report` and `end` take; and, named for each endpoint, the whole answer that it writes: `OrderAnswered`, which holds the work order of the attempt that the turn host runs, `ReportAnswered` and `EndAnswered`, beside `Refused`, that of a request that was refused.",
+  "description": "What the endpoints of a turn host take and answer, each a definition: `ReportCall` and `EndCall`, what `report` and `end` take; and, named for each endpoint, the whole answer that it writes: `CardAnswered`, which holds the card that the turn works on, as `card-view.json` states a card, `ReportAnswered` and `EndAnswered`, beside `Refused`, that of a request that was refused.",
   "title": "TurnHost",
   "$defs": {
-    "HandedOrder": {
+    "TurnCard": {
       "type": "object",
-      "additionalProperties": true,
-      "description": "A work order as it came: an object kept whole, every field and their order, with whatever its reader does not know, which an order written again from what was read would lose. Its fields are kept, and not its bytes: a number may be written in another form, as `1.50` is as `1.5`, and one of more digits than the program holds is rounded. Which bytes of an order a signature covers is not settled, so nothing may be signed over an order's bytes yet. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at."
+      "properties": {
+        "card": {
+          "$ref": "#/$defs/CardView",
+          "description": "The card, as the turn may read it. Every text of it stands without hidden text, so that a mark that says that one holds some speaks of the text as it was given. A text that has no such mark is told without it too."
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OnCard"
+          },
+          "description": "Everyone whom the card names by their actor, each once, in the order of their actors' ids."
+        },
+        "through": {
+          "$ref": "#/$defs/Seq",
+          "description": "The number of the last line of the log that is about the card, as it was read."
+        }
+      },
+      "required": [
+        "card",
+        "people",
+        "through"
+      ],
+      "description": "A card as the endpoint `GET /v1/orgs/{org}/turns/{card}/{turn}/card` answers it to a turn that works on it, with whom it names and how far it was read."
+    },
+    "CardView": {
+      "$ref": "card-view.json#/$defs/CardView"
+    },
+    "ActorId": {
+      "type": "string",
+      "format": "uuid",
+      "description": "An actor's id: a person's, an agent's, an automation's or the platform's."
+    },
+    "OnCard": {
+      "type": "object",
+      "properties": {
+        "actor": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Their actor, as the card names them."
+        },
+        "name": {
+          "type": "string",
+          "description": "Their name. Absent where the policy in force lists no person of that actor."
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Part"
+          },
+          "description": "Their parts on the card, in one order: reporter, engineer, owner, creator, holder. Empty for whoever only wrote on it, or settled or set something there."
+        }
+      },
+      "required": [
+        "actor",
+        "parts"
+      ],
+      "description": "Whoever a card names, with their name and their parts on it."
+    },
+    "Part": {
+      "description": "What a person is to a card, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `reporter`: Asked for it. `engineer`: Answers for its work. `owner`: Answers for what it asks, and for whether the outcome is right. `creator`: Created it. `holder`: Holds it, so that no agent acts on it.",
+      "type": "string",
+      "examples": [
+        "reporter",
+        "engineer",
+        "owner",
+        "creator",
+        "holder"
+      ],
+      "x-known-values": {
+        "reporter": "Asked for it.",
+        "engineer": "Answers for its work.",
+        "owner": "Answers for what it asks, and for whether the outcome is right.",
+        "creator": "Created it.",
+        "holder": "Holds it, so that no agent acts on it."
+      }
+    },
+    "Seq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later."
     },
     "NextAction": {
       "type": "object",
@@ -72,7 +151,7 @@
       ],
       "description": "A value that is written as one word of a command line."
     },
-    "OrderAnswered": {
+    "CardAnswered": {
       "type": "object",
       "properties": {
         "ok": {
@@ -90,7 +169,7 @@
           "description": "The arguments that it ran with. Absent where it took none."
         },
         "result": {
-          "$ref": "#/$defs/HandedOrder",
+          "$ref": "#/$defs/TurnCard",
           "description": "What it answers."
         },
         "next_actions": {
@@ -256,13 +335,6 @@
       ],
       "description": "How a turn ended, of what the turn host of its attempt says, a closed set: that a turn is lost is the program's word alone."
     },
-    "Seq": {
-      "type": "integer",
-      "format": "uint64",
-      "minimum": 1,
-      "maximum": 9007199254740991,
-      "description": "A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later."
-    },
     "EndCall": {
       "type": "object",
       "properties": {
@@ -276,7 +348,7 @@
         },
         "read_through": {
           "$ref": "#/$defs/Seq",
-          "description": "The last line (of the log) about the card that its session read, by its `seq`. Absent where it names none. One that is past what the program gave the attempt is taken as the last that it gave."
+          "description": "The last line (of the log) about the card that its session read, by its `seq`. Absent where it names none. One that is past the start of its turn is taken as that start, the last that the program knows the attempt was given: nothing is kept of the later line that a read of the card tells."
         }
       },
       "required": [

@@ -36,6 +36,11 @@ const ON_ITS_ROW_ALONE: &str = "DO $$ BEGIN
     ASSERT NOT EXISTS (SELECT FROM events WHERE body LIKE '%Narwhalwords%'), 'a line holds it';
 END $$";
 
+/// The status of each answer that hands no token: of the pool's registering and of its claim that names the attempt; of the card, which is not there, and of the report, by the first token, of the card alone by the near one, and of both by the one given anew; of the card's creation, of the card then, and of the attempt's return and the runner's retiring; and of a text that is too long, and of three requests that take no attempt token.
+const STATUSES: [u16; 15] = [
+    200, 200, 404, 200, 404, 404, 200, 200, 200, 200, 200, 422, 401, 401, 401,
+];
+
 /// The server prints no token and no words of a request, at its most talkative level, whether it answers the request or refuses it.
 ///
 /// Scenario: a test database is brought to the program's tables with a card due long ago that the board does not hold, so that the engine writes a log line; the program's front serves on it, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, and a token of the reporter's that has ended is kept; the card 1 is created by the first token with a title of marked words, read, and sent a comment of marked words; two asks of marked words are put on it, of which one is answered in marked words and the other withdrawn for a reason of marked words, and it is read again, with the answer and the reason in what is answered; then are refused: a comment whose body is no JSON, and one whose body is JSON of another shape, each of marked words; a command whose name is a marked word; a read whose `{card}` is a marked word, and a comment to a `{card}` that is another; a read by a made-up token, and one by the ended token; reads, and comments, whose `{card}` is the made-up token, and the ended one; and reads whose `{org}` is the made-up token, the ended one, and a marked word; both are stopped.
@@ -155,11 +160,12 @@ fn printed(running: Running) -> [String; 2] {
 
 /// An attempt token is in the answer that hands it alone, of a `claim` or of a report: no other answer holds it, of the calls that a pool makes of the attempt, of what the token opens or of an endpoint that is shown the token and refuses it, and no line that either part prints, at its most talkative level. Nor does any of them, or what a report tells the engine, hold what the report says that its turn does, which is an agent's own text.
 ///
-/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`; a pool `main` and its live token are kept by hand, and an attempt is offered to it. A runner registers, and claims twice, each time saying that its pool holds nothing, as where the first answer was lost; it claims once more, saying that it holds the attempt; the attempt's work order is asked for, and a report is made of it, by the first token, by one that the test writes, which ends in ten minutes, and by the one that the answer to that report gives anew, each saying by a marked word what the turn does; and the runner returns the attempt as crashed, and retires. A report by the first token says what the turn does by the marked words six times over, which is longer than such a text may be. Then the first token is shown, as a call's token, to `register`, to a read of a card and to a read of the list of the cards; and it is put in the place of a card and of an organisation by the laptop's token; both are stopped.
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`; a pool `main` and its live token are kept by hand, and an attempt is offered to it. A runner registers, and claims twice, each time saying that its pool holds nothing, as where the first answer was lost; it claims once more, saying that it holds the attempt; the attempt's card, which the board does not hold, so that what arrives stays as it came, is asked for, and a report is made of the attempt, by the first token, by one that the test writes, which ends in ten minutes, and by the one that the answer to that report gives anew, each saying by a marked word what the turn does; the laptop creates the card, which is asked for once more; and the runner returns the attempt as crashed, and retires. A report by the first token says what the turn does by the marked words six times over, which is longer than such a text may be. Then the first token is shown, as a call's token, to `register`, to a read of a card and to a read of the list of the cards; and it is put in the place of a card and of an organisation by the laptop's token; both are stopped.
 ///
 /// Expected behavior:
 /// - each of the first two claims is answered with the attempt under a token, the second under another than the first;
-/// - each read of the work order and each report is answered, 200, as the attempt is live then, and the second report is given a token that is none of the others;
+/// - each report is answered, 200, as the attempt is live then, and so is the last read of the card, each earlier one being refused, 404, as the card is not there;
+/// - the second report is given a token that is none of the others;
 /// - the row of the attempt keeps what the reports said that the turn does, and nothing that arrived, no line (of the log), no answer and nothing that either part printed holds it, the refusal, 422, of the text that is too long among them;
 /// - the list of the cards refuses the token as the read of a card does, 401, by one error and one fix;
 /// - no token is in any answer but the one that hands it; those to the calls whose address the first was put in are not looked at, since an answer may say its call's address back;
@@ -212,6 +218,7 @@ async fn an_attempts_token_is_in_the_answer_that_hands_it_alone() {
     others.push(read_by_near);
     others.extend(of_its_turn(listen, &order, &anew));
     let kept = test.kept(ON_ITS_ROW_ALONE).await;
+    others.extend(of_its_card(listen, &laptop, &order, &anew));
     let mut returned = attempt.clone();
     returned["how"] = json!("crashed");
     others.push(call(&own, "return", &returned));
@@ -228,7 +235,7 @@ async fn an_attempts_token_is_in_the_answer_that_hands_it_alone() {
     test.remove().await.unwrap();
 
     let statuses: Vec<u16> = others.iter().map(|(status, _)| *status).collect();
-    assert_eq!(statuses, [vec![200; 9], vec![422], vec![401; 3]].concat());
+    assert_eq!(statuses, STATUSES);
     assert_eq!(kept, Ok(()));
     let [.., (_, card), (_, cards)] = others.as_slice() else {
         panic!("a card and the cards were read by the token");
@@ -258,7 +265,21 @@ fn held_by_none(secrets: &[String], texts: &[String]) {
     }
 }
 
-/// Asks at `listen`, by the attempt token `shown`, for the work order of the turn that `order` is of, and then reports that its attempt has spent nothing and that the turn does [`DOING`], and returns what each answers.
+/// Creates by `laptop` at `listen` the card of the turn that `order` is of, asks for it by the attempt token `shown`, and returns what each answers.
+fn of_its_card(
+    listen: SocketAddr,
+    laptop: &str,
+    order: &WorkOrder,
+    shown: &str,
+) -> [(u16, Value); 2] {
+    let card = order.card.to_string();
+    let created = create(listen, laptop, "create-1", &card, "fo", "Export the log");
+    let path = format!("/v1/orgs/{LOCAL}/turns/{card}/{}/card", order.turn);
+    let read = http(listen, "GET", &path, &pairs(&by(shown, None)), "");
+    [created, read]
+}
+
+/// Asks at `listen`, by the attempt token `shown`, for the card of the turn that `order` is of, and then reports that its attempt has spent nothing and that the turn does [`DOING`], and returns what each answers.
 fn of_its_turn(listen: SocketAddr, order: &WorkOrder, shown: &str) -> [(u16, Value); 2] {
     let says = json!({ "doing": DOING, "spend": { "usd_micros": 0 } });
     told_of_its_turn(listen, order, shown, &says)
@@ -274,7 +295,7 @@ fn told_of_its_turn(
     let turn = format!("/v1/orgs/{LOCAL}/turns/{}/{}", order.card, order.turn);
     let signed = by(shown, None);
     let asks = [
-        ("GET", "order", String::new()),
+        ("GET", "card", String::new()),
         ("POST", "report", says.to_string()),
     ];
     asks.map(|(method, act, body)| {
