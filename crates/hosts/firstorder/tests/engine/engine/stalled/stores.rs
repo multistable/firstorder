@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stores of an engine that stops at a call: each passes every call to the real one, and the calls of all of them are counted by one stall, which has the engine wait at the call that the test named.
 //!
-//! Five stores are wrapped, the board's, the flow's, those of the attempts and of the effects, and the flow's cell, and so is what gives the engine its parts in one organisation. Access's store and the board's cell are not: a beat calls each once, for a read, and the instants before that read and after it are those of the wrapped calls that come before it and after it.
+//! Five stores are wrapped, the board's, the flow's, those of the attempts and of the effects, and the flow's cell, and so is what gives the engine its parts in one organisation. Access's store and the board's cell are not. A beat calls the board's cell as it looks which organisations have work, and access's store each time that it reads the policy in force to judge by, as it does to advance a card, to begin a try of an effect and to settle one. Each such call is a read, and the instants before it and after it are those of the wrapped calls that come before it and after it.
 
 mod flow;
 
