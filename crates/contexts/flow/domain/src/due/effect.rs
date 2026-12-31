@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-//! An effect (an act owed outside) as its row holds it, and what a try makes of it: when a try may begin and when it ends by the row alone, whether what comes back from one still stands, and when the effect is due again, whether its try did what it was to do, failed, was never settled or could not begin.
+//! An effect (an act owed outside) as its row holds it, and what a try makes of it: when a try may begin and when it ends by the row alone, whether what comes back from one still stands, when the effect is due again, whether its try did what it was to do, failed, was never settled or could not begin, and what its card's log is told of one whose tries have failed for an hour.
 
-use wire::Time;
 use wire::board::CardId;
+use wire::flow::{EffectFailed, OwedAct};
+use wire::{Open, Time};
 
 use super::again_at;
 
 /// How long one try of an effect may take, in seconds, from the time of the unit that begins it: 3 minutes, more than one asking of the forge for a card's few pulls takes. Nothing of a try is kept from its end on, and one that nothing settled by then failed there, so that an effect whose program died falls due by itself.
 pub const TRY_SECONDS: u32 = 180;
+
+/// How long the tries of an effect fail, in seconds, before its card's log is told so: an hour, past what a forge that is away for a while takes.
+pub const TOLD_AFTER_SECONDS: u32 = 3_600;
 
 /// The id of an effect's row, which names it alone: one that is owed anew, once its row was removed, has another.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -27,15 +31,17 @@ impl EffectId {
     }
 }
 
-/// What an effect does outside. Each kind says what makes a repeat of it safe, since a try whose answer was lost is made again. Nor is what a try answered enough to know what it did: one that its caller cut at its end is answered as late, though the act was done outside, and though the unit that settled it may have been kept just before. The effect's row and the card's log say what was kept, and the outside alone says what was done.
+/// What an effect does outside. Each kind says what makes a repeat of it safe, since a try whose answer was lost is made again; and what makes an ask that comes late safe, since a program that froze once it kept that a try began, and before it asked, asks when it wakes, though a newer try still runs or was settled by then, or the card owes the act no more. So two asks of one effect may be outside at once, and a look outside before the act does not tell either of the other. Nor is what a try answered enough to know what it did: one that its caller cut at its end is answered as late, though the act was done outside, and though the unit that settled it may have been kept just before. The effect's row and the card's log say what was kept, and the outside alone says what was done.
+///
+/// Whether its card owes the act is one judgement of the kind's, asked by the unit that begins a try, before the outside is, and by the unit that settles the try. That of the reading leaves a card that is closed owing it until the advance that retires the card's run: a kind that writes outside adds to its own what its act asks of the card, as that it is open, since a try may begin before that advance comes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EffectKind {
-    /// It reads the card's pulls from the forge. A repeat is safe, since a read changes nothing there, and only a state that the log does not hold is written.
+    /// It reads the card's pulls from the forge. A repeat is safe, and so is an ask that comes late, since a read changes nothing there, and only a state that the log does not hold is written.
     ReadPulls,
 }
 
 impl EffectKind {
-    /// Every kind that this program performs.
+    /// Every kind that this program performs, each once. The store reads the rows of these alone, so an effect of a kind left out is never tried.
     pub const ALL: [Self; 1] = [Self::ReadPulls];
 
     /// Returns the number that the store keeps of the kind: a number, once given, is never another kind's.
@@ -50,6 +56,13 @@ impl EffectKind {
     #[must_use]
     pub fn of(number: i16) -> Option<Self> {
         Self::ALL.into_iter().find(|kind| kind.number() == number)
+    }
+
+    /// Returns what the kind does, as a line (of the log) says it: no two kinds say one act, so that of two effects of a card that fail from one time neither is taken for the other's line.
+    const fn said(self) -> OwedAct {
+        match self {
+            Self::ReadPulls => OwedAct::ReadPulls,
+        }
     }
 }
 
@@ -164,5 +177,16 @@ impl KeptEffect {
     pub fn hurried(self, at: Time) -> Option<Self> {
         let waits = self.ends.is_none() && self.failing_since.is_none() && at < self.due;
         waits.then_some(Self { due: at, ..self })
+    }
+
+    /// Returns the line (of the log) that the failure at `at` of a try owes the effect's card, given the effect as that failure leaves it: `effect.failed`, with the time from which its tries fail, once they have failed for [`TOLD_AFTER_SECONDS`]. None before that, and none of an effect that does not fail. It is the same line at every later failure, until a try does what it was to do; so whoever writes it writes it once, by finding it in the card's log.
+    #[must_use]
+    pub fn told(&self, at: Time) -> Option<EffectFailed> {
+        let since = self.failing_since?;
+        let told = since.plus_seconds(TOLD_AFTER_SECONDS) <= at;
+        told.then(|| EffectFailed {
+            effect: Open::Known(self.kind.said()),
+            since,
+        })
     }
 }
