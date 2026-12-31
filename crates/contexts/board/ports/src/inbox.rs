@@ -95,7 +95,7 @@ pub enum ArrivalKind {
     Gone,
     /// A pool gave an attempt back.
     Return,
-    /// The forge sent a delivery. An engine of a release before this kind takes no such arrival, and none that arrived after it, as it leaves each kind that it does not know. So nothing may keep one before every engine of the cell knows the kind.
+    /// The forge sent a delivery. An engine of a release before this kind takes no such arrival, and none that arrived after it, as it leaves each kind that it does not know. So whoever deploys a cell gives its front the secret of the forge's app, without which it keeps none, only once every engine of the cell knows the kind.
     Delivery,
 }
 

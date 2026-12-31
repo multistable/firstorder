@@ -2,7 +2,7 @@
 
 [`manifest.json`](manifest.json) is the app through which firstorder is to reach repositories on GitHub: the rights that it asks for, the events that it hears, and the two addresses of the program's that GitHub calls. Whoever runs firstorder registers an app of their own from it, by the five steps below.
 
-**Nothing uses an app yet,** and [what is not built](#what-is-not-built-yet) says what is missing: one that is registered today can be looked at, and does nothing. This page says what each right is asked for.
+**An app does nothing yet,** and [what is not built](#what-is-not-built-yet) says what is missing: the program can take the deliveries of one that is registered today, and keeps none of them. This page says what each right is asked for.
 
 Every team that installs an app approves its whole list of rights, and is asked again when a right is added, so the list stands in this one file. **The list may still grow before the first release,** and an app that was registered by then would have to ask for the new right too.
 
@@ -43,7 +43,7 @@ An owner of the organisation at GitHub does this. Someone who may manage all of 
 4. **Keep its keys.** On the app's own page, make a private key and a client secret. Put both in your secret store, and then delete the file that GitHub downloaded with the key. Write down the app's id and its client id, which are no secrets.
 5. **Install it** on the repositories that you choose, and authorise it: GitHub asks for both by one button.
 
-**What the program is then given.** The secret of the deliveries goes to the front, which checks each delivery with it, and the client secret to the engine, which trades a consent's code with it: [the chart of a cell](../../charts/firstorder/README.md#the-keys-by-holder) names the value of each. The private key is to go to the engine alone, through a key service. None of this is taken yet, as [the last section](#what-is-not-built-yet) says, so keep them in your secret store.
+**What the program is then given.** The secret of the deliveries goes to the front, which checks each delivery with it, and the client secret to the engine, which trades a consent's code with it: [the chart of a cell](../../charts/firstorder/README.md#the-keys-by-holder) names the value of each. The private key is to go to the engine alone, through a key service. The front takes the first today, once [the chart's page](../../charts/firstorder/README.md#the-keys-by-holder) says that it may be given. Nothing takes the others yet, as [the last section](#what-is-not-built-yet) says, so keep them in your secret store.
 
 ## What each right is for
 
@@ -72,6 +72,6 @@ An owner of the organisation at GitHub does this. Someone who may manage all of 
 
 ## What is not built yet
 
-- **Nothing takes a delivery.** No endpoint answers at `/v1/deliveries/github`: the program refuses each delivery with the status 422, and GitHub's page of the app shows it as failed.
+- **No delivery is kept.** A front that was given the secret answers at `/v1/deliveries/github`, and tells GitHub's deliveries by it. But nothing says yet which organisation of the program's an installation of the app is for. So each delivery that names an installation is answered with the status 503 and the code `no_route`, and GitHub's page of the app shows it as failed. A front that was given no secret answers each with 404 and `no_object`. [The answers](../../docs/spec/landing.md#laws) stand in one table, under law 24.
 - **Nothing takes a consent.** None answers at `/v1/installations/callback/github` either. So the fifth step ends at a refusal of the program's, with the status 422 and the words "No endpoint answers `GET /v1/installations/callback/github`." The app is installed all the same, and you did nothing wrong.
-- **Nothing acts as the app.** The program takes neither its key nor its ids. `serve` takes neither of the two secrets, so a part to which the chart passes one does not start.
+- **Nothing acts as the app.** The program takes neither its key nor its ids. `serve` takes no client secret, so an engine to which the chart passes one does not start.

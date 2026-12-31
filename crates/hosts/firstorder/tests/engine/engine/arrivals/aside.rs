@@ -118,7 +118,7 @@ async fn an_arrival_for_a_card_that_holds_an_unread_line_is_set_aside_at_its_thi
     assert_eq!((next, claims), (Ok(taken(2)), 1));
 }
 
-/// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, by which what is told of an attempt fails for the policy and not for itself.
+/// What is no failure of the next arrival's is not counted as one: that the lease is another's, or that the policy in force does not read, since nothing that is told of an attempt can be taken then, whatever it says.
 ///
 /// Scenario: the attempt of a card is told to be claimed, and the arrival's body is written by hand as `{}`. The engine fails to take it twice, and keeps each failure; it keeps one more for a lease that another engine's followed; then, for that later lease, one while the last policy kept, which is written by hand, does not read. One that reads is then kept, and the engine fails once more.
 ///

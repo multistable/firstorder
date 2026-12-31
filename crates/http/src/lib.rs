@@ -12,6 +12,8 @@
 //!
 //! Then the context does what is asked. A part of the path that names a thing of the organisation's, as a card or a tag, is no step of these: the use case reads it, after the body, beside what the store holds, so that its refusal comes last. The steps that no function here names are the context's own, and each `api` takes them in their place in this order. So nothing of a body is read, or asked for, of a caller whom the endpoint does not know, and such a caller learns nothing of what the organisation has.
 //!
+//! One endpoint reads its body before its caller is known, since what shows who called is the signature of that body: the one that the forge sends its deliveries to, which landing's `api` serves in an order of its own, with bounds of its own on what a caller has it hold.
+//!
 //! [`shown`] is the one place that reads whose a request is from its headers: a cookie of a person's session would be read there, with the check of where the request came from, and nowhere else.
 //!
 //! An answer is the envelope that every command answers, or lines, for a page of the feed. A refusal is a [`Stop`], whole with its fix, and is answered with the HTTP status of its class. A path or a method that no endpoint holds is answered by [`nowhere`].
