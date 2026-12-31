@@ -12,6 +12,8 @@
 //!
 //! Then the context does what is asked. A part of the path that names a thing of the organisation's, as a card or a tag, where it does not decide whether the token opens the endpoint, is no step of these: the use case reads it, after the body, beside what the store holds, so that its refusal comes last. The steps that no function here names are the context's own, and each `api` takes them in their place in this order. So nothing of a body is read, or asked for, of a caller whom the endpoint does not know, and such a caller learns nothing of what the organisation has.
 //!
+//! An endpoint is mounted by [`endpoint`], and its work ends in one of two ways, as its context chooses. Under [`whole`] it runs to its end though its caller goes, which is right where the same request sent again must be answered as the first was kept, or where a failure must be logged whoever is still there to be told. Under [`ended`] it ends with its caller, which is right where the caller's going may give the work up, as that of a call that waits.
+//!
 //! [`shown`] is the one place that reads whose a request is from its headers: a cookie of a person's session would be read there, with the check of where the request came from, and nowhere else.
 //!
 //! An answer is the envelope that every command answers, or lines, for a page of the feed. A refusal is a [`Stop`], whole with its fix, and is answered with the HTTP status of its class. A path or a method that no endpoint holds is answered by [`nowhere`].
@@ -19,6 +21,7 @@
 //! A request that the program failed is answered as a [`bug`], by the failure's code and never by its sentence, and [`refused`] writes the one log line of it, at `error`: the organisation, the endpoint and the code. No other line is written here, and no line holds a header's value, a word of a body, or a text of the path but the id of an organisation, at any level.
 
 mod answer;
+mod mount;
 mod read;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -27,4 +30,5 @@ pub use answer::{
     Asked, ELSEWHERE, REPORT, Stop, answered, bug, lines, not_looked_up, nowhere, refused, unended,
     unread,
 };
+pub use mount::{ended, endpoint, whole};
 pub use read::{Named, body, filter, query, shown};
