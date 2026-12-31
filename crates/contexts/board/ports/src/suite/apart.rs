@@ -101,13 +101,15 @@ pub async fn one_card_id_lives_in_two_organisations_each_with_its_own_head_and_n
                 cards: 1,
                 newer: 0,
                 lines: 1,
-                drifted: Vec::new()
+                drifted: Vec::new(),
+                unread: Vec::new(),
             },
             Replay {
                 cards: 2,
                 newer: 0,
                 lines: 3,
-                drifted: Vec::new()
+                drifted: Vec::new(),
+                unread: Vec::new(),
             }
         )
     );

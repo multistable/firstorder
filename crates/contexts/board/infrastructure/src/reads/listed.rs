@@ -13,7 +13,7 @@ use wire::board::{ActorId, BoardId, CardFilter, CardId, CardType, Seq, TagId};
 
 use super::snapshot;
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, number, readable, seq, time};
+use crate::lines::{Readable, Unread, number, seq, time};
 
 /// The columns of a card's row that a list of cards reads, as a row holds them: each absent where no unit has written it, and the type and the engineer where the card has none.
 #[derive(PartialEq, Eq)]
@@ -74,22 +74,30 @@ fn unwritten() -> Failure {
 pub(crate) enum Folded {
     /// The card, and its columns.
     Card(Box<Card>, Box<Columns>),
-    /// Nothing: a line that this program cannot read is among them.
+    /// Nothing: a line that a newer program wrote is among them.
     Newer,
+    /// Nothing: a line that does not read is among them, and none that a newer program wrote.
+    Unread,
 }
 
-/// Folds `rows`, a card's lines in the order of its revisions, as [`lines::folded`](crate::lines::folded) does, into the card and the columns that its row keeps. None where they make no card.
+/// Folds `lines`, a card's in the order of its revisions, each as [`parsed`](crate::lines::parsed) read it, into the card and the columns that its row keeps, as [`lines::folded`](crate::lines::folded) folds a card. None where they make no card.
 ///
 /// # Errors
 ///
-/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read.
-pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Failure> {
-    let mut entries = Vec::with_capacity(rows.len());
-    for row in rows {
-        match readable(row)? {
-            Readable::Entry(entry) => entries.push(*entry),
-            Readable::Newer { kind: _, v: _ } => return Ok(Some(Folded::Newer)),
+/// [`Failure::Corrupt`] where what a list tells of the card would be written as no JSON.
+pub(crate) fn folded(
+    lines: impl IntoIterator<Item = Result<Readable, Unread>>,
+) -> Result<Option<Folded>, Failure> {
+    let (mut entries, mut unread) = (Vec::new(), false);
+    for line in lines {
+        match line {
+            Ok(Readable::Entry(entry)) => entries.push(*entry),
+            Ok(Readable::Newer { kind: _, v: _ }) => return Ok(Some(Folded::Newer)),
+            Err(Unread { seq: _, kind: _ }) => unread = true,
         }
+    }
+    if unread {
+        return Ok(Some(Folded::Unread));
     }
     board_domain::listed(&entries)
         .map(|(card, listed)| {

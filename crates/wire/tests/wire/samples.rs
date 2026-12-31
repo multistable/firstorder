@@ -8,7 +8,9 @@ use firstorder_wire::access::{
     PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
-use firstorder_wire::board::{CardView, CardsPage, Command, Committed, Drifted, Receipt, Replayed};
+use firstorder_wire::board::{
+    CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed,
+};
 use firstorder_wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, HandedOrder,
     RegisterCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
@@ -270,9 +272,9 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         .iter()
         .filter_map(|problems| policy::refusal(&problems.problems))
         .collect();
-    let drifted = Drifted::samples()
+    let found = ReplayFound::samples()
         .iter()
-        .map(|drifted| Refusal::new(Code::Drifted, "A card differs.").with_shape(drifted))
+        .filter_map(ReplayFound::refusal)
         .collect();
     let details = Map::from_iter([("closest".to_owned(), json!(["describe"]))]);
     vec![
@@ -307,7 +309,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<FeedPage>("contracts/feed-page.json"),
         (
             "contracts/dev-replay.json",
-            envelopes(Replayed::samples(), drifted),
+            envelopes(Replayed::samples(), found),
         ),
         plain::<Migrated>("contracts/migrate.json"),
         plain::<OrgCreated>("contracts/org-create.json"),

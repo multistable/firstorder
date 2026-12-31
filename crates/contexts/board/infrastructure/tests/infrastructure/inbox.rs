@@ -218,7 +218,7 @@ async fn an_arrival_of_a_newer_kind_is_read_and_one_whose_trace_does_not_read_is
 /// Scenario: for each of the two, on a fresh database of the board's shape, `acme`'s newest number is kept by hand and the row beside it; the cell's side reads them.
 ///
 /// Expected behavior:
-/// - each read is `Corrupt`, and says what does not read.
+/// - each read is `Corrupt`, and says what does not read, and of the number 0 that it is `beta`'s.
 #[tokio::test]
 async fn a_newest_number_that_does_not_read_as_its_type_is_corrupt() {
     let mut read = Vec::new();
@@ -236,7 +236,7 @@ async fn a_newest_number_that_does_not_read_as_its_type_is_corrupt() {
     }
 
     let corrupt = [
-        "0 is no arrival's number: a number is from 1 to 9007199254740991.",
+        "The newest arrival of the organisation `beta`, 0, is no arrival's number.",
         "`No Id` is no organisation's id: an id is a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens.",
     ];
     assert_eq!(
