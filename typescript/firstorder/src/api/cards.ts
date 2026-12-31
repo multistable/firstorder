@@ -215,7 +215,7 @@ export function note(
   return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
-/** Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. The tag `paused` is refused `reserved_tag`, whoever sends it: `pause` puts it on. It asks the permission `card.tag`. */
+/** Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. The tag `paused` is refused `reserved_tag` to every caller whom the check lets through: `pause` puts it on. It asks the permission `card.tag`. */
 export function tag(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -225,7 +225,7 @@ export function tag(
   return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
-/** Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. The tag `paused` is refused `reserved_tag`, whoever sends it: `resume` takes it off. It asks the permission `card.tag`. */
+/** Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. The tag `paused` is refused `reserved_tag` to every caller whom the check lets through: `resume` takes it off. It asks the permission `card.tag`. */
 export function untag(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
