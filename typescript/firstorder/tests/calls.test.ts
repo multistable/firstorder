@@ -68,12 +68,12 @@ function document(endpoint: unknown): Record<string, unknown> {
 }
 
 /**
- * Each endpoint that the program publishes has a call in the TypeScript client, in the module of its collection.
+ * Each endpoint that the program publishes has a call in the TypeScript client, in the module of its collection or in that of its commands.
  *
- * Scenario: the endpoints of `contracts/api.json` are listed by their names, beside the functions that the committed modules of `src/api/` export.
+ * Scenario: the endpoints of `contracts/api.json` are listed by their names, beside the functions that the committed modules of `src/api/` declare, those of a collection's commands under the collection's name.
  *
  * Expected behavior:
- * - each endpoint has the function of its name, `cards.hand-back` that of `handBack` in `cards.ts`, and no module exports another;
+ * - each endpoint has the function of its name, `cards.read` that of `read` in `cards.ts` and `cards.hand-back` that of `handBack` in `cards-commands.ts`, and no module declares another;
  * - there are endpoints.
  */
 test("each endpoint that the program publishes has a call", async () => {
@@ -87,7 +87,7 @@ test("each endpoint that the program publishes has a call", async () => {
     (await readdir(folder)).map(async (file) => {
       const text = await readFile(new URL(file, folder), "utf8");
       const functions = matched(text, /^export function (\w+)/gmu);
-      return functions.map((name) => `${file.replace(/\.ts$/u, "")}.${name}`);
+      return functions.map((name) => `${file.replace(/(?:-commands)?\.ts$/u, "")}.${name}`);
     }),
   );
 
@@ -169,6 +169,45 @@ export function handBack(
 }
 `,
   ]);
+});
+
+/**
+ * The commands of a collection stand in a module of their own, which the collection's module passes on.
+ *
+ * Scenario: the calls are written of a document that has a command of the deals, whose body the contract `commands.json` states, and, in turn, a read of the deals too and nothing else.
+ *
+ * Expected behavior:
+ * - the module of the commands declares the command's function, and the collection's does not;
+ * - the collection's module declares the read's function where there is one, and gives each of the commands in both cases.
+ */
+test.each([
+  [
+    "with a read",
+    { get: { ...EDIT, operationId: "deals.read", requestBody: undefined } },
+    ["read"],
+  ],
+  ["alone", {}, []],
+])("a collection's commands %s stand in a module of their own", async (_case, others, own) => {
+  const body = { content: { "application/json": { schema: { $ref: "commands.json" } } } };
+  const post = { ...EDIT, requestBody: body };
+  const place = await placed({
+    "seen.json": SIGHTING,
+    "commands.json": { ...SIGHTING, title: "Commands" },
+    "api.json": { ...document(EDIT), paths: { "/deals/{deal}": { post, ...others } } },
+  });
+
+  const modules = await called(place);
+
+  const declared = modules.map(([path, text]) => [
+    path,
+    matched(text, /^export function (\w+)/gmu),
+  ]);
+  expect(declared).toEqual([
+    ["calls/parameters.ts", []],
+    ["calls/deals-commands.ts", ["handBack"]],
+    ["calls/deals.ts", own],
+  ]);
+  expect(modules.at(-1)?.[1]).toContain('\nexport * from "./deals-commands.ts";\n');
 });
 
 /**
