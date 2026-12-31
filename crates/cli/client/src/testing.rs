@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server that stands in for the real one when a test makes calls, answers them and keeps them, written once: the crate hands it up under the feature `testing`, for its own tests, the command line's and the program's. The command line's default program carries a server of its own that no test calls, since it must be a static.
+//! The server that stands in for the real one when a test makes calls, answers them and keeps them, written once: the crate hands it up under the feature `testing`, for its own tests, the command line's, the scripted turn's and the program's. The command line's default program carries a server of its own that no test calls, since it must be a static.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -59,7 +59,7 @@ impl Answering {
         }
     }
 
-    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; for a read of the list of cards, `list`, with each thing that may narrow it, its `after` and its `limit`; for one of the list of asks, `asks`, with its `card`, its `after` and its `limit`; for a read of the feed, `feed`, with its `after` and its `card`; for the read of the policy, which carries nothing, the text `policy` alone; and, for a call of a pool, `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`.
+    /// Returns each call that it was given, in their order, written as JSON: a create's `create` and `key`; a send's `card`, `command`, `key` and `expect`; a read's `read`; for a read of the list of cards, `list`, with each thing that may narrow it, its `after` and its `limit`; for one of the list of asks, `asks`, with its `card`, its `after` and its `limit`; for a read of the feed, `feed`, with its `after` and its `card`; for the read of the policy, which carries nothing, the text `policy` alone; for a call of a pool, `pool`, and what it says under its name, `register`, `claim`, `return` or `retire`; and, for a call of a turn, its `card` and its `turn`, and what it says under its name, `report` or `end`.
     #[must_use]
     pub fn calls(&self) -> Vec<Value> {
         self.calls.borrow().clone()
@@ -91,6 +91,10 @@ impl Transport for Answering {
             Call::Claim { pool, call } => json!({"pool": pool, "claim": call}),
             Call::Return { pool, call } => json!({"pool": pool, "return": call}),
             Call::Retire { pool, call } => json!({"pool": pool, "retire": call}),
+            Call::Report { card, turn, call } => {
+                json!({"card": card, "turn": turn, "report": call})
+            }
+            Call::End { card, turn, call } => json!({"card": card, "turn": turn, "end": call}),
         };
         self.calls.borrow_mut().push(written);
         self.answers.borrow_mut().pop_front().unwrap_or_else(|| {

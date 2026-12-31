@@ -152,6 +152,10 @@ export interface HandedClaim {
    * The attempt's work order, as it came.
    */
   work_order: HandedOrder;
+  /**
+   * When the claim was handed out, by the program's clock. A turn's first attempt reaches its limit once the minutes of its order's limits are over, counted from then. The limit of a later attempt may come sooner than that count says, since its minutes were what was left of the turn's when it was offered, and so may that of a claim that was handed out before; the answer to a report says so. Absent from a release that does not say it.
+   */
+  claimed?: Time;
 }
 
 /**
@@ -165,6 +169,11 @@ export type AttemptToken = string;
 export interface HandedOrder {
   [k: string]: unknown;
 }
+
+/**
+ * An instant, written in RFC 3339 and in UTC.
+ */
+export type Time = string;
 
 /**
  * What a call answers a runner (of a pool) that is not its pool's active one.
