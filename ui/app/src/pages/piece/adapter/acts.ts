@@ -3,7 +3,7 @@
 import * as cards from "firstorder/api/cards";
 import type { Credentials } from "firstorder/send";
 
-import type { Send } from "../../../shell/calls.ts";
+import { actsOn, revisionOf, type Send } from "../../../shell/calls.ts";
 import type { Done } from "../../../shell/port.ts";
 import type { Acts } from "../port.ts";
 import type { Lacking } from "./lacking.ts";
@@ -18,29 +18,27 @@ export function actsOf(
   send: Send,
   lacking: Lacking,
 ): Acts {
-  const { id, brief } = read.card;
-  const to = { org, card: id };
+  const { card } = read;
+  const to = { org, card: card.id };
   const ask = restsOn(read, lacking.reader)?.ask ?? "";
-  // a revision counts from 1, and the server judges a card that has no brief on none
-  const brief_revision = brief?.revision ?? 1;
+  const brief_revision = revisionOf(card);
+  const { answer, accept, takeOver } = actsOn(credentials, to, send);
   const comment = (body: string): Done =>
     send("comment", to, { body }, (at, sent) =>
       cards.comment(credentials, at, { comment: at.key, ...sent }),
     );
   return {
-    answer: (option) =>
-      send("answer", to, { ask, option }, (at, sent) => cards.answer(credentials, at, sent)),
-    accept: () =>
-      send("accept", to, { brief_revision }, (at, sent) => cards.accept(credentials, at, sent)),
+    answer: (option) => answer(ask, option),
+    accept: () => accept(brief_revision),
     // no command asks for a brief to be changed: the words are a comment, which its agent reads
     askForChanges: comment,
     pause: lacking.pause,
     resume: lacking.resume,
-    takeOver: () => send("take", to, {}, (at, sent) => cards.take(credentials, at, sent)),
+    takeOver,
     handBack: () => send("hand back", to, {}, (at, sent) => cards.handBack(credentials, at, sent)),
     clear: lacking.clear,
     close: (why) =>
-      waitsForYes(read.card)
+      waitsForYes(card)
         ? send("decline", to, { brief_revision, reason: why }, (at, sent) =>
             cards.decline(credentials, at, sent),
           )

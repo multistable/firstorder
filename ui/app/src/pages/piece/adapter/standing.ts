@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Where a piece stands, from what the server says of its card.
-import type { AskPut, CardView } from "firstorder/contracts/card-view";
+import type { AskPut, CardView, KnownRole } from "firstorder/contracts/card-view";
 
+import { optionsOf } from "../../../shell/calls.ts";
 import type { Lacking } from "./lacking.ts";
 import type { Standing } from "../port.ts";
 import { lastLine, type PieceRead, textOf } from "./read.ts";
@@ -18,9 +19,14 @@ export function addressee(card: CardView, to: string): string | undefined {
   }
 }
 
+/** Returns whether a card stands in one of these roles, each of them one that the contract knows. */
+function standsIn({ role }: CardView, ...roles: readonly KnownRole[]): boolean {
+  return roles.some((known) => known === role);
+}
+
 /** Returns whether a card waits for a person's yes. Until it has one it ends by a decline, and the server refuses to close it as not planned. */
-export function waitsForYes({ role }: CardView): boolean {
-  return role === "intake" || role === "waiting_for_yes";
+export function waitsForYes(card: CardView): boolean {
+  return standsIn(card, "intake", "waiting_for_yes");
 }
 
 /** An open ask, as it was put, with the instant and the number of the line that put it. */
@@ -50,7 +56,7 @@ export function restsOn(read: PieceRead, reader: string): Open | undefined {
   const open = openAsks(read, "question", reader).filter(({ options }) => options.length > 0);
   return (
     open.find(({ blocking }) => blocking) ??
-    (read.card.role === "needs_person" ? open[0] : undefined)
+    (standsIn(read.card, "needs_person") ? open[0] : undefined)
   );
 }
 
@@ -111,11 +117,7 @@ function asking(read: PieceRead, { reader }: Lacking): Standing | undefined {
         kind: "question",
         asked: ask.asked,
         question: ask.question,
-        options: ask.options.map(({ key, text }) => ({
-          option: key,
-          says: text,
-          recommended: key === ask.recommend,
-        })),
+        options: optionsOf(ask),
       };
 }
 
@@ -133,6 +135,6 @@ export function standingOf(read: PieceRead, lacking: Lacking): Standing | undefi
     return mine ? { kind: "taken-over" } : undefined;
   }
   return (
-    asking(read, lacking) ?? (card.role === "waiting_to_start" ? { kind: "waiting" } : undefined)
+    asking(read, lacking) ?? (standsIn(card, "waiting_to_start") ? { kind: "waiting" } : undefined)
   );
 }
