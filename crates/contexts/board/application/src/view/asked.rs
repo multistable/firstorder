@@ -15,7 +15,7 @@ use wire::board::{
     UnreadableWhy, Waiting,
 };
 use wire::endpoints::LONGEST_ANSWER;
-use wire::log::Event;
+use wire::log::{Entry, Event};
 use wire::policy::Board;
 use wire::{Open, Page, Refusal, Time};
 
@@ -118,7 +118,7 @@ struct Put {
     given: AskPut,
 }
 
-/// Returns `ask`, of a card on `board`, with what its line reads as. A line that puts no ask, though its card keeps it as one that does, is spoilt.
+/// Returns `ask`, of a card on `board`, with what its line reads as.
 fn found(ask: KeptAsk, board: &Board) -> Found {
     let KeptAsk {
         card: id,
@@ -139,15 +139,7 @@ fn found(ask: KeptAsk, board: &Board) -> Found {
         revision,
     };
     let (line, read) = match line {
-        Fed::Line(entry) => {
-            let asked = entry.at;
-            let put = if let Event::AskPut(given) = entry.event {
-                Ok(Put { asked, given })
-            } else {
-                Err(UnreadableWhy::Spoilt)
-            };
-            (entry.seq, put)
-        }
+        Fed::Line(entry) => (entry.seq, put(*entry)),
         Fed::Newer {
             seq,
             card: _,
@@ -161,6 +153,17 @@ fn found(ask: KeptAsk, board: &Board) -> Found {
         } => (seq, Err(UnreadableWhy::Spoilt)),
     };
     Found { line, card, read }
+}
+
+/// Returns the ask that `entry` puts. One that puts none, though its card keeps it as one that does, is spoilt.
+fn put(entry: Entry) -> Result<Put, UnreadableWhy> {
+    if let Event::AskPut(given) = entry.event {
+        return Ok(Put {
+            asked: entry.at,
+            given,
+        });
+    }
+    Err(UnreadableWhy::Spoilt)
 }
 
 /// Returns the lines of those of `asks` whose words `sender` is not shown, by what [`Said`] says of each on its card: the cards of those that are private are read, and access's check is asked who reads private words on a board only where some there would be left out, since each refusal of the check is a line of the program's log. The words of one whose card does not fold are left out, as [`judged_on`] says.
