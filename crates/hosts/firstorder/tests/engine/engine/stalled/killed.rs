@@ -159,7 +159,8 @@ async fn a_line_is_followed_once_however_often_engines_are_killed() {
     };
     assert!(deaths.contains(&"mark_due"), "{deaths:?}");
     let mut pairs = deaths.windows(2);
-    assert!(pairs.any(|two| two == ["keep_due", "finish"]), "{deaths:?}");
+    let step_kept = pairs.any(|two| two == ["await_pool", "finish"]);
+    assert!(step_kept, "{deaths:?}");
     assert_eq!(after, followed);
     assert_eq!(again, followed);
 }
