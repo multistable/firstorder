@@ -139,10 +139,10 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
         Unmade,
         Unmade,
     > { made() };
-    board_api::endpoints(stores)
-        .merge(flow_api::making(parts.clone()))
-        .merge(flow_api::endpoints(parts))
-        .merge(flow_api::turn_endpoints(Credulous, hosts))
+    board_api::endpoints(stores, None)
+        .merge(flow_api::making(parts.clone(), None))
+        .merge(flow_api::endpoints(parts, None))
+        .merge(flow_api::turn_endpoints(Credulous, hosts, None))
 }
 
 /// Sends `request` at `listen`, by a token of `local` of the type that its endpoint takes, which none keeps, and returns the whole of what it answers, its head too.

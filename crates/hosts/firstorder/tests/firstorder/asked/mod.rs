@@ -8,15 +8,18 @@ use access_domain::check::{
     At, Board, CallerGrants, Card, Cited, Denied, Grant, Missing, Resource, Target, check,
 };
 use access_domain::{DefaultRole, Relation, declares};
-use serde_json::json;
+use serde_json::{Value, json};
 use wire::access::{Caller, Connector, Kind, Permission, Role, Surface, Turn};
-use wire::board::{ActorId, BoardId, CardId};
+use wire::board::{ActorId, BoardId, CardId, Via};
 
 /// The table, from this crate's folder.
 const TABLE: &str = "../../contexts/board/domain/tests/domain/table/asked.txt";
 
-/// The callers of the table, each with the actor that they are, or act as: a laptop its person. They are each sort of caller but an automation, whose answers are one refusal and need no table: `the_tables_refuse_an_automation_every_command`, of the board's own tests, and `an_automation_acts_on_no_card`, in `endpoints/automations.rs`, hold them.
-const CALLERS: [(&str, u128); 11] = [
+/// The published language of the log, whose doors are how each sort of caller comes in.
+const EVENTS: &str = include_str!("../../../../../../contracts/events.json");
+
+/// The callers of the table, each with the actor that they are, or act as: a laptop its person, and the engineer at a page the engineer. They are each sort of caller, as `each_sort_of_caller_has_a_row` holds.
+const CALLERS: [(&str, u128); 13] = [
     ("engineer", 1),
     ("owner", 2),
     ("reporter", 3),
@@ -28,6 +31,14 @@ const CALLERS: [(&str, u128); 11] = [
     ("extension", 6),
     ("platform", 7),
     ("connector", 8),
+    ("engineer_at_a_page", 1),
+    ("automation", 9),
+];
+
+/// Each caller that the table names only in the cases where they are asked or answered otherwise than another, beside that other.
+const LIKE: [(&str, &str); 2] = [
+    ("engineer_at_a_page", "engineer"),
+    ("automation", "platform"),
 ];
 
 /// The acts for which a turn is judged as the person whose words it cites.
@@ -55,22 +66,26 @@ fn caller(name: &str) -> Caller {
             live: true,
         })
     };
+    let person = |surface| Caller::Person {
+        actor,
+        role,
+        surface,
+    };
     match name {
+        "engineer" | "owner" | "reporter" | "guest" => person(Surface::CommandLine),
+        "engineer_at_a_page" => person(Surface::Page),
         "engineers_laptop" | "reporters_laptop" => Caller::Laptop { actor, role },
         "build" => turn(Kind::Build),
         "investigation" => turn(Kind::Investigate),
         "extension" => Caller::Extension { actor },
+        "automation" => Caller::Automation { actor },
         "platform" => Caller::Platform { actor },
         "connector" => Caller::Connector {
             connector: Connector::Linear,
             actor,
             role,
         },
-        _ => Caller::Person {
-            actor,
-            role,
-            surface: Surface::Page,
-        },
+        _ => panic!("the caller {name:?} is of no sort"),
     }
 }
 
@@ -95,7 +110,7 @@ fn is_turn(caller: &Caller) -> bool {
     }
 }
 
-/// Returns the one grant of the caller `name`, a laptop's being its person's: the role of their name at the card's board, but `admin` at the organisation for the owner, an engineer's role for the connector's person and a reporter's for the extension; and none for a turn and the platform.
+/// Returns the one grant of the caller `name`, a laptop's being its person's: the role of their name at the card's board, but `admin` at the organisation for the owner and the automation, an engineer's role for the connector's person and a reporter's for the extension; and none for a turn and the platform.
 fn grants(name: &str) -> Vec<Grant> {
     let at_board = |role| {
         vec![Grant {
@@ -104,10 +119,12 @@ fn grants(name: &str) -> Vec<Grant> {
         }]
     };
     match name {
-        "engineer" | "engineers_laptop" | "connector" => at_board(DefaultRole::Engineer),
+        "engineer" | "engineer_at_a_page" | "engineers_laptop" | "connector" => {
+            at_board(DefaultRole::Engineer)
+        }
         "reporter" | "reporters_laptop" | "extension" => at_board(DefaultRole::Reporter),
         "guest" => at_board(DefaultRole::Guest),
-        "owner" => vec![Grant {
+        "owner" | "automation" => vec![Grant {
             role: DefaultRole::Admin,
             at: At::Organisation,
         }],
@@ -276,9 +293,30 @@ fn differ(own: &str, answer: &str) -> &'static str {
     }
 }
 
+/// Each sort of caller has a row, so that one that the program gains is asked here too: each door that the published language has for an act is the door of a caller of [`CALLERS`].
+///
+/// Scenario: the door of each caller is read beside the doors that `contracts/events.json` lists.
+///
+/// Expected behavior:
+/// - the doors are the same, but for `slack`, of a connector, which `linear`, of the other, stands for.
+#[test]
+fn each_sort_of_caller_has_a_row() {
+    let doors: BTreeSet<String> = CALLERS
+        .iter()
+        .map(|(name, _)| caller(name).via())
+        .chain([Via::Slack])
+        .map(|via| json!(via).as_str().unwrap().to_owned())
+        .collect();
+
+    let events: Value = serde_json::from_str(EVENTS).unwrap();
+    let listed = &events["$defs"]["Via"]["x-known-values"];
+    let listed: BTreeSet<String> = listed.as_object().unwrap().keys().cloned().collect();
+    assert_eq!(doors, listed);
+}
+
 /// The check answers every command, from each caller of [`CALLERS`], as the board's table of what each command asks says, so that where it and the board's own tables part is written down.
 ///
-/// Scenario: the table is read by its path. Each of its lines names callers, what they are asked, and the answer of the board's own tables, under a case that says who the card's owner is, to whom its ask is put and whose words are cited; each caller asks the check for each permission of it, with the grants that the table's head states.
+/// Scenario: the table is read by its path. Each of its lines names callers, what they are asked, and the answer of the board's own tables, under a case that says who the card's owner is, to whom its ask is put and whose words are cited; each caller asks the check for each permission of it, with the grants that the table's head states. Two callers that a case does not name are asked as [`LIKE`] says.
 ///
 /// Expected behavior:
 /// - each line has five columns, and its fourth is the check's answer, `ok` or the code that its refusal has: `-` where no permission is asked, since a connector's door makes no check; `newer_card` where what is asked cannot be said; and `taken` for a turn on a card that a person holds, whose guard comes before the check;
@@ -289,40 +327,43 @@ fn the_check_answers_every_command_as_the_golden_file_says() {
     let table = std::fs::read_to_string(&path).unwrap_or_else(|why| {
         panic!("board's table of what each command asks is not at {TABLE}, by which this test reads it: {why}")
     });
-    let mut case = None;
-    let mut answered = 0;
+    let (mut opening, mut lines) = ("", Vec::new());
     for line in table
         .lines()
         .filter(|line| !line.is_empty() && !line.starts_with('#'))
     {
         if line.starts_with('[') {
-            case = Some(Case::read(line));
+            opening = line;
             continue;
         }
-        let case = case.as_ref().unwrap();
         let columns: Vec<&str> = line.split(" | ").collect();
         let [callers, asked, own, answer, how] = columns[..] else {
-            panic!(
-                "a line of the case {:?} has no answer of the check: {line}",
-                case.name
-            );
+            panic!("a line of the case {opening:?} has no answer of the check: {line}");
         };
-        for name in callers.split(' ') {
-            let expected = match asked {
-                "a connector alone" => ("-", "a door of its own"),
-                "unknown" => {
-                    let answer = case.of_no_known_sort(name);
-                    (answer, differ(own, answer))
-                }
-                _ if own == "taken" => ("taken", "-"),
-                permissions => {
-                    let answer = case.answers(name, permissions);
-                    (answer, differ(own, answer))
-                }
-            };
-            assert_eq!((answer, how), expected, "{}: {name}", case.name);
-            answered += 1;
-        }
+        let callers = callers.split(' ');
+        lines.extend(callers.map(|name| (opening, name, [asked, own, answer, how])));
     }
-    assert_eq!(answered, 134 * CALLERS.len());
+    for (name, like) in LIKE {
+        let own = |case| lines.iter().any(|line| (line.0, line.1) == (case, name));
+        let others = lines.iter().filter(|line| line.1 == like && !own(line.0));
+        let others: Vec<_> = others.map(|line| (line.0, name, line.2)).collect();
+        lines.extend(others);
+    }
+    assert_eq!(lines.len(), 134 * CALLERS.len());
+    for (opening, name, [asked, own, answer, how]) in lines {
+        let case = Case::read(opening);
+        let expected = match asked {
+            "a connector alone" => ("-", "a door of its own"),
+            "unknown" => {
+                let answer = case.of_no_known_sort(name);
+                (answer, differ(own, answer))
+            }
+            _ if own == "taken" => ("taken", "-"),
+            permissions => {
+                let answer = case.answers(name, permissions);
+                (answer, differ(own, answer))
+            }
+        };
+        assert_eq!((answer, how), expected, "{}: {name}", case.name);
+    }
 }

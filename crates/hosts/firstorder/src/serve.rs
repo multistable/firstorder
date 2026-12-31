@@ -25,6 +25,7 @@ use axum::response::Response;
 use axum::routing::get;
 use board_infrastructure::PostgresStore;
 use cli::{ListenFlag, Part, Refused, Serve, Serving};
+use firstorder_http::PublicAddress;
 use flow_infrastructure::PostgresFleet;
 use landing_application::Landing;
 use pg::{Address, Bound, Database, Reading};
@@ -283,7 +284,7 @@ fn listens(line: &Saying, saying: &mut dyn FnMut(&Saying) -> bool) -> Result<(),
     ))
 }
 
-/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`] and [`turns::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and its people signed in by `people`, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
+/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`] and [`turns::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and its people signed in from a browser by `people`, whose public address each endpoint is told, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
 ///
 /// # Errors
 ///
@@ -300,8 +301,10 @@ async fn answering(
     let bind = binding(database.clone());
     let calls = pools::each(bind.clone(), keys.clone(), waits);
     let hosts = turns::each(bind.clone(), keys.clone());
+    let public = people.as_ref().map(|people| people.public.clone());
     let signing_in = sign_in::addresses(people, bind.clone());
-    let endpoints = router(stores(bind), calls, keys, hosts, signing_in).with_state(database);
+    let endpoints = router(stores(bind), calls, keys, hosts, signing_in, public);
+    let endpoints = endpoints.with_state(database);
     let (stopping, begun) = oneshot::channel();
     let server = axum::serve(socket, endpoints).with_graceful_shutdown(async move {
         stop.await;
@@ -328,7 +331,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; those of a turn host, which know a token by `keys` and ask `hosts`; the addresses of `signing_in`, at which a person signs in from a browser; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; those of a turn host, which know a token by `keys` and ask `hosts`; the addresses of `signing_in`, at which a person signs in from a browser, and whose sign-in the endpoints take where `public` is the address at which browsers reach the program; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -341,14 +344,16 @@ fn router(
     keys: Keys,
     hosts: impl Fn(&OrganisationId) -> turns::Hosts + Clone + Send + Sync + 'static,
     signing_in: Router,
+    public: Option<PublicAddress>,
 ) -> Router<Database> {
+    let [cards, pool, runner] = std::array::from_fn(|_| public.clone());
     Router::new()
         .route(HEALTH, get(healthz))
         .route(READY, get(readyz))
-        .merge(board_api::endpoints(stores).with_state::<Database>(()))
-        .merge(flow_api::making(calls.clone()).with_state::<Database>(()))
-        .merge(flow_api::endpoints(calls).with_state::<Database>(()))
-        .merge(flow_api::turn_endpoints(keys, hosts).with_state::<Database>(()))
+        .merge(board_api::endpoints(stores, cards).with_state::<Database>(()))
+        .merge(flow_api::making(calls.clone(), pool).with_state::<Database>(()))
+        .merge(flow_api::endpoints(calls, runner).with_state::<Database>(()))
+        .merge(flow_api::turn_endpoints(keys, hosts, public).with_state::<Database>(()))
         .merge(signing_in.with_state::<Database>(()))
         .merge(pages::pages())
         .fallback(nowhere::nowhere)

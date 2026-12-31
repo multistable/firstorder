@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoints of the cards: the path of each and where a router mounts it, their rows of the table, the headers that each reads, the name that a command's query may hold and the one reader of its value, and the most bytes of body that each reads.
 //!
-//! Each path begins `/v1/orgs/{org}`, where `{org}` is the id of the organisation whose cards they are, the one that the caller's token names.
+//! Each path begins `/v1/orgs/{org}`, where `{org}` is the id of the organisation whose cards they are, the one that the caller's credential names.
 
 use std::num::NonZeroU32;
 
 use super::pages::number;
-use super::table::{Address, Answers, Asks, Endpoint, Method, Query, Shape, Takes};
+use super::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Query, Shape, Takes,
+};
 use crate::access::Permission;
 use crate::board::{Command, Create};
 
@@ -155,6 +157,7 @@ pub(super) const CARDS: &[Endpoint] = &[
         act: "read",
         address: CARD_AT,
         asks: Asks::Permission(Permission::CardRead),
+        opened_by: PEOPLE_AND_AUTOMATIONS,
         query: &[],
         takes: Takes::Nothing,
         answers: Answers::Envelope(Shape {
@@ -177,6 +180,7 @@ const fn sending(act: &'static str, asks: Asks, says: &'static str) -> Endpoint 
         act,
         address: COMMAND_AT,
         asks,
+        opened_by: PEOPLE_AND_AUTOMATIONS,
         query: &[Query::Expect],
         takes: Takes::Command(Shape {
             contract: "commands.json",
