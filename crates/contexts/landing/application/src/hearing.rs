@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a delivery (of the forge) tells of a pull, heard and not asked.
 
+use landing_domain::Said;
+use landing_ports::Unreadable;
 use wire::landing::PullRef;
 
 /// What a delivery (of the forge) tells of a pull, as [`Landing::hear`](crate::Landing::hear) answers: that something was done to it, and never what, since who must know that reads the forge.
@@ -12,4 +14,16 @@ pub enum Heard {
     NoPull,
     /// The delivery's body could not be read.
     Unreadable,
+}
+
+impl Heard {
+    /// Returns how the delivery is heard whose body was read as `said`, what it says or why it could not be read. The delivery that is taken in is heard by it, and the one that was kept, so that nothing is kept that would then be heard as no pull.
+    pub(crate) fn of(said: Result<Said, Unreadable>) -> Self {
+        match said {
+            Ok(said) => said.pull().cloned().map_or(Self::NoPull, Self::Pull),
+            Err(Unreadable::NoObject | Unreadable::Missing(_) | Unreadable::Misshapen(_)) => {
+                Self::Unreadable
+            }
+        }
+    }
 }

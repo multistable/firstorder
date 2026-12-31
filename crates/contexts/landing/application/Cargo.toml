@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-landing-application"
-description = "Landing's use cases, as a context above reaches them: the pulls that a card's links name, read from the forge in one asking, the state of each that the card's log is owed, and the pull that a delivery is of."
+description = "Landing's use cases, as a context above reaches them: the pulls that a card's links name, read from the forge in one asking, the state of each that the card's log is owed, and the pull that a delivery is of; and, as an endpoint reaches it, the taking in of a delivery."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,6 +18,12 @@ workspace = true
 testing = ["landing-ports/suite"]
 
 [dependencies]
+# Whose a delivery is: the organisation that a route gives an app's installation to.
+access-application.workspace = true
+# The inbox, which keeps a delivery until the engine takes it.
+board-application.workspace = true
+# A delivery's headers, as they arrive.
+http = { version = "1.4.0", default-features = false }
 landing-domain.workspace = true
 landing-ports.workspace = true
 wire.workspace = true
