@@ -118,6 +118,9 @@ const NOT_ON_CARD: &str = "Cite a comment that stands on the card, by an id that
 const EMPTY_WORDS: &str =
     "Give the words that the refusal names, and send the command again under a new key.";
 
+/// The fix of `leak`, for a person who wrote the words and for a program that sends them.
+const LEAK: &str = "Write it again without it: say which credential it is and where it is kept, never its characters. An example is written as its beginning and `…`. If anybody else saw it, end the key where it was made. Then send the command again; the command's own key may be the same, unless the credential stands in that key.";
+
 /// The fix of `key_reused`.
 const KEY_REUSED: &str = "Send this command under a key that no other command was given.";
 
@@ -195,6 +198,7 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::NotAnOwner => NOT_AN_OWNER,
         Code::NotOnCard => NOT_ON_CARD,
         Code::EmptyWords => EMPTY_WORDS,
+        Code::Leak => LEAK,
         Code::BadRef => of(doing, BAD_REF),
         Code::BadRequest => of(doing, BAD_REQUEST),
         Code::BadKey => BAD_KEY,

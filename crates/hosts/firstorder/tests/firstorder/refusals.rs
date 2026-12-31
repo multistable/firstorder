@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the board's endpoints refuse, as `serve` answers it: the status of each refusal's class, and the order in which a request's steps refuse it. Each refusal's own fix is in `fixes`.
+//! What the board's endpoints refuse, as `serve` answers it: the status of each refusal's class, and the order in which a request's steps refuse it. Each refusal's own fix is in `fixes`; and what a command is refused for since it holds a credential, held to what a transcript is redacted of, in `leaks`.
 
 mod fixes;
+mod leaks;
 
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};

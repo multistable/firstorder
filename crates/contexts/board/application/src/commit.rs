@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A command committed under its key: what its caller asked, permitted by access's check, decided and kept in one unit of the store with its receipt, or answered as the key's receipt says. In `before`, what is read before that unit begins.
+//! A command committed under its key: what its caller asked, permitted by access's check, decided and kept in one unit of the store with its receipt, or answered as the key's receipt says. In `leaking`, what refuses a command that holds a credential, before anything is read or kept; and in `before`, what is read before that unit begins.
 
 mod before;
+mod leaking;
 
 use std::num::NonZeroU32;
 
@@ -21,6 +22,10 @@ use crate::failed::{at_finish, before_finish};
 use crate::in_force::{access_failed, still_in_force};
 use crate::judging::Judging;
 use crate::named::{self, Makes};
+
+pub use leaking::leaks;
+
+use leaking::unleaking;
 
 /// Why an attempt at a command stopped short of its receipt.
 enum Stop {
@@ -144,13 +149,13 @@ pub struct Sent<'a> {
 
 /// Commits what `sender` sent, where access's check permits it on the grants that the command's unit reads by `access`, and answers what it committed: the card, its revision after the command, and the `seq` of each line that it wrote. It is the one way in for a command that a caller sends.
 ///
-/// It locks the caller's key first, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else, where `judging` is not of the policy that the unit reads as the last kept, since another was kept after it was read, it writes nothing and refuses the command `busy`. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses a command to a card that is not there; holds a turn to its own card; reads the caller's grants, with no lock of their own, and asks the check for each permission that the command asks; only then says anything of the card, `stale` first, where its caller expects a revision and the card is at another; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again, one that a newer program may decide otherwise, and a bug. A unit that another unit beat to a card of the same id runs once more, as does a split whose card another unit kept after the split read it. A create that names no board goes to the one that its caller sees, which is found before the unit: where a policy that closes or opens a board is kept in between, the create is refused `busy` as any command is, and where the board found is hidden from its caller by then, since a grant was revoked, it runs once more, so that nobody is told the name of a board that they do not see.
+/// It reads every text of the command, and its key, before it does anything else with them, and refuses a command that holds a credential, whoever sent it, so that the store is handed nothing of it. Then it locks the caller's key, and where the key holds a receipt it answers it, for the same command to the same card, and writes nothing. Else, where `judging` is not of the policy that the unit reads as the last kept, since another was kept after it was read, it writes nothing and refuses the command `busy`. Else it locks the card's board where the command makes cards, then each card that it writes on, in ascending id; reads the time once; refuses a command to a card that is not there; holds a turn to its own card; reads the caller's grants, with no lock of their own, and asks the check for each permission that the command asks; only then says anything of the card, `stale` first, where its caller expects a revision and the card is at another; reads the given facts, decides, and appends what it writes; keeps the receipt last; and finishes. A refused command writes no line, and its refusal is its receipt, but for one that is worth trying again, one that a newer program may decide otherwise, and a bug. A unit that another unit beat to a card of the same id runs once more, as does a split whose card another unit kept after the split read it. A create that names no board goes to the one that its caller sees, which is found before the unit: where a policy that closes or opens a board is kept in between, the create is refused `busy` as any command is, and where the board found is hidden from its caller by then, since a grant was revoked, it runs once more, so that nobody is told the name of a board that they do not see.
 ///
 /// `judging` is the policy that judges it.
 ///
 /// # Errors
 ///
-/// The command's refusal: the domain's, as its receipt holds it; the check's, `not_permitted` or `person_only`, or `no_card` or `bad_ref` where the card or the create's board is hidden from the caller; `stale`; `key_reused`, where the key holds a receipt of another command, one that this program does not know among them, since the command sent is never that one, or of another card; `bad_ref`, where a create is sent to another card than the one that it creates, or names a board that the policy does not state, or none where its caller sees none or several; `busy`, where the store did not answer in time or its connection went, or a policy was kept after `judging` was read, after which the same command sent again under its key may pass, and is kept once at most; and `bug`, where the program broke a bound of its own.
+/// The command's refusal: `leak`, where a text of it or its key holds a credential, which its key keeps nothing of; the domain's, as its receipt holds it; the check's, `not_permitted` or `person_only`, or `no_card` or `bad_ref` where the card or the create's board is hidden from the caller; `stale`; `key_reused`, where the key holds a receipt of another command, one that this program does not know among them, since the command sent is never that one, or of another card; `bad_ref`, where a create is sent to another card than the one that it creates, or names a board that the policy does not state, or none where its caller sees none or several; `busy`, where the store did not answer in time or its connection went, or a policy was kept after `judging` was read, after which the same command sent again under its key may pass, and is kept once at most; and `bug`, where the program broke a bound of its own.
 pub async fn commit<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
@@ -158,6 +163,7 @@ pub async fn commit<S: Store, A: Grants<S::Unit>>(
     sender: &Sender<'_>,
     sent: &Sent<'_>,
 ) -> Result<Committed, Box<Refusal>> {
+    unleaking(sender, sent)?;
     if let Command::Create(create) = sent.command
         && create.id != sent.card.id()
     {

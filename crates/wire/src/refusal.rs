@@ -123,6 +123,8 @@ pub enum Code {
     BadRequest,
     /// A text of the request's body holds a NUL character, which the program's store keeps in no text.
     HoldsNul,
+    /// A text of a command, or its key, reads as holding a credential, whoever sent it: a token of this program's, or one of the other forms that the program knows. The command is not taken, and nothing of it is kept. `details` says where each stands and of which form it is, and never what stands there.
+    Leak,
     /// The command is given no key, or one that is not a key: 1 to 255 characters of visible ASCII.
     BadKey,
     /// A line of input is no recorded case: it is no JSON, names no rule, or holds a value that its rule cannot read, or one by reference.
@@ -231,6 +233,7 @@ impl Code {
         Self::BadRef,
         Self::BadRequest,
         Self::HoldsNul,
+        Self::Leak,
         Self::BadKey,
         Self::NotACase,
         Self::UnknownRule,
@@ -316,6 +319,7 @@ impl Code {
             | Self::BadRef
             | Self::BadRequest
             | Self::HoldsNul
+            | Self::Leak
             | Self::BadKey
             | Self::NotACase
             | Self::UnknownRule
@@ -355,16 +359,6 @@ impl Code {
 }
 
 impl Grows for Code {}
-
-/// A code read where this program knows it equals that code, and one that a newer program wrote equals none.
-impl PartialEq<Code> for Open<Code> {
-    fn eq(&self, code: &Code) -> bool {
-        match self {
-            Self::Known(known) => known == code,
-            Self::Unknown(_) => false,
-        }
-    }
-}
 
 /// One failure. Its class and whether to retry follow from its code, and are never said apart from it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]

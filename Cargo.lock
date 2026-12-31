@@ -1211,6 +1211,7 @@ dependencies = [
  "firstorder-pg",
  "firstorder-postgres-server",
  "firstorder-runner",
+ "firstorder-sessions",
  "firstorder-turn",
  "firstorder-wire",
  "getrandom 0.4.3",
@@ -1353,6 +1354,7 @@ dependencies = [
  "firstorder-board-domain",
  "firstorder-board-infrastructure",
  "firstorder-board-ports",
+ "firstorder-credential-text",
  "firstorder-hidden-text",
  "firstorder-wire",
  "proptest",
@@ -1360,6 +1362,8 @@ dependencies = [
  "serde_json",
  "sha2 0.11.3",
  "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
