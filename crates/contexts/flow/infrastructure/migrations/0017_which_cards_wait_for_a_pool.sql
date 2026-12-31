@@ -23,10 +23,15 @@ CREATE TABLE pooled (
 
 INSERT INTO pooled (org) SELECT DISTINCT org FROM pools;
 
--- A card that a release before this one left does not say whether it waits for a pool. Each that
--- is due at no time, in an organisation that has no pool, is looked at once more, which says it.
-UPDATE runs SET due_at = now()
-WHERE due_at IS NULL AND NOT EXISTS (SELECT FROM pooled WHERE pooled.org = runs.org);
+-- The row of a card that a release before this one kept does not say whether it waits for a
+-- pool. So each card of an organisation that has none is marked as if it did, until an engine
+-- of this release next takes a step of it. One that waits for something else is so looked at
+-- once more than it needs, where the organisation's first pool comes sooner. It is marked and
+-- not made due: an engine of the release before may have the lease still, and would take up a
+-- card that is due, and leave it at no time and unmarked. No statement of that release takes a
+-- mark away.
+UPDATE runs SET no_pool_at = now()
+WHERE NOT EXISTS (SELECT FROM pooled WHERE pooled.org = runs.org);
 
 ALTER TABLE pooled ENABLE ROW LEVEL SECURITY;
 

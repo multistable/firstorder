@@ -23,13 +23,13 @@ async fn a_card_that_found_no_pool_is_due_once_its_organisation_has_one() {
     }
 }
 
-/// The migration that keeps which organisations have a pool is refused, as the one that first granted is, on a database that ran those before it, where its run is not told both of the flow's database roles' names; and it keeps nothing, so that a later run told them keeps each organisation that has a pool, and makes due each card that was due at no time where there is none.
+/// The migration that keeps which organisations have a pool is refused, as the one that first granted is, on a database that ran those before it, where its run is not told both of the flow's database roles' names; and it keeps nothing, so that a later run told them keeps each organisation that has a pool, and that each card of any other waits for one, which no statement of a release before takes away.
 ///
-/// Scenario: an empty database runs the flow's migrations before the seventeenth, told both names. By hand, as a release before kept them, `acme` has two pools and its card 1 is due at no time; `beta` has none, and its card 1 is due at no time and its card 2 in the year 2100. Every migration is then run, told only the callers' name, and told only the platform's; and then told both.
+/// Scenario: an empty database runs the flow's migrations before the seventeenth, told both names. By hand, as a release before kept them, `acme` has two pools and its card 1 is due at no time; `beta` has none, and its card 1 is due at no time and its card 2 in the year 2100. Every migration is then run, told only the callers' name, and told only the platform's; and then told both. Last, by the statement by which the release before keeps what a step leaves, `beta`'s card 2 is due at no time.
 ///
 /// Expected behavior:
 /// - the second run and the third are refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds no seventeenth;
-/// - the fourth runs, and keeps that `acme` alone has a pool; `beta`'s card 1 alone is due by now.
+/// - the fourth runs, and keeps that `acme` alone has a pool; `beta`'s two cards alone wait for one, and still do last; and no card is due by now.
 #[tokio::test]
 async fn a_run_that_keeps_which_organisations_have_a_pool_untold_is_refused_and_keeps_nothing() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
@@ -53,8 +53,16 @@ async fn a_run_that_keeps_which_organisations_have_a_pool_untold_is_refused_and_
         .await
         .unwrap();
     let pooled = texts(&empty, "SELECT org FROM pooled").await;
-    let due = "SELECT org || ' ' || right(card::text, 1) FROM runs WHERE due_at <= now()";
-    let due = texts(&empty, due).await;
+    empty
+        .kept(
+            "INSERT INTO runs (org, card, due_at) VALUES ('beta', '00000000-0000-0000-0000-000000000002', NULL)
+            ON CONFLICT (org, card) DO UPDATE SET due_at = EXCLUDED.due_at, failing_since = NULL",
+        )
+        .await
+        .unwrap();
+    let waiting = "SELECT org || ' ' || right(card::text, 1) FROM runs WHERE no_pool_at IS NOT NULL ORDER BY 1";
+    let waiting = texts(&empty, waiting).await;
+    let due = texts(&empty, "SELECT org FROM runs WHERE due_at <= now()").await;
     empty.remove().await.unwrap();
 
     let refused = Err(Unmigrated::Failed(Postgres::Reported {
@@ -64,5 +72,6 @@ async fn a_run_that_keeps_which_organisations_have_a_pool_untold_is_refused_and_
     assert_eq!([callers_alone, platform_alone], [refused.clone(), refused]);
     assert!(!versions.contains(&17), "a refused run kept {versions:?}");
     assert_eq!(pooled, ["acme"]);
-    assert_eq!(due, ["beta 1"]);
+    assert_eq!(waiting, ["beta 1", "beta 2"]);
+    assert_eq!(due, Vec::<String>::new());
 }
