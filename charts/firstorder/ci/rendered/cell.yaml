@@ -433,7 +433,7 @@ spec:
             - --issuer
             - "https://id.example/cell-one"
             - --client
-            - "cell-one-front"
+            - "cell-one$$front$$(AWS_REGION)"
             - --public-address
             - "https://cell-one.example"
             - --database

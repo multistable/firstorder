@@ -443,7 +443,7 @@ spec:
             - --delivery-secret
             - /etc/firstorder/secrets/delivery-secret
             - --issuer
-            - "https://id.example"
+            - "https://id.example:443/$$one/"
             - --client
             - "1"
             - --public-address

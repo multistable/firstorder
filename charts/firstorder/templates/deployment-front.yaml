@@ -49,11 +49,15 @@ spec:
             - --delivery-secret
             - {{ printf "%s/delivery-secret" (include "firstorder.secrets" .) }}
             {{- end }}
+            {{- /* The cluster reads `args` before the program does: it takes `$(NAME)` for the
+            container's variable of that name, the database's password among them, and `$$` for `$`.
+            So each `$` of the issuer and of the client, the two values here that may hold one, is
+            written twice, and the front is told each as the values give it. */}}
             {{- with .Values.front.signIn }}
             - --issuer
-            - {{ .issuer | quote }}
+            - {{ .issuer | replace "$" "$$" | quote }}
             - --client
-            - {{ .client | quote }}
+            - {{ .client | replace "$" "$$" | quote }}
             - --public-address
             - {{ printf "https://%s" $.Values.host | quote }}
             {{- end }}

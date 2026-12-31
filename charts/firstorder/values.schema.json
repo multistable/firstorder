@@ -65,7 +65,7 @@
           "$ref": "#/definitions/secretKey"
         },
         "signIn": {
-          "description": "Who signs people in from a browser: the issuer, the client that it knows the front as, and where the front reaches it. The three are given together, since the front does not start where it is told one of the first two without the other, and signs nobody in by an issuer that it cannot reach. The front is also told its own public address, which the chart makes of `host`. Where this is not given, nobody signs in from a browser, and the front has no way out at port 443.",
+          "description": "Who signs people in from a browser: the issuer, the client that it knows the front as, and where the front reaches it. The three are given together, since the front does not start where it is told one of the first two without the other, and signs nobody in by an issuer that it cannot reach. The front is also told its own public address, which the chart makes of `host`. Where this is not given, nobody signs in from a browser, and the front reaches nothing outside but its database.",
           "type": "object",
           "additionalProperties": false,
           "required": ["issuer", "client", "outside"],

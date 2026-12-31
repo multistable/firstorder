@@ -1,5 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-# An issuer and no range in which the front reaches it: the front would start, and sign nobody in.
+# An issuer and no range in which the front reaches it, which a policy would render as a rule that
+# names nothing to reach, and so lets the front out to every address at port 443, in the cluster
+# too.
 # Helm says: at '/front/signIn': missing property 'outside'
 front:
   signIn:
