@@ -42,8 +42,9 @@ where
     B: Inbox,
     T: TurnHosts<Unit = B::Unit>,
 {
-    // All that the command needs is read before the attempt is asked for, so that nothing but the
-    // command's own unit stands between that answer and the command.
+    // What the command is judged by is read before the attempt is asked for. A stop is missed that
+    // is kept from that answer until the command's own unit is: through what the board reads first,
+    // that unit's waits for its locks, the card's among them, and one second run of it.
     let caller = caller(parts, bearer).await;
     let unit = begin(&parts.board).await.map_err(Failure::Board)?;
     // The unit wrote nothing, and is dropped.

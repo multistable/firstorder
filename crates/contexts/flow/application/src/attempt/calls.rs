@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a turn host asks for the attempt that it runs, each answered whole, by a unit of the board's store that begins and ends here: a report's and an end's asks whether the attempt is live and keeps what is told; that of the read of a card begins once the board read the card, and asks only that; and so does that of a command, which ends just before the board's own unit commits it. Whoever hands a request on sees first that its token is of the attempt that it names.
+//! What a turn host asks for the attempt that it runs, each answered whole, by a unit of the board's store that begins and ends here: a report's and an end's asks whether the attempt is live and keeps what is told; that of the read of a card begins once the board read the card, and asks only that; and so does that of a command, which ends before the board reads anything for it. Whoever hands a request on sees first that its token is of the attempt that it names.
 
 use std::future::Future;
 
@@ -43,7 +43,7 @@ pub trait TurnCalls: Send + Sync {
 
     /// Sends `acting` for the turn of the attempt that `bearer` is of, while the attempt is live, by the board's one way in, [`commit`](board_application::commit), whose check (of a permission) and whose laws judge it as they judge a person's; and answers what it committed, or why nothing was. The turn sends it as the actor of the agents of its kind (of session), to its own card and to no other, but for a create, which makes one.
     ///
-    /// Whether the attempt is live is asked in a unit that ends just before the board's own begins, and before a receipt is looked for: a stop that is kept between the two finds the command on its way, and the command is written; and a command that is sent again once its attempt was stopped is told that, though the first time was kept.
+    /// Whether the attempt is live is asked in a unit that ends before the board reads anything for the command, a receipt among it. A stop that is kept from that answer until the command's own unit is kept, through what the board reads first, that unit's waits for its locks, the card's among them, and one second run of it, finds the command on its way, and the command is written where the board takes it. A person's take is missed by none: the command's own unit reads the turn's card. And a command that is sent again once its attempt was stopped is told that, though the first time was kept.
     ///
     /// # Errors
     ///
