@@ -4,7 +4,7 @@
 use std::num::NonZeroU32;
 
 use access_application::Store as Access;
-use board_application::{Addressed, Inbox, Sender, Sent, begin, commit};
+use board_application::{Addressed, Inbox, Sender, Sent, acted_on, begin, commit};
 use flow_ports::TurnHosts;
 use wire::access::Caller;
 use wire::board::{Command, CommandKey, Committed};
@@ -55,11 +55,7 @@ where
         Ok(caller) => caller,
         Err(refusal) => return Ok(Err(Untold::Refused(refusal))),
     };
-    let card = if let Command::Create(create) = &acting.command {
-        create.id
-    } else {
-        turn.card
-    };
+    let card = acted_on(turn.card, &acting.command);
     let sender = Sender {
         organisation: &parts.organisation,
         caller: &Caller::Turn(turn),

@@ -38,7 +38,10 @@ pub const END_AT: Address = Address {
 /// The rows of the commands that a turn sends: one for each command that the cards' rows hold, in their order, which takes and answers what that one does, so that a command that is added is a turn's to send too. Which of them a turn may send is no row's to say: whoever judges a person's judges a turn's.
 static SENT: LazyLock<Vec<Endpoint>> = LazyLock::new(|| {
     let of_a_card = CARDS.iter().copied();
-    let commands = of_a_card.filter(|row| matches!(row.takes, Takes::Command(_)));
+    let commands = of_a_card.filter(|row| match row.takes {
+        Takes::Command(_) => true,
+        Takes::Nothing | Takes::Call(_) | Takes::Make(_) => false,
+    });
     commands
         .map(|row| Endpoint {
             collection: "turns",

@@ -52,6 +52,15 @@ pub(crate) const fn makes(command: &Command) -> Makes<'_> {
     }
 }
 
+/// Returns the card that `command` acts on where whoever sends it works on `card`, as a turn does: that one, or, of a create, the one that it makes.
+#[must_use]
+pub const fn acted_on(card: CardId, command: &Command) -> CardId {
+    match makes(command) {
+        Makes::Card(create) => create.id,
+        Makes::Nothing | Makes::Pieces(_) => card,
+    }
+}
+
 /// Returns the cards that `command`, sent to `card`, writes lines on, in ascending id, as the unit locks them: its own, and a split's pieces.
 pub(crate) fn cards(card: CardId, command: &Command) -> BTreeSet<CardId> {
     let mut cards = BTreeSet::from([card]);
