@@ -34,5 +34,7 @@ wire.workspace = true
 # The crate itself, with the feature `testing` for its own tests, under its own name: cargo
 # links a crate's dependency on itself by that name alone.
 firstorder-http = { path = ".", features = ["testing"] }
+# A body that a test gives a frame at a time.
+http-body = { version = "1.1.0", default-features = false }
 # The test's own logger, by which a test reads the log line of a failed request.
 tracing-subscriber.workspace = true
