@@ -268,7 +268,7 @@ test.for(STANDS)("a piece that %s stands so", async ([, [holds, lines], standing
   expect(port.piece.standing).toEqual(standing);
 });
 
-/** The cards that stand as no signed board draws, each with what it holds. */
+/** The cards that give no port, each with what it holds: those that an agent works on, whose turn the server tells no person of whole, and those that stand as no signed board draws. */
 const UNDRAWN: readonly (readonly [string, Held])[] = [
   ["is worked on", [{ role: "working" }, [CREATED]]],
   [
@@ -301,14 +301,16 @@ const UNDRAWN: readonly (readonly [string, Held])[] = [
 ];
 
 /**
- * A piece that stands in a way that no signed board draws gives no port.
+ * A piece gives no port where the server does not say whole how it stands, and where no signed board draws
+ * how it does.
  *
  * Scenario: a card is read that an agent works on, also beside a question that blocks nothing and after
- * a yes; one accepted and not yet moved; one that another person holds; one whose question waits for
- * another; and one that closed with nothing done.
+ * a yes: signed boards draw an agent at work, and no endpoint tells a person how its turn stands. Then
+ * cards are read that no signed board draws: one accepted and not yet moved; one that another person
+ * holds; one whose question waits for another; and one that closed with nothing done.
  *
  * Expected behavior:
- * - each is said to be undrawn, and none is drawn as something else.
+ * - each is said to be undrawn, and none is drawn as something else, nor a fact of it made up.
  */
 test.for(UNDRAWN)("a piece that %s gives no port", async ([, [holds, lines]]) => {
   serve(reading({ ...CARD, ...holds }, lines));
