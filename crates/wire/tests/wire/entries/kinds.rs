@@ -74,5 +74,6 @@ const fn placed(event: &Event) -> usize {
         Event::PolicyChanged(_) => 40,
         Event::IdentityLinked(_) => 41,
         Event::IdentityUnlinked(_) => 42,
+        Event::EffectFailed(_) => 43,
     }
 }

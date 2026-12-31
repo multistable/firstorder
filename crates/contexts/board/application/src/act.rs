@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The platform's acts on a card, with no key, over a unit that a context above opened and locked: its own commands, and what it found of a card's pulls and the lines of a card's turn that flow gives, which are appended undecided. Beside them, the body of a unit, which a commit shares: it reads the time and the given facts, decides and appends.
+//! The platform's acts on a card, with no key, over a unit that a context above opened and locked: its own commands, and what it found of a card's pulls, the lines of a card's turn and the line of an effect that keeps failing, which flow gives, and which are appended undecided. Beside them, the body of a unit, which a commit shares: it reads the time and the given facts, decides and appends.
 
 pub(crate) mod permitted;
 mod turn;
@@ -10,7 +10,7 @@ use board_domain::{Card, Written, decide, decide_platform, evolve};
 use board_ports::{Facts, Failure, Line, Store, Wanted};
 use wire::access::Caller;
 use wire::board::{ActorId, LinkId, LinkKind, PlatformCommand, Seq, Via};
-use wire::flow::{PullClosed, PullMerged, PullOpened};
+use wire::flow::{EffectFailed, PullClosed, PullMerged, PullOpened};
 use wire::landing::PullState;
 use wire::log::Entry;
 use wire::log::Event;
@@ -73,6 +73,15 @@ pub enum Act<'a> {
         /// The platform's actor.
         actor: ActorId,
     },
+    /// The line of an effect, an act that the program owes outside for the card, whose tries have failed for an hour, to `card` as the caller's lock read it, or as the unit's last act on it left it, made by the platform's actor. It is no command, and nothing decides it: it is written as given, whether or not the policy states the card's board. It is no [`TurnLine`], since those say what became of the card's turn, and a card owes an effect whether or not a turn of it runs.
+    EffectFailed {
+        /// The card, as the lock read it or the last act left it.
+        card: &'a Card,
+        /// What the line says.
+        failed: &'a EffectFailed,
+        /// The platform's actor.
+        actor: ActorId,
+    },
 }
 
 impl<'a> Act<'a> {
@@ -92,6 +101,11 @@ impl<'a> Act<'a> {
             | Self::Turn {
                 card,
                 lines: _,
+                actor,
+            }
+            | Self::EffectFailed {
+                card,
+                failed: _,
                 actor,
             } => (card, actor),
         }
@@ -137,7 +151,7 @@ type Caused = (Written, Option<Seq>);
 
 /// Decides `act` in `unit`, a unit that its caller opened, and appends what it writes: it reads the unit's time, decides it, appends its lines, and hands back the card as they left it. A refused act writes nothing, and its unit goes on.
 ///
-/// Its caller has locked the card that it acts on by [`lock`](crate::lock), in the port's order, and may lock its own after the cards and before the time. What the platform found, [`Act::Found`], and the lines of the card's turn, [`Act::Turn`], are decided by nothing, and appended as given. On a card on a board that the policy of `judging` does not state, the platform's command is refused `bug`, and so is what it found, and nothing of either is written; the lines of the card's turn are written there too, since they say what happened, and need nothing of the board.
+/// Its caller has locked the card that it acts on by [`lock`](crate::lock), in the port's order, and may lock its own after the cards and before the time. What the platform found, [`Act::Found`], the lines of the card's turn, [`Act::Turn`], and the line of an effect that keeps failing, [`Act::EffectFailed`], are decided by nothing, and appended as given. On a card on a board that the policy of `judging` does not state, the platform's command is refused `bug`, and so is what it found, and nothing of either is written; the lines of the card's turn and of an effect are written there too, since they say what happened, and need nothing of the board.
 ///
 /// # Errors
 ///
@@ -165,16 +179,44 @@ pub async fn act<S: Store>(
             lines,
             actor: _,
         } => {
-            let (unit, _) = store.now(unit).await?;
             let given = lines.iter().map(|line| line.on(card.id)).collect();
-            let lines = written(judging, platforms(actor), given);
-            let (unit, entries) = store.append(unit, &lines).await?;
+            let (unit, entries) = as_given(store, unit, judging, actor, given).await?;
+            return Ok((unit, Ok(acted(card, entries))));
+        }
+        Act::EffectFailed {
+            card: _,
+            failed,
+            actor: _,
+        } => {
+            let given = Written {
+                card: card.id,
+                event: Event::EffectFailed(failed.clone()),
+            };
+            let given = vec![(given, None)];
+            let (unit, entries) = as_given(store, unit, judging, actor, given).await?;
             return Ok((unit, Ok(acted(card, entries))));
         }
     };
     let acting = Acting::Own { card, own, actor };
     let (unit, answer) = body(store, unit, judging, acting, None).await?;
     Ok((unit, answer.map(|entries| acted(card, entries))))
+}
+
+/// Appends `given` in `unit`, each line as it is and in their order, by `actor`, the platform's, and returns them as the store kept them. Nothing decides them, and `judging` gives them the policy's number alone.
+///
+/// # Errors
+///
+/// The store's failure, as each call of the port says it.
+async fn as_given<S: Store>(
+    store: &S,
+    unit: S::Unit,
+    judging: &Judging,
+    actor: ActorId,
+    given: Vec<Caused>,
+) -> Result<(S::Unit, Vec<Entry>), Failure> {
+    let (unit, _) = store.now(unit).await?;
+    let lines = written(judging, platforms(actor), given);
+    store.append(unit, &lines).await
 }
 
 /// Returns what an act on `card` that wrote `entries` hands back: them, and the card with each of its lines folded in, in their order.
