@@ -58,7 +58,7 @@ pub struct Card {
     pub pieces: Vec<CardId>,
     /// Its tags, by id.
     pub tags: BTreeMap<TagId, TagAdded>,
-    /// Who paused it, and when, where it carries the tag [`PAUSED`](wire::policy::PAUSED) in effect.
+    /// Who put the tag [`PAUSED`](wire::policy::PAUSED) on it, and when, where it carries that tag in effect.
     pub paused: Option<Paused>,
     /// Its links, by id.
     pub links: BTreeMap<LinkId, LinkAdded>,
@@ -88,10 +88,10 @@ pub enum Decision {
     Declined,
 }
 
-/// Who paused a card, and when: the actor and the time of the line that put the tag of a pause on it.
+/// Who put the tag of a pause on a card, and when: the actor and the time of the line that did, a pause's of the card, or a split's of a card that carried it, of which this one is a piece.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Paused {
-    /// Who paused it.
+    /// Who put the tag on this card, by a pause or by a split of a card that carried it.
     pub by: ActorId,
     /// When.
     pub at: Time,

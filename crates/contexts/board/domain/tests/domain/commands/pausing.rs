@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's pause and its resume: what each writes, what a second pause is told of the first, and that no other command puts the tag `paused` on a card or takes it off.
+//! A card's pause and its resume: what each writes, what a second pause is told of the first, what a split of a paused card puts on its pieces, and that no other command names the tag `paused`.
 
 use firstorder_board_domain::{Attempt, Card, Declared, Given, Setter, decide, evolve};
-use serde_json::json;
+use serde_json::{Value, json};
 use wire::Code;
 use wire::access::{Caller, Kind, Role as PersonRole};
-use wire::board::{Command, Create, Pause, Resume, Tag, TagAdded, TagRemoved, Untag};
+use wire::board::{
+    Close, Closing, Command, Create, Pause, Piece, Resume, Role, Split, Tag, TagAdded, TagRemoved,
+    Untag,
+};
 use wire::log::Event;
 use wire::policy::{Hold, Stops};
 
 use crate::fixtures::{
-    a_bug, ada, at, bug, code_of, declared, engineer, entry, given, grace, id, now, pausable,
-    person, turn,
+    a_bug, ada, apply, at, bug, code_of, declared, engineer, entry, given, grace, id, in_role, now,
+    pausable, person, turn,
 };
 
 /// Returns a pause for `reason`, or one that gives none.
@@ -67,6 +70,14 @@ fn met(card: &Card, command: &Command, caller: &Caller, given: &Given) -> Result
         .map_err(|refusal| code_of(&refusal))
 }
 
+/// Returns how many lines a pause of `card` by `caller`, for a reason of their own, writes; or the code and the `details` of its refusal.
+fn paused_again(card: &Card, caller: &Caller) -> Result<usize, (Code, Value)> {
+    let second = pause(Some("It is mine."));
+    decide(Some(card), &second, caller, &pausable(), now())
+        .map(|lines| lines.len())
+        .map_err(|refused| (code_of(&refused), json!(refused)["details"].clone()))
+}
+
 /// A pause puts the tag `paused` on the card in effect, and a resume takes it off, each for the reason that its person gives, where they give one.
 ///
 /// Scenario: an engineer pauses the bug and resumes it once paused, each with a reason, with none, and with one that is white space.
@@ -107,10 +118,7 @@ fn a_pause_puts_the_tag_on_and_a_resume_takes_it_off() {
 fn a_second_pause_writes_nothing_and_is_told_of_the_first() {
     let again = |reason| {
         let grace = person(grace(), PersonRole::Engineer);
-        let (card, second) = (after(&added(reason)), pause(Some("It is mine.")));
-        decide(Some(&card), &second, &grace, &pausable(), now())
-            .map(|lines| lines.len())
-            .map_err(|refused| (code_of(&refused), json!(refused)["details"].clone()))
+        paused_again(&after(&added(reason)), &grace)
     };
     let since = "2026-12-19T11:00:00Z";
 
@@ -127,7 +135,80 @@ fn a_second_pause_writes_nothing_and_is_told_of_the_first() {
     );
 }
 
-/// No command but `pause` puts `paused` on a card, and none but `resume` takes it off, whoever sends it and whatever the policy says of the tag; so an actor whom the tag's `set_by` names gains nothing by it.
+/// A piece of a paused card carries the tag in effect, put there by whoever split the card, and with no reason, since the words of the card's pause are another person's, about another card; and a second pause of the piece is told just that.
+///
+/// Scenario: ada paused the bug, which is working, at eleven, for "The brief is wrong.". At noon grace, an engineer, splits it into the piece 101, and so do her laptop and a build's turn, each from the bug as ada left it; and ada pauses each piece.
+///
+/// Expected behavior:
+/// - each split writes about the piece, after its `card.created`, one line: a `tag.added` of `paused`, not plain, with no reason;
+/// - ada's pause of the piece is refused `already_paused`, whose `details` give noon as `since`, and as `by` grace, where she or her laptop split the card, or the turn's actor; and they give no `reason`.
+#[test]
+fn a_piece_of_a_paused_card_is_paused_by_whoever_split_it_and_for_no_reason() {
+    let bug = in_role(&after(&added(Some("The brief is wrong."))), Role::Working);
+    let split = Command::Split(Split {
+        pieces: vec![Piece {
+            card: id(101),
+            title: "Read the export".to_owned(),
+        }],
+    });
+    let laptop = Caller::Laptop {
+        actor: grace(),
+        role: PersonRole::Engineer,
+    };
+    let splitters = [
+        (person(grace(), PersonRole::Engineer), grace()),
+        (laptop, grace()),
+        (turn(Kind::Build, Attempt::Live), id(50)),
+    ];
+
+    for (splitter, by) in splitters {
+        let written = decide(Some(&bug), &split, &splitter, &pausable(), now()).unwrap();
+        let of_the_piece = written.iter().filter(|line| line.card == id(101));
+        let lines: Vec<&Event> = of_the_piece.map(|line| &line.event).collect();
+        let piece = lines.iter().zip(1..).fold(None, |piece, (event, seq)| {
+            evolve(piece, &entry(seq, &splitter, now(), event))
+        });
+
+        let after_its_making: Vec<&Event> = lines.into_iter().skip(1).collect();
+        assert_eq!(after_its_making, [&added(None)], "{splitter:?}");
+        assert_eq!(
+            paused_again(&piece.unwrap(), &engineer()),
+            Err((
+                Code::AlreadyPaused,
+                json!({ "since": "2026-12-19T12:00:00Z", "by": by })
+            )),
+            "{splitter:?}"
+        );
+    }
+}
+
+/// A closed card is paused, and resumed, as an open one is, since a turn may run on it still.
+///
+/// Scenario: an engineer closes the bug, which is working, as merged; they pause it, and resume it once paused.
+///
+/// Expected behavior:
+/// - the pause writes one `tag.added` of `paused`, not plain;
+/// - the resume writes one `tag.removed` of `paused`.
+#[test]
+fn a_closed_card_is_paused_and_resumed_as_an_open_one_is() {
+    let close = Command::Close(Close {
+        how: Closing::Merged,
+        words: None,
+    });
+    let working = in_role(&bug().0, Role::Working);
+    let (closed, _) = apply(Some(working), &close, &engineer(), now(), &mut 10);
+    let line = entry(20, &engineer(), now(), &added(None));
+    let paused = evolve(closed.clone(), &line).unwrap();
+
+    let by = |card: &Card, command: &Command| met(card, command, &engineer(), &pausable());
+    let to_pause = by(&closed.unwrap(), &pause(None));
+    let to_resume = by(&paused, &resume(None));
+
+    assert_eq!(to_pause, Ok(vec![added(None)]));
+    assert_eq!(to_resume, Ok(vec![removed(None)]));
+}
+
+/// No command that names a tag puts `paused` on a card or takes it off, whoever sends it and whatever the policy says of the tag; so an actor whom the tag's `set_by` names gains nothing by it.
 ///
 /// Scenario: the policy declares `paused`, which an extension and builds set, and then declares it not at all. An engineer, their laptop, a build's turn and that extension each tag the bug `paused`, untag it from the bug that carries it, and create a card with it, but for the build, which creates none. The extension and the laptop pause the bug, and resume the paused one.
 ///

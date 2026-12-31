@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's pause, and the resume that lifts it: the tag [`PAUSED`], whose hold stops the card's turns, put on the card by `pause` and taken off it by `resume`, and by no other command.
+//! A card's pause, and the resume that lifts it: the tag [`PAUSED`], whose hold stops the card's turns, put on the card by `pause` and taken off it by `resume`, and named by no other command. A split of a card that carries it puts it on each piece, as it does every tag.
 
 use serde_json::{Map, Value, json};
 use wire::Code;
@@ -12,7 +12,7 @@ use super::who::{Refused, Who, may, refuse, words};
 use crate::card::Card;
 use crate::given::Given;
 
-/// Refuses a tag that commands of its own put on a card and take off, which [`PAUSED`] alone is, to every other command, whoever sends it.
+/// Refuses a tag that commands of its own put on a card and take off, which [`PAUSED`] alone is, to every other command that names it, whoever sends it.
 ///
 /// # Errors
 ///
@@ -21,7 +21,7 @@ pub(super) fn reserved(id: &TagId) -> Result<(), Refused> {
     if id.as_str() == PAUSED {
         Err(refuse(
             Code::ReservedTag,
-            "The tag `paused` is put on a card by `pause` and taken off it by `resume`, and by no other command.",
+            "The tag `paused` is put on a card by `pause` and taken off it by `resume`, and no other command names it.",
         ))
     } else {
         Ok(())
@@ -83,7 +83,7 @@ fn a_persons(caller: &Caller, act: &str, reason: Option<&str>) -> Result<(), Ref
     reason.map_or(Ok(()), |reason| words(reason, "reason"))
 }
 
-/// Returns what a refusal tells of the pause that stands on `card`, by the line that `added` it: since when, by whom, and why, where that was said.
+/// Returns what a refusal tells of the pause that stands on `card`, by the line that `added` its tag: since when, by whom, whether they paused the card or split the one that it is a piece of, and why, where a pause of the card said it.
 fn standing(card: &Card, added: &TagAdded) -> Map<String, Value> {
     let paused = card.paused.iter();
     let when = paused.flat_map(|paused| [("since", json!(paused.at)), ("by", json!(paused.by))]);

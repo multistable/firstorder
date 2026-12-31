@@ -226,8 +226,12 @@ pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec
     })])
 }
 
-/// Returns the events of each piece of a split, each about the piece: its `card.created`, numbered from the given number in their order, with the card's board, channel, type, priority, reporter, owner, engineer, holder and role; then a `tag.added` of each of the card's tags, as the card carries it, so that what a tag carries stands on every piece. A tag's cap for the day refuses none, since a piece is no new request; and a piece takes no decision of its own.
+/// Returns the events of each piece of a split, each about the piece: its `card.created`, numbered from the given number in their order, with the card's board, channel, type, priority, reporter, owner, engineer, holder and role; then a `tag.added` of each of the card's tags, in effect or plain as the card carries it, so that what a tag carries stands on every piece, and with no reason, since the words that a pause of the card gave are another person's, about another card. A tag's cap for the day refuses none, since a piece is no new request; and a piece takes no decision of its own.
 pub(super) fn pieces(card: &Card, command: &Split, given: &Given) -> Vec<Written> {
+    let tags = card.tags.values().map(|added| TagAdded {
+        reason: None,
+        ..added.clone()
+    });
     (0_u32..)
         .zip(&command.pieces)
         .flat_map(|(offset, piece)| {
@@ -248,7 +252,7 @@ pub(super) fn pieces(card: &Card, command: &Split, given: &Given) -> Vec<Written
                 owner: Some(card.owner),
             });
             std::iter::once(created)
-                .chain(card.tags.values().cloned().map(Event::TagAdded))
+                .chain(tags.clone().map(Event::TagAdded))
                 .map(|event| Written {
                     card: piece.card,
                     event,

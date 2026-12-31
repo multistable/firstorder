@@ -154,7 +154,7 @@ async fn the_tag_paused_is_put_on_by_no_card_tag_and_taken_off_by_no_card_untag(
         );
         assert_eq!(
             error["message"],
-            "The tag `paused` is put on a card by `pause` and taken off it by `resume`, and by no other command.",
+            "The tag `paused` is put on a card by `pause` and taken off it by `resume`, and no other command names it.",
             "{said}"
         );
         assert_eq!(said["fix"], RESERVED_TAG, "{said}");
