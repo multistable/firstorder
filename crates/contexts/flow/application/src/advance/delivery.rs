@@ -17,8 +17,13 @@ use crate::{EngineParts, Failure};
 pub enum Dropped {
     /// It names no pull, as a push's, or is of an event that the program does not read.
     NoPull,
-    /// Its body could not be read. Its event is named here, and nothing of the body is.
-    Unreadable(EventName),
+    /// Its body could not be read. Nothing of the body is said here.
+    Unreadable {
+        /// The name of its event.
+        event: EventName,
+        /// The path of the field at fault; none where the body is no JSON object.
+        field: Option<&'static str>,
+    },
 }
 
 /// Takes `delivery`, which the look found as the arrival numbered `number`, the organisation's next, for the engine whose lease is numbered `lease`, on `parts`, those of the organisation whose inbox holds it.
@@ -47,9 +52,10 @@ where
             (cards.map_err(Failure::Board)?, Taking::Taken(last))
         }
         Heard::NoPull => (Vec::new(), Taking::Dropped(Dropped::NoPull)),
-        Heard::Unreadable => {
+        Heard::Unreadable { field } => {
             let event = delivery.event.clone();
-            (Vec::new(), Taking::Dropped(Dropped::Unreadable(event)))
+            let unreadable = Dropped::Unreadable { event, field };
+            (Vec::new(), Taking::Dropped(unreadable))
         }
     };
     let unit = begin(board).await.map_err(Failure::Board)?;

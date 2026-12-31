@@ -73,8 +73,8 @@ pub enum Told {
         organisation: OrganisationId,
         /// How many it took in the beat, never none.
         count: usize,
-        /// The names of their events.
-        events: BTreeSet<EventName>,
+        /// The name of the event of each, with the path of the field at fault, or with none where its body is no JSON object: each such pair once.
+        deliveries: BTreeSet<(EventName, Option<&'static str>)>,
     },
     /// The engine followed the organisation's log past an unread line: told once at most, after the beat in which the engine goes past it, since a connection lost as the follow's unit finishes, or a beat that is cut after that unit at the program's stop or ended by a panic elsewhere in it, may leave it passed and untold. Its card, where it names one, is due from then on, and each advance of it fails and is told so, and so is each effect that it owes; one that names no card stops nothing. No later line mends it, so a person is to look at it.
     Unread {
@@ -334,7 +334,9 @@ fn tell_dropped(
         if let Ok(Taking::Dropped(dropped)) = took {
             match dropped {
                 Dropped::NoPull => no_pull += 1,
-                Dropped::Unreadable(event) => unreadable.push(event),
+                Dropped::Unreadable { event, field } => {
+                    unreadable.push((event.clone(), *field));
+                }
             }
         }
     }
@@ -348,7 +350,7 @@ fn tell_dropped(
         tell(Told::UnreadableDeliveries {
             organisation: organisation.clone(),
             count: unreadable.len(),
-            events: unreadable.into_iter().cloned().collect(),
+            deliveries: unreadable.into_iter().collect(),
         });
     }
 }

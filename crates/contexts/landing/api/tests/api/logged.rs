@@ -61,7 +61,7 @@ async fn lines_of(endpoint: &Router, body: Body) -> Vec<Value> {
         .collect()
 }
 
-/// A delivery is one log line, with what became of it and the organisation that it is for, where that is known, and nothing of what it holds: a delivery that the program took at `debug`, but for one that does not read, at `warn`; and one that it refused at `info`, with the refusal's code, or with the installation's number where that is nobody's.
+/// A delivery is one log line, with what became of it and the organisation that it is for, where that is known, and nothing of what it holds: a delivery that the program took at `debug`, but for one that does not read, at `warn`, with the path of the field at fault where there is one; and one that it refused at `info`, with the refusal's code, or with the installation's number where that is nobody's.
 ///
 /// Scenario: a delivery with marked words in its path's query, its body, its id, its event, its signature and another header line is sent over a stand-in that says each thing that may become of one; and one to a program that takes no app's deliveries.
 ///
@@ -77,6 +77,8 @@ async fn a_delivery_is_one_line_that_says_what_became_of_it() {
         }
         line
     };
+    let mut misshapen = told("WARN", "unreadable", Some("local"));
+    misshapen["field"] = json!("pull_request.number");
     let refused = |code: &str| json!({ "level": "INFO", "event": "landing.delivery", "outcome": "refused", "code": code });
     let no_route = json!({ "level": "INFO", "event": "landing.delivery", "outcome": "no_route", "installation": 7 });
     let expected = [
@@ -90,10 +92,19 @@ async fn a_delivery_is_one_line_that_says_what_became_of_it() {
         ),
         (Received::NoPull(None), told("DEBUG", "no_pull", None)),
         (
-            Received::Unreadable(Some(local())),
-            told("WARN", "unreadable", Some("local")),
+            Received::Unreadable {
+                organisation: Some(local()),
+                field: Some("pull_request.number"),
+            },
+            misshapen,
         ),
-        (Received::Unreadable(None), told("WARN", "unreadable", None)),
+        (
+            Received::Unreadable {
+                organisation: None,
+                field: None,
+            },
+            told("WARN", "unreadable", None),
+        ),
         (Received::NoRoute(InstallationId::numbered(7)), no_route),
         (
             Received::Unverified(Unverified::NoSignature),

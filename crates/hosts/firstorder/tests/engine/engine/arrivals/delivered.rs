@@ -158,7 +158,7 @@ pub(super) fn body(action: &str) -> Value {
 /// Returns a forge that says that a delivery whose body is `comment` is a comment on pull 1.
 pub(super) fn commented() -> Scripted {
     let mut forge = Scripted::default();
-    let by = Account::Person("ada".parse().unwrap());
+    let by = Some(Account::Person("ada".parse().unwrap()));
     forge.script_delivery("comment", Said::Comment { pull: pull(1), by });
     forge
 }
@@ -198,9 +198,9 @@ async fn a_delivery_brings_forward_the_reading_of_its_own_organisations_linked_c
     assert_eq!(seen, [(Ok(taken(1)), acme), (Ok(Taking::Nothing), beta)]);
 }
 
-/// Each of the five events of GitHub's that name a pull brings forward the reading of that pull, by what GitHub's own body says.
+/// Each of the five events of GitHub's that name a pull brings forward the reading of that pull, by what GitHub's own body says, and so does one whose body names no account that did it, or no latest commit of the pull.
 ///
-/// Scenario: a card is linked to pull 1, which was read at 10 s, open. For each of the events of a pull, a review, a comment, a comment of a thread and a thread, a delivery whose body says that something was done to pull 1 is kept, the engine takes it through the forge on GitHub, 100 s later each time from 20 s on, and the reading is then performed as it is due, which finds the pull open.
+/// Scenario: a card is linked to pull 1, which was read at 10 s, open. For each of the events of a pull, a review, a comment, a comment of a thread and a thread, and then for a thread that was resolved with no sender and a pull that was updated with no head, a delivery whose body says that something was done to pull 1 is kept, the engine takes it through the forge on GitHub, 100 s later each time from 20 s on, and the reading is then performed as it is due, which finds the pull open.
 ///
 /// Expected behavior:
 /// - each is taken, by its number;
@@ -214,15 +214,20 @@ async fn each_event_that_names_a_pull_brings_its_reading_forward() {
     let landing = github();
 
     let mut seen = Vec::new();
-    for (n, (event, action)) in (1..).zip([
-        ("pull_request", "synchronize"),
-        ("pull_request_review", "submitted"),
-        ("issue_comment", "created"),
-        ("pull_request_review_comment", "created"),
-        ("pull_request_review_thread", "resolved"),
+    let (mut unsent, mut headless) = (body("resolved"), body("synchronize"));
+    unsent["sender"] = Value::Null;
+    headless["pull_request"]["head"] = Value::Null;
+    for (n, (event, body)) in (1..).zip([
+        ("pull_request", body("synchronize")),
+        ("pull_request_review", body("submitted")),
+        ("issue_comment", body("created")),
+        ("pull_request_review_comment", body("created")),
+        ("pull_request_review_thread", body("resolved")),
+        ("pull_request_review_thread", unsent),
+        ("pull_request", headless),
     ]) {
         let seconds = 100 * n - 80;
-        both.delivered(n, event, &body(action).to_string()).await;
+        both.delivered(n, event, &body.to_string()).await;
         let took = both.hears(seconds, lease, &landing).await;
         seen.push((took, both.readings().await));
         let effect = both.owing().await;
@@ -230,17 +235,17 @@ async fn each_event_that_names_a_pull_brings_its_reading_forward() {
     }
     both.remove().await;
 
-    let each = (1..).zip([80, 180, 280, 380, 480]);
+    let each = (1..).zip([80, 180, 280, 380, 480, 580, 680]);
     let each = each.map(|(n, due)| (Ok(taken(n)), vec![(card(1), at(due))]));
     assert_eq!(seen, each.collect::<Vec<_>>());
 }
 
 /// A delivery that names no pull, or whose body does not read, is taken and dropped: it brings nothing forward, says why, is no longer in the inbox, and holds back none after it.
 ///
-/// Scenario: a card is linked to pull 1, which was read at 10 s, open. Five deliveries are kept, each read through the forge on GitHub: a commit's status on the pull's own commit; an event that the program does not read, whose body names pull 1; a comment on an issue; a pull's event whose body leaves out the pull; and a review's whose body is no JSON. The engine takes five times from 20 s on, and once more.
+/// Scenario: a card is linked to pull 1, which was read at 10 s, open. Five deliveries are kept, each read through the forge on GitHub: a commit's status on the pull's own commit; an event that the program does not read, whose body names pull 1; a comment on an issue; a pull's event whose body leaves out the pull and its repository; and a review's whose body is no JSON. The engine takes five times from 20 s on, and once more.
 ///
 /// Expected behavior:
-/// - the first three are dropped as naming no pull, and the last two as unreadable, each by its event's name;
+/// - the first three are dropped as naming no pull, and the last two as unreadable, each by its event's name: the fourth for the repository's name, which is read before the pull's number, and the last for no field;
 /// - the reading is due at 910 s, as it was;
 /// - the inbox holds nothing that is not taken, the engine's place is at 5, and the last taking finds nothing.
 #[tokio::test]
@@ -274,7 +279,10 @@ async fn a_delivery_that_names_no_pull_or_does_not_read_is_taken_and_dropped() {
     let due = both.readings().await;
     both.remove().await;
 
-    let unread = |event: &str| Taking::Dropped(Dropped::Unreadable(event.parse().unwrap()));
+    let unread = |event: &str, field| {
+        let event = event.parse().unwrap();
+        Taking::Dropped(Dropped::Unreadable { event, field })
+    };
     let no_pull = || Taking::Dropped(Dropped::NoPull);
     assert_eq!(
         took,
@@ -282,8 +290,8 @@ async fn a_delivery_that_names_no_pull_or_does_not_read_is_taken_and_dropped() {
             no_pull(),
             no_pull(),
             no_pull(),
-            unread("pull_request"),
-            unread("pull_request_review"),
+            unread("pull_request", Some("repository.full_name")),
+            unread("pull_request_review", None),
             Taking::Nothing,
         ]
     );

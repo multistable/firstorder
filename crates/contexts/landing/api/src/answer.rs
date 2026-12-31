@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What the forge, or whoever else calls, is answered of a delivery, and the one log line of it, the event `landing.delivery`, by whose `outcome` the deliveries are counted.
 //!
-//! A delivery that the program took is answered 200, whatever became of it, with the word that says what: `kept` and `no_pull`, whose lines are at `debug`, since a delivery is often of nothing that the program acts on; and `unreadable`, whose line is at `warn`, since the forge signed a body that the program does not read. Any other is refused, and its line is at `info`: `no_route`, with the number that the forge gives the installation (of the forge's app), or `refused`, with the refusal's code, or that of the store that failed. One that the program failed is the line of every request that it fails, at `error`, which `firstorder_http` writes, and no other. A line holds the delivery's organisation where that is known. The forge shows whoever runs its app the answer to each delivery, so each fix is for them.
+//! A delivery that the program took is answered 200, whatever became of it, with the word that says what: `kept` and `no_pull`, whose lines are at `debug`, since a delivery is often of nothing that the program acts on; and `unreadable`, whose line is at `warn`, with the path of the field at fault where there is one, since the forge signed a body that the program does not read. Any other is refused, and its line is at `info`: `no_route`, with the number that the forge gives the installation (of the forge's app), or `refused`, with the refusal's code, or that of the store that failed. One that the program failed is the line of every request that it fails, at `error`, which `firstorder_http` writes, and no other. A line holds the delivery's organisation where that is known. The forge shows whoever runs its app the answer to each delivery, so each fix is for them.
 
 use axum::http::{Method, Uri};
 use axum::response::Response;
@@ -30,9 +30,17 @@ pub(crate) fn said(asked: &Asked, received: Result<Received, Failure>) -> Respon
             tracing::debug!(event = "landing.delivery", outcome = "no_pull", org);
             took(asked, DeliveryOutcome::NoPull)
         }
-        Ok(Received::Unreadable(org)) => {
-            let org = org.as_ref().map(display);
-            tracing::warn!(event = "landing.delivery", outcome = "unreadable", org);
+        Ok(Received::Unreadable {
+            organisation,
+            field,
+        }) => {
+            let org = organisation.as_ref().map(display);
+            tracing::warn!(
+                event = "landing.delivery",
+                outcome = "unreadable",
+                org,
+                field
+            );
             took(asked, DeliveryOutcome::Unreadable)
         }
         Ok(Received::NoRoute(installation)) => {

@@ -39,8 +39,13 @@ pub enum Received {
     Kept(OrganisationId),
     /// Nothing of it is kept: it names no pull. It is this organisation's, or none's, where it names no installation (of the forge's app).
     NoPull(Option<OrganisationId>),
-    /// Nothing of it is kept: its body does not read. It is this organisation's, or none's, where the body does not say whose.
-    Unreadable(Option<OrganisationId>),
+    /// Nothing of it is kept: its body does not read.
+    Unreadable {
+        /// The organisation whose it is; none where the body does not say whose.
+        organisation: Option<OrganisationId>,
+        /// The path of the field at fault, which holds nothing of the body; none where the body is no JSON object.
+        field: Option<&'static str>,
+    },
     /// Nothing of it is kept: the installation that it names is no active organisation's.
     NoRoute(InstallationId),
     /// Nothing of it is kept: it is not the forge's, or carries no heading.
@@ -121,8 +126,14 @@ where
             Ok(heading) => heading,
             Err(why) => return Ok(Received::Unverified(why)),
         };
-        let Ok(envelope) = self.deliveries.envelope(heading, body) else {
-            return Ok(Received::Unreadable(None));
+        let envelope = match self.deliveries.envelope(heading, body) {
+            Ok(envelope) => envelope,
+            Err(unread) => {
+                return Ok(Received::Unreadable {
+                    organisation: None,
+                    field: unread.field(),
+                });
+            }
         };
         let Some(number) = envelope.installation else {
             return Ok(Received::NoPull(None));
@@ -135,13 +146,21 @@ where
             return Ok(Received::NoRoute(number));
         };
         let Ok(body) = str::from_utf8(body) else {
-            return Ok(Received::Unreadable(Some(organisation)));
+            return Ok(Received::Unreadable {
+                organisation: Some(organisation),
+                field: None,
+            });
         };
         let event = envelope.heading.event;
         match Heard::of(self.deliveries.told(&event, body)) {
             Heard::Pull(_) => {}
             Heard::NoPull => return Ok(Received::NoPull(Some(organisation))),
-            Heard::Unreadable => return Ok(Received::Unreadable(Some(organisation))),
+            Heard::Unreadable { field } => {
+                return Ok(Received::Unreadable {
+                    organisation: Some(organisation),
+                    field,
+                });
+            }
         }
         let delivery = DeliveryArrival {
             event,

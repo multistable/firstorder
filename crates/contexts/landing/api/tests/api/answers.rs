@@ -76,12 +76,16 @@ async fn each_thing_that_becomes_of_a_delivery_has_its_answer() {
         "The delivery is for the installation 7 of the app, which is no active organisation's, so nothing of it was kept.",
         "Have the forge send the delivery again once an organisation has the installation.",
     ];
+    let unreadable = |organisation, field| Received::Unreadable {
+        organisation,
+        field,
+    };
     let expected = [
         (Received::Kept(local()), took("kept")),
         (Received::NoPull(Some(local())), took("no_pull")),
         (Received::NoPull(None), took("no_pull")),
-        (Received::Unreadable(Some(local())), took("unreadable")),
-        (Received::Unreadable(None), took("unreadable")),
+        (unreadable(Some(local()), Some("ref")), took("unreadable")),
+        (unreadable(None, None), took("unreadable")),
         (
             Received::NoRoute(InstallationId::numbered(7)),
             refused(503, no_route),

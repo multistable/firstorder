@@ -5,6 +5,19 @@ use landing_ports::Unreadable;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
+/// Returns what was `read` of a field that a body may leave out, and none where it does.
+///
+/// # Errors
+///
+/// [`Unreadable::Misshapen`], as it was read.
+pub(super) fn unless_missing<T>(read: Result<T, Unreadable>) -> Result<Option<T>, Unreadable> {
+    match read {
+        Ok(value) => Ok(Some(value)),
+        Err(Unreadable::Missing(_)) => Ok(None),
+        Err(other @ (Unreadable::NoObject | Unreadable::Misshapen(_))) => Err(other),
+    }
+}
+
 /// A delivery's body, parsed once. It has no `Debug`, so that nothing prints it.
 pub(super) struct Fields(Value);
 

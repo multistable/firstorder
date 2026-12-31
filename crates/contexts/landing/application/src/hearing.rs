@@ -13,7 +13,10 @@ pub enum Heard {
     /// The delivery names no pull, as a push's, or is of an event that the program does not read.
     NoPull,
     /// The delivery's body could not be read.
-    Unreadable,
+    Unreadable {
+        /// The path of the field at fault, which holds nothing of the body; none where the body is no JSON object.
+        field: Option<&'static str>,
+    },
 }
 
 impl Heard {
@@ -21,9 +24,9 @@ impl Heard {
     pub(crate) fn of(said: Result<Said, Unreadable>) -> Self {
         match said {
             Ok(said) => said.pull().cloned().map_or(Self::NoPull, Self::Pull),
-            Err(Unreadable::NoObject | Unreadable::Missing(_) | Unreadable::Misshapen(_)) => {
-                Self::Unreadable
-            }
+            Err(unread) => Self::Unreadable {
+                field: unread.field(),
+            },
         }
     }
 }

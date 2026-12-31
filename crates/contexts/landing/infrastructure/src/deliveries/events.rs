@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Each event that GitHub sends, read into what its delivery says.
 //!
-//! GitHub names an event in a header and, for most, what was done in the body's `action`. An action that is not read asks for no other field, so that a delivery that says nothing to the program is never refused for what it lacks.
+//! GitHub names an event in a header and, for most, what was done in the body's `action`. An action that is not read asks for no other field, so that a delivery that says nothing to the program is never refused for what it lacks. Nor is one for the lack of a field that the program acts on nowhere, who did a thing and a pull's latest commit, since what it told would be lost with it.
 
 use landing_domain::{
     EnvironmentName, InstallationAct, InstallationId, PullAct, PushAct, PushedTo, ReviewAct, Said,
@@ -11,7 +11,7 @@ use landing_ports::Unreadable;
 use serde::Deserialize;
 use wire::landing::{Account, Commit, EventName, PullRef, RepositoryName};
 
-use super::fields::Fields;
+use super::fields::{Fields, unless_missing};
 use super::states::state;
 
 /// What GitHub writes in a push where there is no commit: before a push that made what it was to, and after one that removed it.
@@ -96,7 +96,7 @@ type Read = Result<Option<Said>, Unreadable>;
 ///
 /// # Errors
 ///
-/// [`Unreadable`], where `body` is no JSON object, or where it leaves out a field that what it says needs, or holds one in another form.
+/// [`Unreadable`], where `body` is no JSON object, or where it leaves out a field that what it says needs, or holds one that it says in another form.
 pub fn said(event: &EventName, body: &[u8]) -> Result<Said, Unreadable> {
     let fields = Fields::parse(body)?;
     let read = match ReadEvent::of(event) {
@@ -136,7 +136,7 @@ fn pull(fields: &Fields) -> Read {
     };
     Ok(Some(Said::Pull {
         pull: pull_at(fields, "pull_request.number")?,
-        latest: fields.value("pull_request.head.sha")?,
+        latest: unless_missing(fields.value("pull_request.head.sha"))?,
         act,
     }))
 }
@@ -319,12 +319,16 @@ fn pull_at(fields: &Fields, number: &'static str) -> Result<PullRef, Unreadable>
     })
 }
 
-/// Returns the delivery's sender, the account that GitHub names as who did what it says: a person's or a bot's, and no other type of account. Where GitHub knows nobody who did, it names its placeholder account, `ghost`, which is returned as any other. A push and a review thread's event may name no sender, and are then refused.
-fn sender(fields: &Fields) -> Result<Account, Unreadable> {
-    let login = fields.value("sender.login")?;
-    match fields.text("sender.type")? {
-        "User" => Ok(Account::Person(login)),
-        "Bot" => Ok(Account::Bot(login)),
+/// Returns the delivery's sender, the account that GitHub names as who did what it says: a person's or a bot's, and no other type of account. Where GitHub knows nobody who did, it names its placeholder account, `ghost`, which is returned as any other. A push and a review thread's event may name no sender, by its login or its type, and then there is none.
+fn sender(fields: &Fields) -> Result<Option<Account>, Unreadable> {
+    let login = unless_missing(fields.value("sender.login"))?;
+    let word = unless_missing(fields.text("sender.type"))?;
+    let Some((login, word)) = login.zip(word) else {
+        return Ok(None);
+    };
+    match word {
+        "User" => Ok(Some(Account::Person(login))),
+        "Bot" => Ok(Some(Account::Bot(login))),
         _ => Err(Unreadable::Misshapen("sender.type")),
     }
 }

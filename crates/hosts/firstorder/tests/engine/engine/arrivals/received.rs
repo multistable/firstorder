@@ -105,6 +105,30 @@ fn said((status, mut answer): (u16, Value)) -> (u16, Value) {
     (status, answer.pointer_mut(word).unwrap().take())
 }
 
+/// Begins to keep what this test's thread logs at `info` and above, each line with its level and its fields alone.
+fn listening() -> Captured {
+    Captured::by(|kept| {
+        tracing_subscriber::fmt()
+            .json()
+            .flatten_event(true)
+            .without_time()
+            .with_target(false)
+            .with_writer(kept)
+            .finish()
+    })
+}
+
+/// Returns each line of `logged` that is of a delivery, in order.
+fn lines(logged: &Captured) -> Vec<Value> {
+    logged
+        .lines()
+        .iter()
+        .map(|line| serde_json::from_str(line).unwrap())
+        // The driver writes a line of its own, with no event, where a statement is slow.
+        .filter(|line: &Value| line["event"].is_string() && line["event"] != "pg.connection")
+        .collect()
+}
+
 /// Returns the body that says that pull 1 was commented on, for the installation `installation`.
 fn comment(installation: u64) -> Value {
     let mut said = body("created");
@@ -181,13 +205,14 @@ async fn a_delivery_is_kept_once_for_the_organisation_of_its_installation_alone(
     assert_eq!(held, [acmes, vec![kept(&betas)], vec![]]);
 }
 
-/// Nothing is kept of a delivery that the engine would do nothing with, or that nobody proves is the forge's: one that names no pull or no installation, one whose body does not read, and one whose signature is missing or is not the forge's.
+/// Nothing is kept of a delivery that the engine would do nothing with, or that nobody proves is the forge's: one that names no pull or no installation, one whose body does not read, and one whose signature is missing or is not the forge's. Of one that does not read, the log says which field is at fault.
 ///
-/// Scenario: seven deliveries are sent for the installation of `acme`: a commit's status; one of an event that the program does not read, whose body names a pull; a comment that names no installation; a pull's opening whose body leaves out the pull; one whose body is no JSON; and a comment with no signature, and one signed with another secret.
+/// Scenario: nine deliveries are sent for the installation of `acme`: a commit's status; a push with no sender; one of an event that the program does not read, whose body names a pull; a comment that names no installation; a pull's opening whose body leaves out the pull; a comment whose installation has no number; one whose body is no JSON; and a comment with no signature, and one signed with another secret.
 ///
 /// Expected behavior:
-/// - each of the first three is answered that it names no pull, the next two that they do not read, and the last two are 401 `not_signed_in`;
-/// - no inbox holds anything.
+/// - each of the first four is answered that it names no pull, the next three that they do not read, and the last two are 401 `not_signed_in`;
+/// - no inbox holds anything;
+/// - at `info` and above the log holds nothing of the first four; of the next three a line each at `warn`: the first with `acme` and the path of the pull's number, the second with that of the installation's and no organisation, and the third with neither; and of the last two a line each at `info`, by the refusal's code.
 #[tokio::test]
 async fn nothing_is_kept_of_a_delivery_that_nothing_would_act_on() {
     let mut both = Both::create().await;
@@ -203,17 +228,26 @@ async fn nothing_is_kept_of_a_delivery_that_nothing_would_act_on() {
         "sha": "4b825dc642cb6eb9a060e54bf8d69288fbee4904", "context": "tests", "state": "success",
         "repository": pulls["repository"], "sender": pulls["sender"], "installation": {"id": 1},
     });
+    let push = json!({
+        "ref": "refs/heads/main", "before": status["sha"], "after": status["sha"],
+        "repository": pulls["repository"], "installation": {"id": 1},
+    });
+    let mut numberless = comment(1);
+    numberless["installation"] = json!({});
     let unsigned = named("a", "issue_comment");
     let mut elsewhere = unsigned.clone();
     elsewhere.push(signature("told to others", &whole));
+    let logged = listening();
 
     let answers = sent(
         own(&both),
         vec![
             as_event("status", status.to_string()),
+            as_event("push", push.to_string()),
             as_event("star", whole.clone()),
             commented("a", &nobodys.to_string()),
             as_event("pull_request", pulls.to_string()),
+            commented("a", &numberless.to_string()),
             commented("a", "no JSON"),
             (unsigned, whole.clone()),
             (elsewhere, whole),
@@ -224,16 +258,39 @@ async fn nothing_is_kept_of_a_delivery_that_nothing_would_act_on() {
     both.remove().await;
 
     let expected = [
-        (200, json!("no_pull")),
-        (200, json!("no_pull")),
-        (200, json!("no_pull")),
-        (200, json!("unreadable")),
-        (200, json!("unreadable")),
-        (401, json!("not_signed_in")),
-        (401, json!("not_signed_in")),
+        (200, "no_pull"),
+        (200, "no_pull"),
+        (200, "no_pull"),
+        (200, "no_pull"),
+        (200, "unreadable"),
+        (200, "unreadable"),
+        (200, "unreadable"),
+        (401, "not_signed_in"),
+        (401, "not_signed_in"),
     ];
-    assert_eq!(answers, expected);
+    assert_eq!(
+        answers,
+        expected.map(|(status, word)| (status, json!(word)))
+    );
     assert_eq!(held, [vec![], vec![], vec![]]);
+    let line = |level: &str, outcome: &str| json!({ "level": level, "event": "landing.delivery", "outcome": outcome });
+    let mut pullless = line("WARN", "unreadable");
+    pullless["org"] = json!("acme");
+    pullless["field"] = json!("pull_request.number");
+    let mut nobodys = line("WARN", "unreadable");
+    nobodys["field"] = json!("installation.id");
+    let mut refused = line("INFO", "refused");
+    refused["code"] = json!("not_signed_in");
+    assert_eq!(
+        lines(&logged),
+        [
+            pullless,
+            nobodys,
+            line("WARN", "unreadable"),
+            refused.clone(),
+            refused,
+        ]
+    );
 }
 
 /// A delivery that breaks two steps is answered by the step that comes first: the app that its path names; its length; its signature; its id and its event; its body's envelope; the organisation of its installation; whether it names a pull; and the length of its id, which the inbox keeps up to 246 characters of.
@@ -310,15 +367,7 @@ async fn a_store_that_fails_keeps_nothing_and_the_delivery_may_be_sent_again() {
     both.empty.kept(ROUTED).await.unwrap();
     both.within("acme");
     let whole = comment(1).to_string();
-    let logged = Captured::by(|kept| {
-        tracing_subscriber::fmt()
-            .json()
-            .flatten_event(true)
-            .without_time()
-            .with_target(false)
-            .with_writer(kept)
-            .finish()
-    });
+    let logged = listening();
     let delivery = || vec![commented("a", &whole)];
     let mut answers = Vec::new();
 
@@ -357,20 +406,13 @@ async fn a_store_that_fails_keeps_nothing_and_the_delivery_may_be_sent_again() {
         expected.map(|(status, word)| (status, json!(word)))
     );
     assert_eq!(kept_alone, [kept(&whole)]);
-    let lines: Vec<Value> = logged
-        .lines()
-        .iter()
-        .map(|line| serde_json::from_str(line).unwrap())
-        // The driver writes a line of its own, with no event, where a statement is slow.
-        .filter(|line: &Value| line["event"].is_string() && line["event"] != "pg.connection")
-        .collect();
     let busy = |code| json!({ "level": "INFO", "event": "landing.delivery", "outcome": "refused", "code": code });
     let failed = |code| {
         let endpoint = "POST /v1/deliveries/{app}";
         json!({ "level": "ERROR", "event": "http.request", "outcome": "failed", "endpoint": endpoint, "code": code })
     };
     assert_eq!(
-        lines,
+        lines(&logged),
         [
             busy("access_busy"),
             failed("access_corrupt"),

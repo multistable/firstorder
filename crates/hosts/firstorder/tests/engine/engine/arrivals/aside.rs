@@ -381,7 +381,7 @@ async fn an_arrival_set_aside_is_taken_once_a_person_moves_the_place_back() {
 /// Expected behavior:
 /// - the three failures under the policy that does not read set nothing aside, and the place stays at none, so that the second waits;
 /// - of the three after them, the first two set nothing aside, and the third sets the arrival 1 aside;
-/// - the second is taken, and dropped as unreadable, by its event's name;
+/// - the second is taken, and dropped as unreadable, by its event's name and for no field;
 /// - the arrival 1 is the first that the inbox holds and none took.
 #[tokio::test]
 async fn a_delivery_whose_arrivals_body_does_not_read_is_set_aside() {
@@ -399,7 +399,10 @@ async fn a_delivery_whose_arrivals_body_does_not_read_is_set_aside() {
     let left = both.next().await;
     both.remove().await;
 
-    let unreadable = Dropped::Unreadable("push".parse().unwrap());
+    let unreadable = Dropped::Unreadable {
+        event: "push".parse().unwrap(),
+        field: None,
+    };
     assert_eq!(uncounted, [(None, 0); 3]);
     assert_eq!(failed, set_aside(1));
     assert_eq!((next, left), (Ok(Taking::Dropped(unreadable)), Some(1)));

@@ -299,7 +299,7 @@ async fn a_taking_needs_one_connection_of_the_store_and_no_second() {
     let board = BoardStore::new(bound.fixed(micros(10)));
     told_of_a_claim(&board).await;
     delivered(&board).await;
-    let by = Account::Person("ada".parse().unwrap());
+    let by = Some(Account::Person("ada".parse().unwrap()));
     let mut forge = Scripted::default();
     forge.script_delivery("comment", Said::Comment { pull: pull(1), by });
     let parts = EngineParts {

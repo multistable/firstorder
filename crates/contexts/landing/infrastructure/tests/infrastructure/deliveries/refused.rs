@@ -1,36 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is refused of a read event's body, against law 19 of `docs/spec/landing.md`.
+//! What is refused of a read event's body, and what it may leave out, against law 19 of `docs/spec/landing.md`.
 
 use firstorder_landing_infrastructure::deliveries::said;
+use landing_domain::{PullAct, PushAct, PushedTo, ReviewAct, Said, ThreadAct};
 use landing_ports::Unreadable;
 use serde_json::{Value, json};
 
-use super::bodies::{body, event, only, read_events, with, without};
+use super::bodies::{
+    COMMIT, OTHER, REPOSITORY, body, commit, event, only, pull, read_events, with, without,
+};
 
-/// Returns each field that the event `name` needs, by its path.
+/// Returns each field that the event `name` needs, by its path: what it says is refused without it.
 fn needed(name: &str) -> &'static [&'static str] {
     match name {
         "pull_request" => &[
             "action",
             "repository.full_name",
             "pull_request.number",
-            "pull_request.head.sha",
             "pull_request.merged",
         ],
-        "pull_request_review" | "pull_request_review_comment" | "pull_request_review_thread" => &[
-            "action",
-            "repository.full_name",
-            "pull_request.number",
-            "sender.login",
-            "sender.type",
-        ],
-        "issue_comment" => &[
-            "action",
-            "repository.full_name",
-            "issue.number",
-            "sender.login",
-            "sender.type",
-        ],
+        "pull_request_review" | "pull_request_review_comment" | "pull_request_review_thread" => {
+            &["action", "repository.full_name", "pull_request.number"]
+        }
+        "issue_comment" => &["action", "repository.full_name", "issue.number"],
         "check_run" => &[
             "action",
             "repository.full_name",
@@ -40,14 +32,7 @@ fn needed(name: &str) -> &'static [&'static str] {
             "check_run.conclusion",
         ],
         "status" => &["repository.full_name", "sha", "context", "state"],
-        "push" => &[
-            "repository.full_name",
-            "ref",
-            "before",
-            "after",
-            "sender.login",
-            "sender.type",
-        ],
+        "push" => &["repository.full_name", "ref", "before", "after"],
         "deployment_status" => &[
             "action",
             "repository.full_name",
@@ -66,6 +51,19 @@ fn needed(name: &str) -> &'static [&'static str] {
     }
 }
 
+/// Returns each field that the event `name` says where its body holds it, by its path, and that the body may leave out, since the program acts on none of them.
+fn beside(name: &str) -> &'static [&'static str] {
+    match name {
+        "pull_request" => &["pull_request.head.sha"],
+        "pull_request_review"
+        | "issue_comment"
+        | "pull_request_review_comment"
+        | "pull_request_review_thread"
+        | "push" => &["sender.login", "sender.type"],
+        _ => &[],
+    }
+}
+
 /// Asserts that the delivery of the event `name` whose body is `body` is refused as `refused`.
 fn assert_refused(name: &str, body: &Value, refused: Unreadable) {
     assert_eq!(
@@ -77,11 +75,11 @@ fn assert_refused(name: &str, body: &Value, refused: Unreadable) {
 
 /// A read event whose body lacks a field that it needs, or holds it as another type, is refused by the field's path.
 ///
-/// Scenario: of the body of each event that the program reads, each field that the event needs is taken away in turn, then made null, then made an object of an invented field. Then the whole sender is taken away from each event that is said with the account that did it.
+/// Scenario: of the body of each event that the program reads, each field that the event needs is taken away in turn, then made null, then made an object of an invented field. Then each field that the event may leave out is made such an object.
 ///
 /// Expected behavior:
 /// - the first two are refused `Missing` and the third `Misshapen`, each with the field's path, and nothing panics;
-/// - each event with no sender is refused `Missing`, with the path of the sender's login, a push and a thread as the others.
+/// - so is the last, `Misshapen`, since a body may leave the field out and not write it in another form.
 #[test]
 fn a_read_event_is_refused_by_the_path_of_the_field_that_it_lacks() {
     for name in read_events() {
@@ -92,6 +90,8 @@ fn a_read_event_is_refused_by_the_path_of_the_field_that_it_lacks() {
                 &with(name, &[(path, Value::Null)]),
                 Unreadable::Missing(path),
             );
+        }
+        for path in needed(name).iter().chain(beside(name)) {
             assert_refused(
                 name,
                 &with(name, &[(path, json!({"invented": 1}))]),
@@ -99,31 +99,95 @@ fn a_read_event_is_refused_by_the_path_of_the_field_that_it_lacks() {
             );
         }
     }
-    for name in [
-        "pull_request_review",
-        "issue_comment",
-        "pull_request_review_comment",
-        "pull_request_review_thread",
-        "push",
-    ] {
-        assert_refused(
-            name,
-            &without(name, "sender"),
-            Unreadable::Missing("sender.login"),
-        );
+}
+
+/// A read event whose body names no account that did it, or no latest commit of its pull, is said all the same, with none, since the program acts on neither and what the delivery told would be lost with it.
+///
+/// Scenario: of the body of each event that is said with an account or with a latest commit, the account's login, its type, the whole sender or the commit is taken away, then made null.
+///
+/// Expected behavior:
+/// - each says what this test writes out: the pull or the push, what was done, and no account and no latest commit.
+#[test]
+fn an_account_and_a_latest_commit_that_a_body_leaves_out_are_said_as_none() {
+    let (pull, by) = (pull(), None);
+    let expected = [
+        (
+            "pull_request",
+            Said::Pull {
+                pull: pull.clone(),
+                latest: None,
+                act: PullAct::Merged,
+            },
+        ),
+        (
+            "pull_request_review",
+            Said::Review {
+                pull: pull.clone(),
+                by: by.clone(),
+                act: ReviewAct::Given,
+            },
+        ),
+        (
+            "issue_comment",
+            Said::Comment {
+                pull: pull.clone(),
+                by: by.clone(),
+            },
+        ),
+        (
+            "pull_request_review_comment",
+            Said::Thread {
+                pull: pull.clone(),
+                by: by.clone(),
+                act: ThreadAct::Commented,
+            },
+        ),
+        (
+            "pull_request_review_thread",
+            Said::Thread {
+                pull,
+                by: by.clone(),
+                act: ThreadAct::Resolved,
+            },
+        ),
+        (
+            "push",
+            Said::Push {
+                repository: REPOSITORY.parse().unwrap(),
+                to: PushedTo::Branch("invented/branch".parse().unwrap()),
+                act: PushAct::Moved {
+                    from: commit(OTHER),
+                    to: commit(COMMIT),
+                },
+                by,
+            },
+        ),
+    ];
+
+    for (name, expected) in expected {
+        let whole = (name != "pull_request").then_some("sender");
+        for path in beside(name).iter().copied().chain(whole) {
+            for body in [without(name, path), with(name, &[(path, Value::Null)])] {
+                assert_eq!(
+                    said(&event(name), body.to_string().as_bytes()),
+                    Ok(expected.clone()),
+                    "{name}: {body}"
+                );
+            }
+        }
     }
 }
 
-/// A read event needs no field but those whose lack refuses it.
+/// A read event is read from no field but those whose lack refuses it and those that it may leave out.
 ///
-/// Scenario: the body of each event that the program reads is cut down to the fields that the event needs; a comment's keeps also the field that tells a pull from an issue, whose lack makes the delivery unread and refuses nothing.
+/// Scenario: the body of each event that the program reads is cut down to those fields; a comment's keeps also the field that tells a pull from an issue, whose lack makes the delivery unread and refuses nothing.
 ///
 /// Expected behavior:
 /// - each says what the whole body says.
 #[test]
 fn a_read_event_needs_no_field_but_those_whose_lack_refuses_it() {
     for name in read_events() {
-        let mut paths = needed(name).to_vec();
+        let mut paths = [needed(name), beside(name)].concat();
         if name == "issue_comment" {
             paths.push("issue.pull_request");
         }
