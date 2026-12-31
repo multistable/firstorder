@@ -155,7 +155,7 @@ fn fed(row: Row) -> Result<Fed, Failure> {
     })
 }
 
-/// Folds every card that the organisation's log holds lines of or that the store keeps of it, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot. A line that names no card is counted among the lines read, and folds into no card. A line that does not read is named, whether it names a card or none, and its card is left unfolded.
+/// Folds every card that the organisation's log holds lines of or that the store keeps of it, and compares each fold with the card as kept, as the port's `replay` says, reading the cards and the lines in one snapshot. A line that names no card is counted among the lines read, and folds into no card. A line that does not read is named, whether it names a card or none, and its card is left unfolded. A row whose number is none that a line has is named too, whatever its kind and its shape.
 ///
 /// # Errors
 ///
@@ -203,15 +203,10 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
     let mut unreadable: BTreeMap<i64, UnreadLine> = BTreeMap::new();
     let mut lines: BTreeMap<Uuid, Vec<Result<Readable, Unread>>> = BTreeMap::new();
     for row in rows {
-        let card = row.card;
+        let (number, card) = (row.seq, row.card);
         let line = parsed(row);
-        if let Err(unread) = &line {
-            let named = UnreadLine {
-                seq: seq(unread.seq).ok(),
-                card: card.map(CardId::from_uuid),
-                kind: unread.kind.clone(),
-            };
-            unreadable.insert(unread.seq, named);
+        if let Some(named) = unread(&line, number, card) {
+            unreadable.insert(number, named);
         }
         if let Some(card) = card {
             lines.entry(card).or_default().push(line);
@@ -237,6 +232,21 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
         compare(&mut replayed, id, kept.as_ref(), &held, folded(own))?;
     }
     Ok(replayed)
+}
+
+/// Returns the row that was read as `line`, whose number is `number` and which is about `card`, as a replay names an unread line: none where it reads, or where a newer program wrote it. But a row whose number is none that a line has is unread whatever its kind and its shape, since no program gives a line such a number, a newer one either.
+fn unread(line: &Result<Readable, Unread>, number: i64, card: Option<Uuid>) -> Option<UnreadLine> {
+    let seq = seq(number).ok();
+    let kind = match line {
+        Err(unread) => &unread.kind,
+        Ok(Readable::Newer { kind, v: _ }) if seq.is_none() => kind,
+        Ok(Readable::Entry(_) | Readable::Newer { kind: _, v: _ }) => return None,
+    };
+    Some(UnreadLine {
+        seq,
+        card: card.map(CardId::from_uuid),
+        kind: kind.clone(),
+    })
 }
 
 /// Counts `read`, the fold of the lines of the card `id`, in `replayed`: a card folded, which drifted where the store keeps no row of it, `kept` none, or where it differs from `kept` in its id, its board, its number or its revision, or from `held`, the rows of its links and what its row keeps for a list, in either; a card left unfolded, since it holds a line that a newer program wrote or one that does not read, which drifted where the store keeps no row of it; or no card, which drifted.

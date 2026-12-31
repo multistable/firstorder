@@ -15,8 +15,8 @@ const FILES = new URL("ui/bundle/files/", ROOT);
  * The built app starts at each of its addresses, and asks for nothing but its own files.
  *
  * Scenario: the bundle is opened in the browser at an address of each page of the table, and at one
- * that the table does not hold. No page draws anything yet, so an element that names a theme, as every
- * page's own does, is put in each document.
+ * that the table does not hold. A page that is not built yet draws nothing, so an element that names a
+ * theme, as every page's own does, is put in each document.
  *
  * Expected behavior:
  * - no address throws, and none asks for what the bundle does not hold;

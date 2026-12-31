@@ -36,6 +36,7 @@ impl Finds {
         Self::new(Some(ReplayFound {
             replayed: Replayed::new(2, 3, 12, 1).unwrap(),
             drifted: Vec::new(),
+            broken: Vec::new(),
             unread: Vec::new(),
         }))
     }
@@ -165,14 +166,14 @@ fn a_replay_that_found_no_drift_answers_its_counts() {
     assert_eq!(*replay.asked.borrow(), [ADDRESS, given]);
 }
 
-/// A replay that found a card that drifted is refused `drifted`, exit 6, and one that met a line that does not read `bug`, exit 1, whether a card drifted beside it or none, each with what the part found as its details; and its fix says what to do first and names no mend.
+/// A replay that found a card that drifted or a log whose chain is broken is refused `drifted`, exit 6, and one that met a line that does not read `bug`, exit 1, whatever it found beside it, each with what the part found as its details; and its fix says what to do first and names no mend.
 ///
-/// Scenario: the part finds, in turn, each sample of what a replay finds: two cards that drifted; two lines that do not read; and both.
+/// Scenario: the part finds, in turn, each sample of what a replay finds: two cards that drifted; two lines that do not read; both; two logs whose chains are broken; and all three.
 ///
 /// Expected behavior:
-/// - the first is `drifted`, of the class `invalid`, exit 6, and the others are `bug`, of the class `bug`, exit 1, none to be tried again;
-/// - the `details` of each are the four counts, and the cards, the lines or both that the part found, each with its organisation;
-/// - the fix of each says to stop acting on the cards named and to report the refusal whole, and names no command to mend them: the one next action is `describe`.
+/// - the first and the fourth are `drifted`, of the class `invalid`, exit 6, and the others are `bug`, of the class `bug`, exit 1, none to be tried again;
+/// - the `details` of each are the four counts, and the cards, the logs and the lines that the part found, each with its organisation;
+/// - the fix of each says to stop acting on the cards named, and on every card of an organisation whose log is named, and to report the refusal whole, and names no command to mend them: the one next action is `describe`.
 #[test]
 fn a_replay_that_found_a_drift_is_refused_naming_each_card() {
     let mut met = Vec::new();
@@ -196,6 +197,10 @@ fn a_replay_that_found_a_drift_is_refused_naming_each_card() {
             {"organisation": "acme", "card": "00000000-0000-0000-0000-000000000001"},
             {"organisation": "acme", "card": "00000000-0000-0000-0000-000000000002"},
         ],
+        "broken": [
+            {"organisation": "acme", "seq": 7, "how": "digest"},
+            {"organisation": "beta", "seq": 12, "how": "head"},
+        ],
         "unread": [
             {"organisation": "acme", "kind": "org.created"},
             {
@@ -207,9 +212,11 @@ fn a_replay_that_found_a_drift_is_refused_naming_each_card() {
         ],
     });
     let refused = [
-        (6, "drifted", "invalid", Some("unread")),
-        (1, "bug", "bug", Some("drifted")),
-        (1, "bug", "bug", None),
+        (6, "drifted", "invalid", &["broken", "unread"][..]),
+        (1, "bug", "bug", &["drifted", "broken"]),
+        (1, "bug", "bug", &["broken"]),
+        (6, "drifted", "invalid", &["drifted", "unread"]),
+        (1, "bug", "bug", &[]),
     ];
     assert_eq!(met.len(), refused.len());
     for ((exit, said), (status, code, class, absent)) in met.iter().zip(refused) {
@@ -223,12 +230,14 @@ fn a_replay_that_found_a_drift_is_refused_naming_each_card() {
             (&json!(code), &json!(class), &json!(false))
         );
         let mut details = whole.clone();
-        if let Some(absent) = absent {
-            details.as_object_mut().unwrap().remove(absent);
+        for absent in absent {
+            details.as_object_mut().unwrap().remove(*absent);
         }
         assert_eq!(said["error"]["details"], details);
         let fix = said["fix"].as_str().unwrap();
         assert!(fix.starts_with("Stop acting on the cards"), "{fix}");
+        let whole_log = "every card of each organisation that it names under `broken`";
+        assert!(fix.contains(whole_log), "{fix}");
         assert!(fix.contains("report this refusal whole"), "{fix}");
         assert_eq!(said["next_actions"], json!([describe_action()]));
     }
