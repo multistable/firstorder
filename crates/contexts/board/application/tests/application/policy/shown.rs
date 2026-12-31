@@ -254,8 +254,8 @@ async fn an_automation_is_shown_the_whole_policy_and_given_no_card_by_it() {
 /// Scenario: the first owner asks for the policy of a store that keeps none, and then of the same store after its database is removed.
 ///
 /// Expected behavior:
-/// - the first is refused `bug`, in a sentence that says that the store keeps no policy;
-/// - the second is refused `busy`, in one that says to ask again.
+/// - the first is refused `bug`, for the reason `board_corrupt`, in the sentence that every failure of the store's is refused by, and so in none of the store's own;
+/// - the second is refused `busy`, for no reason of its own, in a sentence that says to ask again.
 #[tokio::test]
 async fn a_policy_that_is_not_there_to_tell_is_a_refusal() {
     let empty = Empty::create().await.unwrap();
@@ -268,18 +268,24 @@ async fn a_policy_that_is_not_there_to_tell_is_a_refusal() {
 
     let said = [none, gone].map(|answer| {
         let refusal = json!(answer.unwrap_err());
-        [refusal["code"].clone(), refusal["message"].clone()]
+        ["code", "reason", "message"].map(|part| refusal[part].clone())
     });
     assert_eq!(
         said,
         [
             [
-                "bug",
-                "The store keeps no policy, which the making of an organisation keeps."
+                json!("bug"),
+                json!("board_corrupt"),
+                json!(
+                    "The board's store failed in a way that sending the same again does not mend, which the refusal's `reason` names."
+                )
             ],
             [
-                "busy",
-                "The store was busy, or its connection went, before what was asked for was read. Ask for it again."
+                json!("busy"),
+                json!(null),
+                json!(
+                    "The store was busy, or its connection went, before what was asked for was read. Ask for it again."
+                )
             ],
         ]
     );

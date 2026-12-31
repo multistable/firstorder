@@ -8,7 +8,7 @@ use std::num::NonZeroU16;
 
 use access_application::{Grants, Target};
 use board_domain::{Ask, Card, Comment, Gate, Settled, Standing};
-use board_ports::{Failure, Read, Store};
+use board_ports::{Read, Store};
 use hidden_text::hides;
 use wire::access::Permission;
 use wire::board::{self as published, ActorId, Addressee, CardId, CardKey, CardView, CommentId};
@@ -167,11 +167,13 @@ pub async fn view<S: Store, A: Grants<S::Unit>>(
 /// `bug` where the policy states no board of the card's.
 fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box<Refusal>> {
     let Some(board) = judging.board(&card.board) else {
-        let unstated = format!(
-            "The card `{}` is on the board `{}`, which the policy in force does not state.",
-            card.id, card.board
-        );
-        return Err(met(Failure::Corrupt(unstated), Doing::Reading));
+        return Err(Box::new(Refusal::new(
+            Code::Bug,
+            &format!(
+                "The card `{}` is on the board `{}`, which the policy in force does not state.",
+                card.id, card.board
+            ),
+        )));
     };
     let key = CardKey::of(&board.prefix, card.number);
     let (comments, asks) = words(&card, reader);

@@ -10,12 +10,13 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::on;
 use board_application::{Doing, Sender, Store, access, caller, feed, judging};
+use firstorder_http::{Asked, filter, lines};
 use wire::access::OrganisationId;
 use wire::endpoints::FEED_AT;
 
-use crate::answer::{Stop, lines, refused};
+use crate::answer::Stop;
 use crate::read::page;
-use crate::{Stores, entered, filter, unread, whole};
+use crate::{Stores, entered, unread, whole};
 
 /// Returns the feed's endpoint alone, with no answer of its own to any other path. `stores` makes an organisation's stores, as [`endpoints`](crate::endpoints) says.
 pub(crate) fn endpoints<S, A, M>(stores: M) -> Router
@@ -34,12 +35,8 @@ where
                   headers: HeaderMap| async move {
                 match path {
                     Ok(Path(org)) => {
-                        whole(
-                            "feed".to_owned(),
-                            FEED_AT.method,
-                            page_of(stores, org, uri, headers),
-                        )
-                        .await
+                        let asked = Asked::new("feed", FEED_AT, &uri);
+                        whole(asked, page_of(stores, org, uri, headers)).await
                     }
                     Err(_) => unread(&method, &uri),
                 }
@@ -54,30 +51,15 @@ async fn page_of<S: Store, A: access::Store<Unit = S::Unit>>(
     org: String,
     uri: Uri,
     headers: HeaderMap,
-) -> Response {
-    let work = async {
-        let (signed_in, organisation, stores) =
-            entered(stores, &org, &headers, Doing::Reading).await?;
-        let (after, card) = page(uri.query())?;
-        let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
-        let sender = Sender {
-            organisation: &organisation,
-            caller: &caller(signed_in, &judging),
-        };
-        Ok::<_, Stop>(
-            feed(
-                &stores.board,
-                &stores.access,
-                &judging,
-                &sender,
-                after,
-                card,
-            )
-            .await?,
-        )
+) -> Result<Response, Stop> {
+    let (signed_in, organisation, stores) = entered(stores, &org, &headers, Doing::Reading).await?;
+    let (after, card) = page(uri.query())?;
+    let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
+    let sender = Sender {
+        organisation: &organisation,
+        caller: &caller(signed_in, &judging),
     };
-    match work.await {
-        Ok(page) => lines(&page),
-        Err(stop) => refused("feed", FEED_AT.method, stop),
-    }
+    let (board, access) = (&stores.board, &stores.access);
+    let page = feed(board, access, &judging, &sender, after, card).await?;
+    Ok(lines(&page)?)
 }

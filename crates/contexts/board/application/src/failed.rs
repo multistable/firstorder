@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a command, a read, and a write of an object, is answered where the store failed: `busy` where the same, sent again, may pass, and `bug` where the program broke a bound of its own. A command is sent again under its key; a write has none, and its etag keeps it from being kept twice; and a read, which keeps nothing, is asked again as it is.
+//! What a command, a read, and a write of an object, is answered where the store failed: `busy` where the same, sent again, may pass, and `bug` where the program broke a bound of its own, by the failure's code alone, which is the refusal's `reason`: the sentence that the store gives a failure goes no further than here. A command is sent again under its key; a write has none, and its etag keeps it from being kept twice; and a read, which keeps nothing, is asked again as it is.
 
 use board_ports::{Busy, Failure};
 use wire::{Code, Refusal};
@@ -35,6 +35,10 @@ fn while_reading(failure: Failure) -> Refusal {
 }
 
 /// Returns the refusal that a failure of the store answers before [`finish`](board_ports::Store::finish), where nothing of the unit was kept: `busy` for a lock or a connection not given in time, for a policy's number that another writer kept first and for a connection gone, `bug` for a call out of the port's order, for a line of the log that does not read, for what the store holds that breaks its shape, and for a race that the command met again after running once more.
+#[expect(
+    clippy::needless_pass_by_value,
+    reason = "the failure ends here, with the sentence that it holds, and its code alone goes on"
+)]
 pub(crate) fn before_finish(failure: Failure) -> Refusal {
     match failure {
         Failure::Busy(Busy::NotGiven) => Refusal::new(
@@ -49,13 +53,12 @@ pub(crate) fn before_finish(failure: Failure) -> Refusal {
             Code::Busy,
             "The connection to the store went before the command was kept, and nothing of it was. Send the same command again under its key.",
         ),
-        Failure::Raced => Refusal::new(
-            Code::Bug,
-            "Another unit kept a card of the same id first, on another board, and again when the command ran once more, though a card of one id is kept once.",
-        ),
-        Failure::Misused(sentence) => Refusal::new(Code::Bug, sentence),
-        Failure::Unread(sentence) | Failure::Corrupt(sentence) => {
-            Refusal::new(Code::Bug, &sentence)
+        Failure::Raced | Failure::Misused(_) | Failure::Unread(_) | Failure::Corrupt(_) => {
+            Refusal::new(
+                Code::Bug,
+                "The board's store failed in a way that sending the same again does not mend, which the refusal's `reason` names.",
+            )
+            .with_reason(failure.code())
         }
     }
 }

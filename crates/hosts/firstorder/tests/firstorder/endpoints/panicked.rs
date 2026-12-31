@@ -1,77 +1,171 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the board's endpoints answer a request whose work panics, asked over HTTP of the board's router, served in the test's own process over stores whose making panics. The built program is not run, since no request is known to make it panic, and no database is asked.
+//! What each endpoint of the table answers a request whose work panics, by which word it names itself there, and what is logged of it, asked over HTTP of the router of the board's endpoints and of flow's, served in the test's own process over stores whose making panics. The built program is not run, since no request is known to make it panic, and no database is asked.
 
-use std::io::{Read, Write};
-use std::net::{SocketAddr, TcpStream};
+use std::collections::BTreeMap;
+use std::net::SocketAddr;
 
+use access_application::TokenType;
+use access_infrastructure::PostgresStore as AccessStore;
+use axum::Router;
+use board_api::Stores;
+use board_infrastructure::PostgresStore as BoardStore;
+use flow_application::{Means, PoolParts, Waited};
+use flow_infrastructure::PostgresPools;
+use serde_json::Value;
 use tokio::net::TcpListener;
-use wire::access::OrganisationId;
+use wire::access::{KeyId, OrganisationId, Signature, Signatures, Unsigned};
+use wire::endpoints::{Asks, declared};
 
-use crate::calls::{CARD, by, cards_of, made_up, pairs, parsed, request};
-use crate::running::WAIT;
+use super::failed::line;
+use crate::calls::table::{Asked, asked};
+use crate::calls::{made_up, made_up_of, parsed};
+use crate::logged::{captured, logged};
 use crate::serve::{LOCAL, LOOPBACK};
 
 /// The marked words of the panic.
 const WORDS: &str = "Tapirwords";
 
-/// Panics with the marked words where a request's work asks for its organisation's stores.
-fn panics(
-    _: &OrganisationId,
-) -> board_api::Stores<board_infrastructure::PostgresStore, access_infrastructure::PostgresStore> {
-    panic!("{WORDS}")
+/// The word by which each endpoint of the table names itself in its answers, beside the endpoint's name. It is written by hand, from no row and no answer, so that an endpoint that is added fails the walk until its word stands here.
+const NAMED: [(&str, &str); 39] = [
+    ("cards.list", "cards"),
+    ("cards.create", "create"),
+    ("cards.edit", "edit"),
+    ("cards.move", "move"),
+    ("cards.accept", "accept"),
+    ("cards.decline", "decline"),
+    ("cards.close", "close"),
+    ("cards.reopen", "reopen"),
+    ("cards.split", "split"),
+    ("cards.take", "take"),
+    ("cards.hand-back", "hand-back"),
+    ("cards.assign", "assign"),
+    ("cards.set-owner", "set-owner"),
+    ("cards.comment", "comment"),
+    ("cards.edit-comment", "edit-comment"),
+    ("cards.withdraw-comment", "withdraw-comment"),
+    ("cards.note", "note"),
+    ("cards.tag", "tag"),
+    ("cards.untag", "untag"),
+    ("cards.link", "link"),
+    ("cards.unlink", "unlink"),
+    ("cards.attach", "attach"),
+    ("cards.ask", "ask"),
+    ("cards.answer", "answer"),
+    ("cards.withdraw-ask", "withdraw-ask"),
+    ("cards.confirm-shown", "confirm-shown"),
+    ("cards.check", "check"),
+    ("cards.waive", "waive"),
+    ("cards.read", "card"),
+    ("feed.read", "feed"),
+    ("settings.read", "settings"),
+    ("tags.list", "tags"),
+    ("tags.read", "tag"),
+    ("policy.read", "policy"),
+    ("pools.make", "make"),
+    ("pools.runner-register", "register"),
+    ("pools.runner-claim", "claim"),
+    ("pools.runner-return", "return"),
+    ("pools.runner-retire", "retire"),
+];
+
+/// What a pool's calls take of a program, and its keys, of which there is none, since no call is ever made.
+enum Unmade {}
+
+impl Means for Unmade {
+    async fn second(&self) -> Waited {
+        match *self {}
+    }
+
+    fn drawn(&self) -> Option<[u8; 32]> {
+        match *self {}
+    }
 }
 
-/// Sends `method` to `path` at `listen`, by a token of `local`, and returns the whole of what it answers, its head too.
-fn answered(listen: SocketAddr, method: &str, path: &str) -> String {
-    let mut stream = TcpStream::connect(listen).unwrap();
-    stream.set_read_timeout(Some(WAIT)).unwrap();
-    let headers = by(&made_up(LOCAL), None);
-    write!(stream, "{}", request(method, path, &pairs(&headers), "{}")).unwrap();
-    let mut answer = String::new();
-    stream.read_to_string(&mut answer).unwrap();
-    answer
+impl Signatures for Unmade {
+    fn signing_key(&self) -> &KeyId {
+        match *self {}
+    }
+
+    async fn sign(&self, _: &[u8]) -> Result<Signature, Unsigned> {
+        match *self {}
+    }
+
+    fn holds(&self, _: &KeyId, _: &[u8], _: &Signature) -> bool {
+        match *self {}
+    }
 }
 
-/// A request whose work panics is answered as the program's own failure, at each endpoint, and nothing of the panic's words, which may hold a value from outside, reaches its caller.
+/// Returns the board's endpoints and flow's over stores that each request asks of `made`, which never gives any.
+pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'static) -> Router {
+    let unmade = made.clone();
+    let stores = move |_: &OrganisationId| -> Stores<BoardStore, AccessStore> { unmade() };
+    let parts = move |_: &OrganisationId| -> PoolParts<
+        AccessStore,
+        BoardStore,
+        PostgresPools,
+        Unmade,
+        Unmade,
+    > { made() };
+    board_api::endpoints(stores)
+        .merge(flow_api::making(parts.clone()))
+        .merge(flow_api::endpoints(parts))
+}
+
+/// Sends `request` at `listen`, by a token of `local` of the type that its endpoint takes, which none keeps, and returns the whole of what it answers, its head too.
+fn answered(listen: SocketAddr, request: &Asked) -> String {
+    let token = match request.asks {
+        Asks::Permission(_) | Asks::Connector => made_up(LOCAL),
+        Asks::Pool => made_up_of(TokenType::Pool, LOCAL),
+    };
+    request.answered(listen, &token)
+}
+
+/// A request whose work panics is answered as the program's own failure, at each endpoint, and nothing of the panic's words, which may hold a value from outside, reaches its caller; and the answer and the log line each name the endpoint that was asked, and no other.
 ///
-/// Scenario: the board's router is served over stores whose making panics with marked words; a card is created, the cards listed, a comment sent to a card, a card read, the feed read, the settings read, the tags listed, a tag read and the whole policy read, each by a token of the organisation that its address names, so that the work of each comes to ask for its stores.
+/// Scenario: the board's endpoints and flow's are served over stores whose making panics with marked words; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, and is sent by a token of the type that the endpoint takes and of the organisation that its address names, so that the work of each comes to ask for its stores.
 ///
 /// Expected behavior:
-/// - each is answered 500 `bug`, by a sentence that says that the request's work panicked, and nothing more;
-/// - the marked words are in no byte of any answer, its head or its body.
+/// - a request is made for every row of the table, and there is one row at least;
+/// - each is answered 500 `bug`, for the reason `panicked`, by a sentence that says that the request's work panicked, and nothing more;
+/// - the marked words are in no byte of any answer, its head or its body;
+/// - each answer names its endpoint by the word that [`NAMED`] gives it, which holds a word for every row and for nothing else;
+/// - there is one log line for each row, in the table's order, and none besides: at `error`, with the organisation `local`, the row's own address and the code `panicked`.
 #[tokio::test]
 async fn a_request_whose_work_panics_is_answered_a_bug_with_none_of_its_words() {
     let socket = TcpListener::bind(LOOPBACK).await.unwrap();
     let listen = socket.local_addr().unwrap();
-    let card = format!("{}/{CARD}", cards_of(LOCAL));
-    let asked = [
-        ("POST", cards_of(LOCAL)),
-        ("GET", cards_of(LOCAL)),
-        ("POST", format!("{card}/comment")),
-        ("GET", card),
-        ("GET", format!("/v1/orgs/{LOCAL}/feed")),
-        ("GET", format!("/v1/orgs/{LOCAL}/settings")),
-        ("GET", format!("/v1/orgs/{LOCAL}/tags")),
-        ("GET", format!("/v1/orgs/{LOCAL}/tags/paused")),
-        ("GET", format!("/v1/orgs/{LOCAL}/policy")),
-    ];
+    let requests: Vec<Asked> = declared().map(|row| asked(row).unwrap()).collect();
+    assert_ne!(requests, []);
 
     let asking = tokio::task::spawn_blocking(move || {
-        asked.map(|(method, path)| answered(listen, method, &path))
+        let each = requests.iter();
+        each.map(|request| (request.name.clone(), answered(listen, request)))
+            .collect::<Vec<_>>()
     });
+    let endpoints = endpoints_over(|| -> ! { panic!("{WORDS}") });
+    let captured = captured();
     let answers = tokio::select! {
         answers = asking => answers.unwrap(),
-        ended = axum::serve(socket, board_api::endpoints(panics)) => panic!("the server ended: {ended:?}"),
+        ended = axum::serve(socket, endpoints) => panic!("the server ended: {ended:?}"),
     };
 
-    for answer in answers {
-        assert!(!answer.contains(WORDS), "{answer}");
+    let mut words = BTreeMap::new();
+    for (name, answer) in answers {
+        assert!(!answer.contains(WORDS), "{name}: {answer}");
         let (status, body) = parsed(&answer);
-        assert_eq!(status, 500, "{body}");
-        assert_eq!(body["error"]["code"], "bug", "{body}");
+        assert_eq!(status, 500, "{name}: {body}");
+        assert_eq!(body["error"]["code"], "bug", "{name}: {body}");
+        assert_eq!(body["error"]["reason"], "panicked", "{name}: {body}");
         assert_eq!(
             body["error"]["message"], "The request's work did not end: it panicked.",
-            "{body}"
+            "{name}: {body}"
         );
+        words.insert(name, body["command"].as_str().unwrap().to_owned());
     }
+    let named = NAMED.map(|(name, word)| (name.to_owned(), word.to_owned()));
+    assert_eq!(words, BTreeMap::from(named));
+    let lines = captured.lines();
+    let lines: Vec<Value> = lines.iter().map(|line| logged(line)).collect();
+    let each = declared().map(|row| line(&row.address.to_string(), "panicked"));
+    assert_eq!(lines, each.collect::<Vec<_>>());
 }

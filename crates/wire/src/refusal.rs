@@ -403,7 +403,7 @@ impl Refusal {
         }
     }
 
-    /// Returns the refusal with `reason`, the finer cause, a word that its code's sentence lists, in place of any that it had.
+    /// Returns the refusal with `reason`, the finer cause, in place of any that it had: a word that its code's sentence lists, or, of a `bug`, the code of the failure that the program met.
     #[must_use]
     pub fn with_reason(self, reason: &str) -> Self {
         Self {
@@ -443,6 +443,12 @@ impl Refusal {
     #[must_use]
     pub fn code(&self) -> Open<Code> {
         self.code.clone()
+    }
+
+    /// Returns the finer cause, a word of the program's and never a sentence: one that its code's sentence lists, or, of a `bug`, the code of the failure that the program met; none where the refusal says none.
+    #[must_use]
+    pub fn reason(&self) -> Option<&str> {
+        self.reason.as_deref()
     }
 
     /// Returns the HTTP status that an endpoint answers it with: its class's, or 500, as for a bug, for a class that this program does not know or a refusal of a newer code that says none.

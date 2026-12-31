@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use access_domain::{Token, TokenType};
 use axum::Router;
+use firstorder_http::testing::of_http_alone;
 use serde_json::Value;
 use tokio::net::TcpListener;
 
@@ -75,13 +76,26 @@ pub(crate) fn put(listen: SocketAddr, path: &str, shown: Option<&str>, body: &st
     answered(begun(listen, &asks, shown, &length, body))
 }
 
-/// Returns the status and the JSON of the answer that comes on `stream`.
+/// Sends to `listen`, showing `shown`, the head alone of a request that asks `asks`, its method and its path, and states a body of `length` bytes, and returns the status and the JSON that it answers: none comes, and the test fails, where the server waits for the body.
+pub(crate) fn stating(
+    listen: SocketAddr,
+    asks: &str,
+    shown: Option<&str>,
+    length: usize,
+) -> (u16, Value) {
+    let stated = format!("Content-Length: {length}\r\n");
+    answered(begun(listen, asks, shown, &stated, ""))
+}
+
+/// Returns the status and the JSON of the answer that comes on `stream`, whose fix, where it is a refusal, is held to be true at both doors.
 fn answered(mut stream: TcpStream) -> (u16, Value) {
     let mut text = String::new();
     stream.read_to_string(&mut text).unwrap();
     let status = text.split(' ').nth(1).unwrap().parse().unwrap();
     let (_, body) = text.split_once("\r\n\r\n").unwrap();
-    (status, serde_json::from_str(body).unwrap())
+    let answer = serde_json::from_str(body).unwrap();
+    assert_eq!(of_http_alone(&answer), None, "{answer}");
+    (status, answer)
 }
 
 /// Sends to `listen`, showing `shown`, the head of a request that asks `asks`, its method and its path, and says that its body comes once the server asks for it, and returns the status that the server says first: 100 where it asks for the body, and its answer's where it answers without.

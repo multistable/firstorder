@@ -13,6 +13,7 @@ use axum::routing::on;
 use board_application::{
     Collected, Doing, PageAsked, Sender, Store, access, caller, judging, list_objects, read_object,
 };
+use firstorder_http::{Asked, answered, filter};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use wire::Page;
@@ -21,9 +22,9 @@ use wire::endpoints::{Address, SETTINGS_AT, TAG_AT, TAGS_AT};
 use wire::object::{Object, SettingsSpec};
 use wire::policy::Tag;
 
-use crate::answer::{Stop, answered, refused};
+use crate::answer::Stop;
 use crate::read::listed;
-use crate::{Stores, entered, filter, unread, whole};
+use crate::{Stores, entered, unread, whole};
 
 /// Returns the objects' endpoints alone, with no answer of their own to any other path. `stores` makes an organisation's stores, as [`endpoints`](crate::endpoints) says.
 pub(crate) fn endpoints<S, A, M>(stores: M) -> Router
@@ -80,14 +81,9 @@ where
                      headers: HeaderMap| async move {
         match path {
             Ok(Path(path)) => {
+                let asked = Asked::new(command, at, &uri);
                 let work = work(path, uri, headers);
-                let answer = async move {
-                    match work.await {
-                        Ok(result) => answered(command, result),
-                        Err(stop) => refused(command, at.method, stop),
-                    }
-                };
-                whole(command.to_owned(), at.method, answer).await
+                whole(asked, async move { Ok(answered(command, work.await?)?) }).await
             }
             Err(_) => unread(&method, &uri),
         }
