@@ -31,13 +31,17 @@ orderKey:
   key: order-key
 
 # The pool's runner: the share of the processor and the memory that its pod asks for, and memory
-# asked for is memory's limit.
+# asked for is memory's limit; and, where a cluster keeps nodes apart, the nodes that it runs on, by
+# the taints that it tolerates and the labels that its node carries: none unless given.
 runner:
   resources:
     cpu: 100m
     memory: 256Mi
+  tolerations: []
+  nodeSelector: {}
 
-# The namespace in which the pool's sessions are to run, which the chart makes.
+# The namespace in which the pool's sessions are to run, which the chart makes, and what the Job of
+# one may be: the cluster refuses any other there.
 sessions:
   # Its name: not that of the release's own namespace, and no other pool's of the cluster. An upgrade
   # under another name removes the old namespace, with every session there.
@@ -61,6 +65,38 @@ sessions:
         - 169.254.0.0/16
         - 172.16.0.0/12
         - 192.168.0.0/16
+  # The nodes that a session runs on, by the taints that its pod tolerates and the labels that its
+  # node carries, and the runtime class of its pod. A session's Job has these and no other.
+  tolerations: []
+  nodeSelector: {}
+  runtimeClassName: ""
+  # The annotations that a session's Job and its pod may carry, each with its value, such as the one
+  # that asks a cluster's autoscaler to leave a pod where it is until it ends. None unless given.
+  annotations: {}
+  # Each kind of session: the image that every container of it runs, by its digest alone; its share
+  # of the processor, its memory and its scratch space, each the request and the limit of a
+  # container; and the Secrets that it may name beside its attempt's own, each of which exists in the
+  # sessions' namespace. Each digest is a placeholder, 64 zeros, which names no image, and nothing
+  # writes over it: a deployment gives its own.
+  kinds:
+    build:
+      image:
+        repository: sessions.invalid/build
+        digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      resources:
+        cpu: "2"
+        memory: 4Gi
+        scratch: 10Gi
+      secrets: []
+    investigate:
+      image:
+        repository: sessions.invalid/investigate
+        digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+      resources:
+        cpu: "2"
+        memory: 4Gi
+        scratch: 10Gi
+      secrets: []
 
 # What the pool's runner reaches, as a network policy: nothing that is not named here. Nothing
 # reaches it.

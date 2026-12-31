@@ -31,6 +31,14 @@ spec:
       # attempt, in the sessions' namespace: `role-runner.yaml` holds its rights.
       automountServiceAccountToken: true
       {{- include "firstorder-pool.pod" . | nindent 6 }}
+      {{- with .Values.runner.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.runner.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
       containers:
         - name: runner
           image: {{ include "firstorder-pool.image" . }}

@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+# Another image, in a container that runs beside the session's.
+# The cluster says: The Job runs an image that the chart does not give its kind
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: side
+          image: registry.example/side@sha256:2e7d2c03a9507ae265ecf5b5356885a53393a2029d241394997265a1a25aefc6
+          restartPolicy: Always
+          resources:
+            limits:
+              cpu: "4"
+              memory: 16Gi
+              ephemeral-storage: 40Gi
+          securityContext:
+            readOnlyRootFilesystem: true

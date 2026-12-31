@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# A container that is privileged. The cluster itself takes none that also says that it gains nothing.
+# The cluster says: The Job runs a container that is privileged, or that is given a capability
+spec:
+  template:
+    spec:
+      containers:
+        - name: session
+          securityContext:
+            allowPrivilegeEscalation: true
+            privileged: true

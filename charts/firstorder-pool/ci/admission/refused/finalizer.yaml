@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A finalizer of the pod, which stays by it as a Job does.
+# The cluster says: The Job would stay past its deadline or its removal
+spec:
+  template:
+    metadata:
+      finalizers:
+        - example.com/held

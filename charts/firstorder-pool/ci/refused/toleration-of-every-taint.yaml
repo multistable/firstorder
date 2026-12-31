@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A toleration that names no taint, and so tolerates every one.
+# Helm says: at '/sessions/tolerations/0': missing property 'key'
+sessions:
+  tolerations:
+    - operator: Exists

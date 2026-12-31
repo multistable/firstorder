@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: Apache-2.0
+# A container that runs before the session's, and starts again where it fails. A cluster that takes no
+# such policy there but `Always`, as one of version 1.33, says so in words of its own.
+# The cluster says: The Job may start a container again in its pod
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: before
+          image: registry.example/sessions/build@sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
+          restartPolicy: OnFailure
+          resources:
+            limits:
+              cpu: "4"
+              memory: 16Gi
+              ephemeral-storage: 40Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true

@@ -79,19 +79,27 @@
       "description": "The pool's runner, of which one runs.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["resources"],
+      "required": ["resources", "tolerations", "nodeSelector"],
       "properties": {
         "resources": {
           "description": "What its pod asks for.",
           "$ref": "#/definitions/resources"
+        },
+        "tolerations": {
+          "description": "The taints of a node that its pod tolerates. None unless given.",
+          "$ref": "#/definitions/tolerations"
+        },
+        "nodeSelector": {
+          "description": "The labels that its pod's node carries. Any node unless given.",
+          "$ref": "#/definitions/nodeSelector"
         }
       }
     },
     "sessions": {
-      "description": "The namespace in which the pool's sessions are to run, which the chart makes: its name, what it holds at once, and what a session reaches outside.",
+      "description": "The namespace in which the pool's sessions are to run, which the chart makes: its name, what it holds at once, what a session reaches outside, and what the Job of one may be.",
       "type": "object",
       "additionalProperties": false,
-      "required": ["namespace", "quota", "outside"],
+      "required": ["namespace", "quota", "outside", "tolerations", "nodeSelector", "runtimeClassName", "annotations", "kinds"],
       "properties": {
         "namespace": {
           "description": "Its name, as Kubernetes names a namespace: lower-case letters, digits and `-`, beginning and ending with a letter or a digit, 63 characters at most. The render fails where it is the release's own namespace.",
@@ -131,6 +139,43 @@
           "minItems": 1,
           "items": {
             "$ref": "#/definitions/outside"
+          }
+        },
+        "tolerations": {
+          "description": "The taints of a node that a session's pod tolerates, and no other. None unless given.",
+          "$ref": "#/definitions/tolerations"
+        },
+        "nodeSelector": {
+          "description": "The labels that the node of a session's pod carries, and no other choice of one. Any node unless given.",
+          "$ref": "#/definitions/nodeSelector"
+        },
+        "runtimeClassName": {
+          "description": "The runtime class of a session's pod, which exists in the cluster; or nothing, for the cluster's own.",
+          "type": "string",
+          "maxLength": 253,
+          "pattern": "^([a-z0-9]([-a-z0-9.]*[a-z0-9])?)?$"
+        },
+        "annotations": {
+          "description": "The annotations that a session's Job and its pod may carry, each with its value, and no other. None unless given.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "kinds": {
+          "description": "The kinds of session, and what each is given.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["build", "investigate"],
+          "properties": {
+            "build": {
+              "description": "A session that writes.",
+              "$ref": "#/definitions/kind"
+            },
+            "investigate": {
+              "description": "A session that only reads.",
+              "$ref": "#/definitions/kind"
+            }
           }
         }
       }
@@ -193,6 +238,104 @@
           "description": "The memory that the container asks for, which the chart also writes as its limit, so that no request is above its limit: past it, the container is stopped.",
           "$ref": "#/definitions/memory"
         }
+      }
+    },
+    "kind": {
+      "description": "What a session of one kind is given.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "resources", "secrets"],
+      "properties": {
+        "image": {
+          "description": "The image that each container of its Job runs, by its digest alone.",
+          "$ref": "#/properties/image"
+        },
+        "resources": {
+          "description": "What each container of its Job is given: the limit of each, and its request.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cpu", "memory", "scratch"],
+          "properties": {
+            "cpu": {
+              "description": "The share of the processor: more than 0, since a node reads a limit of 0 as none.",
+              "allOf": [
+                { "$ref": "#/definitions/cpu" }
+              ],
+              "not": { "pattern": "^0(\\.0+)?$" }
+            },
+            "memory": {
+              "description": "The memory.",
+              "$ref": "#/definitions/memory"
+            },
+            "scratch": {
+              "description": "The space on the node's disk, and the most that one volume of scratch space may hold.",
+              "$ref": "#/definitions/memory"
+            }
+          }
+        },
+        "secrets": {
+          "description": "The Secrets that its Job may name beside its attempt's own. None unless given.",
+          "type": "array",
+          "items": {
+            "description": "The name of a Secret that exists in the sessions' namespace, and never one as an attempt's is named, `fo-` and 32 hexadecimal digits, by which a Job of the other kind could mount it as its own. A secret itself is no value.",
+            "type": "string",
+            "maxLength": 253,
+            "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+            "not": { "pattern": "^fo-[0-9a-f]{32}$" }
+          }
+        }
+      }
+    },
+    "tolerations": {
+      "description": "The taints of a node that a pod tolerates.",
+      "type": "array",
+      "items": {
+        "description": "A taint by its key, which is given, since a toleration of none tolerates every taint; by its value, but where `operator` is `Exists`, which takes none, since the cluster refuses a pod that gives one; and by its effect, or of every effect.",
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "operator": {
+            "enum": ["Equal", "Exists"]
+          },
+          "value": {
+            "description": "The taint's value, left out where the taint has none: the cluster's API drops an empty one, and no Job would then be the same as what the rule of admission asks for.",
+            "type": "string",
+            "minLength": 1
+          },
+          "effect": {
+            "enum": ["NoSchedule", "PreferNoSchedule", "NoExecute"]
+          }
+        },
+        "if": {
+          "additionalProperties": false,
+          "required": ["operator"],
+          "properties": {
+            "key": true,
+            "operator": { "const": "Exists" },
+            "value": true,
+            "effect": true
+          }
+        },
+        "then": {
+          "additionalProperties": false,
+          "properties": {
+            "key": true,
+            "operator": true,
+            "effect": true
+          }
+        }
+      }
+    },
+    "nodeSelector": {
+      "description": "Labels, all of which a pod's node carries.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
       }
     },
     "cpu": {

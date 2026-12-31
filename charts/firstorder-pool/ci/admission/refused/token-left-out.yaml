@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A pod that does not say whether it mounts a token of the cluster's API, and so may.
+# The cluster says: The Job's pod is given a token of the cluster's API
+spec:
+  template:
+    spec:
+      automountServiceAccountToken: null

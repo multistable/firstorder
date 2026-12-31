@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+# A probe that names a host, the node's metadata address, which the node itself would ask.
+# The cluster says: The Job gives a container a probe or a lifecycle hook
+spec:
+  template:
+    spec:
+      containers:
+        - name: session
+          livenessProbe:
+            httpGet:
+              host: 169.254.169.254
+              path: /
+              port: 80

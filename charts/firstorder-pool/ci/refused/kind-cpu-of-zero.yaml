@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A share of the processor of nothing, which a node reads as no limit.
+# Helm says: at '/sessions/kinds/build/resources/cpu': 'not' failed
+sessions:
+  kinds:
+    build:
+      resources:
+        cpu: "0"
