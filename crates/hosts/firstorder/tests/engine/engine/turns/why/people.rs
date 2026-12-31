@@ -4,23 +4,26 @@
 use std::num::NonZeroU32;
 
 use board_ports::Line;
-use flow_application::Advanced;
+use flow_application::{Advanced, Turned};
 use wire::Sample;
 use wire::access::Kind;
 use wire::board::{
-    AskPut, CardClosed, CardId, CardMoved, CardReopened, CardTaken, Closing, Grounds, PolicyNumber,
-    Role, Via, Why,
+    AskPut, CardClosed, CardHandedBack, CardId, CardMoved, CardReopened, CardTaken, Closing,
+    Grounds, PolicyNumber, Role, Via, Why,
 };
-use wire::flow::{CardHandedOn, Ending, Occasion, PolicyRow, StateCode, TurnNumber, WaitsOn};
+use wire::flow::{
+    AttemptRef, CardHandedOn, Ending, Occasion, PolicyRow, StateCode, TurnNumber, WaitsOn,
+};
 use wire::log::Event;
 
-use super::{known, looked_at, tagged};
+use super::{AN_ENGINEER, THE_PROGRAM, declined, known, looked_at, tagged};
 use crate::engine::advance::{accepted, investigation, platform};
+use crate::engine::arrivals::reference;
 use crate::engine::claims::begun;
 use crate::engine::{at, line};
 use StateCode::{
-    Asked, AwaitsSignoff, AwaitsYes, HandedOn, HeldByTag, Landing, NoYes, NobodyAccepts,
-    NothingNew, Paused, PutToAPerson, Quarantined, Taken,
+    Asked, AwaitsSignoff, AwaitsYes, DeclineUntold, HandedOn, HeldByTag, Landing, NoYes,
+    NobodyAccepts, NothingNew, Paused, PutToAPerson, Quarantined, Taken,
 };
 
 /// Returns the move of `card` from `from` into `to` that its agent makes, which is no news.
@@ -245,6 +248,54 @@ async fn a_card_that_waits_for_people_is_told_so_and_the_engine_waits_for_a_line
         (code, Some(whom), policy, Advanced::Waits { until: None })
     });
     assert_eq!(seen, expected);
+}
+
+/// A declined card that a person closed while they hold it is told as theirs until they hand it back, and not as closed: its reporter is told of the no only then, and nobody opens the card again for that.
+///
+/// Scenario: a person takes a card that an agent looked at, declines it, and closes it. Grace asks why it waits, and the engine advances it; the person hands it back, and both do so once more.
+///
+/// Expected behavior:
+/// - first a person has it, and it waits on an engineer; the engine retires its run, since it owes nothing until it is handed back;
+/// - then its reporter is still to be told of the no, and the turn that tells it begins.
+#[tokio::test]
+async fn a_declined_card_is_told_as_a_persons_until_they_hand_it_back() {
+    let (both, lease) = begun(2).await;
+    let mut program = both.read_by_grace(lease, 1).await;
+    let card = program
+        .card_of(|card| {
+            let taken = CardTaken::samples().swap_remove(0);
+            let closed = CardClosed {
+                how: Closing::NotPlanned.into(),
+                words: None,
+            };
+            let then = [
+                line(card, Event::CardTaken(taken)),
+                declined(card),
+                line(card, Event::CardClosed(closed)),
+            ];
+            looked_at(card, then)
+        })
+        .await;
+
+    let mut seen = vec![program.told_then_advanced(card).await];
+    program
+        .writes(Event::CardHandedBack(CardHandedBack {}), card)
+        .await;
+    seen.push(program.told_then_advanced(card).await);
+    program.both.remove().await;
+
+    let telling = AttemptRef {
+        turn: TurnNumber::FIRST.next(),
+        ..reference(1, 1)
+    };
+    let tells = Advanced::Turned(Turned::Began(telling));
+    assert_eq!(
+        seen,
+        [
+            (Taken, AN_ENGINEER, Advanced::Retired),
+            (DeclineUntold, THE_PROGRAM, tells),
+        ]
+    );
 }
 
 /// What is told of a card that a tag of the policy's held is so since that tag was taken off, by the policy's own word on which tags hold turns; the taking off of one that holds none changes nothing of it.

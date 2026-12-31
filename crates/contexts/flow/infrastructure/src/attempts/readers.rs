@@ -24,6 +24,7 @@ impl Readers for PostgresAttempts {
         // A kind that a pool's row does not name has no slot.
         let row = sqlx::query!(
             r#"SELECT (extract(epoch FROM last.offered_at) * 1000000)::bigint AS offered,
+                (extract(epoch FROM last.lapsed_at) * 1000000)::bigint AS lapsed,
                 pool.slots IS NOT NULL AS "has_pool!",
                 coalesce((pool.slots ->> 'build')::int, 0) AS "build!",
                 coalesce((pool.slots ->> 'investigate')::int, 0) AS "investigate!",
@@ -34,7 +35,7 @@ impl Readers for PostgresAttempts {
                     THEN (extract(epoch FROM fleet.until) * 1000000)::bigint END AS leased
             FROM fleet
             LEFT JOIN LATERAL (
-                SELECT pool, offered_at FROM attempts
+                SELECT pool, offered_at, lapsed_at FROM attempts
                 WHERE org = $1 AND card = $2 ORDER BY turn DESC LIMIT 1
             ) AS last ON true
             LEFT JOIN LATERAL (
@@ -66,6 +67,7 @@ impl Readers for PostgresAttempts {
         let unlogged = Unlogged {
             kept,
             offered: row.offered.map(time).transpose()?,
+            lapsed: row.lapsed.map(time).transpose()?,
             pool,
             paused_since: row.paused.map(time).transpose()?,
             failing_since: row.failing.map(time).transpose()?,

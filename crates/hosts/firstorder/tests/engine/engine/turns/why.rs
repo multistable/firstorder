@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a card waits, asked just before the engine advances the card or its pool claims: what is told is what then happens. Every state (of a card) is asked for here on the program's own tables, through the use case that an endpoint calls, and the domain's own tests ask the same of whatever card may be; here the two reads are held to each other, the one that the engine's unit makes and the one that a reader's does. The states that wait for people are in `people`.
+//! Why a card waits, asked just before the engine advances the card or its pool claims: what is told is what then happens. Every state (of a card) is asked for here on the program's own tables, through the use case that an endpoint calls, and the domain's own tests ask the same of whatever card may be; here the two reads are held to each other, the one that the engine's unit makes and the one that a reader's does. The states that wait for people are in `people`, and what is told while an attempt is waited for to be gone in `gone`.
 
+mod gone;
 mod people;
 
 use std::collections::BTreeMap;
@@ -53,6 +54,15 @@ const SILENT: u32 = 120;
 /// How long news gathers after its last line (of the log), in seconds, as the flow page states.
 const GATHERS: u32 = 10;
 
+/// That a card waits on the program itself.
+const THE_PROGRAM: Option<WaitsOn> = Some(WaitsOn::Program);
+
+/// That a card waits on an admin.
+const AN_ADMIN: Option<WaitsOn> = Some(WaitsOn::Admin);
+
+/// That a card waits on an engineer.
+const AN_ENGINEER: Option<WaitsOn> = Some(WaitsOn::Engineer);
+
 /// Returns the files of the tests' policy, whose cards of the sample's type ask a yes, with Grace as its one person and with [`TAGS`].
 fn read_by_grace() -> BTreeMap<String, String> {
     let mut files = typed("{ feature = { gated = true } }");
@@ -95,9 +105,11 @@ impl Program {
         known(self.why(card).await.code)
     }
 
-    /// Returns the code of why `card` waits, and what the engine then did, a second after.
-    async fn told_then_advanced(&mut self, card: CardId) -> (StateCode, Advanced) {
-        (self.told(card).await, self.advances(card).await)
+    /// Returns the code of why `card` waits, whom it waits on, and what the engine then did, a second after.
+    async fn told_then_advanced(&mut self, card: CardId) -> (StateCode, Option<WaitsOn>, Advanced) {
+        let why = self.why(card).await;
+        let whom = why.waits_on.map(known);
+        (known(why.code), whom, self.advances(card).await)
     }
 
     /// Creates a card in intake, and writes `lines` on it.
@@ -146,10 +158,10 @@ fn looked_at(card: CardId, after: impl IntoIterator<Item = Line>) -> Vec<Line> {
 
 /// From the call of an agent to its stop, what is told of a card is what the engine, or the pool, then does with it; a claim that the engine has not taken yet is told as an agent at work.
 ///
-/// Scenario: a card waits to start. Before each step Grace asks why it waits. The engine begins its turn; the pool claims, and the engine takes the claim and advances the card; the attempt is returned, preempted, and the engine takes that, and offers the next; that one is claimed, and is not heard of for fifteen minutes, and the engine lapses it, and advances the card again; the pool lets go of it, and the engine takes that and offers the third; that is claimed, a person takes the card, and the engine stops the turn, and advances the card again; the attempt is returned, the engine takes that, and advances the card.
+/// Scenario: a card waits to start. Before each step Grace asks why it waits. The engine begins its turn; the pool claims, and the engine takes the claim and advances the card; the attempt is returned, preempted, and the engine takes that, and offers the next; that one is claimed, and neither it nor its pool is heard of for fifteen minutes, and the engine lapses it, and advances the card again; the pool calls, first as one that could not read what it holds and then naming the attempt, and the engine advances the card after each; the pool lets go of it, and the engine takes that and offers the third; that is claimed, a person takes the card, and the engine stops the turn, and advances the card again; the attempt is returned, the engine takes that, and advances the card.
 ///
 /// Expected behavior:
-/// - the card is told, and the engine then does, as the list below says, step by step;
+/// - the card is told, waits on whom, and the engine then does, as the list below says, step by step: on an admin while the pool that has the attempt is silent, and on the program once it calls;
 /// - the offer is told as in line, and the pool is then handed it; and the claim is told as an agent at work before the engine has taken it.
 #[tokio::test]
 async fn an_agents_way_is_told_as_the_engine_and_the_pool_then_go_it() {
@@ -173,6 +185,10 @@ async fn an_agents_way_is_told_as_the_engine_and_the_pool_then_go_it() {
     program.seconds += LAPSES_AFTER;
     seen.push(program.told_then_advanced(card).await);
     seen.push(program.told_then_advanced(card).await);
+    program.calls(None).await;
+    seen.push(program.told_then_advanced(card).await);
+    program.claims(&[reference(1, 2)]).await;
+    seen.push(program.told_then_advanced(card).await);
     program.claims(&[]).await;
     program.takes(card).await;
     seen.push(program.told_then_advanced(card).await);
@@ -195,16 +211,22 @@ async fn an_agents_way_is_told_as_the_engine_and_the_pool_then_go_it() {
     assert_eq!(
         seen,
         [
-            (Calling, step(1, Turned::Began)),
+            (Calling, THE_PROGRAM, step(1, Turned::Began)),
             // The pool claimed a second before the engine took that.
-            (AtWork, waits(Some(at(taken - 1 + LAPSES_AFTER)))),
-            (AnotherCalled, step(2, Turned::Offered)),
-            (GoneQuiet, step(2, Turned::Lapsed)),
-            (GoneQuiet, limit.clone()),
-            (AnotherCalled, step(3, Turned::Offered)),
-            (Stopping, step(3, Turned::Stopping)),
-            (Stopping, limit),
-            (Taken, waits(None)),
+            (
+                AtWork,
+                THE_PROGRAM,
+                waits(Some(at(taken - 1 + LAPSES_AFTER)))
+            ),
+            (AnotherCalled, THE_PROGRAM, step(2, Turned::Offered)),
+            (Offline, AN_ADMIN, step(2, Turned::Lapsed)),
+            (Offline, AN_ADMIN, limit.clone()),
+            (GoneQuiet, THE_PROGRAM, limit.clone()),
+            (Stopping, THE_PROGRAM, limit.clone()),
+            (AnotherCalled, THE_PROGRAM, step(3, Turned::Offered)),
+            (Stopping, THE_PROGRAM, step(3, Turned::Stopping)),
+            (Stopping, THE_PROGRAM, limit),
+            (Taken, AN_ENGINEER, waits(None)),
         ]
     );
     assert_eq!(in_line, (InLine, vec![reference(1, 1)]));
@@ -230,7 +252,6 @@ async fn where_agents_run_is_told_as_a_claim_then_finds_it() {
     for card in [build, look] {
         seen.push(program.told_then_advanced(card).await);
     }
-    let nowhere = program.why(build).await.waits_on.map(known);
     made(&program.both, &pool(POOL, 0)).await.unwrap();
     let pools = program.both.pools();
     assert!(registered(&program.both, &pools, program.seconds, POOL, "one").await);
@@ -266,13 +287,12 @@ async fn where_agents_run_is_told_as_a_claim_then_finds_it() {
     assert_eq!(
         seen,
         [
-            (NowhereToRun, left(Kind::Build)),
-            (NowhereToRun, left(Kind::Investigate)),
-            (Calling, began(1)),
-            (Calling, began(2)),
+            (NowhereToRun, AN_ADMIN, left(Kind::Build)),
+            (NowhereToRun, AN_ADMIN, left(Kind::Investigate)),
+            (Calling, THE_PROGRAM, began(1)),
+            (Calling, THE_PROGRAM, began(2)),
         ]
     );
-    assert_eq!(nowhere, Some(WaitsOn::Admin));
     assert_eq!(
         (offered, no_room, still),
         ([NoRoom, InLine], NoRoom, NoRoom)
@@ -282,17 +302,17 @@ async fn where_agents_run_is_told_as_a_claim_then_finds_it() {
         line: None,
     };
     assert_eq!((known(silent.code), silent.since), (Offline, since));
-    assert_eq!(silent.waits_on.map(known), Some(WaitsOn::Admin));
+    assert_eq!(silent.waits_on.map(known), AN_ADMIN);
     assert_eq!(handed, [reference(2, 1)]);
     assert_eq!((again, last), (vec![reference(2, 2)], [NoRoom, AtWork]));
 }
 
 /// A step that begins no turn is told as the program's own next step, and the engine then takes it: a turn's end at its limit, a hand-on, and each move of the platform's; and the turn that comes after is told as called only once it can begin.
 ///
-/// Scenario: an investigation is begun and claimed, and reaches its limit; the engine ends it, and hands the card on; a person comments, and ten seconds pass; the engine advances the card; the pool lets go of the attempt, the engine takes that, and advances the card. A second card is accepted, a third declined before any agent looked at it, and a fourth after, and the engine advances each, the last two twice. A fifth, looked at, is commented on, and advanced at once and ten seconds later. Grace asks why each waits before each advance.
+/// Scenario: an investigation is begun and claimed, and reaches its limit; the engine ends it, and hands the card on; a person comments, and ten seconds pass; the engine advances the card; the pool, silent since its claim, calls and names the attempt, and the engine advances the card again; the pool lets go of the attempt, the engine takes that, and advances the card. A second card is accepted, a third declined before any agent looked at it, and a fourth after, and the engine advances each, the last two twice. A fifth, looked at, is commented on, and advanced at once and ten seconds later. Grace asks why each waits before each advance.
 ///
 /// Expected behavior:
-/// - the card is told, and the engine then does, as the list below says, step by step;
+/// - the card is told, waits on whom, and the engine then does, as the list below says, step by step: the attempt that stands in the next turn's way is an admin's to look at while its pool is silent, and the program's to wait out once it calls;
 /// - the declined card that an agent had looked at is told as owing its reporter the no, and that turn begins; the other is told as closed, and is retired.
 #[tokio::test]
 async fn a_step_of_the_programs_own_is_told_so_and_then_taken() {
@@ -309,6 +329,8 @@ async fn a_step_of_the_programs_own_is_told_so_and_then_taken() {
     seen.push(program.told_then_advanced(late).await);
     program.writes(commented(late).event, late).await;
     program.seconds += GATHERS;
+    seen.push(program.told_then_advanced(late).await);
+    program.claims(&[reference(1, 1)]).await;
     seen.push(program.told_then_advanced(late).await);
     program.claims(&[]).await;
     program.takes(late).await;
@@ -342,35 +364,33 @@ async fn a_step_of_the_programs_own_is_told_so_and_then_taken() {
         kind: Kind::Investigate,
         occasion: Occasion::News,
     });
+    let stands = || Advanced::Left {
+        step: begins,
+        why: Unable::AttemptStands,
+    };
     let turned = Advanced::Turned;
+    let on_it = |code, did| (code, THE_PROGRAM, did);
+    let gathers = Advanced::Waits {
+        until: Some(at(written + GATHERS)),
+    };
     assert_eq!(
         seen,
         [
-            (
+            on_it(
                 NextStepOwed,
-                turned(Turned::Ended(reference(1, 1), Ending::OverDeadline)),
+                turned(Turned::Ended(reference(1, 1), Ending::OverDeadline))
             ),
-            (NextStepOwed, turned(Turned::HandedOn(TurnNumber::FIRST))),
-            (
-                LastNotGone,
-                Advanced::Left {
-                    step: begins,
-                    why: Unable::AttemptStands,
-                },
-            ),
-            (Calling, turned(Turned::Began(second(1)))),
-            (NextStepOwed, moves(Role::WaitingToStart, Why::Accepted)),
-            (NextStepOwed, moves(Role::Dropped, Why::Declined)),
-            (Closed, Advanced::Retired),
-            (NextStepOwed, moves(Role::Dropped, Why::Declined)),
-            (DeclineUntold, turned(Turned::Began(second(4)))),
-            (
-                Gathering,
-                Advanced::Waits {
-                    until: Some(at(written + GATHERS)),
-                },
-            ),
-            (Calling, turned(Turned::Began(second(5)))),
+            on_it(NextStepOwed, turned(Turned::HandedOn(TurnNumber::FIRST))),
+            (Offline, AN_ADMIN, stands()),
+            on_it(LastNotGone, stands()),
+            on_it(Calling, turned(Turned::Began(second(1)))),
+            on_it(NextStepOwed, moves(Role::WaitingToStart, Why::Accepted)),
+            on_it(NextStepOwed, moves(Role::Dropped, Why::Declined)),
+            (Closed, None, Advanced::Retired),
+            on_it(NextStepOwed, moves(Role::Dropped, Why::Declined)),
+            on_it(DeclineUntold, turned(Turned::Began(second(4)))),
+            on_it(Gathering, gathers),
+            on_it(Calling, turned(Turned::Began(second(5)))),
         ]
     );
 }

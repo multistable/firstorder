@@ -8,10 +8,10 @@ use wire::flow::WorkOrder;
 
 use crate::suite::Stores;
 use crate::suite::given::{
-    ORGANISATION, OTHER, a_pause, at, by_token, card, engine, fenced, order, organisation, sure,
-    turn,
+    ORGANISATION, OTHER, a_pause, at, by_token, card, engine, fenced, order, organisation, ready,
+    sure, turn,
 };
-use crate::{Failure, NOT_THE_ATTEMPTS_ORGANISATIONS, Readers, Store};
+use crate::{Attempts, Failure, NOT_THE_ATTEMPTS_ORGANISATIONS, Readers, Store};
 
 /// Returns what is unlogged of the card 1 of the organisation `id`, as a unit of its reader's reads it.
 async fn read<S: Stores>(stores: &S, id: &OrganisationId) -> Unlogged {
@@ -44,14 +44,14 @@ fn unheard(build: u16) -> PoolHeard {
     }
 }
 
-/// What no line says of a card is read as it stands, once each of it is kept: the engine's lease, since when the card fails, the organisation's pause, the pool that an offer goes to, and the attempt offered last, with its own pool.
+/// What no line says of a card is read as it stands, once each of it is kept: the engine's lease, since when the card fails, the organisation's pause, the pool that an offer goes to, and the attempt offered last, with its own pool and when its claim lapsed.
 ///
-/// Scenario: what is unlogged of the card 1 is read before anything is kept; after a lease is claimed at 0 s; after a unit at 2 s keeps the card as failing since 2 s and due at 12 s; after the pool `first`, of 2 slots, and then `second`, of 3, are made; after the organisation is paused since 1 s and 7 µs; after the attempt of the card's turn 1 is offered to `second` at 1 s; and after it is claimed.
+/// Scenario: what is unlogged of the card 1 is read before anything is kept; after a lease is claimed at 0 s; after a unit at 2 s keeps the card as failing since 2 s and due at 12 s; after the pool `first`, of 2 slots, and then `second`, of 3, are made; after the organisation is paused since 1 s and 7 µs; after the attempt of the card's turn 1 is offered to `second` at 1 s; after it is claimed; and after its claim lapses at 3 s and 7 µs.
 ///
 /// Expected behavior:
 /// - the first says nothing;
 /// - each later one adds what was kept before it, to the microsecond: that the lease runs out 45 s after its claim, since when the card fails, `first`'s slots, and since when the organisation is paused;
-/// - once the attempt is offered, the pool is `second`, with 3 slots, and the time is that of the offer; and once it is claimed, it is kept as claimed, with the same time and pool.
+/// - once the attempt is offered, the pool is `second`, with 3 slots, and the time is that of the offer; once it is claimed, it is kept as claimed, with the same time and pool; and once its claim lapsed, it is leaving, and that time is told beside the others.
 ///
 /// # Panics
 ///
@@ -78,6 +78,11 @@ pub async fn what_no_line_says_of_a_card_is_read_as_the_store_keeps_it<S: Stores
     stores.make_offer(&order, at(1, 0)).await;
     met.push(read(stores, &ours).await);
     stores.take_attempt(&ours, card(1), turn(1)).await;
+    met.push(read(stores, &ours).await);
+    let unit = ready(stores, &ours, at(3, 7), number, card(1)).await;
+    let attempts = stores.attempts();
+    let lapsed = attempts.keep_lapsed(unit, card(1), turn(1), at(3, 7)).await;
+    stores.finish(sure(lapsed, "keep_lapsed")).await;
     met.push(read(stores, &ours).await);
 
     let nothing = Unlogged::default();
@@ -107,9 +112,16 @@ pub async fn what_no_line_says_of_a_card_is_read_as_the_store_keeps_it<S: Stores
         kept: vec![kept(&order, Attempt::Claimed, Some(at(1, 0)))],
         ..offered.clone()
     };
+    let lapsed = Unlogged {
+        kept: vec![kept(&order, Attempt::Leaving, Some(at(1, 0)))],
+        lapsed: Some(at(3, 7)),
+        ..claimed.clone()
+    };
     assert_eq!(
         met,
-        [nothing, leased, failing, pooled, paused, offered, claimed]
+        [
+            nothing, leased, failing, pooled, paused, offered, claimed, lapsed
+        ]
     );
 }
 
@@ -146,6 +158,7 @@ pub async fn what_no_line_says_of_a_card_is_read_in_its_own_organisation_alone<S
     let kept = Unlogged {
         kept: vec![kept(&order, Attempt::Offered, None)],
         offered: Some(at(1, 0)),
+        lapsed: None,
         pool: Some(unheard(2)),
         paused_since: Some(at(1, 7)),
         failing_since: None,

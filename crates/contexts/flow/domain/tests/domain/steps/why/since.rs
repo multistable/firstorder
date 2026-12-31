@@ -6,10 +6,12 @@ use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
 use wire::board::{PlatformCommand, Role, Via, Why as Code};
-use wire::flow::{Ending, Loss, Since, StateCode, Station};
+use wire::flow::{Ending, Loss, Occasion, Since, StateCode, Station, WaitsOn};
 
 use super::{Card, NOW, building, going, heard, line, new, offered, over, time, took};
-use crate::fixtures::{Log, at, into, kept, lost, pull, sample, stopping};
+use crate::fixtures::{
+    Log, at, begun, declined, ended, into, kept, lost, platform, pull, sample, stopping,
+};
 
 /// Returns a card in `role` with the log `log`, on which the board offers `offer`.
 fn offering(log: Log, role: Role, offer: PlatformCommand) -> Card {
@@ -190,6 +192,60 @@ fn a_closed_card_comes_first_then_a_program_that_stands_still_then_one_that_is_l
     assert_eq!(told(&still, NOW), (StateCode::StoodStill, time(NOW)));
     let late = failing(taken, NOW + 1);
     assert_eq!(told(&late, NOW), (StateCode::Late, time(3_000)));
+}
+
+/// A closed card that a person holds, and whose reporter was not told of its decline, is told as taken and not as closed, since its hand-back begins that telling; where nothing is left to tell, it is closed, whoever holds it.
+///
+/// Scenario: a card that an agent looked at was taken 70 seconds after noon, declined at 75, and dropped. It is asked about as it stands; where the program fails at it, and where no engine has the lease (of the engine); once it was handed back, at 80; once an agent then told its reporter, and a person took the card again; and one that no agent had looked at, taken, declined and dropped as the first.
+///
+/// Expected behavior:
+/// - the first is taken, since a person took it, waits on an engineer, and is at no station; while the program is late or stands still, that is told of it, as of an open one;
+/// - handed back, it owes the telling, since the hand-back, and waits on the program;
+/// - the last two are closed, since they were dropped, and wait on nobody.
+#[test]
+fn a_closed_card_that_a_person_holds_with_its_no_untold_is_told_as_taken() {
+    let no = |log: Log| {
+        let dropped = platform(Role::Intake, Role::Dropped, Code::Declined);
+        let log = took(log).person(75, sample("card.declined"));
+        log.by(Via::Engine, 76, dropped)
+    };
+    let of = |log: Log| {
+        let mut card = Card::new(log, Role::Dropped);
+        card.situation = declined(Role::Dropped);
+        card
+    };
+    let looked_at = || no(over(Kind::Investigate, Ending::Completed));
+    let back = || looked_at().person(80, sample("card.handed_back"));
+    let telling = begun(2, 1, Kind::Investigate, Occasion::Declined);
+    let known = back()
+        .by(Via::Engine, 81, telling)
+        .by(Via::Engine, 90, ended(2, 1, Ending::Completed))
+        .person(95, sample("card.taken"));
+    let whole = |card: &Card| {
+        let why = card.why().unwrap();
+        (why.state.code(), why.state.waits_on(), why.since)
+    };
+
+    let held = of(looked_at()).taken();
+    let why = held.why().unwrap();
+    assert_eq!((why.station, why.rule), (None, None));
+    let taken = (StateCode::Taken, Some(WaitsOn::Engineer), line(70, 4));
+    assert_eq!(whole(&held), taken);
+    let mut late = held.clone();
+    late.unlogged.failing_since = Some(at(3_000));
+    assert_eq!(told(&late, NOW), (StateCode::Late, time(3_000)));
+    late.unlogged.leased_until = Some(at(3_500));
+    assert_eq!(told(&late, NOW), (StateCode::StoodStill, time(3_500)));
+
+    let owed = (
+        StateCode::DeclineUntold,
+        Some(WaitsOn::Program),
+        line(80, 7),
+    );
+    assert_eq!(whole(&of(back())), owed);
+    let closed = |line| (StateCode::Closed, None, line);
+    assert_eq!(whole(&of(known).taken()), closed(line(76, 6)));
+    assert_eq!(whole(&of(no(new())).taken()), closed(line(76, 4)));
 }
 
 /// A card is at the station of its agent while one has it, and else at the station of its column.

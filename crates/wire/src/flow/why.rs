@@ -20,7 +20,7 @@ pub struct CardWhy {
     pub code: Open<StateCode>,
     /// The same, as one sentence or two for a person, with no time in it.
     pub says: String,
-    /// Whom the card waits on, by their role alone. Absent on a closed card, which waits on nobody.
+    /// Whom the card waits on, by their role alone. Absent where the code is `closed`, of a card that waits on nobody.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waits_on: Option<Open<WaitsOn>>,
     /// What in the policy decides it. Absent where the policy decides nothing of it.
@@ -106,7 +106,7 @@ pub enum StateCode {
     LastNotGone,
     /// Its turn is offered, and no pool has claimed it.
     InLine,
-    /// Its turn is offered to a pool that no runner (of a pool) of its calls for.
+    /// No runner (of a pool) calls for the pool that its turn is offered to, or that claimed an attempt of the card which is not known to be gone.
     Offline,
     /// Its turn is offered to a pool that has no slot of its kind.
     NoRoom,
@@ -114,9 +114,9 @@ pub enum StateCode {
     AtWork,
     /// An attempt of its turn was lost, and the next is not offered yet.
     AnotherCalled,
-    /// The claim of its turn lapsed, and its attempt is not known to be gone.
+    /// Its attempt was not heard of for as long as a claim lasts, and is not known to be gone.
     GoneQuiet,
-    /// Its turn has to stop, and has not ended.
+    /// Its turn, or the attempt of its turn, has to stop, and has not ended.
     Stopping,
     /// A person holds it.
     Taken,

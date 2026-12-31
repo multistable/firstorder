@@ -13,7 +13,7 @@ use super::HandedOnFor;
 pub enum CardState {
     /// How far an agent's work on the card is, from the call of the agent to its end.
     Agent(AgentState),
-    /// A person holds it.
+    /// A person holds it: an open one, or a closed one whose reporter is still to be told of its decline.
     Taken,
     /// The tag `paused` holds its turns, and `quarantined` does not.
     Paused,
@@ -47,7 +47,7 @@ pub enum CardState {
     StoodStill,
     /// It owes a step that begins no turn and stops none: a turn's end at its limit, a hand-on or a move of the platform's.
     NextStepOwed,
-    /// It is closed, and owes nothing.
+    /// It is closed, and its reporter is not to be told of a decline, whoever holds it.
     Closed,
 }
 
@@ -60,11 +60,11 @@ pub enum AgentState {
     Gathering,
     /// It owes a turn, or its turn's next attempt, and its organisation has no pool.
     NowhereToRun,
-    /// It owes a turn, and the store keeps an attempt of an earlier one.
+    /// It owes a turn, and the store keeps an attempt of an earlier one, whose pool calls.
     LastNotGone,
     /// Its attempt is offered to a pool with a slot of its kind, whose runner (of a pool) calls.
     InLine,
-    /// Its attempt is offered to a pool with no active runner (of a pool), or whose active one is silent.
+    /// The pool of its attempt has no active runner (of a pool), or its active one is silent; and the attempt is offered to it, with a slot of its kind there, or is one that the card waits to see gone: it has to go, it was not heard of for as long as a claim lasts, or it is of an earlier turn than the one owed.
     Offline,
     /// Its attempt is offered to a pool with no slot of its kind.
     NoRoom,
@@ -72,9 +72,9 @@ pub enum AgentState {
     AtWork,
     /// Its attempt was lost, and its next is not offered yet.
     AnotherCalled,
-    /// The claim of its attempt lapsed, and the attempt is not known to be gone.
+    /// Its attempt was not heard of for as long as a claim lasts, and is not known to be gone, and its pool calls.
     GoneQuiet,
-    /// Its turn has to stop, and has not ended.
+    /// Its turn has to stop, and has not ended, or its attempt was asked to go by the lapse of its claim, and was heard of since; and the pool of an attempt that one claimed calls.
     Stopping,
 }
 

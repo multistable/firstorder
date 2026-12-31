@@ -14,6 +14,8 @@ pub struct Unlogged {
     pub kept: Vec<KeptAttempt>,
     /// When the last of them was offered. None where it keeps none.
     pub offered: Option<Time>,
+    /// When the claim of that same one lapsed. None where it did not, or where none is kept.
+    pub lapsed: Option<Time>,
     /// The pool that the attempt offered last went to, else the one that an offer (of an attempt) would go to now. None where the organisation has none.
     pub pool: Option<PoolHeard>,
     /// Since when a pause of the organisation stands. None where none does.

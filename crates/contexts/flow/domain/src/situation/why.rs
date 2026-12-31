@@ -5,7 +5,7 @@ mod since;
 
 use wire::access::Kind;
 use wire::board::{Addressee, Role, TagId};
-use wire::flow::{AttemptRef, Occasion, Since, Station};
+use wire::flow::{Occasion, Since, Station};
 use wire::{Open, Time};
 
 use super::marks::Marked;
@@ -14,6 +14,8 @@ use super::{
     Situation, Unlogged,
 };
 use crate::attempt::{Attempt, KeptAttempt};
+use crate::begin::untold;
+use crate::pool::lapses_at;
 use crate::step::{JudgedStep, Judgement, Step, judge, judge_step};
 use crate::turn::{Running, Turn};
 
@@ -80,13 +82,13 @@ impl Unsaid {
     }
 }
 
-/// Returns why the card that is `known` waits. A closed card that owes nothing is told so first; then that no engine has the lease (of the engine), and then that the program's step of the card fails, since neither waits for a person, whatever the card's own judgement says; and then what that judgement says.
+/// Returns why the card that is `known` waits. A closed card that owes nothing is told so first, but one that a person holds while its reporter is still to be told of its decline; then that no engine has the lease (of the engine), and then that the program's step of the card fails, since neither waits for a person, whatever the card's own judgement says; and then what that judgement says.
 ///
 /// # Errors
 ///
 /// Returns what holds of the card where no sentence says it.
 pub fn why(known: &Known<'_>) -> Result<Why, Unsaid> {
-    let judged = judge(&known.logged.run, known.situation, known.now);
+    let judged = known.judged();
     let (state, since) = if judged.step == Step::Retire {
         (CardState::Closed, known.since(&judged))
     } else if let Some(since) = known.stood_still() {
@@ -110,6 +112,20 @@ const fn only(at: Time) -> Since {
 }
 
 impl<'a> Known<'a> {
+    /// Returns the card's judgement, as it is told: the engine's own, but of a closed card that a person holds while its reporter is still to be told of its decline. The engine retires that one, since it owes nothing until it is handed back, and what is told of it is what keeps the telling back: that a person holds it.
+    fn judged(&self) -> Judgement {
+        let (run, situation) = (&self.logged.run, self.situation);
+        let judged = judge(run, situation, self.now);
+        let taken = situation.held_by_another() == Some(Reason::HeldByAPerson);
+        if judged.step == Step::Retire && taken && untold(run, situation).is_some() {
+            return Judgement {
+                step: Step::Wait { until: None },
+                reason: Reason::HeldByAPerson,
+            };
+        }
+        judged
+    }
+
     /// Returns since when no engine has the lease (of the engine), or none where one has it. Where none ever had it, that is since the card's first line (of the log).
     fn stood_still(&self) -> Option<Since> {
         match self.unlogged.leased_until {
@@ -125,19 +141,16 @@ impl<'a> Known<'a> {
         let since = self.since(judged);
         let of = |state: AgentState| Ok((CardState::Agent(state), since));
         match judge_step(judged.step, run, &self.unlogged.kept, self.now) {
-            JudgedStep::AttemptStands => Ok((
-                CardState::Agent(AgentState::LastNotGone),
-                self.let_go(self.logged.marks.since(&[Marked::TurnEnded]))
-                    .into(),
-            )),
+            JudgedStep::AttemptStands => {
+                let ended = self.let_go(self.logged.marks.since(&[Marked::TurnEnded]));
+                Ok(self.unless_offline(AgentState::LastNotGone, ended.into()))
+            }
             JudgedStep::NextUnoffered { until: _ } => match self.pool()? {
                 Some(_) => of(AgentState::AnotherCalled),
                 None => of(AgentState::NowhereToRun),
             },
-            // The attempt of a turn that ended at its limit may lapse too: no other is called for it.
-            JudgedStep::Lapsed { attempt, until: _ } if judged.reason == Reason::TurnGoing => {
-                self.quiet(attempt)
-            }
+            // The attempt of a turn that ended at its limit may lapse too: no other is called for
+            // it, so the lapse is told where a turn is going, and nowhere else.
             JudgedStep::Lapsed {
                 attempt: _,
                 until: _,
@@ -156,7 +169,7 @@ impl<'a> Known<'a> {
                 Step::Stop {
                     turn: _,
                     attempt: _,
-                } => of(AgentState::Stopping),
+                } => Ok(self.stopping(since)),
                 Step::End {
                     turn: _,
                     attempt: _,
@@ -173,7 +186,7 @@ impl<'a> Known<'a> {
         let state = match reason {
             Reason::TurnGoing => return self.running(since),
             Reason::NothingNew => return self.settled(since),
-            Reason::TurnStopping => CardState::Agent(AgentState::Stopping),
+            Reason::TurnStopping => return Ok(self.stopping(since)),
             Reason::NewsGathers => CardState::Agent(AgentState::Gathering),
             Reason::HeldByAPerson => CardState::Taken,
             Reason::HeldByNobody => {
@@ -217,45 +230,60 @@ impl<'a> Known<'a> {
             .or_else(|| holds.first())
     }
 
-    /// Returns the state (of a card) of one whose turn is going, by where its attempt is as the store keeps it: a claim that the engine has not taken yet is one already, since its agent starts.
+    /// Returns the state (of a card) of one whose turn is going, by where its attempt is as the store keeps it: a claim that the engine has not taken yet is one already, since its agent starts. An attempt that no stop asked to go has gone quiet once it was not heard of for as long as a claim lasts, whether or not the engine lapsed its claim yet; one that is heard of after the lapse was asked to go by it.
     fn running(&self, since: Since) -> Result<(CardState, Since), Unsaid> {
         let kept = self.kept().ok_or(Unsaid::AtOdds)?;
-        let of = |state: AgentState, since| Ok((CardState::Agent(state), since));
-        match kept.is {
-            Attempt::Offered => {
+        let unheard = (kept.heard)
+            .filter(|heard| kept.stopped.is_none() && lapses_at(*heard) <= self.now)
+            .map(only);
+        Ok(match (kept.is, unheard) {
+            (Attempt::Offered, _) => {
                 let pool = self.pool()?.ok_or(Unsaid::AtOdds)?;
-                if !self.has_room(pool) {
-                    of(AgentState::NoRoom, since)
-                } else if pool.offline(self.now) {
-                    let quiet = pool.heard.or(self.unlogged.offered);
-                    of(AgentState::Offline, quiet.map_or(since, only))
+                if self.has_room(pool) {
+                    self.unless_offline(AgentState::InLine, since)
                 } else {
-                    of(AgentState::InLine, since)
+                    (CardState::Agent(AgentState::NoRoom), since)
                 }
             }
-            Attempt::Claimed | Attempt::Started => {
+            (Attempt::Claimed | Attempt::Started | Attempt::Leaving, Some(heard)) => {
+                self.unless_offline(AgentState::GoneQuiet, heard)
+            }
+            (Attempt::Claimed | Attempt::Started, None) => {
                 let claimed = self.logged.marks.last(&Marked::AttemptClaimed);
                 let of_this = claimed
                     .map(Since::from)
                     .filter(|line| line.line > since.line);
                 let heard = kept.heard.map_or(since, only);
-                of(AgentState::AtWork, of_this.unwrap_or(heard))
+                let since = of_this.unwrap_or(heard);
+                (CardState::Agent(AgentState::AtWork), since)
             }
-            Attempt::Leaving => match kept.stopped {
-                Some(stopped) => of(AgentState::Stopping, only(stopped)),
-                None => self.quiet(kept.attempt),
-            },
+            (Attempt::Leaving, None) => {
+                let asked = kept.stopped.or(self.unlogged.lapsed);
+                self.unless_offline(AgentState::Stopping, asked.map_or(since, only))
+            }
+        })
+    }
+
+    /// Returns that the turn that runs has to stop, and `since`; or, where an agent has it, that the agent's pool is offline, where it is.
+    fn stopping(&self, since: Since) -> (CardState, Since) {
+        if self.an_agent_has_it() {
+            self.unless_offline(AgentState::Stopping, since)
+        } else {
+            (CardState::Agent(AgentState::Stopping), since)
         }
     }
 
-    /// Returns that nothing was heard of `attempt` for as long as a claim lasts, since it was last heard of.
-    fn quiet(&self, attempt: AttemptRef) -> Result<(CardState, Since), Unsaid> {
-        let kept = self.unlogged.kept.iter();
-        let heard = kept
-            .filter(|kept| kept.attempt == attempt)
-            .find_map(|kept| kept.heard)
-            .ok_or(Unsaid::AtOdds)?;
-        Ok((CardState::Agent(AgentState::GoneQuiet), only(heard)))
+    /// Returns `state` and `since`, where the card waits for its attempt to be claimed or to be gone; or, where the attempt's pool is offline, that it is, since it was last heard of: neither comes about until that pool calls again, and an admin has to look at it. Whether the organisation is paused is not asked, since a pause keeps no pool from calling.
+    fn unless_offline(&self, state: AgentState, since: Since) -> (CardState, Since) {
+        let pool = self.unlogged.pool.as_ref();
+        let (state, since) = match pool.filter(|pool| pool.offline(self.now)) {
+            Some(pool) => {
+                let last = pool.heard.or(self.unlogged.offered);
+                (AgentState::Offline, last.map_or(since, only))
+            }
+            None => (state, since),
+        };
+        (CardState::Agent(state), since)
     }
 
     /// Returns the state (of a card) of one that nothing owes a turn: what it asks a person, whom it was handed on to, or what its role waits for, and since when, which `since` says where nothing nearer does. One that carries its yes waits for none, though it stands short of the gate, as one does that was opened again or moved back: the board keeps a yes there.
@@ -352,6 +380,14 @@ impl<'a> Known<'a> {
         })
     }
 
+    /// Returns whether an agent has the card: a pool claimed the attempt that runs, and it is not known to be gone.
+    fn an_agent_has_it(&self) -> bool {
+        self.kept().is_some_and(|kept| match kept.is {
+            Attempt::Claimed | Attempt::Started | Attempt::Leaving => true,
+            Attempt::Offered => false,
+        })
+    }
+
     /// Returns the kind that the turn that runs has, where the program knows it.
     fn kind_at_work(&self) -> Option<Kind> {
         let session = self.logged.run.sessions.get(&self.turn()?.session)?;
@@ -378,11 +414,7 @@ impl<'a> Known<'a> {
             Kind::Build => Station::Build,
             Kind::Investigate => Station::Investigate,
         };
-        let has_it = self.kept().is_some_and(|kept| match kept.is {
-            Attempt::Claimed | Attempt::Started | Attempt::Leaving => true,
-            Attempt::Offered => false,
-        });
-        if let Some(kind) = self.kind_at_work().filter(|_| has_it) {
+        if let Some(kind) = self.kind_at_work().filter(|_| self.an_agent_has_it()) {
             return Some(of_kind(kind));
         }
         match &self.situation.role {
