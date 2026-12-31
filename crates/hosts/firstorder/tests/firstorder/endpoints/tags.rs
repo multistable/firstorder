@@ -84,7 +84,7 @@ async fn an_organisations_tags_are_listed_and_read_by_its_own_token_alone() {
 
 /// A query that the list does not read is refused with what it holds, and never passed over, so that no caller takes a page for the one that they asked for.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; its tags are listed with a `limit` of 0, of 101 and of no number, `after` a text that is no id, with a name that the list does not read, and with `after` twice.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; its tags are listed with a `limit` of 0, of 101 and of no number, `after` a text that is no id, with a name that the list does not read, and with `after` twice, as two ids and as one and then a text that is no id.
 ///
 /// Expected behavior:
 /// - each is 422 `bad_request`, which says what is wrong with it, and that the list's query holds `after` and `limit` and nothing else;
@@ -113,6 +113,7 @@ async fn a_query_that_the_list_does_not_read_is_refused() {
         ),
         ("?page=2", "holds a name that the endpoint does not read"),
         ("?after=a&after=b", "gives `after` more than once"),
+        ("?after=a&after=No-Id", "gives `after` more than once"),
     ];
 
     let answers = asked.map(|(query, _)| tags_of(LOCAL, server.listen, &server.token, query));

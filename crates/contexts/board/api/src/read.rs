@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What a request of the board's shows besides what every endpoint reads alike: the command's key, and what its query holds, the revision that a command expects or the page of the feed, of a collection or of the list of cards that is asked for, each read before the board is touched, and none printed.
+//!
+//! Each query is read by the one reader of a query, [`firstorder_http::query`]: what stands here is which names each holds, and what each is told that holds another.
 
-use std::collections::BTreeSet;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr;
 
 use axum::http::HeaderMap;
 use board_application::CardsAsked;
-use firstorder_http::Stop;
+use firstorder_http::{Named, Stop};
 use percent_encoding::percent_decode_str;
 use wire::board::{CardId, CommandKey, Seq};
 use wire::endpoints::{
     AFTER, EXPECT, KEY, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE,
-    PAGE_LIMIT, holder, page_limit,
+    PAGE_LIMIT, after, holder, page_limit, revision,
 };
 use wire::object::Id;
 use wire::{Code, Page};
@@ -54,18 +55,8 @@ pub(crate) fn expected(query: Option<&str>) -> Result<Option<NonZeroU32>, Stop> 
         )
     };
     let mut expect = None;
-    for (name, value) in pairs(query) {
-        if name != EXPECT {
-            return Err(refused("holds a name that the endpoint does not read"));
-        }
-        if expect.is_some() {
-            return Err(refused(&format!("gives `{EXPECT}` more than once")));
-        }
-        let revision = value
-            .and_then(wire::endpoints::revision)
-            .ok_or_else(|| refused(&format!("gives `{EXPECT}` a value that is no revision")))?;
-        expect = Some(revision);
-    }
+    let names = [Named::new(EXPECT, "revision", revision, &mut expect)];
+    firstorder_http::query(query, names, refused)?;
     Ok(expect)
 }
 
@@ -86,17 +77,13 @@ pub(crate) fn page(query: Option<&str>) -> Result<(Option<Seq>, Option<CardId>),
             ),
         )
     };
-    let after = Named {
-        name: AFTER,
-        what: "line's number",
-        read: wire::endpoints::after,
-    };
-    let card = Named {
-        name: OF_CARD,
-        what: "card's id",
-        read: |id| id.parse().ok(),
-    };
-    both(query, &after, &card, refused)
+    let (mut line, mut card) = (None, None);
+    let names = [
+        Named::new(AFTER, "line's number", after, &mut line),
+        Named::new(OF_CARD, "card's id", as_it_stands, &mut card),
+    ];
+    firstorder_http::query(query, names, refused)?;
+    Ok((line, card))
 }
 
 /// Returns what `query`, that of a read that lists a collection, asks for: the id after which the page begins, as `after=<id>`, and the most objects that it holds, as `limit=<number>`; none of each that it leaves out.
@@ -117,17 +104,18 @@ pub(crate) fn listed(query: Option<&str>) -> Result<(Option<Id>, Option<usize>),
             ),
         )
     };
-    let after = Named {
-        name: AFTER,
-        what: "object's id",
-        read: |id| id.parse().ok(),
-    };
-    let limit = Named {
-        name: PAGE_LIMIT,
-        what: "number of objects that a page holds",
-        read: page_limit,
-    };
-    both(query, &after, &limit, refused)
+    let (mut last, mut limit) = (None, None);
+    let names = [
+        Named::new(AFTER, "object's id", as_it_stands, &mut last),
+        Named::new(
+            PAGE_LIMIT,
+            "number of objects that a page holds",
+            page_limit,
+            &mut limit,
+        ),
+    ];
+    firstorder_http::query(query, names, refused)?;
+    Ok((last, limit))
 }
 
 /// Returns what `query`, that of the list of cards, asks for: what narrows it, as `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, `tag=<id>` and `type=<name>`; the card after which the page begins, as `after=<seq>`, the number of the line that created it; and the most cards that the page holds, as `limit=<number>`; none of each that it leaves out.
@@ -149,42 +137,24 @@ pub(crate) fn cards(query: Option<&str>) -> Result<CardsAsked, Stop> {
         )
     };
     let mut asked = CardsAsked::default();
-    let CardsAsked {
-        filter,
-        after,
-        limit,
-    } = &mut asked;
-    let mut given = BTreeSet::new();
-    for (name, value) in pairs(query) {
-        if !given.insert(name) {
-            return Err(refused(&format!("gives `{name}` more than once")));
-        }
-        let value = value.unwrap_or_default();
-        let (read, what) = match name {
-            OF_BOARD => (put(&mut filter.board, named(value)), "board's id"),
-            OF_ROLE => (put(&mut filter.role, value.parse().ok()), "role"),
-            OF_OWNER => (put(&mut filter.owner, value.parse().ok()), "actor's id"),
-            OF_HOLDER => (put(&mut filter.holder, holder(value)), "holder"),
-            OF_TAG => (put(&mut filter.tag, value.parse().ok()), "tag's id"),
-            OF_TYPE => (put(&mut filter.r#type, named(value)), "type's name"),
-            AFTER => (put(after, wire::endpoints::after(value)), "line's number"),
-            PAGE_LIMIT => (put(limit, few(value)), "number of cards that a page holds"),
-            _ => return Err(refused("holds a name that the endpoint does not read")),
-        };
-        if !read {
-            return Err(refused(&format!(
-                "gives `{name}` a value that is no {what}"
-            )));
-        }
-    }
+    let of = &mut asked.filter;
+    let names = [
+        Named::new(OF_BOARD, "board's id", decoded, &mut of.board),
+        Named::new(OF_ROLE, "role", as_it_stands, &mut of.role),
+        Named::new(OF_OWNER, "actor's id", as_it_stands, &mut of.owner),
+        Named::new(OF_HOLDER, "holder", holder, &mut of.holder),
+        Named::new(OF_TAG, "tag's id", as_it_stands, &mut of.tag),
+        Named::new(OF_TYPE, "type's name", decoded, &mut of.r#type),
+        Named::new(AFTER, "line's number", after, &mut asked.after),
+        Named::new(
+            PAGE_LIMIT,
+            "number of cards that a page holds",
+            few,
+            &mut asked.limit,
+        ),
+    ];
+    firstorder_http::query(query, names, refused)?;
     Ok(asked)
-}
-
-/// Puts `value` in `place`, and returns whether there is one.
-fn put<T>(place: &mut Option<T>, value: Option<T>) -> bool {
-    let read = value.is_some();
-    *place = value;
-    read
 }
 
 /// Returns the most cards that `value`, one of [`PAGE_LIMIT`], says that a page holds, as [`page_limit`] reads it.
@@ -193,65 +163,14 @@ fn few(value: &str) -> Option<NonZeroU16> {
     NonZeroU16::new(few)
 }
 
-/// Returns the name that `value`, one of a query, writes, a name being any text but the empty one: a board's id, or a type's. The one reader of a value that is a text: a `+` is a space, as a browser's own encoder writes one, `%` and two hex digits are the byte that they write, so that `%2B` is a plus, and any other character is itself. None where what is so written is no UTF-8, or no such name. A number, a slug, a UUID and a word of a closed set are read as they stand, since each holds only what a query writes as itself.
-fn named<T: FromStr>(value: &str) -> Option<T> {
+/// Returns what `value`, one of a query, names as it stands there: a slug, a UUID or a word of a closed set, each of which holds only what a query writes as itself. None where it names no such thing.
+fn as_it_stands<T: FromStr>(value: &str) -> Option<T> {
+    value.parse().ok()
+}
+
+/// Returns the name that `value`, one of a query, writes, a name being any text but the empty one: a board's id, or a type's. The one reader of a value that is a text: a `+` is a space, as a browser's own encoder writes one, `%` and two hex digits are the byte that they write, so that `%2B` is a plus, and any other character is itself. None where what is so written is no UTF-8, or no such name.
+fn decoded<T: FromStr>(value: &str) -> Option<T> {
     let spaced = value.replace('+', " ");
     let text = percent_decode_str(&spaced).decode_utf8().ok()?;
     text.parse().ok()
-}
-
-/// A name that a query may hold, once at the most, and what its value is.
-struct Named<T> {
-    /// The name.
-    name: &'static str,
-    /// What its value is, as the refusal of another says it.
-    what: &'static str,
-    /// Reads its value; none where the text is no such thing.
-    read: fn(&str) -> Option<T>,
-}
-
-/// Returns the values that `query` gives `one` and `other`, none of each that it leaves out.
-///
-/// # Errors
-///
-/// What `refused` returns of what the query does wrong: it holds any other name, holds one of the two more than once, or gives one a value that is no such thing.
-fn both<A, B>(
-    query: Option<&str>,
-    one: &Named<A>,
-    other: &Named<B>,
-    refused: impl Fn(&str) -> Stop,
-) -> Result<(Option<A>, Option<B>), Stop> {
-    let no = |name: &str, what: &str| refused(&format!("gives `{name}` a value that is no {what}"));
-    let (mut first, mut second) = (None, None);
-    for (name, value) in pairs(query) {
-        let again = if name == one.name {
-            let value = value.and_then(one.read);
-            first
-                .replace(value.ok_or_else(|| no(name, one.what))?)
-                .is_some()
-        } else if name == other.name {
-            let value = value.and_then(other.read);
-            second
-                .replace(value.ok_or_else(|| no(name, other.what))?)
-                .is_some()
-        } else {
-            return Err(refused("holds a name that the endpoint does not read"));
-        };
-        if again {
-            return Err(refused(&format!("gives `{name}` more than once")));
-        }
-    }
-    Ok((first, second))
-}
-
-/// Returns each name that `query` holds, in its order, with its value, or none where it is given none.
-fn pairs(query: Option<&str>) -> impl Iterator<Item = (&str, Option<&str>)> {
-    query
-        .unwrap_or_default()
-        .split('&')
-        .filter(|pair| !pair.is_empty())
-        .map(|pair| {
-            pair.split_once('=')
-                .map_or((pair, None), |(name, value)| (name, Some(value)))
-        })
 }
