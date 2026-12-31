@@ -10,9 +10,9 @@ use board_application::{Store, begin, finish};
 use cli::{Inviting, ORG_INVITE, Refused};
 use pg::{Address, Bound, Transaction};
 use serde_json::Value;
-use wire::Code;
 use wire::access::OrgInvited;
 use wire::board::ActorId;
+use wire::{Code, Refusal};
 
 use crate::credentials::{self, Held, removed};
 use crate::machine::random;
@@ -91,7 +91,7 @@ fn unfinished(
     }
 }
 
-/// Removes the file of `inviting`, and returns the refusal of an invitation that was sent to the database at `address` and whose answer was lost: `away`, since the same line, run again, makes a code that is good, whichever was kept. Where the file is not removed it is `bug`, since the same line is refused while the file is there, and it says that the code in that file may be the good one.
+/// Removes the file of `inviting`, and returns the refusal of an invitation that was sent to the database at `address` and whose answer was lost: `away`, with the reason `invitation_lost`, since the same line, run again, makes a code that is good, whichever was kept. Where the file is not removed it is `bug`, since the same line is refused while the file is there, and it says that the code in that file may be the good one.
 fn lost(inviting: &Inviting, address: &Address) -> Box<Refused> {
     let shown = inviting.file.display().to_string();
     let sent = format!(
@@ -99,11 +99,14 @@ fn lost(inviting: &Inviting, address: &Address) -> Box<Refused> {
         said(inviting)
     );
     let refused = match fs::remove_file(&inviting.file) {
-        Ok(()) => Refused::new(
-            Code::Away,
-            &format!(
-                "{sent} The file `{shown}`, which held the new code, is removed, and a code made before may open nothing from now on."
-            ),
+        Ok(()) => Refused::of(
+            Refusal::new(
+                Code::Away,
+                &format!(
+                    "{sent} The file `{shown}`, which held the new code, is removed, and a code made before may open nothing from now on."
+                ),
+            )
+            .with_reason("invitation_lost"),
             "Run the same line again once this machine reaches the database, and hand on the code in the new file: it alone is good from then on.",
         ),
         Err(error) => Refused::new(

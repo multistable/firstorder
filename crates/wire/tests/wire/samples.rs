@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::access::{
-    Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
+    AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
     PublishedPermission,
 };
 use firstorder_wire::board::plan::Plan;
@@ -307,6 +307,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         plain::<OrgCreated>("contracts/org-create.json"),
         plain::<OrgInvited>("contracts/org-invite.json"),
         plain::<Organisations>("contracts/org-list.json"),
+        plain::<AutomationMade>("contracts/automation-create.json"),
         (
             "contracts/organisation-id.json",
             json_of(["organisation".parse::<OrganisationId>().unwrap()]),
@@ -314,14 +315,8 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
         plain::<PolicyWhole>("contracts/policy.json"),
-        (
-            "contracts/boards.json",
-            envelopes(Object::<BoardSpec>::samples(), vec![usage()]),
-        ),
-        (
-            "contracts/settings.json",
-            envelopes(Object::<SettingsSpec>::samples(), vec![usage()]),
-        ),
+        plain::<Object<BoardSpec>>("contracts/boards.json"),
+        plain::<Object<SettingsSpec>>("contracts/settings.json"),
         ("contracts/tags.json", tags()),
         ("contracts/pools.json", pools()),
         ("contracts/plan.json", json_of(Plan::samples())),

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `migrate`, `org create`, `org invite` and `org list` are answered with: the part that the host fills, an organisation as the first two are asked to make it, a member as the third is asked to invite them, and how the words of the four are written.
+//! What the commands of organisations are answered with: the part that the host fills, an organisation as each command that makes one is asked to make it, a member as one is invited, an automation as one is made, and how their words are written.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
+use wire::access::{
+    AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
+};
+use wire::object::Id;
 use wire::policy::Email;
 
 use crate::database::DatabaseGiven;
@@ -29,7 +32,7 @@ pub struct KeptWith {
     pub first_token: Option<FirstToken>,
 }
 
-/// Where a first token goes that `org create` is asked for.
+/// Where a first token goes that a line asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FirstToken {
     /// The new file that it is written to, from `--first-token`, readable by the user that it belongs to alone.
@@ -65,6 +68,17 @@ pub struct Inviting {
     pub file: PathBuf,
 }
 
+/// The automation that `automation create` is asked to make.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Automating {
+    /// The id of its organisation.
+    pub organisation: OrganisationId,
+    /// Its own id, which the line chose.
+    pub id: Id,
+    /// Its first token.
+    pub first_token: FirstToken,
+}
+
 /// The two database roles that `migrate` grants what each may do with the tables, by their names.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Granted<'a> {
@@ -74,7 +88,7 @@ pub struct Granted<'a> {
     pub platform: &'a str,
 }
 
-/// The part that the program hands `migrate`, `org create`, `org invite` and `org list`, which the host fills: it works on the whole of the database that `database` names, logged in to as it says, across its organisations.
+/// The part that the program hands the commands of organisations, which the host fills: it works on the whole of the database that `database` names, logged in to as it says, across its organisations.
 pub trait Operate {
     /// Brings the database's tables to the program's shape, with what the database roles of `granted` may do with them, and then makes each organisation of `asked` that the database does not keep, in their order, each whole or not at all; and answers which it made, and which were kept already.
     ///
@@ -111,6 +125,28 @@ pub trait Operate {
         inviting: &Inviting,
     ) -> Result<OrgInvited, Box<Refused>>;
 
+    /// Makes the automation that `automating` says, with its token, which goes to its file alone; and answers it with its actor.
+    ///
+    /// # Errors
+    ///
+    /// Why it did not, with what to do about it: `no_organisation` where the database keeps no such organisation, or it was removed, `already_exists` where the organisation has an automation of the id, and `usage` where the file is there already, among others; or `answer_lost`, where it is not known whether it did, and the file is left.
+    #[cfg(not(feature = "testing"))]
+    fn automate(
+        &self,
+        database: &DatabaseGiven,
+        automating: &Automating,
+    ) -> Result<AutomationMade, Box<Refused>>;
+
+    /// Makes an automation, as the host's own does; and where a test's stand-in, whose test makes none, says nothing of it, refuses with `bug`, under the feature `testing` alone.
+    ///
+    /// # Errors
+    ///
+    /// `bug`, where a stand-in says nothing of it.
+    #[cfg(feature = "testing")]
+    fn automate(&self, _: &DatabaseGiven, _: &Automating) -> Result<AutomationMade, Box<Refused>> {
+        Err(Refused::bug("No automation is made by this stand-in."))
+    }
+
     /// Answers the organisations that the database keeps whose ids come after `after`, or from the first where it is absent, and writes nothing.
     ///
     /// # Errors
@@ -124,7 +160,7 @@ pub trait Operate {
 }
 
 /// An organisation's id, as a word of a line.
-pub(super) const ID: Written = Written {
+pub(crate) const ID: Written = Written {
     how: "[a-z][a-z0-9-]{1,38}",
     reads: |word| word.parse::<OrganisationId>().is_ok(),
     found: None,
@@ -138,7 +174,7 @@ pub(super) const ADDRESS: Written = Written {
 };
 
 /// A server's address, as a word of a line, which the client reads as it reads the address that it calls.
-pub(super) const SERVER: Written = Written {
+pub(crate) const SERVER: Written = Written {
     how: "https://<host>[:<port>] or http://<loopback address>:<port>",
     reads: |word| client::address(word).is_some(),
     found: None,
