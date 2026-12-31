@@ -104,7 +104,8 @@ impl Cluster {
     /// Returns the cluster that `config` says how to ask, each of whose calls is made once.
     fn asked_by(mut config: Config, pool: ClusterPool) -> Result<Self, ClusterFailure> {
         // The library would send a call again, up to 15 times, where a cluster answers 429, 503 or
-        // 504, and one that makes a Job among them: the caller would take the name for another's.
+        // 504, and one that makes a Job among them: where the first one did make it, the caller
+        // would be told that the name is taken.
         config.default_retry = false;
         let client = Client::try_from(config).map_err(|error| ClusterFailure::outside(&error))?;
         Ok(Self { client, pool })
