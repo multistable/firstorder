@@ -15,7 +15,7 @@ use access_infrastructure::PostgresStore as AccessStore;
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use board_infrastructure::PostgresStore as BoardStore;
-use board_ports::{ArrivalKind, Inbox as _, Store as _};
+use board_ports::{ArrivalKind, Store as _};
 use flow_application::{
     Failure, LeaseNumber, Means, PoolCalls as _, PoolParts, Pools as _, Waited,
 };
@@ -31,6 +31,8 @@ use wire::flow::{
 };
 
 use super::{Both, LAPSE, POOL, begun, begun_with, offered, order, registered, runner, stopped};
+use crate::asking::KEY;
+use crate::by_hand::told;
 use crate::captured::Captured;
 
 /// What comes as a second of a `claim`'s wait passes.
@@ -46,9 +48,6 @@ enum Meanwhile {
     /// The program means to stop.
     Stopping,
 }
-
-/// The id of the key that signs the tests' attempt tokens.
-const KEY: &str = "key-of-the-tests-of-a-claim-0123456789_ABCD";
 
 /// What a `claim`, and the making of a pool, take of their program, as a test gives it: seconds that pass at once, as one of which something may come, bytes that are the count of the draws, and signatures each of whose bytes is the count of those asked for.
 pub(in crate::engine) struct Given<'a> {
@@ -237,16 +236,7 @@ async fn active(both: &Both) -> Option<RunnerId> {
 
 /// Returns each arrival that the organisation's inbox holds, in order, by its kind and its body.
 async fn inbox(both: &Both) -> Vec<(Open<ArrivalKind>, Value)> {
-    let board = both.board(9);
-    let (mut unit, mut past, mut held) = (board.begin().await.unwrap(), None, Vec::new());
-    loop {
-        let (after, arrival) = board.next_arrival(unit, past).await.unwrap();
-        let Some(arrival) = arrival else {
-            return held;
-        };
-        (unit, past) = (after, Some(arrival.number));
-        held.push((arrival.kind, serde_json::from_str(&arrival.body).unwrap()));
-    }
+    told(&both.bound()).await
 }
 
 /// Returns `order`'s attempt as a claim of `local`'s pool in a unit at 6 s hands it, its attempt token whole, by the `n`th signature.
@@ -279,16 +269,20 @@ fn hands(claims: Vec<HandedClaim>) -> ClaimAnswer {
     })
 }
 
-/// Returns the arrival that says that `main`'s runner `one` claimed `order`'s attempt.
-fn claimed(order: &WorkOrder) -> (Open<ArrivalKind>, Value) {
-    let body = ClaimedArrival {
+/// Returns what an arrival tells where `main`'s runner `one` claimed `order`'s attempt.
+fn claim_told(order: &WorkOrder) -> ClaimedArrival {
+    ClaimedArrival {
         card: order.card,
         turn: order.turn,
         attempt: order.attempt,
         pool: POOL.parse().unwrap(),
         runner: runner("one").id,
-    };
-    (Open::Known(ArrivalKind::Claimed), json!(body))
+    }
+}
+
+/// Returns the arrival that says that `main`'s runner `one` claimed `order`'s attempt.
+fn claimed(order: &WorkOrder) -> (Open<ArrivalKind>, Value) {
+    (Open::Known(ArrivalKind::Claimed), json!(claim_told(order)))
 }
 
 /// Each claim that a call takes, and each attempt that a call or a return shows to be gone, is told the inbox once, however often the call is made; and a claim that is handed out again is told by no second arrival, and bears another attempt token.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine offers an attempt, stops one and keeps that a claim lapsed; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, those that do not read, how often a lock reads them at most, and what it answers where two locks wait for each other.
+//! The attempts' side of the store on Postgres, held to each clause of its port's suite, on a fresh database of the flow's shape, as the platform's database role, as which the engine offers an attempt, stops one and keeps that a claim lapsed; and to what only Postgres shows: the row that an offer makes, the rows that the table refuses, those that do not read, how often a lock reads them at most, and what it answers where two locks wait for each other. The turn hosts' side is held in `turn_hosts`.
+
+mod turn_hosts;
 
 use flow_domain::{Attempt, KeptAttempt};
 use flow_ports::suite::{self, Stores, at, card};

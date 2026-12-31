@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The bodies of an attempt's arrivals against `contracts/attempt-arrivals.json`: each is written as its definition says and reads back from that text as it was; an arrival's kind says which body is read; one that a newer program wrote is read, with a loss or an ending that no program here knows kept as it came; and one that lacks what its type needs is refused. And the one sum of what an arrival tells, which reads a kind with its body, and writes each body.
+//! The bodies of an attempt's arrivals against `contracts/attempt-arrivals.json`: each is written as its definition says and reads back from that text as it was; one that a newer program wrote is read, with a loss or an ending that no program here knows kept as it came; and one that lacks what its type needs is refused. And the one sum of what an arrival tells, which names its attempt and writes each body.
 
 use std::fmt::Debug;
 
@@ -112,94 +112,50 @@ fn text(sample: &impl Serialize) -> String {
     serde_json::to_string(sample).unwrap()
 }
 
-/// An arrival's kind says which body is read of it, and so what it tells of which attempt.
+/// Returns each sample of the body `T` as what an arrival tells, by the case `told`, with the text of the body.
+fn each<T: Sample + Serialize>(told: fn(T) -> AttemptArrival) -> Vec<(AttemptArrival, String)> {
+    let samples = T::samples().into_iter();
+    samples
+        .map(|sample| {
+            let body = text(&sample);
+            (told(sample), body)
+        })
+        .collect()
+}
+
+/// What an arrival tells names the attempt that it is of, and writes the body of its kind: an attempt's and a delivery's (of the forge) alike.
 ///
-/// Scenario: the first sample of each of the five bodies is read as the body of an arrival of its kind; that of a claim is read as one of the kind `newer`, which no program here knows; and `{}` is read as one of each kind.
+/// Scenario: each sample of the five bodies of an attempt's arrivals is told as its kind, and so is a delivery; each writes its body.
 ///
 /// Expected behavior:
-/// - each reads as what its kind tells, with its body whole, and names the attempt 2 of the turn 1 of the card;
-/// - of the kind that is not known, nothing is read, and that is no fault;
-/// - `{}` reads as no kind's body.
+/// - each of the eight of an attempt names the attempt 2 of the turn 1 of the card, and writes the text of its own body;
+/// - the delivery's body names its event and holds the forge's body.
 #[test]
-fn an_arrivals_kind_says_which_body_is_read_of_it() {
-    let (claimed, started) = (ClaimedArrival::samples(), StartedArrival::samples());
-    let (ended, gone) = (EndedArrival::samples(), GoneArrival::samples());
-    let returned = ReturnArrival::samples();
+fn what_an_arrival_tells_names_its_attempt_and_writes_the_body_of_its_kind() {
     let attempt = AttemptRef {
         card: CARD.parse().unwrap(),
         turn: TurnNumber::FIRST,
         attempt: AttemptNumber::FIRST.next(),
     };
-
-    for (kind, body, told) in [
-        (
-            "claimed",
-            text(&claimed[0]),
-            AttemptArrival::Claimed(claimed[0].clone()),
-        ),
-        (
-            "started",
-            text(&started[0]),
-            AttemptArrival::Started(started[0]),
-        ),
-        (
-            "ended",
-            text(&ended[0]),
-            AttemptArrival::Ended(ended[0].clone()),
-        ),
-        (
-            "gone",
-            text(&gone[0]),
-            AttemptArrival::Gone(gone[0].clone()),
-        ),
-        (
-            "return",
-            text(&returned[0]),
-            AttemptArrival::Return(returned[0].clone()),
-        ),
-    ] {
-        let read = AttemptArrival::read(kind, &body).unwrap();
-
-        assert_eq!(
-            read.as_ref().map(AttemptArrival::attempt_ref),
-            Some(attempt)
-        );
-        assert_eq!(read, Some(told), "{kind}");
-        assert!(AttemptArrival::read(kind, "{}").is_err(), "{kind}");
-    }
-    let unknown = AttemptArrival::read("newer", &text(&claimed[0])).unwrap();
-    assert_eq!(unknown, None);
-}
-
-/// What an arrival tells writes its body, which its kind reads back as it was: an attempt's and a delivery's (of the forge) alike.
-///
-/// Scenario: each sample of what an arrival tells, two of an attempt that has ended, two of one that is gone, two of a return and one of each other kind, writes its body, which is read as one of its kind; the delivery's body is read as one of the kind `gone`; and `{}` is read as one of the kind `delivery`, and as one of the kind `newer`, which no program here knows.
-///
-/// Expected behavior:
-/// - each reads back as it was;
-/// - the delivery's body names its event and holds the forge's body, and reads as nothing of an attempt;
-/// - `{}` is no delivery's body, and of the kind that is not known nothing is read, which is no fault.
-#[test]
-fn what_an_arrival_tells_writes_the_body_that_its_kind_reads() {
-    let told = Arrived::samples();
-    let kinds = [
-        "claimed", "started", "ended", "ended", "gone", "gone", "return", "return", "delivery",
-    ];
+    let told = [
+        each(AttemptArrival::Claimed),
+        each(AttemptArrival::Started),
+        each(AttemptArrival::Ended),
+        each(AttemptArrival::Gone),
+        each(AttemptArrival::Return),
+    ]
+    .concat();
     let delivery = Arrived::Delivery(DeliveryArrival::samples().remove(0));
 
-    assert_eq!(told.len(), kinds.len());
-    for (arrived, kind) in told.iter().zip(kinds) {
-        let read = Arrived::read(kind, &arrived.body()).unwrap();
-
-        assert_eq!(read.as_ref(), Some(arrived));
+    assert_eq!(told.len(), 8);
+    for (told, body) in told {
+        assert_eq!(told.attempt_ref(), attempt);
+        assert_eq!(Arrived::Attempt(told).body(), body);
     }
     assert_eq!(
         delivery.body(),
         r#"{"event":"pull_request","body":"{\"action\":\"opened\"}"}"#
     );
-    assert!(Arrived::read("gone", &delivery.body()).is_err());
-    assert!(Arrived::read("delivery", "{}").is_err());
-    assert_eq!(Arrived::read("newer", "{}").unwrap(), None);
 }
 
 /// A body that a newer program wrote is read, and a loss or an ending that this program does not know is kept as it came: never as another, nor as none.

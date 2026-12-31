@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! `up`, run by the built program on a test database of its own, in a folder of the test's own that stands in a git repository, by a user whom the test names, whose home is in that folder. What it leaves in that user's credentials file is held in `credentials`.
+//! `up`, run by the built program on a test database of its own, in a folder of the test's own that stands in a git repository, by a user whom the test names, whose home is in that folder. What it leaves in that user's credentials file is held in `credentials`, and that it serves a turn host by the key that it drew in `turns`.
 
 mod credentials;
 
 #[cfg(test)]
 mod refused;
+mod turns;
 
 use std::collections::BTreeMap;
 use std::fs;
