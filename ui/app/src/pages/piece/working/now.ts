@@ -29,16 +29,21 @@ export function heardOf(turn: Turn): Heard {
 }
 
 /**
- * Returns what an agent does now, where its turn says that. Its newest note says it where the note came
- * after what was reported, or where the words reported are the note's own, whole or cut: the words and the
- * instant are then the note's. They are otherwise those reported.
+ * Returns what an agent does now, where its turn says that. The newest note of that turn says it where the
+ * note came after what was reported, or where the words reported are the note's own, whole or cut: the
+ * words and the instant are then the note's. They are otherwise those reported. A note from a person's
+ * laptop, and one from before the turn began, are of another agent's work or of an earlier turn's, and say
+ * nothing of this one's.
  */
 function nowOf(turn: Turn, activity: readonly Entry[]): DoesNow | undefined {
   if (!("does" in turn) || turn.does === undefined) {
     return undefined;
   }
   const { says, since } = turn.does;
-  const newest = activity.findLastIndex(({ kind }) => kind === "note");
+  const began = Date.parse(turn.began);
+  const newest = activity.findLastIndex(
+    (one) => one.kind === "note" && one.of === undefined && Date.parse(one.at) >= began,
+  );
   const note = activity[newest];
   if (
     note?.kind === "note" &&

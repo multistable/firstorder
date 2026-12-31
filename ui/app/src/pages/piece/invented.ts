@@ -211,6 +211,7 @@ export const atWork: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
     kind: "working",
     turn: {
       stands: "running",
+      began: "2026-12-10T13:51:00Z",
       heard: "2026-12-10T14:19:30Z",
       asOf: "2026-12-10T14:20:00Z",
       does: { says: "Rehearsing the lock plan on staging", since: "2026-12-10T14:02:00Z" },

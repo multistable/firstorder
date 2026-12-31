@@ -11,8 +11,8 @@
 // each fact of it lacks, and what the server keeps in its place:
 //
 // - how its turn stands: no answer says it. The lines of the feed say what it can be told from: that a turn
-//   started, that an attempt of it was claimed, was heard to run or was lost, and that the turn was asked
-//   to stop, or ended.
+//   started, and when, that an attempt of it was claimed, was heard to run or was lost, and that the turn
+//   was asked to stop, or ended.
 // - when its turn host last reported: nothing keeps that alone. `heard_at`, on the attempt's row, looks
 //   like it and is not: each claim of the attempt's pool that lists it moves it too, so that a lamp lit by
 //   it would stay lit for as long as the pool calls, whatever became of the agent.

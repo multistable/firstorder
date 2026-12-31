@@ -28,6 +28,9 @@ function at(minutes: string): string {
   return `2026-12-10T14:${minutes}Z`;
 }
 
+/** When the agent's turn began. */
+const began = at("00:00");
+
 /** When the server answered, which is the page's own instant too but where a row says otherwise. */
 const asOf = at("20:00");
 
@@ -42,49 +45,49 @@ const TURNS: readonly (readonly [string, Turn, string, number, string])[] = [
   ],
   [
     "runs, and has not said what it does",
-    { stands: "running", heard: at("19:30"), asOf, does: undefined },
+    { stands: "running", heard: at("19:30"), began, asOf, does: undefined },
     "Working",
     1,
     "before it acts again",
   ],
   [
     "runs, and was heard of a moment less than two minutes ago",
-    { stands: "running", heard: at("18:00.001"), asOf, does: DOES },
+    { stands: "running", heard: at("18:00.001"), began, asOf, does: DOES },
     "Working\u00A0· Rehearsing the lock plan on staging",
     2,
     "before it acts again",
   ],
   [
     "runs, and was heard of a minute before the server's answer, which is older than the page",
-    { stands: "running", heard: at("14:00"), asOf: at("15:00"), does: DOES },
+    { stands: "running", heard: at("14:00"), began, asOf: at("15:00"), does: DOES },
     "Working\u00A0· Rehearsing the lock plan on staging",
     2,
     "before it acts again",
   ],
   [
     "runs, and was heard of two minutes ago",
-    { stands: "running", heard: at("18:00"), asOf, does: DOES },
+    { stands: "running", heard: at("18:00"), began, asOf, does: DOES },
     "Not heard since 14:18",
     0,
     "before it acts again",
   ],
   [
     "was asked to stop, and is still heard of",
-    { stands: "stopping", at: at("19:00"), heard: at("19:30"), asOf, does: DOES },
+    { stands: "stopping", at: at("19:00"), heard: at("19:30"), began, asOf, does: DOES },
     "Stopping since 14:19",
     2,
     "when it next works",
   ],
   [
     "was asked to stop, and is not heard of any more",
-    { stands: "stopping", at: at("10:00"), heard: at("09:30"), asOf, does: DOES },
+    { stands: "stopping", at: at("10:00"), heard: at("09:30"), began, asOf, does: DOES },
     "Stopping since 14:10, not heard since 14:09",
     0,
     "when it next works",
   ],
   [
     "was asked to stop, and was never heard to run",
-    { stands: "stopping", at: at("19:20"), heard: undefined, asOf, does: undefined },
+    { stands: "stopping", at: at("19:20"), heard: undefined, began, asOf, does: undefined },
     "Stopping since 14:19",
     0,
     "when it next works",
@@ -126,6 +129,12 @@ test.for(TURNS)("an agent whose turn %s", ([, turn, says, lamps, reaches]) => {
 function note(minutes: string, says: string): Entry {
   return { kind: "note", at: at(minutes), says };
 }
+
+/** What the agent of a session on Jun Hale's laptop noted, after the piece's own agent noted anything. */
+const LAPTOPS: Entry = { kind: "note", at: at("05:00"), says: "Reading the plan", of: "Jun Hale" };
+
+/** What the piece's own agent noted in an earlier turn, in the words that it is reported to do now. */
+const EARLIER: Entry = { kind: "note", at: "2026-12-10T11:00:00Z", says: DOES.says };
 
 /** That the piece was made, before anything else. */
 const MADE: Entry = { kind: "created", at: at("00:00"), by: "Mira Okafor" };
@@ -182,6 +191,20 @@ const LISTED: readonly (readonly [string, readonly Entry[], string, readonly obj
       [MADE, { kind: "now", at: at("01:58"), says: WHOLE }],
       `Working\u00A0· ${WHOLE}`,
     ],
+    [
+      "a note of the same words, and one from a laptop after it",
+      [note("02:00", DOES.says), LAPTOPS],
+      LIT,
+      [{ kind: "now", at: at("02:00"), says: DOES.says }, LAPTOPS],
+      `Working\u00A0· ${DOES.says}`,
+    ],
+    [
+      "a note of the same words from an earlier turn",
+      [EARLIER, PAUSED],
+      LIT,
+      [EARLIER, { kind: "now", at: DOES.since, says: DOES.says }, PAUSED],
+      `Working\u00A0· ${DOES.says}`,
+    ],
     ["no note, once its lamp is out", [MADE], OUT, [MADE], "Not heard since 14:18"],
     [
       "a note of the same words, once its lamp is out",
@@ -199,8 +222,9 @@ const LISTED: readonly (readonly [string, readonly Entry[], string, readonly obj
  * Scenario: an agent that was reported to do something since 14:02 has written no note, and someone did
  * something since; then its newest note has the same words, with an act after it; then an older note has
  * them, and its newest, still from before 14:02, has others; then its newest is from after 14:02 and has
- * others; then its newest begins with the words that were reported, and says more. Then it is not heard of
- * any more, with no note, and with one of the same words.
+ * others; then its newest begins with the words that were reported, and says more. Then its newest has the
+ * same words, and the session on a person's laptop noted something after it; and the only note of the same
+ * words is of an earlier turn. Then it is not heard of any more, with no note, and with one of the same words.
  *
  * Expected behavior:
  * - with no note, the line stands after what happened before 14:02, and before what happened since;
@@ -208,13 +232,15 @@ const LISTED: readonly (readonly [string, readonly Entry[], string, readonly obj
  *   that were reported or begins with them, and where it came after them: nothing is said twice, and what
  *   the agent does now is never an older step;
  * - an older note of the same words stays a note, since the agent did something else after it;
+ * - a note from a laptop stays a note, however new, and so does one of an earlier turn, whatever its words:
+ *   neither says what this turn's agent does;
  * - once the lamp is out a note stays a note, and what no note says is not listed, since no line of the
  *   log says it.
  */
 test.for(LISTED)(
   "what an agent does now is listed after %s",
   ([, activity, heard, lines, says]) => {
-    const turn: Turn = { stands: "running", heard, asOf, does: DOES };
+    const turn: Turn = { stands: "running", heard, began, asOf, does: DOES };
 
     expect(withNow(activity, working(turn))).toEqual(lines);
     expect(saysOf(turn, activity, atWork)).toBe(says);

@@ -132,6 +132,26 @@ test.for(LINES)("what is said of an agent after %s", async ([, one, said]) => {
   ).toEqual(said);
 });
 
+/**
+ * A note is told with whose agent wrote it, so that a person's laptop is not taken for the piece's own agent.
+ *
+ * Scenario: a card has two notes, one that came through a turn and one through Jun Hale's laptop.
+ *
+ * Expected behavior:
+ * - the first is told as the piece's own agent's, and the second as that of an agent of Jun Hale's.
+ */
+test("a note from a laptop is told as that person's agent's", async () => {
+  const activity = await told({}, [
+    line(2, PEOPLE.agent, "note.added", { text: "Reading the schema" }),
+    { ...line(3, PEOPLE.jun, "note.added", { text: "Reading the plan" }), via: "laptop" },
+  ]);
+
+  expect(activity).toEqual([
+    { kind: "note", at: "2026-12-10T09:02:00Z", says: "Reading the schema" },
+    { kind: "note", at: "2026-12-10T09:03:00Z", says: "Reading the plan", of: "Jun Hale" },
+  ]);
+});
+
 /** A comment of Tomás Reyes's as it is told: as his, with when it reached the agent, or as an agent's. */
 const WRITTEN = { kind: "comment", at: "2026-12-10T09:02:00Z", says: "Mind the lag." };
 const HIS = {

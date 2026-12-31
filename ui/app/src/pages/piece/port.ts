@@ -60,11 +60,13 @@ export interface Doing {
   readonly since: string;
 }
 
-/** What is told of an agent that runs, all of it from one answer of the server. */
+/** What is told of an agent that runs. */
 interface Runs {
+  /** When its turn began. An agent's note from before it is of an earlier turn. */
+  readonly began: string;
   /** When its turn host last reported, by the server's clock, where a report came. A pool that is heard of says nothing of the agent, and is no report. */
   readonly heard: string | undefined;
-  /** When the server gave that answer, by the same clock. The lamp is judged by this instant alone: the frame's `now` may be later, and of another clock. */
+  /** When the server gave the answer that `heard` came in, by the same clock. The lamp is judged by this instant alone: the frame's `now` may be later, and of another clock. */
   readonly asOf: string;
   /** What it does, where it said that. */
   readonly does: Doing | undefined;
@@ -125,8 +127,13 @@ export type Author =
 
 /** One thing that happened to a piece. An instant is as the server writes one. */
 export type Entry =
-  /** An agent's note on its own work. */
-  | { readonly kind: "note"; readonly at: string; readonly says: string }
+  /** An agent's note on its own work: the piece's own agent's, but where it is `of` a person, on whose laptop the agent ran. */
+  | {
+      readonly kind: "note";
+      readonly at: string;
+      readonly says: string;
+      readonly of?: string;
+    }
   | { readonly kind: "created"; readonly at: string; readonly by: string }
   /** No agent has started it yet. */
   | { readonly kind: "unstarted" }

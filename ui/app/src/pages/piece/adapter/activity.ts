@@ -103,6 +103,17 @@ function comment({ read: { card }, lacking }: From, told: Told): Entry | undefin
       };
 }
 
+/** Returns the entry of an agent's note, with whose agent it was where it ran on a person's laptop. */
+function note({ lacking }: From, told: Told): Entry {
+  const by = authorOf(told, lacking);
+  return {
+    kind: "note",
+    at: told.at,
+    says: textOf(told.line, "text") ?? "",
+    ...(by?.kind === "agent" && by.of !== undefined ? { of: by.of } : {}),
+  };
+}
+
 /** Returns the entry of a line, or nothing for one that no signed board draws. */
 function entry(from: From, line: FeedItem): Entry | undefined {
   const { at, actor } = line;
@@ -115,7 +126,7 @@ function entry(from: From, line: FeedItem): Entry | undefined {
     case "card.created":
       return { kind: "created", at, by: name(from.read.card.reporter) };
     case "note.added":
-      return { kind: "note", at, says: textOf(line, "text") ?? "" };
+      return note(from, told);
     case "card.taken":
       return { kind: "taken-over", at, by: name(actor) };
     case "tag.added":
