@@ -10,7 +10,7 @@ use firstorder_landing_domain::workflows::{
 
 use super::{at, job_name, rights, secrets, unjudged};
 
-/// Returns the three sentences of `warning`, at the job `job` where one is named.
+/// Returns the sentences of `warning`, at the job `job` where one is named.
 fn words(job: Option<&str>, warning: Warning) -> Words {
     at(job, warning).words()
 }
@@ -27,7 +27,7 @@ fn three(found: &str, lets: &'static str, mend: &'static str) -> Words {
 /// The mend of a secret that a job hands on.
 const KEEP_WHERE_CALLED: &str = "Keep the secret in an environment whose rules let in your default branch alone, and in no other place, and name that environment in the job of the called workflow that uses it, since a job that calls a workflow can name none; hand on by name only the secrets that the called workflow needs; or start this workflow on your default branch alone.";
 
-/// The mend of a secret that a branch may reach.
+/// The mend of a secret in an environment whose rules were not read.
 const KEEP: &str = "Keep the secret in an environment whose rules let in your default branch alone, and in no other place, and name that environment in the job that uses it; or start the workflow on your default branch alone.";
 
 /// What is warned of for people who may not write to the repository is said in three sentences, and each start by the word that the workflow's file has for it.
@@ -174,19 +174,20 @@ fn what_a_token_may_do_is_said_in_three_sentences() {
     );
 }
 
-/// What is warned of a secret is said in three sentences, each secret by its name where it has one, and the words of one in an environment, or of one that is handed on, claim no fault.
+/// What is warned of a secret is said with the change that mends it, each secret by its name where it has one; the words of one that a branch reaches say as well when there is nothing to change, and the words of one in an environment, or of one that is handed on, claim no fault.
 ///
 /// Scenario: the warning of a secret with no environment; of one by a name, one by a name that is not known and every secret, together; of one by a name that is handed on, and of every secret that is; of a secret in the environment `production`; and of one in an environment that is not known.
 ///
 /// Expected behavior:
-/// - each says its three sentences, whole.
+/// - each says its sentences, whole;
+/// - the first two alone say that what the job's steps run was not judged.
 #[test]
-fn what_a_job_reads_is_said_in_three_sentences() {
+fn what_a_job_reads_is_said_with_what_mends_it() {
     let reached = |found: &str| {
         three(
             found,
             "An agent's branch starts the workflow, so code of that branch that the workflow runs can read what the job reads.",
-            KEEP,
+            "Keep the secret in an environment whose rules let in your default branch alone, and in no other place, and name that environment in the job that uses it; or start the workflow on your default branch alone. What the job's steps run was not judged: where none of them runs the branch's own code, there is nothing to change.",
         )
     };
     let unread = |found: &str| {

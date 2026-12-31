@@ -8,25 +8,28 @@ use std::collections::BTreeSet;
 use super::warnings::{NotJudged, Unjudged, Warned, Warning, Writes};
 use super::{OutsiderStart, RightName, Secret};
 
-/// The three sentences of a warning.
+/// The sentences of a warning.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Words {
     /// What is so.
     pub found: String,
     /// What it lets an agent's branch do, or people who may not write to the repository.
     pub lets: &'static str,
-    /// The change that mends it.
+    /// The change that mends it, and, where a warning may hold and need none, when that is.
     pub mend: &'static str,
 }
 
-/// The mend of a secret within a branch's reach, in an environment or not.
+/// The mend of a secret that a branch reaches, and when there is nothing to mend, since what a job's steps run is not judged.
+const KEEP_OR_LEAVE: &str = "Keep the secret in an environment whose rules let in your default branch alone, and in no other place, and name that environment in the job that uses it; or start the workflow on your default branch alone. What the job's steps run was not judged: where none of them runs the branch's own code, there is nothing to change.";
+
+/// The mend of a secret in an environment whose rules were not read.
 const KEEP_IN_ENVIRONMENT: &str = "Keep the secret in an environment whose rules let in your default branch alone, and in no other place, and name that environment in the job that uses it; or start the workflow on your default branch alone.";
 
 /// The mend of a secret that a job hands on to the workflow that it calls.
 const KEEP_WHERE_CALLED: &str = "Keep the secret in an environment whose rules let in your default branch alone, and in no other place, and name that environment in the job of the called workflow that uses it, since a job that calls a workflow can name none; hand on by name only the secrets that the called workflow needs; or start this workflow on your default branch alone.";
 
 impl Warned {
-    /// Returns the warning's three sentences.
+    /// Returns the warning's sentences.
     #[must_use]
     pub fn words(&self) -> Words {
         let path = &self.path;
@@ -65,7 +68,7 @@ impl Warned {
             Warning::SecretReached(secrets) => (
                 format!("reads {}, and names no environment.", read(secrets)),
                 "An agent's branch starts the workflow, so code of that branch that the workflow runs can read what the job reads.",
-                KEEP_IN_ENVIRONMENT,
+                KEEP_OR_LEAVE,
             ),
             Warning::SecretHandedOn(secrets) => (
                 format!("calls another workflow and hands it {}.", read(secrets)),
