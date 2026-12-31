@@ -5,7 +5,7 @@
 // person or an agent wrote is passed as it was written.
 import type { Within } from "firstorder-kit/frame";
 
-import type { Done, FramePort } from "../../shell/port.ts";
+import type { Done, FramePort, Option } from "../../shell/port.ts";
 
 /** The page's port. New facts are a new port. */
 export interface PiecePort extends FramePort {
@@ -73,14 +73,6 @@ export type Standing =
       readonly answer: string;
       readonly evidence: readonly string[];
     };
-
-/** An answer that a question offers. */
-export interface Option {
-  readonly option: string;
-  readonly says: string;
-  /** Whether whoever asked recommends it. */
-  readonly recommended: boolean;
-}
 
 /** Who wrote words: a person, by their name, or an agent, which is the piece's own but where it is `of` a person, on whose laptop it ran. */
 export type Author =
