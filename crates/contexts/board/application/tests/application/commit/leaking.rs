@@ -191,7 +191,7 @@ async fn whoever_sends_it_a_credential_is_refused_before_all_else() {
 ///
 /// Expected behavior:
 /// - each is refused `leak`, and the first find of its details names that text by its JSON pointer, or the key by `key`;
-/// - among the texts so read are a comment's body, the title of a split's second piece, the text of an ask's option and the address that a link points at.
+/// - among the texts so read are a comment's body, the title of a split's second piece, the text of an ask's option, the address that a link points at, and of a proof the command that ran and the reason that none did.
 #[tokio::test]
 async fn every_text_of_every_command_and_its_key_is_read() {
     let empty = kept(&["main"]).await;
@@ -235,6 +235,8 @@ async fn every_text_of_every_command_and_its_key_is_read() {
         "split /pieces/1/title",
         "ask /options/0/text",
         "link /target/locator",
+        "proof /entries/0/said/ran/command",
+        "proof /entries/0/said/not_run/reason",
     ] {
         assert!(read.iter().any(|read| read == place), "{place}: {read:?}");
     }
