@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from "react";
 import { expect, test } from "vitest";
 
 import { Button } from "../src/action/index.ts";
-import { Bar, BarLine, BarWords, type Place, Where } from "../src/frame/index.ts";
+import { Bar, BarLine, BarWords, Ground, type Place, Where } from "../src/frame/index.ts";
 import { Fact, Facts, type Width } from "../src/text/index.ts";
 import { boards, onPage, parts, press, wired } from "./helpers/page.ts";
 import { drawn as written, signed } from "./helpers/signed.ts";
@@ -92,6 +92,43 @@ test("the bar is drawn as the signed boards draw it", () => {
 
   expect(drawn).toHaveLength(14);
   expect(drawn).toEqual(boards("line"));
+});
+
+/** Returns the ground of each signed board, with nothing on it. */
+function bare(): string[] {
+  return signed("k-board").map(({ markup }) => `${/^<[^>]*>/u.exec(markup)?.[0] ?? ""}</div>`);
+}
+
+/** How a ground is drawn: its theme, and whether something on it waits for its reader. No board that is lit was signed in dark. */
+const GROUNDS = [
+  { theme: "light", lit: false },
+  { theme: "light", lit: true },
+  { theme: "dark", lit: false },
+] as const;
+
+/**
+ * The ground of a page is the signed boards', at each width, in each theme, and lit where it waits.
+ *
+ * Scenario: the ground is drawn at a desk and on a phone, in light and in dark, with nothing on it, and in
+ * light also as a page that waits for its reader has it. Of each board the ground is read, and what stands
+ * on it is left out.
+ *
+ * Expected behavior:
+ * - the kit's six grounds and the boards' are the same.
+ */
+test("the ground of a page is drawn as the signed boards draw it", () => {
+  const drawn = parts(
+    (["desk", "phone"] as const).flatMap((width) =>
+      GROUNDS.map(({ theme, lit }) => (
+        <Ground key={`${width} ${theme} ${String(lit)}`} width={width} theme={theme} lit={lit}>
+          {null}
+        </Ground>
+      )),
+    ),
+  );
+
+  expect(drawn).toHaveLength(6);
+  expect(drawn).toEqual(onPage(bare()));
 });
 
 /**
