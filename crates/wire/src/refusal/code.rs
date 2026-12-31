@@ -38,6 +38,10 @@ pub enum Code {
     Held,
     /// The ask is settled already: answered, withdrawn or defaulted.
     AlreadySettled,
+    /// It is paused already, so a pause writes nothing; `details` says since when, `since`, who paused it, `by`, and why, `reason`, where they said it.
+    AlreadyPaused,
+    /// It is not paused, so there is nothing to resume.
+    NotPaused,
     /// What the command would add is on the card already.
     Duplicate,
     /// A limit of the policy is reached.
@@ -96,6 +100,8 @@ pub enum Code {
     NotTheReporter,
     /// Another manager manages the object, and only it writes the object or hands it over; `details` names it.
     ManagedElsewhere,
+    /// Commands of its own put the tag on a card and take it off, `pause` and `resume` for `paused`, so no other command names it.
+    ReservedTag,
     /// The move takes no citation.
     NotCitable,
     /// The cited words are not on the card.
@@ -184,6 +190,8 @@ impl Code {
         Self::TagConflict,
         Self::Held,
         Self::AlreadySettled,
+        Self::AlreadyPaused,
+        Self::NotPaused,
         Self::Duplicate,
         Self::OverCap,
         Self::NotLive,
@@ -213,6 +221,7 @@ impl Code {
         Self::NotAnOwner,
         Self::NotTheReporter,
         Self::ManagedElsewhere,
+        Self::ReservedTag,
         Self::NotCitable,
         Self::NotOnCard,
         Self::NotAPerson,
@@ -267,6 +276,8 @@ impl Code {
             Self::TagConflict
             | Self::Held
             | Self::AlreadySettled
+            | Self::AlreadyPaused
+            | Self::NotPaused
             | Self::Duplicate
             | Self::OverCap
             | Self::NotLive
@@ -298,7 +309,8 @@ impl Code {
             | Self::NotAnOwner
             | Self::NotTheReporter
             | Self::ManagedElsewhere => Class::Forbidden,
-            Self::NotCitable
+            Self::ReservedTag
+            | Self::NotCitable
             | Self::NotOnCard
             | Self::NotAPerson
             | Self::BeforeBrief

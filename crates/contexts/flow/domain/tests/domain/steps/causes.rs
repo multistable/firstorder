@@ -14,6 +14,7 @@ fn added(id: &str) -> Event {
     Event::TagAdded(TagAdded {
         tag: id.parse().unwrap(),
         plain: false,
+        reason: None,
     })
 }
 
@@ -21,6 +22,7 @@ fn added(id: &str) -> Event {
 fn removed(id: &str) -> Event {
     Event::TagRemoved(TagRemoved {
         tag: id.parse().unwrap(),
+        reason: None,
     })
 }
 

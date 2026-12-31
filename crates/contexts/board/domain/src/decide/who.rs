@@ -3,6 +3,7 @@
 //!
 //! The commands that a build's or an investigation's turn may send are the lists of those built-in kinds of session, held here until access reads the policy's list for each kind. The guards of a turn stay here.
 
+use serde_json::{Map, Value};
 use wire::access::{Caller, Kind, Turn};
 use wire::board::ActorId;
 use wire::{Code, Refusal};
@@ -210,13 +211,15 @@ pub(crate) fn actor(caller: &Caller) -> ActorId {
     *caller.actor()
 }
 
-/// A refusal as a rule makes it, its code and its sentence, made whole as a [`Refusal`] where `decide` answers.
+/// A refusal as a rule makes it, its code, its sentence and its facts, made whole as a [`Refusal`] where `decide` answers.
 #[derive(Debug)]
 pub(crate) struct Refused {
     /// What kind of failure it is.
     code: Code,
     /// What went wrong, in a sentence.
     sentence: String,
+    /// The facts of the failure, which the sentence does not say. Absent where there are none.
+    details: Option<Map<String, Value>>,
 }
 
 impl Refused {
@@ -229,11 +232,23 @@ impl Refused {
     pub(crate) fn sentence(&self) -> &str {
         &self.sentence
     }
+
+    /// Returns the refusal with `details`, the facts of the failure, each under its key.
+    pub(super) fn with_details(self, details: Map<String, Value>) -> Self {
+        Self {
+            details: Some(details),
+            ..self
+        }
+    }
 }
 
 impl From<Refused> for Refusal {
     fn from(refused: Refused) -> Self {
-        Self::new(refused.code, &refused.sentence)
+        let refusal = Self::new(refused.code, &refused.sentence);
+        match refused.details {
+            Some(details) => refusal.with_details(details),
+            None => refusal,
+        }
     }
 }
 
@@ -242,6 +257,7 @@ pub(crate) fn refuse(code: Code, sentence: &str) -> Refused {
     Refused {
         code,
         sentence: sentence.to_owned(),
+        details: None,
     }
 }
 

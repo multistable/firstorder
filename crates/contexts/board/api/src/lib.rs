@@ -12,6 +12,7 @@ mod feed;
 mod listed;
 mod mounted;
 mod objects;
+mod pausing;
 mod policy;
 mod read;
 
@@ -28,6 +29,7 @@ use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, LIMIT, commands};
 use crate::answer::Stop;
 pub use crate::answer::fix;
 use crate::mounted::{entered, mounted};
+use crate::pausing::stopped;
 use crate::read::{expected, key};
 
 /// The stores of one organisation, which one request asks: the board's store and access's store, both bound to it, and of one sort of unit, so that access's reads the grants in the unit of a command.
@@ -120,7 +122,9 @@ async fn sent<S: Store, A: access::Store<Unit = S::Unit>>(
         key: &key,
         expect,
     };
-    let committed = commit(board, access, &by.judging, &sender, &sent).await?;
+    let committed = commit(board, access, &by.judging, &sender, &sent)
+        .await
+        .map_err(|refusal| stopped(&command, refusal))?;
     Ok(answered(&asked, committed)?)
 }
 

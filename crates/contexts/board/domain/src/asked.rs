@@ -8,6 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use wire::Open;
 use wire::access::{Caller, Permission};
 use wire::board::{Answer, AskKind, Command, Create, Move, Role, SIGNOFF, TagId};
+use wire::policy::PAUSED;
 
 use crate::card::Card;
 use crate::decide::{Who, actor, judged_as, names, turn};
@@ -47,8 +48,9 @@ pub fn asked(
         }
         Command::ConfirmShown(_) => return Asked::Connector,
         Command::Move(command) => by_move(command, card, caller),
-        Command::Tag(tag) => by_tag(tags.get(&tag.tag), caller),
-        Command::Untag(untag) => by_tag(judged_as(card, &untag.tag, tags), caller),
+        Command::Tag(tag) => by_tag(&tag.tag, tags.get(&tag.tag), caller),
+        Command::Untag(untag) => by_tag(&untag.tag, judged_as(card, &untag.tag, tags), caller),
+        Command::Pause(_) | Command::Resume(_) => Permission::CardPause,
         Command::Answer(answer) => match by_answer(answer, card) {
             Some(permission) => permission,
             None => return Asked::Unknown,
@@ -88,7 +90,7 @@ fn beside_a_create(
     command
         .tags
         .iter()
-        .map(|id| by_tag(tags.get(id), caller))
+        .map(|id| by_tag(id, tags.get(id), caller))
         .chain(takes)
         .collect()
 }
@@ -128,8 +130,11 @@ fn by_move(command: &Move, card: Option<&Card>, caller: &Caller) -> Permission {
     }
 }
 
-/// Returns what adding or removing a tag asks, by its declaration where it is judged as a declared one: `card.tag` of a plain tag, and of a setter whom the declaration names; `card.tag_guarded` of anyone else, and of a laptop whoever its person is, since a laptop is given no guarded tag.
-fn by_tag(declared: Option<&Declared>, caller: &Caller) -> Permission {
+/// Returns what adding or removing the tag `id` asks, by its declaration where it is judged as a declared one: `card.tag` of a plain tag, and of a setter whom the declaration names; `card.tag_guarded` of anyone else, and of a laptop whoever its person is, since a laptop is given no guarded tag. [`PAUSED`] asks `card.tag` of everyone, since no such command adds or removes it: whoever may tag at all is told which commands do.
+fn by_tag(id: &TagId, declared: Option<&Declared>, caller: &Caller) -> Permission {
+    if id.as_str() == PAUSED {
+        return Permission::CardTag;
+    }
     let laptop = match Who::of(caller) {
         Who::Laptop | Who::ReportersLaptop => true,
         Who::Engineer

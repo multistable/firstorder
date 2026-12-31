@@ -18,7 +18,7 @@ use serde_json::{Value, json};
 use crate::contracts::{API, schema};
 
 /// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 45] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 47] = [
     ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
@@ -83,6 +83,8 @@ const ROWS: [(&str, &str, &str, Option<&str>); 45] = [
     ("cards.note", "POST", "/{card}/note", Some("card.note")),
     ("cards.tag", "POST", "/{card}/tag", Some("card.tag")),
     ("cards.untag", "POST", "/{card}/untag", Some("card.tag")),
+    ("cards.pause", "POST", "/{card}/pause", Some("card.pause")),
+    ("cards.resume", "POST", "/{card}/resume", Some("card.pause")),
     ("cards.link", "POST", "/{card}/link", Some("card.link")),
     ("cards.unlink", "POST", "/{card}/unlink", Some("card.link")),
     (

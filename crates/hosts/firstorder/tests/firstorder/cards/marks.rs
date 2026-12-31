@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use super::served::commanded;
 use crate::calls::served;
 use crate::policy::folder;
-use crate::refusals::A_PERSON;
+use crate::refusals::{A_PERSON, RESERVED_TAG};
 use crate::serve::fresh;
 
 /// Each command of the marks on a card acts on a served card as its sentence says, and the board refuses a mark that the card has already, or has not, and an unlink that says no reason.
@@ -82,7 +82,7 @@ async fn each_command_of_the_marks_on_a_card_changes_a_served_card() {
 
 /// A tag that the policy declares is refused to a laptop's token by access's check, whether the line puts it on a card or takes it off, in the check's own words and with a fix that leaves it to a person.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that declares the tag `paused`, and with its first admin's first token, a laptop's; `card create` makes a card, and `card tag` and `card untag` of it name `paused`; `card show` reads the card after them.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that declares the tag `quarantined`, and with its first admin's first token, a laptop's; `card create` makes a card, and `card tag` and `card untag` of it name `quarantined`; `card show` reads the card after them.
 ///
 /// Expected behavior:
 /// - each of the two is refused `person_only`, exit 4, for the permission `card.tag_guarded`, by the check's sentence, and its fix says to leave it to a person, with `describe` alone to run next;
@@ -97,7 +97,7 @@ async fn a_tag_that_the_policy_declares_is_refused_to_a_laptop() {
     let card = created["args"]["card"].as_str().unwrap_or_default();
 
     let guarded = ["tag", "untag"]
-        .map(|command| commanded(&server, &["card", command, card, "--tag", "paused"]));
+        .map(|command| commanded(&server, &["card", command, card, "--tag", "quarantined"]));
     let shown = commanded(&server, &["card", "show", card]).1;
     drop(server);
     test.remove().await.unwrap();
@@ -119,6 +119,45 @@ async fn a_tag_that_the_policy_declares_is_refused_to_a_laptop() {
         let next = said["next_actions"].as_array().unwrap();
         let next: Vec<&Value> = next.iter().map(|action| &action["command"]).collect();
         assert_eq!(next, ["firstorder describe"], "{said}");
+    }
+    assert_eq!(shown["result"]["tags"], json!([]), "{shown}");
+}
+
+/// The tag `paused` is put on a card and taken off it by neither `card tag` nor `card untag`, which are told the commands that do it, though nothing of the check refuses them.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a policy that declares the tag `paused`, and with its first admin's first token; `card create` makes a card, and `card tag` and `card untag` of it name `paused`; `card show` reads the card after them.
+///
+/// Expected behavior:
+/// - each of the two is refused `reserved_tag`, exit 6, by a sentence and a fix that name `pause` and `resume`;
+/// - the card carries no tag.
+#[tokio::test]
+async fn the_tag_paused_is_put_on_by_no_card_tag_and_taken_off_by_no_card_untag() {
+    let test = fresh().await;
+    let policy = folder("commands reserved", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "commands reserved", &[]);
+    let create = ["card", "create", "Export", "--board", "fo"];
+    let created = commanded(&server, &create).1;
+    let card = created["args"]["card"].as_str().unwrap_or_default();
+
+    let named = ["tag", "untag"]
+        .map(|command| commanded(&server, &["card", command, card, "--tag", "paused"]));
+    let shown = commanded(&server, &["card", "show", card]).1;
+    drop(server);
+    test.remove().await.unwrap();
+
+    for (exit, said) in &named {
+        let error = &said["error"];
+        assert_eq!(
+            (*exit, &error["code"]),
+            (Some(6), &json!("reserved_tag")),
+            "{said}"
+        );
+        assert_eq!(
+            error["message"],
+            "The tag `paused` is put on a card by `pause` and taken off it by `resume`, and by no other command.",
+            "{said}"
+        );
+        assert_eq!(said["fix"], RESERVED_TAG, "{said}");
     }
     assert_eq!(shown["result"]["tags"], json!([]), "{shown}");
 }

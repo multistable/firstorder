@@ -16,15 +16,15 @@ use wire::access::{Caller, Connector, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, AskWithdrawn, Assign, Attach, Check,
     CheckState, Close, Closing, Command, Comment, ConfirmShown, Decline, Edit, EditComment,
-    HandBack, Holder, Link, LinkKind, Need, Note, Piece, Reopen, SetOwner, Split, Subject, Tag,
-    Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    HandBack, Holder, Link, LinkKind, Need, Note, Pause, Piece, Reopen, Resume, SetOwner, Split,
+    Subject, Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Event;
 use wire::{Code, Open};
 
 use crate::fixtures::{
-    a_file, ada, apply, bug, create_bug, engineer, given, grace, id, in_role, now, person,
-    reporter, turn,
+    a_file, ada, apply, bug, create_bug, engineer, given, grace, id, in_role, now, pausable,
+    paused, person, reporter, turn,
 };
 
 /// What each command meets from each sort of caller of [`callers`], in their order: `ok` where it is written, else its refusal's code.
@@ -94,6 +94,14 @@ const TABLE: &[(&str, &str)] = &[
     (
         "untag",
         "ok ok not_yours not_yours ok not_yours ok ok not_yours not_yours ok",
+    ),
+    (
+        "pause",
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
+    ),
+    (
+        "resume",
+        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
     ),
     (
         "link",
@@ -239,6 +247,8 @@ fn mark_command(name: &str) -> Option<Command> {
     Some(match name {
         "tag" => Command::Tag(Tag { tag: tag("later") }),
         "untag" => Command::Untag(Untag { tag: tag("triage") }),
+        "pause" => Command::Pause(Pause { reason: None }),
+        "resume" => Command::Resume(Resume { reason: None }),
         "link" => link(41),
         "unlink" => Command::Unlink(Unlink {
             link: id(40),
@@ -350,7 +360,7 @@ fn pending_lint() -> Command {
     })
 }
 
-/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed for a reopen, held by grace for a hand back, in working for a split, since a card that waits for a yes is not split, else the marked bug.
+/// Returns the card that the row `name` is sent to: none for a create, the marked bug closed for a reopen, held by grace for a hand back, in working for a split, since a card that waits for a yes is not split, paused for a resume, else the marked bug.
 fn card_for(name: &str) -> Option<Card> {
     let card = marked();
     match name {
@@ -365,11 +375,12 @@ fn card_for(name: &str) -> Option<Card> {
             ..card
         }),
         "split" => Some(in_role(&card, wire::board::Role::Working)),
+        "resume" => Some(paused(card)),
         _ => Some(card),
     }
 }
 
-/// Returns the facts that the row `name` is decided with: the cited words' author for an acceptance, a decline and a waiver, the stored file for an attach, else the given facts.
+/// Returns the facts that the row `name` is decided with: the cited words' author for an acceptance, a decline and a waiver, the stored file for an attach, the tag `paused` for a pause, else the given facts.
 pub(crate) fn given_for(name: &str) -> Given {
     let cited = |role| Given {
         cited: Some(Author::Person(role)),
@@ -382,19 +393,20 @@ pub(crate) fn given_for(name: &str) -> Given {
             file: Some(a_file()),
             ..given()
         },
+        "pause" => pausable(),
         _ => given(),
     }
 }
 
 /// Each command is sent by the callers that its row of the command table names, and by no other.
 ///
-/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 27 commands to it, to no card for a create, to the bug closed for a reopen, to the bug that grace holds for a hand back and to the bug in working for a split, each citing the words that its act needs.
+/// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 29 commands to it, to no card for a create, to the bug closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume, each citing the words that its act needs.
 ///
 /// Expected behavior:
 /// - each command meets, from each sort of caller, what its row of `TABLE` says: `ok` from the callers that its row of the page's command table names, and a refusal from every other.
 #[test]
 fn the_command_table_gives_each_command_to_its_callers() {
-    assert_eq!(TABLE.len(), 27);
+    assert_eq!(TABLE.len(), 29);
     for (name, expected) in TABLE {
         let command = command_for(name);
         let card = card_for(name);

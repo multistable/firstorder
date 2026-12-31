@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 use wire::endpoints::EXPECT;
 
-use super::{A_PERSON, code};
+use super::{A_PERSON, RESERVED_TAG, code};
 use crate::calls::{CARD, OTHER, by, create, ended_token, http, kept_token, pairs, served};
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
@@ -57,12 +57,13 @@ async fn each_refusal_that_a_request_meets_answers_its_own_fix() {
 /// A request that meets one refusal, with what it answers: its code, its method, path and body, and its fix.
 type Met = (&'static str, &'static str, String, String, &'static str);
 
-/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, one that names a tag by no slug and one that its caller may not send among them, and last one that expects a revision that the card has passed.
+/// The requests that each meet one refusal, with the code and the fix that each answers: those of a token, an organisation, a read and a create, then those of a command sent to a card, one that names a tag by no slug, those of a pause and one that its caller may not send among them, and last one that expects a revision that the card has passed.
 fn met() -> Vec<Met> {
     [
         read_and_create(),
         sent(),
         misnamed_tag(),
+        pausing(),
         not_permitted(),
         unlisted_owner(),
         stale(),
@@ -72,6 +73,9 @@ fn met() -> Vec<Met> {
 
 /// The fix of a command that names what is not there: a board that the policy does not state, and a channel that the board does not have.
 const NAMES_NOTHING: &str = "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states and that this caller sees, a channel that the board has, a card by its id or its key, an option that the ask offers. A caller who sees no board has none to name: leave it until a person lists them in the policy's people file, as an `engineer` or a `reporter`, and then send the create again under a new key. No endpoint stores a file's bytes yet, so `attach` is not sent here.";
+
+/// The fix of a pause and of a resume that an agent sends.
+const A_PERSONS_PAUSE: &str = "Leave it to a person, in a session of their own: a laptop's token is an agent's session, its owner's own among them, and it neither pauses nor resumes. To halt a card's work now, an agent sends `take` to that card instead: the laptop's person then holds it, and no turn runs on a card that a person holds, until `hand-back`.";
 
 /// The requests of a token, of an organisation, of a read and of a create that each meet one refusal.
 fn read_and_create() -> Vec<Met> {
@@ -135,6 +139,27 @@ fn read_and_create() -> Vec<Met> {
             json!({ "id": CARD, "title": "Again", "board": "fo", "tags": [] }).to_string(),
             "Send nothing where the card holds what was asked already, as its card view shows; where the command makes a thing of an id that exists, make a new id of your own for it, and where it names one thing twice, name it once, and send it again under a new key.",
         ),
+    ]
+}
+
+/// The requests that name the tag `paused`, of a create and of a mark of the card 1, and those that pause that card and resume it, which a laptop may not, each meeting one refusal.
+fn pausing() -> Vec<Met> {
+    let cards = "/v1/orgs/local/cards";
+    let to = |command: &str| format!("{cards}/{CARD}/{command}");
+    let create = json!({ "id": OTHER, "title": "Later", "board": "fo", "tags": ["paused"] });
+    let mark = json!({ "tag": "paused" }).to_string();
+    let none = || json!({}).to_string();
+    vec![
+        (
+            "reserved_tag",
+            "POST",
+            cards.to_owned(),
+            create.to_string(),
+            RESERVED_TAG,
+        ),
+        ("reserved_tag", "POST", to("tag"), mark, RESERVED_TAG),
+        ("person_only", "POST", to("pause"), none(), A_PERSONS_PAUSE),
+        ("person_only", "POST", to("resume"), none(), A_PERSONS_PAUSE),
     ]
 }
 

@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use firstorder_board_domain::{Attempt, Card, Check};
+use firstorder_board_domain::{Attempt, Card, Check, Paused};
 use wire::Open;
 use wire::access::{Caller, Kind};
 use wire::board::{
@@ -12,8 +12,8 @@ use wire::board::{
 };
 use wire::log::Event;
 
-use super::{card, fold, revision};
-use crate::fixtures::{engineer, id, turn};
+use super::{card, fold, later, revision};
+use crate::fixtures::{ada, engineer, id, turn};
 
 /// Returns the declared tag `id`, keyed by its id.
 fn tag(id: &str) -> (wire::board::TagId, TagAdded) {
@@ -22,6 +22,7 @@ fn tag(id: &str) -> (wire::board::TagId, TagAdded) {
         TagAdded {
             tag: id.parse().unwrap(),
             plain: false,
+            reason: None,
         },
     )
 }
@@ -100,6 +101,7 @@ fn tag_removed_takes_the_tag_off_the_card() {
     };
     let removed = Event::TagRemoved(TagRemoved {
         tag: "flaky".parse().unwrap(),
+        reason: None,
     });
 
     assert_eq!(
@@ -110,6 +112,53 @@ fn tag_removed_takes_the_tag_off_the_card() {
             ..card()
         })
     );
+}
+
+/// A card is paused by the line that puts the tag `paused` on it in effect, by its actor and at its time, until the tag is taken off; one put on plain pauses nothing.
+///
+/// Scenario: an engineer adds `paused` to a card in effect, and to another plain; and removes it from a card that ada paused.
+///
+/// Expected behavior:
+/// - the first card carries the tag and says that the engineer paused it, at the line's time; the second carries it, plain, and says that nobody paused it; and the third carries it no more and says so too; each at revision 2.
+#[test]
+fn a_card_is_paused_by_the_line_that_puts_the_tag_in_effect() {
+    let paused = Paused {
+        by: ada(),
+        at: later(),
+    };
+    let carrying = |tag, paused| Card {
+        tags: BTreeMap::from([tag]),
+        paused,
+        ..card()
+    };
+    let removed = Event::TagRemoved(TagRemoved {
+        tag: "paused".parse().unwrap(),
+        reason: None,
+    });
+    let folds = [
+        (
+            card(),
+            Event::TagAdded(tag("paused").1),
+            carrying(tag("paused"), Some(paused)),
+        ),
+        (
+            card(),
+            Event::TagAdded(plain("paused").1),
+            carrying(plain("paused"), None),
+        ),
+        (carrying(tag("paused"), Some(paused)), removed, card()),
+    ];
+
+    for (start, event, then) in folds {
+        assert_eq!(
+            fold(Some(start), &engineer(), &event),
+            Some(Card {
+                revision: revision(2),
+                ..then
+            }),
+            "{event:?}"
+        );
+    }
 }
 
 /// `link.added` puts the link on the card under its id.

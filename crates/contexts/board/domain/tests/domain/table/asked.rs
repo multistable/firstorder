@@ -101,11 +101,11 @@ fn written(asked: &Asked) -> String {
 
 /// Every command asks of every sort of caller what the golden file says, and is answered by the board's own tables as it says.
 ///
-/// Scenario: each case of the golden file is sent by each of the eleven callers: the rows of the command table; a create that takes its card, one on another board and creates with a tag; every move between two roles, one of a card that another owns, and those that cite a person's words; an acceptance and a waiver by whom they cite; a guarded tag by its setters; the edit and the withdrawal of a guest's own comment; an answer to each sort of ask; an ask's withdrawal by who asked it; and the checks `signoff` and `ci`.
+/// Scenario: each case of the golden file is sent by each of the eleven callers: the rows of the command table; a create that takes its card, one on another board and creates with a tag; every move between two roles, one of a card that another owns, and those that cite a person's words; an acceptance and a waiver by whom they cite; a guarded tag by its setters; the tag `paused`, added, removed and created with; the edit and the withdrawal of a guest's own comment; an answer to each sort of ask; an ask's withdrawal by who asked it; and the checks `signoff` and `ci`.
 ///
 /// Expected behavior:
 /// - what each asks and the board's answer are the second and the third column of `asked.txt`, for its case, whose facts are its card's, and for its caller;
-/// - the file holds no other line: 134 cases, each with every caller once.
+/// - the file holds no other line: 139 cases, each with every caller once.
 #[test]
 fn every_command_asks_and_is_answered_as_the_golden_file_says() {
     let mut golden = Vec::new();
@@ -139,7 +139,7 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
         }
     }
 
-    assert_eq!(golden.len(), 134 * NAMES.len());
+    assert_eq!(golden.len(), 139 * NAMES.len());
     let golden: BTreeSet<String> = golden.into_iter().collect();
     let unwritten: Vec<_> = judged.difference(&golden).collect();
     let unjudged: Vec<_> = golden.difference(&judged).collect();
@@ -151,7 +151,7 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
 /// Scenario: each row of the command table is sent by an engineer, a move from working into needing a person in the place of its own, which declines, and is read beside the row of its endpoint.
 ///
 /// Expected behavior:
-/// - the first permission that it asks is its endpoint's, for each of the 26 commands whose endpoint names one;
+/// - the first permission that it asks is its endpoint's, for each of the 28 commands whose endpoint names one;
 /// - `confirm-shown` asks a connector alone, as its endpoint does.
 #[test]
 fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
@@ -184,7 +184,7 @@ fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
             Asks::Attempt => panic!("`{name}`: a command's endpoint takes an attempt's token"),
         }
     }
-    assert_eq!(permissions, 26);
+    assert_eq!(permissions, 28);
 }
 
 /// Removing a tag asks by the tag as the card carries it, and by its declaration where the card carries none.

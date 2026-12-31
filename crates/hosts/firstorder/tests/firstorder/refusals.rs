@@ -17,6 +17,9 @@ use crate::running::WAIT;
 use crate::schema::admitted;
 use crate::serve::fresh;
 
+/// The fix of `reserved_tag`.
+pub(crate) const RESERVED_TAG: &str = "Send `pause` to the card in place of adding the tag, or `resume` in place of removing it, under a new key: each is a person's own act, never a laptop's. A create or a plan leaves the tag out, and a person pauses its card once that is made.";
+
 /// The fix of `person_only`, whichever act of a person's own meets it: it leaves the act to a person, and says which ask a laptop answers.
 pub(crate) const A_PERSON: &str = "Leave it to a person, in a session of their own: no token that this door reads is one, and a laptop's, the owner's own among them, is an agent's session. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
 

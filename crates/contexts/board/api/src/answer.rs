@@ -59,7 +59,7 @@ pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 t
 /// The fix of a refusal that only a person's own session may lift, which this door never serves.
 const A_PERSON: &str = "Leave it to a person, in a session of their own: no token that this door reads is one, and a laptop's, the owner's own among them, is an agent's session. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
 
-/// The fix of `no_comment`.
+/// The fix of `no_comment`, and of `not_on_card`, whose words are a comment.
 const NO_COMMENT: &str = "Name a comment that the card holds, by an id that its card view lists under `comments`, and send the command again under a new key.";
 
 /// The fix of `no_ask`.
@@ -77,6 +77,12 @@ const NO_OBJECT: &str = "Name an object that the list of its collection holds, b
 /// The fix of `already_settled`.
 const ALREADY_SETTLED: &str =
     "Send nothing: the ask is settled, as its card view shows under `asks`.";
+
+/// The fix of `already_paused`, and of `not_paused`.
+const AS_ASKED: &str = "Send nothing: the card stands as the command would leave it. Where it is paused, the refusal's `details` say since when, by whom and why, and its work goes on once a person sends `resume`.";
+
+/// The fix of `reserved_tag`.
+const RESERVED_TAG: &str = "Send `pause` to the card in place of adding the tag, or `resume` in place of removing it, under a new key: each is a person's own act, never a laptop's. A create or a plan leaves the tag out, and a person pauses its card once that is made.";
 
 /// The fix of `duplicate`.
 const DUPLICATE: &str = "Send nothing where the card holds what was asked already, as its card view shows; where the command makes a thing of an id that exists, make a new id of your own for it, and where it names one thing twice, name it once, and send it again under a new key.";
@@ -110,9 +116,6 @@ const NOT_AN_ENGINEER: &str = "Name a person whom the policy in force lists as a
 
 /// The fix of `not_an_owner`.
 const NOT_AN_OWNER: &str = "Name a person whom the policy in force lists as an `owner`, an `engineer` or a `reporter`, or who holds `admin` at the organisation, and send the command again under a new key.";
-
-/// The fix of `not_on_card`.
-const NOT_ON_CARD: &str = "Cite a comment that stands on the card, by an id that its card view lists under `comments`, and send the command again under a new key.";
 
 /// The fix of `empty_words`.
 const EMPTY_WORDS: &str =
@@ -151,7 +154,7 @@ const BUSY: (&str, &str) = (
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
-/// Returns what to do about a refusal of `code` that an endpoint of `method` answers, but where the endpoint gives a fix of its own, as the read of the whole policy does for `not_permitted`: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session or an automation, and whoever is not may hold a pool's token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
+/// Returns what to do about a refusal of `code` that an endpoint of `method` answers, but where the endpoint gives a fix of its own, as the read of the whole policy does for `not_permitted` and a pause does for `person_only`: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session or an automation, and whoever is not may hold a pool's token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
 pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
     match code {
@@ -172,13 +175,15 @@ pub(crate) const fn doing(method: Method) -> Doing {
 const fn known(code: Code, doing: Doing) -> &'static str {
     match code {
         Code::NoCard => of(doing, NO_CARD),
-        Code::NoComment => NO_COMMENT,
+        Code::NoComment | Code::NotOnCard => NO_COMMENT,
         Code::NoAsk => NO_ASK,
         Code::NoLink => NO_LINK,
         Code::NoTag => NO_TAG,
         Code::NoOrganisation => ELSEWHERE,
         Code::NoObject => NO_OBJECT,
         Code::AlreadySettled => ALREADY_SETTLED,
+        Code::AlreadyPaused | Code::NotPaused => AS_ASKED,
+        Code::ReservedTag => RESERVED_TAG,
         Code::Duplicate => DUPLICATE,
         Code::PersonOnly => A_PERSON,
         Code::BeforeAcceptance => BEFORE_ACCEPTANCE,
@@ -193,7 +198,7 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::NeverWaivable => NEVER_WAIVABLE,
         Code::NotAnEngineer => NOT_AN_ENGINEER,
         Code::NotAnOwner => NOT_AN_OWNER,
-        Code::NotOnCard => NOT_ON_CARD,
+
         Code::EmptyWords => EMPTY_WORDS,
         Code::BadRef => of(doing, BAD_REF),
         Code::BadRequest => of(doing, BAD_REQUEST),

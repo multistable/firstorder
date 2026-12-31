@@ -986,6 +986,10 @@ export interface TagAdded {
    * Whether the policy declared no tag of that id when it was added, so that it had no effect then, and keeps none.
    */
   plain: boolean;
+  /**
+   * Why, in words, as the `pause` that added it gave. Absent from the line of any other command, and of a pause that gave none.
+   */
+  reason?: string;
 }
 
 /**
@@ -996,6 +1000,10 @@ export interface TagRemoved {
    * The tag.
    */
   tag: TagId;
+  /**
+   * Why, in words, as the `resume` that removed it gave. Absent from the line of any other command, and of a resume that gave none.
+   */
+  reason?: string;
 }
 
 /**

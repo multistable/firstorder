@@ -9,8 +9,8 @@ use serde_json::Value;
 
 use crate::board::{
     Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, ConfirmShown, Create, Decline,
-    Edit, EditComment, HandBack, Link, Move, Note, Reopen, Role, SetOwner, Split, Tag, Take,
-    Unlink, Untag, Waive, Why, WithdrawAsk, WithdrawComment,
+    Edit, EditComment, HandBack, Link, Move, Note, Pause, Reopen, Resume, Role, SetOwner, Split,
+    Tag, Take, Unlink, Untag, Waive, Why, WithdrawAsk, WithdrawComment,
 };
 use crate::open::Grows;
 use crate::sample::Sample;
@@ -55,6 +55,10 @@ pub enum Command {
     Tag(Tag),
     /// Takes a tag away from a card.
     Untag(Untag),
+    /// Pauses a card, so that none of its turns runs until it is resumed.
+    Pause(Pause),
+    /// Resumes a paused card, whose work goes on where it stood.
+    Resume(Resume),
     /// Ties a card to a thing outside it, or to another card.
     Link(Link),
     /// Takes a link away.
@@ -96,6 +100,8 @@ impl Command {
         "note",
         "tag",
         "untag",
+        "pause",
+        "resume",
         "link",
         "unlink",
         "attach",
@@ -153,6 +159,8 @@ impl Sample for Command {
         all.extend(Note::samples().into_iter().map(Self::Note));
         all.extend(Tag::samples().into_iter().map(Self::Tag));
         all.extend(Untag::samples().into_iter().map(Self::Untag));
+        all.extend(Pause::samples().into_iter().map(Self::Pause));
+        all.extend(Resume::samples().into_iter().map(Self::Resume));
         all.extend(Link::samples().into_iter().map(Self::Link));
         all.extend(Unlink::samples().into_iter().map(Self::Unlink));
         all.extend(Attach::samples().into_iter().map(Self::Attach));

@@ -12,13 +12,13 @@ use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Check, CheckState, Close,
     Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack, Link,
-    LinkKind, Move, Need, Note, Piece, Priority, Reopen, SetOwner, Split, Subject, Tag, Take,
-    Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    LinkKind, Move, Need, Note, Pause, Piece, Priority, Reopen, Resume, SetOwner, Split, Subject,
+    Tag, Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Entry;
 
 use crate::fixtures::{
-    a_bug, a_file, ada, card_id, engineer, entry, given, grace, id, now, person, reporter, turn,
+    a_bug, a_file, ada, card_id, engineer, entry, grace, id, now, pausable, person, reporter, turn,
 };
 
 /// The board's 27 kinds of entry, as the published language writes them.
@@ -56,7 +56,7 @@ const KINDS: [&str; 27] = [
 fn stored() -> Given {
     Given {
         file: Some(a_file()),
-        ..given()
+        ..pausable()
     }
 }
 
@@ -198,7 +198,7 @@ fn word_commands() -> impl Strategy<Value = Command> {
     ]
 }
 
-/// Returns the commands that mark a card: tag, untag, link, unlink, attach, check and waive.
+/// Returns the commands that mark a card: tag, untag, pause, resume, link, unlink, attach, check and waive.
 fn mark_commands() -> impl Strategy<Value = Command> {
     let tag = proptest::sample::select(vec!["flaky", "ui"]);
     let check = proptest::sample::select(vec!["ci", "lint"]);
@@ -216,6 +216,10 @@ fn mark_commands() -> impl Strategy<Value = Command> {
         tag.prop_map(|id| Command::Untag(Untag {
             tag: id.parse().unwrap()
         })),
+        Just(Command::Pause(Pause {
+            reason: Some("The brief is wrong.".to_owned())
+        })),
+        Just(Command::Resume(Resume { reason: None })),
         (0_u128..2).prop_map(|n| Command::Link(Link {
             link: id(300 + n),
             kind: LinkKind::duplicate(),

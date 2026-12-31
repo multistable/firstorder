@@ -64,6 +64,7 @@ pub(crate) fn card() -> Card {
         closed: None,
         pieces: Vec::new(),
         tags: BTreeMap::new(),
+        paused: None,
         links: BTreeMap::new(),
         comments: BTreeMap::new(),
         files: BTreeMap::new(),

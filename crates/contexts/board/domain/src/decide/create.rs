@@ -166,6 +166,7 @@ fn tags(command: &Create, caller: &Caller, given: &Given) -> Result<Vec<TagAdded
         added.push(TagAdded {
             tag: id.clone(),
             plain: declared.is_none(),
+            reason: None,
         });
     }
     Ok(added)

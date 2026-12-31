@@ -114,12 +114,22 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "tag",
         Permission::CardTag,
-        "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop.",
+        "Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. The tag `paused` is refused `reserved_tag`, whoever sends it: `pause` puts it on.",
     ),
     asking(
         "untag",
         Permission::CardTag,
-        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry.",
+        "Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. The tag `paused` is refused `reserved_tag`, whoever sends it: `resume` takes it off.",
+    ),
+    asking(
+        "pause",
+        Permission::CardPause,
+        "Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card. Only a person sends it, never a laptop's token or a turn's.",
+    ),
+    asking(
+        "resume",
+        Permission::CardPause,
+        "Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card. Only a person sends it, never a laptop's token or a turn's.",
     ),
     asking(
         "link",

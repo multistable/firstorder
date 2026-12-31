@@ -9,11 +9,14 @@ use std::num::NonZeroU32;
 use wire::Open;
 use wire::board::{
     ActorId, AskId, AskKind, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet,
-    CheckState, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject,
+    CheckState, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject, TagAdded,
 };
 use wire::log::{Entry, Event};
+use wire::policy::PAUSED;
 
-use crate::card::{Ask, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing};
+use crate::card::{
+    Ask, Card, Check, Closed, Comment, Decision, Paused, Settled, Settling, Standing,
+};
 use crate::moves::awaits_yes;
 
 pub use listed::{Listed, listed};
@@ -60,6 +63,7 @@ pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
         closed: None,
         pieces: Vec::new(),
         tags: std::collections::BTreeMap::new(),
+        paused: None,
         links: std::collections::BTreeMap::new(),
         comments: std::collections::BTreeMap::new(),
         files: std::collections::BTreeMap::new(),
@@ -114,10 +118,11 @@ fn fold(card: &mut Card, entry: &Entry) {
         Event::CardHandedBack(_) => card.holder = Open::Known(Holder::Program),
         Event::CardAssigned(assigned) => card.engineer = Some(assigned.engineer),
         Event::CardOwnerSet(set) => card.owner = set.owner,
-        Event::TagAdded(tag) => {
-            card.tags.insert(tag.tag.clone(), tag.clone());
-        }
+        Event::TagAdded(tag) => fold_tag(card, tag, entry),
         Event::TagRemoved(tag) => {
+            if tag.tag.as_str() == PAUSED {
+                card.paused = None;
+            }
             card.tags.remove(&tag.tag);
         }
         Event::LinkAdded(link) => {
@@ -146,6 +151,18 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::AskAnswered(_)
         | Event::AskWithdrawn(_) => fold_words(card, entry),
     }
+}
+
+/// Folds a tag put on the card, which pauses it where the tag is `paused` and is put in effect.
+fn fold_tag(card: &mut Card, tag: &TagAdded, entry: &Entry) {
+    if tag.tag.as_str() == PAUSED {
+        let paused = Paused {
+            by: entry.actor,
+            at: entry.at,
+        };
+        card.paused = (!tag.plain).then_some(paused);
+    }
+    card.tags.insert(tag.tag.clone(), tag.clone());
 }
 
 /// Folds an edit: each field that it names takes its new value.

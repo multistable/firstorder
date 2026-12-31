@@ -10,7 +10,7 @@ use wire::endpoints::{
 };
 use wire::{Code, Open};
 
-/// The codes that no request to the board's endpoints meets today: those of the command line alone; those of the board's that neither a laptop's session nor an automation meets, or that each meets only past a refusal that it meets first, `person_only` or `not_permitted`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since none of them takes a write of the settings yet; those of a plan, which no endpoint takes yet; those that flow's endpoints alone refuse with, `no_pool`, `no_turn` and `holds_nul`, whose fixes are flow's; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint.
+/// The codes that no request to the board's endpoints meets today: those of the command line alone; those of the board's that neither a laptop's session nor an automation meets, or that each meets only past a refusal that it meets first, `person_only` or `not_permitted`; an object's write's, `already_exists`, `managed_elsewhere` and `invalid`, since none of them takes a write of the settings yet; those of a plan, which no endpoint takes yet; those that flow's endpoints alone refuse with, `no_pool`, `no_turn` and `holds_nul`, whose fixes are flow's; and `away`, which `serve` refuses with as it starts, and the command line where its server does not answer, and no endpoint. Of the codes of a pause, `already_paused` and `not_paused` are met by a person alone, whom no endpoint takes a command from yet, and each says already what that person does.
 const UNMET: &[Code] = &[
     Code::Taken,
     Code::NoBrief,

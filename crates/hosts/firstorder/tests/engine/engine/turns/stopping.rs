@@ -108,6 +108,42 @@ async fn a_stop_of_a_claimed_attempt_ends_its_turn_once_the_attempt_is_gone() {
     assert_eq!(claimed, [second_turn()]);
 }
 
+/// A paused card's turn is stopped, and none begins on the card while the tag stands, whatever is said on it and however long it stands; once it is resumed, the next turn begins.
+///
+/// Scenario: the turn of a card is begun and claimed, and the claim taken. A person pauses the card, and the engine advances it; the pool claims, naming none, and the engine takes what arrived and advances the card. A person comments, four hours pass, and the engine advances the card. The person resumes it, and the engine advances it.
+///
+/// Expected behavior:
+/// - what arrived ends the turn 1, stopped;
+/// - the card waits, for no time, once its turn ended, and after the comment too;
+/// - resumed, it has the turn 2 begun, with its attempt 1.
+#[tokio::test]
+async fn a_paused_card_has_no_turn_until_it_is_resumed() {
+    let mut program = Program::begun().await;
+    let card = program.waiting().await;
+    program.advances(card).await;
+    program.claims(&[]).await;
+    program.takes(card).await;
+
+    program.tagged(card, "paused").await;
+    program.advances(card).await;
+    program.claims(&[]).await;
+    let ended = program.takes(card).await;
+    let paused = program.advances(card).await;
+    let mut comment = CommentAdded::samples().swap_remove(0);
+    comment.reply_to = None;
+    program.writes(Event::CommentAdded(comment), card).await;
+    program.waits_out_the_limit();
+    let still = program.advances(card).await;
+    program.untagged(card, "paused").await;
+    let resumed = program.advances(card).await;
+    program.both.remove().await;
+
+    assert_eq!(ended, [end(1, Ending::Stopped)]);
+    let waits = Advanced::Waits { until: None };
+    assert_eq!([paused, still], [waits.clone(), waits]);
+    assert_eq!(resumed, Advanced::Turned(Turned::Began(second_turn())));
+}
+
 /// A turn ends at its limit, counted from its first claim, whatever became of its attempts: a claimed one is asked to go, and one that is offered is withdrawn; an offer of a turn that no pool ever claimed has no limit. What is told of the attempt after writes nothing, and drops it, and its card is due then.
 ///
 /// Scenario: the turns of two cards are begun and claimed, and the claims taken; the second card's attempt is returned, preempted, and its next is offered. The turn of a third card is begun. Four hours later the engine advances the three. The pool claims, naming the first card's attempt, and then naming the third's alone; and the engine takes what arrived.

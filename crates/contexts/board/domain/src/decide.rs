@@ -12,6 +12,7 @@ mod create;
 mod decision;
 mod marks;
 mod moving;
+mod pausing;
 mod who;
 mod words;
 
@@ -95,6 +96,8 @@ fn decided(
             | Command::Note(_)
             | Command::Tag(_)
             | Command::Untag(_)
+            | Command::Pause(_)
+            | Command::Resume(_)
             | Command::Link(_)
             | Command::Unlink(_)
             | Command::Attach(_)
@@ -149,6 +152,8 @@ fn on_card(
         Command::Note(note) => words::note(note, caller),
         Command::Tag(tag) => marks::tag(card, tag, caller, given),
         Command::Untag(untag) => marks::untag(card, untag, caller, given),
+        Command::Pause(pause) => pausing::pause(card, pause, caller, given),
+        Command::Resume(resume) => pausing::resume(card, resume, caller),
         Command::Link(link) => marks::link(card, link, caller),
         Command::Unlink(unlink) => marks::unlink(card, unlink, caller),
         Command::Attach(attach) => marks::attach(card, attach, caller, given),
@@ -182,6 +187,8 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
         | Command::Note(_)
         | Command::Tag(_)
         | Command::Untag(_)
+        | Command::Pause(_)
+        | Command::Resume(_)
         | Command::Link(_)
         | Command::Unlink(_)
         | Command::Attach(_)
