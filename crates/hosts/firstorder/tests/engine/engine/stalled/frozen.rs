@@ -242,7 +242,7 @@ async fn an_engine_frozen_as_it_takes_up_an_effect_begins_no_try_once_another_ma
     let mut both = Both::create().await;
     let (_, _, effect) = both.owing_a_reading(&[1]).await;
     let forge = scripted(vec![(1, Ok(found(1, PullState::Open)))]);
-    let stall = Stall::at(Stop::Before(&["effect", "lock_if_free"]));
+    let stall = Stall::at(Stop::Before(&["policy", "lock_if_free"]));
     let engine = both.stalled(12, &stall);
     let within = engine.in_organisation(&both.organisation).await.unwrap();
 

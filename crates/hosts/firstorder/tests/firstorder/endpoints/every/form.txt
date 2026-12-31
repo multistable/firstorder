@@ -23,6 +23,8 @@ POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Send the request with the token that the attempt's claim handed, whose text begins with `fo_attempt_`.","next_actions":[]}
+GET /v1/orgs/{org}/turns/{card}/{turn}/order
 
 [a text that is no token]
 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Call with a live token of a type that this endpoint takes, a laptop's or an automation's: on this machine's own server, for the organisation `local`, the laptop's that `up` writes to the credentials file of whoever runs it, with the server's address; for an organisation that was made with a first token, that one, its first admin's, in the file that it was written to as the organisation was made; any other is a person's to give: ask whoever runs the server for a token.","next_actions":[]}
@@ -42,6 +44,8 @@ POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The request shows no token of ours that this endpoint takes and the program keeps.","retryable":false},"fix":"Send the request with the token that the attempt's claim handed, whose text begins with `fo_attempt_`.","next_actions":[]}
+GET /v1/orgs/{org}/turns/{card}/{turn}/order
 
 [a token that has ended]
 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token has ended.","retryable":false},"fix":"Call with a token of ours that has not ended: on this machine's own server, for the organisation `local`, the one that `up`, run again, writes in place of its own that ended; the first token that an organisation was made with is its first admin's, and no command writes another in its place yet; any other is a person's to give: ask whoever runs the server for a token.","next_actions":[]}
@@ -61,6 +65,8 @@ POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
+401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"token_ended","class":"unauthenticated","message":"The request's token has ended.","retryable":false},"fix":"End what runs the attempt: no request gives it another token yet.","next_actions":[]}
+GET /v1/orgs/{org}/turns/{card}/{turn}/order
 
 [no signature]
 100 Continue, 401 Unauthorized {"ok":false,"command":"WORD","error":{"code":"not_signed_in","class":"unauthenticated","message":"The delivery carries no signature of the forge's of its body.","retryable":false},"fix":"Give the forge's app and the program the same secret, and have the forge send the delivery again.","next_actions":[]}
@@ -87,11 +93,15 @@ POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}` or a `{turn}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, and the turn by its number, as `GET /v1/orgs/{org}/turns/{card}/{turn}/order` takes them.","next_actions":[]}
+GET /v1/orgs/{org}/turns/{card}/{turn}/order
 
 [a path whose `{card}` is no text]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
 POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/cards/{card}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}` or a `{turn}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, and the turn by its number, as `GET /v1/orgs/{org}/turns/{card}/{turn}/order` takes them.","next_actions":[]}
+GET /v1/orgs/{org}/turns/{card}/{turn}/order
 
 [a path whose `{command}` is no text]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
@@ -108,6 +118,10 @@ POST /v1/orgs/{org}/pools/{pool}/runner/register
 POST /v1/orgs/{org}/pools/{pool}/runner/claim
 POST /v1/orgs/{org}/pools/{pool}/runner/return
 POST /v1/orgs/{org}/pools/{pool}/runner/retire
+
+[a path whose `{turn}` is no text]
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}` or a `{turn}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, and the turn by its number, as `GET /v1/orgs/{org}/turns/{card}/{turn}/order` takes them.","next_actions":[]}
+GET /v1/orgs/{org}/turns/{card}/{turn}/order
 
 [a path whose `{app}` is no text]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{app}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the app by its word, as `POST /v1/deliveries/{app}` takes it.","next_actions":[]}

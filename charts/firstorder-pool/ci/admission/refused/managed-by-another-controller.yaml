@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A Job that the cluster's own controller of Jobs leaves alone, its deadline too.
+# The cluster says: The Job would stay past its deadline or its removal
+spec:
+  managedBy: example.com/none

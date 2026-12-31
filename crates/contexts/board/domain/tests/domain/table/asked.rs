@@ -183,6 +183,7 @@ fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
             Asks::Pool | Asks::Signature => {
                 panic!("`{name}`: a command's endpoint takes no person's token")
             }
+            Asks::Attempt => panic!("`{name}`: a command's endpoint takes an attempt's token"),
         }
     }
     assert_eq!(permissions, 26);

@@ -19,7 +19,7 @@ pub const ATTEMPT_TOKEN_SECONDS: u32 = 30 * 60;
 /// What every attempt token opens with, which says its type. It is none of access's, whose tokens it stands beside: no two types of token open alike.
 const OPENING: &str = "fo_attempt_";
 
-/// Whom an attempt token is of, as the token says it.
+/// Whom an attempt token is of, as the token says it, whose end the store's time has not reached: what an act for an attempt takes, so that none is done by a token that was not judged whole.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AttemptBearer {
     /// The attempt, by its card, its turn and its number.
@@ -29,6 +29,41 @@ pub struct AttemptBearer {
     pub kind: Open<Kind>,
     /// When the token ends: from then on it says nothing.
     pub ends: Time,
+}
+
+/// What an attempt token says, where its signature holds, whose end nobody has judged yet: so it opens nothing, and says which attempt a request is of before any store is asked.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignedAttempt {
+    /// The organisation of the attempt.
+    organisation: OrganisationId,
+    /// Whom the token is of, where it has not ended.
+    bearer: AttemptBearer,
+}
+
+impl SignedAttempt {
+    /// Returns the organisation of the attempt that the token is of.
+    #[must_use]
+    pub const fn organisation(&self) -> &OrganisationId {
+        &self.organisation
+    }
+
+    /// Returns the attempt that the token is of.
+    #[must_use]
+    pub const fn attempt_ref(&self) -> AttemptRef {
+        self.bearer.attempt
+    }
+
+    /// Returns whom the token is of, where it lasts at `at`. `at` is the store's time, as the end that the claim wrote is, so that no two clocks are compared.
+    ///
+    /// # Errors
+    ///
+    /// [`NoAttempt::Ended`], from the token's end on.
+    pub fn lasting(self, at: Time) -> Result<AttemptBearer, NoAttempt> {
+        if at >= self.bearer.ends {
+            return Err(NoAttempt::Ended);
+        }
+        Ok(self.bearer)
+    }
 }
 
 /// Why a text says no attempt, as the first of these that is so.
@@ -57,7 +92,9 @@ impl From<NoAttempt> for NoBearer {
     }
 }
 
-/// Returns the attempt whose token a request shows as `shown`, where the organisation that the token names is `org`, the text that the request's address gives for its organisation, and the token lasts at `at`; or why it says none. `at` is the store's time, as the end that the claim wrote is, so that no two clocks are compared. It asks no store, and nothing outside the program.
+/// Returns what the attempt token that a request shows as `shown` says, where the organisation that it names is `org`, the text that the request's address gives for its organisation, and its signature is by a key of `signatures`; or why it says none. Whether it has ended is [`SignedAttempt::lasting`]'s to say, so that this asks no store, and nothing outside the program.
+///
+/// A text that names another organisation is of elsewhere, signed or not, so that no answer tells whether a token of another organisation is a true one.
 ///
 /// It does not tell whether the attempt still lives: one that was stopped, that lapsed or that is gone has a token that lasts to its end all the same. Whoever acts for the attempt asks the store that, with what it acts on.
 ///
@@ -67,36 +104,34 @@ impl From<NoAttempt> for NoBearer {
 ///
 /// # Errors
 ///
-/// [`NoAttempt`], whose `NoBearer` is the refusal. Nothing that a text says is read before its signature holds, but the organisation and the key that it names.
+/// [`NoAttempt`], whose `NoBearer` is the refusal, and never [`NoAttempt::Ended`]. Nothing that a text says is read before its signature holds, but the organisation and the key that it names.
 pub fn attempt_of(
     org: &str,
     shown: Option<&str>,
-    at: Time,
     signatures: &impl Signatures,
-) -> Result<AttemptBearer, NoAttempt> {
+) -> Result<SignedAttempt, NoAttempt> {
     let text = shown.ok_or(NoAttempt::NotOurs)?;
     let token = Shown::read(text).ok_or_else(|| match Token::read(text) {
         Ok(_) => NoAttempt::AnotherType,
         Err(_) => NoAttempt::NotOurs,
     })?;
-    if token.organisation != org {
+    if token.organisation.as_str() != org {
         return Err(NoAttempt::Elsewhere);
     }
     if !signatures.holds(&token.key, token.signed.as_bytes(), &token.signature) {
         return Err(NoAttempt::NotSigned);
     }
-    let bearer: AttemptBearer =
-        serde_json::from_slice(&token.body).map_err(|_| NoAttempt::NotOurs)?;
-    if at >= bearer.ends {
-        return Err(NoAttempt::Ended);
-    }
-    Ok(bearer)
+    let bearer = serde_json::from_slice(&token.body).map_err(|_| NoAttempt::NotOurs)?;
+    Ok(SignedAttempt {
+        organisation: token.organisation,
+        bearer,
+    })
 }
 
 /// The parts of an attempt token's text, of which nothing is believed yet.
 struct Shown<'a> {
     /// The organisation that it names.
-    organisation: &'a str,
+    organisation: OrganisationId,
     /// The key that it says signed it.
     key: KeyId,
     /// What its signature covers: all that stands before the last `.`.
@@ -113,10 +148,9 @@ impl<'a> Shown<'a> {
         let (signed, signature) = text.rsplit_once('.')?;
         let (named, body) = signed.strip_prefix(OPENING)?.split_once('.')?;
         let (organisation, key) = named.split_once('_')?;
-        organisation.parse::<OrganisationId>().ok()?;
         let signature = URL_SAFE_NO_PAD.decode(signature).ok()?;
         Some(Self {
-            organisation,
+            organisation: organisation.parse().ok()?,
             key: KeyId::read(key)?,
             signed,
             body: URL_SAFE_NO_PAD.decode(body).ok()?,

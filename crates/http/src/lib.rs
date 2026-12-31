@@ -5,12 +5,12 @@
 //!
 //! 1. its path, whose parts are each text once its percent-encoding is read: [`unread`] answers one whose parts are not;
 //! 2. the token that it shows, which [`shown`] returns, by its text: that it is one of ours, of a type that the endpoint takes, and then that it is of the organisation that the path names;
-//! 3. a part of its path that decides whether the token opens the endpoint, as the id of a pool does, which the making of that pool reads here too;
-//! 4. whose the token is, which is the first thing that a store is asked: where it did not say, a context whose caller is told what to send again refuses in its own words, and [`not_looked_up`] is the refusal of a context that has none of its own there;
-//! 5. what the request asks: its command's name, its key, and what its query holds;
+//! 3. a part of its path that decides whether the token opens the endpoint, as the id of a pool does, which the making of that pool reads here too, and as the card and the turn of a turn host's request do;
+//! 4. whose the token is, or, of a token that nothing keeps, whether it has ended, which is the first thing that a store is asked: where it did not say, a context whose caller is told what to send again refuses in its own words, and [`not_looked_up`] is the refusal of a context that has none of its own there;
+//! 5. what the request asks: its command's name, its key, and what its query holds, by [`query`], which takes each name that the endpoint reads, a [`Named`], once at the most, and no other;
 //! 6. its body, by [`body`], which refuses unread one that states a length past the endpoint's own limit, and reads any other up to that limit, as its bytes came; and then as what the endpoint takes.
 //!
-//! Then the context does what is asked. A part of the path that names a thing of the organisation's, as a card or a tag, is no step of these: the use case reads it, after the body, beside what the store holds, so that its refusal comes last. The steps that no function here names are the context's own, and each `api` takes them in their place in this order. So nothing of a body is read, or asked for, of a caller whom the endpoint does not know, and such a caller learns nothing of what the organisation has.
+//! Then the context does what is asked. A part of the path that names a thing of the organisation's, as a card or a tag, where it does not decide whether the token opens the endpoint, is no step of these: the use case reads it, after the body, beside what the store holds, so that its refusal comes last. The steps that no function here names are the context's own, and each `api` takes them in their place in this order. So nothing of a body is read, or asked for, of a caller whom the endpoint does not know, and such a caller learns nothing of what the organisation has.
 //!
 //! One endpoint reads its body before its caller is known, since what shows who called is the signature of that body: the one that the forge sends its deliveries to, which landing's `api` serves in an order of its own, with bounds of its own on what a caller has it hold.
 //!
@@ -29,4 +29,4 @@ pub use answer::{
     Asked, ELSEWHERE, REPORT, Stop, answered, bug, lines, not_looked_up, nowhere, refused, unended,
     unread,
 };
-pub use read::{body, filter, shown};
+pub use read::{Named, body, filter, query, shown};

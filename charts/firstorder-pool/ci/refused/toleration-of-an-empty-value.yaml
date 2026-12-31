@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# A toleration by an empty value, which the cluster drops: no Job would then have the same one.
+# Helm says: at '/sessions/tolerations/0/value': minLength: got 0, want 1
+sessions:
+  tolerations:
+    - key: example.com/sessions
+      operator: Equal
+      value: ""
+      effect: NoSchedule

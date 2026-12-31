@@ -20,7 +20,9 @@ enum Step {
     Organisation,
     /// The id of the pool that its path names.
     Pool,
-    /// Whose the token is, which the program keeps.
+    /// The turn that its path names, which is the token's attempt's.
+    Turn,
+    /// Whose the token is, which the program keeps, or whether it has ended, where the token says whose it is.
     Bearer,
     /// The name of the command that its path sends.
     Command,
@@ -40,6 +42,8 @@ struct Sent<'a> {
     org: &'a str,
     /// The pool that its path names, where it names one.
     pool: &'a str,
+    /// The turn that its path names, where it names one.
+    turn: &'a str,
     /// The command that its path sends, where it sends one.
     command: &'a str,
     /// Its query, with its `?`.
@@ -54,11 +58,12 @@ struct Sent<'a> {
 
 impl Step {
     /// Every step, in the one order.
-    const ORDER: [Self; 10] = [
+    const ORDER: [Self; 11] = [
         Self::Path,
         Self::Token,
         Self::Organisation,
         Self::Pool,
+        Self::Turn,
         Self::Bearer,
         Self::Command,
         Self::Key,
@@ -80,6 +85,7 @@ impl Step {
                     (("404 no_pool", "names no pool"), names("{pool}"))
                 }
             },
+            Self::Turn => (("404 no_turn", "is of another turn"), names("{turn}")),
             Self::Bearer => (("401 token_ended", "has ended"), true),
             Self::Command => (("422 bad_request", "knows no command"), names("{command}")),
             Self::Key => (
@@ -112,6 +118,7 @@ impl Step {
             Self::Token => sent.token = None,
             Self::Organisation => sent.org = BETA,
             Self::Pool => sent.pool = "No_Id",
+            Self::Turn => sent.turn = "2",
             Self::Bearer => sent.token = Some(ended),
             Self::Command => sent.command = "frobnicate",
             Self::Key => sent.key = None,
@@ -136,15 +143,15 @@ fn read(answer: &str) -> (String, String) {
     )
 }
 
-/// Every endpoint that takes a token reads a request in one order, and refuses it for the first step that it breaks: the text of its path, its token's text, the organisation that its path names, the id of the pool that it names, whose the token is, the command's name, its key, its query, the length that it states of its body, and its body.
+/// Every endpoint that takes a token reads a request in one order, and refuses it for the first step that it breaks: the text of its path, its token's text, the organisation that its path names, the id of the pool or the turn that it names, whose the token is and whether it has ended, the command's name, its key, its query, the length that it states of its body, and its body.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there; the laptop and the pool each have a live token and one that has ended; for each row of the table of the endpoints but those that take no token, and for each step that it has, one request is sent that breaks that step and every later one that the row has, of these: its body is no JSON; the body is a byte longer than the limit, and states so; its query holds a name that none does; it has no key; its command is none; its token has ended; its pool's id is none; its path names the organisation `beta`, which there is none of; it shows no token; its `{org}` is no text of UTF-8. A body is sent once the program asks for it.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there; the laptop, the pool and an attempt each have a live token and one that has ended; for each row of the table of the endpoints but those that take no token, and for each step that it has, one request is sent that breaks that step and every later one that the row has, of these: its body is no JSON; the body is a byte longer than the limit, and states so; its query holds a name that none does; it has no key; its command is none; its token has ended; its turn is another than its token's; its pool's id is none; its path names the organisation `beta`, which there is none of; it shows no token; its `{org}` is no text of UTF-8. A body is sent once the program asks for it.
 ///
 /// Expected behavior:
 /// - `deliveries.receive` alone is left out, since it takes no token;
 /// - each is refused for the step that comes first, by that step's status, code and sentence;
 /// - the program asks for the body of the one that breaks the last step alone, and of no other;
-/// - the endpoint that sends a command to a card takes nine of the ten steps, the one that makes a pool and each that a pool's runner (of a pool) calls take seven, and the read of the settings takes four.
+/// - the endpoint that sends a command to a card takes nine of the eleven steps, the one that makes a pool and each that a pool's runner (of a pool) calls take seven, the read of a work order takes five, and the read of the settings takes four.
 #[tokio::test]
 async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
     let test = fresh().await;
@@ -166,6 +173,7 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
             let mut sent = Sent {
                 org: LOCAL,
                 pool: "main",
+                turn: "1",
                 command: endpoint.act,
                 query: "",
                 token: Some(live),
@@ -180,6 +188,7 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
                 &[
                     ("{org}", sent.org),
                     ("{pool}", sent.pool),
+                    ("{turn}", sent.turn),
                     ("{command}", sent.command),
                 ],
             );
@@ -208,6 +217,7 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
         ("cards.comment", 9),
         ("pools.make", 7),
         ("pools.runner-claim", 7),
+        ("turns.order", 5),
         ("settings.read", 4),
     ] {
         assert!(taken.contains(&(held.0.to_owned(), held.1)), "{taken:?}");

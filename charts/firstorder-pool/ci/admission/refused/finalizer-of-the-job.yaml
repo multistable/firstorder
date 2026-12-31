@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# A Job that stays once it is removed, until something takes its finalizer off.
+# The cluster says: The Job would stay past its deadline or its removal
+metadata:
+  finalizers:
+    - example.com/held

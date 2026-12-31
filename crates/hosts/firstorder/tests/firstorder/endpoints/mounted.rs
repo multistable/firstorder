@@ -39,9 +39,9 @@ fn a_routers_print_names_each_endpoint_that_it_mounts() {
     );
 }
 
-/// The board's router mounts what the table declares of it and nothing else, so that no path of the board's is answered that no row declares, and no row but a pool's and the forge's deliveries' declares one that the board does not answer.
+/// The board's router mounts what the table declares of it and nothing else, so that no path of the board's is answered that no row declares, and no row but a pool's, a turn host's or the forge's deliveries' declares one that the board does not answer.
 ///
-/// Scenario: what the board's router mounts is read beside the address of each row of the table, but those of the collection `pools`, which are flow's, and of `deliveries`, which is landing's.
+/// Scenario: what the board's router mounts is read beside the address of each row of the table, but those of the collections `pools` and `turns`, which are flow's, and of `deliveries`, which is landing's.
 ///
 /// Expected behavior:
 /// - each of those addresses is mounted, by its method and its path, and each that is mounted is the address of a row.
@@ -50,7 +50,7 @@ fn the_router_mounts_each_address_of_the_table_and_no_other() {
     let own: BTreeSet<String> = addresses()
         .into_iter()
         .filter(|address| {
-            !["/pools/", "/deliveries/"]
+            !["/pools/", "/turns/", "/deliveries/"]
                 .iter()
                 .any(|other| address.contains(other))
         })

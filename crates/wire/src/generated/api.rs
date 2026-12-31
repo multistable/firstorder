@@ -22,6 +22,9 @@ const JSON: &str = "application/json";
 /// The security scheme of a pool's token, which each endpoint that a pool's runner (of a pool) calls takes, and no other.
 const POOL: &str = "pool";
 
+/// The security scheme of an attempt's token, which each endpoint that a turn host calls takes, and no other.
+const ATTEMPT: &str = "attempt";
+
 /// Returns the document: a path for each endpoint of the table, in its order, the parameters that they share, and how a caller shows who they are.
 pub(super) fn api() -> Value {
     let mut paths = Map::new();
@@ -43,7 +46,7 @@ pub(super) fn api() -> Value {
         "info": {
             "title": "firstorder",
             "version": VERSION,
-            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner. One is no organisation's: a forge sends its deliveries there, shows no token and signs each, and the program finds whose it is. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
+            "description": "The endpoints that the program answers for an organisation, each with the one permission that it asks, or with none where a connector alone calls it, or the platform, or a pool's runner, or a turn host. One is no organisation's: a forge sends its deliveries there, shows no token and signs each, and the program finds whose it is. One asks more than the one that is listed of it, whatever its caller sends: the read of the whole policy, whose description names each permission that it asks. A shape that another contract of this folder publishes is referred to there, by the contract's file.",
         },
         "jsonSchemaDialect": "https://json-schema.org/draft/2020-12/schema",
         "paths": paths,
@@ -60,39 +63,53 @@ pub(super) fn api() -> Value {
                     "scheme": "bearer",
                     "description": "The token of the pool that the endpoint's path names, which the pool's runner shows: no other type of token is taken under this scheme, and a pool's is taken under no other. The list that an endpoint's `security` gives under it is empty: the endpoint asks no permission.",
                 },
+                ATTEMPT: {
+                    "type": "http",
+                    "scheme": "bearer",
+                    "description": "The token of an attempt of the turn that the endpoint's path names, which the attempt's claim handed, and the turn host that runs the attempt shows: no other type of token is taken under this scheme, and an attempt's is taken under no other. The list that an endpoint's `security` gives under it is empty: the endpoint asks no permission.",
+                },
             },
         },
     })
 }
 
-/// Returns what the document says of `endpoint`.
-fn operation(endpoint: &Endpoint) -> Map<String, Value> {
-    let (security, says) = match endpoint.asks {
-        Asks::Permission(permission) => {
-            (json!([{ SCHEME: [permission] }]), endpoint.says.to_owned())
-        }
+/// Returns the scheme by which `endpoint` takes a token, none where it takes none, with the permissions that it asks, and what its row says with who calls it, where they are asked for no permission.
+fn asked(endpoint: &Endpoint) -> (Value, String) {
+    let (security, calls) = match endpoint.asks {
+        Asks::Permission(permission) => (json!([{ SCHEME: [permission] }]), None),
         Asks::Connector => (
             json!([{ SCHEME: [] }]),
-            format!(
-                "{} A connector alone calls it, or the platform, and it asks no permission.",
-                endpoint.says
-            ),
+            Some("A connector alone calls it, or the platform, and it asks no permission."),
         ),
         Asks::Pool => (
             json!([{ POOL: [] }]),
-            format!(
-                "{} The pool's runner alone calls it, with the pool's token, and it asks no permission.",
-                endpoint.says
+            Some(
+                "The pool's runner alone calls it, with the pool's token, and it asks no permission.",
+            ),
+        ),
+        Asks::Attempt => (
+            json!([{ ATTEMPT: [] }]),
+            Some(
+                "The attempt's turn host alone calls it, with the attempt's token, and it asks no permission.",
             ),
         ),
         Asks::Signature => (
             json!([]),
-            format!(
-                "{} A forge alone calls it, with no token: it signs what it sends with the secret of the app that the path names, and the endpoint asks no permission.",
-                endpoint.says
+            Some(
+                "A forge alone calls it, with no token: it signs what it sends with the secret of the app that the path names, and the endpoint asks no permission.",
             ),
         ),
     };
+    let says = calls.map_or_else(
+        || endpoint.says.to_owned(),
+        |calls| format!("{} {calls}", endpoint.says),
+    );
+    (security, says)
+}
+
+/// Returns what the document says of `endpoint`.
+fn operation(endpoint: &Endpoint) -> Map<String, Value> {
+    let (security, says) = asked(endpoint);
     let path = endpoint.path();
     let mut names: Vec<&str> = path
         .split('{')
@@ -212,36 +229,8 @@ fn content(media: &str, shape: Shape) -> Value {
 
 /// Returns each parameter that an endpoint may take, by the name that its path, or [`operation`], refers to it by.
 fn parameters() -> Value {
-    let mut all = json!({
-        "org": {
-            "name": "org",
-            "in": "path",
-            "required": true,
-            "description": "The organisation, by its id: the one that the caller's token names.",
-            "schema": { "$ref": "organisation-id.json" },
-        },
-        "card": {
-            "name": "card",
-            "in": "path",
-            "required": true,
-            "description": "The card, by its id or its key.",
-            "schema": { "type": "string" },
-        },
-        "pool": {
-            "name": "pool",
-            "in": "path",
-            "required": true,
-            "description": "The pool, by its id: the one whose token its runner shows, or the one to make.",
-            "schema": { "type": "string" },
-        },
-        "tag": {
-            "name": "tag",
-            "in": "path",
-            "required": true,
-            "description": "The tag, by its id.",
-            "schema": { "type": "string" },
-        },
-        "app": app(),
+    let mut all = of_a_path();
+    let sent = json!({
         "key": {
             "name": KEY,
             "in": "header",
@@ -285,21 +274,55 @@ fn parameters() -> Value {
             "schema": { "type": "string" },
         },
     });
-    if let Value::Object(all) = &mut all {
-        all.extend(of_a_list_of_cards());
+    if let Value::Object(sent) = sent {
+        all.extend(sent);
     }
-    all
+    all.extend(of_a_list_of_cards());
+    Value::Object(all)
 }
 
-/// Returns the parameter that the path of the endpoint of a forge's deliveries alone holds.
-fn app() -> Value {
-    json!({
-        "name": "app",
-        "in": "path",
-        "required": true,
-        "description": "The app that the delivery is told to, by the name of its forge: `github`.",
-        "schema": { "type": "string" },
+/// Returns each part of a path that an endpoint may take, by its name there.
+fn of_a_path() -> Map<String, Value> {
+    [
+        (
+            "org",
+            "The organisation, by its id: the one that the caller's token names.",
+            json!({ "$ref": "organisation-id.json" }),
+        ),
+        (
+            "card",
+            "The card, by its id, or, in a path under `cards`, by its key.",
+            json!({ "type": "string" }),
+        ),
+        (
+            "turn",
+            "The turn, by its number on its card, as the attempt's claim gives it.",
+            json!({ "type": "string" }),
+        ),
+        (
+            "pool",
+            "The pool, by its id: the one whose token its runner shows, or the one to make.",
+            json!({ "type": "string" }),
+        ),
+        ("tag", "The tag, by its id.", json!({ "type": "string" })),
+        (
+            "app",
+            "The app that the delivery is told to, by the name of its forge: `github`.",
+            json!({ "type": "string" }),
+        ),
+    ]
+    .into_iter()
+    .map(|(name, says, schema)| {
+        let parameter = json!({
+            "name": name,
+            "in": "path",
+            "required": true,
+            "description": says,
+            "schema": schema,
+        });
+        (name.to_owned(), parameter)
     })
+    .collect()
 }
 
 /// Returns each parameter that the query of a list of cards alone may hold: what narrows it, and the card after which its page begins.
@@ -345,7 +368,7 @@ fn of_a_list_of_cards() -> Map<String, Value> {
             "after-card",
             AFTER,
             "The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest.",
-            json!({ "type": "string" }),
+            json!({ "type": "string", "pattern": "^0*[1-9][0-9]*$" }),
         ),
     ]
     .into_iter()

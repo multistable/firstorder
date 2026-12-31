@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's rules, as pure functions: how a card's log folds into its run, how much of every budget above it a turn may spend, where a turn's attempt is and what the loss of an attempt makes of its turn, which line (of the log) each thing that happens to a turn writes, what a pool's call makes of its attempts and of the offers (of an attempt) that wait for its slots, when a claim lapses and a turn reaches its limit, which lines (of the log) are news, the step that a card's run, its situation and the time decide next, when a card's pulls are read again, what a try makes of an effect (an act owed outside), and when what fails is tried again. Beside them stand the values that the flow keeps of a pool, of an attempt, of an effect and of an organisation's pause.
+//! The flow's rules, as pure functions: how a card's log folds into its run, how much of every budget above it a turn may spend, where a turn's attempt is, whether it is live and what the loss of an attempt makes of its turn, which line (of the log) each thing that happens to a turn writes, what a pool's call makes of its attempts and of the offers (of an attempt) that wait for its slots, when a claim lapses and a turn reaches its limit, which lines (of the log) are news, the step that a card's run, its situation and the time decide next, when a card's pulls are read again, what a try makes of an effect (an act owed outside), and when what fails is tried again. Beside them stand the values that the flow keeps of a pool, of an attempt, of an effect and of an organisation's pause.
 //!
 //! Nothing here reads a clock, the network, a file or randomness: every fact comes as a value, and what a turn did comes from its card's log.
 
@@ -18,11 +18,12 @@ mod situation;
 mod step;
 mod turn;
 
-pub use attempt::{Afterwards, Attempt, ClaimLine, KeptAttempt, LoggedAttempt};
+pub use attempt::{Afterwards, Attempt, ClaimLine, KeptAttempt, LoggedAttempt, NotLive, live};
 pub use begin::Begin;
 pub use due::{
     AGAIN_AT_LEAST_SECONDS, AGAIN_AT_MOST_SECONDS, DELIVERIES_GATHER_SECONDS, EffectId, EffectKind,
-    KeptEffect, Looked, READ_EVERY_MINUTES, Standing, TRY_SECONDS, again_at, due_a_read, next_read,
+    KeptEffect, Looked, READ_EVERY_MINUTES, Standing, TOLD_AFTER_SECONDS, TRY_SECONDS, again_at,
+    due_a_read, next_read,
 };
 pub use lease::{LEASE_SECONDS, Lease, LeaseNumber, RENEW_SECONDS};
 pub use loss::{AfterLoss, counts, judge_loss};

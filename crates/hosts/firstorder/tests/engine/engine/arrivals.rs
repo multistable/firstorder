@@ -13,14 +13,14 @@ use std::num::{NonZeroU32, NonZeroU64};
 use std::sync::Mutex;
 
 use board_ports::suite::{Twist, Twisted};
-use board_ports::{Arrival, ArrivalKind, ArrivalNumber, Inbox, Store as _};
+use board_ports::{Arrival, ArrivalNumber, Inbox, Store as _};
 use flow_application::{Engine as _, Failure, LeaseNumber, Taken, Taking, take_once};
 use landing_application::testing::Scripted;
 use pg::Transaction;
 use wire::access::Kind;
 use wire::flow::{
-    AttemptClaimed, AttemptNumber, AttemptRef, ClaimedArrival, Ending, Occasion, SessionNumber,
-    Spend, TurnEnded, TurnNumber, TurnStarted, UsdMicros,
+    AttemptArrival, AttemptClaimed, AttemptNumber, AttemptRef, ClaimedArrival, Ending, Occasion,
+    SessionNumber, Spend, TurnEnded, TurnNumber, TurnStarted, UsdMicros,
 };
 use wire::log::Event;
 
@@ -66,13 +66,12 @@ impl Both {
 
     /// Keeps in the organisation's inbox that the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`, as that pool's `claim` does.
     async fn arrived(&self, n: u32, a: u32) {
-        self.arrives(ArrivalKind::Claimed, n, a, claimed_body(n, a))
-            .await;
+        self.arrives(claim_told(n, a)).await;
     }
 
-    /// Keeps in the organisation's inbox an arrival of `kind` and `body` of the attempt `a` of the card `n`.
-    async fn arrives(&self, kind: ArrivalKind, n: u32, a: u32, body: String) {
-        let arrival = Arrival::of_attempt(kind, reference(n, a), body, None);
+    /// Keeps `told` in the organisation's inbox.
+    async fn arrives(&self, told: AttemptArrival) {
+        let arrival = Arrival::of_attempt(told, None);
         let board = self.board(10);
         let unit = board.begin().await.unwrap();
         let unit = board.keep_arrivals(unit, &[arrival]).await.unwrap();
@@ -80,7 +79,7 @@ impl Both {
     }
 
     /// Writes the body of the organisation's last arrival by hand as `{}`, which does not read, until [`AS_IT_CAME`] writes it back.
-    async fn unread(&self) {
+    pub(super) async fn unread(&self) {
         self.empty.kept(UNREAD).await.unwrap();
     }
 
@@ -160,21 +159,20 @@ fn started() -> Event {
     })
 }
 
-/// Returns the body of the arrival that says that the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`.
-fn claimed_body(n: u32, a: u32) -> String {
+/// Returns what an arrival tells where the runner `one` of the pool [`POOL`] claimed the attempt `a` of the card `n`.
+fn claim_told(n: u32, a: u32) -> AttemptArrival {
     let AttemptRef {
         card,
         turn,
         attempt,
     } = reference(n, a);
-    let body = ClaimedArrival {
+    AttemptArrival::Claimed(ClaimedArrival {
         card,
         turn,
         attempt,
         pool: POOL.parse().unwrap(),
         runner: "one".parse().unwrap(),
-    };
-    serde_json::to_string(&body).unwrap()
+    })
 }
 
 /// Returns the line of the claim of the attempt `a`, as [`Both::arrived`] tells it.

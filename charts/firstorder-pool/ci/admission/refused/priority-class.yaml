@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A priority over every other pod of the cluster.
+# The cluster says: The Job names a priority class
+spec:
+  template:
+    spec:
+      priorityClassName: system-cluster-critical

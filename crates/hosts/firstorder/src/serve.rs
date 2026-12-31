@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool and those of a pool's runner (of a pool), which answer for each organisation of the database, the one that the forge sends its deliveries to, as [`deliveries`] says, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool, those of a pool's runner (of a pool) and that of a turn host, which answer for each organisation of the database, the one that the forge sends its deliveries to, as [`deliveries`] says, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod deliveries;
 mod engine;
@@ -11,6 +11,7 @@ mod part;
 mod pools;
 mod ready;
 mod signing;
+mod turns;
 
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
@@ -28,7 +29,7 @@ use cli::{Part, Refused, Serve, Serving};
 use flow_infrastructure::PostgresFleet;
 use landing_application::{Landing, Receiving};
 use landing_infrastructure::deliveries::Secret;
-use pg::{Address, Database, Reading};
+use pg::{Address, Bound, Database, Reading};
 use serde_json::Value;
 use tokio::net::TcpListener;
 use tokio::signal::unix::{Signal, SignalKind, signal};
@@ -287,7 +288,7 @@ fn listens(line: &Saying, saying: &mut dyn FnMut(&Saying) -> bool) -> Result<(),
     ))
 }
 
-/// Answers the requests that come to `socket`, on the stores that [`stores`] and [`pools::calls`] make of `database` for each, its attempt tokens signed by `keys` and the deliveries of the forge's app told by `secret`, or none taken where there is none, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
+/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`] and [`turns::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and the deliveries of the forge's app told by `secret`, or none taken where there is none, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
 ///
 /// # Errors
 ///
@@ -301,16 +302,14 @@ async fn answering(
     bound: Duration,
 ) -> Result<(), Box<Refused>> {
     let (running, waits) = watch::channel(());
-    let pooled = database.clone();
-    let calls = move |organisation: &OrganisationId| {
-        let bound = access_infrastructure::bound(pooled.clone(), organisation);
-        pools::calls(organisation, bound, keys.clone(), waits.clone())
-    };
-    let stores = stores(database.clone());
+    let bind = binding(database.clone());
+    let calls = pools::each(bind.clone(), keys.clone(), waits);
+    let hosts = turns::each(bind.clone());
+    let stores = stores(bind);
     let made = stores.clone();
     let routes = PostgresRoutes::new(database.clone());
     let receiving = deliveries::receiving(secret, routes, move |of| made(of).board);
-    let endpoints = router(stores, calls, receiving).with_state(database);
+    let endpoints = router(stores, calls, keys, hosts, receiving).with_state(database);
     let (stopping, begun) = oneshot::channel();
     let server = axum::serve(socket, endpoints).with_graceful_shutdown(async move {
         stop.await;
@@ -337,7 +336,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; the endpoint of the forge's deliveries, which hands each to `receiving`, where there is one; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; that of a turn host, which knows a token by `keys` and asks `hosts`; the endpoint of the forge's deliveries, which hands each to `receiving`, where there is one; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -347,6 +346,8 @@ fn router(
     + Sync
     + 'static,
     calls: impl Fn(&OrganisationId) -> pools::Calls + Clone + Send + Sync + 'static,
+    keys: Keys,
+    hosts: impl Fn(&OrganisationId) -> turns::Hosts + Clone + Send + Sync + 'static,
     receiving: Option<impl Receiving + 'static>,
 ) -> Router<Database> {
     Router::new()
@@ -355,6 +356,7 @@ fn router(
         .merge(board_api::endpoints(stores).with_state::<Database>(()))
         .merge(flow_api::making(calls.clone()).with_state::<Database>(()))
         .merge(flow_api::endpoints(calls).with_state::<Database>(()))
+        .merge(flow_api::turn_endpoints(keys, hosts).with_state::<Database>(()))
         .merge(landing_api::endpoint(receiving).with_state::<Database>(()))
         .merge(pages::pages())
         .fallback(nowhere::nowhere)
@@ -362,16 +364,23 @@ fn router(
         .method_not_allowed_fallback(nowhere::nowhere)
 }
 
-/// Returns what makes an organisation's stores, the board's and access's, on `database` bound to that organisation, as the endpoints ask it for each request. It takes a clone of the pool and asks the database nothing, so that a request for an organisation that there is none of makes nothing there.
-fn stores(
+/// Returns what binds `database` to an organisation, as what serves a request asks it for the one that the request is of. It takes a clone of the pool (of connections) and asks the database nothing, so that a request for an organisation that there is none of makes nothing there.
+fn binding(
     database: Database,
+) -> impl Fn(&OrganisationId) -> Bound + Clone + Send + Sync + 'static {
+    move |organisation| access_infrastructure::bound(database.clone(), organisation)
+}
+
+/// Returns what makes an organisation's stores, the board's and access's, on the database that `bind` binds to that organisation, as the endpoints ask it for each request.
+fn stores(
+    bind: impl Fn(&OrganisationId) -> Bound + Clone + Send + Sync + 'static,
 ) -> impl Fn(&OrganisationId) -> board_api::Stores<PostgresStore, access_infrastructure::PostgresStore>
 + Clone
 + Send
 + Sync
 + 'static {
     move |organisation| {
-        let bound = access_infrastructure::bound(database.clone(), organisation);
+        let bound = bind(organisation);
         board_api::Stores {
             board: PostgresStore::new(bound.clone()),
             access: access_infrastructure::PostgresStore::new(bound),

@@ -13,6 +13,7 @@ use pg::Database;
 use wire::access::OrganisationId;
 
 use super::mounts::{addresses, mounted, unasked};
+use crate::serve::signing::Keys;
 use crate::serve::{HEALTH, READY, router};
 
 /// The app's own table of its addresses, whose rows each open with a pattern.
@@ -23,8 +24,13 @@ type Deliveries = ReceivingParts<Secret, PostgresRoutes, fn(&OrganisationId) -> 
 
 /// Returns the router that `serve` serves where its line names no secret of the forge's app, whose stores and calls panic where they are asked for, since nothing here sends a request.
 fn whole() -> Router<Database> {
-    let calls = |_: &OrganisationId| panic!("a router is made without its calls");
-    router(unasked, calls, None::<Deliveries>)
+    router(
+        unasked,
+        |_| panic!("a router is made without its calls"),
+        Keys::drawn().ok().unwrap(),
+        |_| panic!("a router is made without what its turn hosts ask"),
+        None::<Deliveries>,
+    )
 }
 
 /// Returns the address of each row of `table`, a table of the app's addresses, as the router reads a pattern: `/plans/{plan}` for the app's `/plans/:plan`.

@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A kind's image by a tag, which can be pushed over.
+# Helm says: at '/sessions/kinds/build/image': additional properties 'tag' not allowed
+sessions:
+  kinds:
+    build:
+      image:
+        tag: "1.2.3"

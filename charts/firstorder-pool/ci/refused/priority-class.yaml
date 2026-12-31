@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A priority class for the sessions, which the chart gives none of.
+# Helm says: at '/sessions': additional properties 'priorityClassName' not allowed
+sessions:
+  priorityClassName: high-example

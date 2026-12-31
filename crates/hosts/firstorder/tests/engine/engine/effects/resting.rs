@@ -96,7 +96,9 @@ async fn the_rest_leaves_the_performing_whatever_became_of_the_try() {
     let held = both.writing(9, &[accepted(other)]).await;
     let busy = both.tries(10, fourth, &silent).await;
     both.board(9).finish(held).await.unwrap();
-    let kept = Mutex::new(VecDeque::from([Some(policy()), None, Some(unheld())]));
+    // The unit that begins the try reads the policy in force twice, and nothing is kept after either.
+    let after_each_read = [None, None, Some(policy()), None, Some(unheld())];
+    let kept = Mutex::new(VecDeque::from(after_each_read));
     let twisted = Twisted::new(both.board(10), Twist::KeptAfterThePolicy(kept));
     let judged_twice = both.tries_on(twisted, fifth, &silent).await;
     let elsewhere = elsewhere();

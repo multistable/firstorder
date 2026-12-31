@@ -62,7 +62,7 @@ fn published(document: &Value) -> Vec<(String, String)> {
 /// - `cards.edit` is what this test writes out: its sentence, its permission under the one scheme, its organisation, its card, its key and its query, its body's definition, and its answer and its refusal, by the contract that holds each;
 /// - `cards.read` takes no key, no query and no body, and answers the card's view;
 /// - `cards.confirm-shown` lists no permission, and says who alone calls it;
-/// - the two schemes are each a bearer's token, a laptop's or an automation's, and a pool's, and the first says that an endpoint that takes a laptop's alone says so, that each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line.
+/// - the three schemes are each a bearer's token, a laptop's or an automation's, a pool's, and an attempt's, and the first says that an endpoint that takes a laptop's alone says so, that each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line.
 #[test]
 fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     let api = schema(API);
@@ -129,9 +129,9 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     );
     assert_eq!(
         schemes.as_object().unwrap().keys().collect::<Vec<_>>(),
-        ["token", "pool"]
+        ["token", "pool", "attempt"]
     );
-    for scheme in [&schemes["token"], &schemes["pool"]] {
+    for scheme in [&schemes["token"], &schemes["pool"], &schemes["attempt"]] {
         assert_eq!(
             (&scheme["type"], &scheme["scheme"]),
             (&json!("http"), &json!("bearer")),
@@ -410,14 +410,15 @@ fn each_reference_of_the_contract_names_what_is_published() {
 
 /// The contract's parameters admit what the endpoints read, and refuse what they refuse.
 ///
-/// Scenario: texts are read as a command's key and given to the key's schema, each bound of it on both its sides; then the revision that a query expects is read, and given to its schema as the number that it writes, likewise; and so are the line after which a page of the feed begins and the most objects that a page of a collection holds.
+/// Scenario: texts are read as a command's key and given to the key's schema, each bound of it on both its sides; then the revision that a query expects is read, and given to its schema as the number that it writes, likewise; and so are the line after which a page of the feed begins and the most objects that a page of a collection holds; and the line of the card after which a page of the list of cards begins is given to its schema as the text that a page gives it as.
 ///
 /// Expected behavior:
 /// - a key of one character, of 255, and of the first and the last visible character of ASCII is read and admitted; one that is empty, of 256, or holds a space, a line feed or a letter of another script is refused by both;
 /// - the revisions 1 and 4294967295 are read and admitted, and 0 and 4294967296 are refused by both;
 /// - the lines 1 and 9007199254740991 are read and admitted, and 0 and 9007199254740992 are refused by both;
 /// - a page of 1 and of 100 objects is read and admitted, and of 0 and of 101 refused by both;
-/// - a line and a number of objects written with a sign, with a space or as no number are not read.
+/// - a line and a number of objects written with a sign, with a space or as no number are not read;
+/// - the card's line is read and admitted as `1`, as `007` and as 9007199254740991, and is refused by both as `0`, as no text, with a sign and as no number.
 #[test]
 fn the_contracts_parameters_admit_what_the_endpoints_read() {
     let api = schema(API);
@@ -474,5 +475,18 @@ fn the_contracts_parameters_admit_what_the_endpoints_read() {
     }
     for text in ["+1", "-1", " 1", "", "one"] {
         assert_eq!((after(text), page_limit(text)), (None, None), "{text:?}");
+    }
+    let card = &parameters["after-card"]["schema"];
+    for (text, reads) in [
+        ("1", true),
+        ("007", true),
+        ("9007199254740991", true),
+        ("0", false),
+        ("", false),
+        ("+1", false),
+        ("one", false),
+    ] {
+        assert_eq!(after(text).is_some(), reads, "{text:?}");
+        assert_eq!(admits(card, &json!(text)), reads, "{text:?}");
     }
 }

@@ -220,6 +220,25 @@ test("a call by a pool's token asks no permission", async () => {
 });
 
 /**
+ * The call of an endpoint that an attempt's token opens says what the document says of it, and no permission, since it asks none.
+ *
+ * Scenario: the calls of a document of one endpoint are written, which names the scheme of an attempt's token, with an empty list.
+ *
+ * Expected behavior:
+ * - the call's comment is the endpoint's own sentence.
+ */
+test("a call by an attempt's token asks no permission", async () => {
+  const place = await placed({
+    "seen.json": SIGHTING,
+    "api.json": document({ ...EDIT, security: [{ attempt: [] }] }),
+  });
+
+  const [, deals] = await called(place);
+
+  expect(deals?.[1]).toContain("\n/** Hands a deal back. */\nexport function handBack(");
+});
+
+/**
  * An endpoint that takes no token has no call, since a forge alone calls it, and a collection of such endpoints alone has no module.
  *
  * Scenario: the calls of a document of two endpoints are written, the second of another collection, whose `security` is an empty list.
@@ -243,7 +262,7 @@ test("an endpoint that takes no token has no call", async () => {
 /**
  * What the document says in a form that the generator does not read fails, and is never left out of a call.
  *
- * Scenario: the calls are written of an endpoint with, in turn, a parameter of its own that no component holds, one that the document does not define, a body that is no JSON, an answer whose shape is written in place, no name, no word on what it asks, a scheme that the generator does not know, two schemes at once, and a permission asked of a pool's token.
+ * Scenario: the calls are written of an endpoint with, in turn, a parameter of its own that no component holds, one that the document does not define, a body that is no JSON, an answer whose shape is written in place, no name, no word on what it asks, a scheme that the generator does not know, two schemes at once, and a permission asked of a pool's token, and of an attempt's.
  *
  * Expected behavior:
  * - each fails, and says the endpoint and what of it was not read.
@@ -264,6 +283,7 @@ test.each([
   ["does not say what `POST /deals/{deal}` asks of", { security: [{ other: [] }] }],
   ["not say what `POST /deals/{deal}` asks of its", { security: [{ token: [], pool: [] }] }],
   ["what `POST /deals/{deal}` asks of its caller", { security: [{ pool: ["deal.hand-back"] }] }],
+  ["`POST /deals/{deal}` asks of its caller", { security: [{ attempt: ["deal.hand-back"] }] }],
 ])("a form that is not read is refused: %s", async (words, changed) => {
   const place = await placed({
     "seen.json": SIGHTING,

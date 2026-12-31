@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT work_order::text AS \"work_order!\"\n            FROM attempts WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "work_order!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f797946b0de7615498324760511e5053357e7d5eb31b5f267ca91271cef5361c"
+}

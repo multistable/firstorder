@@ -2,10 +2,10 @@
 //! The keys of the built program's front, as a line names their files: the one that every test's front signs with, with the secret of the forge's app that it is given beside, and a front that is given none, one whose file is not there, or a key's own text in its file's place.
 
 use std::fs::{self, OpenOptions};
-use std::io::Write as _;
+use std::io::{ErrorKind, Write as _};
 use std::net::TcpListener;
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Once;
 
@@ -47,6 +47,16 @@ pub(super) fn with_no_secret() -> Command {
     serve(&["--part", "front", "--signing-key", SIGNING_KEY])
 }
 
+/// Returns the key in [`SIGNING_KEY`], so that a test signs what every test's front takes as signed by itself.
+pub(crate) fn signing_key() -> EcdsaKeyPair {
+    MADE.call_once(made);
+    let text = fs::read_to_string(SIGNING_KEY).unwrap();
+    let body: String = text.lines().filter(|line| !line.starts_with('-')).collect();
+    let der = STANDARD.decode(body).unwrap();
+    let method = &ECDSA_P256_SHA256_FIXED_SIGNING;
+    EcdsaKeyPair::from_pkcs8(method, &der, &SystemRandom::new()).unwrap()
+}
+
 /// Draws a key for a test, and returns it as PKCS#8 in base64, on one line.
 fn drawn() -> String {
     let method = &ECDSA_P256_SHA256_FIXED_SIGNING;
@@ -65,14 +75,22 @@ fn pem(body: &str) -> String {
     )
 }
 
-/// Draws a key for the tests and writes it to [`SIGNING_KEY`], and the secret to [`DELIVERY_SECRET`].
+/// Writes the secret to [`DELIVERY_SECRET`], which every process that runs a test does alike; and draws a key for the tests and gives its file the name [`SIGNING_KEY`], its owner's alone, where no file has that name yet. Each process that finds none writes a file of its own and links it there, which the first alone does: so a program reads a whole key, never a part of one, and every test and every front that a test runs hold the same one.
 fn made() {
-    owned(SIGNING_KEY, &pem(&drawn()));
-    owned(DELIVERY_SECRET, &format!("{SHARED}\n"));
+    let secret = owned(DELIVERY_SECRET, &format!("{SHARED}\n"));
+    fs::rename(secret, DELIVERY_SECRET).unwrap();
+    if Path::new(SIGNING_KEY).exists() {
+        return;
+    }
+    let own = owned(SIGNING_KEY, &pem(&drawn()));
+    if let Err(error) = fs::hard_link(&own, SIGNING_KEY) {
+        assert_eq!(error.kind(), ErrorKind::AlreadyExists, "{error}");
+    }
+    fs::remove_file(own).unwrap();
 }
 
-/// Writes `text` to the file `path`, its owner's alone. Each process that runs a test writes a file of its own and then gives it that name, so a program reads one text or another, and never a part of one.
-fn owned(path: &str, text: &str) {
+/// Writes `text` to a file of this process's own beside `path`, its owner's alone, and returns where it is, so that it is given the name `path` once it is whole.
+fn owned(path: &str, text: &str) -> PathBuf {
     let own = Path::new(path).with_extension(std::process::id().to_string());
     let mut file = OpenOptions::new()
         .write(true)
@@ -82,7 +100,7 @@ fn owned(path: &str, text: &str) {
         .open(&own)
         .unwrap();
     file.write_all(text.as_bytes()).unwrap();
-    fs::rename(own, path).unwrap();
+    own
 }
 
 /// A front that has no key to sign with does not start: it draws none, since no other front would take what it signed. It is told so before it listens, and before its database is asked anything.

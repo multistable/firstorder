@@ -3,6 +3,7 @@
 
 mod feed;
 mod listed;
+pub(crate) mod page;
 
 use std::num::NonZeroU16;
 

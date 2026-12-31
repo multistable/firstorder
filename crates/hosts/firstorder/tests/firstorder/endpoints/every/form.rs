@@ -14,6 +14,7 @@ use wire::endpoints::{
 };
 
 use super::{lines, runners};
+use crate::calls::attempts::{FAR, PAST, signed};
 use crate::calls::table::{Asked, HELD, asked};
 use crate::calls::{
     ASKED_FOR, CARD, Length, OTHER, answer_once_asked, by, create, ended_token, pairs, parsed,
@@ -23,12 +24,14 @@ use crate::policy::folder;
 use crate::serve::{LOCAL, fresh, local};
 use crate::signed::{Header, SHARED, named, signature};
 
-/// The two sorts of token of `local` that the endpoints take between them.
+/// The sorts of token of `local` that the endpoints take between them.
 struct Shown {
     /// A laptop's.
     laptop: String,
     /// Its pool `main`'s.
     pool: String,
+    /// That of the attempt 1 of the turn 1 of the card [`CARD`].
+    attempt: String,
 }
 
 impl Shown {
@@ -37,22 +40,25 @@ impl Shown {
         match asks {
             Asks::Permission(_) | Asks::Connector => Some(&self.laptop),
             Asks::Pool => Some(&self.pool),
+            Asks::Attempt => Some(&self.attempt),
             Asks::Signature => None,
         }
     }
 }
 
-/// Makes the pool `main` in `local` on `test`, and returns the live tokens of `local`, of which `laptop` is one and the pool's the other, and then two that have ended.
+/// Makes the pool `main` in `local` on `test`, and returns the live tokens of `local`, of which `laptop` is one, and then as many that have ended. The attempt's are written by hand, of an attempt that there is none of, since each request here is refused before its attempt is asked for.
 async fn shown(test: &TestDatabase, laptop: &str) -> (Shown, Shown) {
     let bound = local(test);
     runners::pool(&bound, "main").await;
     let live = Shown {
         laptop: laptop.to_owned(),
         pool: runners::token(&bound, LOCAL, "main", 1).await,
+        attempt: signed(LOCAL, CARD, FAR),
     };
     let ended = Shown {
         laptop: ended_token(test).await,
         pool: runners::token(&bound.fixed(LONG_AGO), LOCAL, "main", 3).await,
+        attempt: signed(LOCAL, CARD, PAST),
     };
     (live, ended)
 }
@@ -285,7 +291,7 @@ fn golden() -> BTreeSet<String> {
 
 /// Each endpoint answers a request that breaks one thing of what every endpoint reads alike as the golden file says: the token, or the signature of the one that a forge calls, the text of the path, the query and the body.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there with a live token and one that has ended, beside a laptop's that has ended; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, and is then sent once for each thing that it may break, with that one thing broken: it shows no token, a text that is none, or one of the endpoint's type that has ended, or, at the one that a forge calls, no signature, or one by another secret than the front's; a part of its path is a byte that is no text; its query, where the row names one, holds another name, or gives a name twice or no value; and its body, where the row takes one, is missing, states a length one byte past the limit, runs as far past it in chunks, is no JSON, or, where it is not a command's, holds a NUL character, but that a delivery's is only too long, by its own limit. A body is sent once the program asks for it.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there with a live token and one that has ended, beside a laptop's that has ended and an attempt's two, written by hand; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, and is then sent once for each thing that it may break, with that one thing broken: it shows no token, a text that is none, or one of the endpoint's type that has ended, or, at the one that a forge calls, no signature, or one by another secret than the front's; a part of its path is a byte that is no text; its query, where the row names one, holds another name, or gives a name twice or no value; and its body, where the row takes one, is missing, states a length one byte past the limit, runs as far past it in chunks, is no JSON, or, where it is not a command's, holds a NUL character, but that a delivery's is only too long, by its own limit. A body is sent once the program asks for it.
 ///
 /// Expected behavior:
 /// - each answer is the golden file's for what is broken and for the endpoint's address: whether the program asked for the body before it answered, the status, the head, and every byte of the body but the word by which the endpoint names itself;

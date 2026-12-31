@@ -248,7 +248,7 @@ async fn the_line_that_a_page_offers_lists_the_next() {
 
 /// A query that the list does not read is refused with what it holds, and never passed over, so that no caller takes a page for the one that they asked for.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; its cards are listed with a value of each name that is none of its own, with a name that the list does not read, and with `board` twice.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; its cards are listed with a value of each name that is none of its own, with a name that the list does not read, and with `board` twice, as two ids and as one and then an empty text, which is no id.
 ///
 /// Expected behavior:
 /// - each is 422 `bad_request`, whose sentence opens with what is wrong with it, and then says each name that the query may hold;
@@ -275,6 +275,7 @@ async fn a_query_that_the_list_of_cards_does_not_read_is_refused() {
         ),
         ("?text=log", "holds a name that the endpoint does not read"),
         ("?board=fo&board=ops", "gives `board` more than once"),
+        ("?board=fo&board=", "gives `board` more than once"),
     ];
 
     let answers = wrong.map(|(query, _)| listed(server.listen, &server.token, query));

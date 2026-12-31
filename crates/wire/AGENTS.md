@@ -31,7 +31,7 @@ Owns:
 - **published language**: the shapes that leave the program, each a **shape**, stated by a type here and by the schema it writes.
 - **contract**: what firstorder publishes and keeps; `contracts/` holds the generated form of each stated here.
 - **address (of an endpoint)**: where a router mounts one: its method and its path, whose parts in braces a caller fills. `Address`.
-- **row (of the endpoints' table)**: one endpoint, `Endpoint`: its **collection (of an endpoint)**, `cards`, `feed`, `settings`, `tags`, `policy`, `pools` or `deliveries`; its **act (of an endpoint)** there, as `read` or `runner-claim`; its address; and what it asks, takes and answers.
+- **row (of the endpoints' table)**: one endpoint, `Endpoint`: its **collection (of an endpoint)**, `cards`, `feed`, `settings`, `tags`, `policy`, `pools`, `turns` or `deliveries`; its **act (of an endpoint)** there, as `read` or `runner-claim`; its address; and what it asks, takes and answers.
 - **envelope**: the one JSON object that every command answers, on one line, `Answered` or `Refused`: `ok`, `command` and `args`; then `result`, or `error` and `fix`; then `next_actions`.
 - **refusal**: an envelope's `error`, where the command did not do as asked: its `code`, `class`, `message`, `retryable`, and any `details` and `reason`.
 - **code**: the one word of a refusal a caller branches on, from a set that may grow; `Code` gives each its sentence.
@@ -47,7 +47,7 @@ Owns:
 - **placeholder**: a part of a next action's command the caller fills. `params` says what each takes: a `value` that the answer knows, a `default`, the only values, as `enum`, and a `description`. A `value` or `default` is a **scalar**: one word of a command line, a whole number or a text.
 - **description (of the program)**: `describe`'s answer, `Description`: `name`, `version`, `rows`, `contexts`, `layers`, any `command` asked.
 - **command (told whole)**: that `command`, `CommandWhole`: its `words`, what it `says`, what it takes, as the phrase `given`, `places`, `flags` and any `either`, its `effect`, `level`, `reversible`, `external` and `examples`. `CommandPlace`, `CommandFlag`: a `name`, whether `required`, any `valid` and `written`; a place's `what` and whether it is `repeated`, a flag's `takes_value`. `CommandEither`: `one` flag, the `other`, and the `name` that an answer prints either under.
-- **listing (of commands)**: `Listing`: `listed`, each a `Listed` of `words`, `level`, and a command's `says` or a group's `commands`; and `more`, past its `MOST`. Flow's page owns **listed (of a claim)**.
+- **listing (of commands)**: `Listing`: `listed`, each a `Listed` of `words`, `level`, and a command's `says` or a group's `commands`; and `more`, past its `MOST`.
 - **migrated**: `migrate`'s answer, `Migrated`: ids `made` and `kept`.
 - **invited**: `org invite`'s answer, `OrgInvited`: the `organisation`, the `member`, their `address`, the `file` that holds their code, which the answer never does, and when the code `ends`.
 - **organisations (listed)**: `org list`'s answer, `Organisations`: `organisations`, each a `KeptOrganisation` of `id`, `made` and any `removed`; and `after`, the last id, past its `MOST`.

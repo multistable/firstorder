@@ -11,12 +11,12 @@ use wire::log::Event;
 use super::{card, fold, revision};
 use crate::fixtures::id;
 
-/// A line of the flow's, `turn.started`, `attempt.lost`, `turn.stopping`, `turn.ended`, `card.handed_on`, `pull.opened`, `pull.merged`, `pull.closed`, `attempt.claimed` or `attempt.started`, counts a revision and changes nothing else of the card.
+/// A line of the flow's, `turn.started`, `attempt.lost`, `turn.stopping`, `turn.ended`, `card.handed_on`, `pull.opened`, `pull.merged`, `pull.closed`, `attempt.claimed`, `attempt.started` or `effect.failed`, counts a revision and changes nothing else of the card.
 ///
-/// Scenario: each sample line of the flow's ten kinds is written by the program itself and folded into the card as it was.
+/// Scenario: each sample line of the flow's kinds is written by the program itself and folded into the card as it was.
 ///
 /// Expected behavior:
-/// - the samples hold the ten kinds;
+/// - the samples hold each of those kinds;
 /// - after each line, the card is as it was, at revision 2.
 #[test]
 fn a_line_of_the_flows_counts_a_revision_alone() {
@@ -31,6 +31,7 @@ fn a_line_of_the_flows_counts_a_revision_alone() {
         "pull.closed",
         "attempt.claimed",
         "attempt.started",
+        "effect.failed",
     ];
     let program = Caller::Platform { actor: id(9) };
     let mut kinds = BTreeSet::new();
@@ -51,5 +52,5 @@ fn a_line_of_the_flows_counts_a_revision_alone() {
         );
         kinds.insert(kind);
     }
-    assert_eq!(kinds.len(), 10);
+    assert_eq!(kinds, BTreeSet::from(flows));
 }

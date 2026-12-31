@@ -11,7 +11,7 @@ use crate::contracts::{
     DELIVERIES, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY, EVENTS, FEED,
     FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID,
     PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUNNER, POOLS, READY, RECEIPT,
-    REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
+    REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, TAGS, TURN_HOST, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -98,6 +98,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/plan.json", PLAN),
         ("contracts/work-order.json", WORK_ORDER),
         ("contracts/pool-runner.json", POOL_RUNNER),
+        ("contracts/turn-host.json", TURN_HOST),
         ("contracts/attempt-arrivals.json", ATTEMPT_ARRIVALS),
         ("contracts/delivery-arrival.json", DELIVERY_ARRIVAL),
         ("contracts/deliveries.json", DELIVERIES),
@@ -283,7 +284,7 @@ fn line_at(field: &str, n: u64) -> Value {
 ///
 /// Expected behavior:
 /// - in the events', the commands', the receipt's, `serve`'s sayings', the plan's, a work order's, an attempt's arrivals', the API's and the refusal's contracts, each whole number has a least and a greatest, and no greatest is past 2^53 − 1;
-/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards, a board's as an object, the settings', the tags', a pool's calls', a pool's as an object, `dev replay`, the listing, `permission list`, `feed`, the whole policy's and what the forge is answered of a delivery, only the scalar's number has neither;
+/// - in `describe`, `dev cases`, `dev read`, `policy check`, `serve`, the endpoints' four, a page's of the cards, a board's as an object, the settings', the tags', a pool's calls', a turn host's, a pool's as an object, `dev replay`, the listing, `permission list`, `feed`, the whole policy's and what the forge is answered of a delivery, only the scalar's number has neither;
 /// - each planted number is found.
 #[test]
 fn each_whole_number_in_a_contract_is_bounded() {
@@ -316,6 +317,7 @@ fn each_whole_number_in_a_contract_is_bounded() {
         FEED_PAGE,
         TAGS,
         POLICY,
+        TURN_HOST,
         DELIVERIES,
     ]
     .map(schema);

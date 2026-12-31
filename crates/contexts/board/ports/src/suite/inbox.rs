@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of the inbox: an arrival is kept once, whenever it is told again; each organisation's are numbered from 1 with none left out, one unit after another; they are read in order and taken once; one taken in a unit that was dropped stands whole; the cell's side reads each organisation's newest; and a call out of order, or in another organisation's unit, is misused.
 
-use std::num::NonZeroU32;
+mod told;
 
 use wire::access::OrganisationId;
-use wire::board::CardId;
-use wire::flow::{AttemptNumber, AttemptRef, TurnNumber};
+use wire::flow::AttemptArrival;
 
 use crate::suite::Stores;
 use crate::suite::given::{OTHER, case, organisation, sure};
@@ -13,6 +12,8 @@ use crate::{
     Arrival, ArrivalKind, ArrivalNumber, Cell, Failure, Inbox, KeptArrival, NOT_ITS_ORGANISATIONS,
     Store, TraceContext,
 };
+
+use told::{claim, claim_of, claimed, gone, returned, word};
 
 /// The organisation of a clause that names one alone.
 const ACME: &str = "acme";
@@ -37,15 +38,14 @@ pub async fn an_arrival_told_again_is_the_one_kept_first_and_draws_no_number<S: 
     let acme = organisation(ACME);
     let store = stores.store_of(&acme);
     let taking = stores.taking_of(&acme);
-    let claimed = |of, body| told(ArrivalKind::Claimed, of, body);
     let first = [
         claimed((1, 1, 1), "claimed"),
         claimed((1, 1, 1), "again in the unit"),
-        told(ArrivalKind::Gone, (1, 1, 1), "gone"),
+        gone((1, 1, 1), "gone"),
     ];
     let second = [
         claimed((1, 1, 1), "again in a later unit"),
-        told(ArrivalKind::Return, (1, 1, 1), "returned"),
+        returned((1, 1, 1), "returned"),
         claimed((1, 1, 2), "attempt 2"),
         claimed((1, 2, 1), "turn 2"),
         claimed((2, 1, 1), "card 2"),
@@ -168,12 +168,9 @@ pub async fn a_second_unit_that_keeps_an_arrival_waits_and_numbers_on_from_the_f
 /// Where the store does not do what the clause states, as an assertion does.
 pub async fn arrivals_are_read_in_order_and_each_is_taken_once<S: Stores>(stores: &S) {
     let acme = organisation(ACME);
-    let traced = Arrival::of_attempt(
-        ArrivalKind::Claimed,
-        attempt((1, 1, 1)),
-        "card 1".to_owned(),
-        TraceContext::read(TRACE),
-    );
+    let told = AttemptArrival::Claimed(claim_of((1, 1, 1), "card 1"));
+    let traced = Arrival::of_attempt(told, TraceContext::read(TRACE));
+    let body = traced.body().to_owned();
     let three = [traced, claim(2, "card 2"), claim(3, "card 3")];
     sure(kept(&stores.store_of(&acme), &three).await, "keep_arrivals");
     let store = stores.taking_of(&acme);
@@ -197,13 +194,13 @@ pub async fn arrivals_are_read_in_order_and_each_is_taken_once<S: Stores>(stores
     let first = KeptArrival {
         number: number(1),
         kind: ArrivalKind::Claimed.into(),
-        body: "card 1".to_owned(),
+        body,
         trace: TraceContext::read(TRACE),
     };
     assert!(first.trace.is_some());
     assert_eq!((whole, again), (Some(first.clone()), Some(first)));
     assert_eq!(case(twice.as_ref()), Some("Misused"), "{twice:?}");
-    assert_eq!(second.map(|kept| kept.body), Some("card 2".to_owned()));
+    assert_eq!(second.as_ref().map(word), Some("card 2".to_owned()));
     assert_eq!(
         refused.each_ref().map(|failure| case(failure.as_ref())),
         [Some("Misused"); 2],
@@ -245,14 +242,14 @@ pub async fn an_arrival_whose_unit_was_dropped_stands_and_the_next_is_taken_past
     let still = next(&store, None).await;
     let none = next(&store, Some(number(1))).await;
 
-    let of = |n, body: &str| KeptArrival {
+    let of = |n, arrival: &Arrival| KeptArrival {
         number: number(n),
         kind: ArrivalKind::Claimed.into(),
-        body: body.to_owned(),
+        body: arrival.body().to_owned(),
         trace: None,
     };
-    assert_eq!(whole, Some(of(1, "card 1")));
-    assert_eq!(past, Some(of(2, "card 2")));
+    assert_eq!(whole, Some(of(1, &two[0])));
+    assert_eq!(past, Some(of(2, &two[1])));
     assert_eq!((still, none), (whole, None));
 }
 
@@ -376,36 +373,16 @@ pub async fn a_call_of_the_inbox_in_another_organisations_unit_is_misused<S: Sto
     assert_eq!(left, (Vec::new(), numbered(&[(1, "beta's")])));
 }
 
-/// Returns the attempt of a card, a turn and an attempt, by their numbers.
-fn attempt((card, turn, attempt): (u8, u8, u8)) -> AttemptRef {
-    let from_one = |n: u8| sure(NonZeroU32::new(n.into()).ok_or(n), "a number from 1");
-    AttemptRef {
-        card: CardId::numbered(card.into()),
-        turn: TurnNumber::new(from_one(turn)),
-        attempt: AttemptNumber::new(from_one(attempt)),
-    }
-}
-
-/// Returns what is told of the attempt `of`, by its card, its turn and its number: `kind`, with `body` and no trace.
-fn told(kind: ArrivalKind, of: (u8, u8, u8), body: &str) -> Arrival {
-    Arrival::of_attempt(kind, attempt(of), body.to_owned(), None)
-}
-
-/// Returns the claim of the first attempt of the card numbered `card`, with `body`.
-fn claim(card: u8, body: &str) -> Arrival {
-    told(ArrivalKind::Claimed, (card, 1, 1), body)
-}
-
 /// Returns the arrival's number `n`.
 fn number(n: u64) -> ArrivalNumber {
     sure(ArrivalNumber::new(n).ok_or(n), "an arrival's number")
 }
 
-/// Returns `arrivals`, each a number and a body, as [`waiting`] returns them.
+/// Returns `arrivals`, each a number and a word, as [`waiting`] returns them.
 fn numbered(arrivals: &[(u64, &str)]) -> Vec<(u64, String)> {
     arrivals
         .iter()
-        .map(|(n, body)| (*n, (*body).to_owned()))
+        .map(|(n, word)| (*n, (*word).to_owned()))
         .collect()
 }
 
@@ -430,13 +407,13 @@ async fn next<S: Inbox>(store: &S, past: Option<ArrivalNumber>) -> Option<KeptAr
     sure(store.next_arrival(unit, past).await, "next_arrival").1
 }
 
-/// Returns the number and the body of each arrival of `store` that no unit has taken, as they are read one past another.
+/// Returns the number of each arrival of `store` that no unit has taken, and the word that it was told with, as they are read one past another.
 async fn waiting<S: Inbox>(store: &S) -> Vec<(u64, String)> {
     let mut found = Vec::new();
     let mut past = None;
     while let Some(kept) = next(store, past).await {
         past = Some(kept.number);
-        found.push((kept.number.get().get(), kept.body));
+        found.push((kept.number.get().get(), word(&kept)));
     }
     found
 }

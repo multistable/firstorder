@@ -4,6 +4,7 @@
 mod api;
 mod deliveries;
 mod listed;
+mod turns;
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -16,7 +17,7 @@ use serde_json::{Value, json};
 use crate::contracts::{API, schema};
 
 /// Each endpoint of an organisation's by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 39] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 40] = [
     ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
@@ -121,6 +122,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 39] = [
     ("pools.runner-claim", "POST", "/{pool}/runner/claim", None),
     ("pools.runner-return", "POST", "/{pool}/runner/return", None),
     ("pools.runner-retire", "POST", "/{pool}/runner/retire", None),
+    ("turns.order", "GET", "/{card}/{turn}/order", None),
 ];
 
 /// The table declares each endpoint with its address and the permission that a caller needs to call it, the first of them where it asks several.
@@ -141,7 +143,7 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
             };
             let asks = match endpoint.asks {
                 Asks::Permission(permission) => Some(json!(permission)),
-                Asks::Connector | Asks::Pool | Asks::Signature => None,
+                Asks::Connector | Asks::Pool | Asks::Attempt | Asks::Signature => None,
             };
             (endpoint.name(), method, endpoint.path(), asks)
         })
@@ -173,6 +175,7 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
 /// Expected behavior:
 /// - a connector alone calls `cards.confirm-shown`, and nothing else;
 /// - a pool's runner alone calls the four of a pool, and nothing else;
+/// - a turn host alone calls `turns.order`, and nothing else;
 /// - a forge alone calls `deliveries.receive`, by what it signs and with no token, and nothing else.
 #[test]
 fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
@@ -181,6 +184,7 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
             Asks::Permission(_) => None,
             Asks::Connector => Some((endpoint.name(), "connector")),
             Asks::Pool => Some((endpoint.name(), "runner")),
+            Asks::Attempt => Some((endpoint.name(), "turn host")),
             Asks::Signature => Some((endpoint.name(), "forge")),
         })
         .collect();
@@ -193,6 +197,7 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
             ("pools.runner-claim", "runner"),
             ("pools.runner-return", "runner"),
             ("pools.runner-retire", "runner"),
+            ("turns.order", "turn host"),
             ("deliveries.receive", "forge"),
         ]
         .map(|(name, caller)| (name.to_owned(), caller))

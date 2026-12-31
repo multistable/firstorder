@@ -13,8 +13,8 @@ use serde_json::{Value, json};
 use wire::{Code, Open};
 
 use super::super::signing::tests::Folder;
-use super::super::stores;
 use super::super::tests::fresh;
+use super::super::{binding, stores};
 use super::{barred, receiving, secret};
 use crate::captured::Captured;
 use crate::logged::logged;
@@ -204,7 +204,7 @@ async fn a_front_with_no_secret_takes_no_delivery_and_says_so() {
 
     let taken = [None, given].map(|secret| {
         let routes = PostgresRoutes::new(test.database().clone());
-        let made = stores(test.database().clone());
+        let made = stores(binding(test.database().clone()));
         receiving(secret, routes, move |of| made(of).board).is_some()
     });
     let lines: Vec<Value> = captured.lines().iter().map(|line| logged(line)).collect();

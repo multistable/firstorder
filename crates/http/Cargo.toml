@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 [package]
 name = "firstorder-http"
-description = "How a request over HTTP is read and its answer written, the same for every endpoint: the token that it shows, its body up to the limit, and the envelope with the status of its refusal's class."
+description = "How a request over HTTP is read and its answer written, the same for every endpoint: the token that it shows, its query, its body up to the limit, and the envelope with the status of its refusal's class."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

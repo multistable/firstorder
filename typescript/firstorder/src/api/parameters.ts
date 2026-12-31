@@ -12,9 +12,14 @@ export interface Org {
   org: organisationId.OrganisationId;
 }
 
-/** The card, by its id or its key. */
+/** The card, by its id, or, in a path under `cards`, by its key. */
 export interface Card {
   card: string;
+}
+
+/** The turn, by its number on its card, as the attempt's claim gives it. */
+export interface Turn {
+  turn: string;
 }
 
 /** The pool, by its id: the one whose token its runner shows, or the one to make. */

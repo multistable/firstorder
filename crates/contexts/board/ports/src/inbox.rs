@@ -144,6 +144,22 @@ impl ArrivalKind {
             .find(|kind| kind.as_str() == text)
             .map_or_else(|| Open::Unknown(text.into()), Open::Known)
     }
+
+    /// Reads what an arrival of this kind tells from its `body`, through the published language's shape of the kind.
+    ///
+    /// # Errors
+    ///
+    /// The reader's, where the body is not of the kind's shape.
+    pub fn arrived(self, body: &str) -> serde_json::Result<Arrived> {
+        Ok(match self {
+            Self::Claimed => Arrived::Attempt(AttemptArrival::Claimed(serde_json::from_str(body)?)),
+            Self::Started => Arrived::Attempt(AttemptArrival::Started(serde_json::from_str(body)?)),
+            Self::Ended => Arrived::Attempt(AttemptArrival::Ended(serde_json::from_str(body)?)),
+            Self::Gone => Arrived::Attempt(AttemptArrival::Gone(serde_json::from_str(body)?)),
+            Self::Return => Arrived::Attempt(AttemptArrival::Return(serde_json::from_str(body)?)),
+            Self::Delivery => Arrived::Delivery(serde_json::from_str(body)?),
+        })
+    }
 }
 
 impl Display for ArrivalKind {
@@ -197,23 +213,20 @@ impl Arrival {
     /// The most characters that a key holds.
     const LONGEST_KEY: usize = 255;
 
-    /// Returns what is told of `attempt`, by a pool's runner or by what runs it, whose key is `kind` and the attempt: so one thing of one attempt is told once, whatever body comes with it the second time.
+    /// Returns what `told` tells of its attempt, by a pool's runner or by what runs it, whose key is its kind and the attempt: so one thing of one attempt is told once, whatever body comes with it the second time.
     #[must_use]
-    pub fn of_attempt(
-        kind: ArrivalKind,
-        attempt: AttemptRef,
-        body: String,
-        trace: Option<TraceContext>,
-    ) -> Self {
+    pub fn of_attempt(told: AttemptArrival, trace: Option<TraceContext>) -> Self {
         let AttemptRef {
             card,
             turn,
             attempt,
-        } = attempt;
+        } = told.attempt_ref();
+        let arrived = Arrived::Attempt(told);
+        let kind = ArrivalKind::of(&arrived);
         Self {
             kind,
             key: format!("{kind} {}", json!([card, turn, attempt])),
-            body,
+            body: arrived.body(),
             trace,
         }
     }

@@ -6,7 +6,7 @@
 use std::fmt::{self, Display, Formatter};
 
 use super::cards::CARDS;
-use super::{deliveries, feed, listed, policy, pools, runners, settings, tags};
+use super::{deliveries, feed, listed, policy, pools, runners, settings, tags, turns};
 use crate::access::Permission;
 
 /// The rows of the table, by the collection that they are of. The list of the cards stands before the rest of theirs, beside the create, the first of them, since the two share one path.
@@ -19,6 +19,7 @@ const TABLE: &[&[Endpoint]] = &[
     policy::ROWS,
     pools::ROWS,
     runners::ROWS,
+    turns::ROWS,
     deliveries::ROWS,
 ];
 
@@ -30,9 +31,9 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 /// One endpoint, as the table declares it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Endpoint {
-    /// The collection that it is of, as its path says it: `cards`, `feed`, `settings`, `tags`, `policy`, `pools` or `deliveries`.
+    /// The collection that it is of, as its path says it: `cards`, `feed`, `settings`, `tags`, `policy`, `pools`, `turns` or `deliveries`.
     pub collection: &'static str,
-    /// What it does there: a command's name, `read`, `list`, `make`, `receive`, or `runner-` and the name of a call that a pool's runner (of a pool) makes. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, `order`, or `receive`. No two rows of a collection have one act.
     pub act: &'static str,
     /// Where a router mounts it, which the endpoints of a card's commands share.
     pub address: Address,
@@ -96,7 +97,7 @@ pub enum Method {
     Put,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. Which types of token an endpoint takes is no field of its row: the board's endpoints take one list, a laptop's and an automation's; the making of a pool another, a laptop's alone, as its description says; and those of a pool's runner (of a pool) a third, a pool's alone; and each refuses every other. The one that a forge calls takes none.
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. Which types of token an endpoint takes is no field of its row: the board's endpoints take one list, a laptop's and an automation's; the making of a pool another, a laptop's alone, as its description says; those of a pool's runner (of a pool) a third, a pool's alone; and that of a turn host a fourth, an attempt's alone; and each refuses every other. The one that a forge calls takes none.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
@@ -105,6 +106,8 @@ pub enum Asks {
     Connector,
     /// No permission: a pool's runner (of a pool) alone sends it, and shows the token of the pool that its path names.
     Pool,
+    /// No permission: a turn host alone sends it, and shows the token of the attempt that it runs, of the turn that its path names.
+    Attempt,
     /// No permission and no token: a forge alone sends it, and signs it with the secret of the app that its path names. It is the one way in that nobody signs in to.
     Signature,
 }

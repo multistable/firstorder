@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A container that starts again in its pod, where it fails.
+# The cluster says: The Job may start a container again in its pod
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure

@@ -16,8 +16,8 @@ use crate::board::{
     FileAttached, LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
 };
 use crate::flow::{
-    AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, PullClosed, PullMerged, PullOpened,
-    TurnEnded, TurnStarted, TurnStopping,
+    AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, EffectFailed, PullClosed,
+    PullMerged, PullOpened, TurnEnded, TurnStarted, TurnStopping,
 };
 use crate::policy::PolicyChanged;
 use crate::sample::Sample;
@@ -155,6 +155,9 @@ pub enum Event {
     /// A member was unbound from the identity by which they signed in.
     #[serde(rename = "identity.unlinked")]
     IdentityUnlinked(IdentityUnlinked),
+    /// An act that the program owes outside for a card has failed for an hour, and the program goes on trying.
+    #[serde(rename = "effect.failed")]
+    EffectFailed(EffectFailed),
 }
 
 impl Event {
@@ -203,6 +206,7 @@ impl Event {
         ("policy.changed", NonZeroU16::MIN),
         ("identity.linked", NonZeroU16::MIN),
         ("identity.unlinked", NonZeroU16::MIN),
+        ("effect.failed", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -263,6 +267,7 @@ impl Event {
             Self::PolicyChanged(_) => Self::at::<40>(),
             Self::IdentityLinked(_) => Self::at::<41>(),
             Self::IdentityUnlinked(_) => Self::at::<42>(),
+            Self::EffectFailed(_) => Self::at::<43>(),
         }
     }
 
@@ -356,6 +361,7 @@ impl Sample for Event {
                 .into_iter()
                 .map(Self::IdentityUnlinked),
         );
+        all.extend(EffectFailed::samples().into_iter().map(Self::EffectFailed));
         all
     }
 }

@@ -92,10 +92,7 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/receipt.json",
             text: written(receipt()),
         },
-        Generated {
-            path: "contracts/serve.json",
-            text: written(served()),
-        },
+        Generated::of("contracts/serve.json", served()),
         Generated::of("contracts/serve-sayings.json", sayings()),
         Generated::of("contracts/up.json", answered::<Up>()),
         Generated::of("contracts/ready.json", schema::<Readiness>()),
@@ -126,6 +123,7 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/plan.json", plan()),
         Generated::of("contracts/work-order.json", pool::work_order()),
         Generated::of("contracts/pool-runner.json", pool::runner()),
+        Generated::of("contracts/turn-host.json", pool::turn_host()),
         Generated::of("contracts/attempt-arrivals.json", pool::arrivals()),
         Generated::of(
             "contracts/delivery-arrival.json",

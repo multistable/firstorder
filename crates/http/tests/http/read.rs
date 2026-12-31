@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is read of a request alike at every endpoint: its method, its token, and its body up to the endpoint's limit.
+//! What is read of a request alike at every endpoint: its method, its token, its query, by the names that the endpoint reads, and its body up to the endpoint's limit.
 
 use std::convert::Infallible;
 use std::pin::Pin;
@@ -11,7 +11,7 @@ use std::vec::IntoIter;
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::routing::MethodFilter;
-use firstorder_http::{Stop, body, filter, shown};
+use firstorder_http::{Named, Stop, body, filter, query, shown};
 use http_body::Frame;
 use wire::Code;
 use wire::endpoints::Method;
@@ -138,6 +138,84 @@ fn a_token_is_shown_as_a_bearers_alone() {
         read,
         [Some("fo_laptop_1".to_owned()), None, None, None, None]
     );
+}
+
+/// Returns what `asked`, a query, gives an endpoint that reads `size`, a number in digits, and `tint`, any text but the empty one; or what it is told that it does wrong.
+fn read(asked: Option<&str>) -> Result<(Option<u8>, Option<String>), Stop> {
+    let (mut size, mut tint) = (None, None);
+    let text = |value: &str| Some(value.to_owned()).filter(|value| !value.is_empty());
+    let names = [
+        Named::new("size", "number", |value| value.parse().ok(), &mut size),
+        Named::new("tint", "tint's name", text, &mut tint),
+    ];
+    query(asked, names, told)?;
+    Ok((size, tint))
+}
+
+/// Returns what the endpoint of these tests refuses a query with, which does `what` wrong.
+fn told(what: &str) -> Stop {
+    Stop::new(
+        Code::BadRequest,
+        &format!("The query {what}."),
+        "Send another.",
+    )
+}
+
+/// A query gives each name that its endpoint reads its own value, whatever their order, as the query writes it, and what it leaves out is given nothing.
+///
+/// Scenario: an endpoint that reads `size`, a number, and `tint`, a text, is asked with no query; with an empty one; with each name alone; with both, in either order, between `&`s that part nothing; and with a value that holds a `=` and a `%20`.
+///
+/// Expected behavior:
+/// - the first two give neither;
+/// - each name alone gives its own, and both together give the two, in either order;
+/// - the last gives the value as the query writes it, with nothing of it decoded.
+#[test]
+fn a_query_gives_each_name_its_own_value() {
+    let blue = || Some("blue".to_owned());
+
+    for (asked, given) in [
+        (None, (None, None)),
+        (Some(""), (None, None)),
+        (Some("size=7"), (Some(7), None)),
+        (Some("tint=blue"), (None, blue())),
+        (Some("size=7&tint=blue"), (Some(7), blue())),
+        (Some("&tint=blue&&size=7&"), (Some(7), blue())),
+        (Some("tint=a=b%20c"), (None, Some("a=b%20c".to_owned()))),
+    ] {
+        assert_eq!(read(asked), Ok(given), "{asked:?}");
+    }
+}
+
+/// A query that holds what its endpoint does not read is refused by the first thing that it does wrong, in its own order; and a name that comes again is refused for that, whatever its second value is.
+///
+/// Scenario: an endpoint that reads `size`, a number, and `tint`, a text, is asked by a name that is none of the two, alone, after one that is, with a capital, and as a name with no value; by `size` twice, with one value, with a second that is no number, and with none; and by a value that is no number, by an empty one, and by a name with no value; and by queries that do two things wrong, in either order.
+///
+/// Expected behavior:
+/// - each is refused in the endpoint's own words, with what this test writes out beside it.
+#[test]
+fn a_query_that_its_endpoint_does_not_read_is_refused_by_its_first_wrong() {
+    let other = "holds a name that the endpoint does not read";
+    let twice = "gives `size` more than once";
+    let no_number = "gives `size` a value that is no number";
+
+    for (asked, what) in [
+        ("shade=dark", other),
+        ("size=7&shade=dark", other),
+        ("Size=7", other),
+        ("shade", other),
+        ("size=7&size=7", twice),
+        ("size=7&size=many", twice),
+        ("size=7&tint=blue&size", twice),
+        ("size=many", no_number),
+        ("size=", no_number),
+        ("size", no_number),
+        ("tint=", "gives `tint` a value that is no tint's name"),
+        ("shade=dark&size=many", other),
+        ("size=many&shade=dark", no_number),
+        ("size=7&size=7&shade=dark", twice),
+    ] {
+        assert_eq!(read(Some(asked)), Err(told(what)), "{asked}");
+    }
 }
 
 /// A body whose length nothing states is read whole up to the endpoint's limit, and is refused at the first byte past it.

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# The kind's own image, by a tag.
+# The cluster says: The Job runs an image that the chart does not give its kind
+spec:
+  template:
+    spec:
+      containers:
+        - name: session
+          image: registry.example/sessions/build:latest

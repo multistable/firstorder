@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+# Less memory asked for than its limit.
+# The cluster says: The Job runs a container that asks for something else than its limit
+spec:
+  template:
+    spec:
+      containers:
+        - name: session
+          resources:
+            requests:
+              memory: 1Gi
