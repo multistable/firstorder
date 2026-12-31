@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who reads a card, by its id and by its key, as access's check says it for a command to it: on an open board and on one that the policy closes, and where a newer program wrote on it. Whoever may not read it is answered in the words of a card that is not there.
+//! Who reads a card, by its id and by its key, as access's check says it for a command to it: on an open board and on one that the policy closes, where a newer program wrote on it, and where a line of it does not read. Whoever may not read it is answered in the words of a card that is not there.
 
 use std::num::NonZeroU16;
 
@@ -7,7 +7,7 @@ use board_infrastructure::PostgresStore;
 use board_ports::suite::{ByHand, Stores as _};
 use firstorder_board_application::{Judging, Store};
 use wire::access::{At, Caller, Kind, Role, Surface, Turn};
-use wire::board::{ActorId, Command, Create};
+use wire::board::{ActorId, Command, Create, GREATEST_EXACT};
 use wire::{Code, Refusal};
 
 use crate::commit::code;
@@ -264,6 +264,103 @@ async fn a_newer_programs_card_is_read_as_newer_by_whoever_reads_its_boards_card
             (none, none),
         ]
     );
+}
+
+/// A card that holds a line which does not read is a `bug` to whoever reads the cards of its board, and to anybody else as one that is not there, by its id and by its key, though they reported it: nobody is told by a card's id that it holds such a line, or that it is there, but who may read it.
+///
+/// Scenario: a guest whom the policy does not list creates the card 1 on `main`, and the words of its one line are spoilt by hand; it is read by each reader of the tests, by its id and by its key, while `main` is open, and once the policy closes it.
+///
+/// Expected behavior:
+/// - while `main` is open, the member and each who holds a role there are refused `bug`, and the guest who reported it, the maintainer of `side`, the turn on another card and its own turn once its attempt has ended `no_card`, in the words of a card that is not there;
+/// - once it is closed, the member is refused `no_card` too;
+/// - its own turn is refused `bug` by the card's id, and `no_card` by its key, which does not say whose turn works on it.
+#[tokio::test]
+async fn a_card_that_holds_an_unread_line_is_a_bug_to_whoever_reads_its_boards_cards_alone() {
+    let empty = kept(&["main", "side"]).await;
+    let store = empty.store();
+    made(&store, 1, "main", &unlisted(0xe014)).await;
+    let spoilt = ByHand::Payload(1, "swordfish".to_owned());
+    empty.write_by_hand(spoilt).await;
+    let access = Granted::default();
+    let readers = readers(&access);
+
+    let mut met = Vec::new();
+    for closed in ["none", "main"] {
+        let judging = closing(closed);
+        for (name, reader) in &readers {
+            let mut told = Vec::new();
+            for (named, missing) in [
+                (card(1).to_string(), card(9).to_string()),
+                ("PA-1".to_owned(), "PA-9".to_owned()),
+            ] {
+                let by = (&access, &judging);
+                let none = given::viewed(&store, by, &missing, reader).await;
+                let none = none.unwrap_err().to_string().replace(&missing, &named);
+                let refused = given::viewed(&store, by, &named, reader).await.unwrap_err();
+                told.push((refused.code() == Code::Bug, refused.to_string() == none));
+            }
+            met.push((closed, *name, told[0], told[1]));
+        }
+    }
+    empty.remove().await.unwrap();
+
+    // Whether it is a `bug`, and whether it is as a card that is not there.
+    let (bug, none) = ((true, false), (false, true));
+    assert_eq!(
+        met,
+        [
+            ("none", "its reporter, a guest", none, none),
+            ("none", "a member", bug, bug),
+            ("none", "a maintainer of side", none, none),
+            ("none", "a turn on another card", none, none),
+            ("none", "its own turn, ended", none, none),
+            ("none", "a viewer of main", bug, bug),
+            ("none", "an admin by a grant", bug, bug),
+            ("none", "an engineer", bug, bug),
+            ("none", "the first owner's laptop", bug, bug),
+            ("none", "its own turn", bug, none),
+            ("main", "its reporter, a guest", none, none),
+            ("main", "a member", none, none),
+            ("main", "a maintainer of side", none, none),
+            ("main", "a turn on another card", none, none),
+            ("main", "its own turn, ended", none, none),
+            ("main", "a viewer of main", bug, bug),
+            ("main", "an admin by a grant", bug, bug),
+            ("main", "an engineer", bug, bug),
+            ("main", "the first owner's laptop", bug, bug),
+            ("main", "its own turn", bug, none),
+        ]
+    );
+}
+
+/// A card whose one line says no board, since the line's own number does not read, is there to nobody by its id, for nobody can say who reads it; its key says its board, and by it whoever reads that board's cards is told of the `bug`.
+///
+/// Scenario: an engineer creates the card 2 on `side` and then the card 1 on `main`, and the number of the card 1's one line, the log's second, is set by hand one past the greatest; the engineer, and a guest whom the policy does not list, read the card 1 by its id and by its key.
+///
+/// Expected behavior:
+/// - by its id, each is refused `no_card`;
+/// - by its key, the engineer is refused `bug`, and the guest `no_card`.
+#[tokio::test]
+async fn a_card_that_holds_an_unread_line_and_says_no_board_is_there_to_nobody_by_its_id() {
+    let empty = kept(&["main", "side"]).await;
+    let store = empty.store();
+    made(&store, 2, "side", &caller()).await;
+    made(&store, 1, "main", &caller()).await;
+    let numberless = ByHand::Seq(2, GREATEST_EXACT + 1);
+    empty.write_by_hand(numberless).await;
+    let access = Granted::default();
+    let judging = closing("none");
+
+    let mut met = Vec::new();
+    for reader in [caller(), unlisted(0xe014)] {
+        for named in [card(1).to_string(), "PA-1".to_owned()] {
+            met.push(code_of(&store, (&access, &judging), named, &reader).await);
+        }
+    }
+    empty.remove().await.unwrap();
+
+    let none = Some(Code::NoCard);
+    assert_eq!(met, [none, Some(Code::Bug), none, none]);
 }
 
 /// Returns the code of what `reader` is refused of the card that `named` names, or none where they read it.

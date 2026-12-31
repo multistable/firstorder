@@ -100,24 +100,48 @@ impl<'a> Asking<'a> {
         read: &Read,
         named: Option<CardId>,
     ) -> Result<(Unit, Result<(), Refused>), Failure> {
-        let (board, id, relations) = match read {
-            Read::Card(card) => (&card.board, Some(card.id), persons(card)),
+        let target = match read {
+            Read::Card(card) => Target::Card(Checked {
+                board: as_checked(&card.board, self.judging),
+                id: card.id,
+                relations: persons(card),
+            }),
             Read::Newer {
                 board,
                 kind: _,
                 v: _,
-            } => (board, named, Vec::new()),
+            } => self.unfolded(board, named),
         };
+        self.holds(access, unit, Permission::CardRead, target).await
+    }
+
+    /// Asks whether the caller reads the card of `board` that `named` names, as [`Asking::reads`] asks it of a card that holds a newer program's line: a card that holds a line which does not read folds into nothing either, so nobody is anyone to it.
+    ///
+    /// # Errors
+    ///
+    /// Access's failure, as its calls say.
+    pub(crate) async fn reads_unfolded<Unit, G: Grants<Unit>>(
+        &self,
+        access: &G,
+        unit: Unit,
+        board: &BoardId,
+        named: Option<CardId>,
+    ) -> Result<(Unit, Result<(), Refused>), Failure> {
+        let target = self.unfolded(board, named);
+        self.holds(access, unit, Permission::CardRead, target).await
+    }
+
+    /// Returns what a read of a card of `board` that does not fold is asked of: the card, by the id `named`, to which nobody is anyone, or its board where it was named by its key.
+    fn unfolded(&self, board: &BoardId, named: Option<CardId>) -> Target {
         let board = as_checked(board, self.judging);
-        let target = match id {
+        match named {
             Some(id) => Target::Card(Checked {
                 board,
                 id,
-                relations,
+                relations: Vec::new(),
             }),
             None => Target::Board(board),
-        };
-        self.holds(access, unit, Permission::CardRead, target).await
+        }
     }
 
     /// Asks whether the caller's credential holds `card.read` at all, whatever they are granted and whatever boards the policy states, so that one whose credential reads no card is told so, and not that there is none. The check is asked of the organisation, which is hidden from no caller but a turn, and what it refuses for another reason than its ceiling is no refusal here.

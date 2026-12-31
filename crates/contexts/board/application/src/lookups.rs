@@ -3,6 +3,7 @@
 
 use board_ports::{Failure, Read, Store};
 use wire::board::{CardId, CardKey};
+use wire::policy::Board;
 
 use crate::judging::Judging;
 
@@ -16,14 +17,16 @@ pub async fn card<S: Store>(
     judging: &Judging,
     key: &CardKey,
 ) -> Result<Option<Read>, Failure> {
-    let Some(board) = judging
-        .boards
-        .iter()
-        .find(|board| &board.prefix == key.prefix())
-    else {
+    let Some(board) = board(judging, key) else {
         return Ok(None);
     };
     store.read_numbered(&board.id, key.number()).await
+}
+
+/// Returns the board that `judging` states of the prefix of `key`, where it states one.
+pub(crate) fn board<'a>(judging: &'a Judging, key: &CardKey) -> Option<&'a Board> {
+    let mut boards = judging.boards.iter();
+    boards.find(|board| &board.prefix == key.prefix())
 }
 
 /// Returns the cards that hold a link to the address `address`, each once, in the order of their ids, outside any unit. It reads only what a unit kept: a caller that writes on one of the cards locks it, and the lock's read is the truth; one that only brings a card's reading (of its pulls) forward, as the flow's engine does, locks that reading alone.
