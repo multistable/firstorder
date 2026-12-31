@@ -14,7 +14,7 @@ use crate::empty::Empty;
 ///
 /// Expected behavior:
 /// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the migrations 1 to 17 and 19, each once;
-/// - the run after the migration 20 succeeds, and the history holds the migrations 1 to 18, each once;
+/// - the run after the migration 20 succeeds, and the history holds that one beside those, each once;
 /// - the last is `Corrupt`, saying that the migration 1 has changed since it ran.
 #[tokio::test]
 async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt() {
