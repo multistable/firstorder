@@ -15,7 +15,7 @@ use board_domain::{Asked, Author, Card, Standing, asked, decide, guard};
 use board_ports::{Facts, Read};
 use serde_json::Value;
 use wire::access::{Caller, OrganisationId, Permission};
-use wire::board::{ActorId, BoardId, CardId, Command, Holder, SIGNOFF};
+use wire::board::{ActorId, BoardId, CardId, Command, Holder, SIGNOFF, Seq};
 use wire::{Code, Open, Refusal, Time};
 
 use crate::commit::Sender;
@@ -34,6 +34,8 @@ pub(crate) struct Permitted<'a> {
     caller: &'a Caller,
     /// The card that a create says it grows out of, where its caller reads it: of any other, and of none, nothing is taken.
     from: Option<CardId>,
+    /// The line (of the log) that the turn which sent it began by, as the turn's own card holds it: none of any other caller.
+    began: Option<Seq>,
 }
 
 impl<'a> Permitted<'a> {
@@ -45,6 +47,11 @@ impl<'a> Permitted<'a> {
     /// Returns the card whose reporter a create takes: the one that it says it grows out of, where its caller reads it.
     pub(crate) const fn from(self) -> Option<CardId> {
         self.from
+    }
+
+    /// Returns the line (of the log) that the turn which sent the command began by, which caused what the command writes where it cites no words.
+    pub(crate) const fn began(self) -> Option<Seq> {
+        self.began
     }
 
     /// Returns the sort of the author of the words that the command cites, where the card holds them.
@@ -148,6 +155,7 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
         command,
         caller,
         from: None,
+        began: began(caller, card, own),
     };
     let resource = match resource(checking, card) {
         Ok(resource) => resource,
@@ -186,6 +194,12 @@ pub(crate) async fn permitted<'a, Unit, G: Grants<Unit>>(
     };
     let (unit, from) = asking.source(access, unit, named, from, on).await?;
     Ok((unit, Ok(Permitted { from, ..*sent })))
+}
+
+/// Returns the line (of the log) that `caller` began by, where it is a turn, as its own card holds it: `card`, which its command is sent to, or `own`, which was read for a create of its.
+fn began(caller: &Caller, card: Option<&Card>, own: Option<&Read>) -> Option<Seq> {
+    let mut cards = [card, self::card(own)].into_iter().flatten();
+    cards.find_map(|card| card.began(caller))
 }
 
 /// Returns the permissions that the check is asked for a command that asks `needs`; and, where no permission gives it, `card.read`, which says whether the card is hidden from its caller, with what whoever sees the card is refused.

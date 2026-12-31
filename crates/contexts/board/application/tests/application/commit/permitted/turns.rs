@@ -1,17 +1,100 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a turn is told: that another card is not its own, then that its attempt has ended, and only then what the check says of it, or of the person whose words it cites.
+//! What a turn is told: that another card is not its own, then that its attempt has ended, and only then what the check says of it, or of the person whose words it cites; and what a turn's lines name as their cause.
 
 use std::num::NonZeroU32;
 
+use board_infrastructure::PostgresStore;
+use board_ports::Line;
 use board_ports::suite::Stores as _;
+use firstorder_board_application::{Store as _, begin, finish, lock};
 use serde_json::json;
-use wire::Code;
 use wire::access::{Caller, Kind, Turn};
+use wire::board::{ActorId, PolicyNumber, Seq, Via};
+use wire::flow::{TurnNumber, TurnStarted};
+use wire::log::Event;
+use wire::{Code, Sample as _};
 
 use super::hidden::newer_line;
 use super::{Door, command, reporter, turn, written};
 use crate::commit::code;
-use crate::given::{caller, card, comment, comment_id, kept, sent, untaken};
+use crate::given::{caller, card, comment, comment_id, kept, platforms, sent, untaken};
+
+/// Writes on the card 1 that its first two turns started, as the engine does, through `store`, which is run as the platform's database role; and returns the line of each start.
+async fn started_twice(store: &PostgresStore) -> [Seq; 2] {
+    let first = TurnStarted::samples().swap_remove(0);
+    let second = TurnStarted {
+        turn: TurnNumber::FIRST.next(),
+        ..first.clone()
+    };
+    let lines = [first, second].map(|started| Line {
+        card: Some(card(1)),
+        event: Event::TurnStarted(started),
+        actor: ActorId::numbered(0xf001),
+        via: Via::Engine,
+        policy: PolicyNumber::new(NonZeroU32::MIN),
+        cause: None,
+    });
+    let unit = begin(store).await.unwrap();
+    let (unit, _) = lock(store, unit, card(1)).await.unwrap();
+    let (unit, _) = store.now(unit).await.unwrap();
+    let (unit, entries) = store.append(unit, &lines).await.unwrap();
+    finish(store, unit).await.unwrap();
+    [entries[0].seq, entries[1].seq]
+}
+
+/// Returns the cause of the last line of the card `n`.
+async fn last_cause(store: &PostgresStore, n: u8) -> Option<Seq> {
+    let unit = begin(store).await.unwrap();
+    let (unit, _) = lock(store, unit, card(n)).await.unwrap();
+    let (_, entries) = store.lines(unit, card(n)).await.unwrap();
+    entries.last().unwrap().cause
+}
+
+/// A line that a turn writes names, as its cause, the line that the turn itself began by, and so says which turn wrote it: on its own card and on a card that it creates; but where its command cites words, the words' line is the cause, as it is of anyone's. A person's line, which nothing caused, names none.
+///
+/// Scenario: an engineer creates the card 1, in intake, and comments on it; the engine writes that the card's first turn started, and then its second. The second, a live investigation's, comments on the card, creates the card 2 on its board, and moves its own card into dropped citing the engineer's comment. The first, which is live too, had commented before.
+///
+/// Expected behavior:
+/// - the engineer's comment has no cause;
+/// - the first turn's comment names the first start, and the second's comment, and its card's creation, the second;
+/// - the move names the line of the engineer's comment.
+#[tokio::test]
+async fn a_turns_lines_name_the_line_that_it_began_by() {
+    let empty = kept(&["main"]).await;
+    let door = Door::on(empty.store(), &["main"]);
+    let store = &door.store;
+    sent(store, card(1), &untaken(1), "create-1").await.unwrap();
+    let words = sent(store, card(1), &comment(1, "Drop it."), "words")
+        .await
+        .unwrap();
+    let of_a_person = last_cause(store, 1).await;
+    let starts = started_twice(&platforms(&empty)).await;
+    let first = Caller::Turn(turn(Kind::Investigate, 1));
+    let second = Caller::Turn(Turn {
+        number: TurnNumber::FIRST.next(),
+        ..turn(Kind::Investigate, 1)
+    });
+    let dropping = command("move", &json!({ "to": "dropped", "cites": comment_id(1) }));
+
+    let mut causes = Vec::new();
+    for (caller, n, command, key) in [
+        (&first, 1, comment(2, "Reading."), "first"),
+        (&second, 1, comment(3, "Read."), "second"),
+        (&second, 2, untaken(2), "creates"),
+        (&second, 1, dropping, "drops"),
+    ] {
+        door.commits(caller, card(n), &command, key, None)
+            .await
+            .unwrap();
+        causes.push(last_cause(store, n).await);
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(of_a_person, None);
+    let [began_first, began_second] = starts.map(Some);
+    let cited = words.seqs.first().copied();
+    assert_eq!(causes, [began_first, began_second, began_second, cited]);
+}
 
 /// A turn that cites a person's words for an acceptance is judged on what that person holds, and not on what its kind does: an engineer's words accept the card, a reporter's do not, and one that cites nobody is told that the act is a person's own.
 ///

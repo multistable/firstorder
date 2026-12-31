@@ -70,6 +70,7 @@ pub(crate) fn card() -> Card {
         asks: BTreeMap::new(),
         checks: Vec::new(),
         brief: None,
+        turns: BTreeMap::new(),
     }
 }
 

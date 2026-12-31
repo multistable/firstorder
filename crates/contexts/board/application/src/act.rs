@@ -255,7 +255,7 @@ pub(crate) async fn body<S: Store>(
     Ok((unit, Ok(entries)))
 }
 
-/// Returns what `acting` writes, each with the line (of the log) that caused it, decided on `board` with `number`, the store's `facts` and the unit's time `now`, or its refusal; what the platform found is decided by nothing, and written as given. What a command writes is caused by the words that it cites, as `facts` says.
+/// Returns what `acting` writes, each with the line (of the log) that caused it, decided on `board` with `number`, the store's `facts` and the unit's time `now`, or its refusal; what the platform found is decided by nothing, and written as given. What a command writes is caused by the words that it cites, as `facts` says, and else, where a turn sent it, by the line that the turn began by.
 ///
 /// # Errors
 ///
@@ -268,7 +268,14 @@ fn decided(
     facts: Facts,
     now: Time,
 ) -> Result<Result<Vec<Caused>, Box<Refusal>>, Failure> {
-    let cause = facts.cause;
+    let cause = facts.cause.or_else(|| match acting {
+        Acting::Command(permitted) => permitted.began(),
+        Acting::Own {
+            card: _,
+            own: _,
+            actor: _,
+        } => None,
+    });
     let written = match acting {
         Acting::Command(permitted) => {
             let (card, command, caller) = permitted.parts();

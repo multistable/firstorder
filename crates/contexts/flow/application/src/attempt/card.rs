@@ -81,6 +81,7 @@ where
         actor: NOBODY,
         kind,
         card: bearer.attempt.card,
+        number: bearer.attempt.turn,
         // Said before it is known, since what is read is told only where the attempt is live.
         live: true,
     };

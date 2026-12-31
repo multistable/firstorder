@@ -114,6 +114,7 @@ pub(crate) fn turn(kind: Kind, attempt: Attempt) -> Caller {
         actor: id(50),
         kind,
         card: card_id(),
+        number: wire::flow::TurnNumber::FIRST,
         live: attempt == Attempt::Live,
     })
 }
