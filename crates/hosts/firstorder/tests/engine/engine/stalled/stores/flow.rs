@@ -163,8 +163,9 @@ impl<S: flow_ports::Cell> flow_ports::Cell for Stalled<S> {
         self.stall.through("claim", self.store.claim()).await
     }
 
-    async fn renew(&self, number: LeaseNumber) -> Result<Option<Time>, Flow> {
-        self.stall.through("renew", self.store.renew(number)).await
+    async fn renew(&self, number: LeaseNumber, failed_beats: u32) -> Result<Option<Time>, Flow> {
+        let acting = self.store.renew(number, failed_beats);
+        self.stall.through("renew", acting).await
     }
 
     async fn give_back(&self, number: LeaseNumber) -> Result<(), Flow> {

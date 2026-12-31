@@ -10,7 +10,7 @@ use std::time::Duration;
 
 use axum::Router;
 use axum::routing::get;
-use flow_application::hold_lease;
+use flow_application::{hold_lease, renew_lease};
 use flow_infrastructure::{PostgresCell, PostgresFleet};
 use pg::{TestDatabase, Timeouts};
 use tokio::net::TcpListener;
@@ -21,19 +21,26 @@ use super::mounts::mounted;
 use super::{LOOPBACK, WAIT, connected, fresh, fresh_with};
 use crate::serve::metrics::{LIMIT, beside, router};
 
-/// What the metrics say before the number of the gauge, with a space after the gauge's name.
+/// What the metrics say before the number of the first gauge, with a space after that gauge's name.
 const BEFORE: &str = "\
 # HELP firstorder_engine_lease_end_timestamp_seconds The time at which the engine's lease runs out, in seconds since the start of 1970 in UTC. It is by the database's clock. It is 0 where no engine ever had the lease.
 # TYPE firstorder_engine_lease_end_timestamp_seconds gauge
 firstorder_engine_lease_end_timestamp_seconds ";
 
+/// What the metrics say between the first gauge's number and the second's, with a space after the second gauge's name.
+const BETWEEN: &str = "
+# HELP firstorder_engine_failed_beats How many of the engine's beats failed, one after another, as it stood at the last renewal of its lease. A whole beat takes it to 0 at the next renewal, and a claim of the lease begins it at 0.
+# TYPE firstorder_engine_failed_beats gauge
+firstorder_engine_failed_beats ";
+
 /// An answer: its status, its media type where it has one, and its body.
 type Answer = (u16, Option<String>, String);
 
-/// Returns the answer of the metrics where the lease runs out at `seconds`, or 0 where no engine ever had it.
-fn gauge(seconds: i64) -> Answer {
+/// Returns the answer of the metrics where the lease runs out at `seconds`, or 0 where no engine ever had it, and `failed_beats` of the engine's beats failed, one after another.
+fn gauges(seconds: i64, failed_beats: u32) -> Answer {
     let media_type = "text/plain; version=0.0.4".to_owned();
-    (200, Some(media_type), format!("{BEFORE}{seconds}\n"))
+    let body = format!("{BEFORE}{seconds}{BETWEEN}{failed_beats}\n");
+    (200, Some(media_type), body)
 }
 
 /// Returns an answer of `status` with no media type and no body.
@@ -89,8 +96,9 @@ async fn answer(listen: SocketAddr, path: &'static str) -> Answer {
 /// Scenario: on a test database, the metrics are asked for where no engine has claimed the lease; then the platform's database role claims it at 20 December 2026, 10:00:00 UTC, by the clock that the test gives its database, and they are asked for again.
 ///
 /// Expected behavior:
-/// - each answer is 200, in plain text of version 0.0.4, and is one gauge, with its lines of help and of type;
-/// - the gauge is 0, and then 1797760845, which is 45 s after the claim, in seconds since 1970, whatever the time of the test's own machine.
+/// - each answer is 200, in plain text of version 0.0.4, and is two gauges, each with its lines of help and of type;
+/// - the first gauge is 0, and then 1797760845, which is 45 s after the claim, in seconds since 1970, whatever the time of the test's own machine;
+/// - the second is 0 both times.
 #[tokio::test]
 async fn the_metrics_say_when_the_lease_runs_out_and_0_where_no_engine_ever_had_it() {
     let test = fresh().await;
@@ -106,8 +114,36 @@ async fn the_metrics_say_when_the_lease_runs_out_and_0_where_no_engine_ever_had_
     test.remove().await.unwrap();
 
     assert!(matches!(claimed, Ok(Some(_))), "{claimed:?}");
-    assert_eq!(never, gauge(0));
-    assert_eq!(stands, gauge(1_797_760_845));
+    assert_eq!(never, gauges(0, 0));
+    assert_eq!(stands, gauges(1_797_760_845, 0));
+}
+
+/// The metrics say how many of the engine's beats failed, one after another, as the last renewal of its lease wrote it, beside when that lease runs out.
+///
+/// Scenario: on a test database, the platform's database role claims the lease at 20 December 2026, 10:00:00 UTC, by the clock that the test gives its database, and renews it by that clock, after 3 failed beats; the metrics are asked for; it renews it once more, after none, and they are asked for again.
+///
+/// Expected behavior:
+/// - both renewals renew the lease;
+/// - the second gauge is 3, and then 0, and the first 1797760845 both times.
+#[tokio::test]
+async fn the_metrics_say_how_many_beats_failed_as_the_last_renewal_wrote_it() {
+    let test = fresh().await;
+    let platform = test.as_role(TestDatabase::ROLES.platform).unwrap();
+    let cell = PostgresCell::new(platform.fixed(1_797_760_800_000_000));
+    let lease = hold_lease(&cell, None).await.unwrap().unwrap();
+    let failing = renew_lease(&cell, lease.number, 3).await;
+
+    let (failed, whole, after) = scraped(reading(&test, LIMIT), async |listen| {
+        let failed = answer(listen, "/metrics").await;
+        let whole = renew_lease(&cell, lease.number, 0).await;
+        (failed, whole, answer(listen, "/metrics").await)
+    })
+    .await;
+    test.remove().await.unwrap();
+
+    assert_eq!([failing, whole], [Ok(Some(lease)), Ok(Some(lease))]);
+    assert_eq!(failed, gauges(1_797_760_845, 3));
+    assert_eq!(after, gauges(1_797_760_845, 0));
 }
 
 /// Where the database is gone, the metrics answer 503 and no number, never the last that they knew.
@@ -115,7 +151,7 @@ async fn the_metrics_say_when_the_lease_runs_out_and_0_where_no_engine_ever_had_
 /// Scenario: on a test database whose lease the platform's database role has claimed at 20 December 2026, 10:00:00 UTC, the metrics are asked for; the test database is then removed, and they are asked for again.
 ///
 /// Expected behavior:
-/// - the first answer is the gauge, at 1797760845;
+/// - the first answer is the two gauges, at 1797760845 and 0;
 /// - the second is 503, with no body.
 #[tokio::test]
 async fn the_metrics_answer_503_and_no_number_once_the_database_is_gone() {
@@ -131,7 +167,7 @@ async fn the_metrics_answer_503_and_no_number_once_the_database_is_gone() {
     })
     .await;
 
-    assert_eq!(before, gauge(1_797_760_845));
+    assert_eq!(before, gauges(1_797_760_845, 0));
     assert_eq!(after, bare(503));
 }
 

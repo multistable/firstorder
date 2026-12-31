@@ -33,7 +33,7 @@ pub enum Code {
     NoCheck,
     /// The card carries no tag of this id.
     NoTag,
-    /// The address names no organisation of the caller's: it is another's, none has that id, or the text is no organisation's id. Which it was is never said.
+    /// The address names no organisation of the caller's: it is another's, none has that id, or the text is no organisation's id. Which it was is never said. Or a command that works on the database itself names one that the database does not keep, or keeps as removed.
     NoOrganisation,
     /// The address names no pool that its organisation has: it is another's, none has that id, or the text is no id; or the request's token is of another pool of the organisation. Which it was is never said.
     NoPool,
@@ -81,7 +81,7 @@ pub enum Code {
     DatabaseDown,
     /// A write would make an object whose id another object holds already.
     AlreadyExists,
-    /// The making of an organisation was sent with a first token, and its answer was lost: the organisation may have been made and its token kept, or nothing was kept, and which it was is not known. The token's file is left, so the same line again is refused for that file: list the organisations first, to see whether it was made.
+    /// The making of an organisation with a first token, or of an automation, was sent, and its answer was lost: it may have been made and its token kept, or nothing was kept, and which it was is not known. The token's file is left, and the same line again makes nothing while that file is there: the fix says how to see which it was.
     AnswerLost,
     /// The request shows no token of ours that its endpoint takes and the program keeps: none, one that does not read as a token, one of another type than the endpoint takes, or one that the program does not know. Or, at an endpoint that takes the forge's signature in a token's place, it carries none, or one that is not the forge's of the body that arrived.
     NotSignedIn,
@@ -169,7 +169,7 @@ pub enum Code {
     NoRoute,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each where it is.
     Invalid,
-    /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made.
+    /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made. Or a member's invitation was sent, and its answer was lost, which `reason` says, `invitation_lost`: the file of its code is removed, and the same line again makes another code.
     Away,
     /// The program failed, and its trace says where.
     Bug,

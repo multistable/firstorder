@@ -38,8 +38,10 @@ async fn a_claim_and_a_renewal_read_the_time_after_the_fleets_lock() {
         .fence(empty.begin(at(50, 0)).await, lease.number)
         .await
         .unwrap();
-    let (renewal, renewal_read) =
-        tokio::join!(on_the_clock.renew(lease.number), meanwhile(&empty, fencing));
+    let (renewal, renewal_read) = tokio::join!(
+        on_the_clock.renew(lease.number, 0),
+        meanwhile(&empty, fencing)
+    );
     let renewed = renewal.unwrap();
 
     let fencing = store

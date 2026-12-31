@@ -30,6 +30,10 @@ pub(crate) const ORG_INVITE: &str = include_str!("../../../../contracts/org-invi
 /// The schema of `org list`, as the repository holds it.
 pub(crate) const ORG_LIST: &str = include_str!("../../../../contracts/org-list.json");
 
+/// The schema of `automation create`, as the repository holds it.
+pub(crate) const AUTOMATION_CREATE: &str =
+    include_str!("../../../../contracts/automation-create.json");
+
 /// The schema of the log's entries, as the repository holds it.
 pub(crate) const EVENTS: &str = include_str!("../../../../contracts/events.json");
 

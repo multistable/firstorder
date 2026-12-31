@@ -161,7 +161,7 @@ impl Empty {
             .collect())
     }
 
-    /// Keeps `actor` as an automation's in the organisation `id`, as the migrations' database role, as no call of the store does yet, so that a test keeps a token for it.
+    /// Keeps `actor` as an automation's in the organisation `id`, as the migrations' database role, and no id of the automation's, so that a store run as another keeps a token for it.
     ///
     /// # Errors
     ///
