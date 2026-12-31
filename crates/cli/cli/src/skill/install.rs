@@ -46,13 +46,16 @@ fn answer(version: &str) -> Envelope<SkillInstalled> {
 ///
 /// # Errors
 ///
-/// `usage`, where the working folder is no repository's root, where the page that stands there is none that a program wrote or was changed since, or where the system reads or writes no file there; the file is left as it was, but where the system failed as it was written.
+/// `usage`, where the working folder is no repository's root, where a link leads the skill's file out of it, where the page that stands there is none that a program wrote or was changed since, or where the system reads or writes no file there; the file is left as it was, but where the system failed as it was written.
 fn installed(version: &str) -> Result<SkillInstalled, Box<Refused>> {
     if !Path::new(".git").exists() {
         return Err(Refused::usage(
             "This folder is no repository's root: it holds no `.git`.",
             "Run `skill install` at the root of the repository that the agent works in.",
         ));
+    }
+    if leads_out().map_err(|error| failed(&error))? {
+        return Err(elsewhere());
     }
     let replaced = match fs::read_to_string(FILE) {
         Ok(text) => Some(version_of(&text).ok_or_else(changed)?.to_owned()),
@@ -73,6 +76,22 @@ fn installed(version: &str) -> Result<SkillInstalled, Box<Refused>> {
     })
 }
 
+/// Returns whether a link leads the skill's file out of the working folder: whether the nearest part of its path that stands there, with every link followed, is none of that folder's. What does not stand yet is made below that part, so it lies where the part does; a link that leads nowhere is no part that stands, and the system makes nothing through one.
+///
+/// # Errors
+///
+/// What the system says of a part of the path that it does not follow, but that nothing stands there.
+fn leads_out() -> io::Result<bool> {
+    let root = fs::canonicalize(".")?;
+    for part in root.join(FILE).ancestors() {
+        match fs::canonicalize(part) {
+            Err(error) if error.kind() == ErrorKind::NotFound => {}
+            stands => return Ok(!stands?.starts_with(&root)),
+        }
+    }
+    Ok(false)
+}
+
 /// Writes `page` to the skill's file, which it makes, with each folder above it that is not there; a file that came to stand there meanwhile is not written over.
 ///
 /// # Errors
@@ -81,6 +100,18 @@ fn installed(version: &str) -> Result<SkillInstalled, Box<Refused>> {
 fn new(page: &str) -> io::Result<()> {
     fs::create_dir_all(FOLDER)?;
     File::create_new(FILE)?.write_all(page.as_bytes())
+}
+
+/// Returns the refusal of a file that a link leads out of the repository, where another repository, or a person's own agent, may read it.
+fn elsewhere() -> Box<Refused> {
+    let message = format!(
+        "`{FILE}` lies outside this repository: it, or a folder above it, is a link that leads out."
+    );
+    Refused::usage(
+        &message,
+        "Ask whoever made the link whether a file or a folder of the repository's own may take its place; only then put one there, and run `skill install` again.",
+    )
+    .told([("file", Value::from(FILE))])
 }
 
 /// Returns the refusal of a page that stands there and is not the program's to write over. Its fix asks nobody to delete it, since it may be a person's work.

@@ -25,8 +25,8 @@ const FILE: &str = ".claude/skills/using-the-board/SKILL.md";
 /// The version of the program that the tests run, which stamps what it writes.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// A page as a program of version 0.0.9 wrote it. Its digest is worked out apart from the program, by `shasum -a 256` of the same page with an empty stamp, so that a program which takes digests another way knows none of the pages written before it, and fails here.
-const OLDER: &str = "---\nname: using-the-board\nmetadata: {firstorder: \"0.0.9 61001080b1f6\"}\n---\n\nThe words of an older version.\n";
+/// A page as a program of version 0.0.9 wrote it. Its digest is worked out apart from the program, by `shasum -a 256` of the same page with `0.0.9` alone in its stamp, so that a program which takes digests another way knows none of the pages written before it, and fails here.
+const OLDER: &str = "---\nname: using-the-board\nmetadata: {firstorder: \"0.0.9 1ec8306ccad3\"}\n---\n\nThe words of an older version.\n";
 
 /// Returns a new folder of the test's own, named `name`, with nothing in it.
 fn folder(name: &str) -> PathBuf {
@@ -125,7 +125,7 @@ fn a_page_of_another_version_gives_way() {
 
 /// A page that somebody changed, or that no program wrote, is refused and left as it was.
 ///
-/// Scenario: a repository holds, in turn, this program's page with a line more at its end, a page of version 0.0.9 with one word changed, one whose stamp is empty, and one with no stamp; the program runs `skill install` over each.
+/// Scenario: a repository holds, in turn, this program's page with a line more at its end, a page of version 0.0.9 with one word changed, one with the version in its stamp alone changed, one whose stamp is empty, and one with no stamp; the program runs `skill install` over each.
 ///
 /// Expected behavior:
 /// - each is refused `usage`, exits 2, names the file in its details, and says whom to ask before the page goes;
@@ -135,7 +135,8 @@ fn a_page_that_somebody_changed_is_left_as_it_was() {
     let pages = [
         format!("{}\nRun our own checks too.\n", shown()),
         OLDER.replace("older", "elder"),
-        OLDER.replace("0.0.9 61001080b1f6", ""),
+        OLDER.replace("0.0.9", "9.9.9"),
+        OLDER.replace("0.0.9 1ec8306ccad3", ""),
         "---\nname: using-the-board\n---\n\nOur own words.\n".to_owned(),
     ];
 
@@ -188,6 +189,90 @@ fn a_folder_that_is_no_repositorys_root_is_refused() {
         assert_eq!(exit, Some(2));
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
     }
+}
+
+/// Asserts that `skill install`, run in `root`, is refused as leading out of the repository.
+fn assert_leads_out(root: &Path) {
+    let (exit, answer) = installed(root);
+
+    assert_eq!(answer["error"]["code"], "usage", "{answer}");
+    assert_eq!(
+        answer["error"]["message"],
+        format!(
+            "`{FILE}` lies outside this repository: it, or a folder above it, is a link that leads out."
+        )
+    );
+    assert_eq!(answer["error"]["details"], json!({"file": FILE}));
+    assert_eq!(
+        answer["fix"],
+        "Ask whoever made the link whether a file or a folder of the repository's own may take its place; only then put one there, and run `skill install` again."
+    );
+    assert_eq!(exit, Some(2));
+}
+
+/// A folder that is a link out of the repository is not written into.
+///
+/// Scenario: the program runs `skill install` in three repositories, in which `.claude`, `.claude/skills` and the skill's own folder, in turn, is a link to an empty folder that stands beside the repository.
+///
+/// Expected behavior:
+/// - each is refused `usage`, exits 2, names the file in its details, and says whom to ask before the link goes;
+/// - the folder that the link leads to stays empty.
+#[test]
+fn a_folder_that_links_out_of_the_repository_is_refused() {
+    for linked in [".claude", ".claude/skills", FOLDER] {
+        let outside = folder("a folder outside");
+        let root = repository("a folder that links out");
+        let link = root.join(linked);
+        fs::create_dir_all(link.parent().unwrap()).unwrap();
+        symlink(&outside, &link).unwrap();
+
+        assert_leads_out(&root);
+
+        assert_eq!(fs::read_dir(&outside).unwrap().count(), 0, "{linked}");
+    }
+}
+
+/// A file that is a link out of the repository is not written over, though a program wrote the page that it leads to.
+///
+/// Scenario: a repository's skill file is a link to a page of version 0.0.9 that stands beside the repository, and the program runs `skill install` there.
+///
+/// Expected behavior:
+/// - it is refused `usage`, exits 2, names the file in its details, and says whom to ask before the link goes;
+/// - the page that the link leads to holds what it held.
+#[test]
+fn a_file_that_links_out_of_the_repository_is_refused() {
+    let outside = folder("a file outside").join("SKILL.md");
+    fs::write(&outside, OLDER).unwrap();
+    let root = repository("a file that links out");
+    fs::create_dir_all(root.join(FOLDER)).unwrap();
+    symlink(&outside, root.join(FILE)).unwrap();
+
+    assert_leads_out(&root);
+
+    assert_eq!(fs::read_to_string(&outside).unwrap(), OLDER);
+}
+
+/// A folder that is a link to another of the same repository is written into, since an agent of the repository finds the page there.
+///
+/// Scenario: in a repository whose `.claude/skills` is a link to its own `.agents/skills`, the program runs `skill install`, and then once more.
+///
+/// Expected behavior:
+/// - each exits 0, and says what it says where no link stands;
+/// - the page stands in `.agents/skills`, as `skill show` gives it.
+#[test]
+fn a_link_that_stays_in_the_repository_is_followed() {
+    let root = repository("a link that stays inside");
+    fs::create_dir_all(root.join(".agents/skills")).unwrap();
+    fs::create_dir(root.join(".claude")).unwrap();
+    symlink("../.agents/skills", root.join(".claude/skills")).unwrap();
+
+    let first = installed(&root);
+    let second = installed(&root);
+
+    assert_eq!(first, (Some(0), written(None)));
+    assert_eq!(second, (Some(0), written(Some(VERSION))));
+    let page = root.join(".agents/skills/using-the-board/SKILL.md");
+    assert_eq!(fs::read_to_string(page).unwrap(), shown());
 }
 
 /// A file that the program cannot read, or cannot make, is refused with what the system says, and nothing is written elsewhere in its place.

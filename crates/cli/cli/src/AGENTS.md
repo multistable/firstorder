@@ -19,7 +19,7 @@ Owns:
 - **`up`**: the command that brings the program up on one machine, as its sentence says whole.
 - **`feed`**: the command that reads one page (of the feed), at most as many items as `--limit` says, and says where the next begins.
 - **skill (of the program)**: a page that the program carries and that teaches an agent to work by it, which `skill show` gives and `skill install` writes into a repository.
-- **stamp (of a skill)**: the version of the program that wrote a skill's page, with a digest of the page, by which `skill install` tells whether it was changed since.
+- **stamp (of a skill)**: the version of the program that wrote a skill's page, and a digest of the page with that version, by which `skill install` tells whether either was changed since.
 - **card commands**: the group `card`, each one call of the client, naming a card by its id or key, but `card list`, which lists a page of the open ones, as board's law 69 says, those of a hidden board only where `--board` names it. One that writes sends the board's command of its name, or `set-owner` by `card assign --owner`, under `--key`'s key, else a new one from `Keys`, printed; the same line under the same key is the same command, and a `create` whose id another key's card holds is refused `duplicate`.
 - **ask commands**: the group `ask`, which reads: `ask list`, a page of the asks that wait for the caller, or of every one that waits on `--card`, as board's law 71 says; and `ask show`, one ask of a card, as the card's view tells it. A card command puts an ask, answers it or withdraws it.
 

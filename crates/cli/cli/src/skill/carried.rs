@@ -15,23 +15,25 @@ const OPENS: &str = "\nmetadata: {firstorder: \"";
 /// What stands after a stamp in a page, its line's end.
 const CLOSES: &str = "\"}\n";
 
-/// Returns the skill's page as the program of `version` writes it: stamped with that version, a space and the digest of the page as it stands with no stamp.
+/// Returns the skill's page as the program of `version` writes it: stamped with that version, a space and the digest of the page as it stands with the version alone in its stamp.
 pub(crate) fn page(version: &str) -> String {
-    let stamp = format!("{version} {}", digest(PAGE));
-    PAGE.replacen(
-        &format!("{OPENS}{CLOSES}"),
-        &format!("{OPENS}{stamp}{CLOSES}"),
-        1,
-    )
+    let stamped = |stamp: &str| {
+        PAGE.replacen(
+            &format!("{OPENS}{CLOSES}"),
+            &format!("{OPENS}{stamp}{CLOSES}"),
+            1,
+        )
+    };
+    stamped(&format!("{version} {}", digest(&stamped(version))))
 }
 
-/// Returns the version of the program that wrote `text`, where it stands as that program wrote it, whichever words its page then held; none where it was changed since, or no program wrote it.
+/// Returns the version of the program that wrote `text`, where it stands as that program wrote it, whichever words its page then held; none where it was changed since, its version among the rest, or no program wrote it.
 pub(crate) fn version_of(text: &str) -> Option<&str> {
     let (before, rest) = text.split_once(OPENS)?;
     let (stamp, after) = rest.split_once(CLOSES)?;
     let (version, written) = stamp.split_once(' ')?;
-    let unstamped = format!("{before}{OPENS}{CLOSES}{after}");
-    (digest(&unstamped) == written).then_some(version)
+    let undigested = format!("{before}{OPENS}{version}{CLOSES}{after}");
+    (digest(&undigested) == written).then_some(version)
 }
 
 /// Returns the digest that a stamp holds of `page`: the first 12 digits of its SHA-256, written in hexadecimal.
