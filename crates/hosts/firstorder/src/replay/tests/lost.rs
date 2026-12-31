@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The replay whose connection goes while it reads an organisation.
+//! The replay whose database cannot be reached, or whose connection goes while it reads an organisation.
 
 use serde_json::json;
 use wire::Code;
@@ -7,6 +7,7 @@ use wire::Code;
 use super::{cards_of, organisation, replayed, three_organisations};
 use crate::handed::address;
 use crate::refused::parts;
+use crate::unreached::NOWHERE;
 
 /// Puts a view in the place of the table of the cards, by which Postgres ends the session that reads a card of `beta`, and which gives every other organisation's cards as the table holds them.
 const ENDS_AT_BETA: &str = "ALTER TABLE cards RENAME TO kept_cards;
@@ -44,4 +45,23 @@ async fn a_connection_lost_in_an_organisations_replay_is_away_and_names_it() {
         )
     );
     assert!(fix.contains("run `dev replay` again"), "{fix}");
+}
+
+/// A database that cannot be reached is `away`, and its fix says to run `dev replay` again.
+///
+/// Scenario: a database whose socket's folder does not exist is replayed.
+///
+/// Expected behavior:
+/// - the refusal is `away`, whose fix names `dev replay`, and whose details name the database by its socket's folder and its name.
+#[tokio::test]
+async fn a_replay_whose_database_cannot_be_reached_is_away_and_offered_again() {
+    let refused = replayed(NOWHERE).await.err().unwrap();
+
+    let (code, _, fix, details) = parts(&refused);
+    assert_eq!(code, Code::Away);
+    assert!(fix.contains("run `dev replay` again"), "{fix}");
+    assert_eq!(
+        details,
+        json!({"database": "/firstorder-no-such-folder/firstorder"})
+    );
 }

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# A client's id written as a bare number, which may be written back in another form: the issuer
+# knows the front by a text, and by no other.
+# Helm says: at '/front/signIn/client': got number, want string
+front:
+  signIn:
+    issuer: https://id.example
+    client: 1234567890
+    outside:
+      - cidr: 203.0.113.0/28

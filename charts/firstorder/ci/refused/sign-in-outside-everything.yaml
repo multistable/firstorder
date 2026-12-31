@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Every address for the front to reach its issuer in, the node's metadata address among them.
+# Helm says: at '/front/signIn/outside/0': missing property 'except'
+front:
+  signIn:
+    issuer: https://id.example
+    client: cell
+    outside:
+      - cidr: 0.0.0.0/0
