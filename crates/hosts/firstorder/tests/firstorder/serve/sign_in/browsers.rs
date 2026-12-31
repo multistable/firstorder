@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 use std::net::SocketAddr;
 
-use access_api::BACK;
+use access_api::{BACK, LOGIN};
 use access_application::{SignInSecret, SignIns as _, signed_in_as};
 use access_infrastructure::bound;
 use access_infrastructure::testing::issuer::{CLIENT, Signer, StandIn};
@@ -37,7 +37,7 @@ pub(super) const SUBJECT: &str = "the-subject-of-grace";
 /// The program, with all that a person signs in to it by.
 pub(super) struct Cell {
     /// The database, until a test takes it from the program.
-    test: Option<TestDatabase>,
+    pub(super) test: Option<TestDatabase>,
     /// The first admin of `acme`, Grace.
     pub(super) admin: ActorId,
     /// The code of her invitation.
@@ -196,6 +196,16 @@ impl Browser {
     pub(super) fn asks(&mut self, cell: &Cell) -> Sent {
         let begun = self.goes(cell, "/v1/login?org=acme");
         Sent::read(begun.location())
+    }
+
+    /// Signs Grace in to `acme` for the first time, by the code of her invitation, and returns what it holds of her sign-in.
+    pub(super) async fn signs_grace_in(&mut self, cell: &Cell) -> String {
+        let code = json!({"organisation": "acme", "code": cell.code}).to_string();
+        let (_, begun) = self.calls(cell, LOGIN, &code).json();
+        let sent = Sent::read(begun["result"]["address"].as_str().unwrap());
+        cell.gives(&cell.says_of_grace(&sent).await);
+        self.goes(cell, &sent.back("one"));
+        self.cookie(SIGN_IN).unwrap().to_owned()
     }
 }
 

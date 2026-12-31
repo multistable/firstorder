@@ -4,6 +4,7 @@
 use access_api::{LOGIN, LOGOUT};
 use access_infrastructure::testing::issuer::EXCHANGE;
 use serde_json::json;
+use wire::board::ActorId;
 
 use super::browsers::{Browser, Cell, PUBLIC, REQUEST, SIGN_IN, SUBJECT, Sent};
 
@@ -152,12 +153,8 @@ async fn an_organisation_that_is_not_there_is_answered_as_one_that_is() {
 async fn a_page_of_another_site_signs_nobody_out_and_begins_nothing() {
     let cell = Cell::of("another site").await;
     let mut browser = Browser::default();
+    let held = browser.signs_grace_in(&cell).await;
     let code = json!({"organisation": "acme", "code": cell.code}).to_string();
-    let (_, begun) = browser.calls(&cell, LOGIN, &code).json();
-    let sent = Sent::read(begun["result"]["address"].as_str().unwrap());
-    cell.gives(&cell.says_of_grace(&sent).await);
-    browser.goes(&cell, &sent.back("one"));
-    let held = browser.cookie(SIGN_IN).unwrap().to_owned();
 
     let elsewhere = [("Sec-Fetch-Site", "cross-site"), ("Origin", PUBLIC)];
     let refused = [
@@ -184,4 +181,39 @@ async fn a_page_of_another_site_signs_nobody_out_and_begins_nothing() {
     }
     assert_eq!(still, Some(admin));
     assert_eq!((out.json().0, after), (200, None));
+}
+
+/// Keeps Alan as a second member of `acme`, whom Grace's issuer knows too, and who signed in before.
+const ALAN: &str = "INSERT INTO actors (org, id, kind, email) VALUES
+        ('acme', '00000000-0000-0000-0000-000000000001', 'person', 'alan@example.com');
+    INSERT INTO members (org, actor) VALUES ('acme', '00000000-0000-0000-0000-000000000001');
+    INSERT INTO member_bindings (org, member, issuer, subject, since)
+        SELECT org, '00000000-0000-0000-0000-000000000001', issuer, 'alan', since
+        FROM member_bindings";
+
+/// A browser that is signed in, and that a page of another site has begin again, is signed in as whoever is signed in at the issuer in it by then, who may be another member.
+///
+/// Scenario: Grace is signed in from a browser that Alan, another member, shares; a link of another site has it begin to sign in again, and the issuer says that Alan is there.
+///
+/// Expected behavior:
+/// - the browser holds a sign-in of Alan's, in the place of Grace's, which stands still.
+#[tokio::test]
+async fn a_browser_is_signed_in_as_whoever_is_at_the_issuer_in_it() {
+    let cell = Cell::of("shared browser").await;
+    let mut browser = Browser::default();
+    let hers = browser.signs_grace_in(&cell).await;
+    cell.test.as_ref().unwrap().kept(ALAN).await.unwrap();
+
+    let sent = browser.asks(&cell);
+    let mut claims = cell.says_of_grace(&sent).await;
+    claims["sub"] = json!("alan");
+    claims["email"] = json!("alan@example.com");
+    cell.gives(&claims);
+    browser.goes(&cell, &sent.back("two"));
+    let his = browser.cookie(SIGN_IN).unwrap();
+    let whom = [cell.whom(his).await, cell.whom(&hers).await];
+    let grace = cell.admin;
+    cell.told().await;
+
+    assert_eq!(whom, [Some(ActorId::numbered(1)), Some(grace)]);
 }
