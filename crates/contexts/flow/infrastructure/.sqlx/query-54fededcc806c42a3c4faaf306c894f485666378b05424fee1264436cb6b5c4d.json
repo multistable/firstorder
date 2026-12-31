@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT runner IS NOT NULL AS \"claimed!\", lapsed_at IS NOT NULL AS \"lapsed!\",\n                (extract(epoch FROM heard_at) * 1000000)::bigint AS heard,\n                (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped\n            FROM attempts WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4 FOR SHARE",
+  "query": "SELECT runner IS NOT NULL AS \"claimed!\", lapsed_at IS NOT NULL AS \"lapsed!\",\n                (extract(epoch FROM heard_at) * 1000000)::bigint AS heard,\n                (extract(epoch FROM stopped_at) * 1000000)::bigint AS stopped,\n                spend\n            FROM attempts WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -26,6 +26,17 @@
         "name": "stopped",
         "type_info": "Int8",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "spend",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "attempts",
+            "name": "spend"
+          }
+        }
       }
     ],
     "parameters": {
@@ -40,8 +51,9 @@
       null,
       null,
       null,
-      null
+      null,
+      true
     ]
   },
-  "hash": "254d2f8a5f6a9bcca8faa06d03c25f60300685484ba8786494529e23fd488410"
+  "hash": "54fededcc806c42a3c4faaf306c894f485666378b05424fee1264436cb6b5c4d"
 }

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "What the endpoints of a turn host answer it, each a definition: `OrderAnswered`, the whole answer that holds the work order of the attempt that it runs, beside `Refused`, that of a request that was refused.",
+  "description": "What the endpoints of a turn host take and answer, each a definition: `ReportCall` and `EndCall`, what `report` and `end` take; and, named for each endpoint, the whole answer that it writes: `OrderAnswered`, which holds the work order of the attempt that the turn host runs, `ReportAnswered` and `EndAnswered`, beside `Refused`, that of a request that was refused.",
   "title": "TurnHost",
   "$defs": {
     "HandedOrder": {
@@ -91,6 +91,228 @@
         },
         "result": {
           "$ref": "#/$defs/HandedOrder",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "Doing": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "What a turn does now, as its agent last noted it: a text of 1 to 200 characters, in the agent's own words, which nothing in the program reads as an instruction."
+    },
+    "Spend": {
+      "type": "object",
+      "properties": {
+        "usd_micros": {
+          "$ref": "#/$defs/UsdMicros",
+          "description": "The cost, in millionths of a US dollar."
+        }
+      },
+      "required": [
+        "usd_micros"
+      ],
+      "description": "What a turn, or one attempt of it, is known to have cost. In `turn.ended` it is the whole turn's, over all of its attempts. In `attempt.lost`, and in what an attempt's end tells the program, it is that attempt's alone, and holds nothing of what the attempts before it spent, since the program adds those."
+    },
+    "UsdMicros": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 0,
+      "maximum": 9007199254740991,
+      "description": "An amount of money, in whole millionths of a US dollar, from 0 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly."
+    },
+    "ReportCall": {
+      "type": "object",
+      "properties": {
+        "doing": {
+          "$ref": "#/$defs/Doing",
+          "description": "What the turn does now. Absent where its agent has noted nothing yet, and then what an earlier report said stands."
+        },
+        "spend": {
+          "$ref": "#/$defs/Spend",
+          "description": "What this attempt alone has spent so far, and nothing of what the turn's attempts before it had."
+        }
+      },
+      "required": [
+        "spend"
+      ],
+      "description": "What `report` takes: how the turn goes, as its turn host says it at least once a minute."
+    },
+    "AttemptToken": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The token that a claim hands for one attempt, or that the answer to a report gives anew, as it is written: any text but the empty one."
+    },
+    "ReportAnswer": {
+      "type": "object",
+      "properties": {
+        "stop": {
+          "type": "boolean",
+          "description": "Whether the attempt is to stop: true once the program asked it to go, or holds that its claim lapsed, or that it is gone, and from then on in every answer. The turn host then ends what runs the attempt, and says by `end` how it ended."
+        },
+        "attempt_token": {
+          "$ref": "#/$defs/AttemptToken",
+          "description": "The token to show from now on, which lasts as long as a claim's does. There only where less than half of the life of the one that was shown is left, and where the program keeps the attempt still; the one that was shown is taken until its own end all the same."
+        }
+      },
+      "required": [
+        "stop"
+      ],
+      "description": "What `report` answers: whether the attempt goes on, and a token anew once the one that was shown has little of its life left."
+    },
+    "ReportAnswered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/ReportAnswer",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "ToldEnding": {
+      "oneOf": [
+        {
+          "type": "string",
+          "const": "completed",
+          "description": "It did its work, and ended by itself."
+        },
+        {
+          "type": "string",
+          "const": "stopped",
+          "description": "It stopped, as the program asked it to."
+        },
+        {
+          "type": "string",
+          "const": "failed",
+          "description": "It could not go on with its work, as where its model refused it."
+        },
+        {
+          "type": "string",
+          "const": "out_of_steps",
+          "description": "It took every step that it may take."
+        },
+        {
+          "type": "string",
+          "const": "out_of_money",
+          "description": "It spent all that it may spend."
+        },
+        {
+          "type": "string",
+          "const": "over_deadline",
+          "description": "It ran past its limit."
+        }
+      ],
+      "description": "How a turn ended, of what the turn host of its attempt says, a closed set: that a turn is lost is the program's word alone."
+    },
+    "Seq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later."
+    },
+    "EndCall": {
+      "type": "object",
+      "properties": {
+        "how": {
+          "$ref": "#/$defs/ToldEnding",
+          "description": "How it ended."
+        },
+        "spend": {
+          "$ref": "#/$defs/Spend",
+          "description": "What this attempt alone spent, and nothing of what the turn's attempts before it had."
+        },
+        "read_through": {
+          "$ref": "#/$defs/Seq",
+          "description": "The last line (of the log) about the card that its session read, by its `seq`. Absent where it names none. One that is past what the program gave the attempt is taken as the last that it gave."
+        }
+      },
+      "required": [
+        "how",
+        "spend"
+      ],
+      "description": "What `end` takes: how the attempt ended, so that nothing of it runs."
+    },
+    "Acknowledged": {
+      "type": "object",
+      "description": "What a call answers that hands nothing back: that it was taken. It never holds `retire`, which tells a runner (of a pool) the opposite.",
+      "not": {
+        "required": [
+          "retire"
+        ]
+      }
+    },
+    "EndAnswered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/Acknowledged",
           "description": "What it answers."
         },
         "next_actions": {

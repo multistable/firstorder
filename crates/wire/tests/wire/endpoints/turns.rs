@@ -5,13 +5,13 @@ use serde_json::{Value, json};
 
 use crate::contracts::{API, schema};
 
-/// The read of its work order by a turn host is published under the scheme of an attempt's token, which no other endpoint is, with what it answers.
+/// The read of its work order by a turn host is published under the scheme of an attempt's token, which no endpoint but a turn host's is, with what it answers.
 ///
 /// Scenario: the endpoint `GET /v1/orgs/{org}/turns/{card}/{turn}/order` of the committed contract is read whole, with the parameter `turn`, and the names of the endpoints that are under the scheme of an attempt's token.
 ///
 /// Expected behavior:
 /// - it is what this test writes out: its sentence with who alone calls it, the attempt's scheme with no permission, its organisation, its card and its turn, no body, and its answer and its refusal, each of the turn host's contract;
-/// - it alone is under the attempt's scheme;
+/// - it and the two by which a turn host tells of its attempt are under the attempt's scheme, and no other is;
 /// - the turn is a part of the path, by the number that its attempt's claim gives.
 #[test]
 fn the_contract_holds_the_read_of_a_work_order_under_its_own_scheme() {
@@ -48,7 +48,10 @@ fn the_contract_holds_the_read_of_a_work_order_under_its_own_scheme() {
             },
         }})
     );
-    assert_eq!(under_the_attempts, ["turns.order"]);
+    assert_eq!(
+        under_the_attempts,
+        ["turns.order", "turns.report", "turns.end"]
+    );
     assert_eq!(
         api["components"]["parameters"]["turn"],
         json!({
@@ -59,4 +62,66 @@ fn the_contract_holds_the_read_of_a_work_order_under_its_own_scheme() {
             "schema": {"type": "string"},
         })
     );
+}
+
+/// The two endpoints by which a turn host tells of its attempt are published with what each takes and answers, by the attempt's token alone, and say what becomes of one that is sent again or late.
+///
+/// Scenario: the endpoints `report` and `end` of the turns, of the committed contract, are read: whole but for what each says and answers, and then those.
+///
+/// Expected behavior:
+/// - each asks for the attempt's scheme with no permission, names its organisation, its card and its turn, and takes a body, whose description says its limit and names no runner's id;
+/// - `report` takes `ReportCall` and answers `ReportAnswered`, and `end` takes `EndCall` and answers `EndAnswered`, each of the turn host's contract, and each is refused as it says;
+/// - `report` says when it gives a token anew, and `end` that one sent again is answered the same; and each says that it is taken of an attempt that is not live.
+#[test]
+fn the_contract_holds_what_a_turn_host_tells_under_the_same_scheme() {
+    let api = schema(API);
+    let at = |act: &str| &api["paths"][format!("/v1/orgs/{{org}}/turns/{{card}}/{{turn}}/{act}")]["post"];
+    let shape = |said: &Value| said["content"]["application/json"]["schema"]["$ref"].clone();
+
+    for (act, takes, answers) in [
+        ("report", "ReportCall", "ReportAnswered"),
+        ("end", "EndCall", "EndAnswered"),
+    ] {
+        let told = at(act);
+        assert_eq!(told["operationId"], format!("turns.{act}"));
+        assert_eq!(told["security"], json!([{"attempt": []}]), "{act}");
+        assert_eq!(
+            told["parameters"],
+            json!([
+                {"$ref": "#/components/parameters/org"},
+                {"$ref": "#/components/parameters/card"},
+                {"$ref": "#/components/parameters/turn"},
+            ]),
+            "{act}"
+        );
+        assert_eq!(
+            told["requestBody"]["description"],
+            "What the call says, in 262144 bytes at most: a longer body is refused before it is read whole.",
+            "{act}"
+        );
+        assert_eq!(
+            [
+                shape(&told["requestBody"]),
+                shape(&told["responses"]["200"]),
+                shape(&told["responses"]["default"]),
+            ],
+            [takes, answers, "Refused"].map(|name| json!(format!("turn-host.json#/$defs/{name}"))),
+            "{act}"
+        );
+    }
+    for (act, said) in [
+        ("report", "does so too once the attempt is not live"),
+        (
+            "report",
+            "It gives a token anew once less than half of the life of the one that is shown is left.",
+        ),
+        ("end", "It is taken once the attempt is not live too."),
+        (
+            "end",
+            "Sent again it is answered the same, and nothing more is kept.",
+        ),
+    ] {
+        let does = at(act)["description"].as_str().unwrap();
+        assert!(does.contains(said), "{does}");
+    }
 }

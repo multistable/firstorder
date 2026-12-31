@@ -27,7 +27,7 @@ pub enum Attempt {
 pub struct KeptAttempt {
     /// The attempt, by its card, its turn and its number.
     pub attempt: AttemptRef,
-    /// Where it is, as far as the store tells: a claimed attempt that was heard to run reads as [`Attempt::Claimed`], since the log says that, and the store does not.
+    /// Where it is, as far as the store tells: a claimed attempt that was heard to run reads as [`Attempt::Claimed`], since the log says that it was, and what the store keeps of its reports says nothing here.
     pub is: Attempt,
     /// When its claim was last heard of, from which [`lapses_at`](crate::lapses_at) counts. None where no pool claimed it.
     pub heard: Option<Time>,

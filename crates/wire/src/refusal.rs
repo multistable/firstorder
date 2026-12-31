@@ -37,7 +37,7 @@ pub enum Code {
     NoOrganisation,
     /// The address names no pool that its organisation has: it is another's, none has that id, or the text is no id; or the request's token is of another pool of the organisation. Which it was is never said.
     NoPool,
-    /// The address is of another turn than the one whose attempt the request's token is of.
+    /// The address is of another turn than the one whose attempt the request's token is of, or writes that turn's card or its number in another text than the attempt's claim gives. Which it was is never said.
     NoTurn,
     /// The address names no object of its collection that the caller may see: none has that id, it is hidden, or the text is no id. Which it was is never said.
     NoObject,

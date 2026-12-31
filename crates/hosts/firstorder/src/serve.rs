@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool, those of a pool's runner (of a pool) and that of a turn host, which answer for each organisation of the database, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool, those of a pool's runner (of a pool) and those of a turn host, which answer for each organisation of the database, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod engine;
 mod looped;
@@ -295,7 +295,7 @@ async fn answering(
     let (running, waits) = watch::channel(());
     let bind = binding(database.clone());
     let calls = pools::each(bind.clone(), keys.clone(), waits);
-    let hosts = turns::each(bind.clone());
+    let hosts = turns::each(bind.clone(), keys.clone());
     let endpoints = router(stores(bind), calls, keys, hosts).with_state(database);
     let (stopping, begun) = oneshot::channel();
     let server = axum::serve(socket, endpoints).with_graceful_shutdown(async move {
@@ -323,7 +323,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; that of a turn host, which knows a token by `keys` and asks `hosts`; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; those of a turn host, which know a token by `keys` and ask `hosts`; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,

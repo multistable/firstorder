@@ -22,9 +22,9 @@ async fn read<S: Stores>(stores: &S, id: &OrganisationId, attempt: AttemptRef) -
     let shared = stores.hosts_of(id).share_attempt(unit, attempt).await;
     let (unit, kept) = sure(shared, "share_attempt");
     stores.finish(unit).await;
-    kept.map(|kept| {
-        assert_eq!(kept.attempt, attempt);
-        (kept.is, kept.stopped)
+    kept.map(|reported| {
+        assert_eq!(reported.kept.attempt, attempt);
+        (reported.kept.is, reported.kept.stopped)
     })
 }
 
@@ -43,7 +43,7 @@ async fn stop<S: Stores>(
 }
 
 /// Offers `order`'s attempt in the organisation `id` at 1 s, and has it claimed.
-async fn handed_out<S: Stores>(
+pub(super) async fn handed_out<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     number: LeaseNumber,
@@ -175,7 +175,7 @@ pub async fn units_that_share_an_attempt_wait_for_a_change_of_it_alone<S: Stores
         let unit = stores.begin_for_a_host(&ours).await;
         let shared = hosts.share_attempt(unit, attempt).await;
         let (unit, kept) = sure(shared, "share_attempt");
-        units.push((unit, kept.map(|kept| kept.is)));
+        units.push((unit, kept.map(|reported| reported.kept.is)));
     }
     let at_once: Vec<_> = units.iter().map(|(_, is)| *is).collect();
     let holding = units.pop().map(|(unit, _)| unit);

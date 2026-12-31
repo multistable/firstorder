@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `serve` prints while its endpoints answer: no header's value and no body, on either stream, in any line of its own, at any level; and no attempt token, which the answer to a `claim` alone holds.
+//! What `serve` prints while its endpoints answer: no header's value and no body, on either stream, in any line of its own, at any level; and no attempt token, which the answer that hands it alone holds.
 
 use std::net::SocketAddr;
 use std::str::FromStr;
 
+use board_infrastructure::PostgresStore;
+use board_ports::Store as _;
 use cli::LOG_VARIABLE;
 use serde_json::{Value, json};
 use wire::Sample as _;
 use wire::board::CardId;
 use wire::flow::WorkOrder;
 
+use crate::calls::attempts::signed;
 use crate::calls::{
     CARD, Served, by, cards_of, create, ended_token, http, made_up, pairs, read, read_in, served,
 };
@@ -96,18 +99,18 @@ fn printed(running: Running) -> [String; 2] {
     [output.stdout, output.stderr].map(|text| String::from_utf8(text).unwrap())
 }
 
-/// The answer to a `claim` alone holds an attempt token: no other answer does, of the calls that a pool makes of the attempt, of the read that the token opens or of an endpoint that is shown the token and refuses it, and no line that either part prints, at its most talkative level.
+/// An attempt token is in the answer that hands it alone, of a `claim` or of a report: no other answer holds it, of the calls that a pool makes of the attempt, of what the token opens or of an endpoint that is shown the token and refuses it, and no line that either part prints, at its most talkative level.
 ///
-/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`; a pool `main` and its live token are kept by hand, and an attempt is offered to it. A runner registers, and claims twice, each time saying that its pool holds nothing, as where the first answer was lost; it claims once more, saying that it holds the attempt; the attempt's work order is asked for by the first token; and the runner returns the attempt as crashed, and retires. Then the first token is shown, as a call's token, to `register`, to a read of a card and to a read of the list of the cards; and it is put in the place of a card and of an organisation by the laptop's token; both are stopped.
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`; a pool `main` and its live token are kept by hand, and an attempt is offered to it. A runner registers, and claims twice, each time saying that its pool holds nothing, as where the first answer was lost; it claims once more, saying that it holds the attempt; the attempt's work order is asked for, and a report is made of it, by the first token, by one that the test writes, which ends in ten minutes, and by the one that the answer to that report gives anew; and the runner returns the attempt as crashed, and retires. Then the first token is shown, as a call's token, to `register`, to a read of a card and to a read of the list of the cards; and it is put in the place of a card and of an organisation by the laptop's token; both are stopped.
 ///
 /// Expected behavior:
 /// - each of the first two claims is answered with the attempt under a token, the second under another than the first;
-/// - the work order is answered, 200, as the attempt is live then;
+/// - each read of the work order and each report is answered, 200, as the attempt is live then, and the second report is given a token that is none of the others;
 /// - the list of the cards refuses it as the read of a card does, 401, by one error and one fix;
-/// - neither token is in any other answer; those to the calls whose address it was put in are not looked at, since an answer may say its call's address back;
-/// - neither is in what either part printed, which is a line of the engine's at least.
+/// - no token is in any answer but the one that hands it; those to the calls whose address the first was put in are not looked at, since an answer may say its call's address back;
+/// - none is in what either part printed, which is a line of the engine's at least.
 #[tokio::test]
-async fn an_attempts_token_is_in_the_answer_to_its_claim_alone() {
+async fn an_attempts_token_is_in_the_answer_that_hands_it_alone() {
     let test = fresh().await;
     let policy = folder("endpoints quiet of a claim", "OPS", "grace@example.com");
     let talkative = (LOG_VARIABLE, "trace");
@@ -135,27 +138,38 @@ async fn an_attempts_token_is_in_the_answer_to_its_claim_alone() {
     let mut others = vec![call(&own, "register", &json!({}))];
     let handed = [claim(&[]), claim(&[])];
     others.push(claim(&[&attempt]));
-    let tokens = handed.map(|(status, answer)| {
+    let [first, second] = handed.map(|(status, answer)| {
         assert_eq!(status, 200, "{}", answer["error"]);
         let token = &answer["result"]["claims"][0]["attempt_token"];
         token.as_str().unwrap().to_owned()
     });
-    let shown = by(&tokens[0], None);
-    let ordered = format!("/v1/orgs/{LOCAL}/turns/{}/{}/order", order.card, order.turn);
-    others.push(http(listen, "GET", &ordered, &pairs(&shown), ""));
+    others.extend(of_its_turn(listen, &order, &first));
+    let board = PostgresStore::new(bound.clone());
+    let (_, now) = board.now(board.begin().await.unwrap()).await.unwrap();
+    let soon = json!(now.plus_seconds(600));
+    let near = signed(LOCAL, &order.card.to_string(), soon.as_str().unwrap());
+    let [read_by_near, (status, gives)] = of_its_turn(listen, &order, &near);
+    assert_eq!(status, 200, "{}", gives["error"]);
+    let anew = gives["result"]["attempt_token"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    others.push(read_by_near);
+    others.extend(of_its_turn(listen, &order, &anew));
     let mut returned = attempt.clone();
     returned["how"] = json!("crashed");
     others.push(call(&own, "return", &returned));
     others.push(call(&own, "retire", &json!({})));
-    others.push(call(&tokens[0], "register", &json!({})));
-    others.push(read(listen, &tokens[0], CARD));
+    others.push(call(&first, "register", &json!({})));
+    others.push(read(listen, &first, CARD));
+    let shown = by(&first, None);
     others.push(http(listen, "GET", &cards_of(LOCAL), &pairs(&shown), ""));
-    refused(listen, &laptop, &[&tokens[0]]);
+    refused(listen, &laptop, &[&first]);
     let [front, engine] = [server.running, engine].map(printed);
     test.remove().await.unwrap();
 
     let statuses: Vec<u16> = others.iter().map(|(status, _)| *status).collect();
-    assert_eq!(statuses, [200, 200, 200, 200, 200, 401, 401, 401]);
+    assert_eq!(statuses, [vec![200; 9], vec![401; 3]].concat());
     let [.., (_, card), (_, cards)] = others.as_slice() else {
         panic!("a card and the cards were read by the token");
     };
@@ -163,7 +177,10 @@ async fn an_attempts_token_is_in_the_answer_to_its_claim_alone() {
         (&cards["error"], &cards["fix"]),
         (&card["error"], &card["fix"])
     );
-    assert_ne!(tokens[0], tokens[1]);
+    let mut tokens = vec![first, second, near, anew];
+    tokens.sort_unstable();
+    tokens.dedup();
+    assert_eq!(tokens.len(), 4, "a token was handed twice");
     for token in tokens {
         for (_, answer) in &others {
             assert!(!answer.to_string().contains(&token), "{answer}");
@@ -173,6 +190,20 @@ async fn an_attempts_token_is_in_the_answer_to_its_claim_alone() {
         }
     }
     assert_ne!(engine[1], "", "the engine writes a line at least");
+}
+
+/// Asks at `listen`, by the attempt token `shown`, for the work order of the turn that `order` is of, and then reports that its attempt has spent nothing, and returns what each answers.
+fn of_its_turn(listen: SocketAddr, order: &WorkOrder, shown: &str) -> [(u16, Value); 2] {
+    let turn = format!("/v1/orgs/{LOCAL}/turns/{}/{}", order.card, order.turn);
+    let (signed, says) = (by(shown, None), json!({ "spend": { "usd_micros": 0 } }));
+    let asks = [
+        ("GET", "order", String::new()),
+        ("POST", "report", says.to_string()),
+    ];
+    asks.map(|(method, act, body)| {
+        let path = format!("{turn}/{act}");
+        http(listen, method, &path, &pairs(&signed), &body)
+    })
 }
 
 /// Sends by `token` the requests that each endpoint refuses, each of marked words: a comment whose body is no JSON, and one whose body is JSON of another shape; a command whose name is a marked word; a read whose `{card}` is a marked word, and one whose `{org}` is; and, for each of `shown`, a read by it, one whose `{card}` it is, and one whose `{org}` it is.

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is flow's own of a call of a pool, or of the making of one, as a request over HTTP brings it: the fix for a request that signs no pool in, what a body holds, and what a use case's answer, or its failure, says to whoever called. What every endpoint reads and answers alike is `firstorder_http`'s.
+//! What is flow's own of a call of a pool, of the making of one, or of what a turn host tells, as a request over HTTP brings it: the fix for a request that signs no pool in, what a body holds, and what a use case's answer, or its failure, says to whoever called. What every endpoint reads and answers alike is `firstorder_http`'s.
 
 use axum::http::{Method, Uri};
 use axum::response::Response;
@@ -58,15 +58,28 @@ pub(crate) fn bounded(runner: &RunnerId) -> Result<(), Stop> {
     ))
 }
 
-/// Reads `body` as what the call `name` takes.
+/// Reads `body` as what the call `name` of a pool takes, as [`read_by`] does, with a fix that names the contract of a pool's calls.
 ///
 /// # Errors
 ///
-/// `bad_request` where the body is no JSON, or is not what the call takes; `holds_nul` where a text of it holds a NUL character, in a field that the call does not read among them.
+/// What [`read_by`] refuses.
 pub(crate) fn read<T: DeserializeOwned>(name: &str, body: &[u8]) -> Result<T, Stop> {
     let fields = "Send the call's fields as JSON, as the contract of a pool's calls states them.";
+    read_by(name, body, fields)
+}
+
+/// Reads `body` as what the call or the request `name` takes.
+///
+/// # Errors
+///
+/// `bad_request` where the body is no JSON, or is not what `name` takes, with `fields`, the fix that says what to send; `holds_nul` where a text of it holds a NUL character, in a field that is not read among them.
+pub(crate) fn read_by<T: DeserializeOwned>(
+    name: &str,
+    body: &[u8],
+    fields: &str,
+) -> Result<T, Stop> {
     serde_json::from_value(json(name, body, fields)?).map_err(|why| {
-        let message = format!("The body is not what a `{name}` takes: {why}.");
+        let message = format!("The body is not what `{name}` takes: {why}.");
         Stop::new(Code::BadRequest, &message, fields)
     })
 }
@@ -119,8 +132,8 @@ pub(crate) fn said<A: Serialize>(
     }
 }
 
-/// The refusal of a call that failed as `failure`: `busy` for one that may pass, and `bug` for any other, by its code alone.
-fn failed(failure: &Failure) -> Stop {
+/// The refusal of a call, or of what a turn host tells, that failed as `failure`: `busy` for one that may pass, and `bug` for any other, by its code alone.
+pub(crate) fn failed(failure: &Failure) -> Stop {
     if failure.may_pass() {
         return Stop::new(
             Code::Busy,

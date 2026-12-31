@@ -140,21 +140,26 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
                 .collect(),
         ),
     ]);
-    if let Some(body) = body(endpoint.takes) {
+    if let Some(body) = body(endpoint) {
         operation.insert("requestBody".to_owned(), body);
     }
     operation.insert("responses".to_owned(), responses(endpoint.answers));
     operation
 }
 
-/// Returns what the document says of the body of a request that takes `takes`, none where it takes none.
-fn body(takes: Takes) -> Option<Value> {
-    let (shape, what, more) = match takes {
+/// Returns what the document says of the body of a request to `endpoint`, none where it takes none.
+fn body(endpoint: &Endpoint) -> Option<Value> {
+    let (shape, what, more) = match endpoint.takes {
         Takes::Nothing => return None,
         Takes::Command(shape) => (shape, "The command's arguments", String::new()),
         Takes::Call(shape) => {
-            let longest =
-                format!(" The id that its `runner` gives is {LONGEST_RUNNER} characters at most.");
+            // Of those that call so, a pool's runner alone gives itself an id.
+            let longest = match endpoint.asks {
+                Asks::Pool => format!(
+                    " The id that its `runner` gives is {LONGEST_RUNNER} characters at most."
+                ),
+                Asks::Attempt | Asks::Connector | Asks::Permission(_) => String::new(),
+            };
             (shape, "What the call says", longest)
         }
         Takes::Write(shape) => (shape, "What the caller writes of the object", String::new()),
