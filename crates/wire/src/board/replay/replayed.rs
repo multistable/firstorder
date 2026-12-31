@@ -14,7 +14,7 @@ use crate::sample::Sample;
 /// What `dev replay` answers of a database whose every card folds as kept: how many organisations it read, and, over all of them, how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Replayed {
-    /// How many organisations it read: each that the database keeps, those removed among them, and each other whose log holds a line.
+    /// How many organisations it read: each that access lists, those removed among them, and each other whose head says that its log holds a line.
     #[schemars(range(max = 9_007_199_254_740_991_u64))]
     organisations: u64,
     /// How many cards it folded.

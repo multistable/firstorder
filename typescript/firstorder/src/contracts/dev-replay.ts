@@ -45,7 +45,7 @@ export interface Answered {
  */
 export interface Replayed {
   /**
-   * How many organisations it read: each that the database keeps, those removed among them, and each other whose log holds a line.
+   * How many organisations it read: each that access lists, those removed among them, and each other whose head says that its log holds a line.
    */
   organisations: number;
   /**
@@ -196,7 +196,7 @@ export type Seq = number;
  */
 export interface ReplayFound {
   /**
-   * How many organisations it read: each that the database keeps, those removed among them, and each other whose log holds a line.
+   * How many organisations it read: each that access lists, those removed among them, and each other whose head says that its log holds a line.
    */
   organisations: number;
   /**

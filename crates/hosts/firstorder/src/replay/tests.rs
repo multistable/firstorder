@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The replay that `dev replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, those of several organisations and those of none, in `unlisted` that of an organisation that access does not list, a line that does not read, an organisation that cannot be read, in `lost` one whose read lost its connection, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it or access's, and one that cannot be reached.
+//! The replay that `dev replay` runs, on a test database of its own, in the test's own process: a log that folds as kept, those of several organisations and those of none, in `unlisted` that of an organisation that access does not list, and a head that does not read, a line that does not read, an organisation that cannot be read, in `lost` one whose read lost its connection, a card changed by hand or whose row is gone, a database whose every transaction only reads, a newer program's history and lines, a database that keeps no history of the board's or one behind it or access's, and one that cannot be reached.
 
 mod lost;
 mod unlisted;

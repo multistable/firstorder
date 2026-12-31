@@ -77,18 +77,19 @@ pub(crate) async fn replayed(
 ///
 /// # Errors
 ///
-/// `usage` where there is none; and what [`unkept`] and [`unstored`] read of a failure to read the list and the heads.
+/// `usage` where there is none; and what [`unkept`] and [`unstored`] read of a failure to read the list and the heads, which ends the command before any log is replayed, and says so: the heads are read all together, so one that does not read fails them all.
 async fn organisations(
     database: &Database,
     address: &Address,
 ) -> Result<BTreeSet<OrganisationId>, Box<Refused>> {
     let doing = "The organisations' reading";
+    let before = |refused| saying(refused, "No log was replayed.");
     let listed = access_infrastructure::organisations(database, None, i64::MAX)
         .await
-        .map_err(|failure| unkept(failure, address, doing, COMMAND))?;
+        .map_err(|failure| before(unkept(failure, address, doing, COMMAND)))?;
     let heads = board_application::heads(&PostgresCell::new(database.clone()))
         .await
-        .map_err(|failure| unstored(failure, address, doing, COMMAND))?;
+        .map_err(|failure| before(unstored(failure, address, doing, COMMAND)))?;
     let logged = heads.into_iter().filter_map(|(id, last)| last.map(|_| id));
     let every: BTreeSet<_> = listed
         .into_iter()
@@ -104,11 +105,16 @@ async fn organisations(
 /// Refuses the replay that `failure` ended as it read the log of `organisation`, on the database at `address`: as [`unstored`] reads the failure, and by which organisation it ended, whatever the failure was, with nothing said of the others.
 fn ended(failure: Failure, address: &Address, organisation: &OrganisationId) -> Box<Refused> {
     let doing = format!("The replay of the organisation `{organisation}`");
-    let Refused { refusal, fix } = *unstored(failure, address, &doing, COMMAND);
     let there = format!(
         "The replay ended at the organisation `{organisation}`, and says nothing of the others."
     );
-    Refused::of(refusal.with_sentence(&there), &fix)
+    saying(unstored(failure, address, &doing, COMMAND), &there)
+}
+
+/// Returns `refused` with `sentence` after what its message says, and with its fix.
+fn saying(refused: Box<Refused>, sentence: &str) -> Box<Refused> {
+    let Refused { refusal, fix } = *refused;
+    Refused::of(refusal.with_sentence(sentence), &fix)
 }
 
 /// Reads whether `database`, which `address` names, is of this program's tables, as far as a replay reads them: the board's, and access's, which list the organisations.
