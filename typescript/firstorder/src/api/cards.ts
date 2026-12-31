@@ -6,8 +6,19 @@ import type * as cardView from "../contracts/card-view.ts";
 import type * as cardsPage from "../contracts/cards-page.ts";
 import type * as commands from "../contracts/commands.ts";
 import type * as committed from "../contracts/committed.ts";
-import { type Credentials, send } from "../send.ts";
+import { type Call, type Credentials, send } from "../send.ts";
 import type * as parameters from "./parameters.ts";
+
+/** Returns where the calls go that take these parameters, and what they send there beside a body. */
+function atOrgCardKeyExpect(
+  at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
+): Pick<Call, "headers" | "parts" | "query"> {
+  return {
+    parts: { org: at.org, card: at.card },
+    headers: { "idempotency-key": at.key },
+    query: { expect: at.expect },
+  };
+}
 
 /** Lists a page of the open cards that the caller may read, the newest first, and beside it how many stand in the columns of each role and since when the oldest does, over every page. Each name of the query that is given narrows both further, but `role`, which narrows the page alone. A card that the read of a card would not show the caller is in no page and in no count, and nothing in the answer says so; one on a board that the policy hides is listed only where `board` names that board. Where more follow, the page's `after` says after which card the next begins: ask again with it, and with the rest of the query as it was. It asks the permission `card.read`. */
 export function list(
@@ -60,14 +71,8 @@ export function edit(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Edit,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/edit",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/edit";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Moves a card to another role. A move that means another act asks that act's permission in place of `card.move`, as `permissions.json` says of it. It asks the permission `card.move`. */
@@ -76,14 +81,8 @@ export function move(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Move,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/move",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/move";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Accepts a card, so that its work may begin. It asks the permission `card.accept`. */
@@ -92,14 +91,8 @@ export function accept(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Accept,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/accept",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/accept";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Declines a card. It asks the permission `card.decline`. */
@@ -108,14 +101,8 @@ export function decline(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Decline,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/decline",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/decline";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Closes a card. It asks the permission `card.close`. */
@@ -124,14 +111,8 @@ export function close(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Close,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/close",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/close";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Opens a closed card again. It asks the permission `card.reopen`. */
@@ -140,14 +121,8 @@ export function reopen(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Reopen,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/reopen",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/reopen";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Splits a card's work among new cards. It asks the permission `card.split`. */
@@ -156,14 +131,8 @@ export function split(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Split,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/split",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/split";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Takes a card, so that the program stops acting on it. It asks the permission `card.take`. */
@@ -172,14 +141,8 @@ export function take(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Take,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/take",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/take";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Hands a card back to the program. It asks the permission `card.take`. */
@@ -188,14 +151,8 @@ export function handBack(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.HandBack,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/hand-back",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/hand-back";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Gives a card an engineer. It asks the permission `card.assign`. */
@@ -204,14 +161,8 @@ export function assign(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Assign,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/assign",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/assign";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Gives a card another owner. It asks the permission `card.assign`. */
@@ -220,14 +171,8 @@ export function setOwner(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.SetOwner,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/set-owner",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/set-owner";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Adds words to a card. It asks the permission `card.comment`. */
@@ -236,14 +181,8 @@ export function comment(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Comment,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/comment",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/comment";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Writes a comment again. It asks the permission `card.comment`. */
@@ -252,14 +191,8 @@ export function editComment(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.EditComment,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/edit-comment",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/edit-comment";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Withdraws a comment. It asks the permission `card.comment`. */
@@ -268,14 +201,8 @@ export function withdrawComment(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.WithdrawComment,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/withdraw-comment",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/withdraw-comment";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Notes a step that an agent took, for people to see. It asks the permission `card.note`. */
@@ -284,14 +211,8 @@ export function note(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Note,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/note",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/note";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Adds a tag to a card. A tag that the policy declares asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop. It asks the permission `card.tag`. */
@@ -300,14 +221,8 @@ export function tag(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Tag,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/tag",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/tag";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Takes a tag away from a card. A tag in effect on the card, declared by the policy when it was added and declared now, asks `card.tag_guarded` in place of `card.tag`, but of a caller whom its `set_by` names, who is no laptop; and so does one that the policy declares and the card does not carry. It asks the permission `card.tag`. */
@@ -316,14 +231,8 @@ export function untag(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Untag,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/untag",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/untag";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Ties a card to a thing outside it, or to another card. It asks the permission `card.link`. */
@@ -332,14 +241,8 @@ export function link(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Link,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/link",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/link";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Takes a link away. It asks the permission `card.link`. */
@@ -348,14 +251,8 @@ export function unlink(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Unlink,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/unlink",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/unlink";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Attaches a file to a card. It asks the permission `card.attach`. */
@@ -364,14 +261,8 @@ export function attach(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Attach,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/attach",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/attach";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Puts an ask to a person. It asks the permission `card.ask`. */
@@ -380,14 +271,8 @@ export function ask(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Ask,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/ask",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/ask";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Answers an ask. An answer that settles another sort of ask than a question asks that act's permission in place of `card.answer`. It asks the permission `card.answer`. */
@@ -396,14 +281,8 @@ export function answer(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Answer,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/answer",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/answer";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Withdraws an ask. It asks the permission `card.ask`. */
@@ -412,14 +291,8 @@ export function withdrawAsk(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.WithdrawAsk,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/withdraw-ask",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/withdraw-ask";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Confirms that an ask reached its addressee. A connector alone calls it, or the platform, and it asks no permission. */
@@ -428,14 +301,8 @@ export function confirmShown(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.ConfirmShown,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/confirm-shown",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/confirm-shown";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Sets the state of a check. The check `signoff` asks `card.signoff` in place of `card.check`. It asks the permission `card.check`. */
@@ -444,14 +311,8 @@ export function check(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Check,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/check",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/check";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Waives a check. It asks the permission `card.waive`. */
@@ -460,14 +321,8 @@ export function waive(
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
   body: commands.Waive,
 ): Promise<committed.Answered | committed.Refused> {
-  return send(credentials, {
-    method: "POST",
-    path: "/v1/orgs/{org}/cards/{card}/waive",
-    parts: { org: at.org, card: at.card },
-    headers: { "idempotency-key": at.key },
-    query: { expect: at.expect },
-    body,
-  });
+  const path = "/v1/orgs/{org}/cards/{card}/waive";
+  return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
 /** Reads a card. It asks the permission `card.read`. */
