@@ -41,7 +41,7 @@ function standsOf(reading: Reading<OverviewPort>): Stands | string {
 /** An ask that waits for the reader's sign-off, on the card of this number, as the page is to draw it. */
 function signOff(number: number, project: string): Asked {
   return {
-    ask: `k-${String(number)}`,
+    ask: String(number),
     project,
     thing: {
       kind: "piece",
@@ -330,11 +330,12 @@ const FAILS = [
   ["does not answer", "nothing", { message: "Nothing answered the call." }],
 ] as const;
 
-/** Each sort of call that a reading makes: the first page of the asks and the next, the counts over every board and of one, and the card of an ask to accept its brief. */
+/** The calls that a reading makes, in the order in which it gives the refusal of one: the first page of the asks and the next, the counts over every board and of one after the other, and the card of an ask to accept its brief. */
 const CALLS = [
   `${ORG}/asks`,
   `${ORG}/asks?after=1`,
   `${ORG}/cards?limit=1`,
+  `${ORG}/cards?board=platform&limit=1`,
   `${ORG}/cards?board=storefront&limit=1`,
   `${ORG}/cards/c-2`,
 ];
@@ -370,4 +371,40 @@ test.for(FAILS)("a server that %s gives no counts", async ([, answer, refused]) 
   }
 
   expect(readings).toEqual(CALLS.map(() => ({ kind: "refused", refused })));
+});
+
+/** Returns what refuses each of these calls, with the call as the refusal's words, and answers every other as it did. */
+function refusing(calls: readonly string[], answers: Answers): Answers {
+  return (asked) =>
+    calls.includes(asked.to)
+      ? { ...WENT, error: { ...WENT.error, message: asked.to } }
+      : answers(asked);
+}
+
+/**
+ * Where several calls are refused, the refusal that is given is the first of them in the reading's order.
+ *
+ * Scenario: two asks wait, one to a page, and seven cards are open. The server refuses every call of the
+ * reading, then every one but the first, then every one but the first two, and so on to the last alone.
+ *
+ * Expected behavior:
+ * - each reading is refused with the words of the first call that was refused: a page of the asks before a
+ *   count, the count over every board before a board's own, the boards in the caller's order, and a brief last.
+ */
+test("of several calls that are refused the first is the refusal", async () => {
+  const answers = working({
+    cards: CARDS,
+    asks: [waiting(1, "signoff"), waiting(2, "acceptance")],
+    most: 1,
+  });
+  const readings: unknown[] = [];
+  for (const from of CALLS.keys()) {
+    // oxlint-disable-next-line eslint/no-await-in-loop -- each reading has a server of its own
+    const { reading } = await read(refusing(CALLS.slice(from), answers));
+    readings.push(reading);
+  }
+
+  expect(readings).toMatchObject(
+    CALLS.map((call) => ({ kind: "refused", refused: { message: call } })),
+  );
 });

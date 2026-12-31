@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 // What Overview's adapter reads of the server, before any of it is a fact of the page's: the asks that wait
-// for the reader, to the end of their list; the brief of each card that waits for their yes; and how many
-// open cards stand in each role, by the server's own counts.
+// for the reader, to the end of their list, with the brief of each that waits for their yes to one; and how
+// many open cards stand in each role, by the server's own counts.
 import * as asks from "firstorder/api/asks";
 import * as cards from "firstorder/api/cards";
-import type { Waiting } from "firstorder/contracts/asks-page";
+import type { KnownAskKind, Waiting } from "firstorder/contracts/asks-page";
 import type { CardsPage } from "firstorder/contracts/cards-page";
 import type { Credentials } from "firstorder/send";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
@@ -14,12 +14,16 @@ import { revisionOf, written } from "../../../shell/calls.ts";
 /** How many open cards of a list stand in each role that one stands in, over all of its pages. */
 export type Columns = CardsPage["columns"];
 
+/** What waits for the reader, as the list says it. */
+export interface WaitingRead extends Waiting {
+  /** The revision by which its card's brief is accepted. Absent from all but an ask to accept one. */
+  readonly brief?: number;
+}
+
 /** What was read of a day. */
 export interface DayRead {
   /** What waits for the reader, the one put first first. */
-  readonly waiting: readonly Waiting[];
-  /** The revision of its brief by which each card that waits for the reader's acceptance is accepted, by the card's id. */
-  readonly briefs: ReadonlyMap<string, number>;
+  readonly waiting: readonly WaitingRead[];
   /** The open cards of every board that the policy shows. */
   readonly columns: Columns;
   /** Those of each board that was asked for, in the order of the asking. */
@@ -59,55 +63,64 @@ async function columnsOf(
   return page.ok ? page.result.columns : written(page);
 }
 
-/** Reads the brief's revision of each card that an ask to accept one stands on, by the card's id, or gives the refusal of the first that was refused: the list of the asks tells of the card's own revision, and of no brief. */
-async function briefsOf(
+/** Reads the brief that something waits for the reader's yes to, and returns what waits with the brief's revision, or the refusal of its card; or what waits as it is, where it waits for no such yes. The list of the asks tells of the card's own revision, and of no brief. */
+async function withBrief(
   credentials: Credentials,
   org: string,
-  waiting: readonly Waiting[],
-): Promise<Map<string, number> | RefusalDrawn> {
-  const ids = waiting.flatMap(({ ask }) => (ask?.kind === "acceptance" ? [ask.card.id] : []));
-  const read = await Promise.all(
-    [...new Set(ids)].map((card) => cards.read(credentials, { org, card })),
-  );
-  const briefs = new Map<string, number>();
-  for (const card of read) {
-    if (!card.ok) {
-      return written(card);
-    }
-    briefs.set(card.result.id, revisionOf(card.result));
+  one: Waiting,
+): Promise<WaitingRead | RefusalDrawn> {
+  if (one.ask?.kind !== ("acceptance" satisfies KnownAskKind)) {
+    return one;
   }
-  return briefs;
+  const card = await cards.read(credentials, { org, card: one.ask.card.id });
+  return card.ok ? { ...one, brief: revisionOf(card.result) } : written(card);
+}
+
+/** Returns whether what a call gave is its refusal. */
+function isRefused(given: object): given is RefusalDrawn {
+  return "message" in given;
+}
+
+/** Returns what each of some calls gave, in their order, or the refusal of the first of them that was refused. */
+function allOf<Given extends object>(
+  given: readonly (Given | RefusalDrawn)[],
+): Given[] | RefusalDrawn {
+  const read: Given[] = [];
+  for (const one of given) {
+    if (isRefused(one)) {
+      return one;
+    }
+    read.push(one);
+  }
+  return read;
 }
 
 /**
  * Reads a day: what waits for the reader, and the counts of the open cards, over every board and of each of
- * `boards`; or gives the refusal of what was refused first, in that order. The server leaves out of every
- * count a card that the reader may not read, and one on a board that the policy hides out of the count over
- * every board. It fails with the client's `Unanswered` where a call has no answer.
+ * `boards`; or gives the refusal of what was refused first, in that order, and of a brief after them. The
+ * server leaves out of every count a card that the reader may not read, and one on a board that the policy
+ * hides out of the count over every board. It fails with the client's `Unanswered` where a call has no answer.
  */
 export async function readDay(
   credentials: Credentials,
   org: string,
   boards: readonly string[],
 ): Promise<DayRead | RefusalDrawn> {
-  const [waiting, columns, ...each] = await Promise.all([
+  const [listed, columns, ...each] = await Promise.all([
     waitingOf(credentials, org),
     columnsOf(credentials, org),
     ...boards.map((board) => columnsOf(credentials, org, board)),
   ]);
-  if (!Array.isArray(waiting)) {
-    return waiting;
+  if (isRefused(listed)) {
+    return listed;
   }
-  if (!Array.isArray(columns)) {
+  if (isRefused(columns)) {
     return columns;
   }
-  const ofBoards: Columns[] = [];
-  for (const one of each) {
-    if (!Array.isArray(one)) {
-      return one;
-    }
-    ofBoards.push(one);
+  const ofBoards = allOf(each);
+  if (isRefused(ofBoards)) {
+    return ofBoards;
   }
-  const briefs = await briefsOf(credentials, org, waiting);
-  return briefs instanceof Map ? { waiting, briefs, columns, ofBoards } : briefs;
+  const waiting = allOf(await Promise.all(listed.map((one) => withBrief(credentials, org, one))));
+  return isRefused(waiting) ? waiting : { waiting, columns, ofBoards };
 }

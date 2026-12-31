@@ -2,6 +2,7 @@
 // The open cards of an organisation and the asks that wait for a reader, as the server lists them, and
 // what Overview's adapter lacks, all invented: for the tests of that adapter.
 import type { AskedCard, ListedAsk, Waiting } from "firstorder/contracts/asks-page";
+import type { CardView } from "firstorder/contracts/card-view";
 import type { ListedCard } from "firstorder/contracts/cards-page";
 
 import type { Lacking } from "../../src/pages/overview/adapter/lacking.ts";
@@ -64,13 +65,14 @@ function columns(cards: readonly ListedCard[]): object[] {
   }));
 }
 
-/** What a server has for its reader: the open cards, and what waits for them, `most` to a page of its list. No list and no count tells of a card on the board that is `closed` to them, and one that the policy keeps `hidden` is left out where no board is named. */
+/** What a server has for its reader: the open cards, and what waits for them, `most` to a page of its list. No list and no count tells of a card on the board that is `closed` to them, and one that the policy keeps `hidden` is left out where no board is named. The card of the id `unbriefed` has no brief. */
 export interface Work {
   readonly cards?: readonly ListedCard[];
   readonly asks?: readonly Waiting[];
   readonly most?: number;
   readonly closed?: string;
   readonly hidden?: string;
+  readonly unbriefed?: string;
 }
 
 /** Returns a page of a list: `most` of the things that stand after the line which is named, or its first. */
@@ -93,12 +95,43 @@ function pageOf<Item>(
   };
 }
 
-/** Returns what answers the calls of Overview's adapter for such a reader: the two lists; a card by its id, whose brief stands at its third revision; and every command as done. */
-export function working({ cards = [], asks = [], most = 100, closed, hidden }: Work): Answers {
+/** Returns a card as it is read by its id: with a brief that is one revision further on than the card's number, or with none. */
+function readCard(id: string, briefed: boolean): CardView {
+  const { brief, ...card } = CARD;
+  return brief === undefined || !briefed
+    ? { ...card, id }
+    : { ...card, id, brief: { ...brief, revision: Number(id.slice(2)) + 1 } };
+}
+
+/** Returns the refusal of a command that expects another revision than its card's, as the server writes it. */
+function stale(revision: number, expected: string): object {
+  return {
+    ok: false,
+    command: "check",
+    error: {
+      code: "stale",
+      class: "conflict",
+      message: `The card is at revision ${String(revision)}, and the command expected ${expected}. Read the card again, and send what is still wanted under a new key.`,
+      retryable: false,
+    },
+    fix: "Read the card again and decide on it as it stands; send what is still wanted under a new key, expecting the revision that its card view now shows.",
+    next_actions: [],
+  };
+}
+
+/** Returns what answers the calls of Overview's adapter for such a reader: the two lists; a card by its id; and every command as done, but one that expects another revision than an ask's card is at. */
+export function working({
+  cards = [],
+  asks = [],
+  most = 100,
+  closed,
+  hidden,
+  unbriefed,
+}: Work): Answers {
   const read = cards
     .filter(({ board }) => board !== closed)
     .toSorted((one, other) => other.created - one.created);
-  const resultOf = (path: string, query: URLSearchParams): object => {
+  const resultOf = (path: string, query: URLSearchParams, id: string): object => {
     const after = query.get("after");
     if (path === "/v1/orgs/quillmoor/asks") {
       return pageOf(asks, ({ ask, unreadable }) => (ask ?? unreadable)?.line ?? 0, most, after);
@@ -109,11 +142,17 @@ export function working({ cards = [], asks = [], most = 100, closed, hidden }: W
       const limit = Number(query.get("limit") ?? 100);
       return { ...pageOf(all, ({ created }) => created, limit, after), columns: columns(all) };
     }
-    return { ...CARD, id: path.split("/").at(-1) };
+    return readCard(id, id !== unbriefed);
   };
   return ({ to }) => {
     const { pathname, searchParams } = new URL(to.split(" ")[1] ?? "", "http://127.0.0.1:1");
-    const result = resultOf(pathname, searchParams);
+    const id = pathname.split("/")[5] ?? "";
+    const at = asks.find(({ ask }) => ask?.card.id === id)?.ask?.card.revision;
+    const expected = searchParams.get("expect");
+    if (at !== undefined && expected !== null && expected !== String(at)) {
+      return stale(at, expected);
+    }
+    const result = resultOf(pathname, searchParams, id);
     return { ok: true, command: "read", result, next_actions: [] };
   };
 }

@@ -35,7 +35,7 @@ export interface Today {
 
 /** An ask that waits for the reader. */
 export interface Asked {
-  /** Its id, by which it is answered. */
+  /** The page's name for it, by which the page keeps its place and takes each act on it. No two asks of a page have one name. It is not the ask's id, which another card's ask may have too. */
   readonly ask: string;
   /** The project that it is of, by its id. */
   readonly project: string;
@@ -70,8 +70,9 @@ export interface Project {
   readonly landing: number;
 }
 
-/** What the page may do about an ask, by its id: each is one call, and gives the server's refusal where there is one. */
+/** What the page may do about an ask, by the page's name for it: each is one call, and gives the server's refusal where there is one. */
 export interface Acts {
+  /** Signs off the piece as the page draws it. It is refused where anything was written about the piece since. */
   readonly signOff: (ask: string) => Done;
   readonly accept: (ask: string) => Done;
   /** Raises the budget to the sum that the ask names. */
