@@ -1572,6 +1572,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "firstorder-outward"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "bytes",
+ "firstorder-outward",
+ "http",
+ "http-body-util",
+ "hyper-rustls",
+ "hyper-util",
+ "rcgen",
+ "rustls",
+ "tokio",
+ "tokio-rustls",
+ "tower-service",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "firstorder-pages"
 version = "0.1.0-alpha.1"
 
