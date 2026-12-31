@@ -15,9 +15,10 @@ use crate::serve::{LOCAL, fresh, local};
 /// The contract of the making of a pool, as the repository holds it.
 const POOLS: &str = include_str!("../../../../../../contracts/pools.json");
 
-/// Asks at `listen` for the pool `pool` of `local`, showing `shown`, with `body`, and returns the status and the JSON that it answers.
+/// Asks at `listen` for the pool `pool` of `local`, as its address writes it with its query, showing `shown`, with `body`, and saying that it makes one, and returns the status and the JSON that it answers.
 fn made(listen: SocketAddr, shown: Option<&str>, pool: &str, body: &str) -> (u16, Value) {
-    let headers = shown.map_or_else(Vec::new, |shown| by(shown, None));
+    let mut headers = shown.map_or_else(Vec::new, |shown| by(shown, None));
+    headers.push(("If-None-Match", "*".to_owned()));
     let path = format!("/v1/orgs/{LOCAL}/pools/{pool}");
     http(listen, "PUT", &path, &pairs(&headers), body)
 }
@@ -81,8 +82,8 @@ async fn an_administrators_laptop_makes_the_first_pool_alone_and_is_shown_its_to
         assert!(defined(POOLS, "Refused", answer), "{answer}");
     }
     assert_eq!(status, 200, "{answer}");
-    assert!(defined(POOLS, "MakeAnswered", &answer), "{answer}");
-    let pool = &answer["result"]["pool"];
+    assert!(defined(POOLS, "WriteAnswered", &answer), "{answer}");
+    let pool = &answer["result"]["object"];
     let one = json!({ "build": 1, "investigate": 1 });
     assert_eq!(
         (&pool["id"], &pool["generation"], &pool["spec"]),
@@ -180,7 +181,46 @@ async fn what_is_no_making_of_a_pool_is_refused_and_makes_none() {
         assert!(defined(POOLS, "Refused", answer), "{answer}");
         assert!(answer["fix"].is_string(), "{answer}");
     }
-    let pool = &last["result"]["pool"];
+    let pool = &last["result"]["object"];
     assert_eq!(pool["spec"], json!({ "slots": slots }), "{pool}");
     assert_eq!(pool["defaults"], json!({}), "{pool}");
+}
+
+/// A making whose query holds a name is refused for that name, and makes no pool: whoever asks what a making would do is not given a pool, with its one token spent.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; with it the pool `main` is asked for with the query `validate_only=true`, with that name and no value, and with another name; and then with no query.
+///
+/// Expected behavior:
+/// - the first three are 422 `bad_request`, as the contract says, with the sentence and the fix that this test writes out;
+/// - the last is 200, with the pool's token: none before it made the pool, which would have been the organisation's first, and a laptop makes no second.
+#[tokio::test]
+async fn a_making_with_a_query_is_refused_and_spends_no_token() {
+    let test = fresh().await;
+    let policy = folder("endpoints pools query", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "pools-query", &[]);
+    let ask = |pool| made(server.listen, Some(&server.token), pool, "{}");
+
+    let refusals = [
+        "main?validate_only=true",
+        "main?validate_only",
+        "main?newer=1",
+    ]
+    .map(ask);
+    let (status, answer) = ask("main");
+    drop(server);
+    test.remove().await.unwrap();
+
+    for refusal in &refusals {
+        assert_eq!(refused(refusal), (422, "bad_request"));
+        assert!(defined(POOLS, "Refused", &refusal.1), "{refusal:?}");
+        assert_eq!(
+            [&refusal.1["error"]["message"], &refusal.1["fix"]],
+            [
+                "The query holds a name that the endpoint does not read: it reads none, so no pool was made.",
+                "Send the request with no query, and it makes the pool: nothing tells yet what a making would do, and makes none.",
+            ]
+        );
+    }
+    assert_eq!(status, 200, "{answer}");
+    assert!(answer["result"]["token"].is_string(), "{answer}");
 }

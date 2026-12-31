@@ -38,6 +38,11 @@ export interface Key {
   key: string;
 }
 
+/** That there is no object of the id that the path names, as `*`: the request makes one, and is refused `already_exists` where there is one. */
+export interface IfNoneMatch {
+  ifNoneMatch: string;
+}
+
 /** The revision of the card that the caller read. The command is refused `stale` where the card is at another. */
 export interface Expect {
   expect?: number;

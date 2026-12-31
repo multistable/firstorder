@@ -1,6 +1,6 @@
 # The front reads two columns of the fleet's row, and says at `/metrics` how the engine stands
 
-Status: accepted
+Status: narrowed by 2026-12-31-the-front-says-since-when-the-oldest-work-is-due.md
 
 ## Context
 
