@@ -1,23 +1,93 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The file `board.toml`: the install's boards, each with its prefix, its columns, its types of card and its reopen window.
+//! The file `board.toml`: the organisation's boards, each as its entry writes it, and each in force, with its prefix, its columns, its types of card and its reopen window.
+//!
+//! An entry may leave out each value but its id, and what it leaves out stays left out: [`Boards`] holds what the file says, which is what is read, shown and written of a board, and [`Boards::in_force`] what every rule judges by.
 
 use std::collections::BTreeMap;
+use std::sync::LazyLock;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use crate::board::{BoardId, CardType, Prefix, Role};
+use crate::object::{BoardSpec, Id};
 use crate::sample::Sample;
 
-/// The file `board.toml`: each board of the install, as `[[board]]` lists it.
+/// The file `board.toml`: each board of the organisation, as `[[board]]` lists it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Boards {
     /// The boards, in the order that the file lists them.
-    pub board: Vec<Board>,
+    pub board: Vec<BoardEntry>,
 }
 
-/// One board: a set of cards with its own prefix, columns and types of card.
+impl Boards {
+    /// Returns each board in force, in the order that the file lists them, with each value that its entry leaves out as [`BoardSpec::in_force`] says, where `default` is the default board.
+    #[must_use]
+    pub fn in_force(&self, default: &Board) -> Vec<Board> {
+        let boards = self.board.iter();
+        boards
+            .map(|entry| entry.spec.in_force(&entry.id, default).0)
+            .collect()
+    }
+}
+
+/// One board as its entry of `board.toml` writes it: its id, and each value that the entry gives and none that it leaves out.
+#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
+#[serde(from = "Written")]
+pub struct BoardEntry {
+    /// The board's id, a slug as every object's is, which a card names its board by.
+    pub id: Id,
+    /// What the entry says of the board beside it.
+    pub spec: BoardSpec,
+}
+
+/// The keys of an entry, each written out: a reader of a spec that stands beside the id in one table would refuse no key that it does not know.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Written {
+    /// The key of [`BoardEntry::id`].
+    id: Id,
+    /// The key of [`BoardSpec::prefix`].
+    prefix: Option<Prefix>,
+    /// The key of [`BoardSpec::hidden`].
+    hidden: Option<bool>,
+    /// The key of [`BoardSpec::open`].
+    open: Option<bool>,
+    /// The key of [`BoardSpec::columns`].
+    columns: Option<Vec<Column>>,
+    /// The key of [`BoardSpec::types`].
+    types: Option<BTreeMap<CardType, Type>>,
+    /// The key of [`BoardSpec::reopen_within_days`].
+    reopen_within_days: Option<u32>,
+}
+
+impl From<Written> for BoardEntry {
+    fn from(written: Written) -> Self {
+        let Written {
+            id,
+            prefix,
+            hidden,
+            open,
+            columns,
+            types,
+            reopen_within_days,
+        } = written;
+        Self {
+            id,
+            spec: BoardSpec {
+                prefix,
+                hidden,
+                open,
+                columns,
+                types,
+                reopen_within_days,
+            },
+        }
+    }
+}
+
+/// One board in force: a set of cards with its own prefix, columns and types of card, each value as its entry gives it or as the default board does.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Board {
@@ -44,6 +114,28 @@ const fn open() -> bool {
     true
 }
 
+/// The default policy's `board.toml`, read as the one board that it lists, in force as it is written, since it has no other board to take a value from.
+#[derive(Deserialize)]
+struct Stated {
+    /// The board.
+    board: [Board; 1],
+}
+
+/// Returns the default board, the default policy's one: what is in force of a board whose entry leaves out its columns, its types of card, its reopen window, whether it is hidden or whether it is open.
+#[must_use]
+pub fn default_board() -> &'static Board {
+    static STATED: LazyLock<Stated> = LazyLock::new(|| {
+        #[expect(
+            clippy::expect_used,
+            reason = "the text is a constant of the program, and the test `the_default_board_is_the_default_policys_one` reads it"
+        )]
+        toml::from_str(include_str!("default/board.toml"))
+            .expect("the default policy's board file lists one board that gives each value")
+    });
+    let Stated { board: [board] } = &*STATED;
+    board
+}
+
 /// A column of a board: the name that the install gives it, and what it means to the program.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -63,7 +155,7 @@ pub struct Type {
 }
 
 impl Sample for Boards {
-    /// Returns a board whose nine columns each have their own role, with three types of card, the last of which is not gated.
+    /// Returns a board whose nine columns each have their own role, with three types of card, the last of which is not gated, and which says neither whether it is hidden nor whether it is open.
     fn samples() -> Vec<Self> {
         let columns = [
             ("Triage", Role::Intake),
@@ -83,14 +175,16 @@ impl Sample for Boards {
         let types = [("bug", true), ("feature", true), ("question", false)]
             .map(|(name, gated)| (CardType::named(name), Type { gated }));
         vec![Self {
-            board: vec![Board {
-                id: BoardId::named("main"),
-                prefix: Prefix::named("FO"),
-                hidden: false,
-                open: true,
-                columns: columns.into(),
-                types: types.into(),
-                reopen_within_days: 14,
+            board: vec![BoardEntry {
+                id: Id::named("main"),
+                spec: BoardSpec {
+                    prefix: Some(Prefix::named("FO")),
+                    hidden: None,
+                    open: None,
+                    columns: Some(columns.into()),
+                    types: Some(types.into()),
+                    reopen_within_days: Some(14),
+                },
             }],
         }]
     }

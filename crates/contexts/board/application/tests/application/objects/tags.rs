@@ -57,7 +57,7 @@ impl Collected for Long {
             .collect()
     }
 
-    fn left_out(&self, _: &OrganisationId) -> BTreeMap<String, InForce> {
+    fn left_out(&self, _: &OrganisationId, _: &Id) -> BTreeMap<String, InForce> {
         BTreeMap::new()
     }
 }

@@ -19,7 +19,7 @@ mod settings;
 mod shown;
 mod tags;
 
-pub use boards::{Board, Boards, Column, Type};
+pub use boards::{Board, BoardEntry, Boards, Column, Type, default_board};
 pub use changed::{ChangedObject, PolicyChanged};
 pub use checked::{Checked, Disagreeing, Over};
 pub use default::{PAUSED, QUARANTINED, default_policy};

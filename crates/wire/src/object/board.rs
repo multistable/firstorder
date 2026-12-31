@@ -13,7 +13,7 @@ use crate::board::{BoardId, CardType, Prefix};
 use crate::object::{
     Condition, Etag, Generation, Holds, Id, InForce, ManagedBy, Manager, ManagerId, Object, Source,
 };
-use crate::policy::{Board, Boards, Column, Type};
+use crate::policy::{Board, Column, Type, default_board};
 use crate::sample::Sample;
 use crate::{Open, Time};
 
@@ -140,15 +140,9 @@ fn written<T: Serialize>(value: &T) -> Value {
 impl Sample for Object<BoardSpec> {
     /// Returns a board made from its id alone, by hand, with each value in force from the default board; and a board that a Terraform workspace manages, whose spec gives its prefix and its reopen window, at its third generation, whose removal has begun.
     fn samples() -> Vec<Self> {
-        let default = Boards::samples()
-            .into_iter()
-            .flat_map(|boards| boards.board)
-            .next();
         let made = |id: &str, spec: BoardSpec| {
             let id = Id::named(id);
-            let defaults = default
-                .as_ref()
-                .map_or_else(BTreeMap::new, |default| spec.in_force(&id, default).1);
+            let defaults = spec.in_force(&id, default_board()).1;
             (id, spec, defaults)
         };
         let (id, spec, defaults) = made("main", BoardSpec::default());

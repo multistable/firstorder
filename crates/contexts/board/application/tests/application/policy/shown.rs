@@ -9,7 +9,7 @@ use firstorder_board_application::{Judging, Sender, Store, keep_policy_files, wh
 use serde_json::{Value, json};
 use wire::access::{At, Caller, OrganisationId, Permission, Role};
 use wire::board::{ActorId, BoardId};
-use wire::policy::{Policy, PolicyWhole};
+use wire::policy::{Policy, PolicyWhole, default_board};
 use wire::{Code, Refusal};
 
 use crate::commit::code;
@@ -120,7 +120,10 @@ async fn closing_vault() -> (Empty, Judging) {
     let boards = boards.replace("prefix = \"PB\"\n", "prefix = \"PB\"\nopen = false\n");
     files.insert("board.toml".to_owned(), boards);
     let judging = Judging {
-        boards: Policy::read(&files).unwrap().boards.board,
+        boards: Policy::read(&files)
+            .unwrap()
+            .boards
+            .in_force(default_board()),
         ..judging(&["main"])
     };
     let empty = Empty::create().await.unwrap();

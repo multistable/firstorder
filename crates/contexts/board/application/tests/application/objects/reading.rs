@@ -242,7 +242,7 @@ impl Collected for Audited {
         BTreeMap::new()
     }
 
-    fn left_out(&self, _: &OrganisationId) -> BTreeMap<String, InForce> {
+    fn left_out(&self, _: &OrganisationId, _: &Id) -> BTreeMap<String, InForce> {
         match *self {}
     }
 }

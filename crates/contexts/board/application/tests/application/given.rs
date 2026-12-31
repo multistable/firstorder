@@ -17,7 +17,7 @@ use wire::board::{
     ActorId, BoardId, CardId, CardView, Command, CommandKey, Comment, CommentId, Committed, Create,
     PolicyNumber, Seq,
 };
-use wire::policy::Policy;
+use wire::policy::{Policy, default_board};
 
 /// The organisation of every caller of the tests.
 pub(crate) const ORGANISATION: &str = "acme";
@@ -125,7 +125,7 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
     Judging {
         policy: PolicyNumber::new(NonZeroU32::MIN),
         people: policy.people,
-        boards: policy.boards.board,
+        boards: policy.boards.in_force(default_board()),
         tags: BTreeMap::new(),
         engineers: Vec::new(),
         listed: BTreeMap::from([(person(), Role::Engineer), (first_owner(), Role::Owner)]),

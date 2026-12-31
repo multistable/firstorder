@@ -4,7 +4,7 @@
 use firstorder_wire::object::{
     BoardSpec, Etag, Expect, Generation, Id, ManagedBy, Object, Write, judged,
 };
-use firstorder_wire::policy::Boards;
+use firstorder_wire::policy::default_board;
 use firstorder_wire::{Code, Location, Problem, Refusal, Sample};
 use serde_json::{Value, json};
 
@@ -318,10 +318,9 @@ fn a_write_that_changes_a_fixed_field_is_refused_at_the_field() {
         let given = prefix.map_or_else(|| json!({}), |prefix| json!({"prefix": prefix}));
         serde_json::from_value(given).unwrap()
     };
-    let default = Boards::samples().remove(0).board.remove(0);
     let board = |prefix: Option<&str>| {
         let spec = spec(prefix);
-        let (_, defaults) = spec.in_force(&id("ops"), &default);
+        let (_, defaults) = spec.in_force(&id("ops"), default_board());
         Object::new(
             id("ops"),
             Etag::new("held"),

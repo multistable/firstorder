@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use wire::board::{CardId, TagId};
 use wire::policy::{
     Acceptance, ActorName, Board, Disagreeing, Email, Policy, PolicyFile, Setter, Tag,
+    default_board,
 };
 use wire::{Location, Problem};
 
@@ -41,7 +42,7 @@ const NAMINGS: [Naming; 2] = [
     },
 ];
 
-/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then each email address that a tag gives as an actor of its `set_by`, as its lead or as an actor of its `accept`, and that no person of the policy has, at that address, in the order of the tags' ids and then of the keys in `tags.toml`; then, for the tag [`PAUSED`](wire::policy::PAUSED) and then for [`QUARANTINED`](wire::policy::QUARANTINED), a problem at the tag where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, or anyone sets `quarantined`, and at its `hold` where it is a hold of writes or of landing, or none; and last, the organisation's zone, where `settings.toml` gives a name that no zone of the time zone database has. Empty where the policy names each board once, each address that a tag names is a person's, it declares both tags, each with a hold of turns, no such setter, no group and no effect but its hold, and its zone is one or is left out.
+/// Returns what the board refuses in `policy`, as its problems: a board whose id or prefix an earlier board has, the prefix as it is in force where an entry leaves it out, at the later entry, one problem for each key that repeats, in the order of the entries and then of the keys; then each email address that a tag gives as an actor of its `set_by`, as its lead or as an actor of its `accept`, and that no person of the policy has, at that address, in the order of the tags' ids and then of the keys in `tags.toml`; then, for the tag [`PAUSED`](wire::policy::PAUSED) and then for [`QUARANTINED`](wire::policy::QUARANTINED), a problem at the tag where the policy declares none, or else, in the order of the keys in `tags.toml`, at each of its group and its effects but its hold that it declares, at its `set_by` where a kind of session sets it, or anyone sets `quarantined`, and at its `hold` where it is a hold of writes or of landing, or none; and last, the organisation's zone, where `settings.toml` gives a name that no zone of the time zone database has. Empty where the policy names each board once, each address that a tag names is a person's, it declares both tags, each with a hold of turns, no such setter, no group and no effect but its hold, and its zone is one or is left out.
 #[must_use]
 pub fn problems(policy: &Policy) -> Vec<Problem> {
     boards(policy)
@@ -70,7 +71,7 @@ fn no_zone(policy: &Policy) -> Option<Problem> {
 
 /// Returns a problem for each board whose id or prefix an earlier board has, as [`problems`] says.
 fn boards(policy: &Policy) -> Vec<Problem> {
-    let boards = &policy.boards.board;
+    let boards = policy.boards.in_force(default_board());
     boards
         .iter()
         .enumerate()

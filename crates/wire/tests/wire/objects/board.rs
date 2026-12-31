@@ -3,17 +3,12 @@
 
 use firstorder_wire::Sample;
 use firstorder_wire::object::{BoardSpec, Generation, Id, Object};
-use firstorder_wire::policy::{Board, Boards};
+use firstorder_wire::policy::default_board;
 use serde_json::{Value, json};
 
 use crate::contracts::{BOARDS, admits, definition, schema};
 
-/// Returns the default board that the tests hand over: the policy's sample, of the prefix `FO`, nine columns, three types of card and a reopen window of 14 days.
-fn default() -> Board {
-    Boards::samples().remove(0).board.remove(0)
-}
-
-/// The sample board's nine columns, as JSON writes them.
+/// The default board's nine columns, as JSON writes them.
 fn columns() -> Value {
     json!([
         {"name": "Triage", "role": "intake"},
@@ -28,9 +23,9 @@ fn columns() -> Value {
     ])
 }
 
-/// The sample board's three types of card, as JSON writes them.
+/// The default board's two types of card, as JSON writes them.
 fn types() -> Value {
-    json!({"bug": {"gated": true}, "feature": {"gated": true}, "question": {"gated": false}})
+    json!({"change": {"gated": true}, "question": {"gated": false}})
 }
 
 /// A board made from its id alone takes each value from the default board, but its prefix, which is its id's letters in capitals, and says each with where it comes from.
@@ -44,7 +39,7 @@ fn types() -> Value {
 fn a_board_is_made_from_its_id_alone_with_each_value_in_force_and_its_source() {
     let id = Id::try_from("core-services2".to_owned()).unwrap();
 
-    let (board, defaults) = BoardSpec::default().in_force(&id, &default());
+    let (board, defaults) = BoardSpec::default().in_force(&id, default_board());
 
     assert_eq!(board.id.as_str(), "core-services2");
     assert_eq!(board.prefix.as_str(), "CORESERVICES");
@@ -53,8 +48,8 @@ fn a_board_is_made_from_its_id_alone_with_each_value_in_force_and_its_source() {
         (false, true, 14),
         "showing, openness and reopen window"
     );
-    assert_eq!(board.columns, default().columns);
-    assert_eq!(board.types, default().types);
+    assert_eq!(board.columns, default_board().columns);
+    assert_eq!(board.types, default_board().types);
     assert_eq!(
         serde_json::to_value(defaults).unwrap(),
         json!({
@@ -90,8 +85,8 @@ fn a_value_that_the_spec_gives_is_in_force_and_never_a_default() {
     let some: BoardSpec =
         serde_json::from_value(json!({"prefix": "OP", "reopen_within_days": 0})).unwrap();
 
-    let (board, defaults) = whole.in_force(&id, &default());
-    let (other, others) = some.in_force(&id, &default());
+    let (board, defaults) = whole.in_force(&id, default_board());
+    let (other, others) = some.in_force(&id, default_board());
 
     assert_eq!(
         (

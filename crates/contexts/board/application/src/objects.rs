@@ -163,7 +163,7 @@ fn object<C: Collected>(
         generation,
         manager,
     } = kept;
-    let defaults = spec.left_out(organisation);
+    let defaults = spec.left_out(organisation, &id);
     let etag = etag(C::COLLECTION, &id, generation, manager.as_ref(), &spec).ok_or_else(|| {
         Failure::Corrupt(format!(
             "The object `{id}` of `{}` has no canonical text.",
