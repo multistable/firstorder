@@ -3,6 +3,7 @@
 
 use std::ffi::OsString;
 use std::io::{BufRead, ErrorKind};
+use std::time::Duration;
 
 use client::{Call, Response, Stop, Transport};
 use serde_json::{Value, json};
@@ -14,8 +15,8 @@ use wire::{Code, Problem, Refusal, Saying, Served, Up};
 
 use crate::{
     AddressRead, Addresses, Asked, DatabaseGiven, DevRead, DevReplay, Granted, Inviting,
-    Judgements, KeptWith, Keys, Operate, Program, Refused, Ruled, Rules, Serve, Serving, Start,
-    Uncreated, run,
+    Judgements, KeptWith, Keys, Operate, Pace, Program, Refused, Rested, Ruled, Rules, Serve,
+    Serving, Start, Timer, Uncreated, run,
 };
 
 /// Rules that know no rule.
@@ -130,6 +131,44 @@ impl Keys for OneKey {
                 "The stand-in's key `k1` does not read as a key: {refusal}"
             ))
         })
+    }
+}
+
+/// A time that passes only as a command rests, so that no test waits, and that asks the program to end in place of a rest, once it has rested as often as it is given; never, where it is given nothing.
+#[derive(Default)]
+pub struct Rests {
+    /// How many rests are whole before the program is asked to end.
+    pub before: Option<u32>,
+}
+
+impl Pace for Rests {
+    fn begin(&self) -> Result<Box<dyn Timer>, Box<Refused>> {
+        let left = self.before;
+        let passed = Duration::ZERO;
+        Ok(Box::new(Resting { left, passed }))
+    }
+}
+
+/// The time of one command, as [`Rests`] tells it.
+struct Resting {
+    /// How many more rests are whole; every one, where none is given.
+    left: Option<u32>,
+    /// How long the command has rested.
+    passed: Duration,
+}
+
+impl Timer for Resting {
+    fn passed(&self) -> Duration {
+        self.passed
+    }
+
+    fn rest(&mut self, time: Duration) -> Rested {
+        if self.left == Some(0) {
+            return Rested::Interrupted;
+        }
+        self.left = self.left.map(|left| left.saturating_sub(1));
+        self.passed = self.passed.saturating_add(time);
+        Rested::Whole
     }
 }
 
@@ -299,5 +338,6 @@ pub fn program() -> Program<'static> {
         operate: &NoOperate,
         transport: &NoCalls,
         keys: &OneKey,
+        pace: &Rests { before: None },
     }
 }

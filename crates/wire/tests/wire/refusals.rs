@@ -8,10 +8,10 @@ mod problems;
 #[cfg(test)]
 mod receipts;
 
-use firstorder_wire::{Class, Code, Open, Refusal, generated};
+use firstorder_wire::{Class, Code, Envelope, Open, Refusal, Sample, Smoke, Unfinished, generated};
 use serde_json::{Map, Value, json};
 
-use crate::contracts::{REFUSAL, schema};
+use crate::contracts::{REFUSAL, SMOKE, admits, schema};
 
 /// Each code, as it is written, with the class that the brief's table gives it.
 const CODES: &[(Code, &str, &str)] = &[
@@ -68,6 +68,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::UnknownRule, "unknown_rule", "invalid"),
     (Code::BadPolicy, "bad_policy", "invalid"),
     (Code::Drifted, "drifted", "invalid"),
+    (Code::SmokeFailed, "smoke_failed", "invalid"),
     (Code::PlanShape, "plan_shape", "invalid"),
     (Code::PlanWithoutAim, "plan_without_aim", "invalid"),
     (Code::PlanWithoutProof, "plan_without_proof", "invalid"),
@@ -381,6 +382,34 @@ fn a_code_is_printed_as_it_is_published() {
     assert_eq!(newer.code().to_string(), "overdrawn");
 }
 
+/// A walk that failed says how far it came, as its contract states it: the card, the steps that were seen, and the line that closed the card, where one did.
+///
+/// Scenario: the refusal `smoke_failed` of a sample walk is written in the envelope of `smoke`; then with the line that closed its card left out; then with no details, with no card, and with no steps.
+///
+/// Expected behavior:
+/// - the contract admits the first two, and refuses each of the others.
+#[test]
+fn a_walk_that_failed_says_how_far_it_came() {
+    let contract = schema(SMOKE);
+    let refusal = Refusal::new(Code::SmokeFailed, "Refused.").with_shape(&Unfinished::sample());
+    let envelope = Envelope::<Smoke>::refused("firstorder smoke", refusal, "Ask.", Vec::new());
+    let written = serde_json::to_value(envelope).unwrap();
+
+    let without = |parent: &str, name: &str| {
+        let mut without = written.clone();
+        let fields = without.pointer_mut(parent).unwrap();
+        fields.as_object_mut().unwrap().remove(name).unwrap();
+        without
+    };
+
+    assert!(admits(&contract, &written), "{written}");
+    assert!(admits(&contract, &without("/error/details", "closed")));
+    assert!(!admits(&contract, &without("/error", "details")));
+    for name in ["card", "steps"] {
+        assert!(!admits(&contract, &without("/error/details", name)));
+    }
+}
+
 /// Each contract that holds a refusal refers to the contract of a refusal for the refusal, its code and its class, and holds none of the three itself, so that a code is written in one contract.
 ///
 /// Scenario: the definitions `Refusal`, `Code` and `Class` of each contract that the crate writes, but the refusal's own, are read.
@@ -430,6 +459,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/receipt.json",
             "contracts/serve.json",
             "contracts/up.json",
+            "contracts/smoke.json",
             "contracts/card-view.json",
             "contracts/cards-page.json",
             "contracts/asks-page.json",

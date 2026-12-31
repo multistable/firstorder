@@ -48,6 +48,8 @@ mod skill {
     mod show;
 }
 #[cfg(test)]
+mod smoke;
+#[cfg(test)]
 mod up;
 #[cfg(test)]
 mod words;

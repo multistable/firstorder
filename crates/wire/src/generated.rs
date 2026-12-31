@@ -21,7 +21,7 @@ use crate::open::{FIELD_KEPT, KNOWN, by_case, open_inside, open_tagged, open_wit
 use crate::policy::{Checked, PolicyWhole};
 use crate::{
     CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Saying, Served,
-    SkillInstalled, SkillShown, Up,
+    SkillInstalled, SkillShown, Smoke, Unfinished, Up,
 };
 
 mod api;
@@ -96,6 +96,7 @@ pub fn generated() -> Vec<Generated> {
         },
         Generated::of("contracts/serve-sayings.json", sayings()),
         Generated::of("contracts/up.json", answered::<Up>()),
+        Generated::of("contracts/smoke.json", smoked()),
         Generated::of("contracts/ready.json", schema::<Readiness>()),
         Generated::of("contracts/card-view.json", answered::<CardView>()),
         Generated::of("contracts/cards-page.json", answered::<CardsPage>()),
@@ -239,7 +240,16 @@ fn served() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of a line that `serve` or `up` says before its answer, a sum that may grow published open at the root: its `said` any text, and each case's other fields the definition named for the case.
+/// Returns the schema of what `smoke` answers, with the `details` of its refusal `smoke_failed` stated as `Unfinished`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
+fn smoked() -> Map<String, Value> {
+    let mut root = schema::<Envelope<Smoke>>();
+    let failed = coded("smoke_failed");
+    detailed(&mut root, &failed, "Unfinished", schema::<Unfinished>());
+    own_bounded(&mut root);
+    said(root, KEPT)
+}
+
+/// Returns the schema of a line that `serve`, `up` or `smoke` says before its answer, a sum that may grow published open at the root: its `said` any text, and each case's other fields the definition named for the case, every whole number bounded.
 fn sayings() -> Map<String, Value> {
     let mut root = schema::<Saying>();
     let cases = root.shift_remove("oneOf").unwrap_or_default();
@@ -251,6 +261,7 @@ fn sayings() -> Map<String, Value> {
     }
     open_inside(&mut root, "Saying", "said");
     root.insert("$ref".to_owned(), "#/$defs/Saying".into());
+    root.values_mut().for_each(bounded);
     said(root, KEPT)
 }
 

@@ -40,6 +40,16 @@ impl<'de> Deserialize<'de> for Refusal {
     }
 }
 
+/// A code read where this program knows it equals that code, and one that a newer program wrote equals none.
+impl PartialEq<Code> for Open<Code> {
+    fn eq(&self, code: &Code) -> bool {
+        match self {
+            Self::Known(known) => known == code,
+            Self::Unknown(_) => false,
+        }
+    }
+}
+
 /// A refusal as it is written, before its class and whether to retry are held to a code that this program knows.
 #[derive(Deserialize)]
 struct Written {

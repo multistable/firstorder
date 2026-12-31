@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve` or `up` says, whose contract keeps a case that it does not know.
+//! Each set that may grow, as every contract publishes it: open, saying what is done with a value that it does not know, and each set that is published closed named as closed; and a line that `serve`, `up` or `smoke` says, whose contract keeps a case that it does not know.
 
 use firstorder_wire::board::Role;
-use firstorder_wire::{Code, Sample, Saying, generated};
+use firstorder_wire::{Code, Sample, Saying, Walked, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
@@ -22,6 +22,7 @@ const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/receipt.json", &["Receipt"]),
     ("contracts/serve.json", &["Envelope"]),
     ("contracts/up.json", &["Envelope"]),
+    ("contracts/smoke.json", &["Envelope"]),
     ("contracts/card-view.json", &["Envelope"]),
     ("contracts/cards-page.json", &["Envelope"]),
     ("contracts/asks-page.json", &["Envelope"]),
@@ -108,8 +109,7 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
     let files = generated();
 
     for file in &files {
-        let name = file.path;
-        let root = schema(&file.text);
+        let (name, root) = (file.path, schema(&file.text));
         let open = told(&root);
 
         assert_eq!(closed(&root), named_closed(name), "{name}");
@@ -152,8 +152,9 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
             ("contracts/policy-check.json", 3),
             ("contracts/receipt.json", 0),
             ("contracts/serve.json", 0),
-            ("contracts/serve-sayings.json", 1),
+            ("contracts/serve-sayings.json", 2),
             ("contracts/up.json", 0),
+            ("contracts/smoke.json", 1),
             ("contracts/ready.json", 0),
             ("contracts/card-view.json", 16),
             ("contracts/cards-page.json", 2),
@@ -321,4 +322,32 @@ fn a_line_that_serve_says_is_sorted_by_what_it_says() {
     assert!(admits(&root, &beating));
     assert!(admits(&root, &json!({"said": "standing_by"})));
     assert!(!admits(&root, &json!({"address": "127.0.0.1:54321"})));
+}
+
+/// A line that `smoke` says names its step beside the line of the log that shows it, and its contract asks for each of the three.
+///
+/// Scenario: the first step of a sample walk is written as `smoke` says it; the definition that the contract names for the case is then given the line's fields, and those fields with each one left out in turn.
+///
+/// Expected behavior:
+/// - it is written `{"said":"step","step":"created","seq":7,"after_ms":0}`, and the contract admits it;
+/// - the definition admits the three fields, and refuses them with any one left out.
+#[test]
+fn a_step_that_smoke_says_names_the_line_that_shows_it() {
+    let root = schema(SERVE_SAYINGS);
+    let case = definition(&root, "Saying.step");
+    let fields = json!({"step": "created", "seq": 7, "after_ms": 0});
+
+    let line = serde_json::to_value(Saying::Step(Walked::sample())).unwrap();
+
+    assert_eq!(
+        line,
+        json!({"said": "step", "step": "created", "seq": 7, "after_ms": 0})
+    );
+    assert!(admits(&root, &line));
+    assert!(admits(&case, &fields));
+    for name in ["step", "seq", "after_ms"] {
+        let mut without = fields.clone();
+        without.as_object_mut().unwrap().remove(name);
+        assert!(!admits(&case, &without), "{name}");
+    }
 }
