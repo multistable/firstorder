@@ -148,6 +148,10 @@ export interface CardView {
    */
   checks: CheckView[];
   /**
+   * Its latest proof, whole. Absent until one is given, and from the answer of an earlier program, which said none.
+   */
+  proof?: ProofGiven;
+  /**
    * Its latest brief. Absent until one is handed in.
    */
   brief?: BriefView;
@@ -836,6 +840,104 @@ export const CHECK_STATE_VALUES = [
  * A value of `CheckState` that its contract knows.
  */
 export type KnownCheckState = (typeof CHECK_STATE_VALUES)[number];
+
+/**
+ * The payload of `proof.given`: what whoever gave it says ran on the card's change, one entry for each repository that it names. It takes the place of the proof before it, whole.
+ */
+export interface ProofGiven {
+  /**
+   * One entry for each repository that it names, in the order given.
+   */
+  entries: EntryGiven[];
+}
+
+/**
+ * What a proof says of one repository.
+ */
+export interface EntryGiven {
+  /**
+   * The repository.
+   */
+  repository: RepositoryName;
+  /**
+   * What is said of it: that something ran, or that nothing did.
+   */
+  said: ProofSaid;
+}
+
+/**
+ * A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.
+ */
+export type RepositoryName = string;
+
+/**
+ * What a proof says of a repository, from a set that may grow, written as one field named for the case. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.
+ */
+export interface ProofSaid {
+  /**
+   * Something ran, on one commit.
+   */
+  ran?: Ran;
+  /**
+   * Nothing ran, for a reason.
+   */
+  not_run?: NotRun;
+}
+
+/**
+ * A run, in one repository.
+ */
+export interface Ran {
+  /**
+   * The commit that it ran on.
+   */
+  commit: Commit;
+  /**
+   * The command that ran, as it was given.
+   */
+  command: string;
+  /**
+   * How it ended.
+   */
+  ended: Ended;
+}
+
+/**
+ * A commit, by its id: forty lowercase hexadecimal digits.
+ */
+export type Commit = string;
+
+/**
+ * How a run ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `passed`: It passed. `failed`: It failed.
+ */
+export type Ended = string;
+
+/**
+ * Each value of `Ended` that its contract knows.
+ */
+export const ENDED_VALUES = [
+  "passed",
+  "failed",
+] as const;
+
+/**
+ * A value of `Ended` that its contract knows.
+ */
+export type KnownEnded = (typeof ENDED_VALUES)[number];
+
+/**
+ * Why nothing ran, in one repository.
+ */
+export interface NotRun {
+  /**
+   * Why nothing ran, in words.
+   */
+  reason: string;
+  /**
+   * The commit on which nothing ran. Absent where there is none.
+   */
+  commit?: Commit;
+}
 
 /**
  * A card's brief.

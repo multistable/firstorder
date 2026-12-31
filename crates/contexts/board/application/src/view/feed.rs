@@ -433,6 +433,7 @@ const fn sort(event: &Event) -> Sort {
         | Event::AskShown(_)
         | Event::CheckSet(_)
         | Event::CheckWaived(_)
+        | Event::ProofGiven(_)
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)
