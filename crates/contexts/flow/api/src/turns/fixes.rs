@@ -11,7 +11,7 @@ pub(super) const BAD_KEY: &str = "Send the command with a key of its own, of 1 t
 const NOT_THERE: &str = "Read the turn's card, name what it holds by the id that it has there, or what the refusal's sentence asks for, and send the command again under a new key.";
 
 /// The fix of `bad_ref`, whose sentence asks, of an `attach`, for a file that no turn can store: nothing stores one yet.
-const BAD_REF: &str = "Send no `attach`: no file can be attached yet, since nothing stores its bytes. Of any other command, read the turn's card, name what the refusal's sentence asks for by the id that it has there, and send the command again under a new key.";
+const BAD_REF: &str = "Send no `attach`: no file can be attached yet, since nothing stores its bytes. Of any other command, read the turn's card, name what it holds by the id that it has there, or what the refusal's sentence asks for, and send the command again under a new key.";
 
 /// The fix of a command that no turn of its kind sends as it stands.
 const NOT_THE_TURNS: &str = "Leave it: the same command from a turn of this kind is refused again. Where the work needs it done, put an ask to a person on the card, once, and go on with what does not wait for it.";
