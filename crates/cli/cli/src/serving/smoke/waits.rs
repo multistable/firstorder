@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How long `smoke` waits at the most for each step of a card's walk, and what it says of one that does not come: the one place that holds both. No wait passes a step: a wait says only that the step did not come.
+//! How long `smoke` waits at the most for each step of a card's walk, how long the whole walk may last by those waits, and what it says of a step that does not come: the one place that holds them. No wait passes a step: a wait says only that the step did not come.
 
 use std::time::Duration;
 
@@ -15,6 +15,9 @@ pub(super) const PLAYED: [Step; 5] = [
     Step::Ended,
 ];
 
+/// The two waits of the close, each as long as [`of`] says: for the server to answer it, and for its line.
+const CLOSING: [Step; 2] = [Step::Closed; 2];
+
 /// How long the engine may take to begin a card's turn: an engine that stopped keeps its lease for 45 seconds, and the next one looks for work every 10.
 const BEGUN: Duration = Duration::from_mins(1);
 
@@ -27,6 +30,9 @@ const STARTED: Duration = Duration::from_mins(5);
 /// How long a scripted turn may take from when it is heard to run until it ends. The author's judgement, and no measure: the script makes a few calls, and waits for nothing. The first walks of a real pool correct it.
 const ENDED: Duration = Duration::from_mins(2);
 
+/// How long the server may take to answer the close, tried again while it is away, and then to show its line, which is written before the close is answered. It is short, and `--within` does not cut it: whoever runs the command may give it a limit, and a run that is killed at that limit leaves its card open and says nothing, where one that gave up offers to close it.
+const CLOSED: Duration = Duration::from_secs(10);
+
 /// What the walk knows of one step before it comes.
 pub(super) struct Wait {
     /// How long it waits for the step at the most, from when the step before it came.
@@ -37,7 +43,7 @@ pub(super) struct Wait {
     pub(super) fix: &'static str,
 }
 
-/// Returns what the walk knows of `step`. The six longest waits come to 14 minutes, and a claim lapses after 15 in which nothing is heard, so that no walk waits for an attempt that is given up.
+/// Returns what the walk knows of `step`. The six longest waits come to less than 14 minutes, and a claim lapses after 15 in which nothing is heard, so that no walk waits for an attempt that is given up. The engine alone writes the lines of a turn and of its attempt, so an engine that stopped keeps back each of the four.
 pub(super) const fn of(step: Step) -> Wait {
     match step {
         Step::Created => Wait {
@@ -52,23 +58,47 @@ pub(super) const fn of(step: Step) -> Wait {
         },
         Step::Claimed => Wait {
             longest: CLAIMED,
-            because: "each slot of the pool is taken, or none of its runners calls the server, or the organisation was paused since",
-            fix: "Ask whoever runs the pool whether a runner of it calls this server and has a slot free, and an admin of the organisation whether it is paused.",
+            because: "each slot of the pool is taken, or none of its runners calls the server, or the organisation was paused since, or its engine stopped, which writes this step's line",
+            fix: "Ask whoever runs the pool whether a runner of it calls this server and has a slot free, an admin of the organisation whether it is paused, and its operator whether the engine runs.",
         },
         Step::Started => Wait {
             longest: STARTED,
-            because: "the pool's runner could not start the attempt, or stopped",
-            fix: "Ask whoever runs the pool what its runner logged of the attempt.",
+            because: "a machine is still being found for the attempt, or its image fetched, or the pool's runner could not start it, or stopped, or the organisation's engine stopped, which writes this step's line",
+            fix: "Ask whoever runs the pool what its runner logged of the attempt, and whether a machine and the image were there for it, and the organisation's operator whether the engine runs.",
         },
         Step::Ended => Wait {
             longest: ENDED,
-            because: "the attempt runs on, or what runs it does not reach the server",
-            fix: "Ask whoever runs the pool what the attempt itself logged: a scripted turn ends within seconds.",
+            because: "the attempt runs on, as a real agent's does, or what runs it does not reach the server, or the organisation's engine stopped, which writes this step's line",
+            fix: "Ask whoever runs the pool whether it plays scripted turns, each of which ends within seconds, and what the attempt itself logged, and the organisation's operator whether the engine runs. Where the pool runs real agents, walk no card in this organisation until it plays scripted turns.",
         },
         Step::Closed => Wait {
-            longest: CALL,
+            longest: CLOSED,
             because: "the server closed the card, and the feed does not show its line",
             fix: "Read the card's lines with `feed --card`, and report it where the close is among them.",
         },
     }
 }
+
+/// Returns how long the walk may go on at the most once the time of `--within` is past: for the call that is under way, and then for the close.
+pub(super) fn over() -> Duration {
+    CALL.saturating_add(together(&CLOSING))
+}
+
+/// Returns how long the walk may last at the most with no `--within`: for the create to be answered, which may take as long as its line, then for each step that the log shows, and then for the close.
+pub(super) fn longest() -> Duration {
+    [&[Step::Created][..], &PLAYED, &CLOSING]
+        .into_iter()
+        .map(together)
+        .sum()
+}
+
+/// Returns how long the waits for `steps` may take together: the longest of each, and one call, which may begin as that wait ends.
+fn together(steps: &[Step]) -> Duration {
+    steps
+        .iter()
+        .map(|step| of(*step).longest.saturating_add(CALL))
+        .sum()
+}
+
+#[cfg(test)]
+mod tests;

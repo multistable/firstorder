@@ -96,11 +96,15 @@ impl Failure {
                 };
                 format!("{more}{}", wait.fix)
             }
-            Self::OtherPool(_) => "Give `--pool` the pool that takes this board's cards, where it plays scripted turns; else walk a card of a board whose pool does.".to_owned(),
+            Self::OtherPool(_) => "Give `--pool` the organisation's first pool, which takes the cards of every board, where it plays scripted turns; else walk a card in an organisation whose first pool does.".to_owned(),
             Self::Lost(_) => "Ask whoever runs the pool what its runner logged of the attempt.".to_owned(),
             Self::EndedOtherwise(_) => "Read the card's lines with `feed --card`, and ask whoever runs the pool what the attempt itself logged.".to_owned(),
-            Self::Spent(_) => "Walk no card of this board again until its pool plays scripted turns.".to_owned(),
-            Self::Interrupted => "Run `smoke` again and let it end by itself: `--within` bounds how long it waits.".to_owned(),
+            Self::Spent(_) => "Walk no card in this organisation, on any board, until its pool plays scripted turns.".to_owned(),
+            Self::Interrupted => format!(
+                "Run `smoke` again and let it end by itself: it may last up to {} seconds longer than `--within`, for a call under way and for the close, and up to {} minutes with no `--within`.",
+                waits::over().as_secs(),
+                waits::longest().as_secs().div_ceil(60)
+            ),
         }
     }
 }

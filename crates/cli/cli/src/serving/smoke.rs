@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `smoke`: one card walked over a server that is up already, from its creation to the end of the scripted turn that a pool plays for it, each step shown by a line of the card's log, and closed at the end, whatever the end was.
 //!
-//! [`waits`] holds how long each step may take, [`walk`] judges the card's lines, [`failure`] says why a walk failed, and [`drive`] calls the server and rests. The leaf counts no time itself: the [`Pace`] that it is handed does.
+//! [`waits`] holds how long each step may take, and so how long the whole walk may, [`walk`] judges the card's lines, [`failure`] says why a walk failed, and [`drive`] calls the server and rests. The leaf counts no time itself: the [`Pace`] that it is handed does.
 
 mod drive;
 mod failure;
@@ -33,7 +33,7 @@ use walk::Walk;
 /// One card walked over a server, from its creation to the end of its scripted turn.
 pub(crate) const SMOKE: Command = Command {
     words: "smoke",
-    says: "Walk one card over a server that is up already: create it on the board of `--board`, wait until the pool of `--pool` has played its first turn to the end, close it, and say each step as a line of the card's log shows it, which alone passes it. Give `--pool` a pool that plays scripted turns, as a staging server's is made to, or that of `up` where it runs one, and never one that runs real agents, which would spend money on the card. The walk fails where another pool claims the card, where its turn loses its attempt, ends another way or spends anything, and where a step does not come within its longest wait, or within what is left of the `--within` seconds that the whole walk may wait. The card is closed whatever the end was, a signal that stops the command too; a run that is killed outright leaves it open, under a title that says what it is. The token needs an engineer's rights on the board.",
+    says: "Walk one card over a server that is up already: create it on the board of `--board`, wait until the pool of `--pool` has played its first turn to the end, close it, and say each step as a line of the card's log shows it, which alone passes it. Give `--pool` the organisation's first pool, which takes the cards of every board, and run this only where that pool plays scripted turns, as a staging server's is made to, or that of `up` where it runs one: a pool that runs real agents would spend money on the card, whatever its board. The walk fails where another pool claims the card, where its turn loses its attempt, ends another way or spends anything, and where a step does not come within its longest wait, or within what is left of the seconds of `--within`, which all the steps before the close share. The command may last up to 110 seconds longer than `--within`, for a call under way and for the close, and up to 19 minutes with no `--within`: a caller's own limit has to be longer. It closes the card whatever the end was, a signal that stops it too. Where the card still stands open, the run was killed, or the server did not close it: close it. The token is a laptop's, of an engineer or an owner of the organisation; an automation's is refused.",
     effect: Effect::Writes,
     reversible: false,
     external: false,
@@ -42,7 +42,7 @@ pub(crate) const SMOKE: Command = Command {
         "smoke --board smoke --pool scripted",
         "smoke --board smoke --pool scripted --within 120",
     ],
-    given: "and `--board` with a board's id, `--pool` with the id of the pool that takes its cards, and at most `--within` with a whole number of seconds",
+    given: "and `--board` with a board's id, `--pool` with the id of the organisation's first pool, which takes the cards of every board, and at most `--within` with a whole number of seconds",
     form: Form {
         places: Places::These(&[]),
         flags: &[
@@ -62,7 +62,7 @@ const POOL: Written = Written {
     found: None,
 };
 
-/// How long the whole walk may wait, as a word of a line, which [`seconds`] reads.
+/// How long the walk may wait for all its steps before the close, as a word of a line, which [`seconds`] reads.
 const WITHIN: Written = Written {
     how: "a whole number from 1 to 4294967295",
     reads: |word| seconds(word).is_some(),
@@ -113,7 +113,7 @@ struct Ready {
     commands: Commands,
     /// The pool that is to claim the card's turn.
     pool: Id,
-    /// How long the whole walk may wait, where the line says it.
+    /// How long the walk may wait for all its steps before the close, where the line says it.
     within: Option<Duration>,
     /// What counts the time.
     timer: Box<dyn Timer>,
@@ -152,7 +152,7 @@ fn opening(id: CardId, board: BoardId) -> Create {
     Create {
         id,
         title: "Smoke: one walk from a card's creation to the end of its turn".to_owned(),
-        body: Some("`firstorder smoke` created this card to see a turn run whole on this server, and closes it itself. Where it still stands open, the run was killed: close it.".to_owned()),
+        body: Some("`firstorder smoke` created this card to see a turn run whole on this server, and closes it itself. Where it still stands open, the run was killed, or the server did not close it: close it.".to_owned()),
         r#type: None,
         priority: None,
         tags: Vec::new(),

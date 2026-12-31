@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! `smoke` as the command line walks a card: which line of the card's log passes a step, how long it waits for one, what ends the walk, and that the card is closed whatever the end was. The server is a stand-in of [`server`], and the time is one that passes only as the command rests. The walk over a served program is held by the built program's tests, in `crates/hosts/firstorder/`.
 
+mod kept;
+mod lasting;
 mod server;
 
 use std::io::{self, ErrorKind, Write};
 
+use client::Transport;
 use firstorder_cli::testing::{self, Rests, program, words};
-use firstorder_cli::{Program, run};
+use firstorder_cli::{Pace, Program, run};
 use serde_json::{Value, json};
 use wire::Code;
 
@@ -17,10 +20,15 @@ const LINE: &str = "smoke --board smoke --pool scripted";
 
 /// Walks a card by `typed` over `server`, with a time that asks the program to end after `before` rests, where it is given, and returns the exit status, each line said before the answer, and the answer.
 fn walked(typed: &str, server: &Server, before: Option<u32>) -> (u8, Vec<Value>, Value) {
+    paced(typed, server, &Rests { before })
+}
+
+/// Walks a card by `typed` over `server`, in the time that `pace` counts, and returns what [`walked`] does.
+fn paced(typed: &str, server: &dyn Transport, pace: &dyn Pace) -> (u8, Vec<Value>, Value) {
     let program = Program {
         transport: server,
         keys: &Keyed::default(),
-        pace: &Rests { before },
+        pace,
         ..program()
     };
     let (exit, text) = testing::answered(&program, typed, io::empty()).unwrap();
@@ -171,7 +179,8 @@ fn a_line_that_is_not_the_walks_own_passes_no_step() {
 /// Expected behavior:
 /// - each fails `smoke_failed`, exit 6, with its own reason, the steps seen before the line, and the line by which the card was closed;
 /// - each read the feed once, and sent one close, whose words hold the reason;
-/// - each says what it found: the other pool, how the attempt was lost, how the turn ended, or what it spent.
+/// - each says what it found: the other pool, how the attempt was lost, how the turn ended, or what it spent;
+/// - the fix after another pool's claim names the organisation's first pool, and the one after a spend the whole organisation, since that pool takes the cards of every board.
 #[test]
 fn a_line_that_fails_the_walk_ends_it_at_once() {
     let end = |how: &str, spent: u64| {
@@ -218,6 +227,13 @@ fn a_line_that_fails_the_walk_ends_it_at_once() {
         assert!(closes.len() == 1 && words.contains(reason), "{closes:?}");
         let message = answer["error"]["message"].as_str().unwrap();
         assert!(message.contains(found), "{message}");
+        let fix = answer["fix"].as_str().unwrap();
+        let whose = match reason {
+            "other_pool" => "the organisation's first pool, which takes the cards of every board",
+            "spent" => "no card in this organisation, on any board",
+            _ => "ask whoever runs the pool",
+        };
+        assert!(fix.to_lowercase().contains(whose), "{fix}");
     }
 }
 
@@ -226,13 +242,14 @@ fn a_line_that_fails_the_walk_ends_it_at_once() {
 /// Scenario: a server gives the lines of a walk up to a step, and then none, for each of the six steps; and one whose turn does not begin is walked with `--within 5`, and with `--within 600`.
 ///
 /// Expected behavior:
-/// - each fails `smoke_failed`, exit 6, with the step as its reason, once it waited 30, 60, 300, 300, 120 and 30 seconds, with the card closed;
+/// - each fails `smoke_failed`, exit 6, with the step as its reason, once it waited 30, 60, 300, 300, 120 and 10 seconds, with the card closed;
+/// - the four steps whose lines the engine alone writes are said with a stopped engine among their causes, and the operator in their fixes; the start with its machine and its image; and the end with a real agent, and no more cards in the organisation;
 /// - the turn that does not begin is said with its three causes, and its fix names an admin and the operator;
 /// - `--within 5` ends the wait after 5 seconds, and is said to have cut it; `--within 600` leaves it whole.
 #[test]
 fn a_step_that_does_not_come_fails_the_walk_at_its_longest_wait() {
     let names = ["created", "begun", "claimed", "started", "ended", "closed"];
-    let waits = [30, 60, 300, 300, 120, 30];
+    let waits = [30, 60, 300, 300, 120, 10];
     for (before, (step, wait)) in names.into_iter().zip(waits).enumerate() {
         let server = Server::giving([played(&names[..before])]);
 
@@ -248,6 +265,24 @@ fn a_step_that_does_not_come_fails_the_walk_at_its_longest_wait() {
         let message = answer["error"]["message"].as_str().unwrap();
         let said = format!("The step `{step}` did not come within {wait} seconds: ");
         assert!(message.starts_with(&said), "{message}");
+        let (causes, fixes): (&[&str], &[&str]) = match step {
+            "begun" | "claimed" => (&["engine"], &["whether the engine runs"]),
+            "started" => (
+                &["engine", "a machine", "its image"],
+                &["whether the engine runs", "a machine and the image"],
+            ),
+            "ended" => (
+                &["engine", "a real agent"],
+                &["whether the engine runs", "no card in this organisation"],
+            ),
+            _ => (&[], &[]),
+        };
+        let fix = answer["fix"].as_str().unwrap();
+        assert!(
+            causes.iter().all(|cause| message.contains(cause)),
+            "{message}"
+        );
+        assert!(fixes.iter().all(|asked| fix.contains(asked)), "{fix}");
     }
 
     let late = |within: &str| {
@@ -328,11 +363,11 @@ impl Write for Full {
 
 /// A server that is away for a while is asked again, each command under its own key, and one that stays away ends the walk as away.
 ///
-/// Scenario: a server does not answer the create twice, then a read, then the close once, and answers each when it is asked again; another answers the create and one read, and nothing after.
+/// Scenario: a server does not answer the create twice, then a read, then the close once, and answers each when it is asked again; another answers the create and one read, and nothing after, once with no `--within` and once with 5 seconds.
 ///
 /// Expected behavior:
 /// - the first walk passes, having sent the create three times under one key, and the close twice under another;
-/// - the second is refused `away`, exit 7, after the 60 seconds that the next step may take and the 30 that the close may, and says that the same line may be run again;
+/// - the second is refused `away`, exit 7, after the 60 seconds that the next step may take and the 10 that the close may, and says that the same line may be run again; with `--within 5` it is so after 5 and the same 10;
 /// - it offers first to close the card, which may be open, then its feed, the same line and `describe`.
 #[test]
 fn a_server_that_is_away_is_asked_again_for_as_long_as_the_step_may_take() {
@@ -345,10 +380,12 @@ fn a_server_that_is_away_is_asked_again_for_as_long_as_the_step_may_take() {
     .creating([Code::Away; 2])
     .reading([Code::Away])
     .closing([Code::Away]);
-    let gone = Server::giving([played(&["created"])]).then_away();
+    let gone = || Server::giving([played(&["created"])]).then_away();
+    let (gone, cut) = (gone(), gone());
 
     let (passed, _, whole) = walked(LINE, &back, None);
     let (exit, _, answer) = walked(LINE, &gone, None);
+    walked(&format!("{LINE} --within 5"), &cut, None);
 
     assert_eq!(passed, 0, "{whole}");
     let keys = |calls: Vec<Value>| -> Vec<Value> {
@@ -361,7 +398,8 @@ fn a_server_that_is_away_is_asked_again_for_as_long_as_the_step_may_take() {
         answer["fix"],
         "Run the same line again once the server answers: each run walks a card of its own."
     );
-    assert_eq!((gone.feeds().len(), gone.closes().len()), (62, 31));
+    assert_eq!((gone.feeds().len(), gone.closes().len()), (62, 11));
+    assert_eq!((cut.feeds().len(), cut.closes().len()), (7, 11));
     let id = &*CARD;
     let next = [
         format!("firstorder card close {id} --how answer"),

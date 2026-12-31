@@ -54,7 +54,7 @@ fn assert_failed(
 
 /// A walk over a server that begins no turn fails at that step, whether its engine is stopped or its organisation has no pool, and leaves no card open.
 ///
-/// Scenario: the program's front serves the organisation `local`, made on an empty test database with no pool; `smoke` is run with `--within 2` while no engine runs, and again while one does.
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database with no pool; `smoke` is run with `--within 5` while no engine runs, and again while one does.
 ///
 /// Expected behavior:
 /// - each says that its card was created, then answers, as the committed schema of `smoke` admits, and exits 6 `smoke_failed`, with `begun` as its reason;
@@ -65,9 +65,9 @@ async fn a_walk_where_no_turn_begins_fails_and_closes_its_card() {
     let policy = folder("smoke no pool", "OPS", "grace@example.com");
     let server = served(&test, &policy, "smoke no pool", &[]);
 
-    let stopped = heard_out(created(&server, &["--within", "2"]));
+    let stopped = heard_out(created(&server, &["--within", "5"]));
     let engine = beating(&mut engine_of(&test));
-    let running = heard_out(created(&server, &["--within", "2"]));
+    let running = heard_out(created(&server, &["--within", "5"]));
 
     assert_failed(&server, stopped, "begun");
     assert_failed(&server, running, "begun");

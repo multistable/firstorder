@@ -42,7 +42,7 @@ impl From<Failure> for Halt {
 
 /// What a walk leaves of its card.
 pub(super) enum Left {
-    /// No card: the server refused to create it.
+    /// No card: the server itself refused to create it, the first time that it was asked, or it was never asked.
     Nothing,
     /// A card that is not open: the command closed it by this line; or, where there is none, the server answered the close that it is closed already, or that there is no such card.
     Closed(Option<Seq>),
@@ -66,7 +66,7 @@ pub(super) struct Drive<'a> {
     pub(super) client: Client<'a>,
     /// What counts the time since the command began, and rests.
     pub(super) timer: Box<dyn Timer>,
-    /// How long the walk may wait for its steps in all, where the caller says it.
+    /// How long the walk may wait for all its steps before the close, where the caller says it.
     pub(super) within: Option<Duration>,
     /// What writes each line that the command says before its answer.
     pub(super) say: &'a mut dyn FnMut(&Saying) -> bool,
@@ -77,17 +77,20 @@ pub(super) struct Drive<'a> {
 }
 
 impl Drive<'_> {
-    /// Walks the card that `commands` creates: creates it, waits for each step until its turn's end, and closes it, whatever the end was, but where the server refused to create it. The close is sent for as long as it may take whatever `within` says, and once alone where the program was asked to end, since each rest is then over at once.
+    /// Walks the card that `commands` creates: creates it, waits for each step until its turn's end, and closes it, whatever the end was, but where no try of the create may have been kept, as [`unsure`] says. The close is sent for as long as it may take whatever `within` says, and once alone where the program was asked to end, since each rest is then over at once.
     pub(super) fn over(mut self, commands: &Commands) -> Over {
+        let mut kept = false;
         let made = self.insist(self.bound(Step::Created), |client| {
-            client.create(&commands.create, &commands.created_by)
+            let made = client.create(&commands.create, &commands.created_by);
+            kept |= made.as_ref().is_err_and(|stop| unsure(stop));
+            made
         });
         let played = match made {
-            Err(Halt::Refused(stop)) if !stop.refusal.retryable() => {
+            Err(halted) if !kept => {
                 return Over {
                     steps: Vec::new(),
                     left: Left::Nothing,
-                    halted: Err(Halt::Refused(stop)),
+                    halted: Err(halted),
                 };
             }
             made => made.and_then(|made| self.play(&made.value)),
@@ -124,9 +127,12 @@ impl Drive<'_> {
         Ok(())
     }
 
-    /// Reads the feed until a line has shown `step`, from now until its bound is past. While the server is away it reads on, since a server that is being replaced comes back.
+    /// Reads the feed until a line has shown `step`, from now until its bound is past, and not once where `within` leaves the step no time, so that one call alone may be under way as that time ends. While the server is away it reads on, since a server that is being replaced comes back.
     fn wait(&mut self, step: Step) -> Result<(), Halt> {
         let waited = self.bound(step);
+        if waited.is_zero() {
+            return Err(Failure::Late { step, waited }.into());
+        }
         let until = self.timer.passed().saturating_add(waited);
         loop {
             let away = self.read()?;
@@ -167,7 +173,7 @@ impl Drive<'_> {
     fn insist<R>(
         &mut self,
         bound: Duration,
-        call: impl Fn(&Client<'_>) -> Result<R, Box<Stop>>,
+        mut call: impl FnMut(&Client<'_>) -> Result<R, Box<Stop>>,
     ) -> Result<R, Halt> {
         let until = self.timer.passed().saturating_add(bound);
         loop {
@@ -207,6 +213,12 @@ impl Drive<'_> {
             Some(_) | None => longest,
         }
     }
+}
+
+/// Returns whether a create that ended by `stop` may have been kept all the same: where the server did not answer, or could not decide it; and where the code is `usage` or `bug`, which the client says by itself of an answer that it cannot read. Under any other code the server refused the create itself, or no call was made.
+fn unsure(stop: &Stop) -> bool {
+    let code = stop.refusal.code();
+    stop.refusal.retryable() || [Code::Usage, Code::Bug].iter().any(|own| code == *own)
 }
 
 /// Returns the close of a card whose steps before it ended as `played` says, in words that say it. It is closed as answered, since the board closes no card as not planned that waits for a yes, as a new one does.
