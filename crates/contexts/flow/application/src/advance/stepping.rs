@@ -51,7 +51,9 @@ pub(super) struct Stepping<'a, B, F, T, E, A> {
 }
 
 impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A> {
-    /// Takes `step` in `unit`, as [`judge_step`] judges it by the attempts that the store keeps, and returns the unit, when the card is next due and what was done.
+    /// Takes `step` in `unit`, and returns the unit, when the card is next due and what was done.
+    ///
+    /// The step is judged first by the attempts of the card that the store keeps, as [`judge_step`] says.
     ///
     /// # Errors
     ///
