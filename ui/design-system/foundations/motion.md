@@ -9,7 +9,7 @@ Holds what moves, for how long, what never moves, keeping up with the organisati
 
 ### DS-MOTION-001 Nothing loops
 
-No blink, pulse, shimmer or spinner. Running is a steady lit lamp. A change of state lights in 80 ms (`motion-state`) and stops; a press travels in 60 ms, a guard or a panel opens in 120 ms.
+No blink, pulse, shimmer or spinner. Running is a steady lit lamp. A change of state lights in 80 ms (`motion-state`) and stops; a press travels in 60 ms, a panel opens in 120 ms.
 **Why:** WCAG 2.2.2: a blink that lasts more than 5 s beside other content needs a way to pause it.
 **Held by:** the lint `no-looping-animation`, over every sheet: no `@keyframes`, no `animation` but `none`, and no transition for a time written out, but zero; the rest, a reader.
 
