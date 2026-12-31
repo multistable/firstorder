@@ -186,7 +186,7 @@ pub struct Replay {
     pub lines: u64,
     /// The cards as kept that differ from the fold of their lines, by id.
     pub drifted: Vec<CardId>,
-    /// The lines that are unread, by their numbers, as their rows hold them. The card of each was left unfolded, and is counted among neither the cards folded nor, but where a newer program wrote another line of it, the newer ones.
+    /// The lines that are unread, by their numbers, as their rows hold them, each row whose number is none that a line has among them, whatever its kind and its shape. The card of each was left unfolded, and is counted among neither the cards folded nor, but where a line of it is of a kind or a shape that this program does not know, the newer ones.
     pub unread: Vec<UnreadLine>,
 }
 

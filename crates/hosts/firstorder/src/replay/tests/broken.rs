@@ -160,3 +160,47 @@ async fn a_row_that_is_no_line_breaks_its_chain_where_it_has_a_number() {
     };
     assert_eq!(answer.ok(), Some(expected));
 }
+
+/// A row whose number is none that a line has is named though this program does not know its kind or its shape, so that its log is not held to its chain, and the replay goes on to the next one, which is.
+///
+/// Scenario: `acme`, `beta` and `gamma` hold the card 1 each, with one note, the lines 1 and 2. By hand, `acme`'s line 2 is given a kind that this program does not know and the number 0, one below the first; `beta`'s line 2 a shape of its kind that this program does not know and the number 2^53, one past the greatest; and the words of `gamma`'s line 2 are changed to other words. The database is replayed.
+///
+/// Expected behavior:
+/// - it answers 3 organisations, `gamma`'s card alone as folded, 6 lines, the other two cards as newer, and no card that drifted;
+/// - it names `acme`'s row and `beta`'s among the lines that do not read, each by its card and its kind, without a number;
+/// - it names `gamma`'s log at the line 2, by its digest, and no other.
+#[tokio::test]
+async fn a_newer_programs_row_of_no_lines_number_is_named_and_the_next_log_is_held_to_its_chain() {
+    let empty = three_organisations().await;
+    for id in ["acme", "beta", "gamma"] {
+        cards_of(&empty, &organisation(id), &[(1, 1)]).await;
+    }
+    empty
+        .kept(
+            r#"UPDATE events SET seq = 0, kind = 'card.weighed' WHERE org = 'acme' AND seq = 2;
+            UPDATE events SET seq = 9007199254740992, v = 99 WHERE org = 'beta' AND seq = 2;
+            UPDATE events SET body = '{"text":"It was never said."}'
+                WHERE org = 'gamma' AND seq = 2"#,
+        )
+        .await
+        .unwrap();
+
+    let answer = replayed(&address(&empty)).await;
+    empty.remove().await.unwrap();
+
+    let unnumbered = |id, kind: &str| UnreadLine {
+        organisation: organisation(id),
+        seq: None,
+        card: Some(card(1)),
+        kind: kind.to_owned(),
+    };
+    let expected = ReplayFound {
+        broken: vec![broken("gamma", 2, HowBroken::Digest)],
+        unread: vec![
+            unnumbered("acme", "card.weighed"),
+            unnumbered("beta", "note.added"),
+        ],
+        ..found([3, 1, 6, 2], &[])
+    };
+    assert_eq!(answer.ok(), Some(expected));
+}
