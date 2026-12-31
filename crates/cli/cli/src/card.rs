@@ -15,6 +15,10 @@ pub(crate) mod comment;
 pub(crate) mod create;
 pub(crate) mod edit;
 pub(crate) mod edit_comment;
+/// The command of a card's proof: `card proof`, a leaf's file in `src/card/evidence/`. The board, and access's check before it, judge who may: a leaf sends what its line says.
+pub(crate) mod evidence {
+    pub(crate) mod proof;
+}
 pub(crate) mod hand_back;
 /// The command of the organisation's cards, and of no one of them: `card list`, a leaf's file in `src/card/listing/`.
 pub(crate) mod listing {

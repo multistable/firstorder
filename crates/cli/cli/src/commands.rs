@@ -207,6 +207,7 @@ pub const COMMANDS: &[Command] = &[
     card::marks::tag::CARD_TAG,
     card::marks::untag::CARD_UNTAG,
     card::marks::unlink::CARD_UNLINK,
+    card::evidence::proof::CARD_PROOF,
     card::asks::ask::CARD_ASK,
     card::asks::withdraw_ask::CARD_WITHDRAW_ASK,
     card::asks::answer::CARD_ANSWER,
