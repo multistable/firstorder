@@ -1,72 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a call of a pool, or the making of one, is read from its request, and answered: the envelope that every command answers, with 200 for a result, or the HTTP status of the refusal's class.
+//! What is flow's own of a call of a pool, or of the making of one, as a request over HTTP brings it: the fix for a request that signs no pool in, what a body holds, and what a use case's answer, or its failure, says to whoever called. What every endpoint reads and answers alike is `firstorder_http`'s.
 
-use axum::body::{Body, Bytes, to_bytes};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::http::{Method, Uri};
 use axum::response::Response;
-use axum::routing::MethodFilter;
+use firstorder_http::{ELSEWHERE, Stop, answered, bug, not_looked_up};
 use flow_application::{Failure, NoBearer};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use wire::endpoints::{LIMIT, LONGEST_RUNNER, Method};
+use wire::Code;
+use wire::endpoints::{CLAIM_AT, LONGEST_RUNNER, POOL_AT, REGISTER_AT, RETIRE_AT, RETURN_AT};
 use wire::flow::RunnerId;
-use wire::{Code, Envelope, Refusal};
 
-/// What to do about a token of another organisation than the address's, whichever of flow's endpoints it is shown to: word for word what the endpoints of every context say.
-pub(crate) const ELSEWHERE: &str =
-    "Name the organisation that the token is of, which the token's own text names after its type.";
-
-/// The refusal of a call, or of a pool's making, with what to do about it.
-#[derive(Debug)]
-pub(crate) struct Stop {
-    /// The refusal.
-    refusal: Box<Refusal>,
-    /// What to do about it, which never says its sentence again.
-    fix: String,
-}
-
-impl Stop {
-    /// Returns the refusal of `code` that `message` words, with its `fix`.
-    pub(crate) fn new(code: Code, message: &str, fix: &str) -> Self {
-        Self::of(Refusal::new(code, message), fix)
-    }
-
-    /// Returns `refusal`, which another judged, with its `fix`.
-    pub(crate) fn of(refusal: Refusal, fix: &str) -> Self {
-        Self {
-            refusal: Box::new(refusal),
-            fix: fix.to_owned(),
-        }
-    }
-}
-
-/// Returns what the router matches a request's method by, for a `method` of the published language.
-pub(crate) const fn filter(method: Method) -> MethodFilter {
-    match method {
-        Method::Get => MethodFilter::GET,
-        Method::Post => MethodFilter::POST,
-        Method::Put => MethodFilter::PUT,
-    }
-}
-
-/// Returns the text of the token that `headers` show, as `Authorization: Bearer <token>`; none where they show none, or one not written so.
-pub(crate) fn shown(headers: &HeaderMap) -> Option<&str> {
-    headers
-        .get(header::AUTHORIZATION)?
-        .to_str()
-        .ok()?
-        .strip_prefix("Bearer ")
+/// Answers a request of `method` to `uri`, whose path one of flow's endpoints holds, and whose `{org}` or `{pool}` is no text once its percent-encoding is read: `bad_request`, before anything else is read.
+pub(crate) fn unread(method: &Method, uri: &Uri) -> Response {
+    firstorder_http::unread(
+        method,
+        uri,
+        "an `{org}` or a `{pool}`",
+        &format!(
+            "Name the organisation and the pool each by its id, as `{POOL_AT}`, `{REGISTER_AT}`, `{CLAIM_AT}`, `{RETURN_AT}` and `{RETIRE_AT}` take them."
+        ),
+    )
 }
 
 /// The refusal of a call whose request signs no pool in, for the reason `none`, in access's words, with a fix for whoever runs the pool's runner (of a pool).
 pub(crate) fn unproven(none: NoBearer) -> Stop {
     let fix = match none {
         NoBearer::Unknown => {
-            "Make the call with the token of the pool that the address names, as `Authorization: Bearer fo_pool_…`."
+            "Make the call with the token of the pool that the address names, whose text begins with `fo_pool_`."
         }
         NoBearer::Elsewhere => ELSEWHERE,
-        NoBearer::Ended => "Give the runner a new token of its pool's, and make the call with it.",
+        NoBearer::Ended => {
+            "Ask whoever runs the server for a new token of the pool's, since no request gives one yet, and make the call with it."
+        }
     };
     Stop::of(none.refusal(), fix)
 }
@@ -89,21 +56,6 @@ pub(crate) fn bounded(runner: &RunnerId) -> Result<(), Stop> {
             "Give the runner an id of {LONGEST_RUNNER} characters at most, and make the call with it."
         ),
     ))
-}
-
-/// Returns `body`, read whole where it holds [`LIMIT`] bytes at most: more than a `claim` that names two thousand attempts. A body past it is refused at its first byte past it.
-///
-/// # Errors
-///
-/// `bad_request` where the body is past the limit, or did not arrive whole, with a fix that says the limit.
-pub(crate) async fn body(body: Body) -> Result<Bytes, Stop> {
-    to_bytes(body, LIMIT).await.map_err(|_| {
-        Stop::new(
-            Code::BadRequest,
-            &format!("The body was not read whole: it holds more than {LIMIT} bytes, the most that this endpoint reads, or did not arrive whole."),
-            &format!("Send a body of {LIMIT} bytes at most, whole."),
-        )
-    })
 }
 
 /// Reads `body` as what the call `name` takes.
@@ -133,7 +85,7 @@ pub(crate) fn json(name: &str, body: &[u8], fields: &str) -> Result<Value, Stop>
         return Err(Stop::new(
             Code::HoldsNul,
             "A text of the body holds a NUL character, which the store keeps in no text.",
-            "Make the call with no NUL character in any text of its body.",
+            "Send the request with no NUL character in any text of its body.",
         ));
     }
     Ok(value)
@@ -155,23 +107,20 @@ fn holds_nul(value: &Value) -> bool {
 ///
 /// # Errors
 ///
-/// `no_pool` where it says that there is no such pool, and what [`failed`] refuses for a failure.
+/// `no_pool` where it says that there is no such pool, what [`failed`] refuses for a failure, and `bug` for an answer that does not write as JSON.
 pub(crate) fn said<A: Serialize>(
     name: &str,
     said: Result<Option<A>, Failure>,
 ) -> Result<Response, Stop> {
     match said {
-        Ok(Some(answer)) => Ok(written(
-            StatusCode::OK,
-            &Envelope::answered(name, answer, Vec::new()),
-        )),
+        Ok(Some(answer)) => answered(name, answer),
         Ok(None) => Err(no_pool()),
         Err(failure) => Err(failed(&failure)),
     }
 }
 
 /// The refusal of a call that failed as `failure`: `busy` for one that may pass, and `bug` for any other, by its code alone.
-pub(crate) fn failed(failure: &Failure) -> Stop {
+fn failed(failure: &Failure) -> Stop {
     if failure.may_pass() {
         return Stop::new(
             Code::Busy,
@@ -179,55 +128,23 @@ pub(crate) fn failed(failure: &Failure) -> Stop {
             "Make the same call again once the store answers: nothing is kept of it twice.",
         );
     }
-    bug(&format!(
-        "The call was not answered: it failed as `{}`.",
-        failure.code()
-    ))
+    bug(failure.code())
 }
 
-/// Returns the answer to the call `name`, which `stop` refused: the status of its class, and the envelope with its fix.
-pub(crate) fn refused(name: &str, stop: &Stop) -> Response {
-    let status =
-        StatusCode::from_u16(stop.refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    let refusal = Refusal::clone(&stop.refusal);
-    written(
-        status,
-        &Envelope::<()>::refused(name, refusal, &stop.fix, Vec::new()),
-    )
+/// The refusal of a request whose token was not looked up, since that failed as `failure`: [`not_looked_up`] for a failure that may pass, and `bug` for any other, by its code alone.
+pub(crate) fn unlooked(failure: &Failure) -> Stop {
+    if failure.may_pass() {
+        not_looked_up()
+    } else {
+        bug(failure.code())
+    }
 }
 
-/// Returns `envelope` as JSON, with `status`.
-pub(crate) fn written<R: Serialize>(status: StatusCode, envelope: &Envelope<R>) -> Response {
-    let (status, text) = match serde_json::to_vec(envelope) {
-        Ok(text) => (status, text),
-        Err(_) => (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            br#"{"ok":false,"command":"","error":{"code":"bug","class":"bug","message":"The answer did not write as JSON.","retryable":false},"next_actions":[]}"#.to_vec(),
-        ),
-    };
-    let mut response = Response::new(Body::from(text));
-    *response.status_mut() = status;
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/json"),
-    );
-    response
-}
-
-/// The refusal of a call whose address names no pool of its organisation's, or none that its token is of. It is the same whether the organisation has the pool, another has it, none has it, or the path's text is no id.
+/// The refusal of a call whose address names no pool of its organisation's, or none that its token is of. It is the same whether the organisation has the pool, another has it, none has it, or the text is no id.
 pub(crate) fn no_pool() -> Stop {
     Stop::new(
         Code::NoPool,
         "The address names no pool that its organisation has.",
         "Call with the id of the pool whose token the call shows.",
-    )
-}
-
-/// The refusal of a call that the program did not answer by a fault of its own, which `message` words.
-pub(crate) fn bug(message: &str) -> Stop {
-    Stop::new(
-        Code::Bug,
-        message,
-        "Report the refusal, with the call that met it.",
     )
 }

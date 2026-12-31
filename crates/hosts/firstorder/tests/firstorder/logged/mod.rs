@@ -9,6 +9,7 @@ use tokio::runtime;
 use wire::Time;
 use wire::board::CardId;
 
+use crate::captured::Captured;
 use crate::organisations::made;
 use crate::policy::folder;
 use crate::running::{Running, program};
@@ -21,6 +22,17 @@ use crate::served_engine::due_long_ago;
 mod shared;
 
 pub(crate) use shared::{ENGINE, engine, logged, ours};
+
+/// Begins to keep in the test's memory what this thread logs at `info` and above, each line one JSON object that [`logged`] reads, as the program's own logger writes it.
+pub(crate) fn captured() -> Captured {
+    Captured::by(|kept| {
+        tracing_subscriber::fmt()
+            .json()
+            .flatten_event(true)
+            .with_writer(kept)
+            .finish()
+    })
+}
 
 /// Returns the log line, as [`logged`] reads it, of a new connection to a database that is not there now, though the program opened it: at `warn`, with Postgres's code for that, `3D000`, and no name of the database's, its host's or its user's.
 pub(crate) fn no_database() -> Value {

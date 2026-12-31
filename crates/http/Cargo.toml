@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-http"
+description = "How a request over HTTP is read and its answer written, the same for every endpoint: the token that it shows, its body up to the limit, and the envelope with the status of its refusal's class."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# What a test of an endpoint holds a refusal's fix to, which nothing but a test asks.
+testing = []
+
+[dependencies]
+# A request's parts, an answer, and what a router matches a method by: `http1` and `tokio`, as whoever serves the endpoints runs them.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+# The organisation that a path names, read for the log line from the form that an address writes it in.
+percent-encoding = { version = "2.3.2", default-features = false, features = ["std"] }
+# The answers, written as JSON.
+serde = { version = "1.0.228", default-features = false, features = ["std"] }
+serde_json.workspace = true
+# Why a request's work, in a task of its own, did not end.
+tokio = { workspace = true, features = ["rt"] }
+# The one log line of a request that the program failed.
+tracing.workspace = true
+wire.workspace = true
+
+[dev-dependencies]
+# The crate itself, with the feature `testing` for its own tests, under its own name: cargo
+# links a crate's dependency on itself by that name alone.
+firstorder-http = { path = ".", features = ["testing"] }
+# The test's own logger, by which a test reads the log line of a failed request.
+tracing-subscriber.workspace = true

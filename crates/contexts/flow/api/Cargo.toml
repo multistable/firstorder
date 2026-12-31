@@ -15,6 +15,8 @@ workspace = true
 [dependencies]
 # The endpoints, as a router that a program mounts.
 axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+# What every endpoint reads of a request, and answers, alike.
+firstorder-http.workspace = true
 flow-application.workspace = true
 # The calls, read from JSON, and their answers, written as it.
 serde = { version = "1.0.228", default-features = false, features = ["std"] }
