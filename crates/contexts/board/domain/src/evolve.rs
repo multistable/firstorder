@@ -65,6 +65,7 @@ pub(crate) fn created(created: &CardCreated, creator: ActorId) -> Card {
         files: std::collections::BTreeMap::new(),
         asks: std::collections::BTreeMap::new(),
         checks: Vec::new(),
+        proof: None,
         brief: None,
     }
 }
@@ -138,6 +139,7 @@ fn fold(card: &mut Card, entry: &Entry) {
                 check.set.state = Open::Known(CheckState::Waived);
             }
         }
+        Event::ProofGiven(given) => card.proof = Some(given.clone()),
         Event::CommentAdded(_)
         | Event::CommentEdited(_)
         | Event::CommentWithdrawn(_)
@@ -346,10 +348,8 @@ fn fold_words(card: &mut Card, entry: &Entry) {
             settle(card, answered.ask, entry, how);
         }
         Event::AskWithdrawn(withdrawn) => {
-            let how = Settling::Withdrawn {
-                reason: withdrawn.reason.clone(),
-            };
-            settle(card, withdrawn.ask, entry, how);
+            let reason = withdrawn.reason.clone();
+            settle(card, withdrawn.ask, entry, Settling::Withdrawn { reason });
         }
         Event::CardCreated(_)
         | Event::CardEdited(_)
@@ -371,6 +371,7 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::FileAttached(_)
         | Event::CheckSet(_)
         | Event::CheckWaived(_)
+        | Event::ProofGiven(_)
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)

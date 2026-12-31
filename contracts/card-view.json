@@ -189,6 +189,10 @@
           },
           "description": "Its checks, each with its setter."
         },
+        "proof": {
+          "$ref": "#/$defs/ProofGiven",
+          "description": "Its latest proof, whole. Absent until one is given, and from the answer of an earlier program, which said none."
+        },
         "brief": {
           "$ref": "#/$defs/BriefView",
           "description": "Its latest brief. Absent until one is handed in."
@@ -965,6 +969,118 @@
         "waived": "A person let it go.",
         "not_needed": "The card does not need it."
       }
+    },
+    "ProofGiven": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntryGiven"
+          },
+          "description": "One entry for each repository that it names, in the order given."
+        }
+      },
+      "required": [
+        "entries"
+      ],
+      "description": "The payload of `proof.given`: what whoever gave it says ran on the card's change, one entry for each repository that it names. It takes the place of the proof before it, whole."
+    },
+    "EntryGiven": {
+      "type": "object",
+      "properties": {
+        "repository": {
+          "$ref": "#/$defs/RepositoryName",
+          "description": "The repository."
+        },
+        "said": {
+          "$ref": "#/$defs/ProofSaid",
+          "description": "What is said of it: that something ran, or that nothing did."
+        }
+      },
+      "required": [
+        "repository",
+        "said"
+      ],
+      "description": "What a proof says of one repository."
+    },
+    "RepositoryName": {
+      "type": "string",
+      "description": "A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.",
+      "pattern": "^[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+/[^/\\u0009\\u000a\\u000b\\u000c\\u000d\\u0020\\u0085\\u00a0\\u1680\\u2000\\u2001\\u2002\\u2003\\u2004\\u2005\\u2006\\u2007\\u2008\\u2009\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000\\ufeff]+$"
+    },
+    "ProofSaid": {
+      "description": "What a proof says of a repository, from a set that may grow, written as one field named for the case. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.",
+      "type": "object",
+      "properties": {
+        "ran": {
+          "$ref": "#/$defs/Ran",
+          "description": "Something ran, on one commit."
+        },
+        "not_run": {
+          "$ref": "#/$defs/NotRun",
+          "description": "Nothing ran, for a reason."
+        }
+      },
+      "minProperties": 1,
+      "maxProperties": 1
+    },
+    "Ran": {
+      "type": "object",
+      "properties": {
+        "commit": {
+          "$ref": "#/$defs/Commit",
+          "description": "The commit that it ran on."
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran, as it was given."
+        },
+        "ended": {
+          "$ref": "#/$defs/Ended",
+          "description": "How it ended."
+        }
+      },
+      "required": [
+        "commit",
+        "command",
+        "ended"
+      ],
+      "description": "A run, in one repository."
+    },
+    "Commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "A commit, by its id: forty lowercase hexadecimal digits."
+    },
+    "Ended": {
+      "description": "How a run ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `passed`: It passed. `failed`: It failed.",
+      "type": "string",
+      "examples": [
+        "passed",
+        "failed"
+      ],
+      "x-known-values": {
+        "passed": "It passed.",
+        "failed": "It failed."
+      }
+    },
+    "NotRun": {
+      "type": "object",
+      "properties": {
+        "reason": {
+          "type": "string",
+          "description": "Why nothing ran, in words."
+        },
+        "commit": {
+          "$ref": "#/$defs/Commit",
+          "description": "The commit on which nothing ran. Absent where there is none."
+        }
+      },
+      "required": [
+        "reason"
+      ],
+      "description": "Why nothing ran, in one repository."
     },
     "BriefView": {
       "type": "object",

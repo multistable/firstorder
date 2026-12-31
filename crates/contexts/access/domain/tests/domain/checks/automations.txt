@@ -18,6 +18,7 @@ card.link no
 card.attach no
 card.ask no
 card.check no
+card.proof no
 card.restart no
 card.accept no
 card.decline no
