@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The front's metrics: `/metrics` alone, answered on a socket of its own, apart from the API, at the address that `--metrics` gives. It says how the engine stands, which nothing can ask of the engine itself: when its lease runs out, and how many of its beats failed, one after another, read from the fleet's row at each request. It asks no token and names no organisation, no card and no person; who reaches the address is for whoever gives it, as the cell's chart does by the front's network policy.
+//! The front's metrics: `/metrics` alone, answered on a socket of its own, apart from the API, at the address that `--metrics` gives. It says how the engine stands, which nothing can ask of the engine itself: when its lease runs out, how many of its beats failed, one after another, and since when the card and the effect (an act owed outside) that have been due longest are due, read from the fleet's row at each request. It asks no token and names no organisation, no card and no person; who reaches the address is for whoever gives it, as the cell's chart does by the front's network policy.
 
 use std::future::{Future, IntoFuture};
 use std::io::{self, ErrorKind};
@@ -32,6 +32,12 @@ const LEASE_END: &str = "firstorder_engine_lease_end_timestamp_seconds";
 
 /// The name of the gauge of how many of the engine's beats failed, one after another, read outside this repository as [`LEASE_END`] is.
 const FAILED_BEATS: &str = "firstorder_engine_failed_beats";
+
+/// The name of the gauge of since when the card that has been due longest is due, read outside this repository as [`LEASE_END`] is.
+const OLDEST_DUE_CARD: &str = "firstorder_engine_oldest_due_card_timestamp_seconds";
+
+/// The name of the gauge of since when the effect (an act owed outside) that has been due longest is due, read outside this repository as [`LEASE_END`] is.
+const OLDEST_DUE_EFFECT: &str = "firstorder_engine_oldest_due_effect_timestamp_seconds";
 
 /// Serves `metrics`, the [`router`] of the metrics' address, at `socket`, where the line gave an address for them, until `front`, the server of the API, ends, and returns what that ended with: so they end with the front, and no stop waits for them.
 ///
@@ -71,16 +77,25 @@ async fn metrics(State((fleet, limit)): State<(Arc<PostgresFleet>, Duration)>) -
     }
 }
 
-/// Returns the text of the metrics where the fleet's row stands as `fleet`: the gauge [`LEASE_END`], which is 0 where no engine ever had the lease, then the gauge [`FAILED_BEATS`], each with its lines of help and of type.
+/// Returns the text of the metrics where the fleet's row stands as `fleet`: the gauge [`LEASE_END`], which is 0 where no engine ever had the lease, then the gauges [`FAILED_BEATS`], [`OLDEST_DUE_CARD`] and [`OLDEST_DUE_EFFECT`], each with its lines of help and of type, which stand too where one of the last two has no number.
 fn text(fleet: Fleet) -> String {
     let Fleet {
         runs_out,
         failed_beats,
+        oldest_due_card,
+        oldest_due_effect,
     } = fleet;
     let runs_out = runs_out.unwrap_or(0);
+    let card = since(OLDEST_DUE_CARD, oldest_due_card);
+    let effect = since(OLDEST_DUE_EFFECT, oldest_due_effect);
     format!(
-        "# HELP {LEASE_END} The time at which the engine's lease runs out, in seconds since the start of 1970 in UTC. It is by the database's clock. It is 0 where no engine ever had the lease.\n# TYPE {LEASE_END} gauge\n{LEASE_END} {runs_out}\n# HELP {FAILED_BEATS} How many of the engine's beats failed, one after another, as it stood at the last renewal of its lease. A whole beat takes it to 0 at the next renewal, and a claim of the lease begins it at 0.\n# TYPE {FAILED_BEATS} gauge\n{FAILED_BEATS} {failed_beats}\n"
+        "# HELP {LEASE_END} The time at which the engine's lease runs out, in seconds since the start of 1970 in UTC. It is by the database's clock. It is 0 where no engine ever had the lease.\n# TYPE {LEASE_END} gauge\n{LEASE_END} {runs_out}\n# HELP {FAILED_BEATS} How many of the engine's beats failed, one after another, as it stood at the last renewal of its lease. A whole beat takes it to 0 at the next renewal, and a claim of the lease begins it at 0.\n# TYPE {FAILED_BEATS} gauge\n{FAILED_BEATS} {failed_beats}\n# HELP {OLDEST_DUE_CARD} The time since when the card that has been due longest is due, of every organisation's, in seconds since the start of 1970 in UTC, as the last renewal of the engine's lease found it. It is by the database's clock. It has no number where no card was due.\n# TYPE {OLDEST_DUE_CARD} gauge\n{card}# HELP {OLDEST_DUE_EFFECT} The time since when the effect, an act owed outside the program, that has been due longest is due, of every organisation's, in seconds since the start of 1970 in UTC, as the last renewal of the engine's lease found it. It is by the database's clock. It has no number where no effect was due.\n# TYPE {OLDEST_DUE_EFFECT} gauge\n{effect}"
     )
+}
+
+/// Returns the line of the gauge `name` at `time`, or no line where there is no such time: a number in its place would be read as a time, and 0 as work that has waited since 1970.
+fn since(name: &str, time: Option<i64>) -> String {
+    time.map_or_else(String::new, |time| format!("{name} {time}\n"))
 }
 
 /// Reads why `metrics`, the address that `--metrics` gives, could not be listened on, and names that flag: held already, `address_taken`, by another program, or by this one, which listens at the address of `--listen` before, where the two are spelled apart and the system takes them for one; for any other reason, `usage`, with the system's words, since the address is what is wrong.
