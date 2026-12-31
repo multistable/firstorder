@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# An issuer's address that names a user, where a password could stand too, in the front's line.
+# Helm says: at '/front/signIn/issuer': 'https://someone@id.example' does not match pattern
+front:
+  signIn:
+    issuer: https://someone@id.example
+    client: cell
+    outside:
+      - cidr: 203.0.113.0/28

@@ -18,6 +18,22 @@ least, since a selector of none selects every namespace, or every pod. */ -}}
       {{- end }}
 {{- end -}}
 
+{{- /* Ranges of addresses, from a list of them: each a range, but the ranges inside it that `except`
+names. */ -}}
+{{- define "firstorder.network.ranges" -}}
+{{- range $at, $range := . }}
+{{- if $at }}{{ "\n" }}{{ end -}}
+- ipBlock:
+    cidr: {{ .cidr | quote }}
+    {{- with .except }}
+    except:
+      {{- range . }}
+      - {{ . | quote }}
+      {{- end }}
+    {{- end }}
+{{- end }}
+{{- end -}}
+
 {{- /* What each part reaches of the database and of the resolver, and the job before a roll-out
 alike: the database's ranges, at the port of its address, 5432 where the address names none, and
 the cluster's resolver of names. */ -}}

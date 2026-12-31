@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# An issuer for the engine, which answers no browser, and which the program refuses beside
+# `--part engine`.
+# Helm says: at '/engine': additional properties 'signIn' not allowed
+engine:
+  signIn:
+    issuer: https://id.example
+    client: cell
+    outside:
+      - cidr: 203.0.113.0/28
