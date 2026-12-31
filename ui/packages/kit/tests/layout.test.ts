@@ -18,13 +18,19 @@ const GIVEN = /className=(?:"([^"]*)"|\{((?:[^{}]|\{[^{}]*\})*)\})/gu;
 /** What holds quotes in an expression and no class: a call with what it is given, and what a value is compared with. */
 const NO_CLASS = /\w\([^()]*\)|[=!]==\s*"[^"]*"/gu;
 
+/** A hole of a template whose every word in quotes brings its own space, as `${lit ? " lit" : ""}`: what it holds is joined to nothing. */
+const SPACED = /\$\{(?:[^"}]*"(?: [^"]*|[^"]* )?")+[^"}]*\}/gu;
+
 /** A word of a template that is joined to a hole, as `k-x-${y}`: neither half is a class. */
 const JOINED = /[^\s`]+\$\{[^}]*\}[^\s`]*|\$\{[^}]*\}[^\s`]+/gu;
 
 /** Returns each class that a source writes out in a `className`: in quotes, alone or in an expression, or in a template. */
 function classesIn(source: string): string[] {
   return [...source.matchAll(GIVEN)].flatMap(([, alone = "", given = ""]) => {
-    const expression = given.replaceAll(NO_CLASS, " ").replaceAll(JOINED, " ");
+    const expression = given
+      .replaceAll(NO_CLASS, " ")
+      .replaceAll(SPACED, " $& ")
+      .replaceAll(JOINED, " ");
     const quoted = [...expression.matchAll(/"([^"]*)"/gu)].map(([, words = ""]) => words);
     const fixed = [...expression.matchAll(/`([^`]*)`/gu)].map(([, words = ""]) =>
       words.replaceAll(/\$\{[^}]*\}/gu, " "),
@@ -46,18 +52,19 @@ const PLANTED = [
   '<p className={`of-template ${styled("s")} k-x-${lit ? "l" : "m"}`} />',
   '<p className={lit ? "of-choice row" : "row"} />',
   '<p className={`${width === "desk" ? "of-hole" : "row"} now`} />',
+  '<p className={`row${lit ? " of-space" : ""}`} />',
 ];
 
 /**
  * Each class that a part writes out in its `className` has a rule in the design system's sheet or in the kit's.
  *
- * Scenario: the kit's sources are read, and four planted ones, one for each form that a class is written
- * out in. Left out is a class that a constant, a function or a prop gives, one that is joined from two
- * words, as `k-tone-` and a tone, and an expression whose braces go three deep. Whether the rule reaches
- * the part where it stands is not asked.
+ * Scenario: the kit's sources are read, and five planted ones, one for each form that a class is written
+ * out in, the last of them a class whose space stands inside a hole. Left out is a class that a constant,
+ * a function or a prop gives, one that is joined from two words, as `k-tone-` and a tone, and an
+ * expression whose braces go three deep. Whether the rule reaches the part where it stands is not asked.
  *
  * Expected behavior:
- * - the parts write classes in each of the four forms, and each class that is read has a rule;
+ * - the parts write classes in each of the first four forms, and each class that is read has a rule;
  * - of each planted source the one class that no sheet has is found, and nothing that is no class.
  */
 test("each class that a part writes out in its className has a rule in the design system's sheet or in the kit's", () => {
@@ -73,5 +80,6 @@ test("each class that a part writes out in its className has a rule in the desig
     "of-template",
     "of-choice",
     "of-hole",
+    "of-space",
   ]);
 });
