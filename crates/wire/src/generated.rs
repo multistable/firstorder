@@ -8,8 +8,8 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::access::{
-    AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
-    PublishedPermission,
+    AutomationMade, CallerView, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
+    Permission, PublishedPermission,
 };
 use crate::board::plan::Plan;
 use crate::board::{
@@ -114,6 +114,7 @@ pub fn generated() -> Vec<Generated> {
             answered::<AutomationMade>(),
         ),
         Generated::of("contracts/organisation-id.json", schema::<OrganisationId>()),
+        Generated::of("contracts/caller.json", answered::<CallerView>()),
         Generated::of("contracts/permissions.json", permissions()),
         Generated::of(
             "contracts/permission-list.json",

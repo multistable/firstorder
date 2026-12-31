@@ -10,7 +10,7 @@ use crate::organisations::{acme, files, log};
 use crate::policy::folder;
 
 /// What a browser says of a request that a page of the program's own makes.
-const OURS: (&str, &str) = ("Sec-Fetch-Site", "same-origin");
+pub(super) const OURS: (&str, &str) = ("Sec-Fetch-Site", "same-origin");
 
 /// Returns the path of the command `command` on the card 1 of `acme`.
 fn to(command: &str) -> String {
@@ -225,7 +225,7 @@ async fn a_person_at_a_page_is_told_what_to_do_of_what_no_laptop_meets() {
 }
 
 /// Sets every sign-in of `cell` back by 11 hours, as if each had been made, and last used, that much earlier by the store's clock.
-async fn eleven_hours_pass(cell: &Cell) {
+pub(super) async fn eleven_hours_pass(cell: &Cell) {
     let test = cell.test.as_ref().unwrap();
     test.kept(
         "UPDATE sign_ins SET made = made - interval '11 hours', used = used - interval '11 hours'",

@@ -441,6 +441,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/org-invite.json",
             "contracts/org-list.json",
             "contracts/automation-create.json",
+            "contracts/caller.json",
             "contracts/permission-list.json",
             "contracts/policy.json",
             "contracts/boards.json",

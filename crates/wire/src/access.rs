@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every address and token names its own; the permissions, each one thing that may be done, and one as the published list gives it; a grant of a role, with its two lines; the two lines of a member's binding to an identity; an organisation's making, with its line, and the list of those kept; a member invited, and an automation made, by whoever runs the program; and the port by which the program signs what it says of a caller, and knows it again.
+//! Who sends a command, as access knows them: the caller, of which the door that an act came through follows; the id of an organisation, by which every address and token names its own; the permissions, each one thing that may be done, and one as the published list gives it; a grant of a role, with its two lines; the two lines of a member's binding to an identity; an organisation's making, with its line, and the list of those kept; a member invited, and an automation made, by whoever runs the program; what a caller is told of themselves; and the port by which the program signs what it says of a caller, and knows it again.
 //!
 //! No caller is written as such: an entry writes the caller's actor and the door, its `via`, which [`Caller::via`] gives, so that the two never disagree.
 
@@ -21,6 +21,7 @@ mod organisation;
 mod permission;
 mod published;
 mod signatures;
+mod view;
 
 pub use automation::AutomationMade;
 pub use grant::{At, GrantGiven, GrantId, GrantRevoked, RoleId, To};
@@ -30,6 +31,7 @@ pub use organisation::{KeptOrganisation, Migrated, OrgCreated, Organisations};
 pub use permission::Permission;
 pub use published::PublishedPermission;
 pub use signatures::{KeyId, Signature, Signatures, Unsigned};
+pub use view::{CallerSort, CallerView, CallersOrganisation};
 
 /// An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it.
 #[derive(

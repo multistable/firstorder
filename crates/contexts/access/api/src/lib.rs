@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Where a person signs in from a browser, over HTTP: [`LOGIN`], where their browser begins, [`BACK`], where the issuer sends it back, and [`LOGOUT`], where it signs out. [`addresses`] mounts them for a program that is told of an issuer, and [`no_issuer`] for one that is told of none.
+//! Where a person signs in from a browser, over HTTP: [`LOGIN`], where their browser begins, [`BACK`], where the issuer sends it back, and [`LOGOUT`], where it signs out. [`addresses`] mounts them for a program that is told of an issuer, and [`no_issuer`] for one that is told of none. And where whoever calls asks who they are, [`CALLER_AT`](wire::endpoints::CALLER_AT), which [`caller()`] mounts for both.
 //!
-//! They are no endpoints of `wire::endpoints`: no client calls them, only a browser, which is known here by its cookies and by no token. A browser goes to two of them itself, and those send it on to another address: the issuer's, the program's first page, or [`PAGE`], the app's page of signing in, whose query says by a code why its person was not signed in, for that page to word. A page of the app calls the other two, and those answer the envelope that every command does.
+//! That one is an endpoint of `wire::endpoints`, which a client calls as a page of the app does, by the one credential that it shows. The four addresses of signing in are none: no client calls them, only a browser, which is known here by its cookies and by no token. A browser goes to two of them itself, and those send it on to another address: the issuer's, the program's first page, or [`PAGE`], the app's page of signing in, whose query says by a code why its person was not signed in, for that page to word. A page of the app calls the other two, and those answer the envelope that every command does.
 //!
 //! Nobody is told whether there is an organisation of the id that they gave, nor which judgement refused them: what a person is told is one of a few things, and the program's log says which case it was. No answer, no address and no log line holds the code of an invitation, a secret, a person's address or their subject, but for the cookies and what the issuer is sent; and the address at the issuer is answered to the browser that asked, and to nothing else.
 //!
-//! No answer here is kept by what stands between, and the browser names none of these addresses to where it goes next, since the one that it comes back to holds the issuer's code.
+//! No answer of those four is kept by what stands between, and the browser names none of them to where it goes next, since the one that it comes back to holds the issuer's code.
 
 mod back;
+mod caller;
 mod login;
 mod logout;
 mod told;
@@ -25,6 +26,8 @@ use firstorder_http::{Asked, PublicAddress, Stop, endpoint, refused, unstored, w
 use wire::Code;
 use wire::access::OrganisationId;
 use wire::endpoints::{Address, Method};
+
+pub use caller::{CallersOwn, caller};
 
 /// The path where a person's browser begins to sign in: by `GET`, with the organisation's id as `org`, and by `POST`, with the code of an invitation too, which so stands in no address.
 pub const LOGIN: &str = "/v1/login";

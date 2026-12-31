@@ -4,6 +4,7 @@
 mod api;
 mod asked;
 mod boards;
+mod caller;
 mod listed;
 mod turns;
 
@@ -17,8 +18,9 @@ use serde_json::{Value, json};
 
 use crate::contracts::{API, schema};
 
-/// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 46] = [
+/// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, but for `caller.read`, whose path names no organisation; and the permission that it holds, or none.
+const ROWS: [(&str, &str, &str, Option<&str>); 47] = [
+    ("caller.read", "GET", "", None),
     ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
@@ -149,17 +151,22 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
             };
             let asks = match endpoint.asks {
                 Asks::Permission(permission) => Some(json!(permission)),
-                Asks::Connector | Asks::Pool | Asks::Attempt => None,
+                Asks::Connector | Asks::Pool | Asks::Attempt | Asks::Themselves => None,
             };
             (endpoint.name(), method, endpoint.path(), asks)
         })
         .collect();
     let listed = ROWS.map(|(name, method, path, permission)| {
         let (collection, _) = name.split_once('.').unwrap();
+        let below = if collection == "caller" {
+            "/v1"
+        } else {
+            "/v1/orgs/{org}"
+        };
         (
             name.to_owned(),
             method,
-            format!("/v1/orgs/{{org}}/{collection}{path}"),
+            format!("{below}/{collection}{path}"),
             permission.map(|permission| json!(permission)),
         )
     });
@@ -167,11 +174,31 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
     assert_eq!(rows, listed);
 }
 
-/// Every endpoint asks a permission but those that one sort of caller alone calls, which are named here, so that another that asks none is seen.
+/// Every endpoint's path names the organisation that it answers for but the one that tells a caller who they are, and each row says of itself which it is, so that no other joins that one unread.
+///
+/// Scenario: what each row of the table says of its path is read beside the path.
+///
+/// Expected behavior:
+/// - a row says that its path names its organisation where that path opens with `/v1/orgs/{org}/`, and nowhere else;
+/// - `caller.read` alone says that it names none.
+#[test]
+fn every_path_but_the_callers_own_names_its_organisation() {
+    for endpoint in declared() {
+        let opens = endpoint.address.path.starts_with("/v1/orgs/{org}/");
+        assert_eq!(endpoint.names_its_organisation(), opens, "{endpoint:?}");
+    }
+    let none = declared().filter(|endpoint| !endpoint.names_its_organisation());
+    let none: Vec<String> = none.map(Endpoint::name).collect();
+
+    assert_eq!(none, ["caller.read"]);
+}
+
+/// Every endpoint asks a permission but those that one sort of caller alone calls, and the one by which each caller asks of themselves, which are named here, so that another that asks none is seen.
 ///
 /// Scenario: the endpoints of the table that ask no permission are listed, each with the one sort of caller that it says calls it.
 ///
 /// Expected behavior:
+/// - whoever calls `caller.read` asks of themselves, and of nothing else so;
 /// - a connector alone calls `cards.confirm-shown`, and nothing else;
 /// - a pool's runner alone calls the four of a pool, and nothing else;
 /// - a turn host alone calls `turns.card`, `turns.report` and `turns.end`, and nothing else.
@@ -183,12 +210,14 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
             Asks::Connector => Some((endpoint.name(), "connector")),
             Asks::Pool => Some((endpoint.name(), "runner")),
             Asks::Attempt => Some((endpoint.name(), "turn host")),
+            Asks::Themselves => Some((endpoint.name(), "themselves")),
         })
         .collect();
 
     assert_eq!(
         none,
         [
+            ("caller.read", "themselves"),
             ("cards.confirm-shown", "connector"),
             ("pools.runner-register", "runner"),
             ("pools.runner-claim", "runner"),
