@@ -6,14 +6,13 @@ use access_application::{
     Return, Returned, SignInSecret, SignIns, admitted, ask, returned, sign_out,
 };
 use board_ports::{Failure, Line, Store, Unread};
-use wire::Refusal;
-use wire::access::{IdentityLinked, OrganisationId};
+use wire::access::{IdentityBound, OrganisationId};
 use wire::board::Via;
 use wire::log::Event;
 
 use crate::policy::none_kept;
 
-/// The two stores of one organisation that signing in from a browser writes in, the board's, which begins each unit and finishes it, and access's, which shares it: what access's use cases of signing in take as their [`Browsers`].
+/// The two stores of one organisation that signing in from a browser writes in, the board's, which begins each unit, and access's, which shares it: what access's use cases of signing in take as their [`Browsers`].
 #[derive(Clone, Debug)]
 pub struct BrowserParts<S, A> {
     /// The board's store.
@@ -32,14 +31,11 @@ where
         organisation: &OrganisationId,
         invitation: Option<&InvitationCode>,
         draws: &Draws,
-    ) -> Result<Result<Asked, Refusal>, access_application::Failure> {
+    ) -> Result<Asked, access_application::Failure> {
         let unit = self.board.begin().await.map_err(board_failed)?;
-        let (unit, asked) = match ask(&self.access, unit, organisation, invitation, draws).await? {
-            Ok(asked) => asked,
-            Err(refusal) => return Ok(Err(refusal)),
-        };
+        let (unit, asked) = ask(&self.access, unit, organisation, invitation, draws).await?;
         self.board.finish(unit).await.map_err(board_failed)?;
-        Ok(Ok(asked))
+        Ok(asked)
     }
 
     /// Access's use case finishes the unit itself, since the use of the request is kept whatever comes of the return.
@@ -51,6 +47,7 @@ where
         returned(&self.access, unit, back).await
     }
 
+    /// Access's sign-in finishes the unit itself, once the line that it owes is appended, since only that makes it one that is kept.
     async fn admitted(
         &self,
         claims: Claims,
@@ -60,18 +57,17 @@ where
     ) -> Result<Result<KeptSignIn, NotSignedIn>, access_application::Failure> {
         let unit = self.board.begin().await.map_err(board_failed)?;
         let judged = admitted(&self.access, unit, claims, expected, returned, random).await?;
-        let (unit, kept) = match judged {
-            Ok(kept) => kept,
+        let (unit, unkept) = match judged {
+            Ok(written) => written,
             Err(refused) => return Ok(Err(refused)),
         };
-        let unit = match kept.owed() {
+        let unit = match unkept.owed() {
             Some(owed) => append(&self.board, unit, owed)
                 .await
                 .map_err(board_failed)?,
             None => unit,
         };
-        self.board.finish(unit).await.map_err(board_failed)?;
-        Ok(Ok(kept))
+        unkept.keep(&self.access, unit).await.map(Ok)
     }
 
     async fn sign_out(&self, secret: &SignInSecret) -> Result<(), access_application::Failure> {
@@ -89,14 +85,14 @@ where
 async fn append<S: Store>(
     board: &S,
     unit: S::Unit,
-    owed: &IdentityLinked,
+    owed: &IdentityBound,
 ) -> Result<S::Unit, Failure> {
     let (unit, last) = board.policy(unit).await?;
     let policy = last.ok_or_else(none_kept)?.number;
     let (unit, _) = board.now(unit).await?;
     let line = Line {
         card: None,
-        event: Event::IdentityLinked(owed.clone()),
+        event: Event::IdentityBound(owed.clone()),
         actor: owed.member,
         via: Via::Page,
         policy,
