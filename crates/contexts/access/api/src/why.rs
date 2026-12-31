@@ -27,8 +27,8 @@ impl NotBegun {
     /// Returns its word, and what the person is told.
     pub(crate) fn case(&self) -> Case {
         match self {
-            Self::NoId => Case::new("organisation_no_id", Told::Return),
-            Self::NoCode => Case::new("invitation_no_code", Told::Member),
+            Self::NoId => Case::new("organisation_no_id", Told::NotSignedIn),
+            Self::NoCode => Case::new("invitation_no_code", Told::NotSignedIn),
             Self::NotDrawn => Case::new("nothing_drawn", Told::Bug),
             Self::Store(failure) => store(failure),
             Self::Away(away) => issuer_away(*away),
@@ -55,8 +55,8 @@ impl NotBack {
     /// Returns its word, and what the person is told.
     pub(crate) fn case(&self) -> Case {
         match self {
-            Self::Unread => Case::new("return_unread", Told::Return),
-            Self::Issuer => Case::new("issuer_error", Told::Return),
+            Self::Unread => Case::new("return_unread", Told::NotSignedIn),
+            Self::Issuer => Case::new("issuer_error", Told::NotSignedIn),
             Self::NotDrawn => Case::new("nothing_drawn", Told::Bug),
             Self::NotSignedIn(NotSignedIn::NotReturned(why)) => not_returned(*why),
             Self::NotSignedIn(NotSignedIn::NotExchanged(why)) => not_exchanged(*why),
@@ -76,7 +76,7 @@ fn not_returned(why: NotReturned) -> Case {
         NotReturned::Used => "return_used",
         NotReturned::Ended => "return_ended",
     };
-    Case::new(word, Told::Return)
+    Case::new(word, Told::NotSignedIn)
 }
 
 /// Returns the case of a code for which the issuer gave nothing that is believed. Where the issuer refuses the program itself, a person is told that it is away, since nobody who signs in can mend it.
@@ -97,7 +97,7 @@ fn not_exchanged(why: NotExchanged) -> Case {
             Untrusted::NotIdentity => "token_not_identity",
         },
     };
-    Case::new(word, Told::Return)
+    Case::new(word, Told::NotSignedIn)
 }
 
 /// Returns the case of a token whose claims are not for this request, or not enough.
@@ -110,7 +110,7 @@ fn not_proven(why: &NotProven) -> Case {
         NotProven::Nonce => "token_nonce",
         NotProven::Required(_) => "token_required",
     };
-    Case::new(word, Told::Return)
+    Case::new(word, Told::NotSignedIn)
 }
 
 /// Returns the case of a person whom the issuer knows, and who is signed in as no member.
@@ -123,16 +123,15 @@ fn not_admitted(why: NotAdmitted) -> Case {
         NotAdmitted::Code => "invitation_code",
         NotAdmitted::CodeEnded => "invitation_ended",
     };
-    Case::new(word, Told::Member)
+    Case::new(word, Told::NotSignedIn)
 }
 
-/// Returns the case of an issuer that is away.
+/// Returns the case of an issuer that is away: one that may answer the next time, or one whose answer no person who signs in, and no waiting, can mend.
 fn issuer_away(away: Away) -> Case {
-    let word = match away {
-        Away::Unreachable => "issuer_unreachable",
-        Away::Unreadable => "issuer_unreadable",
-    };
-    Case::new(word, Told::Away)
+    match away {
+        Away::Unreachable => Case::new("issuer_unreachable", Told::Away),
+        Away::Unreadable => Case::new("issuer_unreadable", Told::AwayUntilMended),
+    }
 }
 
 /// Returns the case of a store that failed: one that may pass, or a failure of the program's own, whose sentence is told to nobody, since it may hold what a person wrote.

@@ -34,13 +34,13 @@ fn back<const N: usize>(why: [NotBack; N]) -> Vec<Case> {
 /// Scenario: what a person is told, and the word of the log, are asked for of each case: the id and the code that read as none; each way in which a return is not a request's own, in which its address does not read, in which the issuer refuses the code, gives a token that is not believed or signs nobody in, and in which a token is not for the request; each way in which nobody is admitted; an issuer that is away, as a request begins and as a code is exchanged, and one that refuses the program; a store that did not answer; and a store, or a system, that failed.
 ///
 /// Expected behavior:
-/// - whoever has to start again is told `Return`, whichever case it was, and whoever is no member who may sign in is told `Member`;
-/// - an issuer that is away is told as `Away`, one that refuses the program as `AwayUntilMended`, a store that did not answer as `Busy`, and any other failure as `Bug`;
+/// - whoever has to start again, and whoever is no member who may sign in, are told `NotSignedIn`, whichever case it was;
+/// - an issuer that cannot be reached is told as `Away`, one that answers as no issuer does, or refuses the program, as `AwayUntilMended`, a store that did not answer as `Busy`, and any other failure as `Bug`;
 /// - no two cases have one word, but for the store's, the issuer's and the system's, which may each stop a request as it begins and as it comes back.
 #[test]
 fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
-    let returned = [
-        begun([NotBegun::NoId]),
+    let nobody = [
+        begun([NotBegun::NoId, NotBegun::NoCode]),
         back([NotBack::Unread, NotBack::Issuer]),
         judged([
             NotReturned::Organisation,
@@ -67,10 +67,6 @@ fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
             NotProven::Nonce,
             NotProven::Required("hd".to_owned()),
         ]),
-    ]
-    .concat();
-    let member = [
-        begun([NotBegun::NoCode]),
         judged([
             NotAdmitted::Unverified,
             NotAdmitted::NoMember,
@@ -81,11 +77,12 @@ fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
         ]),
     ]
     .concat();
-    let away = begun([
-        NotBegun::Away(Away::Unreachable),
-        NotBegun::Away(Away::Unreadable),
-    ]);
-    let mended = judged([NotExchanged::Refused(IssuerRefused::Program)]);
+    let away = begun([NotBegun::Away(Away::Unreachable)]);
+    let mended = [
+        begun([NotBegun::Away(Away::Unreadable)]),
+        judged([NotExchanged::Refused(IssuerRefused::Program)]),
+    ]
+    .concat();
     let busy = begun([Failure::Busy, Failure::Lost].map(NotBegun::Store));
     let failed = [
         begun([NotBegun::NotDrawn]),
@@ -94,7 +91,7 @@ fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
     .concat();
 
     let exchanged = [Away::Unreachable, Away::Unreadable].map(NotExchanged::Away);
-    assert_eq!(judged(exchanged), away);
+    assert_eq!(judged(exchanged), [away[0], mended[0]]);
     assert_eq!(
         back([Failure::Busy, Failure::Lost].map(NotBack::Store)),
         busy
@@ -102,8 +99,7 @@ fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
     assert_eq!(back([NotBack::NotDrawn]), failed[..1]);
     let mut words = BTreeSet::new();
     for (cases, told) in [
-        (returned, Told::Return),
-        (member, Told::Member),
+        (nobody, Told::NotSignedIn),
         (away, Told::Away),
         (mended, Told::AwayUntilMended),
         (busy, Told::Busy),
@@ -116,33 +112,23 @@ fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
     }
 }
 
-/// What the page of signing in reads in its address is what a page that called reads in its answer: the code of the refusal, as an envelope writes it, and the same reason.
+/// What the page of signing in reads in its address is what a page that called reads in its answer: the code of the refusal, as an envelope writes it.
 ///
 /// Scenario: what a person is told is asked for, in both forms, for each of the things that they may be told.
 ///
 /// Expected behavior:
-/// - the query holds the code as `refused`, and the reason as `reason` where there is one, and nothing else.
+/// - the query holds the code as `refused`, and nothing else.
 #[test]
 fn a_page_reads_the_same_in_its_address_and_in_its_answer() {
     for told in [
-        Told::Return,
-        Told::Member,
+        Told::NotSignedIn,
         Told::Away,
         Told::AwayUntilMended,
         Told::Busy,
         Told::Bug,
     ] {
-        let (code, reason) = told.said();
-        let reason = reason.map(|reason| format!("&reason={reason}"));
-        let code = json!(code);
-        assert_eq!(
-            told.query(),
-            format!(
-                "refused={}{}",
-                code.as_str().unwrap(),
-                reason.unwrap_or_default()
-            )
-        );
+        let code = json!(told.code());
+        assert_eq!(told.query(), format!("refused={}", code.as_str().unwrap()));
     }
 }
 

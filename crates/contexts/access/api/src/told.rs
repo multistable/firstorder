@@ -6,8 +6,8 @@ use axum::http::header::LOCATION;
 use axum::http::{HeaderValue, StatusCode};
 use axum::response::Response;
 use firstorder_http::{Stop, bug};
+use wire::Code;
 use wire::access::OrganisationId;
-use wire::{Code, Refusal};
 
 use crate::PAGE;
 use crate::why::{NotBegun, store};
@@ -31,13 +31,11 @@ impl Case {
 /// What a person is told who was not signed in.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Told {
-    /// To start again, and to see that the organisation's id is right: their browser did not come back as the one that asked, or what the issuer gave does not say who they are. That there is no such organisation is told so too.
-    Return,
-    /// To ask an admin, or to give the code of their invitation: the issuer said who they are, and the organisation has nobody whom they could be signed in as.
-    Member,
+    /// To start again, to see that the organisation's id is right, and, if it goes on, to ask an admin of it: their browser did not come back as the one that asked, or what the issuer gave does not say who they are, or the organisation has nobody whom they could be signed in as. That there is no such organisation is told so too, so that nobody learns from it which of these it was.
+    NotSignedIn,
     /// That the issuer is away.
     Away,
-    /// The same, of an issuer that refuses the program itself: that stays so until whoever runs the program mends it, and so the log line is an error.
+    /// The same, of an issuer that refuses the program itself, or that answers as no issuer does or as another than the one that the program is told of: that stays so until somebody mends it, and so the log line is an error.
     AwayUntilMended,
     /// That the store did not answer in time.
     Busy,
@@ -46,22 +44,20 @@ pub(crate) enum Told {
 }
 
 impl Told {
-    /// Returns its code, and the reason beside it, where the code has more than one.
-    pub(crate) const fn said(self) -> (Code, Option<&'static str>) {
+    /// Returns its code.
+    pub(crate) const fn code(self) -> Code {
         match self {
-            Self::Return => (Code::NotSignedIn, Some("return")),
-            Self::Member => (Code::NotSignedIn, Some("member")),
-            Self::Away | Self::AwayUntilMended => (Code::Away, None),
-            Self::Busy => (Code::Busy, None),
-            Self::Bug => (Code::Bug, None),
+            Self::NotSignedIn => Code::NotSignedIn,
+            Self::Away | Self::AwayUntilMended => Code::Away,
+            Self::Busy => Code::Busy,
+            Self::Bug => Code::Bug,
         }
     }
 
-    /// Returns the same as the query of the app's page of signing in writes it: the code as `refused`, and the reason as `reason`, where there is one.
+    /// Returns the same as the query of the app's page of signing in writes it: the code, as `refused`.
     pub(crate) const fn query(self) -> &'static str {
         match self {
-            Self::Return => "refused=not_signed_in&reason=return",
-            Self::Member => "refused=not_signed_in&reason=member",
+            Self::NotSignedIn => "refused=not_signed_in",
             Self::Away | Self::AwayUntilMended => "refused=away",
             Self::Busy => "refused=busy",
             Self::Bug => "refused=bug",
@@ -74,17 +70,13 @@ impl NotBegun {
     pub(crate) fn stop(&self, organisation: Option<&OrganisationId>) -> Stop {
         let case = self.case();
         let (message, fix) = match case.told {
-            Told::Return => (
-                "What the request gives as the organisation is no organisation's id.",
-                "See that the organisation's id is right, and ask to sign in again.",
-            ),
-            Told::Member => (
-                "What the request gives as an invitation's code is no such code.",
-                "Give the code as whoever invited you sent it, whole, or ask an admin of the organisation for another.",
+            Told::NotSignedIn => (
+                "What the request gives as the organisation's id, or as the invitation's code, does not read as one, so nothing began.",
+                "Start again: see that the organisation's id is right, and give the code whole, as whoever invited you sent it. If it goes on, ask an admin of the organisation.",
             ),
             Told::Away | Told::AwayUntilMended => (
                 "The issuer that people sign in at cannot be asked now, so nothing began.",
-                "Ask to sign in again later; while it stays so, whoever runs the program finds in its log what the issuer answers.",
+                "Ask to sign in again later; while it stays so, whoever runs the program finds in its log which case it is.",
             ),
             Told::Busy => (
                 "The store did not answer in time, or the connection to it went, so nothing began.",
@@ -93,13 +85,7 @@ impl NotBegun {
             Told::Bug => return bug(case.word),
         };
         logged(case, organisation);
-        let (code, reason) = case.told.said();
-        let refusal = Refusal::new(code, message);
-        let refusal = match reason {
-            Some(reason) => refusal.with_reason(reason),
-            None => refusal,
-        };
-        Stop::of(refusal, fix)
+        Stop::new(case.told.code(), message, fix)
     }
 }
 
@@ -112,9 +98,7 @@ pub(crate) fn not_signed_out(failure: &Failure) -> Stop {
             "The store did not answer in time, or the connection to it went, so this browser may be signed in still.",
             "Sign out again once the store answers.",
         ),
-        Told::Return | Told::Member | Told::Away | Told::AwayUntilMended | Told::Bug => {
-            bug(case.word)
-        }
+        Told::NotSignedIn | Told::Away | Told::AwayUntilMended | Told::Bug => bug(case.word),
     }
 }
 
@@ -148,12 +132,12 @@ pub(crate) fn sent_to(address: &str) -> Result<Response, Stop> {
     Ok(answer)
 }
 
-/// Writes the one log line of a person who was not signed in: which case it was, and at which organisation, where the request named one that reads as an id. It says nothing else of who they are, and nothing that the browser or the issuer sent. It is an error where only whoever runs the program can mend it.
+/// Writes the one log line of a person who was not signed in: which case it was, and at which organisation, where the request named one that reads as an id. It says nothing else of who they are, and nothing that the browser or the issuer sent. It is an error where it stays so until somebody mends it.
 fn logged(case: Case, organisation: Option<&OrganisationId>) {
     let Case { word, told } = case;
     let org = organisation.map(tracing::field::display);
     match told {
-        Told::Return | Told::Member => {
+        Told::NotSignedIn => {
             tracing::info!(
                 event = "access.sign_in",
                 outcome = "refused",

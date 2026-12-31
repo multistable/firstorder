@@ -134,10 +134,7 @@ async fn an_organisation_that_is_not_there_is_answered_as_one_that_is() {
 
     assert_eq!(unmarked(&gone[1]), unmarked(&gone[0]));
     assert_eq!(unmarked(&sent[1].0), unmarked(&sent[0].0));
-    assert_eq!(
-        back.location(),
-        "/sign-in?org=zeta&refused=not_signed_in&reason=return"
-    );
+    assert_eq!(back.location(), "/sign-in?org=zeta&refused=not_signed_in");
     assert_eq!(
         refused,
         [["INFO", "zeta", "return_state"].map(|word| json!(word))]

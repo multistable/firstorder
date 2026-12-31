@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Where a person signs in from a browser, over HTTP: [`LOGIN`], where their browser begins, [`BACK`], where the issuer sends it back, and [`LOGOUT`], where it signs out. [`addresses`] mounts them for a program that is told of an issuer, and [`no_issuer`] for one that is told of none.
 //!
-//! They are no endpoints of `wire::endpoints`: no client calls them, only a browser, which is known here by its cookies and by no token. A browser goes to two of them itself, and those send it on to another address: the issuer's, the program's first page, or [`PAGE`], the app's page of signing in, whose query says by a code, and a reason, why its person was not signed in, for that page to word. A page of the app calls the other two, and those answer the envelope that every command does.
+//! They are no endpoints of `wire::endpoints`: no client calls them, only a browser, which is known here by its cookies and by no token. A browser goes to two of them itself, and those send it on to another address: the issuer's, the program's first page, or [`PAGE`], the app's page of signing in, whose query says by a code why its person was not signed in, for that page to word. A page of the app calls the other two, and those answer the envelope that every command does.
 //!
 //! Nobody is told whether there is an organisation of the id that they gave, nor which judgement refused them: what a person is told is one of a few things, and the program's log says which case it was. No answer, no address and no log line holds the code of an invitation, a secret, a person's address or their subject, but for the cookies and what the issuer is sent; and the address at the issuer is answered to the browser that asked, and to nothing else.
 //!

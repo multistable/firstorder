@@ -9,11 +9,8 @@ use super::browsers::{Answered, Browser, Cell, REQUEST, SUBJECT};
 use crate::calls::{ENDPOINTS, http, serving};
 use crate::organisations::created;
 
-/// What the page of signing in is told of a person who has to start again at `acme`.
-const RETURN: &str = "/sign-in?org=acme&refused=not_signed_in&reason=return";
-
-/// What it is told of a person whom `acme` has nobody to sign in as.
-const MEMBER: &str = "/sign-in?org=acme&refused=not_signed_in&reason=member";
+/// What the page of signing in is told of a person who was not signed in at `acme`, whichever judgement refused them.
+const NOBODY: &str = "/sign-in?org=acme&refused=not_signed_in";
 
 /// What it is told where the issuer that `acme` signs in by is away.
 const AWAY: &str = "/sign-in?org=acme&refused=away";
@@ -63,9 +60,9 @@ async fn whoever_does_not_come_back_as_they_went_is_told_to_start_again() {
     let asked = cell.stand_in.times(EXCHANGE).await;
     let (printed, refused) = cell.told().await;
 
-    let nobody = "/sign-in?refused=not_signed_in&reason=return";
+    let nowhere = "/sign-in?refused=not_signed_in";
     let owed = [
-        RETURN, RETURN, RETURN, RETURN, RETURN, RETURN, nobody, nobody, RETURN, RETURN,
+        NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, nowhere, nowhere, NOBODY, NOBODY,
     ];
     assert_eq!(told.each_ref().map(Answered::location), owed);
     assert!(told.iter().all(|told| told.header("set-cookie").is_empty()));
@@ -89,13 +86,13 @@ async fn whoever_does_not_come_back_as_they_went_is_told_to_start_again() {
     assert!(!printed.contains(state.as_str()), "{printed}");
 }
 
-/// Whoever the issuer does not vouch for is told to start again, and whoever it does vouch for, and who is no member that may sign in, is told to ask an admin, whether a member has their address or none; and an issuer that does not know the program is told as one that is away, while the log says that it is the program's to mend.
+/// Whoever the issuer does not vouch for, and whoever it does vouch for and who is no member that may sign in, are told one thing, whether a member has their address or none, so that nobody learns from it who is a member; and an issuer that does not know the program, or that answers as no issuer does, is told as one that is away, while the log says that it is somebody's to mend.
 ///
-/// Scenario: a browser asks to sign in to `acme` anew for each of these, and comes back: the issuer's token is signed by a key that it does not publish; is for another request; names an address that no member has; and names that of Grace, who was invited, though the browser showed no code. Then the issuer answers that it does not know the program; and then that it cannot answer now.
+/// Scenario: a browser asks to sign in to `acme` anew for each of these, and comes back: the issuer's token is signed by a key that it does not publish; is for another request; names an address that no member has; and names that of Grace, who was invited, though the browser showed no code. Then the issuer answers that it does not know the program; then an object with no token; and then that it cannot answer now.
 ///
 /// Expected behavior:
-/// - the first two are told to start again, the next two to ask an admin, by one address, and the last two that the issuer is away;
-/// - the log holds one line for each, of the case that this test writes out: at `error` where the issuer does not know the program, at `warn` where it is away, and at `info` for the rest;
+/// - the first four are told that they were not signed in, by one address, which gives no reason, and the last three that the issuer is away;
+/// - the log holds one line for each, of the case that this test writes out: at `error` where the issuer does not know the program or answers as none does, at `warn` where it cannot answer now, and at `info` for the rest;
 /// - neither the log nor an address holds a person's address, their subject or a token.
 #[tokio::test]
 async fn whoever_their_issuer_does_not_make_a_member_is_told_one_thing() {
@@ -120,7 +117,8 @@ async fn whoever_their_issuer_does_not_make_a_member_is_told_one_thing() {
         secrets.push(token);
     }
     let unknown = answer(401, &json!({"error": "invalid_client"}));
-    for says in [unknown, answer(503, &json!({}))] {
+    let tokenless = answer(200, &json!({}));
+    for says in [unknown, tokenless, answer(503, &json!({}))] {
         let sent = browser.asks(&cell);
         cell.stand_in.answers(EXCHANGE, says);
         told.push(browser.goes(&cell, &sent.back("one")));
@@ -128,7 +126,7 @@ async fn whoever_their_issuer_does_not_make_a_member_is_told_one_thing() {
     let (printed, refused) = cell.told().await;
 
     let told: Vec<&str> = told.iter().map(Answered::location).collect();
-    assert_eq!(told, [RETURN, RETURN, MEMBER, MEMBER, AWAY, AWAY]);
+    assert_eq!(told, [NOBODY, NOBODY, NOBODY, NOBODY, AWAY, AWAY, AWAY]);
     let acme = Some("acme");
     let cases = [
         ("INFO", acme, "token_signature"),
@@ -136,6 +134,7 @@ async fn whoever_their_issuer_does_not_make_a_member_is_told_one_thing() {
         ("INFO", acme, "member_none"),
         ("INFO", acme, "invitation_code"),
         ("ERROR", acme, "program_refused"),
+        ("ERROR", acme, "issuer_unreadable"),
         ("WARN", acme, "issuer_unreachable"),
     ];
     assert_eq!(refused, lines(&cases));
@@ -187,7 +186,7 @@ async fn an_issuer_or_a_store_that_is_away_is_told_as_that() {
 ///
 /// Expected behavior:
 /// - the first is sent to the page of signing in, to start again, with no organisation in the address;
-/// - an id that is none is refused `not_signed_in` with the reason `return`, whatever the code, and a code that is none with the reason `member`;
+/// - an id that is none, a code that is none and both are refused `not_signed_in` by one answer, which gives no reason;
 /// - each other is refused `bad_request`;
 /// - no answer and no log line holds a word that was sent, and none gives a cookie.
 #[tokio::test]
@@ -213,8 +212,7 @@ async fn what_a_browser_begins_by_that_does_not_read_is_never_said_back() {
     }
     let (printed, refused) = cell.told().await;
 
-    let start_again = "/sign-in?refused=not_signed_in&reason=return";
-    assert_eq!(gone.location(), start_again);
+    assert_eq!(gone.location(), "/sign-in?refused=not_signed_in");
     let answers: Vec<(u16, Value)> = told.iter().map(Answered::json).collect();
     let judged: Vec<(u16, &Value, &Value)> = answers
         .iter()
@@ -227,11 +225,10 @@ async fn what_a_browser_begins_by_that_does_not_read_is_never_said_back() {
         })
         .collect();
     let (nobody, bad) = (json!("not_signed_in"), json!("bad_request"));
-    let (again, member, none) = (json!("return"), json!("member"), Value::Null);
+    let none = Value::Null;
     assert_eq!(judged[..3], [(422, &bad, &none); 3]);
-    assert_eq!(judged[3], (401, &nobody, &again));
-    assert_eq!(judged[4], (401, &nobody, &member));
-    assert_eq!(judged[5], (401, &nobody, &again));
+    assert_eq!(judged[3..6], [(401, &nobody, &none); 3]);
+    assert_eq!(answers[4..6], [answers[3].clone(), answers[3].clone()]);
     assert_eq!(judged[6..], [(422, &bad, &none); 4]);
     for text in told.iter().map(|told| told.0.as_str()).chain([&*printed]) {
         assert!(!text.to_lowercase().contains("okapi"), "{text}");
