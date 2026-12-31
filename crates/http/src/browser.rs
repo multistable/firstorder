@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A person's browser, as the program meets it over HTTP: the one address at which it reaches the program, the two cookies that the program gives it, and whether what it sends comes from the program's own pages. This is the one place that names a cookie, that reads one and that writes one, and the judgement of where a request comes from stands beside it, since a browser sends a cookie with what a page of another host of the same site asks of it too.
 
+use std::net::Ipv6Addr;
+
 use axum::http::header::{COOKIE, ORIGIN};
 use axum::http::uri::Scheme;
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Uri};
@@ -13,7 +15,7 @@ use crate::answer::{Stop, bug};
 pub struct PublicAddress(String);
 
 impl PublicAddress {
-    /// Reads the public address from `address`, of `https`, or of `http` for a machine that tries the program alone: its host in lower case, as a browser writes it; none where it names a user, a path, a query or a port that is no port, since a browser sends back none of the first three, and what stands at each of the program's own paths would be asked elsewhere. A fragment is its reader's to refuse, since `address` no longer holds one.
+    /// Reads the public address from `address`, of `https`, or of `http` for a machine that tries the program alone: its host as a browser writes it, a name in lower case and an address of IPv6 in its shortest form; none where it names a user, a path, a query or a port that is no port, since a browser sends back none of the first three, and what stands at each of the program's own paths would be asked elsewhere; and none where what its brackets hold is no address of IPv6, which no browser opens. A fragment is its reader's to refuse, since `address` no longer holds one.
     #[must_use]
     pub fn read(address: &Uri) -> Option<Self> {
         let authority = address.authority()?;
@@ -34,7 +36,10 @@ impl PublicAddress {
             "" => own,
             port => port.strip_prefix(':')?.parse::<u16>().ok()?,
         };
-        let host = host.to_ascii_lowercase();
+        let host = match host.strip_prefix('[') {
+            Some(rest) => shortest(rest.strip_suffix(']')?.parse().ok()?),
+            None => host.to_ascii_lowercase(),
+        };
         Some(Self(if port == own {
             format!("{scheme}://{host}")
         } else {
@@ -47,6 +52,15 @@ impl PublicAddress {
     pub fn of(&self, path: &str) -> String {
         format!("{}{path}", self.0)
     }
+}
+
+/// Returns `address` in the brackets of a host, in the one form in which a browser writes it, as <https://url.spec.whatwg.org/#concept-ipv6-serializer> states it: the longest run of zeros left out, and every part in hexadecimal. The standard library writes the two last parts of an address that maps one of IPv4 as that one, with dots, which a browser never does.
+fn shortest(address: Ipv6Addr) -> String {
+    if address.to_ipv4_mapped().is_some() {
+        let [.., high, low] = address.segments();
+        return format!("[::ffff:{high:x}:{low:x}]");
+    }
+    format!("[{address}]")
 }
 
 /// The header by which a browser says how the site of the page that made a request stands to the one that it is sent to, as <https://www.w3.org/TR/fetch-metadata/#sec-fetch-site-header> states it. No page can set it.
@@ -70,17 +84,19 @@ impl Cookie {
         }
     }
 
-    /// Returns its value as `headers` show it; none where they show none, or more than one, since no browser of ours holds two.
+    /// Returns its value as `headers` show it; none where they show none, or more than one, since no browser of ours holds two. A browser sends every cookie that it keeps for the host on one line, and what another program of the same site gave it may hold any byte, so the line is read as bytes, and the value of this one alone as text.
     #[must_use]
     pub fn shown(self, headers: &HeaderMap) -> Option<&str> {
         let lines = headers.get_all(COOKIE).iter();
+        // The only white space of ASCII that a header's value holds is a space and a tab. No other
+        // is trimmed, since a name that opens with one of Unicode's is another program's cookie.
         let mut values = lines
-            .filter_map(|line| line.to_str().ok())
-            .flat_map(|line| line.split(';'))
-            .filter_map(|pair| pair.trim().split_once('='))
-            .filter_map(|(name, value)| (name == self.name()).then_some(value));
+            .flat_map(|line| line.as_bytes().split(|byte| *byte == b';'))
+            .map(|pair| pair.trim_ascii().splitn(2, |byte| *byte == b'='))
+            .filter_map(|mut pair| Some((pair.next()?, pair.next()?)))
+            .filter_map(|(name, value)| (name == self.name().as_bytes()).then_some(value));
         match (values.next(), values.next()) {
-            (Some(value), None) => Some(value),
+            (Some(value), None) => str::from_utf8(value).ok(),
             (Some(_), Some(_)) | (None, _) => None,
         }
     }
@@ -110,7 +126,7 @@ impl Cookie {
     }
 }
 
-/// Refuses a request, by its `headers`, that does not come from a page of the program's own, at `public`, as its browser says: by `Sec-Fetch-Site`, which each browser that people use today sends, and otherwise by `Origin`. It is asked of a write that a cookie answers for, or that gives one, before any store is, since a browser sends the cookie with what a page of another host of the same site asks for too. A write that shows a token owes it nothing: no page can have a browser send one.
+/// Refuses a request, by its `headers`, that does not come from a page of the program's own, at `public`, as its browser says: by `Sec-Fetch-Site`, which each browser that people use today sends, and otherwise by `Origin`. It is asked of what a page calls that a cookie answers for, or that gives one, before any store is, since a browser sends the cookie with what a page of another host of the same site asks for too. An address that a browser goes to itself is not asked it, though it may give a cookie and a cookie may answer for it: a link of anybody's sends a browser to one, and the issuer's page to the other. A call that shows a token owes it nothing: no page can have a browser send one.
 ///
 /// # Errors
 ///

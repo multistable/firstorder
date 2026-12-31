@@ -181,6 +181,11 @@ impl Browser {
         answered
     }
 
+    /// Keeps `value` under `name`, as a cookie that another program of the same site gave it.
+    pub(super) fn keeps(&mut self, name: &str, value: &str) {
+        self.0.insert(name.to_owned(), value.to_owned());
+    }
+
     /// Returns the cookie that it keeps under `name`.
     pub(super) fn cookie(&self, name: &str) -> Option<&str> {
         self.0.get(name).map(String::as_str)

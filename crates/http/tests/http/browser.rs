@@ -9,7 +9,7 @@ use wire::Code;
 fn headers(given: &[(&'static str, &str)]) -> HeaderMap {
     let mut headers = HeaderMap::new();
     for (name, value) in given {
-        let value = HeaderValue::from_str(value).unwrap();
+        let value = HeaderValue::from_bytes(value.as_bytes()).unwrap();
         headers.append(HeaderName::from_static(name), value);
     }
     headers
@@ -23,10 +23,11 @@ fn one(text: &str) -> Option<String> {
 
 /// A public address is a scheme and a host, with a port that is not the scheme's own, written as a browser writes where a page is from, whatever case and whatever port it was given with.
 ///
-/// Scenario: the address of one path is asked for of a public address of `https` with no path; with a `/`; with capitals; with the port 443, with the port 8443 and with the port 80; and of one of `http` at a loopback address with a port, with the port 80 and with none.
+/// Scenario: the address of one path is asked for of a public address of `https` with no path; with a `/`; with capitals; with the port 443, with the port 8443 and with the port 80; of one of `http` at a loopback address with a port, with the port 80 and with none; and of one at an address of IPv6 that is written in full, in capitals, with two runs of zeros, and with one of IPv4 inside it.
 ///
 /// Expected behavior:
-/// - each gives the path after the scheme, the host in lower case, and the port where it is not the scheme's own.
+/// - each gives the path after the scheme, the host in lower case, and the port where it is not the scheme's own;
+/// - an address of IPv6 is in its shortest form, with no dot.
 #[test]
 fn a_public_address_is_written_as_a_browser_writes_where_a_page_is_from() {
     for (given, written) in [
@@ -42,6 +43,15 @@ fn a_public_address_is_written_as_a_browser_writes_where_a_page_is_from() {
         ("http://127.0.0.1:7171", "http://127.0.0.1:7171/one"),
         ("http://127.0.0.1:80", "http://127.0.0.1/one"),
         ("http://[::1]", "http://[::1]/one"),
+        ("http://[0:0:0:0:0:0:0:1]:7171", "http://[::1]:7171/one"),
+        (
+            "https://[2001:0DB8:0:0:1:0:0:1]",
+            "https://[2001:db8::1:0:0:1]/one",
+        ),
+        (
+            "https://[::ffff:192.0.2.1]",
+            "https://[::ffff:c000:201]/one",
+        ),
     ] {
         assert_eq!(one(given).as_deref(), Some(written), "{given}");
     }
@@ -49,7 +59,7 @@ fn a_public_address_is_written_as_a_browser_writes_where_a_page_is_from() {
 
 /// An address that holds more than where the program is reached is no public address, since a browser would not send it back, or would ask the program's paths elsewhere.
 ///
-/// Scenario: a public address is read from one with a path; with a query; with a user; with a port that is past the greatest, and with a `:` and no port; from one of another scheme; and from a path alone.
+/// Scenario: a public address is read from one with a path; with a query; with a user; with a port that is past the greatest, and with a `:` and no port; with a word in brackets; from one of another scheme; and from a path alone.
 ///
 /// Expected behavior:
 /// - none is one.
@@ -61,6 +71,7 @@ fn an_address_that_holds_more_than_where_the_program_is_reached_is_no_public_add
         "https://keeper@cards.example",
         "https://cards.example:65536",
         "https://cards.example:",
+        "https://[cards]",
         "ftp://cards.example",
         "/cards",
     ] {
@@ -101,12 +112,12 @@ fn each_cookie_is_given_and_taken_back_word_for_word() {
 
 /// A cookie is read by its own name alone, whatever stands beside it, and one that a request shows twice is none, since no browser holds two of one of ours.
 ///
-/// Scenario: a request shows both cookies between two of another program's, on one line; then on two lines; then the sign-in's alone, with an empty value; then one whose name has no `__Host-`, and one whose name is another in capitals; then the sign-in's twice, on one line and on two; and then no cookie.
+/// Scenario: a request shows both cookies between two of another program's, on one line; then on two lines; then each beside one of another program's that is no ASCII; then with a tab, and with nothing, before them; then the sign-in's alone, with an empty value; then one whose name has no `__Host-`, one whose name is another in capitals, and one whose name opens with a space that is not ASCII's; then the sign-in's twice, on one line and on two; then no cookie; and then the sign-in's with a value that is no text.
 ///
 /// Expected behavior:
-/// - each of the first two gives each cookie its own value;
+/// - each of the first four gives each cookie its own value;
 /// - the empty one is an empty value, and no other name gives one;
-/// - the ones shown twice give none, as no cookie does.
+/// - the ones shown twice give none, as no cookie does, and as the last does.
 #[test]
 fn a_cookie_is_read_by_its_own_name_and_once() {
     let read = |lines: &[&str]| {
@@ -125,16 +136,25 @@ fn a_cookie_is_read_by_its_own_name_and_once() {
         ]),
         both
     );
+    let beside = "name=José; __Host-firstorder-request=two; theme=é; __Host-firstorder=acme_one";
+    assert_eq!(read(&[beside]), both);
+    let spaced = "last=1;\t__Host-firstorder=acme_one;__Host-firstorder-request=two";
+    assert_eq!(read(&[spaced]), both);
     assert_eq!(read(&["__Host-firstorder="]), [Some(String::new()), None]);
     for lines in [
         ["firstorder=acme_one"].as_slice(),
         &["__host-firstorder=acme_one"],
+        &["last=1; \u{3000}__Host-firstorder=acme_one"],
         &["__Host-firstorder=acme_one; __Host-firstorder=acme_two"],
         &["__Host-firstorder=acme_one", "__Host-firstorder=acme_one"],
         &[],
     ] {
         assert_eq!(read(lines), [None, None], "{lines:?}");
     }
+    let mut no_text = HeaderMap::new();
+    let value = HeaderValue::from_bytes(b"__Host-firstorder=\xff").unwrap();
+    no_text.insert("cookie", value);
+    assert_eq!(Cookie::SignIn.shown(&no_text), None);
 }
 
 /// A write is taken from a page of the program's own alone, as the browser says it: by `Sec-Fetch-Site` where it sends one, whatever the `Origin` says, and by an `Origin` that is the public address, character by character, where it sends none.

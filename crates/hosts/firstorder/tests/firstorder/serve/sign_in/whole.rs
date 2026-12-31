@@ -12,7 +12,7 @@ const ATTRIBUTES: &str = "Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age";
 
 /// A person signs in from a browser, the first time by the code of their invitation and from then on by their issuer alone, and signs out of one browser and no other; and no line that the program writes, and no address that it sends them to but the issuer's, holds what any of it was done by.
 ///
-/// Scenario: Grace, the first admin of `acme`, was invited; the program is told of her issuer, and logs all that it can. A page of the program's sends her code, and a second browser of hers goes to begin by itself. The first comes back from the issuer with the issuer's code, which holds a `/`, and with names of the issuer's own; and then the second does. Then the first signs out, and does so again.
+/// Scenario: Grace, the first admin of `acme`, was invited; the program is told of her issuer, and logs all that it can. A page of the program's sends her code, and a second browser of hers goes to begin by itself. The first comes back from the issuer with the issuer's code, which holds a `/`, and with names of the issuer's own; and then the second does. Then the first, which another program of the same site has given a cookie that is no ASCII, signs out, and does so again.
 ///
 /// Expected behavior:
 /// - the page is answered an address at the issuer, which names the program's own address to come back to, and not her code; and each request's cookie is, word for word, what this test writes out, of 43 characters and for 10 minutes;
@@ -69,6 +69,7 @@ async fn a_person_signs_in_from_a_browser_and_out() {
     let sent = String::from_utf8(sent[0].body.clone()).unwrap();
     assert!(sent.contains("code=4%2Fissuers-code&"), "{sent}");
 
+    first.keeps("theme", "é");
     let out = first.calls(&cell, LOGOUT, "");
     let again = first.calls(&cell, LOGOUT, "");
     let whom = [cell.whom(&held[0]).await, cell.whom(&held[1]).await];
