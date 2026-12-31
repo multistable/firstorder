@@ -4,8 +4,8 @@
 use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr as _;
 
-use board_domain::Card;
 use board_domain::chain::LineDigest;
+use board_domain::{Card, Listed, WaitingAsk, waiting};
 use board_ports::{Failure, Read};
 use jiff::Timestamp;
 use pg::Transaction;
@@ -128,10 +128,20 @@ pub(crate) const fn creation(event: &Event) -> Option<&CardCreated> {
     None
 }
 
+/// A card as its lines fold, with what its row keeps of it for a list of cards and for one of asks.
+pub(crate) struct FoldedCard {
+    /// The card.
+    pub(crate) card: Card,
+    /// What a list of cards tells of it.
+    pub(crate) listed: Listed,
+    /// Its asks that are not settled, each with whom it waits for.
+    pub(crate) asks: Vec<WaitingAsk>,
+}
+
 /// What a card's lines fold into, by themselves.
 pub(crate) enum Folded {
-    /// The card.
-    Card(Box<Card>),
+    /// The card, with what its row keeps of it for the lists.
+    Card(Box<FoldedCard>),
     /// Nothing: this line, the first that this program cannot read, is among them.
     Newer {
         /// Its kind.
@@ -148,7 +158,7 @@ pub(crate) enum Folded {
 /// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Corrupt`] where the lines make no card, or where `board` is no board's id.
 pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Failure> {
     match folded(rows)? {
-        Some(Folded::Card(card)) => Ok(Read::Card(card)),
+        Some(Folded::Card(folded)) => Ok(Read::Card(Box::new(folded.card))),
         Some(Folded::Newer { kind, v }) => Ok(Read::Newer {
             board: BoardId::from_str(board).map_err(|_| {
                 Failure::Corrupt(format!(
@@ -164,7 +174,7 @@ pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Fail
     }
 }
 
-/// Folds `rows`, a card's lines in the order of its revisions, as [`fold`] does. None where they make no card.
+/// Folds `rows`, a card's lines in the order of its revisions, for each that folds them: a read of the card and its lock, by [`fold`], the unit that writes the card's row and the replay. None where they make no card.
 ///
 /// # Errors
 ///
@@ -177,7 +187,10 @@ pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Failure> {
             Readable::Newer { kind, v } => return Ok(Some(Folded::Newer { kind, v })),
         }
     }
-    Ok(board_domain::replay(&entries).map(|folded| Folded::Card(Box::new(folded))))
+    Ok(board_domain::listed(&entries).map(|(card, listed)| {
+        let asks = waiting(&card, &entries);
+        Folded::Card(Box::new(FoldedCard { card, listed, asks }))
+    }))
 }
 
 /// A row that does not read as a line, and is of no newer program's: what may be said of it, and nothing of its text.

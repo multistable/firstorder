@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a card's row keeps for a list of cards: its columns as the card's lines fold into them, which the unit that writes a line writes, and which a replay compares with the row's; and the read of a page of the list, with the count of each role beside it, from those columns alone.
+//! What a card's row keeps for a list of cards and for one of asks: its columns as the card's lines fold into them, which the unit that writes a line writes, and which a replay compares with the row's; and the read of a page of the list of cards, with the count of each role beside it, from those columns alone.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
-use board_domain::{Card, Listed};
+use board_domain::{Listed, WaitingAsk};
 use board_ports::{Counted, Failure, KeptCard, ListReader, ListedCards};
 use jiff::Timestamp;
 use pg::{Bound, Transaction};
+use serde_json::{Value, json};
 use uuid::Uuid;
 use wire::board::{ActorId, BoardId, CardFilter, CardId, CardType, Seq, TagId};
 
 use super::snapshot;
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, number, readable, seq, time};
+use crate::lines::{FoldedCard, number, seq, time};
 
-/// The columns of a card's row that a list of cards reads, as a row holds them: each absent where no unit has written it, and the type and the engineer where the card has none.
+/// The columns of a card's row that a list of cards or of asks reads, as a row holds them: each absent where no unit has written it, and the type and the engineer where the card has none.
 #[derive(PartialEq, Eq)]
 pub(crate) struct Columns {
     /// The card's id.
@@ -42,11 +43,22 @@ pub(crate) struct Columns {
     pub(crate) tags: Option<Vec<String>>,
     /// Whether it is open.
     pub(crate) open: Option<bool>,
+    /// Its asks that are not settled, as the text of their JSON, which [`asks`] writes.
+    pub(crate) asks: Option<String>,
 }
 
 impl Columns {
-    /// Returns what the row of `card` holds, of which a list tells `listed`.
-    fn of(card: &Card, listed: &Listed) -> Result<Self, Failure> {
+    /// Returns what the row of the card `folded` holds.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Corrupt`] where a column would be written as no JSON.
+    pub(crate) fn of(folded: &FoldedCard) -> Result<Self, Failure> {
+        let FoldedCard {
+            card,
+            listed,
+            asks: waiting,
+        } = folded;
         let card_type = listed.card_type.as_ref().map(serde_json::to_string);
         Ok(Self {
             id: card.id.as_uuid(),
@@ -61,42 +73,22 @@ impl Columns {
             engineer: listed.engineer.map(ActorId::as_uuid),
             tags: Some(listed.tags.iter().map(TagId::to_string).collect()),
             open: Some(card.closed.is_none()),
+            asks: Some(asks(waiting)),
         })
     }
+}
+
+/// Returns the text that a card's row keeps of `waiting`, its asks that are not settled: of each, the number of the line that put it, and the actors whom it waits for, as `[{"line":12,"for":["00000000-0000-0000-0000-000000000003"]}]`. It holds no word of an ask, so that what the lines no longer say is nowhere else.
+fn asks(waiting: &[WaitingAsk]) -> String {
+    let asks = waiting
+        .iter()
+        .map(|WaitingAsk { line, whom }| json!({ "line": line, "for": whom }));
+    Value::Array(asks.collect()).to_string()
 }
 
 /// Says that a value which a column keeps as the text of its JSON would be written as none.
 fn unwritten() -> Failure {
     Failure::Corrupt("What a list tells of a card would be written as no JSON.".to_owned())
-}
-
-/// What a card's lines fold into, with what its row keeps of them for a list.
-pub(crate) enum Folded {
-    /// The card, and its columns.
-    Card(Box<Card>, Box<Columns>),
-    /// Nothing: a line that this program cannot read is among them.
-    Newer,
-}
-
-/// Folds `rows`, a card's lines in the order of its revisions, as [`lines::folded`](crate::lines::folded) does, into the card and the columns that its row keeps. None where they make no card.
-///
-/// # Errors
-///
-/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read.
-pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Failure> {
-    let mut entries = Vec::with_capacity(rows.len());
-    for row in rows {
-        match readable(row)? {
-            Readable::Entry(entry) => entries.push(*entry),
-            Readable::Newer { kind: _, v: _ } => return Ok(Some(Folded::Newer)),
-        }
-    }
-    board_domain::listed(&entries)
-        .map(|(card, listed)| {
-            let columns = Columns::of(&card, &listed)?;
-            Ok(Folded::Card(Box::new(card), Box::new(columns)))
-        })
-        .transpose()
 }
 
 /// Returns the columns of every card of the organisation `org` as its row holds them, by the card's id, as `reading` reads them. A `since` that microseconds count no instant for, which no unit writes, is read as absent, so that a replay names its card and fails no read whole.
@@ -113,7 +105,7 @@ pub(super) async fn kept(
         "SELECT id, created, title, type, role,
             CASE WHEN isfinite(since) AND since < timestamptz '294247-01-01 00:00:00+00'
                 THEN (extract(epoch FROM since) * 1000000)::bigint END AS since,
-            holder, owner, reporter, engineer, tags, open
+            holder, owner, reporter, engineer, tags, open, asks
         FROM cards WHERE org = $1",
         org
     )
@@ -123,7 +115,7 @@ pub(super) async fn kept(
     Ok(rows.into_iter().map(|row| (row.id, row)).collect())
 }
 
-/// Asks what `$then` says of `narrowed`, the open cards of `$given` that their reader reads and that its filter leaves, whatever their role, each as a row of `$row`, with `$more` for the parameters past the narrowing's ten. It is the one place that says which cards a list holds: the page's statement and the counts' are both made here, so that neither narrows by a rule that the other lacks. A row whose `since` microseconds count no instant for, which no unit writes and a replay names, is in neither, and fails neither. A reader's own cards are asked for only where a board gives them some, so that a list for one who reads its boards whole is answered from an index that holds neither a reporter nor an owner.
+/// Asks what `$then` says of `narrowed`, the open cards of `$given` that their reader reads and that its filter leaves, whatever their role, each as a row of `$row`, with `$more` for the parameters past the narrowing's ten. It is the one place that says which cards a list holds: the page's statement and the counts' are both made here, so that neither narrows by a rule that the other lacks. A row whose `since` microseconds count no instant for, which no unit writes and a replay names, is in neither, and fails neither. The boards that a reader reads whole, and their own cards, are each asked for only where they have some: so a list for one who reads its boards whole is answered from an index that holds neither a reporter nor an owner, and one for a guest reads no index for boards that they do not read, where Postgres would take any for what no row meets.
 macro_rules! of_narrowed {
     ($row:ident, $then:literal, $given:expr $(, $more:expr)*) => {
         sqlx::query_as!(
@@ -134,7 +126,7 @@ macro_rules! of_narrowed {
                 FROM cards
                 WHERE org = $1 AND open
                     AND isfinite(since) AND since < timestamptz '294247-01-01 00:00:00+00'
-                    AND (board = ANY($2)
+                    AND ((cardinality($2::text[]) > 0 AND board = ANY($2))
                         OR (cardinality($3::text[]) > 0 AND board = ANY($3) AND reporter = $5)
                         OR (cardinality($4::text[]) > 0 AND board = ANY($4) AND owner = $5))
                     AND ($6::text IS NULL OR board = $6)

@@ -59,7 +59,7 @@ pub async fn migratable(database: &Database) -> Result<(), NotMigrated> {
 
 /// Runs each migration of the board, from the crate's folder `migrations`, that `database` has not run, in one transaction, and keeps them together, as `firstorder-pg`'s `migrate` says: two runs at once take turns, and the second runs nothing again. The migrations put the row rule on each of the board's tables, and grant the database roles of `roles`, the callers' and the platform's, what each may do of them, as the board's page states it. A server that runs as one role, as the migrations' database role, names that role for both, as the role that its database names.
 ///
-/// Once they are kept, it gives each card whose row lacks what a list tells of a card, as one that a release before kept, what its lines say, a few cards at a time, each few kept as they end: so a run that did not end is taken on by the next, and a run that finds none does nothing. A card that holds a line that this program cannot read is left as it is, and stops nothing.
+/// Once they are kept, it gives each card whose row lacks what a list tells of a card, or which of its asks wait, as one that a release before kept, what its lines say, a few cards at a time, each few kept as they end: so a run that did not end is taken on by the next, and a run that finds none does nothing. A card that holds a line that this program cannot read is left as it is, and stops nothing.
 ///
 /// # Errors
 ///
@@ -71,14 +71,15 @@ pub async fn migrate(database: &Database, roles: DatabaseRoles<'_>) -> Result<()
     listed(database).await.map_err(NotMigrated::Failed)
 }
 
-/// Gives each card of `database` whose row lacks what a list tells of it what its lines say, as [`migrate`] says, each organisation's by their ids, at most 200 in one transaction: so few that a unit that waits for one of them waits for a moment.
+/// Gives each card of `database` whose row lacks what a list tells of it, or which of its asks wait, what its lines say, as [`migrate`] says, each organisation's by their ids, at most 200 in one transaction: so few that a unit that waits for one of them waits for a moment.
 async fn listed(database: &Database) -> Result<(), Failure> {
     let mut reading = database.begin().await.map_err(read)?;
-    let organisations =
-        sqlx::query_scalar!("SELECT DISTINCT org FROM cards WHERE created IS NULL ORDER BY org")
-            .fetch_all(reading.connection())
-            .await
-            .map_err(|error| of(&error))?;
+    let organisations = sqlx::query_scalar!(
+        "SELECT DISTINCT org FROM cards WHERE created IS NULL OR asks IS NULL ORDER BY org"
+    )
+    .fetch_all(reading.connection())
+    .await
+    .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
     for org in organisations {
         let mut after: Option<Uuid> = None;
@@ -86,7 +87,8 @@ async fn listed(database: &Database) -> Result<(), Failure> {
             let mut unit = database.begin().await.map_err(read)?;
             let cards = sqlx::query_scalar!(
                 "SELECT id FROM cards
-                WHERE org = $1 AND created IS NULL AND ($2::uuid IS NULL OR id > $2)
+                WHERE org = $1 AND (created IS NULL OR asks IS NULL)
+                    AND ($2::uuid IS NULL OR id > $2)
                 ORDER BY id LIMIT 200 FOR UPDATE",
                 org,
                 after

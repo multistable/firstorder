@@ -1,0 +1,316 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The list of asks on Postgres, held to each clause of its port's suite that lists them, as the callers' database role; and what only Postgres shows of it: that an ask's words are in its line and never in its card's row, that an ask whose time microseconds do not count is in no list, that a run of the migrations tells which asks wait on the cards that a release before kept, and by which index a list is read where few of many cards hold an ask.
+
+use std::collections::BTreeSet;
+use std::num::NonZeroU16;
+
+use board_ports::suite::{self, ByHand, Stores, board, card, created};
+use board_ports::{Fed, Line, ListReader, ListedAsks, Store};
+use firstorder_board_infrastructure::testing::Empty;
+use firstorder_board_infrastructure::{PostgresStore, migrate};
+use pg::TestDatabase;
+use sqlx::AssertSqlSafe;
+use uuid::Uuid;
+use wire::Sample;
+use wire::board::{ActorId, Addressee, AskId, AskPut};
+use wire::log::Event;
+
+use super::plans::statements;
+use super::{created_to, rows};
+
+/// The reporter of each card that these tests ask of, whom its asks wait for.
+const READER: ActorId = ActorId::numbered(0xe1);
+
+/// A person is listed each ask that waits for them on an open card that they read, and no other.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_person_is_listed_the_asks_that_wait_for_them_and_no_other() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_person_is_listed_the_asks_that_wait_for_them_and_no_other(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A card's own list holds every ask of it that is not settled, whomever it waits for.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_cards_asks_are_listed_whomever_they_wait_for() {
+    let empty = Empty::create().await.unwrap();
+    suite::a_cards_asks_are_listed_whomever_they_wait_for(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// A list of asks is read a page at a time, the one put first first.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the board's shape.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn asks_are_listed_by_when_each_was_put_a_page_at_a_time() {
+    let empty = Empty::create().await.unwrap();
+    suite::asks_are_listed_by_when_each_was_put_a_page_at_a_time(&empty).await;
+    empty.remove().await.unwrap();
+}
+
+/// Returns the ask `n` for the reporter of the card 1, as it is put.
+fn put(n: u128) -> AskPut {
+    AskPut {
+        ask: AskId::numbered(n),
+        to: Addressee::Reporter.into(),
+        ..AskPut::sample()
+    }
+}
+
+/// Puts `asks` on the card 1, which `store` holds, by a line each in one unit.
+async fn putting(store: &PostgresStore, asks: &[AskPut]) {
+    let lines: Vec<Line> = asks
+        .iter()
+        .map(|ask| Line {
+            event: Event::AskPut(ask.clone()),
+            ..created(card(1), &board("main"), 1)
+        })
+        .collect();
+    let unit = store.begin().await.unwrap();
+    let (unit, _) = store.lock(unit, card(1)).await.unwrap();
+    let (unit, _) = store.now(unit).await.unwrap();
+    let (unit, _) = store.append(unit, &lines).await.unwrap();
+    store.finish(unit).await.unwrap();
+}
+
+/// Returns every ask of the card 1 that is not settled, as a reader of `main` is listed them.
+async fn listed(store: &PostgresStore) -> ListedAsks {
+    let reader = ListReader {
+        actor: READER,
+        whole: vec![board("main")],
+        reported: Vec::new(),
+        owned: Vec::new(),
+    };
+    let page = store.asks(&reader, Some(card(1)), None, NonZeroU16::MAX);
+    page.await.unwrap()
+}
+
+/// Returns each ask of `page` that this program reads, as its line says that it was put, with the line's number.
+fn puts(page: ListedAsks) -> Vec<(u64, AskPut)> {
+    let mut puts = Vec::new();
+    for ask in page.asks {
+        if let Fed::Line(entry) = ask.line {
+            let seq = u64::from(entry.seq.get());
+            if let Event::AskPut(put) = entry.event {
+                puts.push((seq, put));
+            }
+        }
+    }
+    puts
+}
+
+/// What an ask says is read from its line each time that it is listed, and its card's row holds none of it: so words that are taken out of the line are in no list.
+///
+/// Scenario: an ask that offers options is put on the card 1. It is listed, and the card's row is read. Then, by hand, the payload of its line is given an empty question and no option, and the ask is listed again.
+///
+/// Expected behavior:
+/// - the first list holds the ask as it was put;
+/// - the card's row holds neither its question nor the text of any of its options;
+/// - the second list holds the ask as its line now says it: with no question, and no option.
+#[tokio::test]
+async fn an_asks_words_are_read_from_its_line_and_never_from_its_cards_row() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    created_to(&store, 1).await;
+    let whole = put(1);
+    putting(&store, std::slice::from_ref(&whole)).await;
+
+    let before = puts(listed(&store).await);
+    let row = rows(&empty).await.concat();
+    let blanked = AskPut {
+        question: String::new(),
+        options: Vec::new(),
+        recommend: None,
+        default: None,
+        ..whole.clone()
+    };
+    let payload = serde_json::to_string(&blanked).unwrap();
+    empty.write_by_hand(ByHand::Payload(2, payload)).await;
+    let after = puts(listed(&store).await);
+    empty.remove().await.unwrap();
+
+    let options = whole.options.iter().map(|option| &option.text);
+    let words: Vec<&String> = options.chain([&whole.question]).collect();
+    assert!(words.len() > 1 && words.iter().all(|words| !words.is_empty()));
+    for words in words {
+        assert!(!row.contains(words.as_str()), "{words}: {row}");
+    }
+    assert_eq!(before, [(2, whole)]);
+    assert_eq!(after, [(2, blanked)]);
+}
+
+/// An ask whose line has a time that microseconds do not count is in no list and in no count, and fails none.
+///
+/// Scenario: two asks are put on the card 1 by the lines 2 and 3, and by hand the line 2 is moved to such a time. The card's asks are listed.
+///
+/// Expected behavior:
+/// - the list holds the ask of the line 3 alone, and says that it holds one, on `main`.
+#[tokio::test]
+async fn an_ask_put_past_what_microseconds_count_is_in_no_list() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    created_to(&store, 1).await;
+    putting(&store, &[put(1), put(2)]).await;
+    empty.write_by_hand(ByHand::Far(2)).await;
+
+    let page = listed(&store).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!((page.total, &page.boards), (1, &[board("main")].into()));
+    assert_eq!(puts(page), [(3, put(2))]);
+}
+
+/// A run of the board's migrations tells which asks wait on each card that a release before kept, whose row it had written already but for them.
+///
+/// Scenario: the cards 1 and 2 are created on `main`, two asks are put on the card 1, and each card's row is read. The database is then brought back to the shape before the asks: their column is dropped, and its migration is taken out of the history. The board's migrations are run, and each card's row is read again.
+///
+/// Expected behavior:
+/// - the run ends well, and each row is as it was, the card 1's with both asks and the card 2's with none.
+#[tokio::test]
+async fn a_run_of_the_migrations_tells_which_asks_wait_on_the_cards_kept_before() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    created_to(&store, 2).await;
+    putting(&store, &[put(1), put(2)]).await;
+    let before = rows(&empty).await;
+    empty
+        .kept("ALTER TABLE cards DROP COLUMN asks")
+        .await
+        .unwrap();
+    empty.take_out_the_migration(16).await.unwrap();
+
+    let ran = migrate(empty.database(), TestDatabase::ROLES).await;
+    let after = rows(&empty).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(ran, Ok(()));
+    assert_eq!(after, before);
+    let asks = |row: &String| {
+        let row: serde_json::Value = serde_json::from_str(row).unwrap();
+        let asks = row["asks"].as_str().unwrap();
+        let asks: serde_json::Value = serde_json::from_str(asks).unwrap();
+        asks.as_array().unwrap().len()
+    };
+    assert_eq!(after.iter().map(asks).collect::<Vec<_>>(), [2, 0]);
+}
+
+/// Ten thousand open cards in each of two organisations, `test`, which the store is bound to, and `beta`: on five boards, a line each, of forty-one owners and forty-three reporters; one card in twenty holds an ask, five hundred in each, put by the card's own line, for one of five people.
+const ASKING: &str = r#"INSERT INTO boards (org, id, next_number)
+    SELECT org, 'b' || n, 10001 FROM unnest(ARRAY['test', 'beta']) org, generate_series(0, 4) n;
+INSERT INTO cards (org, id, board, number, revision, created, title, role, since, holder,
+    owner, reporter, tags, open, asks)
+SELECT org, md5(org || n)::uuid, 'b' || n % 5, n, 1, n, '"A card"', '"working"',
+    timestamptz '2027-01-01' + n * interval '1 minute', '{"who":"program"}',
+    (lpad((n % 41)::text, 8, '0') || '-0000-0000-0000-000000000000')::uuid,
+    (lpad((n % 43)::text, 8, '0') || '-0000-0000-0000-000000000000')::uuid,
+    ARRAY[]::text[], true,
+    CASE n % 20 WHEN 0 THEN '[{"line":' || n || ',"for":["' || lpad((n / 20 % 5)::text, 8, '0')
+        || '-0000-0000-0000-000000000000"]}]' ELSE '[]' END
+FROM unnest(ARRAY['test', 'beta']) org, generate_series(1, 10000) n;
+INSERT INTO events (org, seq, card, revision, at, actor, via, kind, v, body, policy, prev, digest,
+    salt)
+SELECT org, n, md5(org || n)::uuid, 1, timestamptz '2027-01-01' + n * interval '1 minute',
+    '00000000-0000-0000-0000-000000000001', 'laptop', 'ask.put', 1, '{}', 1,
+    CASE n WHEN 1 THEN NULL ELSE sha256('') END, sha256(''), decode(md5(''), 'hex')
+FROM unnest(ARRAY['test', 'beta']) org, generate_series(1, 10000) n;
+ANALYZE cards, events;"#;
+
+/// The first person whom asks wait for, who owns and reported some of the cards too.
+const FIRST: Uuid = Uuid::from_u128(1 << 96);
+
+/// Every board of the cards.
+const BOARDS: &[&str] = &["b0", "b1", "b2", "b3", "b4"];
+
+/// What a list is asked for: the boards that its reader reads whole, those of which they read what they reported and what they own, the card that it is narrowed to, and the line that put the last ask of the page before.
+type Asked = (
+    &'static [&'static str],
+    &'static [&'static str],
+    Option<Uuid>,
+    Option<i64>,
+);
+
+/// Returns what each of `statements`, the total's and the page's of a hundred asks and one, reads for what `asked` says, as the database role of the callers has it in the organisation `test`: each index, by its name, and each table that is read whole.
+async fn read_by(
+    empty: &Empty,
+    statements: &[String; 2],
+    (whole, theirs, card, after): Asked,
+) -> [BTreeSet<String>; 2] {
+    let mut met = Vec::new();
+    for statement in statements {
+        let explained = AssertSqlSafe(format!("EXPLAIN (COSTS OFF) {statement}"));
+        let mut plan = sqlx::query_scalar::<_, String>(explained)
+            .bind("test")
+            .bind(whole)
+            .bind(theirs)
+            .bind(theirs)
+            .bind(FIRST)
+            .bind(card);
+        if !statement.contains("count(*)") {
+            plan = plan.bind(after).bind(101_i64);
+        }
+        let mut unit = empty.bound().begin().await.unwrap();
+        let lines = plan.fetch_all(unit.connection()).await.unwrap();
+        met.push(lines.iter().filter_map(|line| scanned(line)).collect());
+    }
+    met.try_into().unwrap()
+}
+
+/// Returns what `line`, one of a plan, reads: the index of a scan of one, or the table, with `the whole of` before it, of a scan of every row; none where it reads neither.
+fn scanned(line: &str) -> Option<String> {
+    let first = |text: &str| text.split(' ').next().map(ToOwned::to_owned);
+    if let Some((_, table)) = line.split_once("Seq Scan on ") {
+        return first(table).map(|table| format!("the whole of {table}"));
+    }
+    let (_, index) = line
+        .split_once("Scan using ")
+        .or_else(|| line.split_once("Bitmap Index Scan on "))?;
+    first(index)
+}
+
+/// The asks that wait for one person among ten thousand open cards, of which five hundred hold an ask, are found by the index of the cards that hold one, whatever their reader reads of each board and wherever the page begins; those of one card by the card's id; and the time of each by its line's number. None reads the whole of a table.
+///
+/// Scenario: two organisations each keep ten thousand open cards, one in twenty of which holds an ask, and a line of the log each. The callers' database role, bound to one of them, is asked for the plan of each statement of a list of asks, the total's and the page's: for a reader of every board; after an ask; for one who reads of each board what they reported and what they own; and for the asks of one card.
+///
+/// Expected behavior:
+/// - the first three are read by the index of the cards that hold an ask and the log's own key, and nothing else, each statement alike;
+/// - the last is read by the cards' own key and the log's.
+#[tokio::test]
+async fn the_asks_that_wait_are_found_by_the_few_cards_that_hold_one() {
+    let empty = Empty::create().await.unwrap();
+    empty.kept(ASKING).await.unwrap();
+    let statements = statements("WITH waiting AS");
+    let one = Uuid::from_u128(0x2020_2020);
+    let cases: [(&str, Asked, &str); 4] = [
+        ("whole", (BOARDS, &[], None, None), "cards_asking"),
+        (
+            "after an ask",
+            (BOARDS, &[], None, Some(9_000)),
+            "cards_asking",
+        ),
+        ("a guest's own", (&[], BOARDS, None, None), "cards_asking"),
+        ("a card's", (BOARDS, &[], Some(one), None), "cards_pkey"),
+    ];
+    let mut met = Vec::new();
+    for (_, asked, _) in cases {
+        met.push(read_by(&empty, &statements, asked).await);
+    }
+    empty.remove().await.unwrap();
+
+    for ([total, page], (name, _, index)) in met.iter().zip(cases) {
+        let by = BTreeSet::from([index.to_owned(), "events_pkey".to_owned()]);
+        assert_eq!(page, &by, "{name}: the page");
+        assert_eq!(total, &by, "{name}: the total");
+    }
+}

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The board's rules, as pure functions: what a command to a card writes, or why it is refused; which permissions each command asks; how each line of the log folds into the card, and what a list of cards tells of it; the chain of the log's lines; the three tables of moves, as data; the etag of an object; its judgement of a policy; and its judgement of a project's plan handed in.
+//! The board's rules, as pure functions: what a command to a card writes, or why it is refused; which permissions each command asks; how each line of the log folds into the card, and what a list of cards tells of it; whom each ask of a card waits for; the chain of the log's lines; the three tables of moves, as data; the etag of an object; its judgement of a policy; and its judgement of a project's plan handed in.
 //!
 //! Nothing here reads a clock, the network, a file or randomness: the time, the policy and every other fact from outside come as values, and every new id comes with its command.
 
@@ -16,6 +16,7 @@ mod plan;
 pub mod policy;
 mod round_robin;
 mod tags;
+mod waits;
 mod withdrawers;
 
 pub use asked::{Asked, asked};
@@ -42,4 +43,5 @@ pub use plan::{
 };
 pub use round_robin::{Entering, engineer_for, pick, reassignee};
 pub use tags::{disagreement, in_effect};
+pub use waits::{WaitingAsk, waiting, waits_for};
 pub use withdrawers::Withdrawers;

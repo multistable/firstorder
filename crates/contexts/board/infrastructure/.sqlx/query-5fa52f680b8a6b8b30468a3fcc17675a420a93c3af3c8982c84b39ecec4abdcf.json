@@ -1,0 +1,102 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH waiting AS (\n                SELECT cards.id, cards.board, cards.number, cards.revision, cards.title,\n                    cards.type, (ask.kept ->> 'line')::bigint AS line, put.at\n                FROM cards\n                CROSS JOIN LATERAL jsonb_array_elements(cards.asks::jsonb) AS ask (kept)\n                CROSS JOIN LATERAL (\n                    SELECT events.at FROM events\n                    WHERE events.org = $1 AND events.seq = (ask.kept ->> 'line')::bigint\n                    LIMIT 1\n                ) AS put\n                WHERE cards.org = $1 AND cards.open AND cards.asks <> '[]'\n                    AND (cards.board = ANY($2)\n                        OR (cardinality($3::text[]) > 0 AND cards.board = ANY($3)\n                            AND cards.reporter = $5)\n                        OR (cardinality($4::text[]) > 0 AND cards.board = ANY($4)\n                            AND cards.owner = $5))\n                    AND (cards.id = $6\n                        OR ($6::uuid IS NULL AND ask.kept -> 'for' ? ($5::uuid)::text))\n                    AND isfinite(put.at) AND put.at < timestamptz '294247-01-01 00:00:00+00'\n            ) SELECT id, board, number, revision, title AS \"title!\", type, line AS \"line!\"\n            FROM waiting\n            WHERE $7::bigint IS NULL\n                OR (at, line) > ((SELECT events.at FROM events\n                    WHERE events.org = $1 AND events.seq = $7), $7)\n            ORDER BY at, line LIMIT $8",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "board",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "board"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "number",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "revision",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "revision"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "title!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "title"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "type",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "cards",
+            "name": "type"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "line!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray",
+        "TextArray",
+        "TextArray",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "5fa52f680b8a6b8b30468a3fcc17675a420a93c3af3c8982c84b39ecec4abdcf"
+}
