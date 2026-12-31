@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A browser signed in: a request to sign in, asked and then returned, once; and, for the member whom [`admit`](crate::admit) signs in by what their issuer said for it, the browser's sign-in, made, known at each request from then on, and signed out of.
+//! A browser, as it asks to sign in and as it is signed in: a request to sign in, asked and then returned, once; and the sign-in that [`admitted`](crate::admitted) keeps for whoever returned, known at each request from then on, and signed out of.
 
 use access_domain::sign_in::{
-    self, Admitted, Asked, Draws, InvitationCode, NotReturned, Return, Returned, Secret, SignIn,
-    SignInSecret,
+    self, Asked, Draws, InvitationCode, NotReturned, Return, Returned, Secret, SignInSecret,
 };
 use access_ports::{Failure, SignIns};
 use wire::Refusal;
@@ -36,7 +35,7 @@ pub async fn ask<S: SignIns>(
     }
 }
 
-/// Returns the request that `back` is the return of, once it is judged to be its own, at the unit's time: what the claims of an identity token are judged for, and what [`admit`](crate::admit) then takes. Of all the returns of a request, one at the most is answered so.
+/// Returns the request that `back` is the return of, once it is judged to be its own, at the unit's time: what the claims of an identity token are judged for, by [`admitted`](crate::admitted). Of all the returns of a request, one at the most is answered so.
 ///
 /// `unit` is a unit that its caller began for this alone. It is kept here, before the return is judged, so that a return that brings the request's own secret has used it whatever comes after: whether it is refused, whether its person is then signed in, and whether its caller goes on at all. So the caller asks the issuer only once it is answered, and holds no unit as it does.
 ///
@@ -63,22 +62,6 @@ pub async fn returned<S: SignIns>(
         return Ok(Err(NotReturned::State));
     };
     Ok(request.returned(used, back, now))
-}
-
-/// Signs in, from one browser, the member whom `admitted` says, in `unit`, the unit in which [`admit`](crate::admit) judged them: keeps the browser's sign-in, made at the unit's time, and returns its secret, written from `random`, 32 bytes that its caller drew at random. The secret is answered this once, for that browser alone, and nothing answers it again.
-///
-/// # Errors
-///
-/// The store's failure, as `SignIns::keep_sign_in` says: [`Failure::Misused`] among them, where the unit has not locked the tokens, as [`admit`](crate::admit) does.
-pub async fn signed_in<S: SignIns>(
-    store: &S,
-    unit: S::Unit,
-    admitted: &Admitted,
-    random: &[u8; 32],
-) -> Result<(S::Unit, SignInSecret), Failure> {
-    let (sign_in, secret) = SignIn::made(random, admitted);
-    let unit = store.keep_sign_in(unit, &sign_in).await?;
-    Ok((unit, secret))
 }
 
 /// Returns the member whom the browser that shows `secret` is signed in as, outside any unit, by the database's clock; none where it is signed in as nobody: for a secret that was never a sign-in's, a sign-in that has ended, in whichever way, and an organisation that was removed alike, so that its caller cannot tell one from another. To ask is to use the sign-in, whose last use the store renews once a minute.
