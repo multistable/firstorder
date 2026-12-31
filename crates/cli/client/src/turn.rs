@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn as the client calls for it: where the token of its attempt is found, and which turn that token is of, read from its own text, so that a command that the turn sends goes to that turn's own address, and nothing else that its caller gives says so.
+//! A turn as the client calls for it: where the token of its attempt is found, and which turn that token is of, read from its own text, so that a command that the turn sends goes to that turn's own address, and nothing else that its caller gives says so. No argument gives a token, since a machine's list of what runs shows each argument.
 
 use std::ffi::OsString;
 
@@ -11,7 +11,7 @@ use wire::flow::AttemptRef;
 use crate::call::Stop;
 use crate::credentials::{Held, Server, Source, URL_VARIABLE, addressed, judged};
 
-/// The variable of the program's environment that names the file that holds the token of a turn's attempt, as what runs the turn writes it there and keeps it renewed. The token goes only with the address of [`URL_VARIABLE`].
+/// The variable of the program's environment that names the file that holds the token of a turn's attempt, as what runs the turn writes it there and keeps it renewed; nothing in a build sets it yet. The token goes only with the address of [`URL_VARIABLE`].
 pub const TOKEN_FILE_VARIABLE: &str = "FIRSTORDER_TOKEN_FILE";
 
 /// What an attempt's token opens with, which says its type.
