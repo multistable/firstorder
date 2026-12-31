@@ -101,9 +101,9 @@ fn a_read_event_is_refused_by_the_path_of_the_field_that_it_lacks() {
     }
 }
 
-/// A read event whose body names no account that did it, or no latest commit of its pull, is said all the same, with none, since the program acts on neither and what the delivery told would be lost with it.
+/// A read event whose body names no account that did it, or one of a sort that nobody knows, or no latest commit of its pull, is said all the same, with none, since the program acts on neither and what the delivery told would be lost with it.
 ///
-/// Scenario: of the body of each event that is said with an account or with a latest commit, the account's login, its type, the whole sender or the commit is taken away, then made null.
+/// Scenario: of the body of each event that is said with an account or with a latest commit, the account's login, its type, the whole sender or the commit is taken away, then made null; and then the account is made one of the type `Organization`, neither a person's nor a bot's.
 ///
 /// Expected behavior:
 /// - each says what this test writes out: the pull or the push, what was done, and no account and no latest commit.
@@ -165,15 +165,18 @@ fn an_account_and_a_latest_commit_that_a_body_leaves_out_are_said_as_none() {
     ];
 
     for (name, expected) in expected {
-        let whole = (name != "pull_request").then_some("sender");
-        for path in beside(name).iter().copied().chain(whole) {
-            for body in [without(name, path), with(name, &[(path, Value::Null)])] {
-                assert_eq!(
-                    said(&event(name), body.to_string().as_bytes()),
-                    Ok(expected.clone()),
-                    "{name}: {body}"
-                );
-            }
+        let sent = name != "pull_request";
+        let paths = beside(name).iter().copied();
+        let left_out = paths
+            .chain(sent.then_some("sender"))
+            .flat_map(|path| [without(name, path), with(name, &[(path, Value::Null)])]);
+        let another = sent.then(|| with(name, &[("sender.type", json!("Organization"))]));
+        for body in left_out.chain(another) {
+            assert_eq!(
+                said(&event(name), body.to_string().as_bytes()),
+                Ok(expected.clone()),
+                "{name}: {body}"
+            );
         }
     }
 }
@@ -203,7 +206,7 @@ fn a_read_event_needs_no_field_but_those_whose_lack_refuses_it() {
 
 /// A field that is of its type and not of its form is refused by its path.
 ///
-/// Scenario: a pull numbered 0; a commit one digit short, and one in capitals; a repository with no owner; a sender that is neither a person nor a bot; a named status and an environment with an empty name; a push to a branch with an empty name, one to a name that is not whole, and one with no commit at either end; and a list of repositories that holds one with no name.
+/// Scenario: a pull numbered 0; a commit one digit short, and one in capitals; a repository with no owner; a named status and an environment with an empty name; a push to a branch with an empty name, one to a name that is not whole, and one with no commit at either end; and a list of repositories that holds one with no name.
 ///
 /// Expected behavior:
 /// - each is refused `Misshapen`, with the field's path, and the push with no commit by its `after`.
@@ -216,7 +219,6 @@ fn a_field_of_another_form_is_refused_by_its_path() {
         ("status", "sha", json!("1".repeat(39))),
         ("push", "after", json!("A".repeat(40))),
         ("status", "repository.full_name", json!("invented")),
-        ("push", "sender.type", json!("Organization")),
         ("status", "context", json!("")),
         ("deployment_status", "deployment.environment", json!("")),
         ("push", "ref", json!("refs/heads/")),

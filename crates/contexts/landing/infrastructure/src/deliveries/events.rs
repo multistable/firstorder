@@ -319,7 +319,7 @@ fn pull_at(fields: &Fields, number: &'static str) -> Result<PullRef, Unreadable>
     })
 }
 
-/// Returns the delivery's sender, the account that GitHub names as who did what it says: a person's or a bot's, and no other type of account. Where GitHub knows nobody who did, it names its placeholder account, `ghost`, which is returned as any other. A push and a review thread's event may name no sender, by its login or its type, and then there is none.
+/// Returns the delivery's sender, the account that GitHub names as who did what it says: a person's or a bot's. Where GitHub knows nobody who did, it names its placeholder account, `ghost`, which is returned as any other. A delivery may name no sender, by its login or its type, or an account of another type, and then there is none, since nothing acts on it and what the delivery told would be lost with it.
 fn sender(fields: &Fields) -> Result<Option<Account>, Unreadable> {
     let login = unless_missing(fields.value("sender.login"))?;
     let word = unless_missing(fields.text("sender.type"))?;
@@ -329,7 +329,7 @@ fn sender(fields: &Fields) -> Result<Option<Account>, Unreadable> {
     match word {
         "User" => Ok(Some(Account::Person(login))),
         "Bot" => Ok(Some(Account::Bot(login))),
-        _ => Err(Unreadable::Misshapen("sender.type")),
+        _ => Ok(None),
     }
 }
 

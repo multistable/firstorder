@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint that makes a pool, for a person through their laptop's token, and answers it with the pool's own token, once.
 //!
-//! A request is read in the one order that `firstorder_http` states for every endpoint. It takes a laptop's token and no other; its path's pool must read as an id, the one that its maker chose; and once whose the token is was read, its body is, and then the pool is made, where its maker may make one. So nothing of the body is read of a caller who is nobody here, and whoever may not make a pool is never told whether the organisation has one of that id.
+//! A request is read in the one order that `firstorder_http` states for every endpoint that a token guards. It takes a laptop's token and no other; its path's pool must read as an id, the one that its maker chose; and once whose the token is was read, its body is, and then the pool is made, where its maker may make one. So nothing of the body is read of a caller who is nobody here, and whoever may not make a pool is never told whether the organisation has one of that id.
 
 use axum::Router;
 use axum::extract::Request;

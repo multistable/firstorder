@@ -12,7 +12,7 @@ use super::{EnvironmentName, InstallationId};
 
 /// What a delivery says.
 ///
-/// Where it says who did a thing, it says the delivery's sender: the account that the forge names as who did it, which is a placeholder account of the forge's where the forge knows nobody who did, and is no proof of who acted. The program acts on none of these, nor on a pull's latest commit, so each is none where the delivery does not name it.
+/// Where it says who did a thing, it says the delivery's sender: the account that the forge names as who did it, which is a placeholder account of the forge's where the forge knows nobody who did, and is no proof of who acted. The program acts on none of these, nor on a pull's latest commit, so each is none where the delivery does not name it, and so is a sender that is neither a person's account nor a bot's.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Said {
     /// Something was done to a pull.
