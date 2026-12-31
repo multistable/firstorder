@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The lines that the chart of a cell passes the program, those of `serve` and that of `migrate`, as the program's own reader takes them, and those of `serve` as each starts its part: they are read from the chart's rendered copies, which the repository keeps beside the chart.
+//! The lines that the chart of a cell passes the program, those of `serve` and that of `migrate`, as the program's own reader takes them, and those of `serve` as each starts its part: they are read from the chart's rendered copies, all four of them, which the repository keeps beside the chart.
 
 use std::ffi::OsString;
 
@@ -7,12 +7,24 @@ use firstorder_cli::takes;
 use firstorder_cli::testing::{answered_json, program};
 use serde_json::{Value, json};
 
-/// What the chart renders from its own `values.yaml`, whose database roles log in by password and which gives no secret of the forge's app.
+/// What the chart renders from its own `values.yaml`, whose database roles log in by password and which gives no secret of the forge's app and names no issuer.
 const BY_PASSWORD: &str =
     include_str!("../../../../../../charts/firstorder/ci/rendered/values.yaml");
 
-/// What it renders for a cell whose three database roles log in by a token, and which gives no such secret either.
+/// What it renders for a cell whose three database roles log in by a token and whose people sign in at an issuer, and which gives no such secret either.
 const BY_TOKEN: &str = include_str!("../../../../../../charts/firstorder/ci/rendered/cell.yaml");
+
+/// What it renders for each of two cells that give both secrets of the forge's app: the first names no issuer, and the second names one.
+const BY_SECRETS: [&str; 2] = [
+    include_str!("../../../../../../charts/firstorder/ci/rendered/example.yaml"),
+    include_str!("../../../../../../charts/firstorder/ci/rendered/yaml-words.yaml"),
+];
+
+/// The three flags that tell the front of an issuer.
+const ISSUER: [&str; 3] = ["--issuer", "--client", "--public-address"];
+
+/// Each flag that the chart passes and the program does not take yet, after the place of the line that gives it: those of the two secrets of the forge's app. One that the program comes to take is dropped from here, and from what the chart's page says is not built.
+const UNTAKEN: [(usize, &str); 2] = [(0, "--client-secret"), (1, "--delivery-secret")];
 
 /// Returns the words of each list of `args` that `rendered` gives a container, in their order, and each word with no quotes around it.
 fn passed(rendered: &str) -> Vec<Vec<OsString>> {
@@ -32,12 +44,21 @@ fn taken(lines: &[Vec<OsString>]) -> Vec<bool> {
     lines.iter().map(|line| takes(line)).collect()
 }
 
-/// The program takes each line that its chart passes it, as the chart renders it for database roles that log in by password, and for ones that log in by a token; and a chart that passed a flag that the program does not take would be told.
+/// Returns `line`, which holds `flag`, without it and the word after it.
+fn without(line: &[OsString], flag: &str) -> Vec<OsString> {
+    let at = line.iter().position(|word| word == flag).unwrap();
+    let mut less = line.to_vec();
+    less.drain(at..at + 2);
+    less
+}
+
+/// The program takes each line that its chart passes it, as the chart renders it for database roles that log in by password, and for ones that log in by a token in a cell that names an issuer; and a chart that passed a flag that the program does not take would be told.
 ///
-/// Scenario: the `args` of each container are read from what the chart renders from its own `values.yaml`, and from what it renders for a cell whose three database roles log in by a token, and the program's own reader is asked whether it takes them; then the same, where the first writes `--measures` for `--metrics`, and where the second writes `--database-token` for `--database-login`.
+/// Scenario: the `args` of each container are read from what the chart renders from its own `values.yaml`, and from what it renders for a cell whose three database roles log in by a token and whose people sign in at an issuer, and the program's own reader is asked whether it takes them; then the same, where the first writes `--measures` for `--metrics`, and where the second writes `--database-token` for `--database-login`.
 ///
 /// Expected behavior:
 /// - each holds three lines: the engine's, which gives the `--order-signing-key` that no engine starts without, the front's, which gives `--metrics` and the `--signing-key` that no front starts without, and that of the job that migrates; and the program takes each;
+/// - no line of the first gives one of the issuer's three flags, and of the second the front's alone gives each;
 /// - no line of the first gives `--database-login`, and each of the second does;
 /// - with `--metrics` renamed, it takes the other two, and not the front's; with `--database-login` renamed, it takes none.
 #[test]
@@ -59,10 +80,41 @@ fn the_program_takes_each_line_that_its_chart_passes_it() {
         let held = words.map(|word| holding(lines, word));
         assert_eq!(held, [[0], [0], [1], [1], [1], [2]]);
     }
+    for flag in ISSUER {
+        let told = copies.each_ref().map(|lines| holding(lines, flag));
+        assert_eq!(told, [vec![], vec![1]], "{flag}");
+    }
     let logins = copies.map(|lines| holding(&lines, "--database-login"));
     assert_eq!(logins, [vec![], vec![0, 1, 2]]);
     assert_eq!(taken(&measured), [true, false, true], "{measured:?}");
     assert_eq!(taken(&tokened), [false; 3], "{tokened:?}");
+}
+
+/// Of all that the chart passes the program, what the program does not take yet is the flag of each secret of the forge's app, and nothing else.
+///
+/// Scenario: the `args` of each container are read from what the chart renders for two cells that give both secrets, of which the second alone names an issuer, and the program's own reader is asked whether it takes them; then the same, where each line that gives the flag of a secret is read without it and the word after it.
+///
+/// Expected behavior:
+/// - the program takes the line of the job that migrates, and neither the engine's nor the front's;
+/// - the engine's line alone gives `--client-secret`, and the front's alone `--delivery-secret`; and without the two, the program takes all three lines;
+/// - no line of the first gives one of the issuer's three flags, and of the second the front's alone gives each.
+#[test]
+fn what_the_program_does_not_take_yet_of_its_charts_lines_is_listed() {
+    let copies = BY_SECRETS.map(passed);
+
+    for lines in &copies {
+        assert_eq!(taken(lines), [false, false, true], "{lines:?}");
+        let mut known = lines.clone();
+        for (part, flag) in UNTAKEN {
+            assert_eq!(holding(lines, flag), [part], "{flag}");
+            known[part] = without(&known[part], flag);
+        }
+        assert_eq!(taken(&known), [true; 3], "{known:?}");
+    }
+    for flag in ISSUER {
+        let told = copies.each_ref().map(|lines| holding(lines, flag));
+        assert_eq!(told, [vec![], vec![1]], "{flag}");
+    }
 }
 
 /// Runs the words of `line` as the program's command, on a server that serves nothing and refuses `bug` where it is reached, and returns the refusal's code and the argument that it names, if it names one.
@@ -74,7 +126,7 @@ fn refused(line: &[OsString]) -> (Value, Value) {
 
 /// Each part starts by the line that its chart passes it: nothing that a part does not start without is left out of it, which the form of a line alone does not say.
 ///
-/// Scenario: the engine's line and the front's, of what the chart renders from its own `values.yaml` and of what it renders for a cell whose database roles log in by a token, are each run as a command, on a stand-in of the server that refuses `bug` once it is asked to serve; then each without the flag that names its key, and the word after it.
+/// Scenario: the engine's line and the front's, of what the chart renders from its own `values.yaml` and of what it renders for a cell whose database roles log in by a token and whose people sign in at an issuer, are each run as a command, on a stand-in of the server that refuses `bug` once it is asked to serve; then each without the flag that names its key, and the word after it.
 ///
 /// Expected behavior:
 /// - each line reaches the server, which refuses it `bug`;
@@ -87,9 +139,7 @@ fn each_part_starts_by_the_line_that_its_chart_passes_it() {
         for (line, key) in lines.iter().zip(keys) {
             assert_eq!(refused(line).0, json!("bug"), "{line:?}");
 
-            let at = line.iter().position(|word| word == key).unwrap();
-            let mut keyless = line.clone();
-            keyless.drain(at..at + 2);
+            let keyless = without(line, key);
             assert!(takes(&keyless), "{keyless:?}");
             assert_eq!(
                 refused(&keyless),
