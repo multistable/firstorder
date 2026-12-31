@@ -210,8 +210,8 @@ const CASES: [(&str, Asked, &[&str], &[&str]); 10] = [
             theirs: EVERY.whole,
             ..NOTHING
         },
-        &["a sort", NUMBERS, "cards_listed_by_owner"],
-        &[NUMBERS, "cards_listed_by_owner"],
+        &["a sort", NUMBERS],
+        &[NUMBERS],
     ),
 ];
 
@@ -223,7 +223,7 @@ const CASES: [(&str, Asked, &[&str], &[&str]); 10] = [
 /// - none reads the whole table;
 /// - the page of the whole list, of the list after a card, of a board, of a role and of a type is read along the index of the organisation's cards, with no sort;
 /// - the page of a board's column, of an owner and of a holder is read by the index of each, and the few cards that it gives are sorted;
-/// - the page of a tag and of a guest is read by the boards, the guest's by the owner too, and sorted;
+/// - the page of a tag and of a guest is read by the boards, each once, and sorted;
 /// - the counts of an owner and of a holder are read by the index of each, and every other by the boards.
 #[tokio::test]
 async fn a_page_of_a_long_list_is_read_along_an_index_whichever_filter_narrows_it() {
