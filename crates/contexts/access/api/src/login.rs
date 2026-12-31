@@ -63,7 +63,7 @@ where
     };
     match begun {
         Ok((address, secret)) => {
-            let cookie = Cookie::Request.given(secret.written(), sign_in::Request::LASTS)?;
+            let cookie = Cookie::REQUEST.given(secret.written(), sign_in::Request::LASTS)?;
             let mut answer = sent_to(address.written())?;
             answer.headers_mut().append(SET_COOKIE, cookie);
             Ok(answer)
@@ -99,7 +99,7 @@ where
         (Some(organisation), Ok(code)) => begins(&parts, organisation, Some(&code)).await,
     };
     let (address, secret) = begun.map_err(|why| why.stop(organisation.as_ref()))?;
-    let cookie = Cookie::Request.given(secret.written(), sign_in::Request::LASTS)?;
+    let cookie = Cookie::REQUEST.given(secret.written(), sign_in::Request::LASTS)?;
     let address = address.written();
     let mut answer = answered(&asked, Begun { address })?;
     answer.headers_mut().append(SET_COOKIE, cookie);
