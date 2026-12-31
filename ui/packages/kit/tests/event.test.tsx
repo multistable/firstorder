@@ -38,10 +38,10 @@ const ACTS = [
 ] as const;
 
 /**
- * Every event of the signed boards is the kit's, but the one of an agent at work.
+ * Every event of the signed boards is the kit's.
  *
- * Scenario: each note, each act and the two lines with no instant are drawn. The running event stands
- * only on the boards that the sign-off holds to their menu and their second step, so it is left out.
+ * Scenario: each note, each act, the two lines with no instant and what an agent does now, with its lamp,
+ * are drawn.
  *
  * Expected behavior:
  * - the kit's events and the boards' are the same, and neither has one that the other lacks.
@@ -56,9 +56,10 @@ test("every event is drawn as the signed boards draw it", () => {
       says="The agent's last work is saved on the branch saved/PLT-32."
     />,
     <Event key="none" kind="nothing" says="No agent has started it yet." />,
+    <Event key="now" kind="running" says="Rehearsing the lock plan on staging" at="14:02" />,
   ]);
 
-  expect(drawn).toEqual(boards("k-event", /k-event--running/u));
+  expect(drawn).toEqual(boards("k-event"));
 });
 
 /**

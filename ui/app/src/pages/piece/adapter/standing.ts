@@ -128,7 +128,11 @@ function asking(read: PieceRead, { reader }: Lacking): Standing | undefined {
       };
 }
 
-/** Returns where a piece stands, or nothing where no signed board draws how it does. */
+/**
+ * Returns where a piece stands, or nothing where the server does not say it whole, as of an agent at
+ * work, or no signed board draws it. A hold is said before anything else but the piece's end, so that a
+ * piece that is paused while its agent still runs is said to be paused, and its agent is not told of.
+ */
 export function standingOf(read: PieceRead, lacking: Lacking): Standing | undefined {
   const { card } = read;
   if (card.closed !== undefined) {
