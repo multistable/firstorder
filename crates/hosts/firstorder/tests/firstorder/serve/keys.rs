@@ -2,7 +2,7 @@
 //! The keys of the built program's two parts, as a line names their files: the one that every test's front signs with, and that of every test's engine; and a part that is given none, one whose file is not there, or a key's own text in its file's place.
 
 use std::fs::{self, OpenOptions};
-use std::io::Write as _;
+use std::io::{ErrorKind, Write as _};
 use std::net::TcpListener;
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
@@ -46,6 +46,16 @@ pub(crate) fn engine() -> Command {
     serve(&["--part", "engine", "--order-signing-key", ORDER_SIGNING_KEY])
 }
 
+/// Returns the key in [`SIGNING_KEY`], the front's, so that a test signs what every test's front takes as signed by itself. No engine signs by it, and no front knows the engine's.
+pub(crate) fn signing_key() -> EcdsaKeyPair {
+    MADE.call_once(made);
+    let text = fs::read_to_string(SIGNING_KEY).unwrap();
+    let body: String = text.lines().filter(|line| !line.starts_with('-')).collect();
+    let der = STANDARD.decode(body).unwrap();
+    let method = &ECDSA_P256_SHA256_FIXED_SIGNING;
+    EcdsaKeyPair::from_pkcs8(method, &der, &SystemRandom::new()).unwrap()
+}
+
 /// Draws a key for a test, and returns it as PKCS#8 in base64, on one line.
 fn drawn() -> String {
     let method = &ECDSA_P256_SHA256_FIXED_SIGNING;
@@ -64,20 +74,30 @@ fn pem(body: &str) -> String {
     )
 }
 
-/// Draws a key for the tests' front, and one for their engine, and writes them to [`SIGNING_KEY`] and [`ORDER_SIGNING_KEY`], each its owner's alone. Each process that runs a test writes files of its own and then gives them those names, so a program reads one key or another, and never a part of one.
+/// Draws a key for the tests' front, and another for their engine, and gives their files the names [`SIGNING_KEY`] and [`ORDER_SIGNING_KEY`], each its owner's alone, where no file has that name yet. Each process that finds none writes a file of its own and links it there, which the first alone does: so a program reads a whole key, never a part of one, and every test and every front that a test runs hold the same one, and so does every engine.
 fn made() {
     for named in [SIGNING_KEY, ORDER_SIGNING_KEY] {
-        let own = Path::new(named).with_extension(std::process::id().to_string());
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&own)
-            .unwrap();
-        file.write_all(pem(&drawn()).as_bytes()).unwrap();
-        fs::rename(own, named).unwrap();
+        if !Path::new(named).exists() {
+            linked(named);
+        }
     }
+}
+
+/// Draws a key and gives its file the name `named`, where another process has not meanwhile.
+fn linked(named: &str) {
+    let own = Path::new(named).with_extension(std::process::id().to_string());
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&own)
+        .unwrap();
+    file.write_all(pem(&drawn()).as_bytes()).unwrap();
+    if let Err(error) = fs::hard_link(&own, named) {
+        assert_eq!(error.kind(), ErrorKind::AlreadyExists, "{error}");
+    }
+    fs::remove_file(own).unwrap();
 }
 
 /// A front that has no key to sign with does not start: it draws none, since no other front would take what it signed. It is told so before it listens, and before its database is asked anything.

@@ -217,10 +217,10 @@ fn numbered(taken: Taken) -> Result<ArrivalNumber, Failure> {
 /// [`Failure::Board`] where its body does not read, which the failure says by its number, and quotes nothing of.
 fn read(arrival: &KeptArrival) -> Result<Option<Arrived>, Failure> {
     let read = match &arrival.kind {
-        Open::Known(kind) => Arrived::read(kind.as_str(), &arrival.body),
+        Open::Known(kind) => kind.arrived(&arrival.body),
         Open::Unknown(_) => return Ok(None),
     };
-    read.map_err(|_| {
+    read.map(Some).map_err(|_| {
         Failure::Board(board_application::Failure::Corrupt(format!(
             "The body of the arrival {} does not read.",
             arrival.number.get()

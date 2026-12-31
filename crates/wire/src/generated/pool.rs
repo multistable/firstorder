@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The contracts of a pool: the work order that a claim hands its runner (of a pool), the four calls that the runner makes, what the making of a pool takes and answers, and the bodies of the arrivals that the inbox holds of its attempts.
+//! The contracts of a pool: the work order that a claim hands its runner (of a pool), the four calls that the runner makes, what the turn host of an attempt is answered, what the making of a pool takes and answers, and the bodies of the arrivals that the inbox holds of its attempts.
 
 use schemars::JsonSchema;
 use serde_json::{Map, Value};
 
 use super::{KEPT, bounded, own_bounded, said, schema};
 use crate::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, RegisterCall,
-    RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
+    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, HandedOrder,
+    RegisterCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
 };
 use crate::object::{PoolMade, PoolMake};
 use crate::{Answered, Refused};
@@ -36,6 +36,19 @@ pub(super) fn runner() -> Map<String, Value> {
             answered::<ClaimAnswer>("ClaimAnswered"),
             answered::<ReturnAnswer>("ReturnAnswered"),
             answered::<Acknowledged>("RetireAnswered"),
+            schema::<Refused>(),
+        ],
+    );
+    said(root, KEPT)
+}
+
+/// Returns the definitions of what the turn host of an attempt is answered, in the envelope that each endpoint writes, and a refusal of any of them.
+pub(super) fn turn_host() -> Map<String, Value> {
+    let root = defined(
+        "TurnHost",
+        "What the endpoints of a turn host answer it, each a definition: `OrderAnswered`, the whole answer that holds the work order of the attempt that it runs, beside `Refused`, that of a request that was refused.",
+        [
+            answered::<HandedOrder>("OrderAnswered"),
             schema::<Refused>(),
         ],
     );

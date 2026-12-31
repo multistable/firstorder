@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The stores of an engine that stops at a call: each passes every call to the real one, and the calls of all of them are counted by one stall, which has the engine wait at the call that the test named.
 //!
-//! Five stores are wrapped, the board's, the flow's, those of the attempts and of the effects, and the flow's cell, and so is what gives the engine its parts in one organisation. Access's store and the board's cell are not: a beat calls each once, for a read, and the instants before that read and after it are those of the wrapped calls that come before it and after it.
+//! Five stores are wrapped, the board's, the flow's, those of the attempts and of the effects, and the flow's cell, and so is what gives the engine its parts in one organisation. Access's store and the board's cell are not. A beat calls the board's cell as it looks which organisations have work, and access's store each time that it reads the policy in force to judge by, as it does to advance a card, to begin a try of an effect and to settle one. Each such call is a read, and the instants before it and after it are those of the wrapped calls that come before it and after it.
 
 mod flow;
 
@@ -29,13 +29,15 @@ use wire::object::Id;
 
 /// Where an engine stops, among the calls that it makes of its stores in one beat, counted across them all.
 #[derive(Clone, Copy, Debug)]
-pub(super) enum Stop {
+pub(in crate::engine) enum Stop {
     /// Nowhere: the beat runs to its end.
     Nowhere,
     /// After the call of this number, from 1: the store has acted, and the engine has not heard.
     After(usize),
     /// Before the last of these calls, where the engine makes them one after another: the store has not acted.
     Before(&'static [&'static str]),
+    /// After the call that is this many after the first call of this name, which is 0 after itself: the store has acted. So a call of an effect's try is named by its place in the try, whatever the beat did before it.
+    Since(&'static str, usize),
 }
 
 /// The calls that one engine makes of its stores, and the one at which it stops: every store of the engine shares one.
@@ -96,6 +98,13 @@ impl Stall {
             Stop::Nowhere => (false, false),
             Stop::After(number) => (false, calls.len() == number),
             Stop::Before(last) => (calls.ends_with(last), false),
+            Stop::Since(first, number) => {
+                let since = calls.iter().position(|call| *call == first);
+                (
+                    false,
+                    since.is_some_and(|since| calls.len() == since + number + 1),
+                )
+            }
         };
         if before {
             self.wait().await;

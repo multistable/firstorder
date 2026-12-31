@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What each kind of arrival makes of its card's log and of the attempt's row: a claim, an attempt that is gone, and one that its runner (of a pool) gave back.
 
-use board_ports::{ArrivalKind, Store as _};
+use board_ports::Store as _;
 use flow_application::{Attempts as _, LeaseNumber, Taking};
 use flow_domain::{Attempt, Run, Turn, fold};
 use wire::Open;
 use wire::board::{CardMoved, Grounds, Role, Why};
 use wire::flow::{
-    AttemptLost, AttemptNumber, AttemptRef, Ending, GoneArrival, Loss, ReturnArrival, Spend,
-    TurnEnded, TurnNumber, TurnStopping, UsdMicros,
+    AttemptArrival, AttemptLost, AttemptNumber, AttemptRef, Ending, GoneArrival, Loss,
+    ReturnArrival, Spend, TurnEnded, TurnNumber, TurnStopping, UsdMicros,
 };
 use wire::log::Event;
 
@@ -26,14 +26,14 @@ impl Both {
             turn,
             attempt,
         } = reference(n, a);
-        let body = GoneArrival {
+        let how = how.map(Open::Known);
+        self.arrives(AttemptArrival::Gone(GoneArrival {
             card,
             turn,
             attempt,
-            how: how.map(Open::Known),
-        };
-        let body = serde_json::to_string(&body).unwrap();
-        self.arrives(ArrivalKind::Gone, n, a, body).await;
+            how,
+        }))
+        .await;
     }
 
     /// Keeps in the organisation's inbox that its runner (of a pool) gave the attempt `a` of the card `n` back, taken as `how` says.
@@ -43,14 +43,13 @@ impl Both {
             turn,
             attempt,
         } = reference(n, a);
-        let body = ReturnArrival {
+        self.arrives(AttemptArrival::Return(ReturnArrival {
             card,
             turn,
             attempt,
             how,
-        };
-        let body = serde_json::to_string(&body).unwrap();
-        self.arrives(ArrivalKind::Return, n, a, body).await;
+        }))
+        .await;
     }
 
     /// Takes the organisation's next arrival as [`Both::takes`] does, and returns what that wrote on the card `n`.

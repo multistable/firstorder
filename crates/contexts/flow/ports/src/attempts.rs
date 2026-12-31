@@ -11,7 +11,7 @@ use wire::object::Id;
 
 use crate::Failure;
 
-/// The sentence of the [`Failure::Misused`] that every store gives for a unit of the attempts' side that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
+/// The sentence of the [`Failure::Misused`] that every store gives for a unit of the attempts' side, or of the turn hosts', that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
 pub const NOT_THE_ATTEMPTS_ORGANISATIONS: &str = "A unit came that is not bound to the store's organisation: a unit keeps and reads the attempts of its own organisation's turns alone.";
 
 /// Where the organisation's next offer (of an attempt) goes, or what holds it back.

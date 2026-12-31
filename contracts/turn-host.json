@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "What the endpoints of a turn host answer it, each a definition: `OrderAnswered`, the whole answer that holds the work order of the attempt that it runs, beside `Refused`, that of a request that was refused.",
+  "title": "TurnHost",
+  "$defs": {
+    "HandedOrder": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "A work order as it came: an object kept whole, every field and their order, with whatever its reader does not know, which an order written again from what was read would lose. Its fields are kept, and not its bytes: a number may be written in another form, as `1.50` is as `1.5`, and one of more digits than the program holds is rounded. So no signature is made of it or checked against it: one is of the text of a [`SignedOrder`], which keeps its bytes. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at."
+    },
+    "NextAction": {
+      "type": "object",
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command line. It runs as written or, with `params`, once each placeholder is filled."
+        },
+        "description": {
+          "type": "string",
+          "description": "What running it does, in one sentence."
+        },
+        "params": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Param"
+          },
+          "description": "What each placeholder of the command takes, by its name."
+        }
+      },
+      "required": [
+        "command",
+        "description"
+      ],
+      "description": "A command that can be run next."
+    },
+    "Param": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "$ref": "#/$defs/Scalar",
+          "description": "The value to give, known from this answer."
+        },
+        "default": {
+          "$ref": "#/$defs/Scalar",
+          "description": "What leaving it out means."
+        },
+        "enum": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "The only values that it takes."
+        },
+        "description": {
+          "type": "string",
+          "description": "What it means in the command."
+        }
+      },
+      "description": "What one placeholder of a command takes."
+    },
+    "Scalar": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "format": "int64",
+          "description": "A whole number."
+        },
+        {
+          "type": "string",
+          "description": "A text."
+        }
+      ],
+      "description": "A value that is written as one word of a command line."
+    },
+    "OrderAnswered": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always true: the command did what was asked.",
+          "const": true
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that ran."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it took none."
+        },
+        "result": {
+          "$ref": "#/$defs/HandedOrder",
+          "description": "What it answers."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "result",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did what was asked.",
+      "not": {
+        "required": [
+          "error"
+        ]
+      }
+    },
+    "Refusal": {
+      "$ref": "refusal.json"
+    },
+    "Code": {
+      "$ref": "refusal.json#/$defs/Code"
+    },
+    "Class": {
+      "$ref": "refusal.json#/$defs/Class"
+    },
+    "Refused": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "type": "boolean",
+          "description": "Always false: the command did not do what was asked.",
+          "const": false
+        },
+        "command": {
+          "type": "string",
+          "description": "The command that was asked for, as far as it was understood."
+        },
+        "args": {
+          "type": "object",
+          "additionalProperties": true,
+          "description": "The arguments that it ran with. Absent where it never ran."
+        },
+        "error": {
+          "$ref": "#/$defs/Refusal"
+        },
+        "fix": {
+          "type": "string",
+          "description": "What to do about it. It never says the message again."
+        },
+        "next_actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NextAction"
+          },
+          "description": "What can be run next."
+        }
+      },
+      "required": [
+        "ok",
+        "command",
+        "error",
+        "next_actions"
+      ],
+      "description": "The answer of a command that did not do what was asked.",
+      "not": {
+        "required": [
+          "result"
+        ]
+      }
+    }
+  }
+}

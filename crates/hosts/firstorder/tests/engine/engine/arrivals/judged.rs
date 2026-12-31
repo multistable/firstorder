@@ -9,7 +9,7 @@ use access_infrastructure::PostgresStore as AccessStore;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::bound_to;
 use board_ports::suite::{Twist, Twisted};
-use board_ports::{Arrival, ArrivalKind, Inbox as _, Store as _};
+use board_ports::{Arrival, Inbox as _, Store as _};
 use flow_application::{Advanced, EngineParts, Taking, Turned, hold_lease, take_once};
 use flow_domain::Attempt;
 use flow_infrastructure::{
@@ -26,7 +26,7 @@ use wire::log::Event;
 
 use super::ended::{heard, over};
 use super::kinds::loss;
-use super::{attempt, claim, claimed_body, reference, started, taken};
+use super::{attempt, claim, claim_told, reference, started, taken};
 use crate::engine::advance::{accepted, elsewhere, platform, unheld};
 use crate::engine::claims::begun;
 use crate::engine::offers::EngineKey;
@@ -263,8 +263,7 @@ async fn told_of_a_claim(board: &BoardStore) {
     let (unit, _) = board.now(unit).await.unwrap();
     let (unit, _) = board.append(unit, &lines).await.unwrap();
     board.finish(unit).await.unwrap();
-    let body = claimed_body(1, 1);
-    let arrival = Arrival::of_attempt(ArrivalKind::Claimed, reference(1, 1), body, None);
+    let arrival = Arrival::of_attempt(claim_told(1, 1), None);
     let unit = board.begin().await.unwrap();
     let unit = board.keep_arrivals(unit, &[arrival]).await.unwrap();
     board.finish(unit).await.unwrap();

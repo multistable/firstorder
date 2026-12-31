@@ -7,8 +7,8 @@ use std::sync::Mutex;
 
 use board_ports::Store as _;
 use flow_application::{
-    ClaimedAttempt, KeptPool, Making, Pause, Pausing, Pool, Pools, Proof, Registering, Resuming,
-    Retiring, Runner, Slots, make_pool, pause, register, resume, retire,
+    ClaimedAttempt, KeptPool, Pause, Pausing, Pool, Pools, Registering, Resuming, Retiring, Runner,
+    Slots, pause, register, resume, retire,
 };
 use flow_infrastructure::PostgresPools;
 use flow_ports::{ClaimedOrder, Failure};
@@ -17,22 +17,13 @@ use wire::board::ActorId;
 use wire::flow::{AttemptRef, RunnerId};
 use wire::object::Id;
 
-use super::{Both, at};
+pub(super) use crate::by_hand::pool;
+
+use super::{Both, at, micros};
+use crate::by_hand;
 
 /// The unit that the board's store and the pools' share.
 type Unit = <PostgresPools as Pools>::Unit;
-
-/// Returns the pool `id`, with `build` slots of a build, which a pool token proves.
-pub(super) fn pool(id: &str, build: u16) -> Pool {
-    Pool {
-        id: id.parse().unwrap(),
-        slots: Slots {
-            build,
-            investigate: 1,
-        },
-        proof: Proof::PoolToken,
-    }
-}
 
 /// Returns the runner (of a pool) `id`.
 pub(super) fn runner(id: &str) -> Runner {
@@ -43,17 +34,9 @@ pub(super) fn runner(id: &str) -> Runner {
     }
 }
 
-/// Makes `pool` in a unit at 1 s, keeps the unit where the pool is made, and returns what was made.
+/// Makes `pool` in a unit at 1 s, and returns what was made, or none where the organisation has a pool of its id.
 pub(super) async fn made(both: &Both, pool: &Pool) -> Option<KeptPool> {
-    let board = both.board(1);
-    let unit = board.begin().await.unwrap();
-    match make_pool(&both.pools(), unit, pool).await.unwrap() {
-        Making::Made(unit, made) => {
-            board.finish(unit).await.unwrap();
-            Some(made)
-        }
-        Making::Kept => None,
-    }
+    by_hand::made(&both.bound().fixed(micros(1)), pool).await
 }
 
 /// The store of the pools that passes every call to the real one, and notes the time that each `keep_active` is given.

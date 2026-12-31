@@ -9,8 +9,9 @@ use wire::policy::PolicyWhole;
 
 use super::none_kept;
 use crate::commit::Sender;
+use crate::failed::read_failed;
 use crate::judging::Judging;
-use crate::objects::{failed, permitted};
+use crate::objects::permitted;
 
 /// Returns the policy that `store` kept last, of the organisation of `sender`: its number, and its files' texts as they were kept, none of them read or made again here, where `sender` holds each of [`POLICY_ASKS`] at the organisation under `judging`.
 ///
@@ -24,9 +25,9 @@ pub async fn whole_policy<S: Store, A: Grants<S::Unit>>(
     sender: &Sender<'_>,
 ) -> Result<PolicyWhole, Box<Refusal>> {
     let unit = permitted(store, access, judging, sender, &POLICY_ASKS).await?;
-    let (unit, kept) = store.policy(unit).await.map_err(failed)?;
+    let (unit, kept) = store.policy(unit).await.map_err(read_failed)?;
     drop(unit);
-    let KeptPolicy { number, files } = kept.ok_or_else(none_kept).map_err(failed)?;
+    let KeptPolicy { number, files } = kept.ok_or_else(none_kept).map_err(read_failed)?;
     Ok(PolicyWhole { number, files })
 }
 

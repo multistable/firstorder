@@ -74,7 +74,7 @@ impl Program {
     }
 
     /// Creates a card that a person accepts and the engine moves to wait for its start, so that its build is owed.
-    pub(super) async fn waiting(&mut self) -> CardId {
+    pub(in crate::engine) async fn waiting(&mut self) -> CardId {
         let made = self.created().await;
         self.writes(accepted(made).event, made).await;
         self.advances(made).await;
@@ -146,7 +146,7 @@ impl Program {
     }
 
     /// Answers a `claim` of the runner `one`, which says that its pool holds `names`.
-    pub(super) async fn claims(&mut self, names: &[AttemptRef]) -> Claims {
+    pub(in crate::engine) async fn claims(&mut self, names: &[AttemptRef]) -> Claims {
         let seconds = self.next();
         let given = Given::new(&self.both, self.lease);
         let call = claiming("one", Some(names), 1);

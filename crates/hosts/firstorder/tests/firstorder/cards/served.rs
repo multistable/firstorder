@@ -229,7 +229,7 @@ async fn a_query_that_is_not_one_expect_is_refused_and_writes_nothing() {
 }
 
 /// The queries that a command's endpoint refuses, each with the opening of its refusal's sentence.
-fn queries() -> [(&'static str, &'static str); 8] {
+fn queries() -> [(&'static str, &'static str); 9] {
     let other = "The command's query holds a name that the endpoint does not read";
     let twice = "The command's query gives `expect` more than once";
     let none = "The command's query gives `expect` a value that is no revision";
@@ -237,6 +237,7 @@ fn queries() -> [(&'static str, &'static str); 8] {
         ("?expected=1", other),
         ("?expect", none),
         ("?expect=1&expect=1", twice),
+        ("?expect=1&expect=0", twice),
         ("?expect=0", none),
         ("?expect=", none),
         ("?expect=%31", none),

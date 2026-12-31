@@ -57,7 +57,7 @@ pub mod landing {
     };
 }
 
-/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the list of the open cards, the names that its query may hold, and how a holder is written there; where a router mounts the read of the feed, the names that its query may hold and the media type of its lines; where a router mounts the read of an organisation's settings; where one mounts the two reads of its tags, a page of them and one; where one mounts the read of its whole policy, with the permissions that it asks; where one mounts the making of a pool; what each read that lists a collection shares, the name of the query that says how many objects a page holds and the most bytes of an answer; and where one mounts each of the four calls of a pool's runner (of a pool), with the longest id that a runner may give itself. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
+/// The endpoints that `serve` answers: the table that declares each once, with its method, its path, what a caller needs to call it, and the shapes that it reads and answers; and, of the cards', where a router mounts each, the headers that it reads, the name that a command's query may hold, and the most bytes of body that it reads, with the commands that it takes, read from the one list of them; where a router mounts the list of the open cards, the names that its query may hold, and how a holder is written there; where a router mounts the read of the feed, the names that its query may hold and the media type of its lines; where a router mounts the read of an organisation's settings; where one mounts the two reads of its tags, a page of them and one; where one mounts the read of its whole policy, with the permissions that it asks; where one mounts the making of a pool; what each read that lists a collection shares, the name of the query that says how many objects a page holds and the most bytes of an answer; where one mounts each of the four calls of a pool's runner (of a pool), with the longest id that a runner may give itself; and where one mounts the read of its work order by a turn host. Their files stand in `src/endpoints/`, and it has no file of its own, as the log has none.
 pub mod endpoints {
     mod cards;
     mod feed;
@@ -69,6 +69,7 @@ pub mod endpoints {
     mod settings;
     mod table;
     mod tags;
+    mod turns;
 
     pub use cards::{
         CARD, CARD_AT, COMMAND, COMMAND_AT, CREATE, CREATE_AT, EXPECT, KEY, LIMIT, TOKEN, commands,
@@ -87,6 +88,7 @@ pub mod endpoints {
         Address, Answers, Asks, Endpoint, LINES, Method, Query, REFUSED, Shape, Takes, declared,
     };
     pub use tags::{TAG_AT, TAGS_AT};
+    pub use turns::ORDER_AT;
 }
 
 /// The shape that every object has, whatever its collection: its id, its etag, its generation, who manages it, its spec, the defaults in force beside the spec, and its status; a client's write of one, and how it is judged; the collections, a board as an object, an organisation's settings as one, a tag as one, whose spec is the policy's own `Tag`, and a pool as one; and what each field of an object states before its contract is written. Their files stand in `src/object/`, and it has no file of its own, as the log has none.

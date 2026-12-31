@@ -96,12 +96,13 @@ fn printed(running: Running) -> [String; 2] {
     [output.stdout, output.stderr].map(|text| String::from_utf8(text).unwrap())
 }
 
-/// The answer to a `claim` alone holds an attempt token: no other answer does, of the calls that a pool makes of the attempt or of an endpoint that is shown the token, and no line that either part prints, at its most talkative level.
+/// The answer to a `claim` alone holds an attempt token: no other answer does, of the calls that a pool makes of the attempt, of the read that the token opens or of an endpoint that is shown the token and refuses it, and no line that either part prints, at its most talkative level.
 ///
-/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`; a pool `main` and its live token are kept by hand, and an attempt is offered to it. A runner registers, and claims twice, each time saying that its pool holds nothing, as where the first answer was lost; it claims once more, saying that it holds the attempt, returns the attempt as crashed, and retires. Then the first token is shown, as a call's token, to `register`, to a read of a card and to a read of the list of the cards; and it is put in the place of a card and of an organisation by the laptop's token; both are stopped.
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`; a pool `main` and its live token are kept by hand, and an attempt is offered to it. A runner registers, and claims twice, each time saying that its pool holds nothing, as where the first answer was lost; it claims once more, saying that it holds the attempt; the attempt's work order is asked for by the first token; and the runner returns the attempt as crashed, and retires. Then the first token is shown, as a call's token, to `register`, to a read of a card and to a read of the list of the cards; and it is put in the place of a card and of an organisation by the laptop's token; both are stopped.
 ///
 /// Expected behavior:
 /// - each of the first two claims is answered with the attempt under a token, the second under another than the first;
+/// - the work order is answered, 200, as the attempt is live then;
 /// - the list of the cards refuses it as the read of a card does, 401, by one error and one fix;
 /// - neither token is in any other answer; those to the calls whose address it was put in are not looked at, since an answer may say its call's address back;
 /// - neither is in what either part printed, which is a line of the engine's at least.
@@ -134,25 +135,27 @@ async fn an_attempts_token_is_in_the_answer_to_its_claim_alone() {
     let mut others = vec![call(&own, "register", &json!({}))];
     let handed = [claim(&[]), claim(&[])];
     others.push(claim(&[&attempt]));
-    let mut returned = attempt.clone();
-    returned["how"] = json!("crashed");
-    others.push(call(&own, "return", &returned));
-    others.push(call(&own, "retire", &json!({})));
     let tokens = handed.map(|(status, answer)| {
         assert_eq!(status, 200, "{}", answer["error"]);
         let token = &answer["result"]["claims"][0]["attempt_token"];
         token.as_str().unwrap().to_owned()
     });
+    let shown = by(&tokens[0], None);
+    let ordered = format!("/v1/orgs/{LOCAL}/turns/{}/{}/order", order.card, order.turn);
+    others.push(http(listen, "GET", &ordered, &pairs(&shown), ""));
+    let mut returned = attempt.clone();
+    returned["how"] = json!("crashed");
+    others.push(call(&own, "return", &returned));
+    others.push(call(&own, "retire", &json!({})));
     others.push(call(&tokens[0], "register", &json!({})));
     others.push(read(listen, &tokens[0], CARD));
-    let shown = by(&tokens[0], None);
     others.push(http(listen, "GET", &cards_of(LOCAL), &pairs(&shown), ""));
     refused(listen, &laptop, &[&tokens[0]]);
     let [front, engine] = [server.running, engine].map(printed);
     test.remove().await.unwrap();
 
     let statuses: Vec<u16> = others.iter().map(|(status, _)| *status).collect();
-    assert_eq!(statuses, [200, 200, 200, 200, 401, 401, 401]);
+    assert_eq!(statuses, [200, 200, 200, 200, 200, 401, 401, 401]);
     let [.., (_, card), (_, cards)] = others.as_slice() else {
         panic!("a card and the cards were read by the token");
     };

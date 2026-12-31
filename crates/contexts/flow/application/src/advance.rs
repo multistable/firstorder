@@ -204,7 +204,7 @@ enum Locked {
     Left(Advanced),
 }
 
-/// Returns the policy in force, read as a door reads it, and a unit begun that reads it as the last kept, so that an advance, a taking, the unit that settles a try of an effect, or whoever makes a pool, acts by the policy that its unit holds. Where a policy was kept between the read and the unit, the unit is dropped and both are read once more; none where one was kept again between the second read and its unit, and its caller acts by neither. The policy is read outside the unit, so that the unit never asks the store for a second connection while it holds its first.
+/// Returns the policy in force, read as a door reads it, and a unit begun that reads it as the last kept, so that an advance, a taking, the unit that begins a try of an effect, the one that settles it, or whoever makes a pool, acts by the policy that its unit holds. Where a policy was kept between the read and the unit, the unit is dropped and both are read once more; none where one was kept again between the second read and its unit, and its caller acts by neither. The policy is read outside the unit, so that the unit never asks the store for a second connection while it holds its first.
 ///
 /// # Errors
 ///

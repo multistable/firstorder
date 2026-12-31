@@ -5,7 +5,7 @@ mod called;
 mod listed;
 mod pool;
 mod signals;
-mod signing;
+pub(crate) mod signing;
 mod supervised;
 mod undone;
 

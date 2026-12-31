@@ -5,8 +5,7 @@ use std::future::{Future, ready};
 
 use board_ports::Store as _;
 use flow_application::{
-    AfterStop, Attempts, LeaseNumber, Offering, Pausing, Resuming, Store as _, offer, pause,
-    resume, stop,
+    AfterStop, Attempts, LeaseNumber, Pausing, Resuming, Store as _, pause, resume, stop,
 };
 use pg::Transaction;
 use wire::access::{KeyId, Kind, Signature, Signatures, Unsigned};
@@ -14,7 +13,8 @@ use wire::board::ActorId;
 use wire::flow::{SignedOrder, WorkOrder};
 use wire::{Sample, Time};
 
-use super::{Both, card};
+use super::{Both, card, micros};
+use crate::by_hand;
 
 /// The pool that every order of [`order`] is for.
 pub(super) const POOL: &str = "main";
@@ -76,11 +76,15 @@ impl Signatures for EngineKey {
     }
 }
 
-/// Returns `order` as the tests' engine signs it, in the text that the store keeps of it.
-pub(super) fn signed_order(order: &WorkOrder) -> SignedOrder {
-    let text = serde_json::to_string(order).unwrap();
+/// Returns `text`, a work order's, as the tests' engine signs it.
+fn signed(text: String) -> SignedOrder {
     let signature = EngineKey::of(text.as_bytes());
     SignedOrder::new(text, &EngineKey::held().id, &signature)
+}
+
+/// Returns `order` as the tests' engine signs it, in the text that the store keeps of it.
+pub(super) fn signed_order(order: &WorkOrder) -> SignedOrder {
+    signed(serde_json::to_string(order).unwrap())
 }
 
 impl Both {
@@ -134,23 +138,13 @@ pub(super) async fn offered(
     lease: LeaseNumber,
     order: &WorkOrder,
 ) -> bool {
-    let board = both.board(seconds);
-    let unit = both.locked(seconds, &[order.card]).await;
-    let (unit, _) = attempts.lock_attempts(unit, order.card).await.unwrap();
-    let unit = both.flow().fence(unit, lease).await.unwrap();
-    match offer(&board, attempts, unit, order).await.unwrap() {
-        Offering::Offered(unit) => {
-            let signed = signed_order(order);
-            let unit = attempts.keep_signature(unit, order.attempt_ref(), &signed);
-            board.finish(unit.await.unwrap()).await.unwrap();
-            true
-        }
-        Offering::Stands => {
-            // The refused unit was dropped, and may hold the attempt that the next claim is for.
-            both.until_free().await;
-            false
-        }
+    let bound = both.bound().fixed(micros(seconds));
+    let offered = by_hand::offered(&bound, attempts, lease, order, async |text| signed(text)).await;
+    if offered.is_none() {
+        // The refused unit was dropped, and may hold the attempt that the next claim is for.
+        both.until_free().await;
     }
+    offered.is_some()
 }
 
 /// Stops the one attempt of the card `n` in a unit at `seconds`, as the engine does, keeps the unit, and returns since when the attempt is leaving, or none where it was withdrawn (of an offer).

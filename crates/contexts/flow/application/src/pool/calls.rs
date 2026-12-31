@@ -4,16 +4,15 @@
 use std::future::Future;
 
 use access_application::{NoBearer, Token};
-use board_application::{Arrival, ArrivalKind, Inbox, begin, finish, keep_arrivals};
+use board_application::{Arrival, Inbox, begin, finish, keep_arrivals};
 use flow_domain::{GoneAttempt, Runner};
 use flow_ports::Pools;
-use serde_json::json;
 use wire::Open;
 use wire::access::{OrganisationId, Signatures};
 use wire::flow::{
-    Acknowledged, AttemptRef, ClaimAnswer, ClaimCall, ClaimedArrival, Claims, GoneArrival,
-    HandedClaim, NotActive, RegisterCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall,
-    RunnerId,
+    Acknowledged, AttemptArrival, AttemptRef, ClaimAnswer, ClaimCall, ClaimedArrival, Claims,
+    GoneArrival, HandedClaim, NotActive, RegisterCall, RetireCall, ReturnAnswer, ReturnArrival,
+    ReturnCall, RunnerId,
 };
 use wire::object::Id;
 
@@ -309,14 +308,14 @@ fn arrivals(id: &Id, runner: &RunnerId, judged: &Judged) -> Vec<Arrival> {
             turn,
             attempt,
         } = handed.attempt;
-        let body = json!(ClaimedArrival {
+        let told = AttemptArrival::Claimed(ClaimedArrival {
             card,
             turn,
             attempt,
             pool: id.clone(),
             runner: runner.clone(),
         });
-        Arrival::of_attempt(ArrivalKind::Claimed, handed.attempt, body.to_string(), None)
+        Arrival::of_attempt(told, None)
     });
     claimed
         .chain(judged.gone.iter().copied().map(gone))
@@ -330,13 +329,13 @@ fn gone(gone: GoneAttempt) -> Arrival {
         turn,
         attempt,
     } = gone.attempt;
-    let body = json!(GoneArrival {
+    let told = AttemptArrival::Gone(GoneArrival {
         card,
         turn,
         attempt,
         how: gone.how.map(Open::Known),
     });
-    Arrival::of_attempt(ArrivalKind::Gone, gone.attempt, body.to_string(), None)
+    Arrival::of_attempt(told, None)
 }
 
 /// Returns the arrival that says that an attempt is gone, as its `return` says, with what took it. It is never none: the domain gives a loss for each claimed attempt that is returned, one that is stopping among them.
@@ -347,12 +346,11 @@ fn returned(back: GoneAttempt) -> Option<Arrival> {
         turn,
         attempt,
     } = back.attempt;
-    let body = json!(ReturnArrival {
+    let told = AttemptArrival::Return(ReturnArrival {
         card,
         turn,
         attempt,
         how,
     });
-    let (kind, body) = (ArrivalKind::Return, body.to_string());
-    Some(Arrival::of_attempt(kind, back.attempt, body, None))
+    Some(Arrival::of_attempt(told, None))
 }

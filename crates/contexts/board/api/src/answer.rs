@@ -212,6 +212,7 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         | Code::NotTheReporter
         | Code::NoCheck
         | Code::NoPool
+        | Code::NoTurn
         | Code::HoldsNul
         | Code::TagConflict
         | Code::OverCap

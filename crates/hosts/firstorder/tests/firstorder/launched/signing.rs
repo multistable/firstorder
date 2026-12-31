@@ -24,7 +24,7 @@ pub(crate) struct EnginesKey {
 
 impl EnginesKey {
     /// Draws a key.
-    pub(super) fn drawn() -> Self {
+    pub(crate) fn drawn() -> Self {
         let (method, random) = (&ECDSA_P256_SHA256_FIXED_SIGNING, SystemRandom::new());
         let der = EcdsaKeyPair::generate_pkcs8(method, &random).unwrap();
         let pair = EcdsaKeyPair::from_pkcs8(method, der.as_ref(), &random).unwrap();
@@ -36,7 +36,7 @@ impl EnginesKey {
     }
 
     /// Returns `text` as an engine that holds the key signs it.
-    pub(super) fn signs(&self, text: String) -> SignedOrder {
+    pub(crate) fn signs(&self, text: String) -> SignedOrder {
         let signature = self.pair.sign(&SystemRandom::new(), text.as_bytes());
         let signature = signature.unwrap().as_ref().try_into().unwrap();
         SignedOrder::new(text, &self.id, &Signature::new(signature))

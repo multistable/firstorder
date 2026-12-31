@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! What an arrival of an organisation's inbox tells, [`Arrived`], of an attempt or by a delivery (of the forge); and the bodies of an attempt's arrivals: what the inbox holds of an attempt that a pool claimed, of one that was heard to run, of one that has ended, of one that is gone, and of one that its runner (of a pool) returned, until the engine takes it.
 //!
-//! The arrival's kind says which of them a body is, so no body names its kind: [`Arrived`] reads the two together, and writes the body of each. Who keeps an arrival and who takes it may be programs of two releases: a reader takes a field that it does not know for no fault, and keeps a loss or an ending that it does not know as it came.
+//! The arrival's kind says which of them a body is, so no body names its kind: [`Arrived`] is the two together, and writes the body of each. Who keeps an arrival and who takes it may be programs of two releases: a reader takes a field that it does not know for no fault, and keeps a loss or an ending that it does not know as it came.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -16,7 +16,7 @@ use crate::landing::DeliveryArrival;
 use crate::object::Id;
 use crate::sample::Sample;
 
-/// What an arrival tells, its kind and its body as one value: a closed set, so that who takes an arrival judges each kind that there is. Who keeps a delivery writes its arrival from this value; who keeps what is told of an attempt gives the kind and the body apart.
+/// What an arrival tells, its kind and its body as one value: a closed set, so that who takes an arrival judges each kind that there is. Who keeps an arrival writes its kind and its body from this value, and who takes one reads the body into it by the kind, which the inbox names.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Arrived {
     /// It tells of an attempt, by any kind of [`AttemptArrival`]'s.
@@ -26,19 +26,7 @@ pub enum Arrived {
 }
 
 impl Arrived {
-    /// Reads `body`, that of an arrival of the kind that `kind` writes. None where this program knows no such kind.
-    ///
-    /// # Errors
-    ///
-    /// The reader's, where the body is not of its kind's shape.
-    pub fn read(kind: &str, body: &str) -> serde_json::Result<Option<Self>> {
-        if kind == "delivery" {
-            return Ok(Some(Self::Delivery(serde_json::from_str(body)?)));
-        }
-        Ok(AttemptArrival::read(kind, body)?.map(Self::Attempt))
-    }
-
-    /// Returns its body, as the inbox holds it, which [`Arrived::read`] reads by its kind.
+    /// Returns its body, as the inbox holds it.
     #[must_use]
     pub fn body(&self) -> String {
         let body = match self {
@@ -69,22 +57,6 @@ pub enum AttemptArrival {
 }
 
 impl AttemptArrival {
-    /// Reads `body`, that of an arrival of the kind that `kind` writes. None where no arrival of an attempt that this program knows is of that kind.
-    ///
-    /// # Errors
-    ///
-    /// The reader's, where the body is not of its kind's shape.
-    pub fn read(kind: &str, body: &str) -> serde_json::Result<Option<Self>> {
-        Ok(Some(match kind {
-            "claimed" => Self::Claimed(serde_json::from_str(body)?),
-            "started" => Self::Started(serde_json::from_str(body)?),
-            "ended" => Self::Ended(serde_json::from_str(body)?),
-            "gone" => Self::Gone(serde_json::from_str(body)?),
-            "return" => Self::Return(serde_json::from_str(body)?),
-            _ => return Ok(None),
-        }))
-    }
-
     /// Returns the attempt that the arrival tells of.
     #[must_use]
     pub const fn attempt_ref(&self) -> AttemptRef {

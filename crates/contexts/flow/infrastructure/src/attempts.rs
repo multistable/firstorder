@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempts' side of the store on Postgres: each attempt that is offered, claimed, or asked to go and not yet gone, with its work order, each call in a unit of the board's store of the organisation.
+//! The attempts' side of the store on Postgres: each attempt that is offered, claimed, or asked to go and not yet gone, with its work order, each call in a unit of the board's store of the organisation. The same store meets the turn hosts' side, in `turn_hosts`.
+
+mod turn_hosts;
 
 use std::num::NonZeroU32;
 
@@ -399,7 +401,7 @@ pub(crate) struct Row {
     pub(crate) stopped: Option<i64>,
 }
 
-/// Returns `attempt` where `row`, its own, says that it is: offered until a pool claims it, and from then on claimed, or leaving once its claim lapsed or its turn was stopped. The engine's read and a pool's call both read a row here, so that neither can take for claimed what the other takes for leaving.
+/// Returns `attempt` where `row`, its own, says that it is: offered until a pool claims it, and from then on claimed, or leaving once its claim lapsed or its turn was stopped. The engine's read, a pool's call and a turn host's request each read a row here, so that none can take for claimed what another takes for leaving.
 ///
 /// # Errors
 ///

@@ -40,7 +40,11 @@ impl Both {
     }
 
     /// Fails as [`Both::fails`] does three times, a second apart from `seconds` on; returns what each set aside, with the engine's place after it.
-    async fn fails_thrice(&self, seconds: u32, lease: LeaseNumber) -> Vec<(Option<u64>, u64)> {
+    pub(in crate::engine) async fn fails_thrice(
+        &self,
+        seconds: u32,
+        lease: LeaseNumber,
+    ) -> Vec<(Option<u64>, u64)> {
         let mut failed = Vec::new();
         for seconds in seconds..seconds + 3 {
             let aside = self.fails(seconds, lease).await;

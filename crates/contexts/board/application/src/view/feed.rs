@@ -454,6 +454,7 @@ const fn sort(event: &Event) -> Sort {
         | Event::PullMerged(_)
         | Event::PullClosed(_)
         | Event::AttemptClaimed(_)
-        | Event::AttemptStarted(_) => Sort::Open,
+        | Event::AttemptStarted(_)
+        | Event::EffectFailed(_) => Sort::Open,
     }
 }
