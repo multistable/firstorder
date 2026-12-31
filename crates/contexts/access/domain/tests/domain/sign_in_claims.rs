@@ -180,8 +180,9 @@ fn claims_that_differ_in_one_thing_are_refused_for_it() {
         ),
     ];
 
-    for (claims, refused) in cases {
-        let case = format!("{claims:?}");
+    // The number tells apart the cases of which no `Debug` writes what differs.
+    for (row, (claims, refused)) in (1..).zip(cases) {
+        let case = format!("case {row}: {claims:?}");
         assert_eq!(judged(claims), Err(refused), "{case}");
     }
 }
