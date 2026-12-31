@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "What the endpoints of a pool as an object take and answer, each a definition: `PoolMake`, what the making of a pool takes, and `MakeAnswered`, the whole answer that it writes, beside `Refused`, that of a call that was refused.",
+  "description": "What a write of an object of the collection takes and answers: the write, the one definition whose name ends in `Write`; `WriteAnswered`, the object as it leaves it, with its token where it gave one; and `Refused`, where it was refused.",
   "title": "Pools",
   "$defs": {
     "PoolSpec": {
@@ -40,33 +40,32 @@
       ],
       "description": "How many turns of each kind of session a pool runs at once: its slots, every kind stated."
     },
-    "PoolMake": {
+    "PoolWrite": {
       "type": "object",
       "properties": {
         "spec": {
           "$ref": "#/$defs/PoolSpec",
-          "description": "The pool's spec. Absent where its maker leaves every field of it out."
+          "description": "What the client wrote of the object: its spec, whole. Absent where it leaves every field of it out."
         }
       },
-      "description": "What the making of a pool takes: what its maker writes of it. It may hold also the object that a read answered, whose `id` is then the address's, and whose fields that are the server's own are dropped."
+      "description": "A client's write of an object: its spec. It may hold also what a read of the object answered, whose `id` is then the address's, and whose fields that are the server's own are dropped; but no `managed_by`, since no request says yet which manager it comes from."
     },
-    "PoolMade": {
+    "PoolWritten": {
       "type": "object",
       "properties": {
-        "pool": {
+        "object": {
           "$ref": "#/$defs/Pool",
-          "description": "The pool, which never holds its token."
+          "description": "The object, which never holds its token."
         },
         "token": {
           "$ref": "#/$defs/PoolToken",
-          "description": "The pool's token, shown here once: the program keeps its hash alone, and cannot show it again."
+          "description": "The object's token, shown here once: the program keeps its hash alone, and cannot show it again. Absent where the write gave it none."
         }
       },
       "required": [
-        "pool",
-        "token"
+        "object"
       ],
-      "description": "What the making of a pool answers: the pool as it now stands, and its token, which no later answer holds."
+      "description": "What a write of an object answers: the object as it now stands and, where the write gave it one, the token by which it proves itself."
     },
     "Pool": {
       "type": "object",
@@ -345,7 +344,7 @@
       ],
       "description": "A value that is written as one word of a command line."
     },
-    "MakeAnswered": {
+    "WriteAnswered": {
       "type": "object",
       "properties": {
         "ok": {
@@ -363,7 +362,7 @@
           "description": "The arguments that it ran with. Absent where it took none."
         },
         "result": {
-          "$ref": "#/$defs/PoolMade",
+          "$ref": "#/$defs/PoolWritten",
           "description": "What it answers."
         },
         "next_actions": {

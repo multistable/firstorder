@@ -104,11 +104,30 @@ pub(crate) fn post(
     answered(sent(listen, path, shown, body))
 }
 
-/// Sends `body` by a `PUT` of `path` at `listen`, showing `shown`, and returns the status and the JSON that it answers.
+/// The line by which the head of a request says that it makes an object.
+pub(crate) const MAKES: &str = "If-None-Match: *\r\n";
+
+/// Returns [`MAKES`] for a request that asks `asks`, its method and its path, by a `PUT`, each of which makes an object here; and no line for any other.
+fn making(asks: &str) -> &'static str {
+    if asks.starts_with("PUT ") { MAKES } else { "" }
+}
+
+/// Sends `body` by a `PUT` of `path` at `listen`, showing `shown`, which says that it makes an object, and returns the status and the JSON that it answers.
 pub(crate) fn put(listen: SocketAddr, path: &str, shown: Option<&str>, body: &str) -> (u16, Value) {
-    let length = format!("Content-Length: {}\r\n", body.len());
+    put_saying(listen, path, shown, MAKES, body)
+}
+
+/// Sends `body` by a `PUT` of `path` at `listen`, showing `shown`, whose head holds the lines `says`, and returns the status and the JSON that it answers.
+pub(crate) fn put_saying(
+    listen: SocketAddr,
+    path: &str,
+    shown: Option<&str>,
+    says: &str,
+    body: &str,
+) -> (u16, Value) {
+    let more = format!("{says}Content-Length: {}\r\n", body.len());
     let asks = format!("PUT {path}");
-    answered(begun(listen, &asks, shown, &length, body))
+    answered(begun(listen, &asks, shown, &more, body))
 }
 
 /// Sends to `listen`, showing `shown`, the head alone of a request that asks `asks`, its method and its path, and states a body of `length` bytes, and returns the status and the JSON that it answers: none comes, and the test fails, where the server waits for the body.
@@ -118,7 +137,7 @@ pub(crate) fn stating(
     shown: Option<&str>,
     length: usize,
 ) -> (u16, Value) {
-    let stated = format!("Content-Length: {length}\r\n");
+    let stated = format!("{}Content-Length: {length}\r\n", making(asks));
     answered(begun(listen, asks, shown, &stated, ""))
 }
 
@@ -135,8 +154,9 @@ fn answered(mut stream: TcpStream) -> (u16, Value) {
 
 /// Sends to `listen`, showing `shown`, the head of a request that asks `asks`, its method and its path, and says that its body comes once the server asks for it, and returns the status that the server says first: 100 where it asks for the body, and its answer's where it answers without.
 pub(crate) fn before_its_body(listen: SocketAddr, asks: &str, shown: Option<&str>) -> u16 {
-    let expecting = "Content-Length: 2\r\nExpect: 100-continue\r\n";
-    let stream = begun(listen, asks, shown, expecting, "");
+    let makes = making(asks);
+    let expecting = format!("{makes}Content-Length: 2\r\nExpect: 100-continue\r\n");
+    let stream = begun(listen, asks, shown, &expecting, "");
     let mut first = String::new();
     BufReader::new(stream).read_line(&mut first).unwrap();
     first.split(' ').nth(1).unwrap().parse().unwrap()

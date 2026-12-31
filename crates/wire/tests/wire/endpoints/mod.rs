@@ -256,7 +256,7 @@ fn the_read_of_the_whole_policy_names_each_permission_that_it_asks() {
 fn every_command_has_an_endpoint_of_its_own() {
     let commands: Vec<_> = declared()
         .filter_map(|endpoint| match endpoint.takes {
-            Takes::Nothing | Takes::Call(_) | Takes::Write(_) => None,
+            Takes::Nothing | Takes::Call(_) | Takes::Make(_) => None,
             Takes::Command(shape) => Some((endpoint.act, shape, endpoint.query)),
         })
         .collect();
@@ -313,7 +313,7 @@ fn an_endpoint_says_first_what_its_command_says() {
     );
     for endpoint in declared() {
         match endpoint.takes {
-            Takes::Nothing | Takes::Call(_) | Takes::Write(_) => {}
+            Takes::Nothing | Takes::Call(_) | Takes::Make(_) => {}
             Takes::Command(_) => {
                 let (act, says) = (endpoint.act, endpoint.says);
                 let sentence = sentences[act];
