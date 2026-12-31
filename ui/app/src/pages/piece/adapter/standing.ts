@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // Where a piece stands, from what the server says of its card.
-import type { AskPut, CardView, KnownRole } from "firstorder/contracts/card-view";
+import type {
+  AskPut,
+  CardView,
+  KnownAddressee,
+  KnownAskKind,
+  KnownClosing,
+  KnownRole,
+} from "firstorder/contracts/card-view";
 
 import { optionsOf } from "../../../shell/calls.ts";
 import type { Lacking } from "./lacking.ts";
@@ -10,9 +17,9 @@ import { lastLine, type PieceRead, textOf } from "./read.ts";
 /** Returns the actor whom words or an ask are for, or nothing where they are for more than one. */
 export function addressee(card: CardView, to: string): string | undefined {
   switch (to) {
-    case "reporter":
+    case "reporter" satisfies KnownAddressee:
       return card.reporter;
-    case "engineer":
+    case "engineer" satisfies KnownAddressee:
       return card.engineer;
     default:
       return undefined;
@@ -36,13 +43,13 @@ interface Open extends AskPut {
 }
 
 /** Returns the open asks of a kind that wait for the reader. */
-function openAsks({ card, lines }: PieceRead, kind: string, reader: string): readonly Open[] {
+function openAsks({ card, lines }: PieceRead, kind: KnownAskKind, reader: string): readonly Open[] {
   return card.asks.flatMap(({ ask, put, settled, to }) => {
     const line = lastLine(lines, "ask.put", "ask", ask);
     const waits =
       settled === undefined &&
       put?.kind === kind &&
-      (to === "everyone" || addressee(card, to) === reader);
+      (to === ("everyone" satisfies KnownAddressee) || addressee(card, to) === reader);
     return waits && line?.at !== undefined ? [{ ...put, asked: line.at, seq: line.seq }] : [];
   });
 }
@@ -71,7 +78,7 @@ function tagged({ tags }: CardView, id: string): boolean {
 /** Returns where a closed piece stands: the one that closed with an answer has a signed board, and no other. */
 function closedAs({ card, lines }: PieceRead, lacking: Lacking): Standing | undefined {
   const answer = lines.findLast(({ kind }) => kind === "card.closed");
-  return card.closed?.how === "answer" && answer !== undefined
+  return card.closed?.how === ("answer" satisfies KnownClosing) && answer !== undefined
     ? {
         kind: "answered",
         at: card.closed.at,

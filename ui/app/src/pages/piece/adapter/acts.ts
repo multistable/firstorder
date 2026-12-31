@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The acts of a piece's page, each by one command of the TypeScript client's.
 import * as cards from "firstorder/api/cards";
+import type { KnownClosing } from "firstorder/contracts/commands";
 import type { Credentials } from "firstorder/send";
 
 import { actsOn, revisionOf, type Send } from "../../../shell/calls.ts";
@@ -45,7 +46,7 @@ export function actsOf(
         : send(
             "close",
             to,
-            { how: "not_planned", ...(why === "" ? {} : { words: why }) },
+            { how: "not_planned" satisfies KnownClosing, ...(why === "" ? {} : { words: why }) },
             (at, sent) => cards.close(credentials, at, sent),
           ),
     reopen: (reason) =>
