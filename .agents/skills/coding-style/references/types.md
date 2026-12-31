@@ -16,7 +16,7 @@ In Rust:
 - The sets of the standard library that the rule lists, such as `Option` and `Result`, are read as usual. A foreign enum that asks for `..` gets it.
 - A set of another crate is named by its full path, as `std::io::ErrorKind::NotFound`, since a bare name is taken for one of ours.
 
-Exemplar: `Code::exit` and `Envelope::exit`, in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs) and [`crates/wire/src/envelope.rs`](../../../../crates/wire/src/envelope.rs). The faults that the rule refuses are in [`tools/xtask/planted/rust/SUM-001/`](../../../../tools/xtask/planted/rust/SUM-001/main.rs).
+Exemplar: `Code::exit` and `Envelope::exit`, in [`crates/wire/src/refusal/code.rs`](../../../../crates/wire/src/refusal/code.rs) and [`crates/wire/src/envelope.rs`](../../../../crates/wire/src/envelope.rs). The faults that the rule refuses are in [`tools/xtask/planted/rust/SUM-001/`](../../../../tools/xtask/planted/rust/SUM-001/main.rs).
 
 Held by SUM-001, which reads the code alone. In an `if let … else` and in a `let … else` it takes a set of ours for another crate's, where the code names the set through the name that a crate imports ours by, as `wire::Code::Usage`: there review holds the rule. `cargo xtask explain SUM-001` says all that it does not see.
 
@@ -76,7 +76,7 @@ Held by review.
 **A set is closed unless it says that it may grow,** and where it leaves the program it says so in its schema, so that an older reader takes a value that a newer program wrote.
 
 - Inside the program a set that may grow is still an enum, matched in full.
-- Its schema says no more than that the value is a text, and lists the known values, each with its sentence. `open`, in [`crates/wire/src/open.rs`](../../../../crates/wire/src/open.rs), writes it so, and `Code` in [`crates/wire/src/refusal.rs`](../../../../crates/wire/src/refusal.rs) takes it.
+- Its schema says no more than that the value is a text, and lists the known values, each with its sentence. `open`, in [`crates/wire/src/open.rs`](../../../../crates/wire/src/open.rs), writes it so, and `Code` in [`crates/wire/src/refusal/code.rs`](../../../../crates/wire/src/refusal/code.rs) takes it.
 - A reader that meets a value which it does not know keeps it as it came, in a type with a case for that, and passes it on. It never drops it, and never maps it to a default.
 - "A published shape only grows" holds of every change that names the file in no [`Shape-Change` trailer](../../writing-tests/references/changing-a-test.md#a-published-shape-that-narrows-says-why): a field, a type or a value is never taken away or retyped, and a new field is never required of a writer that exists. `cargo xtask gen` writes the schema of what the program writes, so it leaves a field out of `required` where the field says when it is not written, by `#[serde(skip_serializing_if = "…")]`, as `layers` does in [`crates/wire/src/description.rs`](../../../../crates/wire/src/description.rs). A field with no attribute is written as required, and so is one with `#[serde(default)]`, which speaks of reading and only adds a `default` to the schema.
 
