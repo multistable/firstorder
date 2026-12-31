@@ -15,7 +15,7 @@ export function SignInPage({ port }: { readonly port: SignInPort }): ReactElemen
   const { width, theme } = useFit();
   const holding = useHolding<Held, ActPlace>(AT_FIRST);
   return (
-    <Ground width={width} theme={theme}>
+    <Ground width={width} theme={theme} lit={false}>
       <Body port={port} width={width} holding={holding} />
     </Ground>
   );

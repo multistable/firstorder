@@ -94,34 +94,40 @@ test("the bar is drawn as the signed boards draw it", () => {
   expect(drawn).toEqual(boards("line"));
 });
 
-/** Returns the ground of each signed board that has no bar, with nothing on it. */
+/** Returns the ground of each signed board, with nothing on it. */
 function bare(): string[] {
-  return signed("k-board")
-    .filter(({ markup }) => !markup.includes("<header"))
-    .map(({ markup }) => `${/^<[^>]*>/u.exec(markup)?.[0] ?? ""}</div>`);
+  return signed("k-board").map(({ markup }) => `${/^<[^>]*>/u.exec(markup)?.[0] ?? ""}</div>`);
 }
 
+/** How a ground is drawn: its theme, and whether something on it waits for its reader. No board that is lit was signed in dark. */
+const GROUNDS = [
+  { theme: "light", lit: false },
+  { theme: "light", lit: true },
+  { theme: "dark", lit: false },
+] as const;
+
 /**
- * The ground of a page with no bar is the signed boards', at each width and in each theme.
+ * The ground of a page is the signed boards', at each width, in each theme, and lit where it waits.
  *
- * Scenario: the ground is drawn at a desk and on a phone, in light and in dark, with nothing on it. Of
- * each board with no bar the ground is read, and what stands on it is left out.
+ * Scenario: the ground is drawn at a desk and on a phone, in light and in dark, with nothing on it, and in
+ * light also as a page that waits for its reader has it. Of each board the ground is read, and what stands
+ * on it is left out.
  *
  * Expected behavior:
- * - the kit's four grounds and the boards' are the same.
+ * - the kit's six grounds and the boards' are the same.
  */
-test("the ground of a page with no bar is drawn as the signed boards draw it", () => {
+test("the ground of a page is drawn as the signed boards draw it", () => {
   const drawn = parts(
     (["desk", "phone"] as const).flatMap((width) =>
-      (["light", "dark"] as const).map((theme) => (
-        <Ground key={width + theme} width={width} theme={theme}>
+      GROUNDS.map(({ theme, lit }) => (
+        <Ground key={`${width} ${theme} ${String(lit)}`} width={width} theme={theme} lit={lit}>
           {null}
         </Ground>
       )),
     ),
   );
 
-  expect(drawn).toHaveLength(4);
+  expect(drawn).toHaveLength(6);
   expect(drawn).toEqual(onPage(bare()));
 });
 

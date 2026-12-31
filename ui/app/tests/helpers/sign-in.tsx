@@ -25,7 +25,7 @@ export function grounded(
   holding: Holding<Held, ActPlace> = still(),
 ): ReactElement {
   return (
-    <Ground width={width} theme={theme}>
+    <Ground width={width} theme={theme} lit={false}>
       <Body port={port} width={width} holding={holding} />
     </Ground>
   );
