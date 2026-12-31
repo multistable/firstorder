@@ -42,7 +42,8 @@ async fn a_proof_names_the_app_and_holds_from_a_minute_back_for_five_minutes_on(
             read(claims),
             json!({"iat": 1_798_718_340, "exp": 1_798_718_700, "iss": CLIENT})
         );
-        assert_eq!(URL_SAFE_NO_PAD.decode(signature).unwrap(), SIGNATURE);
+        let signature = URL_SAFE_NO_PAD.decode(signature).unwrap();
+        assert!(signature == SIGNATURE, "the signature is not the key's");
         let handed = key.handed.lock().unwrap();
         assert_eq!(handed.len(), n);
         assert!(handed[n - 1] == message, "the key signed another message");
