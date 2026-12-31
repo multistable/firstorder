@@ -47,7 +47,7 @@ use std::sync::Arc;
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "this is the one place that opens the program's input and output, and that names its clock"
+    reason = "this is the one place that opens the program's input and output, and that names its clocks"
 )]
 fn main() -> std::io::Result<ExitCode> {
     let mut words = std::env::args_os();
@@ -69,6 +69,7 @@ fn main() -> std::io::Result<ExitCode> {
             given: folder.clone(),
             own: folder,
             now: || jiff::Timestamp::now().into(),
+            ran: std::time::Instant::now,
         };
         return Ok(turn::run(words, &machine, &mut std::io::stdout()));
     }

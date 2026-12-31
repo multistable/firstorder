@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a scripted turn plays: a script, its steps, and the one that the program carries, which says that no agent runs.
+//! What a scripted turn plays: a script, its steps, and the one that the program carries; and the sentence that every scripted turn says.
 
 use serde::Deserialize;
 use wire::board::Seconds;
 use wire::flow::Doing;
 
-/// What a scripted turn says of itself wherever it is seen, so that nobody takes it for an agent's work.
+/// What every scripted turn says of itself, whatever its script is, in its output and in its first report, so that nobody takes it for an agent's work.
 pub const SENTENCE: &str =
     "No agent runs here: a script stands in for one, does no work and spends nothing.";
 
@@ -45,11 +45,12 @@ impl Script {
 }
 
 impl Default for Script {
-    /// Returns the script that the program carries: two reports, the second of which is [`SENTENCE`], and no wait.
+    /// Returns the script that the program carries: two reports that a script plays, which claim no work, and no wait.
     fn default() -> Self {
-        let steps = ["A script plays this, step 1 of 2.", SENTENCE]
+        let steps = [1, 2]
+            .map(|n| format!("A script plays this, step {n} of 2."))
             .into_iter()
-            .filter_map(|doing| Doing::try_from(doing.to_owned()).ok())
+            .filter_map(|doing| Doing::try_from(doing).ok())
             .map(|doing| Step::Report { doing })
             .collect();
         Self { steps }

@@ -8,10 +8,14 @@ use std::time::Duration;
 
 use client::testing::{Answering, response};
 use client::{Call, Response, Stop, Transport};
-use firstorder_turn::{Given, Outside, Script, Waited, play};
+use firstorder_turn::{Given, Moment, Outside, Script, Waited, play};
 use serde_json::{Value, json};
 use wire::flow::{AttemptToken, ToldEnding, WorkOrder};
 use wire::{Code, Envelope, Sample as _, Time};
+
+/// The sentence that every scripted turn says of itself.
+pub(crate) const SENTENCE: &str =
+    "No agent runs here: a script stands in for one, does no work and spends nothing.";
 
 /// The token that a launcher gives.
 pub(crate) const FIRST: &str = "the-first-token";
@@ -25,18 +29,29 @@ pub(crate) enum Met {
     Refusal(Code),
 }
 
-/// The outside of a turn, in a test's memory: a server that answers each call as the test says, in order, and a clock that a wait moves, and nothing else.
+/// What comes to a turn from its machine as it goes on.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum Comes {
+    /// It is asked to end in the wait of this number, from 1, of those of some time, which is over at once.
+    AskedInWait(usize),
+    /// It is asked to end during the call of this number, from 1.
+    AskedInCall(usize),
+    /// The machine's clock stands at this time once the wait of this number, from 1, is over, whatever its other clock says.
+    ClockAt(usize, Time),
+}
+
+/// The outside of a turn, in a test's memory: a server that answers each call as the test says, in order, and two clocks that a wait moves alike, and nothing else.
 pub(crate) struct InMemory {
     /// The server.
     server: Rc<Answering>,
     /// The token that each call showed, in order.
     shown: Rc<RefCell<Vec<String>>>,
-    /// The time.
-    now: Cell<Time>,
+    /// The moment.
+    now: Cell<Moment>,
     /// How long each wait of some time was, in seconds, in order.
     waits: RefCell<Vec<u64>>,
-    /// During which of those waits, from 1, the turn is asked to end, at once. None where it never is.
-    asked_in: Option<usize>,
+    /// What comes to the turn. None where nothing does.
+    comes: Option<Comes>,
     /// Each token that it was given to keep, in order.
     kept: RefCell<Vec<AttemptToken>>,
     /// Whether it keeps none.
@@ -44,7 +59,7 @@ pub(crate) struct InMemory {
 }
 
 impl InMemory {
-    /// Returns the outside each of whose calls meets the next of `met`, whose clock stands at [`start`], which keeps each token, and which never asks a turn to end.
+    /// Returns the outside each of whose calls meets the next of `met`, whose clock stands at [`start`], which keeps each token, and from which nothing comes to a turn.
     pub(crate) fn meeting(met: impl IntoIterator<Item = Met>) -> Self {
         let met = met.into_iter().map(|met| match met {
             Met::Answer(result) => {
@@ -56,9 +71,12 @@ impl InMemory {
         Self {
             server: Rc::new(Answering::new(met.collect())),
             shown: Rc::default(),
-            now: Cell::new(start()),
+            now: Cell::new(Moment {
+                time: start(),
+                ran: Duration::ZERO,
+            }),
             waits: RefCell::default(),
-            asked_in: None,
+            comes: None,
             kept: RefCell::default(),
             full: false,
         }
@@ -66,14 +84,17 @@ impl InMemory {
 
     /// Returns this outside, whose clock stands `seconds` after [`start`].
     pub(crate) fn starting_after(self, seconds: u32) -> Self {
-        self.now.set(start().plus_seconds(seconds));
+        self.now.set(Moment {
+            time: start().plus_seconds(seconds),
+            ..self.now.get()
+        });
         self
     }
 
-    /// Returns this outside, which asks the turn to end in its first wait.
-    pub(crate) fn asking_in_the_first_wait(self) -> Self {
+    /// Returns this outside, from which `comes` comes to the turn.
+    pub(crate) fn where_there(self, comes: Comes) -> Self {
         Self {
-            asked_in: Some(1),
+            comes: Some(comes),
             ..self
         }
     }
@@ -124,21 +145,31 @@ impl Transport for Carrier {
 impl Outside for InMemory {
     type Transport = Carrier;
 
-    fn now(&self) -> Time {
+    fn now(&self) -> Moment {
         self.now.get()
     }
 
     fn wait(&self, long: Duration) -> Waited {
+        let calls = self.calls().len();
+        if matches!(self.comes, Some(Comes::AskedInCall(n)) if n == calls) {
+            return Waited::AskedToEnd;
+        }
         if long.is_zero() {
             return Waited::Through;
         }
         let seconds = long.as_secs();
         self.waits.borrow_mut().push(seconds);
-        if self.asked_in == Some(self.waits.borrow().len()) {
-            return Waited::AskedToEnd;
-        }
-        let passed = u32::try_from(seconds).unwrap();
-        self.now.set(self.now.get().plus_seconds(passed));
+        let wait = self.waits.borrow().len();
+        let Moment { time, ran } = self.now.get();
+        let time = match self.comes {
+            Some(Comes::AskedInWait(n)) if n == wait => return Waited::AskedToEnd,
+            Some(Comes::ClockAt(n, time)) if n == wait => time,
+            Some(_) | None => time.plus_seconds(u32::try_from(seconds).unwrap()),
+        };
+        self.now.set(Moment {
+            time,
+            ran: ran + long,
+        });
         Waited::Through
     }
 
@@ -183,9 +214,10 @@ pub(crate) fn script(steps: &Value) -> Script {
     Script::read(json!({"steps": steps}).to_string().as_bytes()).unwrap()
 }
 
-/// Returns the script that waits for `seconds`, and does nothing else.
-pub(crate) fn waiting(seconds: u32) -> Script {
-    script(&json!([{"step": "wait", "seconds": seconds}]))
+/// Returns the script that waits for each of `seconds`, a step each, and does nothing else.
+pub(crate) fn waiting(seconds: &[u32]) -> Script {
+    let step = |seconds| json!({"step": "wait", "seconds": seconds});
+    script(&seconds.iter().map(step).collect())
 }
 
 /// Plays the turn of `given` by `script` in `outside`, where it is heard to its end, and returns how it told that it ended.
@@ -225,6 +257,11 @@ pub(crate) fn report(doing: Option<&str>) -> Value {
         said["doing"] = json!(doing);
     }
     json!({"card": given().order.card, "turn": 1, "report": said})
+}
+
+/// Returns the first report of card 1's first turn, which says that no agent runs, whatever the script is.
+pub(crate) fn opening() -> Value {
+    report(Some(SENTENCE))
 }
 
 /// Returns the end of card 1's first turn that says that it ended as `how`, and that it spent nothing.

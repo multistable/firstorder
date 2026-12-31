@@ -12,6 +12,6 @@ mod script;
 
 pub use given::Given;
 pub use machine::{Machine, SCRIPTED, run};
-pub use outside::{Outside, Waited};
+pub use outside::{Moment, Outside, Waited};
 pub use play::play;
 pub use script::{SENTENCE, Script, Step};

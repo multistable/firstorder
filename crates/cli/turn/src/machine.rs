@@ -8,7 +8,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use client::{Http, Server, Stop};
 use nix::sys::signal::{SigSet, Signal};
@@ -18,12 +18,12 @@ use wire::flow::AttemptToken;
 
 use crate::given::{Given, renewed};
 use crate::play::{play, say};
-use crate::{Outside, Script, Waited};
+use crate::{Moment, Outside, Script, Waited};
 
 /// The first word that starts the built program as a scripted turn: a role, as a supervisor's is, and no command.
 pub const SCRIPTED: &str = "scripted-turn";
 
-/// The longest that one call may take: short, since a turn that is asked to end during one tells its end only after it.
+/// The longest that one call may take: short, since a turn that is asked to end during one tells its end only after it, by another. So what asks it to end is to give it more than twice this before it kills it.
 const CALL: Duration = Duration::from_secs(10);
 
 /// What the program gives a scripted turn of the machine that it runs on.
@@ -35,8 +35,10 @@ pub struct Machine {
     pub given: PathBuf,
     /// The folder of the turn's own, where a renewed token is kept. On a machine it is the same one.
     pub own: PathBuf,
-    /// The clock.
+    /// The machine's clock, which can be set.
     pub now: fn() -> Time,
+    /// Its clock that cannot be set, and that may stand still as the machine sleeps.
+    pub ran: fn() -> Instant,
 }
 
 /// Plays the turn whose files `machine` names, writes what it says to `said`, and returns the status to exit with: 0 once the server was told how the turn ended, however that was; 1 where the turn could not begin; and that of the refusal where the server heard the turn no more, `away`'s where it did not answer.
@@ -55,7 +57,11 @@ pub fn run(words: &[OsString], machine: &Machine, said: &mut dyn Write) -> ExitC
             return ExitCode::FAILURE;
         }
     };
-    let outside = OnMachine { machine, asked };
+    let outside = OnMachine {
+        machine,
+        began: (machine.ran)(),
+        asked,
+    };
     match play(&given, script(words), &outside, said) {
         Ok(how) => {
             say(said, &format!("The turn ended as {}.", json!(how)));
@@ -111,6 +117,8 @@ fn requests() -> io::Result<Receiver<()>> {
 struct OnMachine<'a> {
     /// What the program gave of the machine.
     machine: &'a Machine,
+    /// When the turn began, by the clock that cannot be set.
+    began: Instant,
     /// Where each request to end is told.
     asked: Receiver<()>,
 }
@@ -118,8 +126,11 @@ struct OnMachine<'a> {
 impl Outside for OnMachine<'_> {
     type Transport = Http;
 
-    fn now(&self) -> Time {
-        (self.machine.now)()
+    fn now(&self) -> Moment {
+        Moment {
+            time: (self.machine.now)(),
+            ran: (self.machine.ran)().duration_since(self.began),
+        }
     }
 
     fn wait(&self, long: Duration) -> Waited {
