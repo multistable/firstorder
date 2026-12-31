@@ -37,6 +37,113 @@ export interface Refusal {
 export type Code = string;
 
 /**
+ * Each value of `Code` that its contract knows.
+ */
+export const CODE_VALUES = [
+  "no_card",
+  "no_comment",
+  "no_ask",
+  "no_link",
+  "no_check",
+  "no_tag",
+  "no_organisation",
+  "no_pool",
+  "no_turn",
+  "no_object",
+  "tag_conflict",
+  "held",
+  "already_settled",
+  "duplicate",
+  "over_cap",
+  "not_live",
+  "taken",
+  "no_brief",
+  "person_signoff",
+  "reopen_window",
+  "person_column",
+  "person_acceptance",
+  "platform_column",
+  "before_acceptance",
+  "no_such_move",
+  "stale",
+  "key_reused",
+  "newer_card",
+  "address_taken",
+  "database_down",
+  "already_exists",
+  "answer_lost",
+  "not_signed_in",
+  "token_ended",
+  "not_yours",
+  "person_only",
+  "not_permitted",
+  "never_waivable",
+  "not_an_engineer",
+  "not_an_owner",
+  "not_the_reporter",
+  "managed_elsewhere",
+  "not_citable",
+  "not_on_card",
+  "not_a_person",
+  "before_brief",
+  "empty_words",
+  "too_long",
+  "bad_ref",
+  "bad_request",
+  "holds_nul",
+  "bad_key",
+  "not_a_case",
+  "unknown_rule",
+  "bad_policy",
+  "drifted",
+  "plan_shape",
+  "plan_without_aim",
+  "plan_without_proof",
+  "plan_without_behind",
+  "criterion_unknown",
+  "piece_without_proof",
+  "piece_needs_unknown",
+  "piece_cycle",
+  "milestone_follows_unknown",
+  "signer_unknown",
+  "piece_id_reused",
+  "criterion_number_reused",
+  "type_unknown",
+  "decision_unknown",
+  "budget_over_ceiling",
+  "piece_already_cut",
+  "busy",
+  "invalid",
+  "away",
+  "bug",
+  "usage",
+] as const;
+
+/**
+ * A value of `Code` that its contract knows.
+ */
+export type KnownCode = (typeof CODE_VALUES)[number];
+
+/**
  * The class of a refusal: the group of codes that a caller treats alike, from a set that may grow. The exit status, the HTTP status and whether to retry follow from it. A reader that meets a class that it does not know keeps it as it came, as a case of its own, never as a known class: the command line exits 1 for it, as for a bug, and retries only where `retryable` says so. Known values: `not_found`: What was named does not exist. `conflict`: What was asked does not fit what stands now: a card as it stands, a key already given, an address that another program holds, or a first token's file that a making whose answer was lost left. `forbidden`: The caller may not ask this. `unauthenticated`: The caller is not signed in. `invalid`: What was given, or what the command was given to examine, does not hold: it is malformed, or it breaks a rule that it must keep. `transient`: The program cannot answer now, and may later. `bug`: The program failed. `usage`: The command line is wrong, as the program, or a server that the line names, says; run again unchanged, it fails again.
  */
 export type Class = string;
+
+/**
+ * Each value of `Class` that its contract knows.
+ */
+export const CLASS_VALUES = [
+  "not_found",
+  "conflict",
+  "forbidden",
+  "unauthenticated",
+  "invalid",
+  "transient",
+  "bug",
+  "usage",
+] as const;
+
+/**
+ * A value of `Class` that its contract knows.
+ */
+export type KnownClass = (typeof CLASS_VALUES)[number];

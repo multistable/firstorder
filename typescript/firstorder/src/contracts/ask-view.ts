@@ -92,6 +92,21 @@ export type AskId = string;
 export type Addressee = string;
 
 /**
+ * Each value of `Addressee` that its contract knows.
+ */
+export const ADDRESSEE_VALUES = [
+  "everyone",
+  "reporter",
+  "engineer",
+  "duplicate_reporters",
+] as const;
+
+/**
+ * A value of `Addressee` that its contract knows.
+ */
+export type KnownAddressee = (typeof ADDRESSEE_VALUES)[number];
+
+/**
  * The payload of `ask.put`.
  */
 export interface AskPut {
@@ -147,6 +162,21 @@ export interface AskPut {
 export type AskKind = string;
 
 /**
+ * Each value of `AskKind` that its contract knows.
+ */
+export const ASK_KIND_VALUES = [
+  "question",
+  "acceptance",
+  "signoff",
+  "trial",
+] as const;
+
+/**
+ * A value of `AskKind` that its contract knows.
+ */
+export type KnownAskKind = (typeof ASK_KIND_VALUES)[number];
+
+/**
  * One answer that an ask offers.
  */
 export interface AskOption {
@@ -190,6 +220,23 @@ export type Seconds = number;
 export type Need = string;
 
 /**
+ * Each value of `Need` that its contract knows.
+ */
+export const NEED_VALUES = [
+  "product_decision",
+  "missing_context",
+  "missing_access",
+  "friction",
+  "governance",
+  "findable",
+] as const;
+
+/**
+ * A value of `Need` that its contract knows.
+ */
+export type KnownNeed = (typeof NEED_VALUES)[number];
+
+/**
  * An actor's id: a person's, an agent's, an automation's or the platform's.
  */
 export type ActorId = string;
@@ -203,6 +250,19 @@ export type Time = string;
  * How an ask was settled, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `answered`: Answered, by an option, words or both. `withdrawn`: Withdrawn by who asked.
  */
 export type Settling = string;
+
+/**
+ * Each value of `Settling` that its contract knows.
+ */
+export const SETTLING_VALUES = [
+  "answered",
+  "withdrawn",
+] as const;
+
+/**
+ * A value of `Settling` that its contract knows.
+ */
+export type KnownSettling = (typeof SETTLING_VALUES)[number];
 
 /**
  * A command that can be run next.
