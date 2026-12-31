@@ -201,7 +201,7 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
     assert_eq!(locked, Ok(vec![]));
     assert_eq!(cell_calls, [&corrupt; 5].map(Clone::clone));
     assert_eq!(pool_calls, [corrupt.clone(), corrupt.clone(), corrupt]);
-    assert_eq!(refused, vec![Some("42501".to_owned()); 19]);
+    assert_eq!(refused, vec![Some("42501".to_owned()); 20]);
 }
 
 /// A run of the flow's migrations that is not told both of its database roles' names is refused, with what to tell it, and keeps nothing, so that a later run told them grants to them.
