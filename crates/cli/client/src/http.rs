@@ -12,7 +12,7 @@ use wire::board::{CardFilter, CardId, CommandKey, Seq};
 use wire::endpoints::{
     AFTER, ASKS_AT, Address, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, END_AT, EXPECT,
     FEED_AT, KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG,
-    OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, RETIRE_AT, RETURN_AT, TOKEN,
+    OF_TYPE, PAGE_LIMIT, POLICY_AT, REGISTER_AT, REPORT_AT, RETIRE_AT, RETURN_AT, TOKEN, WHY_AT,
     written_holder,
 };
 use wire::flow::TurnNumber;
@@ -121,10 +121,8 @@ impl Transport for Http {
                 let path = format!("{}{expect}", of_a_command(server, card, &name));
                 (COMMAND_AT.method, path, Some(key), args)
             }
-            Call::Read { card } => {
-                let path = of(server, CARD_AT).replace("{card}", &segment(card));
-                (CARD_AT.method, path, None, Vec::new())
-            }
+            Call::Read { card } => of_a_card(server, CARD_AT, card),
+            Call::Why { card } => of_a_card(server, WHY_AT, card),
             Call::List {
                 filter,
                 after,
@@ -195,6 +193,16 @@ fn of_a_command(server: &Server, card: &str, name: &str) -> String {
     of(server, COMMAND_AT)
         .replace("{card}", &segment(card))
         .replace("{command}", &segment(name))
+}
+
+/// Returns what a read of one card sends, at `address`, that of its view or of why it waits: its method; its path, with its `{org}` filled in as [`of`] does, and its `{card}` with `card`; and no key and no body, since a read has neither.
+fn of_a_card(
+    server: &Server,
+    address: Address,
+    card: &str,
+) -> (Method, String, Option<&'static CommandKey>, Vec<u8>) {
+    let path = of(server, address).replace("{card}", &segment(card));
+    (address.method, path, None, Vec::new())
 }
 
 /// Returns what a call of a pool sends, at `address`, that of one of the four: its method; its path, with its `{org}` filled in as [`of`] does, and its `{pool}` with `pool`; no key, since such a call has none; and `body`, what it says.
