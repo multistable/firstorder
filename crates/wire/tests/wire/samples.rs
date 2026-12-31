@@ -10,15 +10,16 @@ use firstorder_wire::access::{
 use firstorder_wire::board::plan::Plan;
 use firstorder_wire::board::{
     AskView, AsksPage, CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed,
+    TurnCard,
 };
 use firstorder_wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival, GoneArrival,
-    HandedOrder, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
-    ReturnCall, StartedArrival, WorkOrder,
+    RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall,
+    StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
-use firstorder_wire::object::{BoardSpec, Object, PoolMade, PoolMake, SettingsSpec};
+use firstorder_wire::object::{BoardSpec, Object, PoolSpec, SettingsSpec, Write, Written};
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
@@ -228,14 +229,10 @@ fn pool_calls() -> Vec<Value> {
     .concat()
 }
 
-/// Returns each sample of what a turn host says, and of the whole answer to each: the work order of its attempt, as its claim handed it, beside a refusal, that to a report and that to an end.
+/// Returns each sample of what a turn host says, and of the whole answer to each: the card of its turn, beside a refusal, that to a report and that to an end.
 fn turn_hosts() -> Vec<Value> {
-    let handed = json_of(WorkOrder::samples())
-        .into_iter()
-        .map(|order| serde_json::from_value::<HandedOrder>(order).unwrap())
-        .collect();
     [
-        envelopes(handed, vec![usage()]),
+        envelopes(TurnCard::samples(), vec![usage()]),
         json_of(ReportCall::samples()),
         json_of(ReportAnswer::samples()),
         envelopes(ReportAnswer::samples(), Vec::new()),
@@ -245,20 +242,24 @@ fn turn_hosts() -> Vec<Value> {
     .concat()
 }
 
-/// Returns what each read of the tags answers: a page of the samples, beside a refusal, and each of them.
-fn tags() -> Vec<Value> {
+/// Returns what each read of a collection of the spec `S` that is listed answers: a page of the samples, beside a refusal, and each of them.
+fn listed<S>() -> Vec<Value>
+where
+    Object<S>: Sample + Serialize,
+    Page<Object<S>>: Sample + Serialize,
+{
     [
-        envelopes(Page::<Object<Tag>>::samples(), vec![usage()]),
-        envelopes(Object::<Tag>::samples(), Vec::new()),
+        envelopes(Page::<Object<S>>::samples(), vec![usage()]),
+        envelopes(Object::<S>::samples(), Vec::new()),
     ]
     .concat()
 }
 
-/// Returns each sample of what the making of a pool takes, and of its whole answer.
+/// Returns each sample of what a write of a pool takes, and of its whole answer.
 fn pools() -> Vec<Value> {
     [
-        json_of(PoolMake::samples()),
-        envelopes(PoolMade::samples(), vec![usage()]),
+        json_of(Write::<PoolSpec>::samples()),
+        envelopes(Written::<PoolSpec>::samples(), vec![usage()]),
     ]
     .concat()
 }
@@ -334,9 +335,9 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
         plain::<PolicyWhole>("contracts/policy.json"),
-        plain::<Object<BoardSpec>>("contracts/boards.json"),
+        ("contracts/boards.json", listed::<BoardSpec>()),
         plain::<Object<SettingsSpec>>("contracts/settings.json"),
-        ("contracts/tags.json", tags()),
+        ("contracts/tags.json", listed::<Tag>()),
         ("contracts/pools.json", pools()),
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),

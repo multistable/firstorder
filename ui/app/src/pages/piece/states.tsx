@@ -1,11 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 // The page of a piece in each state that a signed board draws, for the check `screens`.
 import type { State } from "../../states/state.ts";
-import { answered, brief, paused, quarantined, question, takenOver, waiting } from "./invented.ts";
+import {
+  answered,
+  atWork,
+  brief,
+  commentSent,
+  paused,
+  quarantined,
+  question,
+  takenOver,
+  waiting,
+} from "./invented.ts";
 import { PiecePage } from "./piece.tsx";
 
 /** Every state of the page, each with its board. */
 export const states: readonly State[] = [
+  {
+    name: "piece/at-work",
+    board: "piece-10-at-work",
+    draw: () => <PiecePage port={atWork} />,
+  },
+  {
+    name: "piece/comment-sent",
+    board: "piece-22-comment-sent",
+    draw: () => <PiecePage port={commentSent} />,
+  },
   {
     name: "piece/question",
     board: "piece-16-question",

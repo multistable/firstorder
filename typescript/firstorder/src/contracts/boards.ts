@@ -7,36 +7,40 @@ import type { Class, Code, Refusal } from "./refusal.ts";
 export type { Class, Code, Refusal };
 
 /**
- * What a command answers.
+ * What the reads of the collection answer: `ListAnswered`, a page of its objects; `ReadAnswered`, one of them; and `Refused`, where either was refused.
  */
-export type Envelope = Answered | Refused;
+export interface Boards {
+  [k: string]: unknown;
+}
 
 /**
- * The answer of a command that did what was asked.
+ * One page of a list, 100 of its things at the most: what it lists, how many that is, how many there are in all, whether it was cut, where the next one begins and, where it was cut or lists nothing, what to know of the rest.
  */
-export interface Answered {
+export interface Page {
   /**
-   * Always true: the command did what was asked.
+   * What it lists, in the list's own order: the list's first things, or those after the one that its caller named.
    */
-  ok: true;
+  items: Board[];
   /**
-   * The command that ran.
+   * How many it lists.
    */
-  command: string;
+  count: number;
   /**
-   * The arguments that it ran with. Absent where it took none.
+   * How many there are in all, with those that it leaves out.
    */
-  args?: {
-    [k: string]: unknown;
-  };
+  total: number;
   /**
-   * What it answers.
+   * Whether it was cut: whether more stand after the last that it lists.
    */
-  result: Board;
+  truncated: boolean;
   /**
-   * What can be run next.
+   * After which thing the next page begins, where more stand after the last that it lists: what its reader gives as `after`, as it stands here, to read on. Absent from the last page, and from each page of a list that takes no `after`.
    */
-  next_actions: NextAction[];
+  after?: string;
+  /**
+   * Where the page was cut, what to know of the rest, and where it is empty, what was read, in one sentence. Absent from every other page.
+   */
+  guidance?: string;
 }
 
 /**
@@ -110,6 +114,19 @@ export interface ManagedBy {
 export type Manager = string;
 
 /**
+ * Each value of `Manager` that its contract knows.
+ */
+export const MANAGER_VALUES = [
+  "files",
+  "terraform",
+] as const;
+
+/**
+ * A value of `Manager` that its contract knows.
+ */
+export type KnownManager = (typeof MANAGER_VALUES)[number];
+
+/**
  * A manager's own id: which folder's applier, or which Terraform workspace.
  */
 export type ManagerId = string;
@@ -123,11 +140,15 @@ export interface BoardSpec {
    */
   prefix?: string;
   /**
-   * Whether the board is left out of the lists that show every board. Absent where the default board's word holds.
+   * The board's name, which people read, and which may be changed at any time. Absent where nobody gave the board one, and its id then stands in the name's place, as it is.
+   */
+  name?: BoardName;
+  /**
+   * Whether the board is left out of the pages that show the cards of every board. The list of the boards holds it all the same, since it is the configuration. Absent where the default board's word holds.
    */
   hidden?: boolean;
   /**
-   * Whether the board is open to the whole organisation. A person's or an extension's command on a closed one, or read of a card there, is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; and the feed leaves its lines out for anyone else. Absent where the default board's word holds.
+   * Whether the board is open to the whole organisation. A person's or an extension's command on a closed one, or read of it or of a card there, is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; and the feed leaves its lines out for anyone else. Absent where the default board's word holds.
    */
   open?: boolean;
   /**
@@ -147,7 +168,12 @@ export interface BoardSpec {
 }
 
 /**
- * A column of a board: the name that the install gives it, and what it means to the program.
+ * A board's name, which people read: 1 to 60 characters on one line, with no white space at either end. Nothing finds a board by its name, and two boards may have one name. One that holds hidden text, which a reader does not see, is refused with the policy that would hold it.
+ */
+export type BoardName = string;
+
+/**
+ * A column of a board: the name that the organisation gives it, and what it means to the program.
  */
 export interface Column {
   /**
@@ -164,6 +190,26 @@ export interface Column {
  * What a column means to the program, from a set that may grow. Every rule is written against the role, and a board has one column for each. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `intake`: Where a card comes in, before anyone sorts it. `waiting_for_yes`: Where a card's brief waits for a person to accept the card or decline it. `waiting_to_start`: Where an accepted card waits for its work to begin. `working`: Where a card's work is done. `needs_person`: Where a card waits on a person. `awaiting_signoff`: Where a card's work waits for a person's sign-off. `landing`: Where a card's work is merged. `done`: Where a card ends once its work is done. `dropped`: Where a card ends that no one will work on.
  */
 export type Role = string;
+
+/**
+ * Each value of `Role` that its contract knows.
+ */
+export const ROLE_VALUES = [
+  "intake",
+  "waiting_for_yes",
+  "waiting_to_start",
+  "working",
+  "needs_person",
+  "awaiting_signoff",
+  "landing",
+  "done",
+  "dropped",
+] as const;
+
+/**
+ * A value of `Role` that its contract knows.
+ */
+export type KnownRole = (typeof ROLE_VALUES)[number];
 
 /**
  * What a board says of a type of card.
@@ -193,6 +239,18 @@ export interface InForce {
  * Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it.
  */
 export type Source = string;
+
+/**
+ * Each value of `Source` that its contract knows.
+ */
+export const SOURCE_VALUES = [
+  "binary",
+] as const;
+
+/**
+ * A value of `Source` that its contract knows.
+ */
+export type KnownSource = (typeof SOURCE_VALUES)[number];
 
 /**
  * An object's status: the server's alone, which no write sets.
@@ -290,6 +348,62 @@ export interface Param {
  * A value that is written as one word of a command line.
  */
 export type Scalar = number | string;
+
+/**
+ * The answer of a command that did what was asked.
+ */
+export interface ListAnswered {
+  /**
+   * Always true: the command did what was asked.
+   */
+  ok: true;
+  /**
+   * The command that ran.
+   */
+  command: string;
+  /**
+   * The arguments that it ran with. Absent where it took none.
+   */
+  args?: {
+    [k: string]: unknown;
+  };
+  /**
+   * What it answers.
+   */
+  result: Page;
+  /**
+   * What can be run next.
+   */
+  next_actions: NextAction[];
+}
+
+/**
+ * The answer of a command that did what was asked.
+ */
+export interface ReadAnswered {
+  /**
+   * Always true: the command did what was asked.
+   */
+  ok: true;
+  /**
+   * The command that ran.
+   */
+  command: string;
+  /**
+   * The arguments that it ran with. Absent where it took none.
+   */
+  args?: {
+    [k: string]: unknown;
+  };
+  /**
+   * What it answers.
+   */
+  result: Board;
+  /**
+   * What can be run next.
+   */
+  next_actions: NextAction[];
+}
 
 /**
  * The answer of a command that did not do what was asked.

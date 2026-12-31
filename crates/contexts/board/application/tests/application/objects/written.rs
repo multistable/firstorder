@@ -97,6 +97,7 @@ pub(crate) async fn written<S: Store>(
         body: &body,
         expect: &Expect::At(etag.clone()),
         writer,
+        hands_to: None,
         then,
     };
     write_as(store, &judging(&["main"]), &owner(), &sent).await
@@ -215,6 +216,7 @@ async fn an_automation_writes_the_settings_and_its_line_says_so() {
         body: &json!({"spec": {"name": "Acme"}}),
         expect: &Expect::At(before.settings.etag),
         writer: None,
+        hands_to: None,
         then: Then::Keep,
     };
 
@@ -243,7 +245,7 @@ async fn an_automation_writes_the_settings_and_its_line_says_so() {
 
 /// The first write by a manager makes it the settings' manager, and that manager may hand them to another; each is a change of the policy that its line tells, though the spec stays, and raises no generation.
 ///
-/// Scenario: the Terraform workspace `infra` writes the settings with the empty spec that they have, and then writes them again with the applier of the folder `policy` as their manager.
+/// Scenario: the Terraform workspace `infra` writes the settings with the empty spec that they have, and then writes them again and hands them to the applier of the folder `policy`.
 ///
 /// Expected behavior:
 /// - the settings are managed by the workspace, and then by the applier, at generation 1 both times, each time under another etag;
@@ -266,10 +268,15 @@ async fn a_managers_first_write_manages_the_settings_and_it_may_hand_them_on() {
     )
     .await
     .unwrap();
-    let handed = json!({"managed_by": applier, "spec": {}});
-    let handed = written(&store, handed, &taken.etag, Some(&infra), Then::Keep)
-        .await
-        .unwrap();
+    let handing = SentWrite {
+        body: &json!({"spec": {}}),
+        expect: &Expect::At(taken.etag.clone()),
+        writer: Some(&infra),
+        hands_to: Some(&applier),
+        then: Then::Keep,
+    };
+    let handed = write_as(&store, &judging(&["main"]), &owner(), &handing).await;
+    let handed = handed.unwrap();
     let after = held(&empty).await;
     empty.remove().await.unwrap();
 

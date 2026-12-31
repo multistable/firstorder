@@ -40,7 +40,7 @@ pub enum Advanced {
         /// The platform's code for the move.
         why: Why,
     },
-    /// The card waits until `until`, when it is next due, or for a line (of the log) where none.
+    /// The card waits until `until`, when it is next due, or for a line (of the log) where none; or, where its turn goes on and its organisation has no pool, for its first pool before.
     Waits {
         /// When it is next due.
         until: Option<Time>,
@@ -49,7 +49,7 @@ pub enum Advanced {
     Retired,
     /// The step was one of the card's turn, and was taken, as this says: the card is due at no time, since the step's own line makes it due again; but once the next attempt of a turn is offered, or its claim lapsed, which write no line, it is due as a wait is.
     Turned(Turned),
-    /// Something holds the step back: it wrote no line and changed nothing of the card, which is due at no time.
+    /// Something holds the step back: it wrote no line and changed nothing of the card, which is due at no time, but once its organisation has a pool where it had none.
     Left {
         /// The step.
         step: Step,
@@ -95,7 +95,7 @@ pub enum Turned {
 pub enum Unable {
     /// The organisation is paused.
     Paused,
-    /// The organisation has no pool.
+    /// The organisation has no pool. The card is due again once it has one.
     NoPool,
     /// An attempt of an earlier turn of the card is not known to be gone. The card is made due again as it is.
     AttemptStands,
@@ -106,6 +106,8 @@ pub enum Unable {
 /// A turn begins with the offer of its first attempt, and goes on with that of its next once the one before is known to be gone, each with its work order, to the pool that [`Attempts::offer_to`] says. A claim that was not heard of for fifteen minutes lapses, which no line says: a card whose attempt a pool holds is due when that claim would lapse, and the look there marks it, or waits on where the claim was heard of since. A stop withdraws an offer that no pool claimed, which ends the turn, and asks a claimed attempt to go; the turn's limit ends it whatever became of its attempts; and where the last turn's end owes its card's hand-on, as [`judge`] alone decides, the card is handed on. What holds the beginning of a turn back leaves it, and is answered so: [`Unable`] says which.
 ///
 /// A card moves into working for `begun` as its turn's first claim is taken, in the unit of that claim, as [`take_once`] says; where it did not then, as where the board did not offer the move, it does here once the board does.
+///
+/// An offer that finds no pool is told to the store, at the unit's time, and the card is then due once its organisation has one, as [`Store::await_pool`](flow_ports::Store::await_pool) says, whatever time it is due at.
 ///
 /// # Errors
 ///
@@ -160,7 +162,7 @@ where
     let step = judge(&run, &situation, at).step;
     let retires = step == Step::Retire;
     let (unit, due, advanced) = stepping.take(unit, step).await?;
-    let kept = flow.keep_due(unit, card, due).await;
+    let kept = due.keep(flow, unit, card, at).await;
     let unit = kept.map_err(Failure::Flow)?;
     let unit = if retires {
         disowned(effects, unit, reading.as_ref()).await?

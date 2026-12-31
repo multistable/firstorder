@@ -14,7 +14,7 @@ use wire::endpoints::{Asks, Endpoint, Shape, Takes, declared};
 use super::runners;
 use crate::calls::table::{Asked, asked};
 use crate::calls::{
-    BETA, CARD, attempts, automations_token, beta, by, create, http, pairs, parsed, read, served,
+    BETA, CARD, attempts, automations_token, beta, by, cards_of, http, pairs, parsed, read, served,
     settings_of,
 };
 use crate::policy::folder;
@@ -58,7 +58,7 @@ struct Apart<'a> {
 }
 
 impl Tokens {
-    /// Returns `laptop` beside the tokens that it makes in the organisation `org` on `test`, whose front listens at `listen`: that of a pool `main` and that of an automation, the random bytes of each of which are each `byte`; and that of an attempt, which is offered to the pool for the lease numbered `lease` and which the pool claims.
+    /// Creates the card 1 by `laptop` in the organisation `org` on `test`, whose front listens at `listen`, and returns `laptop` beside the tokens that it makes there: that of a pool `main` and that of an automation, the random bytes of each of which are each `byte`; and that of an attempt, which is offered to the pool for the lease numbered `lease` and which the pool claims.
     async fn made(
         test: &TestDatabase,
         (listen, lease): (SocketAddr, LeaseNumber),
@@ -66,6 +66,10 @@ impl Tokens {
         laptop: String,
         byte: u8,
     ) -> Self {
+        let card = json!({ "id": CARD, "title": "Export the log", "board": "fo", "tags": [] });
+        let headers = by(&laptop, Some("create-1"));
+        let (path, headers) = (cards_of(org), pairs(&headers));
+        http(listen, "POST", &path, &headers, &card.to_string());
         let bound = access_infrastructure::bound(test.database().clone(), &org.parse().unwrap());
         runners::pool(&bound, "main").await;
         let pool = runners::token(&bound, org, "main", byte).await;
@@ -118,7 +122,7 @@ struct Answers {
 /// Returns whether a request that takes `takes` was refused unread, as `code` says, the code of its refusal, or null where it was not refused: by one of [`UNREAD`]; or, where it writes an object, by `bad_ref`, which says that the address's id is none, where a command is answered so for what its arguments name.
 fn unread(takes: Takes, code: &Value) -> bool {
     let of_its_id = match takes {
-        Takes::Write(_) => code == "bad_ref",
+        Takes::Make(_) => code == "bad_ref",
         Takes::Nothing | Takes::Command(_) | Takes::Call(_) => false,
     };
     of_its_id || UNREAD.iter().any(|refused| code == refused)
@@ -179,11 +183,11 @@ fn lines(answer: &str) -> Vec<&str> {
 
 /// A live token of another organisation is refused at every endpoint that the table declares, before the database is asked anything: one of each type that the endpoint takes in the same bytes at each, and one of any other type as no token is.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and the card 1 is created there; the organisation `beta` is made, with a laptop's live token of its own, which reads `beta`'s settings; a pool `main` and an automation are made in each of the two, each with a live token of its own, and an attempt is offered to each pool, whose claim is handed the attempt's token; in `beta` the pool's registers a runner, the automation's reads the settings and the attempt's its work order; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, at the address of `local` and of what it holds; `beta`'s token of each type that the endpoint takes, a laptop's and an automation's, a laptop's alone, a pool's or an attempt's, sends each, and then its token of each other type does, and the card 1 is read; then `local`'s of each type that the endpoint takes sends each; last, the test database is removed, and `beta`'s send each again, and then `local`'s.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; the organisation `beta` is made, with a laptop's live token of its own, which reads `beta`'s settings; the card 1, a pool `main` and an automation are made in each of the two, each with a live token of its own, and an attempt is offered to each pool, whose claim is handed the attempt's token; in `beta` the pool's registers a runner, the automation's reads the settings and the attempt's its card; for each row of the table of the endpoints, one request that the endpoint reads is made from the row, at the address of `local` and of what it holds; `beta`'s token of each type that the endpoint takes, a laptop's and an automation's, a laptop's alone, a pool's or an attempt's, sends each, and then its token of each other type does, and the card 1 is read; then `local`'s of each type that the endpoint takes sends each; last, the test database is removed, and `beta`'s send each again, and then `local`'s.
 ///
 /// Expected behavior:
 /// - a request is made for every row of the table, and there is one row at least;
-/// - `beta`'s four tokens are live: the laptop's and the automation's read `beta`'s settings, the pool's registers its runner, and the attempt's reads its work order, each 200;
+/// - `beta`'s four tokens are live: the laptop's and the automation's read `beta`'s settings, the pool's registers its runner, and the attempt's reads its card, each 200;
 /// - each endpoint of `local` answers each that it takes, with the database and without it, by one refusal, 404 `no_organisation`, in every byte but the time and the word by which the endpoint names itself, and each other by 401 `not_signed_in`;
 /// - no request of `beta`'s tokens changed the card 1, which is at its revision 1;
 /// - `local`'s own tokens are refused by no endpoint for the form of the request, so each was refused to `beta`'s for its token alone.
@@ -192,8 +196,7 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
     let test = fresh().await;
     let policy = folder("endpoints every", "OPS", "grace@example.com");
     let server = served(&test, &policy, "every", &[]);
-    let (listen, token) = (server.listen, &server.token);
-    create(listen, token, "create-1", CARD, "fo", "Export the log");
+    let listen = server.listen;
     let at = (listen, attempts::lease(&test).await);
     let ours = Tokens::made(&test, at, LOCAL, server.token.clone(), 1).await;
     let laptop = beta(&test, &policy).await;
@@ -212,7 +215,7 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
         http(
             listen,
             "GET",
-            &format!("/v1/orgs/{BETA}/turns/{CARD}/1/order"),
+            &format!("/v1/orgs/{BETA}/turns/{CARD}/1/card"),
             &pairs(&by(&theirs.attempt, None)),
             "",
         ),

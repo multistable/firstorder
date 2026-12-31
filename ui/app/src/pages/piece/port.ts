@@ -48,8 +48,54 @@ export interface Person {
   readonly you: boolean;
 }
 
-/** Where a piece stands, with what the page says of that. Each has a signed board. */
+/** How much of the checklist that an agent keeps of its work is done: how many of its steps, of all. */
+export interface Checklist {
+  readonly done: number;
+  readonly all: number;
+}
+
+/** What an agent does now, in its own words, which a report may have cut, and since when it does it: never when a report last said so. */
+export interface Doing {
+  readonly says: string;
+  readonly since: string;
+}
+
+/** What is told of an agent that runs. */
+interface Runs {
+  /** When its turn began. An agent's note from before it is of an earlier turn. */
+  readonly began: string;
+  /** When its turn host last reported, by the server's clock, where a report came. A pool that is heard of says nothing of the agent, and is no report. */
+  readonly heard: string | undefined;
+  /** When the server gave the answer that `heard` came in, by the same clock. The lamp is judged by this instant alone: the frame's `now` may be later, and of another clock. */
+  readonly asOf: string;
+  /** What it does, where it said that. */
+  readonly does: Doing | undefined;
+}
+
+/**
+ * How the turn of an agent at work stands, as the server was told of it. A signed board draws one that
+ * runs, is heard and says what it does; every other is drawn by none yet, and the page says it in a
+ * sentence of the same form.
+ */
+export type Turn =
+  /** A pool took it, and its agent is not heard to run yet. */
+  | { readonly stands: "claimed"; readonly at: string }
+  /** Its agent runs. Of an attempt whose claim lapsed while its turn goes on, whoever fills the port gives the last instant at which it was heard of before it was asked to go, and none of its later reports. */
+  | ({ readonly stands: "running"; readonly heard: string } & Runs)
+  /** It was asked to stop. An agent that runs goes on until it does; one that was not heard to run yet has no `heard`. */
+  | ({ readonly stands: "stopping"; readonly at: string } & Runs)
+  /** What ran it was lost, and it waits for another try. */
+  | { readonly stands: "lost"; readonly at: string };
+
+/** Where a piece stands, with what the page says of that. Each has a signed board, at work by one way of its turn alone. */
 export type Standing =
+  /** An agent is at work on it, as its turn stands. */
+  | {
+      readonly kind: "working";
+      readonly turn: Turn;
+      /** Where its agent keeps one. */
+      readonly checklist: Checklist | undefined;
+    }
   /** The reader was asked something, and the piece rests on their answer. */
   | {
       readonly kind: "question";
@@ -81,8 +127,13 @@ export type Author =
 
 /** One thing that happened to a piece. An instant is as the server writes one. */
 export type Entry =
-  /** An agent's note on its own work. */
-  | { readonly kind: "note"; readonly at: string; readonly says: string }
+  /** An agent's note on its own work: the piece's own agent's, but where it is `of` a person, on whose laptop the agent ran. */
+  | {
+      readonly kind: "note";
+      readonly at: string;
+      readonly says: string;
+      readonly of?: string;
+    }
   | { readonly kind: "created"; readonly at: string; readonly by: string }
   /** No agent has started it yet. */
   | { readonly kind: "unstarted" }

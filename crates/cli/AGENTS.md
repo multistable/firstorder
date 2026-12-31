@@ -1,6 +1,6 @@
 The commands, the typed client, and the programs of a pool: its runner, a turn's host and its egress.
 
-The row `cli`: `cli/`, the commands (`firstorder-cli`), `client/`, the typed client (`firstorder-client`), and `runner/`, the runner of a pool (`firstorder-runner`), each with a hub of its own, which states the words that it owns and reads, and whose rules join these.
+The row `cli`: `cli/`, the commands (`firstorder-cli`), `client/`, the typed client (`firstorder-client`), `runner/`, the runner of a pool (`firstorder-runner`), and `turn/`, the scripted turn (`firstorder-turn`), each with a hub of its own, which states the words that it owns and reads, and whose rules join these.
 
 ## Rules
 
@@ -13,6 +13,7 @@ The row `cli`: `cli/`, the commands (`firstorder-cli`), `client/`, the typed cli
 - [`cli/`](cli/AGENTS.md): the commands. Each line of words is answered with one line of JSON, the envelope of the published language, last, after any sayings, and with the status to exit with.
 - [`client/`](client/AGENTS.md): the typed client of the server: each call carried once, and its answer read as the envelope of the published language, whatever its status, but a page of the feed, which is lines, each one object of JSON.
 - [`runner/`](runner/AGENTS.md): the runner of a pool: it claims attempts, starts each that it can where its pool runs turns, and hands back what it cannot run.
+- [`turn/`](turn/AGENTS.md): the scripted turn: a script that the program carries plays a turn in its host's place, reports it and ends it, and no agent runs.
 <!-- end generated map -->
 
 ## Language

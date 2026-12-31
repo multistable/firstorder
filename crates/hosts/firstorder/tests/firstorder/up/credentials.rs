@@ -26,7 +26,7 @@ pub(super) const ONE_TOKEN: &str = "DO $$ BEGIN
 END $$";
 
 /// Returns what the credentials file of `folder`'s user holds.
-fn held(folder: &Folder) -> CredentialsFile {
+pub(super) fn held(folder: &Folder) -> CredentialsFile {
     toml::from_str(&fs::read_to_string(folder.credentials()).unwrap()).unwrap()
 }
 

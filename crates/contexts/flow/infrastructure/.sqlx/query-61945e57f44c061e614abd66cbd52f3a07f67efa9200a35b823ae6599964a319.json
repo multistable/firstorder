@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE fleet SET\n            oldest_due_card = LEAST(\n                (\n                    SELECT min(due_at) FROM runs\n                    WHERE due_at <= timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'\n                ),\n                (\n                    SELECT min(GREATEST(runs.no_pool_at, pooled.made_at))\n                    FROM runs JOIN pooled ON pooled.org = runs.org\n                    WHERE runs.no_pool_at IS NOT NULL\n                )\n            ),\n            oldest_due_effect = (\n                SELECT min(GREATEST(due_at, try_ends_at)) FROM effects\n                WHERE kind = ANY($4)\n                AND GREATEST(due_at, try_ends_at) <= timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'\n            )\n        WHERE engine = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Int8",
+        "Int2Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "61945e57f44c061e614abd66cbd52f3a07f67efa9200a35b823ae6599964a319"
+}

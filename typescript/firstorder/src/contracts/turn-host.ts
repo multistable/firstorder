@@ -2,23 +2,84 @@
 // Written from `contracts/turn-host.json`, and never by hand, by:
 //     pnpm --dir typescript/firstorder run generate
 
+import type { CardView } from "./card-view.ts";
 import type { Class, Code, Refusal } from "./refusal.ts";
 
-export type { Class, Code, Refusal };
+export type { CardView, Class, Code, Refusal };
 
 /**
- * What the endpoints of a turn host take and answer, each a definition: `ReportCall` and `EndCall`, what `report` and `end` take; and, named for each endpoint, the whole answer that it writes: `OrderAnswered`, which holds the work order of the attempt that the turn host runs, `ReportAnswered` and `EndAnswered`, beside `Refused`, that of a request that was refused.
+ * What the endpoints of a turn host take and answer, each a definition: `ReportCall` and `EndCall`, what `report` and `end` take; and, named for each endpoint, the whole answer that it writes: `CardAnswered`, which holds the card that the turn works on, as `card-view.json` states a card, `ReportAnswered` and `EndAnswered`, beside `Refused`, that of a request that was refused.
  */
 export interface TurnHost {
   [k: string]: unknown;
 }
 
 /**
- * A work order as it came: an object kept whole, every field and their order, with whatever its reader does not know, which an order written again from what was read would lose. Its fields are kept, and not its bytes: a number may be written in another form, as `1.50` is as `1.5`, and one of more digits than the program holds is rounded. Which bytes of an order a signature covers is not settled, so nothing may be signed over an order's bytes yet. `contracts/work-order.json` states the shape 1, the one known today; an order of another shape is never guessed at.
+ * A card as the endpoint `GET /v1/orgs/{org}/turns/{card}/{turn}/card` answers it to a turn that works on it, with whom it names and how far it was read.
  */
-export interface HandedOrder {
-  [k: string]: unknown;
+export interface TurnCard {
+  /**
+   * The card, as the turn may read it. Every text of it stands without hidden text, so that a mark that says that one holds some speaks of the text as it was given. A text that has no such mark is told without it too.
+   */
+  card: CardView;
+  /**
+   * Everyone whom the card names by their actor, each once, in the order of their actors' ids.
+   */
+  people: OnCard[];
+  /**
+   * The number of the last line of the log that is about the card, as it was read.
+   */
+  through: Seq;
 }
+
+/**
+ * An actor's id: a person's, an agent's, an automation's or the platform's.
+ */
+export type ActorId = string;
+
+/**
+ * Whoever a card names, with their name and their parts on it.
+ */
+export interface OnCard {
+  /**
+   * Their actor, as the card names them.
+   */
+  actor: ActorId;
+  /**
+   * Their name. Absent where the policy in force lists no person of that actor.
+   */
+  name?: string;
+  /**
+   * Their parts on the card, in one order: reporter, engineer, owner, creator, holder. Empty for whoever only wrote on it, or settled or set something there.
+   */
+  parts: Part[];
+}
+
+/**
+ * What a person is to a card, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `reporter`: Asked for it. `engineer`: Answers for its work. `owner`: Answers for what it asks, and for whether the outcome is right. `creator`: Created it. `holder`: Holds it, so that no agent acts on it.
+ */
+export type Part = string;
+
+/**
+ * Each value of `Part` that its contract knows.
+ */
+export const PART_VALUES = [
+  "reporter",
+  "engineer",
+  "owner",
+  "creator",
+  "holder",
+] as const;
+
+/**
+ * A value of `Part` that its contract knows.
+ */
+export type KnownPart = (typeof PART_VALUES)[number];
+
+/**
+ * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
+ */
+export type Seq = number;
 
 /**
  * A command that can be run next.
@@ -70,7 +131,7 @@ export type Scalar = number | string;
 /**
  * The answer of a command that did what was asked.
  */
-export interface OrderAnswered {
+export interface CardAnswered {
   /**
    * Always true: the command did what was asked.
    */
@@ -88,7 +149,7 @@ export interface OrderAnswered {
   /**
    * What it answers.
    */
-  result: HandedOrder;
+  result: TurnCard;
   /**
    * What can be run next.
    */
@@ -182,11 +243,6 @@ export interface ReportAnswered {
 export type ToldEnding = "completed" | "stopped" | "failed" | "out_of_steps" | "out_of_money" | "over_deadline";
 
 /**
- * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
- */
-export type Seq = number;
-
-/**
  * What `end` takes: how the attempt ended, so that nothing of it runs.
  */
 export interface EndCall {
@@ -199,7 +255,7 @@ export interface EndCall {
    */
   spend: Spend;
   /**
-   * The last line (of the log) about the card that its session read, by its `seq`. Absent where it names none. One that is past what the program gave the attempt is taken as the last that it gave.
+   * The last line (of the log) about the card that its session read, by its `seq`. Absent where it names none. One that is past the start of its turn is taken as that start, the last that the program knows the attempt was given: nothing is kept of the later line that a read of the card tells.
    */
   read_through?: Seq;
 }

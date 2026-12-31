@@ -28,6 +28,11 @@ export interface Pool {
   pool: string;
 }
 
+/** The board, by its id. */
+export interface Board {
+  board: string;
+}
+
 /** The tag, by its id. */
 export interface Tag {
   tag: string;
@@ -36,6 +41,11 @@ export interface Tag {
 /** The command's key, which the caller makes at random for each command: 1 to 255 visible ASCII characters. The same command sent again under it is answered as it was the first time, and writes nothing. */
 export interface Key {
   key: string;
+}
+
+/** That there is no object of the id that the path names, as `*`: the request makes one, and is refused `already_exists` where there is one. */
+export interface IfNoneMatch {
+  ifNoneMatch: string;
 }
 
 /** The revision of the card that the caller read. The command is refused `stale` where the card is at another. */

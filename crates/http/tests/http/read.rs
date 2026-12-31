@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What is read of a request alike at every endpoint: its method, its token, its query, by the names that the endpoint reads, and its body up to the endpoint's limit.
+//! What is read of a request alike at every endpoint: its method, its token, that it makes an object, its query, by the names that the endpoint reads, and its body up to the endpoint's limit.
 
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::routing::MethodFilter;
-use firstorder_http::{Named, Stop, body, filter, query, shown};
+use firstorder_http::{Named, Stop, body, decoded, filter, makes, query, query_among, shown};
 use wire::Code;
 use wire::endpoints::Method;
 
@@ -58,6 +58,46 @@ fn a_token_is_shown_as_a_bearers_alone() {
         read,
         [Some("fo_laptop_1".to_owned()), None, None, None, None]
     );
+}
+
+/// A request says that it makes an object by `If-None-Match: *`, once, and in no other way: so one that would replace an object, or that says two things, makes none.
+///
+/// Scenario: the headers of a request hold `If-None-Match` as `*`; then they hold none; an etag in its place; `*` among etags; `*` twice, as two headers; `*` beside an `If-Match`; and an `If-Match` alone, of `*`.
+///
+/// Expected behavior:
+/// - the first says that it makes an object;
+/// - each other is refused `bad_request`, with the sentence and the fix that this test writes out.
+#[test]
+fn a_making_says_once_that_there_is_nothing_of_its_id() {
+    let (none_of, of) = (header::IF_NONE_MATCH, header::IF_MATCH);
+    let says = |headers: &[(&header::HeaderName, &'static str)]| {
+        let each = headers.iter();
+        let mut all = HeaderMap::new();
+        for (name, value) in each {
+            all.append(*name, HeaderValue::from_static(value));
+        }
+        makes(&all)
+    };
+
+    let made = says(&[(&none_of, "*")]);
+    let others = [
+        says(&[]),
+        says(&[(&none_of, "\"7d41c8\"")]),
+        says(&[(&none_of, "*, \"7d41c8\"")]),
+        says(&[(&none_of, "*"), (&none_of, "*")]),
+        says(&[(&none_of, "*"), (&of, "\"7d41c8\"")]),
+        says(&[(&of, "*")]),
+    ];
+
+    assert_eq!(made, Ok(()));
+    let refused = Stop::new(
+        Code::BadRequest,
+        "The request does not say that it makes an object and replaces none, as `If-None-Match: *` does, once and with no `If-Match`.",
+        "Send the request with the header `If-None-Match: *` and with no `If-Match`: this endpoint makes an object of an id that none has, and replaces none.",
+    );
+    for other in others {
+        assert_eq!(other, Err(refused.clone()));
+    }
 }
 
 /// Returns what `asked`, a query, gives an endpoint that reads `size`, a number in digits, and `tint`, any text but the empty one; or what it is told that it does wrong.
@@ -135,6 +175,59 @@ fn a_query_that_its_endpoint_does_not_read_is_refused_by_its_first_wrong() {
         ("size=7&size=7&shade=dark", twice),
     ] {
         assert_eq!(read(Some(asked)), Err(told(what)), "{asked}");
+    }
+}
+
+/// A query that another program wrote gives each name that is read its own value, passes over every other, and is refused by the names that are read alone.
+///
+/// Scenario: a reader of `size`, a number, reads a query that holds it between two names of the writer's own, one of them twice; one that holds none of its own; one that gives it twice, after another name; and one that gives it a value that is no number.
+///
+/// Expected behavior:
+/// - the first gives it its value, and the second gives it none;
+/// - the third and the fourth are refused by what they do wrong with it, in the reader's own words, which are no refusal of an endpoint's.
+#[test]
+fn a_query_of_another_programs_passes_over_the_names_that_are_not_read() {
+    let read = |asked: &str| {
+        let mut size: Option<u8> = None;
+        let names = [Named::new(
+            "size",
+            "number",
+            |value| value.parse().ok(),
+            &mut size,
+        )];
+        query_among(Some(asked), names, str::to_owned).map(|()| size)
+    };
+
+    assert_eq!(read("shade=dark&size=7&shade=light&iss"), Ok(Some(7)));
+    assert_eq!(read("shade=dark"), Ok(None));
+    assert_eq!(
+        read("shade=dark&size=7&size=7"),
+        Err("gives `size` more than once".to_owned())
+    );
+    assert_eq!(
+        read("size=many&shade=dark"),
+        Err("gives `size` a value that is no number".to_owned())
+    );
+}
+
+/// A value of a query is decoded as a browser's own encoder writes a text, and as nothing where it writes none.
+///
+/// Scenario: the values `4%2F0A-b_c`, `a+b%2Bc`, the empty one, `%C3%A9`, `100%`, and `%FF` are decoded.
+///
+/// Expected behavior:
+/// - each of the first five is the text that it writes: an escaped `/`, a space for a `+` and a plus for `%2B`, nothing, one letter of two bytes, and a `%` that escapes nothing as itself;
+/// - the last, which is no UTF-8, is none.
+#[test]
+fn a_value_is_decoded_as_a_browser_writes_a_text() {
+    for (value, text) in [
+        ("4%2F0A-b_c", Some("4/0A-b_c")),
+        ("a+b%2Bc", Some("a b+c")),
+        ("", Some("")),
+        ("%C3%A9", Some("\u{e9}")),
+        ("100%", Some("100%")),
+        ("%FF", None),
+    ] {
+        assert_eq!(decoded(value).as_deref(), text, "{value}");
     }
 }
 

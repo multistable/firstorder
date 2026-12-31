@@ -99,8 +99,8 @@ impl<'a> Said<'a> {
             | Event::GrantRevoked(_)
             | Event::OrgCreated(_)
             | Event::PolicyChanged(_)
-            | Event::IdentityLinked(_)
-            | Event::IdentityUnlinked(_) => Self::Nothing,
+            | Event::IdentityBound(_)
+            | Event::IdentityUnbound(_) => Self::Nothing,
         }
     }
 }

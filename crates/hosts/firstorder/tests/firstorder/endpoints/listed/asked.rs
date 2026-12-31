@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The list of the asks that wait for a person, as `serve` answers it and as the built program's `ask list` and `ask show` ask for it: its pages, what is so of the whole list beside them, and a query that it does not read. Whom an ask waits for, and whose words a caller is shown, are held over the use case, in the board's `views/asked.rs`.
+//! The list of the asks that wait for a person, as `serve` answers it and as the built program's `ask list` and `ask show` ask for it: its pages, what is so of the whole list beside them, that an ask leaves it once what it asked for is done, and a query that it does not read. Whom an ask waits for, and whose words a caller is shown, are held over the use case, in the board's `views/asked.rs`.
 
 use std::net::SocketAddr;
 
+use board_application::{Addressed, Doing, Sender, Sent, commit, judging};
 use serde_json::{Value, json};
+use wire::access::{Caller, Role, Surface};
+use wire::board::{ActorId, Command};
 
 use super::created;
-use crate::calls::{by, cards_of, http, pairs, served};
+use crate::calls::{by, cards_of, http, pairs, read, served};
 use crate::cards::served::commanded;
 use crate::policy::folder;
 use crate::schema::admitted;
-use crate::serve::{LOCAL, fresh};
+use crate::serve::{LOCAL, fresh, local};
 
 /// The schema of what the list of asks answers, as the repository holds it.
 const ASKS_PAGE: &str = include_str!("../../../../../../../contracts/asks-page.json");
@@ -114,6 +117,87 @@ async fn the_asks_that_wait_are_listed_a_page_at_a_time_until_each_is_answered()
         json!([[eleven, "Question 13?"], 2, ["ops"], null])
     );
     assert_eq!(said(&settled.1), json!([[twelve], 1, ["fo"], null]));
+}
+
+/// Does to the card `card` of `local` the command `name` with `args`, as `admin`, its first admin, at the page, on the database that `bound` is bound on, as the program's own commands are done: a laptop's token, which the program is called by here, does nothing that is a person's own act. Holds that it was done.
+async fn done(bound: &pg::Bound, admin: ActorId, card: u8, (name, args): (&str, Value)) {
+    let store = board_infrastructure::PostgresStore::new(bound.clone());
+    let access = access_infrastructure::PostgresStore::new(bound.clone());
+    let judging = judging(&store, &access, Doing::Sending).await.unwrap();
+    let command: Command =
+        serde_json::from_value(json!({ "command": name, "args": args })).unwrap();
+    let sender = Sender {
+        organisation: &LOCAL.parse().unwrap(),
+        caller: &Caller::Person {
+            actor: admin,
+            role: Role::Owner,
+            surface: Surface::Page,
+        },
+    };
+    let sent = Sent {
+        card: &Addressed::Id(id(card).parse().unwrap()),
+        command: &command,
+        key: &format!("{name}-{card}").parse().unwrap(),
+        expect: None,
+    };
+    let done = commit(&store, &access, &judging, &sender, &sent).await;
+    assert!(done.is_ok(), "{name}: {done:?}");
+}
+
+/// An ask whether to accept a card leaves the list once the card is accepted, and once it is declined, and an ask whether to sign it off once its check `signoff` is passed, though nobody answers either: and a question on the same card goes on waiting.
+///
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; its first admin creates the cards 1, 2 and 3 on `fo`, and puts to the reporter of each, themselves, the asks 11, whether to accept the card 1, 12, whether to accept the card 2, 13, whether to sign the card 3 off, and 14, a question on the card 1. They list what waits for them; at the page, they accept the card 1, decline the card 2 and pass the check `signoff` of the card 3, on the database that the program serves from; and they list what waits for them again.
+///
+/// Expected behavior:
+/// - the first list holds the four, in the order in which they were put;
+/// - the second is one that the contract admits, and holds the question alone, one in all.
+#[tokio::test]
+async fn an_ask_is_listed_until_the_act_that_it_asked_for() {
+    let test = fresh().await;
+    let policy = folder("asks acted", "OPS", "grace@example.com");
+    let server = served(&test, &policy, "asks acted", &[]);
+    let (listen, token) = (server.listen, server.token.clone());
+    for (n, title) in [(1, "First"), (2, "Second"), (3, "Third")] {
+        created(listen, &token, n, (title, "fo"), None);
+    }
+    for (card, n, kind) in [
+        (1, 11, "acceptance"),
+        (2, 12, "acceptance"),
+        (3, 13, "signoff"),
+        (1, 14, "question"),
+    ] {
+        let mut ask = ask(n, "reporter");
+        ask["kind"] = json!(kind);
+        sent(listen, &token, card, ("ask", &ask));
+    }
+    let view = read(listen, &token, &id(1)).1;
+    let admin: ActorId = serde_json::from_value(view["result"]["reporter"].clone()).unwrap();
+
+    let before = listed(listen, &token, "");
+    let bound = local(&test);
+    let signed = json!({ "check": "signoff", "subject": "card", "state": "passed" });
+    for (card, act) in [
+        (1, ("accept", json!({ "brief_revision": 1 }))),
+        (
+            2,
+            (
+                "decline",
+                json!({ "brief_revision": 1, "reason": "Nobody reads it." }),
+            ),
+        ),
+        (3, ("check", signed)),
+    ] {
+        done(&bound, admin, card, act).await;
+    }
+    let after = listed(listen, &token, "");
+    drop(server);
+    test.remove().await.unwrap();
+
+    let four = [11, 12, 13, 14].map(|n| format!("Question {n}?"));
+    assert_eq!(said(&before.1), json!([four, 4, ["fo"], null]));
+    assert_eq!(after.0, 200, "{}", after.1);
+    assert!(admitted(ASKS_PAGE, &after.1), "{}", after.1);
+    assert_eq!(said(&after.1), json!([["Question 14?"], 1, ["fo"], null]));
 }
 
 /// The program lists what waits for whom it runs as, lists the next page by the line that it offers, and shows one ask whole, with the line that answers it, and then with what was answered.

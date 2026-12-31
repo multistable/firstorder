@@ -4,7 +4,7 @@
 use wire::endpoints::{Endpoint, LIMIT, Takes, declared};
 
 use super::{filled, shown};
-use crate::calls::table::asked;
+use crate::calls::table::{asked, making};
 use crate::calls::{ASKED_FOR, BETA, Length, answer_once_asked, by, pairs, parsed, served};
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh};
@@ -28,6 +28,8 @@ enum Step {
     Command,
     /// The command's key.
     Key,
+    /// That it makes an object.
+    Makes,
     /// Its query.
     Query,
     /// The length that it states of its body.
@@ -52,13 +54,15 @@ struct Sent<'a> {
     token: Option<&'a str>,
     /// The key of its command.
     key: Option<&'a str>,
+    /// The header by which it says that it makes an object.
+    makes: Option<(&'static str, String)>,
     /// Its body.
     body: String,
 }
 
 impl Step {
     /// Every step, in the one order.
-    const ORDER: [Self; 11] = [
+    const ORDER: [Self; 12] = [
         Self::Path,
         Self::Token,
         Self::Organisation,
@@ -67,6 +71,7 @@ impl Step {
         Self::Bearer,
         Self::Command,
         Self::Key,
+        Self::Makes,
         Self::Query,
         Self::Length,
         Self::Body,
@@ -80,7 +85,7 @@ impl Step {
             Self::Token => (("401 not_signed_in", "shows no token of ours"), true),
             Self::Organisation => (("404 no_organisation", "names no organisation"), true),
             Self::Pool => match endpoint.takes {
-                Takes::Write(_) => (("422 bad_ref", "is no object's id"), names("{pool}")),
+                Takes::Make(_) => (("422 bad_ref", "is no object's id"), names("{pool}")),
                 Takes::Nothing | Takes::Command(_) | Takes::Call(_) => {
                     (("404 no_pool", "names no pool"), names("{pool}"))
                 }
@@ -92,12 +97,16 @@ impl Step {
                 ("422 bad_key", "holds no key"),
                 match endpoint.takes {
                     Takes::Command(_) => true,
-                    Takes::Nothing | Takes::Call(_) | Takes::Write(_) => false,
+                    Takes::Nothing | Takes::Call(_) | Takes::Make(_) => false,
                 },
+            ),
+            Self::Makes => (
+                ("422 bad_request", "does not say that it makes an object"),
+                making(endpoint.takes).is_some(),
             ),
             Self::Query => (
                 ("422 bad_request", "holds a name that the endpoint does not"),
-                !endpoint.query.is_empty(),
+                !endpoint.query.is_empty() || making(endpoint.takes).is_some(),
             ),
             Self::Length => (
                 ("422 bad_request", "The body holds more than 262144 bytes"),
@@ -122,6 +131,7 @@ impl Step {
             Self::Bearer => sent.token = Some(ended),
             Self::Command => sent.command = "frobnicate",
             Self::Key => sent.key = None,
+            Self::Makes => sent.makes = None,
             Self::Query => sent.query = "?newer=1",
             Self::Length => sent.body = " ".repeat(LIMIT + 1),
             Self::Body => "no JSON".clone_into(&mut sent.body),
@@ -143,14 +153,14 @@ fn read(answer: &str) -> (String, String) {
     )
 }
 
-/// Every endpoint reads a request in one order, and refuses it for the first step that it breaks: the text of its path, its token's text, the organisation that its path names, the id of the pool or the turn that it names, whose the token is and whether it has ended, the command's name, its key, its query, the length that it states of its body, and its body.
+/// Every endpoint reads a request in one order, and refuses it for the first step that it breaks: the text of its path, its token's text, the organisation that its path names, the id of the pool or the turn that it names, whose the token is and whether it has ended, the command's name, its key, that it makes an object, its query, the length that it states of its body, and its body.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there; the laptop, the pool and an attempt each have a live token and one that has ended; for each row of the table of the endpoints, and for each step that it has, one request is sent that breaks that step and every later one that the row has, of these: its body is no JSON; the body is a byte longer than the limit, and states so; its query holds a name that none does; it has no key; its command is none; its token has ended; its turn is another than its token's; its pool's id is none; its path names the organisation `beta`, which there is none of; it shows no token; its `{org}` is no text of UTF-8. A body is sent once the program asks for it.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, and a pool `main` is made there; the laptop, the pool and an attempt each have a live token and one that has ended; for each row of the table of the endpoints, and for each step that it has, one request is sent that breaks that step and every later one that the row has, of these: its body is no JSON; the body is a byte longer than the limit, and states so; its query holds a name that none does; it does not say that it makes an object; it has no key; its command is none; its token has ended; its turn is another than its token's; its pool's id is none; its path names the organisation `beta`, which there is none of; it shows no token; its `{org}` is no text of UTF-8. A body is sent once the program asks for it.
 ///
 /// Expected behavior:
 /// - each is refused for the step that comes first, by that step's status, code and sentence;
 /// - the program asks for the body of the one that breaks the last step alone, and of no other;
-/// - the endpoint that sends a command to a card takes nine of the eleven steps, the one that makes a pool and each that a pool's runner (of a pool) calls take seven, and so do a turn host's report and its end, the read of a work order takes five, and the read of the settings takes four.
+/// - the endpoint that sends a command to a card and the one that makes a pool take nine of the twelve steps, each that a pool's runner (of a pool) calls takes seven, and so do a turn host's report and its end, the read of a turn's card takes five, and the read of the settings takes four.
 #[tokio::test]
 async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
     let test = fresh().await;
@@ -175,6 +185,7 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
                 query: "",
                 token: Some(live.to(request.asks)),
                 key: request.key.as_deref(),
+                makes: making(request.takes),
                 body: request.body.clone(),
             };
             for (step, _) in steps[at..].iter().rev() {
@@ -191,6 +202,7 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
             );
             let mut headers = sent.token.map_or_else(Vec::new, |token| by(token, None));
             headers.extend(sent.key.map(|key| ("Idempotency-Key", key.to_owned())));
+            headers.extend(sent.makes);
             let answer = answer_once_asked(
                 server.listen,
                 (&request.method, &(path + sent.query)),
@@ -210,11 +222,11 @@ async fn every_endpoint_refuses_a_request_for_the_first_step_that_it_breaks() {
     assert_eq!(wrong, Vec::<String>::new());
     for held in [
         ("cards.comment", 9),
-        ("pools.make", 7),
+        ("pools.make", 9),
         ("pools.runner-claim", 7),
         ("turns.report", 7),
         ("turns.end", 7),
-        ("turns.order", 5),
+        ("turns.card", 5),
         ("settings.read", 4),
     ] {
         assert!(taken.contains(&(held.0.to_owned(), held.1)), "{taken:?}");

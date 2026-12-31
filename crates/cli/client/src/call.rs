@@ -4,7 +4,9 @@
 use std::num::NonZeroU32;
 
 use wire::board::{CardFilter, CardId, Command, CommandKey, Create, Seq};
-use wire::flow::{ClaimCall, RegisterCall, RetireCall, ReturnCall};
+use wire::flow::{
+    ClaimCall, EndCall, RegisterCall, ReportCall, RetireCall, ReturnCall, TurnNumber,
+};
 use wire::object::Id;
 use wire::{Code, Refusal};
 
@@ -89,10 +91,28 @@ pub enum Call<'a> {
         /// What the call says.
         call: &'a RetireCall,
     },
+    /// Makes the `report` of an attempt of `card`'s turn `turn`, as what runs that attempt does. Which attempt it is, the caller's token says.
+    Report {
+        /// The card.
+        card: CardId,
+        /// The turn.
+        turn: TurnNumber,
+        /// What the call says.
+        call: &'a ReportCall,
+    },
+    /// Makes the `end` of an attempt of `card`'s turn `turn`, as what ran that attempt does. Which attempt it is, the caller's token says.
+    End {
+        /// The card.
+        card: CardId,
+        /// The turn.
+        turn: TurnNumber,
+        /// What the call says.
+        call: &'a EndCall,
+    },
 }
 
 impl Call<'_> {
-    /// Returns what to do about this call where nothing answered it, or where what answered stood for a server that did not: a read is read again, and asks for no key; a create or a send is sent again under the same key, which it names, so that the server answers it from its receipt and writes it once; a call of a pool is made again as it was, and has no key, since the server tells it by what it says.
+    /// Returns what to do about this call where nothing answered it, or where what answered stood for a server that did not: a read is read again, and asks for no key; a create or a send is sent again under the same key, which it names, so that the server answers it from its receipt and writes it once; a call of a pool or of a turn is made again as it was, and has no key, since the server tells it by what it says.
     pub(crate) fn again(&self) -> String {
         match *self {
             Self::Read { card: _ } => "Read the card again once the server answers.".to_owned(),
@@ -123,10 +143,18 @@ impl Call<'_> {
             Self::Register { pool: _, call: _ }
             | Self::Claim { pool: _, call: _ }
             | Self::Return { pool: _, call: _ }
-            | Self::Retire { pool: _, call: _ } => {
-                "Make the same call again once the server answers: nothing is kept of it twice."
-                    .to_owned()
+            | Self::Retire { pool: _, call: _ }
+            | Self::Report {
+                card: _,
+                turn: _,
+                call: _,
             }
+            | Self::End {
+                card: _,
+                turn: _,
+                call: _,
+            } => "Make the same call again once the server answers: nothing is kept of it twice."
+                .to_owned(),
         }
     }
 }
@@ -134,7 +162,7 @@ impl Call<'_> {
 /// What to do about a refusal `bug`, a fault that the program met in itself, wherever the program words it: the client and the host alike.
 pub const REPORT: &str = "Report the refusal, with the line that ran the program.";
 
-/// Why a caller, the command line or a pool's runner, did not get what it asked: a refusal and what to do about it, as the server wrote them, or as the client says them where the server wrote none.
+/// Why a caller, the command line, a pool's runner or what runs a turn, did not get what it asked: a refusal and what to do about it, as the server wrote them, or as the client says them where the server wrote none.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Stop {
     /// The refusal.

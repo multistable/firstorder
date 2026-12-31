@@ -9,13 +9,13 @@ use firstorder_board_application::{Judging, Sender, Store, keep_policy_files, wh
 use serde_json::{Value, json};
 use wire::access::{At, Caller, OrganisationId, Permission, Role};
 use wire::board::{ActorId, BoardId};
-use wire::policy::{Policy, PolicyWhole};
+use wire::policy::PolicyWhole;
 use wire::{Code, Refusal};
 
 use crate::commit::code;
 use crate::given::{
-    Granted, ORGANISATION, board, caller, card, commit, create, files, first_owner, judging, key,
-    viewed,
+    Granted, ORGANISATION, board, caller, card, closed_board, commit, create, files, first_owner,
+    judging, key, viewed,
 };
 
 /// Returns the organisation of the tests.
@@ -112,22 +112,6 @@ async fn the_number_shown_is_the_last_kept() {
     assert_eq!(answered, [(1, one), (2, two.clone()), (2, two)]);
 }
 
-/// Returns a store that keeps the policy of the open board `main` and the closed board `vault`, with that policy as its callers are judged by it.
-async fn closing_vault() -> (Empty, Judging) {
-    let mut files = files(&["main", "vault"]);
-    let boards = files.remove("board.toml").unwrap();
-    assert_eq!(boards.matches("prefix = \"PB\"\n").count(), 1);
-    let boards = boards.replace("prefix = \"PB\"\n", "prefix = \"PB\"\nopen = false\n");
-    files.insert("board.toml".to_owned(), boards);
-    let judging = Judging {
-        boards: Policy::read(&files).unwrap().boards.board,
-        ..judging(&["main"])
-    };
-    let empty = Empty::create().await.unwrap();
-    keep_policy_files(&empty.store(), &files).await.unwrap();
-    (empty, judging)
-}
-
 /// Returns the boards of `judging` that `caller` reads: those on which access's check gives them `board.read`, on the grants that `access` holds.
 async fn boards_read(access: &Granted, judging: &Judging, caller: &Caller) -> Vec<BoardId> {
     let organisation = organisation();
@@ -180,7 +164,7 @@ async fn the_policy_is_shown_to_whoever_reads_each_of_its_files() {
         ("reporter", vault.clone(), Some("policy.read")),
         ("guest", vault, Some("policy.read")),
     ];
-    let (empty, judging) = closing_vault().await;
+    let (empty, judging) = closed_board(&["main", "vault"], "vault").await;
     let person = Caller::Laptop {
         actor: ActorId::numbered(0xe0ff),
         role: Role::Guest,
@@ -225,7 +209,7 @@ async fn the_policy_is_shown_to_whoever_reads_each_of_its_files() {
 /// - it reads no board, and the card is `no_card`.
 #[tokio::test]
 async fn an_automation_is_shown_the_whole_policy_and_given_no_card_by_it() {
-    let (empty, judging) = closing_vault().await;
+    let (empty, judging) = closed_board(&["main", "vault"], "vault").await;
     let (store, access) = (empty.store(), Granted::default());
     let automation = Caller::Automation {
         actor: ActorId::numbered(0xa001),

@@ -13,6 +13,8 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# The addresses at which a person signs in from a browser, which `serve` mounts.
+access-api.workspace = true
 access-application.workspace = true
 access-infrastructure.workspace = true
 # The credentials of the workload that the program is and the token that it logs in to its
@@ -83,6 +85,8 @@ toml = { version = "1.2.3", default-features = false, features = ["display", "pa
 # The program's log lines, and its one logger, which writes each as JSON to standard error.
 tracing.workspace = true
 tracing-subscriber.workspace = true
+# The scripted turn, which `main` plays where the program's first word asks for that role.
+turn.workspace = true
 # Each id drawn at random: the platform's actor's, the engine's among them, and those of an
 # organisation that a command makes, its first admin's and its first grant's.
 uuid = { version = "1.29.3", default-features = false }
