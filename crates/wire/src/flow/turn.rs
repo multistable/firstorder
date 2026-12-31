@@ -102,7 +102,7 @@ pub struct AttemptLost {
     pub spend: Option<Spend>,
 }
 
-/// The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it, where its writer names one: the engine names none yet.
+/// The payload of `turn.stopping`: the program asked a turn to stop. Its entry's `cause` names the line (of the log) that led to it, where its writer names one: the engine names the line that put the hold on the card, where a hold of turns stops the turn, and none where anything else does.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct TurnStopping {
     /// The turn.
