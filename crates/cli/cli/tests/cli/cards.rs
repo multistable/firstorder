@@ -41,7 +41,7 @@ fn answering<R: serde::Serialize>(result: R) -> Vec<u8> {
     serde_json::to_vec(&Envelope::answered("card", result, Vec::new())).unwrap()
 }
 
-/// Runs the words of `line` against `server`, with keys that make `k1`, and returns the exit status and the line printed, read as JSON. The tests of help and of the reader of words, beside this file, run their lines by it too.
+/// Runs the words of `line` against `server`, with keys that make `k1`, and returns the exit status and the line printed, read as JSON. The tests of help, of the reader of words and of `ask`, beside this file, run their lines by it too.
 pub(super) fn answered(line: &str, server: &Answering) -> (u8, Value) {
     let program = Program {
         transport: server,

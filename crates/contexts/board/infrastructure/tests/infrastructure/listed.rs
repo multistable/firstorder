@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The list of cards on Postgres, held to each clause of its port's suite that lists them, as the callers' database role; and what only Postgres shows of what a card's row keeps for a list: that a replay holds each of its columns to the card's lines, that a run of the migrations gives them to the cards that a release before kept, what becomes of them where a card holds a line that this program does not read, and that the unit that writes them waits for no unit that holds the card's board; and, in `plans`, by which index a long list is read.
+//! The list of cards on Postgres, held to each clause of its port's suite that lists them, as the callers' database role; and what only Postgres shows of what a card's row keeps for a list: that a replay holds each of its columns to the card's lines, that a run of the migrations gives them to the cards that a release before kept, what becomes of them where a card holds a line that this program does not read, and that the unit that writes them waits for no unit that holds the card's board; in `plans`, by which index a long list is read; and, in `asked`, the list of asks, which reads the same rows.
 
+mod asked;
 mod plans;
 
 use std::num::NonZeroU16;
@@ -93,16 +94,16 @@ async fn rows(empty: &Empty) -> Vec<String> {
 
 /// A replay names each card of which one column that a list reads was moved off its lines, whichever the column, and one whose columns are all gone.
 ///
-/// Scenario: fourteen cards are created on `main`, and the log is replayed. Then, by hand, one column that a list reads is moved on each of the first eleven, another on each: which line created it, its title, its type, its role, since when it stands there, its holder, its owner, its reporter, its engineer, its tags and whether it is open; every one of them is emptied on the card 12; and on the card 13 the time since when it stands in its role is made one that microseconds do not count. The log is replayed again.
+/// Scenario: fifteen cards are created on `main`, and the log is replayed. Then, by hand, one column that a list reads is moved on each of the first eleven, another on each: which line created it, its title, its type, its role, since when it stands there, its holder, its owner, its reporter, its engineer, its tags and whether it is open; every one of them, and the asks that wait on it, is emptied on the card 12; on the card 13 the time since when it stands in its role is made one that microseconds do not count; and on the card 14 the asks that wait are moved, to say that its first line put one for nobody. The log is replayed again.
 ///
 /// Expected behavior:
 /// - the first replay finds no drift;
-/// - the second names the cards 1 to 13, and not the card 14.
+/// - the second names the cards 1 to 14, and not the card 15.
 #[tokio::test]
 async fn a_replay_finds_each_column_that_a_list_reads_and_that_was_moved_off_its_cards_lines() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
-    created_to(&store, 14).await;
+    created_to(&store, 15).await;
 
     let kept = store.replay().await;
     empty
@@ -120,8 +121,9 @@ async fn a_replay_finds_each_column_that_a_list_reads_and_that_was_moved_off_its
             UPDATE cards SET open = NOT open WHERE number = 11;
             UPDATE cards SET created = NULL, title = NULL, type = NULL, role = NULL,
                 since = NULL, holder = NULL, owner = NULL, reporter = NULL, engineer = NULL,
-                tags = NULL, open = NULL WHERE number = 12;
-            UPDATE cards SET since = 'infinity' WHERE number = 13;",
+                tags = NULL, open = NULL, asks = NULL WHERE number = 12;
+            UPDATE cards SET since = 'infinity' WHERE number = 13;
+            UPDATE cards SET asks = '[{\"line\":14,\"for\":[]}]' WHERE number = 14;",
         )
         .await
         .unwrap();
@@ -130,14 +132,15 @@ async fn a_replay_finds_each_column_that_a_list_reads_and_that_was_moved_off_its
 
     let replayed = |drifted| {
         Ok(Replay {
-            cards: 14,
+            cards: 15,
             newer: 0,
-            lines: 14,
+            lines: 15,
             drifted,
+            unread: Vec::new(),
         })
     };
     assert_eq!(kept, replayed(Vec::new()));
-    assert_eq!(moved, replayed((1..=13).map(card).collect()));
+    assert_eq!(moved, replayed((1..=14).map(card).collect()));
 }
 
 /// An instant that microseconds do not count, in the log or in a card's row, keeps its own card from a list at the most, and fails no list and no run of the migrations.
@@ -159,7 +162,7 @@ async fn an_instant_past_what_microseconds_count_keeps_its_own_card_alone_from_a
             UPDATE cards SET since = 'infinity' WHERE number = 2;
             UPDATE cards SET created = NULL, title = NULL, type = NULL, role = NULL,
                 since = NULL, holder = NULL, owner = NULL, reporter = NULL, engineer = NULL,
-                tags = NULL, open = NULL WHERE number IN (1, 3);",
+                tags = NULL, open = NULL, asks = NULL WHERE number IN (1, 3);",
         )
         .await
         .unwrap();
@@ -185,7 +188,7 @@ async fn an_instant_past_what_microseconds_count_keeps_its_own_card_alone_from_a
 
 /// A run of the board's migrations gives each card that a release before kept what a list tells of it, of every organisation and past the cards that one transaction takes, and leaves a card that holds a line that this program does not read.
 ///
-/// Scenario: 203 cards are created on `main`, in the organisation of the tests, and one in `beta`; by hand, the card 202 is given a line of a kind that this program does not know, and the payload of the card 203's line is spoilt; each card's row is read. Then the database is brought back to the shape before the columns that a list reads: they are dropped, and their migration is taken out of the history. The board's migrations are run, each card's row is read, and they are run again.
+/// Scenario: 203 cards are created on `main`, in the organisation of the tests, and one in `beta`; by hand, the card 202 is given a line of a kind that this program does not know, and the payload of the card 203's line is spoilt; each card's row is read. Then the database is brought back to the shape before the columns that a list reads and the asks that wait: they are dropped, and their two migrations are taken out of the history. The board's migrations are run, each card's row is read, and they are run again.
 ///
 /// Expected behavior:
 /// - both runs end well;
@@ -212,11 +215,13 @@ async fn a_run_of_the_migrations_gives_the_cards_kept_before_what_a_list_tells_o
         .kept(
             "ALTER TABLE cards DROP COLUMN created, DROP COLUMN title, DROP COLUMN type,
                 DROP COLUMN role, DROP COLUMN since, DROP COLUMN holder, DROP COLUMN owner,
-                DROP COLUMN reporter, DROP COLUMN engineer, DROP COLUMN tags, DROP COLUMN open",
+                DROP COLUMN reporter, DROP COLUMN engineer, DROP COLUMN tags, DROP COLUMN open,
+                DROP COLUMN asks",
         )
         .await
         .unwrap();
     empty.take_out_the_migration(13).await.unwrap();
+    empty.take_out_the_migration(16).await.unwrap();
 
     let first = migrate(empty.database(), TestDatabase::ROLES).await;
     let after = rows(&empty).await;

@@ -23,7 +23,7 @@ mod tag;
 mod replay {
     mod replayed;
 
-    pub use replayed::{Drifted, Replayed, drifted};
+    pub use replayed::{DriftedCard, ReplayFound, Replayed, UnreadLine};
 }
 
 /// The plan: a project's brief, its criteria, pieces, milestones and decisions (of a plan), and how it is read. Its files stand in `src/board/plan/`, for the reason that the views' do. Its types are named under its own path, since a plan's piece is a piece in the widened sense, and `wire::board::Piece` is a split's.
@@ -46,9 +46,11 @@ pub mod plan {
 
 /// The views: what an endpoint answers of a thing, folded from its lines. Their files stand in `src/board/view/`, and it has no file of its own, since this folder holds as many files as a folder may.
 mod view {
+    mod asked;
     mod card;
     mod listed;
 
+    pub use asked::{AskedCard, AsksPage, ListedAsk, UnreadableAsk, UnreadableWhy, Waiting};
     pub use card::{
         AskView, BriefView, CardView, CheckView, ClosedView, CommentView, Gate, Settling, Standing,
     };
@@ -84,10 +86,11 @@ pub use line::{GREATEST_EXACT, PolicyNumber, Seq, Spot, Via};
 pub use link::{Link, LinkAdded, LinkRemoved, Target, Unlink};
 pub use moves::{Accept, CardAccepted, CardDeclined, CardMoved, Decline, Grounds, Move, Why};
 pub use receipt::{Committed, Receipt};
-pub use replay::{Drifted, Replayed, drifted};
+pub use replay::{DriftedCard, ReplayFound, Replayed, UnreadLine};
 pub use role::Role;
 pub use tag::{Tag, TagAdded, TagRemoved, Untag};
 pub use view::{
-    AskView, BriefView, CardFilter, CardView, CardsPage, CheckView, ClosedView, ColumnCount,
-    CommentView, Gate, ListedCard, Settling, Standing,
+    AskView, AskedCard, AsksPage, BriefView, CardFilter, CardView, CardsPage, CheckView,
+    ClosedView, ColumnCount, CommentView, Gate, ListedAsk, ListedCard, Settling, Standing,
+    UnreadableAsk, UnreadableWhy, Waiting,
 };

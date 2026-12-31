@@ -28,10 +28,15 @@ fn object(status: u16, body: &str) -> (u16, String, String) {
     (status, "application/json".to_owned(), body.to_owned())
 }
 
-/// Returns what [`read`] gives of the answer to the command `edit`, sent to the card 1 of `acme`, which `stop` refused.
-async fn stopped(stop: Stop) -> (u16, String, String) {
+/// Returns what a request asks that sends the command `edit` to the card 1 of `acme`.
+fn edit() -> Asked {
     let uri = Uri::from_static("/v1/orgs/acme/cards/1/edit");
-    read(refused(&Asked::new("edit", COMMAND_AT, &uri), stop)).await
+    Asked::new("edit", COMMAND_AT, &uri)
+}
+
+/// Returns what [`read`] gives of the answer to the command [`edit`], which `stop` refused.
+async fn stopped(stop: Stop) -> (u16, String, String) {
+    read(refused(&edit(), stop)).await
 }
 
 /// A result is answered 200, in the envelope that every command answers.
@@ -42,7 +47,7 @@ async fn stopped(stop: Stop) -> (u16, String, String) {
 /// - the answer is 200, and its one object of JSON says that `edit` did what was asked, with the result, and nothing to run next.
 #[tokio::test]
 async fn a_result_is_answered_in_the_envelope() {
-    let answer = read(answered("edit", json!({ "revision": 2 })).unwrap()).await;
+    let answer = read(answered(&edit(), json!({ "revision": 2 })).unwrap()).await;
 
     let body = r#"{"ok":true,"command":"edit","result":{"revision":2},"next_actions":[]}"#;
     assert_eq!(answer, object(200, body));
@@ -106,7 +111,7 @@ async fn a_page_is_answered_as_lines() {
 async fn an_answer_that_does_not_write_is_a_bug() {
     let unnamed = BTreeMap::from([((1, 2), 3)]);
 
-    let result = answered("edit", &unnamed).unwrap_err();
+    let result = answered(&edit(), &unnamed).unwrap_err();
     let page = lines(&[BTreeMap::new(), unnamed]).unwrap_err();
     let answer = stopped(result.clone()).await;
 

@@ -138,9 +138,9 @@ impl Kept {
             u32::try_from(committed.seqs.len()).unwrap();
     }
 
-    /// Returns what `dev replay` answers of what was kept: the cards, the lines and none newer.
+    /// Returns what `dev replay` answers of what was kept: the one organisation, the cards, the lines and none newer.
     fn replayed(&self) -> Value {
-        json!({"cards": self.cards.len(), "lines": self.seqs.len(), "newer": 0})
+        json!({"organisations": 1, "cards": self.cards.len(), "lines": self.seqs.len(), "newer": 0})
     }
 }
 
@@ -244,7 +244,7 @@ async fn checked(
 ///
 /// Expected behavior:
 /// - after each kill the program, started again, says where it listens and is ready, with no step by hand;
-/// - `dev replay`, run then, exits 0, and answers as many cards and lines as were kept at the kill: every call that the program answered, and those that nothing answered that the log's head shows it kept;
+/// - `dev replay`, run then, exits 0, and answers one organisation, with as many cards and lines as were kept at the kill: every call that the program answered, and those that nothing answered that the log's head shows it kept;
 /// - each call that nothing answered, sent again under its key, commits, so that it had kept it whole or nothing of it; each that it answered, sent again, answers the same;
 /// - last, every card reads at a revision of as many lines as were kept of it;
 /// - at every kill, calls had been sent that the program had not yet answered: no kill fell while the writers waited.

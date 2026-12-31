@@ -6,18 +6,15 @@
 use axum::Router;
 use axum::extract::Request;
 use axum::response::Response;
-use firstorder_http::{ELSEWHERE, Stop, answered, body, bug, shown};
+use firstorder_http::{Asked, ELSEWHERE, Stop, answered, body, bug, ended, endpoint, shown};
 use flow_application::{Failure, MakingAsked, NoBearer, PoolMaker, laptop_token_at};
 use wire::Code;
 use wire::access::OrganisationId;
 use wire::endpoints::{LIMIT, POOL_AT};
 use wire::object::{Id, PoolSpec};
 
+use crate::Named;
 use crate::http::{json, unlooked, unread};
-use crate::{Named, endpoint};
-
-/// The endpoint's name, which its answer's envelope says.
-const MAKE: &str = "make";
 
 /// What to do about a body that is not the making of a pool.
 const FIELDS: &str = "Send the pool's `spec` as JSON, `{}` for a pool of one slot of each kind, as the contract `contracts/pools.json` states it.";
@@ -28,13 +25,17 @@ where
     C: PoolMaker + 'static,
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
 {
-    endpoint(POOL_AT, MAKE, unread, move |named, request| {
-        made(named, request, makers)
-    })
+    endpoint(
+        POOL_AT,
+        |_| "make",
+        unread,
+        move |asked, named, request| ended(asked.clone(), made(asked, named, request, makers)),
+    )
 }
 
-/// Makes the pool that a path names, by the second of its two texts, as the body of `request` writes it, on what `makers` gives for the organisation, which the first names, and returns its answer.
+/// Makes the pool that a path names, by the second of its two texts, as the body of `request` writes it, on what `makers` gives for the organisation, which the first names, and returns the answer to what was `asked`.
 async fn made<C: PoolMaker>(
+    asked: Asked,
     (organisation, pool): Named,
     request: Request,
     makers: impl Fn(&OrganisationId) -> C,
@@ -50,13 +51,13 @@ async fn made<C: PoolMaker>(
     let actor = actor
         .map_err(|failure| unlooked(&failure))?
         .map_err(unsigned)?;
-    let body = json(MAKE, &body(&head.headers, sent, LIMIT).await?, FIELDS)?;
+    let body = json(&asked, &body(&head.headers, sent, LIMIT).await?, FIELDS)?;
     let spec = PoolSpec::written(&pool, &body).map_err(|refusal| {
         let fix = "Mend each place that `details` names, as the contract `contracts/pools.json` states it, and send the whole again.";
         Stop::of(*refusal, fix)
     })?;
     match maker.make(actor, &pool, spec).await {
-        Ok(MakingAsked::Made(made)) => answered(MAKE, made),
+        Ok(MakingAsked::Made(made)) => answered(&asked, made),
         Ok(MakingAsked::Kept) => Err(Stop::new(
             Code::AlreadyExists,
             "The organisation has a pool of this id already, which stays as it is, and its token with it.",

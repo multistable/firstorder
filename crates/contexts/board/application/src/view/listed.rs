@@ -51,14 +51,13 @@ pub async fn list_cards<S: Store, A: Grants<S::Unit>>(
         after,
         limit,
     } = asked;
-    let most = limit.map_or(Page::<()>::MOST, |limit| limit.min(Page::<()>::MOST));
-    let reader = reader(store, access, judging, sender, filter.board.as_ref()).await?;
+    let (most, read) = most(*limit);
+    let boards = filter.board.as_ref().map_or(Boards::Shown, Boards::Named);
+    let reader = reader(store, access, judging, sender, boards).await?;
     // Whoever reads none of what they ask for is answered with no read of the cards, so that no store is asked for a board by a name that the policy does not state, which may be a text that the store cannot hold.
     let kept = if reader.reads_none() {
         ListedCards::default()
     } else {
-        // One more than the page holds, so that it says whether more stand.
-        let read = NonZeroU16::MIN.saturating_add(u16::try_from(most).unwrap_or(u16::MAX));
         store
             .listed(&reader, filter, *after, read)
             .await
@@ -89,21 +88,35 @@ pub async fn list_cards<S: Store, A: Grants<S::Unit>>(
 /// What a page that lists no card, and that was asked after none, says.
 const NONE: &str = "No open card that the caller may see is among those that were asked for.";
 
-/// Returns `sender` as the reader of a list, with what they read of each board that `judging` states, by what the check says once for each: of the board `named` alone where it is given, and else of every board but those that the policy hides.
+/// Which boards of the policy a list is of.
+#[derive(Clone, Copy, Debug)]
+pub(super) enum Boards<'a> {
+    /// The one that is named, though the policy hides it.
+    Named(&'a BoardId),
+    /// Every one but those that the policy hides.
+    Shown,
+    /// Every one, those that the policy hides among them.
+    Every,
+}
+
+/// Returns `sender` as the reader of a list, with what they read of each board that `judging` states and that `of` holds, by what the check says once for each.
 ///
 /// # Errors
 ///
 /// As [`list_cards`] says.
-async fn reader<S: Store, A: Grants<S::Unit>>(
+pub(super) async fn reader<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
     judging: &Judging,
     sender: &Sender<'_>,
-    named: Option<&BoardId>,
+    of: Boards<'_>,
 ) -> Result<ListReader, Box<Refusal>> {
     let asking = asking(judging, sender);
-    let boards = judging.boards.iter();
-    let boards = boards.filter(|board| named.map_or(!board.hidden, |named| board.id == *named));
+    let boards = judging.boards.iter().filter(|board| match of {
+        Boards::Named(named) => board.id == *named,
+        Boards::Shown => !board.hidden,
+        Boards::Every => true,
+    });
     let boards: Vec<&BoardId> = boards.map(|board| &board.id).collect();
     // The unit writes nothing, and is dropped.
     let unit = store.begin().await.map_err(read_failed)?;
@@ -164,7 +177,14 @@ fn column(counted: Counted) -> ColumnCount {
     }
 }
 
-/// Returns `cards`, a count, as a page says it: one past its number is said as the most that it holds.
-fn whole(cards: u64) -> u32 {
-    u32::try_from(cards).unwrap_or(u32::MAX)
+/// Returns `counted`, how many a store counts, as a page says it: one past its number is said as the most that it holds.
+pub(super) fn whole(counted: u64) -> u32 {
+    u32::try_from(counted).unwrap_or(u32::MAX)
+}
+
+/// Returns how many a page that is asked for `limit` things holds at the most, and how many its store is asked for, one more, so that the page says whether more stand.
+pub(super) fn most(limit: Option<usize>) -> (usize, NonZeroU16) {
+    let most = limit.map_or(Page::<()>::MOST, |limit| limit.min(Page::<()>::MOST));
+    let read = NonZeroU16::MIN.saturating_add(u16::try_from(most).unwrap_or(u16::MAX));
+    (most, read)
 }

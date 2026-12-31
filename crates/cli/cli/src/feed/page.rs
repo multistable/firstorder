@@ -3,14 +3,14 @@
 //!
 //! The endpoint takes no limit, and gives more items than a caller may want to read at once, so the limit is the leaf's own: the client keeps as many items as it says, and the end says after which of them the next page begins.
 
-use client::{Client, Read, Stop};
-use wire::board::{CardId, Seq};
+use client::{Client, Read};
+use wire::board::Seq;
 use wire::log::{FeedEnd, FeedPage, FeedWhy};
 use wire::{Effect, Envelope, Level, NextAction, Open};
 
-use crate::answers::{Answer, Program, misread};
+use crate::answers::{Answer, Program, ended, misread};
+use crate::card::by_id;
 use crate::commands::Command;
-use crate::describe::offered;
 use crate::words::{Flag, Form, Given, LIMIT, Places, Written, limit_of};
 
 /// A page of the feed.
@@ -56,35 +56,9 @@ fn answer(
         return misread(&FEED, &AFTER.unread("--after"));
     }
     let client = Client::new(program.transport);
-    let page = card(&client, given.value("--card"))
+    let page = by_id(&client, given.value("--card"))
         .and_then(|card| client.feed(after.flatten(), card, limit));
-    let answered = match page {
-        Ok(page) => {
-            let next = following(&page.end.value, given).into_iter().collect();
-            Envelope::answered(&FEED.line(), page, next)
-        }
-        Err(stop) => {
-            let Stop { refusal, fix } = *stop;
-            let next = offered(&refusal, Some(FEED.again(given)));
-            Envelope::passed(&FEED.line(), refusal, fix, next)
-        }
-    };
-    answered.with_args(FEED.args(given))
-}
-
-/// Returns the id of the card that `named`, the value of `--card`, names, where it is given: the id itself, or, for a key, the id of the card that `client` reads by it, since the feed's endpoint takes an id alone.
-///
-/// # Errors
-///
-/// As [`Client::card`].
-fn card(client: &Client<'_>, named: Option<&str>) -> Result<Option<CardId>, Box<Stop>> {
-    let Some(named) = named else {
-        return Ok(None);
-    };
-    if let Ok(id) = named.parse() {
-        return Ok(Some(id));
-    }
-    client.card(named).map(|card| Some(card.value.id))
+    ended(&FEED, given, page, |page| following(&page.end.value, given))
 }
 
 /// Returns the line that reads the page after the one that ended as `end` says, of the card and with the limit that `given` gave: the lines past a limit, or, where the log held no more, those written since. None where the end names no line, or its reason is a newer server's, of which this program does not know what comes next.

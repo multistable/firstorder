@@ -4,8 +4,8 @@
 use std::num::{NonZeroU16, NonZeroU32};
 use std::str::FromStr as _;
 
-use board_domain::Card;
 use board_domain::chain::LineDigest;
+use board_domain::{Card, Listed, WaitingAsk, waiting};
 use board_ports::{Failure, Read};
 use jiff::Timestamp;
 use pg::Transaction;
@@ -128,16 +128,33 @@ pub(crate) const fn creation(event: &Event) -> Option<&CardCreated> {
     None
 }
 
+/// A card as its lines fold, with what its row keeps of it for a list of cards and for one of asks.
+pub(crate) struct FoldedCard {
+    /// The card.
+    pub(crate) card: Card,
+    /// What a list of cards tells of it.
+    pub(crate) listed: Listed,
+    /// Its asks that are not settled, each with whom it waits for.
+    pub(crate) asks: Vec<WaitingAsk>,
+}
+
 /// What a card's lines fold into, by themselves.
 pub(crate) enum Folded {
-    /// The card.
-    Card(Box<Card>),
-    /// Nothing: this line, the first that this program cannot read, is among them.
+    /// The card, with what its row keeps of it for the lists.
+    Card(Box<FoldedCard>),
+    /// Nothing: this line, which a newer program wrote, is the first of them that this program cannot read.
     Newer {
         /// Its kind.
         kind: String,
         /// The shape of its kind that it was written in.
         v: NonZeroU16,
+    },
+    /// Nothing: a line that does not read is the first of them that this program cannot read.
+    Unread {
+        /// That line.
+        first: Unread,
+        /// Whether a newer program wrote a line after it.
+        newer: bool,
     },
 }
 
@@ -145,10 +162,13 @@ pub(crate) enum Folded {
 ///
 /// # Errors
 ///
-/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Corrupt`] where the lines make no card, or where `board` is no board's id.
+/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read, with that board, where it is one's id; [`Failure::Corrupt`] where the lines make no card, or where `board` is no board's id.
 pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Failure> {
-    match folded(rows)? {
-        Some(Folded::Card(card)) => Ok(Read::Card(card)),
+    match folded(rows.into_iter().map(parsed)) {
+        Some(Folded::Card(folded)) => Ok(Read::Card(Box::new(folded.card))),
+        Some(Folded::Unread { first, newer: _ }) => {
+            Err(first.failed(BoardId::from_str(board).ok()))
+        }
         Some(Folded::Newer { kind, v }) => Ok(Read::Newer {
             board: BoardId::from_str(board).map_err(|_| {
                 Failure::Corrupt(format!(
@@ -164,42 +184,61 @@ pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Fail
     }
 }
 
-/// Folds `rows`, a card's lines in the order of its revisions, as [`fold`] does. None where they make no card.
-///
-/// # Errors
-///
-/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read.
-pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Failure> {
-    let mut entries = Vec::with_capacity(rows.len());
-    for row in rows {
-        match readable(row)? {
-            Readable::Entry(entry) => entries.push(*entry),
-            Readable::Newer { kind, v } => return Ok(Some(Folded::Newer { kind, v })),
+/// Folds `lines`, a card's in the order of its revisions, each as [`parsed`] read it, for each that folds them: a read of the card and its lock, by [`fold`], the unit that writes the card's row and the replay. None where they make no card.
+pub(crate) fn folded(lines: impl IntoIterator<Item = Result<Readable, Unread>>) -> Option<Folded> {
+    let (mut entries, mut unread) = (Vec::new(), None);
+    for line in lines {
+        match line {
+            Ok(Readable::Entry(entry)) => entries.push(*entry),
+            Ok(Readable::Newer { kind, v }) => {
+                return Some(match unread {
+                    None => Folded::Newer { kind, v },
+                    Some(first) => Folded::Unread { first, newer: true },
+                });
+            }
+            Err(line) => unread = unread.or(Some(line)),
         }
     }
-    Ok(board_domain::replay(&entries).map(|folded| Folded::Card(Box::new(folded))))
+    if let Some(first) = unread {
+        return Some(Folded::Unread {
+            first,
+            newer: false,
+        });
+    }
+    board_domain::listed(&entries).map(|(card, listed)| {
+        let asks = waiting(&card, &entries);
+        Folded::Card(Box::new(FoldedCard { card, listed, asks }))
+    })
 }
 
 /// A row that does not read as a line, and is of no newer program's: what may be said of it, and nothing of its text.
 pub(crate) struct Unread {
     /// Its number in the whole log, as its column holds it.
-    seq: i64,
+    pub(crate) seq: i64,
     /// Its event's kind.
     pub(crate) kind: String,
 }
 
-/// Reads `row` as [`parsed`] does, for a caller that a line which does not read stops.
+impl Unread {
+    /// Returns the failure of a call that the line stops, which folds a card whose row holds `board`, or folds none, or one whose row holds no board's id.
+    fn failed(&self, board: Option<BoardId>) -> Failure {
+        Failure::Unread(board_ports::Unread {
+            board,
+            sentence: format!(
+                "The line {} of the log does not read as a line of `{}`.",
+                self.seq, self.kind
+            ),
+        })
+    }
+}
+
+/// Reads `row` as [`parsed`] does, for a caller that a line which does not read stops, and that folds no card.
 ///
 /// # Errors
 ///
 /// [`Failure::Unread`] where it is of a kind and a shape that this program knows, and does not read.
 pub(crate) fn readable(row: Row) -> Result<Readable, Failure> {
-    parsed(row).map_err(|unread| {
-        Failure::Unread(format!(
-            "The line {} of the log does not read as a line of `{}`.",
-            unread.seq, unread.kind
-        ))
-    })
+    parsed(row).map_err(|unread| unread.failed(None))
 }
 
 /// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole, or absent from a line that names no card.

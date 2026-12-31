@@ -46,6 +46,12 @@ impl Asked {
         }
     }
 
+    /// Returns the command, as the answer's envelope names it.
+    #[must_use]
+    pub fn command(&self) -> &str {
+        &self.command
+    }
+
     /// Returns where the endpoint is mounted.
     #[must_use]
     pub const fn at(&self) -> Address {
@@ -132,13 +138,13 @@ pub fn nowhere(method: &Method, uri: &Uri, fix: &str) -> Response {
     stopped(&asked, Stop::new(Code::BadRequest, &message, fix))
 }
 
-/// Returns the answer of `command`, which gives `result`: 200, and the envelope.
+/// Returns the answer of what was `asked`, which gives `result`: 200, and the envelope.
 ///
 /// # Errors
 ///
 /// `bug` where `result` does not write as JSON.
-pub fn answered<R: Serialize>(command: &str, result: R) -> Result<Response, Stop> {
-    let envelope = Envelope::answered(command, result, Vec::new());
+pub fn answered<R: Serialize>(asked: &Asked, result: R) -> Result<Response, Stop> {
+    let envelope = Envelope::answered(&asked.command, result, Vec::new());
     let text = serde_json::to_vec(&envelope).map_err(|_| unwritten())?;
     Ok(response(StatusCode::OK, JSON, text))
 }

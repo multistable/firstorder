@@ -13,6 +13,7 @@ use serde_json::Value;
 use uuid::Uuid;
 
 use crate::board::{ActorId, BoardId, id, slug_id};
+use crate::open::another_field;
 use crate::sample::Sample;
 use crate::{Code, Grows, Open, Refusal};
 
@@ -65,13 +66,6 @@ impl Grows for At {
     fn another(value: &Value) -> bool {
         value.is_string() || another_field(value, "board")
     }
-}
-
-/// Whether `value` is one field, whose name is not `known`, the one name that this program knows.
-fn another_field(value: &Value, known: &str) -> bool {
-    value
-        .as_object()
-        .is_some_and(|fields| fields.len() == 1 && !fields.contains_key(known))
 }
 
 /// Whom a grant gives its role to, from a set that may grow, written as one field named for the case: a member (of an organisation), by their actor's id, alone today.

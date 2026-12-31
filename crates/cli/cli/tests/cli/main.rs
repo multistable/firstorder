@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The commands, as a caller meets them.
 
+/// The commands that read the asks that wait, whose leaves' files stand in `src/asked/`.
+#[cfg(test)]
+mod asked {
+    mod list;
+    mod show;
+}
 #[cfg(test)]
 mod cards;
 #[cfg(test)]

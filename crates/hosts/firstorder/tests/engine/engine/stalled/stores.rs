@@ -13,8 +13,8 @@ use std::sync::{Arc, Mutex};
 use board_application::Read;
 use board_ports::{
     Arrival, ArrivalNumber, Chained, Facts, Failure as Board, Followed, KeptArrival, KeptObject,
-    KeptPolicy, KeptReceipt, Line, ListReader, ListedCards, Locking, Paged, PolicyAndObject,
-    PolicyAndObjects, Replay, Wanted,
+    KeptPolicy, KeptReceipt, Line, ListReader, ListedAsks, ListedCards, Locking, Paged,
+    PolicyAndObject, PolicyAndObjects, Replay, Wanted,
 };
 use flow_application::{KeptAttempt, OfferTo};
 use flow_ports::Failure as Flow;
@@ -281,6 +281,17 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
     ) -> Result<ListedCards, Board> {
         let acting = self.store.listed(reader, filter, after, limit);
         self.stall.through("listed", acting).await
+    }
+
+    async fn asks(
+        &self,
+        reader: &ListReader,
+        card: Option<CardId>,
+        after: Option<Seq>,
+        limit: NonZeroU16,
+    ) -> Result<ListedAsks, Board> {
+        let acting = self.store.asks(reader, card, after, limit);
+        self.stall.through("asks", acting).await
     }
 
     async fn follow(&self, after: Option<Seq>, limit: NonZeroU16) -> Result<Followed, Board> {
