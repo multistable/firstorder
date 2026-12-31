@@ -120,6 +120,9 @@ pub(crate) fn open(schema: &mut Schema) {
     }
 }
 
+/// What a reader of what the program writes does with a sum written as one field that it does not know.
+pub(crate) const FIELD_KEPT: &str = "A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.";
+
 /// Turns the schema of an enum whose cases are written as one field named for the case, as `{"member": …}`, into one object of one field of any name, whose known fields are the known cases, each with its shape and its sentence. Where some cases are written as a word alone, the schema takes that object or any text, and the text tells those words. A case that a newer program adds is then one field more, or one known value more.
 pub(crate) fn open_keyed(schema: &mut Schema) {
     let Some(serde_json::Value::Array(cases)) = schema.remove("oneOf") else {
@@ -141,7 +144,6 @@ pub(crate) fn open_keyed(schema: &mut Schema) {
             fields.insert(name.clone(), field);
         }
     }
-    let kept = "A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.";
     let mut keyed = Map::new();
     keyed.insert("type".to_owned(), "object".into());
     keyed.insert("properties".to_owned(), fields.into());
@@ -152,7 +154,10 @@ pub(crate) fn open_keyed(schema: &mut Schema) {
     };
     if words.is_empty() {
         let own = sum.get("description").and_then(Value::as_str);
-        let description = own.map_or_else(|| kept.to_owned(), |own| format!("{own} {kept}"));
+        let description = own.map_or_else(
+            || FIELD_KEPT.to_owned(),
+            |own| format!("{own} {FIELD_KEPT}"),
+        );
         sum.insert("description".to_owned(), description.into());
         sum.append(&mut keyed);
         return;
@@ -166,7 +171,7 @@ pub(crate) fn open_keyed(schema: &mut Schema) {
     tell(&mut word, words);
     keyed.insert(
         "description".to_owned(),
-        format!("A case written as one field named for it, which holds the case's own value, from a set that may grow. {kept}").into(),
+        format!("A case written as one field named for it, which holds the case's own value, from a set that may grow. {FIELD_KEPT}").into(),
     );
     sum.insert("anyOf".to_owned(), json!([word, keyed]));
 }

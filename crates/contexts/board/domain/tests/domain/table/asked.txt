@@ -858,3 +858,9 @@ reporter extension platform | card.waive | not_yours | not_permitted | another c
 guest | card.waive | not_yours | no_card | another code
 engineers_laptop reporters_laptop build | card.waive | person_only | person_only | -
 investigation | card.waive | person_only | not_permitted | another code
+
+[proof] on=card owner=reporter addressed=nobody cited=nobody
+engineer owner connector | card.proof | not_yours | ok | the check allows, the board refuses
+reporter reporters_laptop investigation extension platform | card.proof | not_yours | not_permitted | another code
+guest | card.proof | not_yours | no_card | another code
+engineers_laptop build | card.proof | ok | ok | -
