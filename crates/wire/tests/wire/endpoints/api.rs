@@ -3,7 +3,7 @@
 
 use firstorder_wire::board::CommandKey;
 use firstorder_wire::endpoints::{LIMIT, after, declared, page_limit, revision};
-use firstorder_wire::generated;
+use firstorder_wire::{Generated, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{API, FEED, admits, schema};
@@ -18,9 +18,8 @@ fn references(node: &Value) -> Vec<&str> {
     node["$ref"].as_str().into_iter().chain(below).collect()
 }
 
-/// Returns each reference of `document` that names nothing: no part of its own, and no part of another contract that the crate writes.
-fn unresolved(document: &Value) -> Vec<&str> {
-    let files = generated();
+/// Returns each reference of `document` that names nothing: no part of its own, and no part of another contract among `files`, those that the crate writes.
+fn unresolved<'a>(document: &'a Value, files: &[Generated]) -> Vec<&'a str> {
     references(document)
         .into_iter()
         .filter(|reference| {
@@ -399,19 +398,19 @@ fn the_contract_holds_each_call_of_a_pools_runner_under_its_own_scheme() {
 /// - each planted one is found.
 #[test]
 fn each_reference_of_the_contract_names_what_is_published() {
-    let api = schema(API);
+    let (api, files) = (schema(API), generated());
     let planted = [
         "commands.json#/$defs/frobnicate",
         "frobnicated.json",
         "#/components/parameters/command",
     ];
 
-    assert_eq!(unresolved(&api), Vec::<&str>::new());
+    assert_eq!(unresolved(&api, &files), Vec::<&str>::new());
     assert!(references(&api).len() > declared().count());
     for reference in planted {
         let mut document = api.clone();
         document["paths"]["/planted"] = json!({"get": {"schema": {"$ref": reference}}});
-        assert_eq!(unresolved(&document), [reference]);
+        assert_eq!(unresolved(&document, &files), [reference]);
     }
 }
 
