@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// What a page asks of the browser's window: which of the two layouts fits it, and the reader's theme.
+// What a page asks of the browser's window: which of the two layouts fits it, and the reader's theme; and
+// the size of a button in each.
+import type { Size } from "firstorder-kit/action";
 import type { Width } from "firstorder-kit/text";
 import { useCallback, useSyncExternalStore } from "react";
 
@@ -9,6 +11,9 @@ export interface Fit {
   readonly width: Width;
   readonly theme: "light" | "dark";
 }
+
+/** The size of a button at each width. */
+export const BUTTONS: Readonly<Record<Width, Size>> = { desk: "small", phone: "regular" };
 
 /** Returns whether the window meets a query of CSS, now and as it changes. */
 function useMatch(query: string): boolean {

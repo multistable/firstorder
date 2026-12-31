@@ -131,7 +131,7 @@ async fn an_automation_makes_no_pool_though_it_holds_the_permission() {
     assert!(defined(POOLS, "Refused", &before.1), "{before:?}");
     assert_eq!(
         before.1["fix"],
-        "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool, and nor does an automation's."
+        "Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's."
     );
     assert_eq!(first, 200);
     assert_eq!(after, [before.clone(), before]);

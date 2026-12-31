@@ -8,6 +8,9 @@ mod attempts;
 #[cfg(test)]
 mod calls;
 #[cfg(test)]
+#[path = "../../../../utils/pg/tests/shared/captured.rs"]
+mod captured;
+#[cfg(test)]
 mod cards;
 #[cfg(test)]
 mod cases;

@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint that makes a pool, for a person through their laptop's token, and answers it with the pool's own token, once.
 //!
-//! A request is read in one order: its token, a laptop's and no other, held to the organisation that the path names; the path's pool, the id that its maker chose; whose the token is; its body, up to its limit; and then the pool is made, where its maker may make one. So nothing of the body is read of a caller who is nobody here, and whoever may not make a pool is never told whether the organisation has one of that id.
+//! A request is read in the one order that `firstorder_http` states for every endpoint. It takes a laptop's token and no other; its path's pool must read as an id, the one that its maker chose; and once whose the token is was read, its body is, and then the pool is made, where its maker may make one. So nothing of the body is read of a caller who is nobody here, and whoever may not make a pool is never told whether the organisation has one of that id.
 
 use axum::Router;
-use axum::extract::rejection::PathRejection;
-use axum::extract::{Path, Request};
-use axum::http::StatusCode;
+use axum::extract::Request;
 use axum::response::Response;
-use axum::routing::on;
+use firstorder_http::{ELSEWHERE, Stop, answered, body, bug, shown};
 use flow_application::{Failure, MakingAsked, NoBearer, PoolMaker, laptop_token_at};
+use wire::Code;
 use wire::access::OrganisationId;
-use wire::endpoints::POOL_AT;
+use wire::endpoints::{LIMIT, POOL_AT};
 use wire::object::{Id, PoolSpec};
-use wire::{Code, Envelope};
 
-use crate::http::{ELSEWHERE, Stop, body, failed, filter, json, shown, written};
-use crate::{ended, named};
+use crate::http::{json, unlooked};
+use crate::{Named, endpoint};
 
 /// The endpoint's name, which its answer's envelope says.
 const MAKE: &str = "make";
@@ -30,39 +28,35 @@ where
     C: PoolMaker + 'static,
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
 {
-    let handler = move |path: Result<Path<(String, String)>, PathRejection>, request: Request| {
-        ended(MAKE, made(path, request, makers))
-    };
-    Router::new().route(POOL_AT.path, on(filter(POOL_AT.method), handler))
+    endpoint(POOL_AT, MAKE, move |named, request| {
+        made(named, request, makers)
+    })
 }
 
-/// Makes the pool that `path` names as the body of `request` writes it, on what `makers` gives for its organisation, and returns its answer.
+/// Makes the pool that a path names, by the second of its two texts, as the body of `request` writes it, on what `makers` gives for the organisation, which the first names, and returns its answer.
 async fn made<C: PoolMaker>(
-    path: Result<Path<(String, String)>, PathRejection>,
+    (organisation, pool): Named,
     request: Request,
     makers: impl Fn(&OrganisationId) -> C,
 ) -> Result<Response, Stop> {
-    let (organisation, pool) = named(path, request.uri());
-    let token = laptop_token_at(&organisation, shown(request.headers())).map_err(unsigned)?;
-    let pool: Id = pool.unwrap_or_default().parse().map_err(|refusal| {
+    let (head, sent) = request.into_parts();
+    let token = laptop_token_at(&organisation, shown(&head.headers)).map_err(unsigned)?;
+    let pool: Id = pool.parse().map_err(|refusal| {
         let fix = "Name the pool in the address by an id of its own, of lower-case letters, digits and hyphens.";
         Stop::of(refusal, fix)
     })?;
     let maker = makers(token.organisation());
     let actor = maker.maker_of(&token).await;
     let actor = actor
-        .map_err(|failure| failed(&failure))?
+        .map_err(|failure| unlooked(&failure))?
         .map_err(unsigned)?;
-    let body = json(MAKE, &body(request.into_body()).await?, FIELDS)?;
+    let body = json(MAKE, &body(&head.headers, sent, LIMIT).await?, FIELDS)?;
     let spec = PoolSpec::written(&pool, &body).map_err(|refusal| {
         let fix = "Mend each place that `details` names, as the contract `contracts/pools.json` states it, and send the whole again.";
         Stop::of(*refusal, fix)
     })?;
     match maker.make(actor, &pool, spec).await {
-        Ok(MakingAsked::Made(made)) => Ok(written(
-            StatusCode::OK,
-            &Envelope::answered(MAKE, made, Vec::new()),
-        )),
+        Ok(MakingAsked::Made(made)) => answered(MAKE, made),
         Ok(MakingAsked::Kept) => Err(Stop::new(
             Code::AlreadyExists,
             "The organisation has a pool of this id already, which stays as it is, and its token with it.",
@@ -80,7 +74,7 @@ async fn made<C: PoolMaker>(
 fn unsigned(none: NoBearer) -> Stop {
     let fix = match none {
         NoBearer::Unknown => {
-            "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool, and nor does an automation's."
+            "Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's."
         }
         NoBearer::Elsewhere => ELSEWHERE,
         NoBearer::Ended => "Send the request with a laptop's token that has not ended.",
@@ -91,7 +85,7 @@ fn unsigned(none: NoBearer) -> Stop {
 /// The refusal of a making that failed as `failure`: one that may pass says what the pool's maker does where the pool was kept and its answer lost, since no endpoint shows a token twice.
 fn unmade(failure: &Failure) -> Stop {
     if !failure.may_pass() {
-        return failed(failure);
+        return bug(failure.code());
     }
     Stop::new(
         Code::Busy,

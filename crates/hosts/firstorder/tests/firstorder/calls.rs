@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, an automation's, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer.
+//! What the tests of the endpoints call: a program that serves the organisation `local`, with that organisation's first token, a token that has ended, a pool's token, an automation's, a second organisation on the program's database, and a request over HTTP, written byte by byte, with its answer. A request that an endpoint reads, made from its row of the table, is in `table`.
+
+pub(crate) mod table;
 
 use std::fs;
-use std::io::{ErrorKind, Read, Write};
+use std::io::{BufRead as _, BufReader, ErrorKind, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -13,6 +15,7 @@ use access_application::{
 use access_domain::Email;
 use access_ports::Found;
 use access_ports::suite::{LONG_AGO, keep_automations_token, keep_persons_token, keep_pools_token};
+use firstorder_http::testing::of_http_alone;
 use pg::{Bound, TestDatabase};
 use serde_json::{Value, json};
 use wire::access::OrganisationId;
@@ -84,7 +87,12 @@ pub(crate) async fn ended_token(test: &TestDatabase) -> String {
 
 /// Returns the text of a laptop's token of the organisation `org` that no test keeps: its checksum is right, so that only a store tells it from one that is kept.
 pub(crate) fn made_up(org: &str) -> String {
-    Token::made(TokenType::Laptop, &org.parse().unwrap(), &[8; 32])
+    made_up_of(TokenType::Laptop, org)
+}
+
+/// Returns the text of a token of the type `kind` that no test keeps, as [`made_up`] does a laptop's.
+pub(crate) fn made_up_of(kind: TokenType, org: &str) -> String {
+    Token::made(kind, &org.parse().unwrap(), &[8; 32])
         .written()
         .to_owned()
 }
@@ -247,6 +255,11 @@ pub(crate) fn answer_text(
     stream.write_all(asked.as_bytes()).unwrap();
     let mut text = String::new();
     stream.read_to_string(&mut text).unwrap();
+    undated(&text)
+}
+
+/// Returns the answer `text` but for the line of its head that says when it was sent.
+fn undated(text: &str) -> String {
     text.split_inclusive("\r\n")
         .filter(|line| !line.starts_with("date: "))
         .collect()
@@ -254,15 +267,97 @@ pub(crate) fn answer_text(
 
 /// Returns the text of a request of `method` to `path`, with `headers`, and `body` of a stated length.
 pub(crate) fn request(method: &str, path: &str, headers: &[(&str, &str)], body: &str) -> String {
-    let headers = headers
+    format!(
+        "{method} {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{}\r\n{body}",
+        body.len(),
+        in_a_head(headers)
+    )
+}
+
+/// Returns `headers` as the lines of a request's head.
+fn in_a_head(headers: &[(&str, &str)]) -> String {
+    headers
         .iter()
         .fold(String::new(), |written, (name, value)| {
             written + name + ": " + value + "\r\n"
-        });
-    format!(
-        "{method} {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n{headers}\r\n{body}",
-        body.len()
-    )
+        })
+}
+
+/// How a request says how long its body is.
+#[derive(Clone, Copy)]
+pub(crate) enum Length {
+    /// In its head, before the body.
+    Stated,
+    /// By the body's chunks alone, so that nothing says it before the last.
+    InChunks,
+}
+
+/// What a program sends first where it asks for a body that waits to be asked for.
+pub(crate) const ASKED_FOR: &str = "HTTP/1.1 100 Continue\r\n\r\n";
+
+/// A request whose head was sent, and whose body waits for the program to ask for it.
+pub(crate) struct Headed {
+    /// Where the body goes.
+    stream: TcpStream,
+    /// What the program answers after its first line.
+    answer: BufReader<TcpStream>,
+    /// The first line that it answered: the first of [`ASKED_FOR`], where it asked for the body.
+    opening: String,
+}
+
+impl Headed {
+    /// Sends the head of a request of `method` to `path` at `listen` with `headers` and `length`, the header that says how long its body is, and that the body waits to be asked for; and reads the first line that the program answers, so that it has asked for the body, or refused the request, once this returns.
+    pub(crate) fn sent(
+        listen: SocketAddr,
+        (method, path): (&str, &str),
+        headers: &[(&str, &str)],
+        length: &str,
+    ) -> Self {
+        let mut stream = TcpStream::connect(listen).unwrap();
+        stream.set_read_timeout(Some(WAIT)).unwrap();
+        stream.set_write_timeout(Some(WAIT)).unwrap();
+        write!(
+            stream,
+            "{method} {path} HTTP/1.1\r\nHost: firstorder\r\nConnection: close\r\nExpect: 100-continue\r\nContent-Type: application/json\r\n{length}\r\n{}\r\n",
+            in_a_head(headers)
+        )
+        .unwrap();
+        let mut answer = BufReader::new(stream.try_clone().unwrap());
+        let mut opening = String::new();
+        answer.read_line(&mut opening).unwrap();
+        Self {
+            stream,
+            answer,
+            opening,
+        }
+    }
+
+    /// Sends `body`, as its length was said, where the program asked for it, and returns the whole text that the program answered, as [`answer_text`] does, which opens with [`ASKED_FOR`] where it did.
+    ///
+    /// A program may answer, and close, before it read all of a body that it asked for. So a write that then fails is passed by, and the answer is read as [`until_closed`] says.
+    pub(crate) fn answered(mut self, body: &str) -> String {
+        if ASKED_FOR.strip_suffix("\r\n") == Some(self.opening.as_str()) {
+            let _ = self.stream.write_all(body.as_bytes());
+        }
+        undated(&(self.opening + &until_closed(&mut self.answer)))
+    }
+}
+
+/// Sends `method` to `path` at `listen` with `headers`, and `body`, whose length is said as `length` says, once the program asks for it alone; and returns the whole text that it answers, as [`Headed::answered`] does. So an answer that came before any of the body was read is told from one that came after.
+pub(crate) fn answer_once_asked(
+    listen: SocketAddr,
+    asked: (&str, &str),
+    headers: &[(&str, &str)],
+    (length, body): (Length, &str),
+) -> String {
+    let (says, sent) = match length {
+        Length::Stated => (format!("Content-Length: {}", body.len()), body.to_owned()),
+        Length::InChunks => (
+            "Transfer-Encoding: chunked".to_owned(),
+            format!("{:x}\r\n{body}\r\n0\r\n\r\n", body.len()),
+        ),
+    };
+    Headed::sent(listen, asked, headers, &says).answered(&sent)
 }
 
 /// Reads the whole answer on `stream`: its status and its JSON.
@@ -272,10 +367,15 @@ pub(crate) fn answer(stream: &mut TcpStream) -> (u16, Value) {
     parsed(&text)
 }
 
-/// Reads the whole answer on `stream` of a server that answered before it read all that was sent, and closed: up to the connection's end or its reset, whichever comes.
-///
-/// A socket closed with bytes that it never read ends in a reset, not an end, and the reset may come before or after the test reads the answer that went ahead of it: so a reset ends the reading as an end does, and the answer must still be whole, its JSON read to its last byte.
+/// Reads the whole answer on `stream` of a server that answered before it read all that was sent, and closed, as [`until_closed`] says: its status and its JSON.
 pub(crate) fn answer_unread(stream: &mut TcpStream) -> (u16, Value) {
+    parsed(&until_closed(stream))
+}
+
+/// Reads the text on `stream` up to the connection's end or its reset, whichever comes.
+///
+/// A socket closed with bytes that it never read ends in a reset, not an end, and the reset may come before or after the test reads the answer that went ahead of it: so a reset ends the reading as an end does, and the answer must still be whole, its JSON read to its last byte, which whoever parses the text finds.
+fn until_closed(stream: &mut impl Read) -> String {
     let mut bytes = Vec::new();
     let mut buffer = [0; 8192];
     loop {
@@ -287,15 +387,17 @@ pub(crate) fn answer_unread(stream: &mut TcpStream) -> (u16, Value) {
             Err(error) => panic!("The answer was not read: {error}."),
         }
     }
-    parsed(&String::from_utf8(bytes).unwrap())
+    String::from_utf8(bytes).unwrap()
 }
 
-/// Returns the status and the JSON of the answer `text`, which must be whole: of an answer that is lines, the list of them, each ended by a line feed.
+/// Returns the status and the JSON of the answer `text`, which must be whole: of an answer that is lines, the list of them, each ended by a line feed. The fix of a refusal is held to be true at both doors, so that each refusal that a test meets is.
 pub(crate) fn parsed(text: &str) -> (u16, Value) {
     let status = text.split(' ').nth(1).unwrap().parse().unwrap();
     let (head, body) = text.split_once("\r\n\r\n").unwrap();
     if !head.contains("content-type: application/x-ndjson") {
-        return (status, serde_json::from_str(body).unwrap());
+        let answer = serde_json::from_str(body).unwrap();
+        assert_eq!(of_http_alone(&answer), None, "{answer}");
+        return (status, answer);
     }
     let lines = body.strip_suffix('\n').unwrap().split('\n');
     let lines = lines.map(|line| serde_json::from_str::<Value>(line).unwrap());

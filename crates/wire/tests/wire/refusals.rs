@@ -268,7 +268,8 @@ fn a_refusal_writes_the_details_that_it_was_given() {
 ///
 /// Expected behavior:
 /// - it is written with the second cause under `reason`, after whether to retry, and then with the details as they were given;
-/// - it reads as the refusal that was written, and is written again as it came.
+/// - it reads as the refusal that was written, and is written again as it came;
+/// - asked for its cause, it gives the second, and a refusal that was given none gives none.
 #[test]
 fn the_cause_that_a_refusal_is_given_is_the_cause_that_is_read() {
     let details = Map::from_iter([("folder".to_owned(), Value::from("/f"))]);
@@ -284,6 +285,8 @@ fn the_cause_that_a_refusal_is_given_is_the_cause_that_is_read() {
     assert_eq!(written, line);
     assert_eq!(read, given);
     assert_eq!(serde_json::to_string(&read).unwrap(), line);
+    assert_eq!(read.reason(), Some("in_use"));
+    assert_eq!(Refusal::new(Code::Bug, "Refused.").reason(), None);
 }
 
 /// A refusal reads back as it was written, and one that says its class or whether to retry apart from its code does not read; an older program's, which says no class, reads.
