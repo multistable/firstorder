@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or access's failed, or the engine has no actor to act by, or a claim no attempt token or a pool no token, or a card's advance, the taking of an arrival or the try of an effect panicked.
+//! Why a use case of the flow did not do what it was asked: the board's store failed, or the flow's, or the two disagree, or access's failed, or the engine has no actor to act by, or a claim no attempt token, a pool no token or an offer's work order no signature, or a card's advance, the taking of an arrival or the try of an effect panicked.
 
 use landing_application::Failed;
 use wire::Refusal;
@@ -27,6 +27,8 @@ pub enum Failure {
     NoActor,
     /// A `claim` has no attempt token to hand, since the program could not sign one, or a pool to be made no token of its own, since it could draw no bytes at random to write one from. What the pool claimed by such a `claim` is kept, and its next call is handed it again; of such a pool nothing is kept.
     NoToken,
+    /// The engine could not have the work order of an offer (of an attempt) signed. The offer stands, as the advance's unit kept it, and no claim finds it until a later advance of its card has the order signed.
+    NoSignature,
     /// A card's advance panicked, or the taking of an arrival, or the try of an effect that a card owes. The engine's loop answers it, where it caught the panic; no use case does. The unit that the advance, the taking or the try held then keeps nothing, but where the panic came once the database was asked to keep it, which leaves it unknown whether the unit was kept.
     Panicked,
 }
@@ -59,6 +61,7 @@ impl Failure {
             | Self::Refused(_)
             | Self::NoActor
             | Self::NoToken
+            | Self::NoSignature
             | Self::Panicked => false,
         }
     }
@@ -86,6 +89,7 @@ impl Failure {
             Self::Refused(_) => "refused",
             Self::NoActor => "no_actor",
             Self::NoToken => "no_token",
+            Self::NoSignature => "no_signature",
             Self::Panicked => "panicked",
         }
     }

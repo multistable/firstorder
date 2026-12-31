@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A runner (of a pool): one round, its `claim` with the returns that it owes, and what it does with the answer.
 
-use wire::Time;
 use wire::access::OrganisationId;
 use wire::board::Seconds;
 use wire::flow::{
     AttemptRef, ClaimAnswer, ClaimCall, Claims, HandedClaim, RegisterCall, RetireCall,
-    ReturnAnswer, ReturnCall, ReturnedLoss, RunnerBuild, RunnerId, RunnerVersion,
+    ReturnAnswer, ReturnCall, ReturnedLoss, RunnerBuild, RunnerId, RunnerVersion, WhyNeverStarted,
 };
 use wire::object::Id;
+use wire::{Open, Time};
 
-use crate::{Launcher, LauncherFailure, ProgramCalls, Standing, Unanswered};
+use crate::{Launcher, LauncherFailure, Orders, ProgramCalls, Standing, Unanswered};
 
-/// A runner (of a pool): who it is, and for whom it calls. It keeps nothing from one round to the next: what its pool holds is its launcher's to say.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A runner (of a pool): who it is, for whom it calls, and whose word it takes for a work order. It keeps nothing from one round to the next: what its pool holds is its launcher's to say.
+#[derive(Clone, Debug)]
 pub struct Runner {
     /// The id that it gives itself.
     pub id: RunnerId,
@@ -27,6 +27,8 @@ pub struct Runner {
     pub pool: Id,
     /// How long each `claim` may wait for new claims.
     pub waits: Seconds,
+    /// What it starts an attempt from.
+    pub orders: Orders,
 }
 
 /// What one round came to.
@@ -66,9 +68,13 @@ pub struct Unstarted {
     pub why: WhyUnstarted,
 }
 
-/// Why a claim was not started: its work order cannot be used, or the launcher failed.
+/// Why a claim was not started: its work order is not known for its engine's, or cannot be used, or the launcher failed.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum WhyUnstarted {
+    /// The runner checks each work order by its engine's key, and the claim holds none that is signed.
+    Unsigned,
+    /// The signature that the claim holds is not one of the order's text by the engine's key.
+    WrongSignature,
     /// The order is of no shape that this program reads, as its reader says.
     Unreadable(String),
     /// The order names another attempt than its claim.
@@ -82,15 +88,17 @@ pub enum WhyUnstarted {
 }
 
 impl WhyUnstarted {
-    /// Returns the word that a log line says it by, with none of what an order's reader or a launcher said.
-    pub(crate) const fn code(&self) -> &'static str {
-        match self {
-            Self::Unreadable(_) => "unreadable",
-            Self::AnotherAttempt => "another_attempt",
-            Self::AnotherPool => "another_pool",
-            Self::TooLate => "too_late",
-            Self::Failed(_) => "launcher_failed",
-        }
+    /// Returns the word that a log line and the attempt's `return` say it by, with none of what an order's reader or a launcher said.
+    pub(crate) const fn code(&self) -> Open<WhyNeverStarted> {
+        Open::Known(match self {
+            Self::Unsigned => WhyNeverStarted::Unsigned,
+            Self::WrongSignature => WhyNeverStarted::WrongSignature,
+            Self::Unreadable(_) => WhyNeverStarted::Unreadable,
+            Self::AnotherAttempt => WhyNeverStarted::AnotherAttempt,
+            Self::AnotherPool => WhyNeverStarted::AnotherPool,
+            Self::TooLate => WhyNeverStarted::TooLate,
+            Self::Failed(_) => WhyNeverStarted::LauncherFailed,
+        })
     }
 }
 
@@ -140,7 +148,7 @@ impl Runner {
                         Standing::Runs => {}
                         Standing::Ended => ended.push(one.attempt),
                         Standing::Lost(how) => {
-                            self.hand_back(one.attempt, how, calls)?;
+                            self.hand_back(one.attempt, how, None, calls)?;
                             if remove(one.attempt, launcher, &mut outcome.unremoved) {
                                 continue;
                             }
@@ -157,16 +165,18 @@ impl Runner {
         };
         self.act(&claims, &ended, launcher, now, outcome);
         for unstarted in &outcome.unstarted {
-            self.hand_back(unstarted.attempt, ReturnedLoss::NeverStarted, calls)?;
+            let (how, why) = (ReturnedLoss::NeverStarted, unstarted.why.code());
+            self.hand_back(unstarted.attempt, how, Some(why), calls)?;
         }
         Ok(())
     }
 
-    /// Returns `attempt` to the program, lost as `how` says.
+    /// Returns `attempt` to the program, lost as `how` says, with `why` it never started where it did not.
     fn hand_back(
         &self,
         attempt: AttemptRef,
         how: ReturnedLoss,
+        why: Option<Open<WhyNeverStarted>>,
         calls: &impl ProgramCalls,
     ) -> Result<(), Halt> {
         let AttemptRef {
@@ -182,6 +192,7 @@ impl Runner {
             turn,
             attempt,
             how,
+            why,
         };
         match calls.hand_back(&call)? {
             ReturnAnswer::Acknowledged(_) => Ok(()),
@@ -248,13 +259,14 @@ impl Runner {
         }
     }
 
-    /// Starts `claim` at the time `now`, where its work order can be used: it reads, it is for this attempt and this pool, and its last time has not passed.
+    /// Starts `claim` at the time `now`, where its work order can be used: it is the engine's, where the runner can tell, it reads, it is for this attempt and this pool, and its last time has not passed. Each is asked of the one order that the launcher is then handed.
     fn start(
         &self,
         claim: &HandedClaim,
         launcher: &impl Launcher,
         now: Time,
     ) -> Result<(), WhyUnstarted> {
+        let claim = self.orders.of(claim)?;
         let order = claim
             .work_order
             .read()
@@ -273,7 +285,7 @@ impl Runner {
         if now > order.not_after {
             return Err(WhyUnstarted::TooLate);
         }
-        launcher.start(claim).map_err(WhyUnstarted::Failed)
+        launcher.start(&claim).map_err(WhyUnstarted::Failed)
     }
 }
 

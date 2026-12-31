@@ -5,8 +5,10 @@ mod aside;
 mod delivery;
 mod filling;
 mod ordering;
+mod signing;
 mod stepping;
 mod taking;
+mod unsigned;
 
 use std::num::NonZeroU16;
 
@@ -17,6 +19,7 @@ use board_application::{
 use flow_domain::{EffectKind, KeptEffect, LeaseNumber, Run, Step, fold, judge};
 use flow_ports::{Attempts, Effects, Failure as Flow};
 use wire::Time;
+use wire::access::Signatures;
 use wire::board::{CardId, Role, Why};
 use wire::flow::{AttemptRef, Ending, TurnNumber};
 
@@ -26,6 +29,7 @@ use crate::{EngineParts, Failure};
 pub use aside::keep_untaken;
 pub use delivery::Dropped;
 pub use taking::{Taking, take_once};
+pub use unsigned::{Looking, make_unsigned_due};
 
 use filling::situation;
 use stepping::Stepping;
@@ -65,7 +69,7 @@ pub enum Advanced {
     },
     /// The policy in force states no board of the card's, so the board judges nothing of it: nothing changed, and the card is due at no time and owes no reading of its pulls.
     Unjudged,
-    /// The lease is no longer the engine's: a later one was claimed. Nothing of the unit was kept.
+    /// The lease is no longer the engine's: a later one was claimed. Nothing of the unit was kept that found it so: where that was the unit that keeps an offer's signature, the step before it was kept, and the offer waits, unsigned, for the engine that has the lease.
     Superseded,
     /// A policy was kept after each of the advance's two reads of the policy in force, before its unit read it as the last kept, so it acted by neither: nothing was kept, and the card stays due as it was, for the next beat.
     Overtaken,
@@ -101,9 +105,11 @@ pub enum Unable {
     AttemptStands,
 }
 
-/// Advances `card` for the engine whose lease is numbered `lease`, on `parts`, those of the card's organisation, as its platform's actor, under the policy in force: the last that the board's store kept, which it reads first, as a door reads it for each request, with each person by the actor that access keeps for them, so that a policy kept since the engine started judges the advance. Then, in one unit that reads that policy as the last kept, the policy and the unit read once more where another was kept between the two, and fenced for that lease, it locks the card, the effect that reads its pulls and the card's attempts, folds every line of it into its run, fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where nothing holds it back. A move of the platform's is sent as the platform's command, in the unit; a wait is due at its own time; and a retired run, as any other step, taken or held back, is due at no time. It asks the forge nothing: where a link of the card is due a read, as [`due_a_read`](flow_domain::due_a_read) says, and its run is not retired, the unit leaves the card owing the reading of its pulls, an effect that [`perform`](crate::perform) performs, due at once where the card owed none before or where the log holds no state yet of a link's pull; and else it leaves it owing none. One step a unit: a move's own line makes the card due again, and the next advance takes the next step. Where a policy was kept again between the second read and its unit, it acts by none, keeps nothing, and answers [`Advanced::Overtaken`]: the card stays due for the next beat. Where another unit holds the card's lock, it waits for none, keeps nothing, and answers [`Advanced::PassedOver`].
+/// Advances `card` for the engine whose lease is numbered `lease`, on `parts`, those of the card's organisation, as its platform's actor, under the policy in force: the last that the board's store kept, which it reads first, as a door reads it for each request, with each person by the actor that access keeps for them, so that a policy kept since the engine started judges the advance. Then, in one unit that reads that policy as the last kept, the policy and the unit read once more where another was kept between the two, and fenced for that lease, it locks the card, the effect that reads its pulls and the card's attempts, folds every line of it into its run, fills its situation from the board's reading of the card, the board's offer of the platform's moves among it, and takes the step that the flow decides at the unit's time, where nothing holds it back. A move of the platform's is sent as the platform's command, in the unit; a wait is due at its own time; and a retired run, as any other step, taken or held back, is due at no time, but for what an offer that stands asks, as below. It asks the forge nothing: where a link of the card is due a read, as [`due_a_read`](flow_domain::due_a_read) says, and its run is not retired, the unit leaves the card owing the reading of its pulls, an effect that [`perform`](crate::perform) performs, due at once where the card owed none before or where the log holds no state yet of a link's pull; and else it leaves it owing none. One step a unit: a move's own line makes the card due again, and the next advance takes the next step. Where a policy was kept again between the second read and its unit, it acts by none, keeps nothing, and answers [`Advanced::Overtaken`]: the card stays due for the next beat. Where another unit holds the card's lock, it waits for none, keeps nothing, and answers [`Advanced::PassedOver`].
 ///
 /// A turn begins with the offer of its first attempt, and goes on with that of its next once the one before is known to be gone, each with its work order, to the pool that [`Attempts::offer_to`] says. A claim that was not heard of for fifteen minutes lapses, which no line says: a card whose attempt a pool holds is due when that claim would lapse, and the look there marks it, or waits on where the claim was heard of since. A stop withdraws an offer that no pool claimed, which ends the turn, and asks a claimed attempt to go; the turn's limit ends it whatever became of its attempts; and where the last turn's end owes its card's hand-on, as [`judge`] alone decides, the card is handed on. What holds the beginning of a turn back leaves it, and is answered so: [`Unable`] says which.
+///
+/// The work order of an offer that no pool claimed is signed by the engine's key once the unit is kept, in no unit, and its signature is kept in a second unit, fenced for the same lease: no claim finds the offer before. A card whose offer stands is due an hour before its order's last time at the latest, and the advance then writes the order anew, with a last time a day on, and signs it.
 ///
 /// A card moves into working for `begun` as its turn's first claim is taken, in the unit of that claim, as [`take_once`] says; where it did not then, as where the board did not offer the move, it does here once the board does.
 ///
@@ -111,9 +117,9 @@ pub enum Unable {
 ///
 /// # Errors
 ///
-/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for, as a line is written on the card; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Advanced::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card `card`, which only a due time kept wrongly names here; and [`Failure::Refused`] where the board refuses a move that it offered in the same unit, which it cannot while its offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept, as [`Store::finish`] says.
-pub async fn advance<B, F, T, E, A>(
-    parts: &EngineParts<B, F, T, E, A>,
+/// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for, as a line is written on the card; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Advanced::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card `card`, which only a due time kept wrongly names here; [`Failure::Refused`] where the board refuses a move that it offered in the same unit, which it cannot while its offer holds, since the move is sent as offered and the card stays locked from the offer's reading to the move; and [`Failure::NoSignature`] where the work order of an offer was not signed. That last leaves what the step kept, and so does a store that fails once the step's unit is kept; of any other, nothing of the unit is kept, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept, as [`Store::finish`] says.
+pub async fn advance<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     lease: LeaseNumber,
     card: CardId,
 ) -> Result<Advanced, Failure>
@@ -123,6 +129,7 @@ where
     T: Attempts<Unit = B::Unit>,
     E: Effects<Unit = B::Unit>,
     A: access::Store,
+    S: Signatures,
 {
     let (board, flow, effects) = (&parts.board, &parts.flow, &parts.effects);
     let judged = judged(board, &parts.access).await;
@@ -162,8 +169,7 @@ where
     let step = judge(&run, &situation, at).step;
     let retires = step == Step::Retire;
     let (unit, due, advanced) = stepping.take(unit, step).await?;
-    let kept = due.keep(flow, unit, card, at).await;
-    let unit = kept.map_err(Failure::Flow)?;
+    let (unit, to_sign) = signing::settled(parts, unit, card, at, &kept, due).await?;
     let unit = if retires {
         disowned(effects, unit, reading.as_ref()).await?
     } else {
@@ -171,7 +177,10 @@ where
         owed.map_err(Failure::Flow)?
     };
     finish(board, unit).await.map_err(Failure::Board)?;
-    Ok(advanced)
+    match to_sign {
+        Some(to_sign) => signing::sign(parts, lease, to_sign, advanced).await,
+        None => Ok(advanced),
+    }
 }
 
 /// Returns the failure of an act on the card whose lock the unit holds, `failure`: a busy store is a busy head of the organisation's log, since the unit has its connection and the card's lock already, and the head's is the one lock that an act still waits for.
@@ -251,8 +260,8 @@ fn locked(read: Option<Read>, card: CardId) -> Result<Locked, Failure> {
 /// # Errors
 ///
 /// [`Failure::Board`] or [`Failure::Flow`] where a store fails.
-async fn left_alone<B, F, T, E, A>(
-    parts: &EngineParts<B, F, T, E, A>,
+async fn left_alone<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     unit: B::Unit,
     card: CardId,
     reading: Option<KeptEffect>,

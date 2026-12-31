@@ -8,6 +8,7 @@ use cli::Serve;
 use wire::{Code, Saying};
 
 use super::super::Server;
+use super::super::signing::tests::Folder;
 use super::{LOOPBACK, QUICK, engine, fresh, parts};
 use crate::database::tests::opener;
 use crate::read::OnGitHub;
@@ -33,9 +34,10 @@ fn with_no_token_serve_starts_and_asks_no_forge() {
         opener: opener(),
         settings: QUICK,
     };
+    let folder = Folder::new("forge");
     let mut said = Vec::new();
 
-    let ended = server.serve(engine(&test), &mut |saying| {
+    let ended = server.serve(engine(&test, &folder), &mut |saying| {
         said.push(saying.clone());
         false
     });
