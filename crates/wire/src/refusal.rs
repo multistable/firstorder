@@ -133,6 +133,8 @@ pub enum Code {
     BadPolicy,
     /// A card as kept differs from the fold of its lines, so what the store keeps of it is not what its log says; or the chain of a log is broken, so the log is not as it was written. `details` names each such card by its organisation and its id, and each such log by its organisation, the first line where its chain is broken and how, beside the replay's counts.
     Drifted,
+    /// The walk of the card that `smoke` created is not whole. `reason` says why: the step whose line did not come in its time, `created`, `begun`, `claimed`, `started`, `ended` or `closed`; or `other_pool`, where another pool claimed the attempt, `lost`, where the attempt was lost, `ended_otherwise`, where the turn ended and not completed, `spent`, where it spent something, or `interrupted`, where a signal stopped the command. `details` says how far the walk came, and by which line the card was closed.
+    SmokeFailed,
     /// The text does not read as a plan: it holds a key that a plan does not hold, a card's headline or acceptance block among them, a value of the wrong form, or a shape of a brief other than the second; or the plan names one id twice. `details` says where.
     PlanShape,
     /// The plan says no aim: what will be true when its project is done.
@@ -236,6 +238,7 @@ impl Code {
         Self::UnknownRule,
         Self::BadPolicy,
         Self::Drifted,
+        Self::SmokeFailed,
         Self::PlanShape,
         Self::PlanWithoutAim,
         Self::PlanWithoutProof,
@@ -321,6 +324,7 @@ impl Code {
             | Self::UnknownRule
             | Self::BadPolicy
             | Self::Drifted
+            | Self::SmokeFailed
             | Self::PlanShape
             | Self::PlanWithoutAim
             | Self::PlanWithoutProof
@@ -355,16 +359,6 @@ impl Code {
 }
 
 impl Grows for Code {}
-
-/// A code read where this program knows it equals that code, and one that a newer program wrote equals none.
-impl PartialEq<Code> for Open<Code> {
-    fn eq(&self, code: &Code) -> bool {
-        match self {
-            Self::Known(known) => known == code,
-            Self::Unknown(_) => false,
-        }
-    }
-}
 
 /// One failure. Its class and whether to retry follow from its code, and are never said apart from it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]

@@ -239,6 +239,7 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         | Code::UnknownRule
         | Code::BadPolicy
         | Code::Drifted
+        | Code::SmokeFailed
         | Code::PlanShape
         | Code::PlanWithoutAim
         | Code::PlanWithoutProof
