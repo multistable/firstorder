@@ -6,7 +6,9 @@ import { readdir, readFile } from "node:fs/promises";
 import { expect, test } from "vitest";
 
 import { files, orphans, stale, written } from "../generate.ts";
+import { isSchema } from "../parts.ts";
 import { named } from "../references.ts";
+import { type KnownRole, type Role, ROLE_VALUES } from "../src/contracts/cards-page.ts";
 import { header as opened, placed, SIGHTING } from "./placed.ts";
 
 const SCHEMA = "contracts/describe.json";
@@ -21,6 +23,22 @@ async function definitions(schema: string): Promise<string[]> {
   return Object.keys(all ?? {}).map((key) => named(key));
 }
 
+/** Returns the name of the constant and of the type of the known values of each set that a schema's root or a definition of it states: `ASK_KIND_VALUES` and `KnownAskKind`. */
+async function valued(schema: string): Promise<string[]> {
+  const read: unknown = JSON.parse(await readFile(new URL(schema, ROOT), "utf8"));
+  const all = isSchema(read) && isSchema(read["$defs"]) ? read["$defs"] : {};
+  const parts: [string, unknown][] = [
+    [await titled(schema), read],
+    ...Object.entries(all).map(([key, value]): [string, unknown] => [named(key), value]),
+  ];
+  return parts
+    .filter(([, part]) => isSchema(part) && "x-known-values" in part)
+    .flatMap(([name]) => [
+      `${name.replaceAll(/\B[A-Z]/gu, "_$&").toUpperCase()}_VALUES`,
+      `Known${name}`,
+    ]);
+}
+
 /** Returns the name of the type of a schema's root: that of its title, or of its file. */
 async function titled(schema: string): Promise<string> {
   const read: unknown = JSON.parse(await readFile(new URL(schema, ROOT), "utf8"));
@@ -33,7 +51,7 @@ async function titled(schema: string): Promise<string> {
 /** Returns each name that a module exports, as often as it exports it: those that it declares, and those that it passes on from another module. */
 async function exports(path: string): Promise<string[]> {
   const text = await readFile(new URL(path, ROOT), "utf8");
-  const declared = [...text.matchAll(/^export (?:type|interface) (\w+)/gmu)];
+  const declared = [...text.matchAll(/^export (?:type|interface|const) (\w+)/gmu)];
   const passed = [...text.matchAll(/^export type \{ ([^}]+) \};$/gmu)];
   return [
     ...declared.map(([, name]) => name ?? ""),
@@ -92,20 +110,23 @@ test("a document of OpenAPI has no module", async () => {
  *
  * Expected behavior:
  * - each definition is exported, by its name, and no name is exported twice: so one that the schema's root does not reach, as a command's or an event's, is there too;
+ * - so are the known values of each set that states them, as a constant and as a type;
  * - nothing else is exported but the root's type: no part of a definition that the compiler names on its own.
  */
 test("every definition of every contract is a type of the TypeScript client", async () => {
   const counted = await Promise.all(
     (await files()).map(async ({ path, schema }) => {
-      const [names, rooted, exported] = await Promise.all([
+      const [names, values, rooted, exported] = await Promise.all([
         definitions(schema),
+        valued(schema),
         titled(schema),
         exports(path),
       ]);
-      const missing = names.filter((name) => !exported.includes(name));
+      const owed = [...names, ...values];
+      const missing = owed.filter((name) => !exported.includes(name));
       const twice = exported.filter((name, at) => exported.indexOf(name) !== at);
       // The root's type is the one that may be no definition.
-      const stated = new Set([...names, rooted]);
+      const stated = new Set([...owed, rooted]);
       const others = exported.filter((name) => !stated.has(name));
       return { schema, missing, twice, others };
     }),
@@ -163,6 +184,93 @@ export interface Seen {
  */
 export type Other = unknown;
 `);
+});
+
+/**
+ * A set that may grow has the values that its contract knows beside its type, and its type stays a text.
+ *
+ * Scenario: the types are written of a schema whose root and one of whose definitions are each a set that states its known values, and of one with a set that a field states in place.
+ *
+ * Expected behavior:
+ * - after the type of the root and of the definition stand their known values, in the contract's order, as a constant, and as a type made of it;
+ * - the set that a field states in place is a text, with nothing beside it.
+ */
+test("the known values of a set stand beside its type", async () => {
+  const place = await placed({
+    "colour.json": {
+      title: "Colour",
+      type: "string",
+      "x-known-values": { red: "As blood.", green: "As grass." },
+      $defs: { SignKind: { type: "string", "x-known-values": { stop_here: "Stop." } } },
+    },
+    "seen.json": {
+      title: "Seen",
+      type: "object",
+      required: ["who"],
+      properties: { who: { type: "string", "x-known-values": { person: "Somebody." } } },
+    },
+  });
+
+  const [sets, seen] = await Promise.all([
+    written("contracts/colour.json", place),
+    written("contracts/seen.json", place),
+  ]);
+
+  expect(sets).toBe(`${opened("colour.json")}
+export type Colour = string;
+
+/**
+ * Each value of \`Colour\` that its contract knows.
+ */
+export const COLOUR_VALUES = [
+  "red",
+  "green",
+] as const;
+
+/**
+ * A value of \`Colour\` that its contract knows.
+ */
+export type KnownColour = (typeof COLOUR_VALUES)[number];
+
+export type SignKind = string;
+
+/**
+ * Each value of \`SignKind\` that its contract knows.
+ */
+export const SIGN_KIND_VALUES = [
+  "stop_here",
+] as const;
+
+/**
+ * A value of \`SignKind\` that its contract knows.
+ */
+export type KnownSignKind = (typeof SIGN_KIND_VALUES)[number];
+`);
+  expect(seen).toBe(`${opened("seen.json")}
+export interface Seen {
+  who: string;
+}
+`);
+});
+
+/**
+ * A role that is misspelt does not compile where a known one is asked for, and a newer server's is a role all the same.
+ *
+ * Scenario: a role of the contract, one that is misspelt and one that no contract knows yet are each written down, the second in code that the compiler is to refuse.
+ *
+ * Expected behavior:
+ * - the compiler takes the first as a known role, refuses the second as one, and takes the third as a role;
+ * - the constant holds the first and neither of the others.
+ */
+test("a known value that is misspelt does not compile", () => {
+  const spelt: KnownRole = "needs_person";
+  // @ts-expect-error -- the contract knows no role by this name
+  const misspelt: KnownRole = "needs_persons";
+  const newer: Role = "proving";
+
+  expect(
+    [spelt, misspelt, newer].map((role) => ROLE_VALUES.some((known) => known === role)),
+  ).toEqual([true, false, false]);
 });
 
 /** Returns the strings of a constant of two that the shape check, `tools/xtask/src/checks/shape.rs`, declares, as `const HEADER: [&str; 2] = ["…", "…"];`. */
