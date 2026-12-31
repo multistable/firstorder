@@ -84,6 +84,24 @@ export interface StartedArrival {
 export type Ending = string;
 
 /**
+ * Each value of `Ending` that its contract knows.
+ */
+export const ENDING_VALUES = [
+  "stopped",
+  "lost",
+  "completed",
+  "over_deadline",
+  "failed",
+  "out_of_steps",
+  "out_of_money",
+] as const;
+
+/**
+ * A value of `Ending` that its contract knows.
+ */
+export type KnownEnding = (typeof ENDING_VALUES)[number];
+
+/**
  * What a turn, or one attempt of it, is known to have cost. In `turn.ended` it is the whole turn's, over all of its attempts. In `attempt.lost`, and in what an attempt's end tells the program, it is that attempt's alone, and holds nothing of what the attempts before it spent, since the program adds those.
  */
 export interface Spend {
@@ -137,6 +155,23 @@ export interface EndedArrival {
  * What took an attempt, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `crashed`: Where it ran crashed, or it stopped with nothing asking it to: the attempt counts against its turn. `preempted`: Where it ran was taken back, to make room for other work: the attempt counts nothing against its turn. `never_started`: It was handed out to run, and never began to: the attempt counts against its turn. `vanished`: It went with no word of what took it: the attempt counts against its turn. `unreachable`: It gave up, since it could not reach the program: the attempt counts nothing against its turn. `lapsed`: Nothing was heard of it for as long as a claim lasts, and it was then removed: the attempt counts nothing against its turn.
  */
 export type Loss = string;
+
+/**
+ * Each value of `Loss` that its contract knows.
+ */
+export const LOSS_VALUES = [
+  "crashed",
+  "preempted",
+  "never_started",
+  "vanished",
+  "unreachable",
+  "lapsed",
+] as const;
+
+/**
+ * A value of `Loss` that its contract knows.
+ */
+export type KnownLoss = (typeof LOSS_VALUES)[number];
 
 /**
  * The body of an arrival of the kind `gone`: a call of its pool that names every attempt that the pool holds does not name the attempt, so that nothing of it runs.

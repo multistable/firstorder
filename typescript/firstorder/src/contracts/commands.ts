@@ -45,6 +45,26 @@ export type ChannelId = string;
 export type Role = string;
 
 /**
+ * Each value of `Role` that its contract knows.
+ */
+export const ROLE_VALUES = [
+  "intake",
+  "waiting_for_yes",
+  "waiting_to_start",
+  "working",
+  "needs_person",
+  "awaiting_signoff",
+  "landing",
+  "done",
+  "dropped",
+] as const;
+
+/**
+ * A value of `Role` that its contract knows.
+ */
+export type KnownRole = (typeof ROLE_VALUES)[number];
+
+/**
  * A comment's id.
  */
 export type CommentId = string;
@@ -53,6 +73,22 @@ export type CommentId = string;
  * How a card was closed, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `merged`: Its work merged. `data`: Its work was done to data, outside any repository. `answer`: It was answered, in words. `duplicate`: It asks what another card asks, and that one goes on. `not_planned`: It ended with nothing done, since no one plans its work.
  */
 export type Closing = string;
+
+/**
+ * Each value of `Closing` that its contract knows.
+ */
+export const CLOSING_VALUES = [
+  "merged",
+  "data",
+  "answer",
+  "duplicate",
+  "not_planned",
+] as const;
+
+/**
+ * A value of `Closing` that its contract knows.
+ */
+export type KnownClosing = (typeof CLOSING_VALUES)[number];
 
 /**
  * One new card that a split makes.
@@ -79,6 +115,21 @@ export type ActorId = string;
 export type Addressee = string;
 
 /**
+ * Each value of `Addressee` that its contract knows.
+ */
+export const ADDRESSEE_VALUES = [
+  "everyone",
+  "reporter",
+  "engineer",
+  "duplicate_reporters",
+] as const;
+
+/**
+ * A value of `Addressee` that its contract knows.
+ */
+export type KnownAddressee = (typeof ADDRESSEE_VALUES)[number];
+
+/**
  * A link's id.
  */
 export type LinkId = string;
@@ -87,6 +138,19 @@ export type LinkId = string;
  * What sort of thing a link ties a card to: any name. A kind that the program does not know is taken and kept, and no rule judges it. Known values: `duplicate`: The card asks what the card that the link points at asks, and that card is the one that goes on. `pull`: The link's address names a pull request of the card, written `owner/name#number`, whose state the card's log follows.
  */
 export type LinkKind = string;
+
+/**
+ * Each value of `LinkKind` that its contract knows.
+ */
+export const LINK_KIND_VALUES = [
+  "duplicate",
+  "pull",
+] as const;
+
+/**
+ * A value of `LinkKind` that its contract knows.
+ */
+export type KnownLinkKind = (typeof LINK_KIND_VALUES)[number];
 
 /**
  * What a link points at, in one of a set of forms that may grow.
@@ -116,6 +180,21 @@ export type AskId = string;
  * What sort of question an ask is, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
  */
 export type AskKind = string;
+
+/**
+ * Each value of `AskKind` that its contract knows.
+ */
+export const ASK_KIND_VALUES = [
+  "question",
+  "acceptance",
+  "signoff",
+  "trial",
+] as const;
+
+/**
+ * A value of `AskKind` that its contract knows.
+ */
+export type KnownAskKind = (typeof ASK_KIND_VALUES)[number];
 
 /**
  * One answer that an ask offers.
@@ -161,9 +240,46 @@ export type Seconds = number;
 export type Need = string;
 
 /**
+ * Each value of `Need` that its contract knows.
+ */
+export const NEED_VALUES = [
+  "product_decision",
+  "missing_context",
+  "missing_access",
+  "friction",
+  "governance",
+  "findable",
+] as const;
+
+/**
+ * A value of `Need` that its contract knows.
+ */
+export type KnownNeed = (typeof NEED_VALUES)[number];
+
+/**
  * The door through which an act came, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `page`: The web page. `cli`: A person's command line. `laptop`: An agent on a person's own machine. `turn`: An agent that the program started, in a pod of its own. `linear`: The connector to Linear, for the person it heard. `slack`: The connector to Slack, for the person it heard. `extension`: An extension. `automation`: An automation: a program of the organisation's own, such as its CI. `engine`: The program itself, on its own account.
  */
 export type Via = string;
+
+/**
+ * Each value of `Via` that its contract knows.
+ */
+export const VIA_VALUES = [
+  "page",
+  "cli",
+  "laptop",
+  "turn",
+  "linear",
+  "slack",
+  "extension",
+  "automation",
+  "engine",
+] as const;
+
+/**
+ * A value of `Via` that its contract knows.
+ */
+export type KnownVia = (typeof VIA_VALUES)[number];
 
 /**
  * A check's name, which is its id among the checks of one subject.
@@ -176,9 +292,38 @@ export type CheckName = string;
 export type Subject = string;
 
 /**
+ * Each value of `Subject` that its contract knows.
+ */
+export const SUBJECT_VALUES = [
+  "card",
+] as const;
+
+/**
+ * A value of `Subject` that its contract knows.
+ */
+export type KnownSubject = (typeof SUBJECT_VALUES)[number];
+
+/**
  * Where a check stands, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `pending`: It is not judged yet. `passed`: It holds. `failed`: It does not hold, and the agent looks. `rejected`: It does not hold, and a person looks. `waived`: A person let it go. `not_needed`: The card does not need it.
  */
 export type CheckState = string;
+
+/**
+ * Each value of `CheckState` that its contract knows.
+ */
+export const CHECK_STATE_VALUES = [
+  "pending",
+  "passed",
+  "failed",
+  "rejected",
+  "waived",
+  "not_needed",
+] as const;
+
+/**
+ * A value of `CheckState` that its contract knows.
+ */
+export type KnownCheckState = (typeof CHECK_STATE_VALUES)[number];
 
 /**
  * What `create` takes: a new card, to put on a board.

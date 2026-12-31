@@ -50,8 +50,9 @@ test("an address with a word missing does not compile", () => {
 /**
  * The piece's adapter gives no port without what the server does not answer, nor does Overview's.
  *
- * Scenario: each is called as a page built for a reader would call it, with nothing for what it lacks, in
- * code that the compiler is to refuse. No server is there to answer it.
+ * Scenario: each is called as a page built for a reader would call it: the piece's with nothing for what it
+ * lacks, and Overview's with the projects alone, in code that the compiler is to refuse. No server is there
+ * to answer it.
  *
  * Expected behavior:
  * - the compiler refuses each call, so that no page can be drawn by it until it lacks nothing;
@@ -70,6 +71,6 @@ test("the adapter gives no port while it lacks something", async () => {
 
   // @ts-expect-error -- it lacks facts and acts, which the app has no value for
   await expect(pieceOf(nowhere, at, sender())).resolves.toEqual(refused);
-  // @ts-expect-error -- as above
-  await expect(overviewOf(nowhere, at)).resolves.toEqual(refused);
+  // @ts-expect-error -- as above, but for the projects, by which it reads
+  await expect(overviewOf(nowhere, at, sender(), { projects: [] })).resolves.toEqual(refused);
 });
