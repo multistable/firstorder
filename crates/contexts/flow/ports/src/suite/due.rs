@@ -106,7 +106,7 @@ pub async fn a_card_made_due_keeps_its_earliest_due_time_and_the_place_moves_wit
     );
 }
 
-/// The cards due by a time are those whose due time is that time or earlier, the earliest first and, among those due at one time, by ascending id, as many as the limit allows; a card due at no time is never among them.
+/// The cards due by a time are those whose due time is that time or earlier, the earliest first and, among those due at one time, by ascending id, as many as the limit allows; a card due at no time is among them only where it waited for the pool that its organisation has now.
 ///
 /// Scenario: a lease is claimed at 0 s. One unit makes the card 1 due at 1 s through the line 1, the cards 6 and 5 due at 20 s through the line 2, and keeps the card 3 due at 10 s, the card 4 due at 10.000001 s, the card 2 due at 15 s and the card 7 due at no time. The cards due are read by 9.999999 s, by 10 s, by 20 s with a limit of 2, and by 20 s with a limit of 10.
 ///
