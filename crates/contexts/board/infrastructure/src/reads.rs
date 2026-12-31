@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row, what a list tells of the card among it (`listed`), and with its links, in `chain`, a run of lines for the check of the log's chain, in `page`, a page of lines, each with its board, and, in `listed`, a page of a list of cards, which folds none. Each that folds a card's lines folds them as a unit's lock does, by one function.
+//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row, what a list tells of the card and which of its asks wait among it (`listed`), and with its links, in `chain`, a run of lines for the check of the log's chain, in `page`, a page of lines, each with its board, in `listed`, a page of a list of cards, and, in `asked`, one of a list of asks, neither of which folds any; and in `reader`, which cards whoever either is for reads. Each that folds a card's lines folds them as a unit's lock does, by one function.
 
+mod asked;
 mod chain;
 mod listed;
 mod page;
+mod reader;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
@@ -14,13 +16,12 @@ use uuid::Uuid;
 use wire::board::{BoardId, CardId, Seq};
 
 use crate::failures::{of, read};
-use crate::lines::{Readable, Row, Unread, fold, head, of_card, parsed, seq};
+use crate::lines::{Folded, Readable, Row, Unread, fold, folded, head, of_card, parsed, seq};
 use crate::links::{self, KeptLink};
 
-use listed::Columns;
-
+pub(crate) use asked::asks;
 pub(crate) use chain::chained;
-pub(crate) use listed::{Folded, folded, listed};
+pub(crate) use listed::{Columns, listed};
 pub(crate) use page::page;
 
 /// A card as the store keeps it beside its lines.
@@ -103,11 +104,7 @@ pub(crate) async fn follow(
 ) -> Result<Followed, Failure> {
     let org = database.key().as_str();
     let mut reading = snapshot(database).await?;
-    let kept = sqlx::query_scalar!("SELECT seq FROM head WHERE org = $1", org)
-        .fetch_optional(reading.connection())
-        .await
-        .map_err(|error| of(&error))?
-        .unwrap_or(0);
+    let head = last(&mut reading, org).await?;
     let rows = sqlx::query_as!(
         Row,
         "SELECT seq, card, revision,
@@ -124,10 +121,20 @@ pub(crate) async fn follow(
     .map_err(|error| of(&error))?;
     reading.finish().await.map_err(read)?;
     let lines = rows.into_iter().map(fed).collect::<Result<_, _>>()?;
-    Ok(Followed {
-        lines,
-        head: head(kept)?,
-    })
+    Ok(Followed { lines, head })
+}
+
+/// Returns the head of the log of the organisation `org` as `reading` reads it: none where the organisation has no row of it, or one at 0.
+///
+/// # Errors
+///
+/// [`Failure::Corrupt`] where it is no line's number; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+async fn last(reading: &mut Transaction, org: &str) -> Result<Option<Seq>, Failure> {
+    let kept = sqlx::query_scalar!("SELECT seq FROM head WHERE org = $1", org)
+        .fetch_optional(reading.connection())
+        .await
+        .map_err(|error| of(&error))?;
+    head(kept.unwrap_or(0))
 }
 
 /// Returns `row` as the feed passes it: a line that this program reads; or, by its place and its kind, one that a newer program wrote or one that does not read.
@@ -227,7 +234,7 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
             kept_columns.remove(&id),
         );
         let kept = kept.remove(&id);
-        compare(&mut replayed, id, kept.as_ref(), &held, folded(own)?)?;
+        compare(&mut replayed, id, kept.as_ref(), &held, folded(own))?;
     }
     Ok(replayed)
 }
@@ -241,8 +248,9 @@ fn compare(
     read: Option<Folded>,
 ) -> Result<(), Failure> {
     let same = match read {
-        Some(Folded::Card(card, folded)) => {
+        Some(Folded::Card(folded)) => {
             replayed.cards = replayed.cards.saturating_add(1);
+            let (card, told) = (&folded.card, Columns::of(&folded)?);
             match kept {
                 Some(kept) => {
                     card.id.as_uuid() == kept.id
@@ -250,16 +258,25 @@ fn compare(
                         && i64::from(card.number.get()) == kept.number
                         && i64::from(card.revision.get()) == kept.revision
                         && links::rows(card.links.values())? == *links
-                        && columns.as_ref() == Some(&*folded)
+                        && columns.as_ref() == Some(&told)
                 }
                 None => false,
             }
         }
-        Some(Folded::Newer) => {
+        Some(
+            Folded::Newer { kind: _, v: _ }
+            | Folded::Unread {
+                first: _,
+                newer: true,
+            },
+        ) => {
             replayed.newer = replayed.newer.saturating_add(1);
             kept.is_some()
         }
-        Some(Folded::Unread) => kept.is_some(),
+        Some(Folded::Unread {
+            first: _,
+            newer: false,
+        }) => kept.is_some(),
         None => false,
     };
     if !same {

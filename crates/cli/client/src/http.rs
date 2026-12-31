@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, and in its query the revision that a command expects, where a page of the feed begins and of which card it is, or what narrows a list of cards and which page of it is read, as `wire::endpoints` publishes them.
+//! The transport over HTTP: each call made once to the endpoint that it names, of the organisation that the caller's token names, with that token and the command's key in their headers, and in its query the revision that a command expects, where a page of the feed or of the list of asks begins and of which card it is, or what narrows a list of cards and which page of it is read, as `wire::endpoints` publishes them.
 
 use std::sync::OnceLock;
 use std::time::Duration;
@@ -10,8 +10,8 @@ use ureq::tls::TlsConfig;
 use ureq::unversioned::resolver::DefaultResolver;
 use wire::board::{CardFilter, CardId, CommandKey, Seq};
 use wire::endpoints::{
-    AFTER, Address, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT, KEY,
-    LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE,
+    AFTER, ASKS_AT, Address, CARD_AT, CARDS_AT, CLAIM_AT, COMMAND_AT, CREATE_AT, EXPECT, FEED_AT,
+    KEY, LONGEST_ANSWER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE,
     PAGE_LIMIT, POLICY_AT, REGISTER_AT, RETIRE_AT, RETURN_AT, TOKEN, written_holder,
 };
 use wire::object::Id;
@@ -115,10 +115,8 @@ impl Transport for Http {
                 expect,
             } => {
                 let (name, args) = named(command)?;
-                let mut path = of_a_command(server, card, &name);
-                if let Some(expect) = expect {
-                    path = format!("{path}?{EXPECT}={expect}");
-                }
+                let expect = query([(EXPECT, expect.map(|expect| expect.to_string()))]);
+                let path = format!("{}{expect}", of_a_command(server, card, &name));
                 (COMMAND_AT.method, path, Some(key), args)
             }
             Call::Read { card } => {
@@ -129,14 +127,11 @@ impl Transport for Http {
                 filter,
                 after,
                 limit,
-            } => {
-                let path = format!("{}{}", of(server, CARDS_AT), narrowed(filter, after, limit));
-                (CARDS_AT.method, path, None, Vec::new())
+            } => of_a_list(server, CARDS_AT, &narrowed(filter, after, limit)),
+            Call::Asks { card, after, limit } => {
+                of_a_list(server, ASKS_AT, &asked(after, card, Some(limit)))
             }
-            Call::Feed { after, card } => {
-                let path = format!("{}{}", of(server, FEED_AT), asked(after, card));
-                (FEED_AT.method, path, None, Vec::new())
-            }
+            Call::Feed { after, card } => of_a_list(server, FEED_AT, &asked(after, card, None)),
             Call::Policy => (POLICY_AT.method, of(server, POLICY_AT), None, Vec::new()),
             Call::Register { pool, call } => of_a_pool(server, REGISTER_AT, pool, json(call)?),
             Call::Claim { pool, call } => of_a_pool(server, CLAIM_AT, pool, json(call)?),
@@ -207,18 +202,38 @@ fn of_a_pool(
     (address.method, path, None, body)
 }
 
-/// Returns the query of a read of the feed that begins after the line `after`, of the lines of `card`, each where it is given, with its `?`; nothing where neither is. A line's number and a card's id hold no character that a query sets apart.
-fn asked(after: Option<Seq>, card: Option<CardId>) -> String {
-    let after = after.map(|after| format!("{AFTER}={}", after.get()));
-    let card = card.map(|card| format!("{OF_CARD}={card}"));
-    let asked: Vec<String> = after.into_iter().chain(card).collect();
-    if asked.is_empty() {
-        return String::new();
-    }
-    format!("?{}", asked.join("&"))
+/// Returns what a read of a page sends, at `address`, that of the feed or of a list: its method; its path, with its `{org}` filled in as [`of`] does, and then `query`; and no key and no body, since a read has neither.
+fn of_a_list(
+    server: &Server,
+    address: Address,
+    query: &str,
+) -> (Method, String, Option<&'static CommandKey>, Vec<u8>) {
+    let path = format!("{}{query}", of(server, address));
+    (address.method, path, None, Vec::new())
 }
 
-/// Returns the query of a read of the list of cards that `filter` narrows, whose page begins after the card that the line `after` created and holds `limit` cards at the most, with its `?`: each name that is given, with its value written as [`segment`] writes one, so that a space, a plus or a percent sign in a type's name is read back as itself.
+/// Returns the query that holds each of `named`, a name and its value, that is given one, in their order, with its `?`; nothing where none is. The one writer of a query: each value is written as [`segment`] writes one, so that a space, a plus or a percent sign in it is read back as itself, whatever the value is.
+fn query(named: impl IntoIterator<Item = (&'static str, Option<String>)>) -> String {
+    let given: Vec<String> = named
+        .into_iter()
+        .filter_map(|(name, value)| Some(format!("{name}={}", segment(&value?))))
+        .collect();
+    if given.is_empty() {
+        return String::new();
+    }
+    format!("?{}", given.join("&"))
+}
+
+/// Returns the query of a read of the feed that begins after the line `after`, of the lines of `card`; or, with `limit`, of one of the list of asks, whose page begins after the ask that the line `after` put, of those of `card`, and holds `limit` of them at the most.
+fn asked(after: Option<Seq>, card: Option<CardId>, limit: Option<usize>) -> String {
+    query([
+        (AFTER, after.map(|after| after.get().to_string())),
+        (OF_CARD, card.map(|card| card.to_string())),
+        (PAGE_LIMIT, limit.map(|limit| limit.to_string())),
+    ])
+}
+
+/// Returns the query of a read of the list of cards that `filter` narrows, whose page begins after the card that the line `after` created and holds `limit` cards at the most.
 fn narrowed(filter: &CardFilter, after: Option<Seq>, limit: usize) -> String {
     let CardFilter {
         board,
@@ -228,7 +243,7 @@ fn narrowed(filter: &CardFilter, after: Option<Seq>, limit: usize) -> String {
         tag,
         r#type,
     } = filter;
-    let named = [
+    query([
         (OF_BOARD, board.as_ref().map(ToString::to_string)),
         (OF_ROLE, role.map(|role| role.name().to_owned())),
         (OF_OWNER, owner.as_ref().map(ToString::to_string)),
@@ -237,12 +252,7 @@ fn narrowed(filter: &CardFilter, after: Option<Seq>, limit: usize) -> String {
         (OF_TYPE, r#type.as_ref().map(ToString::to_string)),
         (AFTER, after.map(|after| after.get().to_string())),
         (PAGE_LIMIT, Some(limit.to_string())),
-    ];
-    let given: Vec<String> = named
-        .into_iter()
-        .filter_map(|(name, value)| Some(format!("{name}={}", segment(&value?))))
-        .collect();
-    format!("?{}", given.join("&"))
+    ])
 }
 
 /// Returns `value` written as JSON.

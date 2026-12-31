@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How a unit writes its lines: under its organisation's head, each with the organisation's next `seq`, its card's next revision where it names one, the unit's time, a salt of its own, the digest of the line before it and its own digest, and with each card's row, what a list tells of the card among it, each board's next number and each card's links moved on, all in the unit's organisation.
+//! How a unit writes its lines: under its organisation's head, each with the organisation's next `seq`, its card's next revision where it names one, the unit's time, a salt of its own, the digest of the line before it and its own digest, and with each card's row, what a list tells of the card and which of its asks wait among it, each board's next number and each card's links moved on, all in the unit's organisation.
 
 mod salts;
 
@@ -15,10 +15,11 @@ use wire::log::Entry;
 
 use crate::failures::{CARD_ID, of, raced_on, read};
 use crate::lines::{
-    Row, body, creation, number, of_cards, organisation, parsed, read_digest, time, via,
+    Folded, Row, body, creation, folded, number, of_cards, organisation, parsed, read_digest, time,
+    via,
 };
 use crate::links;
-use crate::reads::{Folded, folded};
+use crate::reads::Columns;
 use crate::steps::{self, BOARD, CARD, HEAD, TIME};
 
 pub(crate) use salts::Salts;
@@ -274,7 +275,7 @@ pub(crate) async fn write(
     Ok(digest)
 }
 
-/// Writes in the row of each of `cards`, of the organisation `org`, what a list tells of the card, as its lines fold that `unit` reads, the unit's own among them. A card that holds a line that this program cannot read, a newer program's or one that does not read, keeps what its row holds.
+/// Writes in the row of each of `cards`, of the organisation `org`, what a list tells of the card and which of its asks wait, and for whom, as its lines fold that `unit` reads, the unit's own among them. A card that holds a line that this program cannot read, a newer program's or one that does not read, keeps what its row holds.
 ///
 /// # Errors
 ///
@@ -285,14 +286,18 @@ pub(crate) async fn list(unit: &mut Transaction, org: &str, cards: &[Uuid]) -> R
         lines.entry(row.card).or_default().push(row);
     }
     for rows in lines.into_values() {
-        let columns = match folded(rows.into_iter().map(parsed))? {
-            Some(Folded::Card(_, columns)) => columns,
-            Some(Folded::Newer | Folded::Unread) | None => continue,
+        let columns = match folded(rows.into_iter().map(parsed)) {
+            Some(Folded::Card(folded)) => Columns::of(&folded)?,
+            Some(Folded::Newer { kind: _, v: _ } | Folded::Unread { first: _, newer: _ })
+            | None => {
+                continue;
+            }
         };
         sqlx::query!(
             "UPDATE cards SET created = $3, title = $4, type = $5, role = $6,
                 since = timestamptz 'epoch' + $7::bigint * interval '1 microsecond',
-                holder = $8, owner = $9, reporter = $10, engineer = $11, tags = $12, open = $13
+                holder = $8, owner = $9, reporter = $10, engineer = $11, tags = $12, open = $13,
+                asks = $14
             WHERE org = $1 AND id = $2",
             org,
             columns.id,
@@ -306,7 +311,8 @@ pub(crate) async fn list(unit: &mut Transaction, org: &str, cards: &[Uuid]) -> R
             columns.reporter,
             columns.engineer,
             columns.tags.as_deref(),
-            columns.open
+            columns.open,
+            columns.asks
         )
         .execute(unit.connection())
         .await

@@ -15,6 +15,8 @@ use serde::de::{DeserializeOwned, Error as _};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value, json};
 
+use crate::sample::Sample;
+
 /// A value of a set that may grow, as a reader keeps it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Open<T> {
@@ -33,9 +35,23 @@ pub trait Grows {
     }
 }
 
+/// Whether `value` is one field, whose name is not `known`, a name that this program knows: what [`Grows::another`] says of a sum whose cases are each written as one field, asked of each such name.
+pub(crate) fn another_field(value: &Value, known: &str) -> bool {
+    value
+        .as_object()
+        .is_some_and(|fields| fields.len() == 1 && !fields.contains_key(known))
+}
+
 impl<T> From<T> for Open<T> {
     fn from(known: T) -> Self {
         Self::Known(known)
+    }
+}
+
+impl<T: Sample> Sample for Open<T> {
+    /// Returns each sample of `T`, each a case that the program knows.
+    fn samples() -> Vec<Self> {
+        T::samples().into_iter().map(Self::Known).collect()
     }
 }
 

@@ -16,8 +16,8 @@ use firstorder_http::{Asked, endpoint, shown, whole};
 use serde::de::DeserializeOwned;
 use wire::access::{Caller, OrganisationId};
 use wire::endpoints::{
-    Address, CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT, POLICY_AT, SETTINGS_AT, TAG_AT,
-    TAGS_AT,
+    ASKS_AT, Address, CARD_AT, CARDS_AT, COMMAND_AT, CREATE_AT, FEED_AT, POLICY_AT, SETTINGS_AT,
+    TAG_AT, TAGS_AT,
 };
 
 use crate::Stores;
@@ -46,7 +46,7 @@ fn unread(method: &Method, uri: &Uri) -> Response {
         uri,
         "an `{org}`, a `{card}`, a `{tag}` or a command",
         &format!(
-            "Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `{CARDS_AT}`, `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{TAGS_AT}`, `{TAG_AT}` and `{POLICY_AT}` take them."
+            "Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `{CARDS_AT}`, `{CREATE_AT}`, `{COMMAND_AT}`, `{CARD_AT}`, `{ASKS_AT}`, `{FEED_AT}`, `{SETTINGS_AT}`, `{TAGS_AT}`, `{TAG_AT}` and `{POLICY_AT}` take them."
         ),
     )
 }

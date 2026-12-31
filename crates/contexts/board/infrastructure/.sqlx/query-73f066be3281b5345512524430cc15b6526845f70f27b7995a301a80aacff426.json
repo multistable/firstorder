@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id FROM cards\n                WHERE org = $1 AND created IS NULL AND ($2::uuid IS NULL OR id > $2)\n                ORDER BY id LIMIT 200 FOR UPDATE",
+  "query": "SELECT id FROM cards\n                WHERE org = $1 AND (created IS NULL OR asks IS NULL)\n                    AND ($2::uuid IS NULL OR id > $2)\n                ORDER BY id LIMIT 200 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "99dce62f729a1a26f383c6a536fea7276665b78a6eff19e3485da23e9cf066a1"
+  "hash": "73f066be3281b5345512524430cc15b6526845f70f27b7995a301a80aacff426"
 }
