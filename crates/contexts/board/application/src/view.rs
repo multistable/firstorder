@@ -239,6 +239,7 @@ fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box
                 set: check.set,
             })
             .collect(),
+        proof: card.proof,
         brief: card.brief.map(|brief| published::BriefView {
             comment: brief.comment,
             revision: brief.revision,
