@@ -3,6 +3,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use firstorder_landing_infrastructure::GitHub;
 use jiff::Timestamp;
@@ -10,11 +11,12 @@ use landing_ports::Forge;
 use serde_json::json;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
+use tokio::time::{Instant, pause, sleep};
 use wire::Time;
 use wire::landing::{ForgeFailure, PullFound};
 use wiremock::ResponseTemplate;
 
-use crate::stand_in::{answer, answering, path_of, pull, read};
+use crate::stand_in::{answer, answering, open_body, path_of, pull, read, recorded};
 
 /// The time of the planted answers, as their `date` header writes it: 21 December 2026, 15:09:42 UTC.
 const DATE: &str = "Mon, 21 Dec 2026 15:09:42 GMT";
@@ -267,4 +269,85 @@ async fn a_failure_of_the_forge_ends_the_asking_of_its_call() {
             "{status}"
         );
     }
+}
+
+/// An answer is read up to 1 MiB and no byte further: past it a pull is unreadable, and an answer that holds none is the failure that its status says.
+///
+/// Scenario: a stand-in answers the recorded open pull, with spaces after it until its body is 1 MiB; others answer it a byte longer than that, with the status 200, with 503, and with 429, a date and `retry-after: 30`; each is asked for the pull in a call of its own.
+///
+/// Expected behavior:
+/// - the pull of 1 MiB is found as the recorded one is;
+/// - the one a byte longer is unreadable, the 503 unreachable, and the 429 limited until 30 s after the date.
+#[tokio::test]
+async fn an_answer_is_read_up_to_a_mebibyte_and_no_byte_further() {
+    let mebibyte = 1024 * 1024;
+    let long = |status: u16, bytes: usize| {
+        let mut body = open_body().to_string();
+        body.push_str(&" ".repeat(bytes - body.len()));
+        ResponseTemplate::new(status).set_body_raw(body, "application/json")
+    };
+    let recorded = answering(vec![(path_of(18), recorded("pull-18.json"))]).await;
+    let found = read(&recorded, &[pull(18)]).await;
+    let limited = ForgeFailure::Limited {
+        until: at(1_797_865_782 + 30),
+    };
+
+    assert!(found[0].is_ok(), "{found:?}");
+    for (case, planted, expected) in [
+        ("a pull of 1 MiB", long(200, mebibyte), found),
+        (
+            "a pull a byte longer",
+            long(200, mebibyte + 1),
+            vec![Err(ForgeFailure::Unreadable)],
+        ),
+        (
+            "a 503 a byte longer",
+            long(503, mebibyte + 1),
+            vec![Err(ForgeFailure::Unreachable)],
+        ),
+        (
+            "a 429 a byte longer",
+            long(429, mebibyte + 1)
+                .insert_header("date", DATE)
+                .insert_header("retry-after", "30"),
+            vec![Err(limited)],
+        ),
+    ] {
+        let server = answering(vec![(path_of(18), planted)]).await;
+
+        assert_eq!(read(&server, &[pull(18)]).await, expected, "{case}");
+    }
+}
+
+/// GitHub has 30 seconds for the whole of its answer of one pull, however steadily the answer comes: past them it is a forge that did not answer.
+///
+/// Scenario: a server takes the question, answers 200 with a length of 1000 bytes at once, and sends one of them each 20 seconds, so that no part is waited for as long as 30; from the question on, the test's clock moves by itself where every task waits.
+///
+/// Expected behavior:
+/// - the pull is unreachable;
+/// - it was given up 30 seconds after it was asked.
+#[tokio::test]
+async fn an_answer_that_is_not_whole_within_30_seconds_is_unreachable() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = tokio::spawn(async move {
+        let (mut connection, _) = listener.accept().await.unwrap();
+        let mut question = [0_u8; 4096];
+        let _ = connection.read(&mut question).await.unwrap();
+        pause();
+        let head =
+            "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: 1000\r\n\r\n";
+        connection.write_all(head.as_bytes()).await.unwrap();
+        while connection.write_all(b" ").await.is_ok() {
+            sleep(Duration::from_secs(20)).await;
+        }
+    });
+    let forge = GitHub::new(&format!("http://{address}"), None).unwrap();
+    let asked = Instant::now();
+
+    let answers = forge.read(&[pull(1)]).await;
+
+    server.abort();
+    assert_eq!(answers, [Err(ForgeFailure::Unreachable)]);
+    assert_eq!(asked.elapsed().as_secs(), 30);
 }

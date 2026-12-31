@@ -25,6 +25,7 @@ Status: accepted
 ## Consequences
 
 - Each question opens a connection of its own, and pays for its handshake.
+- `octocrab` with no client of its own takes 22 packages out of `Cargo.lock`, `reqwest` and a second crypto library among them.
 - An answer that is later or longer than its caller's bound is a failure, where before it was read.
 - The program reaches an outside system directly: whoever runs it where the only way out is a proxy cannot, until an option says so.
 - Held by the crate's tests, [`crates/utils/outward/tests/outward/`](../../crates/utils/outward/tests/outward/main.rs), by landing's, [`failures.rs`](../../crates/contexts/landing/infrastructure/tests/infrastructure/failures.rs), and by MAP-006, through the line of `deny.toml`.

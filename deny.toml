@@ -15,7 +15,7 @@ ignore = []
 # A licence is allowed when a dependency in fact carries it and it is permissive. An
 # expression is met when one of its choices is allowed.
 # BSD-3-Clause: `matchit`, the router of `axum`, which carries it beside MIT.
-# ISC: `ring`, `rustls-webpki` and `untrusted`, the TLS that GitHub's client speaks.
+# ISC: `ring`, `rustls-webpki` and `untrusted`, the TLS that the program speaks.
 allow = ["Apache-2.0", "BSD-3-Clause", "ISC", "MIT", "Unicode-3.0", "Zlib"]
 # A licence that no crate carries any longer is a finding.
 unused-allowed-license = "deny"
@@ -35,7 +35,7 @@ deny = [
     { crate = "aws-sdk-sts", wrappers = ["aws-config"], reason = "AWS's service of temporary credentials: only the SDK's chain of credentials, which the one crate of utils for AWS takes, names it" },
     { crate = "aws-sigv4", wrappers = ["aws-runtime", "firstorder-aws"], reason = "AWS's signer of requests: only the one crate of utils for AWS, and the SDK's runtime, name it" },
     { crate = "aws-smithy-http-client", wrappers = ["firstorder-aws"], reason = "the AWS SDK's client of HTTP: only the one crate of utils for AWS names it" },
-    { crate = "hyper-rustls", wrappers = ["aws-smithy-http-client", "firstorder-access-infrastructure", "firstorder-outward", "octocrab"], reason = "an outside system over HTTPS: the one crate of utils for a call outward names the client that it is built on, so that every other is asked through that crate, with its bounds; beside it only the AWS SDK's own client, GitHub's, and access's of an issuer, which has one of its own until it asks through that crate too" },
+    { crate = "hyper-rustls", wrappers = ["aws-smithy-http-client", "firstorder-access-infrastructure", "firstorder-outward"], reason = "an outside system over HTTPS: the one crate of utils for a call outward names the client that it is built on, so that every other is asked through that crate, with its bounds; beside it only the AWS SDK's own client and access's of an issuer, which has one of its own until it asks through that crate too" },
     { crate = "kube", reason = "Kubernetes: only an infrastructure crate names its driver" },
     { crate = "object_store", wrappers = ["firstorder-objects"], reason = "an object store: only its one crate of utils names its driver" },
     { crate = "octocrab", wrappers = ["firstorder-landing-infrastructure"], reason = "GitHub: only an infrastructure crate names its driver" },

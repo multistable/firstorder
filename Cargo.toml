@@ -90,6 +90,7 @@ landing-application = { package = "firstorder-landing-application", path = "crat
 landing-domain = { package = "firstorder-landing-domain", path = "crates/contexts/landing/domain" }
 landing-infrastructure = { package = "firstorder-landing-infrastructure", path = "crates/contexts/landing/infrastructure" }
 landing-ports = { package = "firstorder-landing-ports", path = "crates/contexts/landing/ports" }
+outward = { package = "firstorder-outward", path = "crates/utils/outward" }
 pages = { package = "firstorder-pages", path = "crates/utils/pages" }
 pg = { package = "firstorder-pg", path = "crates/utils/pg" }
 runner = { package = "firstorder-runner", path = "crates/cli/runner" }
