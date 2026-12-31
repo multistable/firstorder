@@ -192,22 +192,25 @@ pub(crate) async fn replay(database: &Bound) -> Result<Replay, Failure> {
         drifted: Vec::new(),
         unread: Vec::new(),
     };
+    // By the number that each row holds, whether it is a line's or not.
+    let mut unreadable: BTreeMap<i64, UnreadLine> = BTreeMap::new();
     let mut lines: BTreeMap<Uuid, Vec<Result<Readable, Unread>>> = BTreeMap::new();
     for row in rows {
         let card = row.card;
         let line = parsed(row);
         if let Err(unread) = &line {
-            replayed.unread.push(UnreadLine {
+            let named = UnreadLine {
                 seq: seq(unread.seq).ok(),
                 card: card.map(CardId::from_uuid),
                 kind: unread.kind.clone(),
-            });
+            };
+            unreadable.insert(unread.seq, named);
         }
         if let Some(card) = card {
             lines.entry(card).or_default().push(line);
         }
     }
-    replayed.unread.sort_by_key(|line| line.seq);
+    replayed.unread = unreadable.into_values().collect();
     let mut kept_links: BTreeMap<Uuid, BTreeSet<KeptLink>> = BTreeMap::new();
     for row in linked {
         kept_links

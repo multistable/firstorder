@@ -240,7 +240,26 @@
         },
         "required": [
           "details"
-        ]
+        ],
+        "if": {
+          "properties": {
+            "code": {
+              "const": "drifted"
+            }
+          },
+          "required": [
+            "code"
+          ]
+        },
+        "then": {
+          "properties": {
+            "details": {
+              "required": [
+                "drifted"
+              ]
+            }
+          }
+        }
       }
     },
     "Code": {
@@ -354,7 +373,7 @@
           "items": {
             "$ref": "#/$defs/UnreadLine"
           },
-          "description": "Each line that does not read, in the order of their organisations' ids and then of their numbers. The card of one is left unfolded, and is not among the cards folded. Absent where every line reads.",
+          "description": "Each line that does not read, in the order of their organisations' ids and then of their numbers, as the rows hold them. The card of one is left unfolded, and is not among the cards folded. Absent where every line reads.",
           "minItems": 1
         }
       },

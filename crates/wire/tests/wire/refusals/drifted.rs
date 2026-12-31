@@ -122,7 +122,7 @@ fn a_count_past_the_greatest_exact_number_is_no_replay() {
 
 /// What `dev replay` answers, and what it refuses of what it found, are written as its contract says, which states the refusal's `details` and takes a newer field beside them; and a `bug` of another sort, which names no line, keeps details of its own.
 ///
-/// Scenario: the sample answer is written in an envelope, and so are the refusals of a replay that found two cards that drifted, and of one that met two lines that do not read too, and a `bug` that names its database alone. Then the answer is planted with a count missing and with one past 2^53 − 1; the first refusal with no `details`, with its list of cards empty, with a count missing, with a card that is no id and with one of no organisation; and the second with its list of lines empty, with a line of no kind and with one whose number is 0. Then the answer and the refusals are each given a field that no program knows.
+/// Scenario: the sample answer is written in an envelope, and so are the refusals of a replay that found two cards that drifted, and of one that met two lines that do not read too, and a `bug` that names its database alone. Then the answer is planted with a count missing and with one past 2^53 − 1; the first refusal with no `details`, with no list of cards, with its list of cards empty, with a count missing, with a card that is no id and with one of no organisation; and the second with its list of lines empty, with a line of no kind and with one whose number is 0. Then the answer and the refusals are each given a field that no program knows.
 ///
 /// Expected behavior:
 /// - the answer and the three refusals are admitted;
@@ -180,6 +180,7 @@ fn the_answer_and_the_refusal_of_a_replay_are_written_as_its_contract_says() {
         without(&answer, "/result/lines"),
         changed(&answer, "/result/cards", json!(GREATEST_EXACT + 1)),
         without(&drifted, "/error/details"),
+        without(&drifted, "/error/details/drifted"),
         changed(&drifted, "/error/details/drifted", json!([])),
         without(&drifted, "/error/details/newer"),
         changed(&drifted, "/error/details/drifted/0/card", json!("no id")),

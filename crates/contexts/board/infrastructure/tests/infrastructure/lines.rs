@@ -8,7 +8,7 @@ use board_ports::{Failure, Fed, Followed, Paged, Read, Replay, Store, Unread, Un
 use firstorder_board_infrastructure::testing::Empty;
 use firstorder_board_infrastructure::{DIGESTS, HISTORY, NotMigrated, migratable, migrate};
 use pg::{Failure as Postgres, TestDatabase, Unmigrated};
-use wire::board::{CardId, NoteAdded, Seq};
+use wire::board::{CardId, GREATEST_EXACT, NoteAdded, Seq};
 use wire::log::Event;
 
 /// Returns the event that adds a note to a card.
@@ -287,13 +287,13 @@ async fn whatever_of_a_line_does_not_read_the_feed_passes_it_and_its_card_does_n
     assert_eq!(replayed, Ok(expected));
 }
 
-/// A replay goes on past a line whose number is no line's, and names it without one; and a card that holds such a line, or another that does not read, is drifted where the store keeps no row of it, and is counted newer where a newer program wrote on it too.
+/// A replay goes on past a line whose number is no line's, and names it without one, in the place that the number gives it among the lines that do not read; and a card that holds such a line, or another that does not read, is drifted where the store keeps no row of it, and is counted newer where a newer program wrote on it too.
 ///
-/// Scenario: the cards 1, 2 and 3 are created on `main`, a line each, and noted. By hand, the number of the card 1's note becomes 0, one below the first; the card 2's note is spoilt, and what the store keeps of that card is lost, its lines left; and the card 3's note is spoilt, and a line of a kind that this program does not know is written on that card after it. The log is replayed.
+/// Scenario: the cards 1, 2 and 3 are created on `main`, a line each, and noted. By hand, the number of the card 1's note becomes 0, one below the first; the card 2's note is spoilt, and what the store keeps of that card is lost, its lines left; and the card 3's note is spoilt, and a line of a kind that this program does not know is written on that card after it; and a line of the kind `note.added` that names no card is written last, with no text of its kind, and its number becomes 2^53, one past the greatest. The log is replayed.
 ///
 /// Expected behavior:
-/// - the replay reads the seven lines and folds no card, and counts the card 3 as newer;
-/// - it names the card 1's note first, with no number, and then the card 2's and the card 3's by theirs;
+/// - the replay reads the eight lines and folds no card, and counts the card 3 as newer;
+/// - it names the card 1's note first, with no number, then the card 2's and the card 3's by theirs, and last the line that names no card, with no number either;
 /// - it finds the card 2 alone drifted.
 #[tokio::test]
 async fn a_replay_names_a_line_of_no_number_and_a_card_that_holds_an_unread_line_may_drift() {
@@ -316,6 +316,12 @@ async fn a_replay_names_a_line_of_no_number_and_a_card_that_holds_an_unread_line
             kind: "card.weighed".to_owned(),
             v: NonZeroU16::MIN,
         },
+        ByHand::Line {
+            card: None,
+            kind: "note.added".to_owned(),
+            v: NonZeroU16::MIN,
+        },
+        ByHand::Seq(8, GREATEST_EXACT + 1),
     ] {
         empty.write_by_hand(row).await;
     }
@@ -326,15 +332,19 @@ async fn a_replay_names_a_line_of_no_number_and_a_card_that_holds_an_unread_line
     let expected = Replay {
         cards: 0,
         newer: 1,
-        lines: 7,
+        lines: 8,
         drifted: vec![card(2)],
         unread: vec![
             named(0, Some(card(1))),
             named(4, Some(card(2))),
             named(6, Some(card(3))),
+            named(GREATEST_EXACT + 1, None),
         ],
     };
-    assert_eq!(expected.unread[0].seq, None);
+    assert_eq!(
+        (expected.unread[0].seq, expected.unread[3].seq),
+        (None, None)
+    );
     assert_eq!(replayed, Ok(expected));
 }
 

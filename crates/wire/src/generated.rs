@@ -275,13 +275,21 @@ fn checked() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what `dev replay` answers, with the `details` of its refusal `drifted`, and of the `bug` that names the lines that do not read, stated as `ReplayFound`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Another `bug` of the command's names no line, and its `details` are not stated.
+/// Returns the schema of what `dev replay` answers, with the `details` of its refusal `drifted`, and of the `bug` that names the lines that do not read, stated as `ReplayFound`, which a `drifted` owes its cards, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Another `bug` of the command's names no line, and its `details` are not stated.
 fn replayed() -> Map<String, Value> {
     let mut root = schema::<Envelope<Replayed>>();
     let unread =
         json!({"properties": {"details": {"required": ["unread"]}}, "required": ["details"]});
     let found = json!({"anyOf": [coded("drifted"), unread]});
     detailed(&mut root, &found, "ReplayFound", schema::<ReplayFound>());
+    if let Some(Value::Object(then)) = root
+        .get_mut("$defs")
+        .and_then(|definitions| definitions.pointer_mut("/Refusal/then"))
+    {
+        let cards = json!({"properties": {"details": {"required": ["drifted"]}}});
+        then.insert("if".to_owned(), coded("drifted"));
+        then.insert("then".to_owned(), cards);
+    }
     own_bounded(&mut root);
     said(root, KEPT)
 }

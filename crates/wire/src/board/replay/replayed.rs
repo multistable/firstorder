@@ -79,7 +79,7 @@ pub struct ReplayFound {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(min = 1))]
     pub drifted: Vec<DriftedCard>,
-    /// Each line that does not read, in the order of their organisations' ids and then of their numbers. The card of one is left unfolded, and is not among the cards folded. Absent where every line reads.
+    /// Each line that does not read, in the order of their organisations' ids and then of their numbers, as the rows hold them. The card of one is left unfolded, and is not among the cards folded. Absent where every line reads.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(min = 1))]
     pub unread: Vec<UnreadLine>,

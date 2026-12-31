@@ -218,7 +218,7 @@ export interface ReplayFound {
    */
   drifted?: [DriftedCard, ...DriftedCard[]];
   /**
-   * Each line that does not read, in the order of their organisations' ids and then of their numbers. The card of one is left unfolded, and is not among the cards folded. Absent where every line reads.
+   * Each line that does not read, in the order of their organisations' ids and then of their numbers, as the rows hold them. The card of one is left unfolded, and is not among the cards folded. Absent where every line reads.
    *
    * @minItems 1
    */
