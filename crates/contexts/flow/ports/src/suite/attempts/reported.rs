@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of what a turn host reports: a report is kept on its attempt beside those before it, and read with the attempt by the engine too; a unit that locks an attempt alone waits for each that holds it, and each waits for it; each organisation's are its own; and a call out of the unit's order is misused.
+//! The clauses of what a turn host reports: a report is kept on its attempt beside those before it, and read with the attempt by the engine and by its pool too; a unit that locks an attempt alone waits for each that holds it, and each waits for it; each organisation's are its own; and a call out of the unit's order is misused.
 
 use flow_domain::{Attempt, KeptAttempt};
 use wire::Time;
@@ -8,8 +8,10 @@ use wire::flow::{AttemptRef, Doing, ReportCall, Spend, UsdMicros};
 
 use super::shared::handed_out;
 use crate::suite::Stores;
+use crate::suite::claims::locking_claims;
 use crate::suite::given::{
-    ORGANISATION, OTHER, at, attempts_in, card, case, engine, offer, order, organisation, sure,
+    ORGANISATION, OTHER, at, attempts_in, by_token, card, case, engine, keep, offer, order,
+    organisation, sure,
 };
 use crate::{Failure, NOT_THE_ATTEMPTS_ORGANISATIONS, Pools, Store, TurnHosts};
 
@@ -123,6 +125,42 @@ pub async fn a_report_is_kept_on_its_attempt_beside_those_before_it<S: Stores>(s
     );
     let read: Vec<_> = by_the_engine.iter().map(|kept| says(Some(kept))).collect();
     assert_eq!(read, [last, other]);
+}
+
+/// What a turn host reported of an attempt is read with its claim: that the attempt started, when its claim was last heard of and what it had spent; and an attempt that reported nothing is claimed yet, so that a pool tells one that was heard to run from one that never did.
+///
+/// Scenario: the pool `default` is kept, and the attempts of the cards 1 and 2 are offered to it at 1 s and claimed. The card 1's turn host reports at 2 s that it spent 5. A unit locks the pool and what it claimed.
+///
+/// Expected behavior:
+/// - the card 1's is started, was heard of at 2 s and has spent 5;
+/// - the card 2's is claimed, was heard of at 1 s and has said no spend.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn what_an_attempt_reported_is_read_with_its_claim<S: Stores>(stores: &S) {
+    let ours = organisation(ORGANISATION);
+    keep(stores, &ours, &by_token("default", 9)).await;
+    let [first, second] = [1, 2].map(|n| order(ORGANISATION, n, 1, 1));
+    for order in [&first, &second] {
+        stores.make_offer(order, at(1, 0)).await;
+        stores.take_attempt(&ours, order.card, order.turn).await;
+    }
+
+    let attempt = first.attempt_ref();
+    let (unit, _) = alone(stores, &ours, attempt).await;
+    let five = a_report(None, 5);
+    let unit = reported(stores, &ours, unit, attempt, &five, at(2, 0)).await;
+    stores.finish(unit).await;
+    let (_, claimed) = locking_claims(stores, &ours, at(3, 0)).await;
+
+    let read: Vec<_> = claimed
+        .iter()
+        .map(|claimed| (claimed.kept.attempt, says(Some(&claimed.kept))))
+        .collect();
+    let started = Some((Attempt::Started, Some(at(2, 0)), Some(5)));
+    let silent = Some((Attempt::Claimed, Some(at(1, 0)), None));
+    assert_eq!(read, [(attempt, started), (second.attempt_ref(), silent)]);
 }
 
 /// A unit that locks an attempt alone waits for one that shares it and for another that locks it alone, and one that shares it waits for it; and each then reads what the one that it waited for kept, so that no report is made on what another is changing.
