@@ -19,6 +19,7 @@ use crate::policy::Judgements;
 use crate::read::DevRead;
 use crate::replay::DevReplay;
 use crate::serve::Serve;
+use crate::serving::smoke::Pace;
 use crate::serving::up::Start;
 use crate::words::{Form, Given, Unread, asks_help, reading};
 
@@ -55,10 +56,12 @@ pub struct Program<'a> {
     pub dev_replay: &'a dyn DevReplay,
     /// What the commands of organisations work on a database with.
     pub operate: &'a dyn Operate,
-    /// What carries the card commands' calls to the server.
+    /// What carries the calls to the server, of the card commands, of those that read and of `smoke`.
     pub transport: &'a dyn Transport,
-    /// What makes the card commands' keys.
+    /// What makes the keys of the card commands and of `smoke`.
     pub keys: &'a dyn Keys,
+    /// What tells `smoke` the time between its calls, and that the program is asked to end.
+    pub pace: &'a dyn Pace,
 }
 
 /// What a command answers a line with: the line to write, and the status to exit with.

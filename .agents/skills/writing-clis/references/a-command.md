@@ -21,7 +21,7 @@ The list is `COMMANDS`, in [`crates/cli/cli/src/commands.rs`](../../../../crates
 | `examples` | one to three lines that run it, each the words after the program's name |
 | `given` | what it takes after its words, as the fix of a line that its form does not take says it: `and one folder`; it names each word by place, each flag that a line must give and each flag of its either |
 | `form` | what it takes after its words, as the one reader of words reads them: its words by place, and the closed list of its flags, each once, with a value or alone, in any order, `Flag::required` where a line must give it, or `Flag::required_or` where the fix of a line without it says what to run instead, and `Flag::together_with` on each of two that a line gives together or not at all, and `Flag::not_with` on one that a line never gives beside a value of another; its `either`, two flags of which a line gives one; a word by place or a value may be held to a declared choice, or to the way that it is written; the program takes a line that the form takes, and no other |
-| `run` | its leaf's answer, given the program's parts, what the form read of the words after its own, `Given`, the program's input and what writes a line that a command says before its answer, which a command that serves alone uses |
+| `run` | its leaf's answer, given the program's parts, what the form read of the words after its own, `Given`, the program's input and what writes a line that a command says before its answer, which a command that goes on alone uses |
 
 - **A line is found in the list before it is run,** so that no command runs that the list lacks.
 - **What the program says of a command, it reads from the command's entry:** the next action of a refusal is made of the entry's `words` and its `says`, and neither is typed a second time.
@@ -109,6 +109,6 @@ Held by the test `a_command_is_run_taken_and_told_by_its_entry_alone`, which pla
 - It never chooses an exit status: the code gives it.
 - It never puts into a message what its caller must read as data: a finer cause of the refusal's code goes in `reason`, by `Refusal::with_reason`, and the rest in `details`, by `Refusal::with_details`, or by `Refusal::with_shape` from a shape of the published language: [`refusals-and-exits.md`](refusals-and-exits.md#a-refusal-is-whole).
 - It never offers a next action that the list lacks, or one that needs a guess before it runs.
-- It never tries again by itself. It answers once, and `retryable` tells its caller whether the same command may succeed.
+- It never tries again by itself. It answers once, and `retryable` tells its caller whether the same command may succeed. `smoke` alone asks a server that is away again, for as long as the step that it waits for may take, since a server that is being replaced comes back.
 
 Held by OUT-001 and `clippy/exit`, for the first; by the census, for the second and for a next action that the list lacks; by the types of `crates/wire`, for the third; and by review, for the rest.

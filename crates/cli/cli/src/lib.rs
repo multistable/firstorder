@@ -36,8 +36,9 @@ mod read;
 mod refused;
 mod replay;
 mod serve;
-/// The commands that serve, beside `serve`: `up`, whose leaf's file stands in `src/serving/`.
+/// The commands that go on, beside `serve`: `up`, which serves, and `smoke`, which walks a card over a server that is up; the leaf's file of each stands in `src/serving/`.
 mod serving {
+    pub(crate) mod smoke;
     pub(crate) mod up;
 }
 #[cfg(feature = "testing")]
@@ -64,4 +65,5 @@ pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
 pub use replay::DevReplay;
 pub use serve::{IssuerGiven, ListenFlag, MAKES_SIGNING_KEY, Part, Serve, Serving};
+pub use serving::smoke::{Pace, Rested, Timer};
 pub use serving::up::{Start, UP};
