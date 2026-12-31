@@ -2,7 +2,17 @@
 // The area `text` of the kit, held to the signed boards by its markup.
 import { expect, test } from "vitest";
 
-import { Caption, Fact, Facts, Instant, Paragraph, SectionHead, Title } from "../src/text/index.ts";
+import {
+  Caption,
+  ComparedCode,
+  Fact,
+  Facts,
+  Instant,
+  LoneTitle,
+  Paragraph,
+  SectionHead,
+  Title,
+} from "../src/text/index.ts";
 import { boards, parts } from "./helpers/page.ts";
 
 /** The brief that a board draws whole. */
@@ -18,13 +28,17 @@ const TITLES = [
   "Import the old orders",
 ];
 
+/** The titles of the pages that stand alone, with no bar, which the boards draw alike at both widths. */
+const LONE_TITLES = ["Sign in to quillmoor", "Join Quillmoor", "Sign in to another organisation"];
+
 /**
  * Every title of the signed boards is the kit's, at a desk's width and at a phone's.
  *
  * Scenario: each title is drawn at both widths, and the one that was signed at a desk alone at that width.
+ * Each title of a page that stands alone is drawn once.
  *
  * Expected behavior:
- * - the kit's titles at a desk are the boards', and so are those on a phone.
+ * - the kit's titles at a desk are the boards', and so are those on a phone and those that stand alone.
  */
 test("every title is drawn as the signed boards draw it", () => {
   const desk = parts(
@@ -34,13 +48,14 @@ test("every title is drawn as the signed boards draw it", () => {
       </Title>
     )),
   );
-  const phone = parts(
-    TITLES.map((title) => (
+  const phone = parts([
+    ...TITLES.map((title) => (
       <Title key={title} width="phone">
         {title}
       </Title>
     )),
-  );
+    ...LONE_TITLES.map((title) => <LoneTitle key={title}>{title}</LoneTitle>),
+  ]);
 
   expect(desk).toEqual(boards("k-display-l"));
   expect(phone).toEqual(boards("k-display-m"));
@@ -145,6 +160,20 @@ test("every run of facts is drawn as the signed boards draw it", () => {
   ]);
 
   expect(drawn).toEqual(signed);
+});
+
+/**
+ * A code that a person compares is drawn as the signed boards draw it.
+ *
+ * Scenario: the code that the command line shows is drawn.
+ *
+ * Expected behavior:
+ * - it is the one paragraph in the large mono style that the boards draw.
+ */
+test("a code to compare is drawn as the signed boards draw it", () => {
+  const signed = boards("k-mono-title").filter((markup) => markup.startsWith("<p"));
+
+  expect(parts([<ComparedCode key="code" code="7K2M-9QXD" />])).toEqual(signed);
 });
 
 /**

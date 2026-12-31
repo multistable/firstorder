@@ -4,7 +4,7 @@ import type { ReactElement, ReactNode } from "react";
 import { expect, test } from "vitest";
 
 import { Button } from "../src/action/index.ts";
-import { Bar, BarLine, BarWords, type Place, Where } from "../src/frame/index.ts";
+import { Bar, BarLine, BarWords, Ground, type Place, Where } from "../src/frame/index.ts";
 import { Fact, Facts, type Width } from "../src/text/index.ts";
 import { boards, onPage, parts, press, wired } from "./helpers/page.ts";
 import { drawn as written, signed } from "./helpers/signed.ts";
@@ -92,6 +92,37 @@ test("the bar is drawn as the signed boards draw it", () => {
 
   expect(drawn).toHaveLength(14);
   expect(drawn).toEqual(boards("line"));
+});
+
+/** Returns the ground of each signed board that has no bar, with nothing on it. */
+function bare(): string[] {
+  return signed("k-board")
+    .filter(({ markup }) => !markup.includes("<header"))
+    .map(({ markup }) => `${/^<[^>]*>/u.exec(markup)?.[0] ?? ""}</div>`);
+}
+
+/**
+ * The ground of a page with no bar is the signed boards', at each width and in each theme.
+ *
+ * Scenario: the ground is drawn at a desk and on a phone, in light and in dark, with nothing on it. Of
+ * each board with no bar the ground is read, and what stands on it is left out.
+ *
+ * Expected behavior:
+ * - the kit's four grounds and the boards' are the same.
+ */
+test("the ground of a page with no bar is drawn as the signed boards draw it", () => {
+  const drawn = parts(
+    (["desk", "phone"] as const).flatMap((width) =>
+      (["light", "dark"] as const).map((theme) => (
+        <Ground key={width + theme} width={width} theme={theme}>
+          {null}
+        </Ground>
+      )),
+    ),
+  );
+
+  expect(drawn).toHaveLength(4);
+  expect(drawn).toEqual(onPage(bare()));
 });
 
 /**
