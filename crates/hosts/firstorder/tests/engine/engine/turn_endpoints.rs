@@ -1,50 +1,141 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoint of a turn host over the program's own stores, asked over HTTP by the token that a claim handed, at times that the test chooses, beside an engine and a pool that a test drives by hand: until when an attempt's work order is read, and by which reason it is refused from then on. What the endpoint reads and refuses before it asks for an attempt is in the test target's own `endpoints/turns.rs`.
+//! The endpoints of a turn host over the program's own stores, asked over HTTP by the token that a claim handed, at times that the test chooses, beside an engine and a pool that a test drives by hand: here until when an attempt's work order is read, and by which reason it is refused from then on; in `told` a turn played by what its turn host tells; in `spent` what an attempt that went without an end is counted to have spent; and in `met` what becomes of that where it meets another unit or its answer is lost. What the endpoints read and refuse before they ask for an attempt is in the test target's own `endpoints/turns.rs`.
 
+mod met;
+mod spent;
+mod told;
+
+use std::convert::identity;
+
+use axum::Router;
 use board_infrastructure::PostgresStore as BoardStore;
 use board_infrastructure::testing::bound_to;
+use board_ports::Inbox;
 use flow_api::turn_endpoints;
 use flow_application::{Advanced, LeaseNumber, Taking, TurnParts, Turned};
 use flow_infrastructure::PostgresAttempts;
+use pg::{TestDatabase, Timeouts, Transaction};
 use serde_json::{Value, json};
 use wire::Open;
 use wire::access::OrganisationId;
-use wire::board::{CardId, CardTaken, Holder};
+use wire::board::{CardId, CardTaken, Holder, Seq};
 use wire::flow::HandedClaim;
 use wire::log::Event;
 
 use super::arrivals::reference;
-use super::claims::begun;
+use super::claims::{begun, begun_with};
 use super::offers::LAPSES_AFTER;
 use super::turns::Program;
 use super::{micros, stopped};
-use crate::asking::{Known, get, served};
+use crate::asking::{Known, get, post, served};
 
 impl Program {
+    /// Returns the endpoints of a turn host over the program's own stores, each of whose units takes `seconds` as its time, the board's as `twisted` gives it, with `keys` to sign by and to check by.
+    fn hosts<B: Inbox<Unit = Transaction> + 'static>(
+        &self,
+        seconds: u32,
+        keys: Known,
+        twisted: impl Fn(BoardStore) -> B + Clone + Send + Sync + 'static,
+    ) -> Router {
+        let database = self.both.empty.database().clone();
+        turn_endpoints(keys.clone(), move |organisation: &OrganisationId| {
+            let bound = bound_to(database.clone(), organisation);
+            let board = BoardStore::new(bound.clone().fixed(micros(seconds)));
+            TurnParts {
+                organisation: organisation.clone(),
+                board: twisted(board),
+                hosts: PostgresAttempts::new(bound),
+                signatures: keys.clone(),
+            }
+        })
+    }
+
     /// Asks over HTTP, at the second after the last unit's, for the work order of the attempt that `claim` hands, at its own address and by its own token; and returns the status and the JSON that it answers.
     async fn reads(&mut self, claim: &HandedClaim) -> (u16, Value) {
         self.seconds += 1;
-        let (database, seconds) = (self.both.empty.database().clone(), self.seconds);
-        let endpoints = turn_endpoints(Known::new(), move |organisation: &OrganisationId| {
-            let bound = bound_to(database.clone(), organisation);
-            TurnParts {
-                board: BoardStore::new(bound.clone().fixed(micros(seconds))),
-                hosts: PostgresAttempts::new(bound),
-            }
-        });
-        let of = claim.attempt_ref();
-        let path = format!("/v1/orgs/local/turns/{}/{}/order", of.card, of.turn);
-        let token = json!(claim.attempt_token).as_str().unwrap().to_owned();
+        let endpoints = self.hosts(self.seconds, Known::new(), identity);
+        let (path, token) = (path(claim, "order"), token_of(claim));
         let answer = served(endpoints, move |listen| get(listen, &path, Some(&token))).await;
         // The read's unit was dropped, and may hold the attempt, which the next unit locks.
         self.both.until_free().await;
         answer
     }
+
+    /// Tells `act` over HTTP, at the second after the last unit's, as `said` says it, of the attempt that `claim` hands, by the token `shown`; and returns the status and the JSON that it answers.
+    async fn tells(
+        &mut self,
+        claim: &HandedClaim,
+        shown: &str,
+        act: &str,
+        said: &Value,
+    ) -> (u16, Value) {
+        self.seconds += 1;
+        let endpoints = self.hosts(self.seconds, Known::new(), identity);
+        let answer = posted(endpoints, claim, shown, act, said).await;
+        // The unit of what kept nothing was dropped, as a read's is.
+        self.both.until_free().await;
+        answer
+    }
 }
 
-/// Returns a program whose engine, by the lease that comes beside it, began the turn 1 of a card, the card 1, and whose pool claimed the turn's attempt; the card, and the claim that the pool was handed.
+/// Tells `endpoints`, once they are served, `act` as `said` says it, of the attempt that `claim` hands, by the token `shown`; and returns the status and the JSON that they answer.
+async fn posted(
+    endpoints: Router,
+    claim: &HandedClaim,
+    shown: &str,
+    act: &str,
+    said: &Value,
+) -> (u16, Value) {
+    let (path, shown, said) = (path(claim, act), shown.to_owned(), said.to_string());
+    served(endpoints, move |listen| {
+        post(listen, &path, Some(&shown), &said)
+    })
+    .await
+}
+
+/// Returns the path of `act`, of the turn whose attempt `claim` hands.
+fn path(claim: &HandedClaim, act: &str) -> String {
+    let of = claim.attempt_ref();
+    format!("/v1/orgs/local/turns/{}/{}/{act}", of.card, of.turn)
+}
+
+/// Returns the text of the token that `claim` hands.
+fn token_of(claim: &HandedClaim) -> String {
+    json!(claim.attempt_token).as_str().unwrap().to_owned()
+}
+
+/// Returns the body of a report that the attempt spent `spent` cents, and that its turn does `doing`, where it says that.
+fn report(doing: Option<&str>, spent: u64) -> Value {
+    let mut report = json!({ "spend": { "usd_micros": spent * 10_000 } });
+    if let Some(doing) = doing {
+        report["doing"] = json!(doing);
+    }
+    report
+}
+
+/// Returns the body of an end that says that the attempt ended as `how` says, having spent `spent` cents, and that its session read through the line `read_through`, where it names one.
+fn end(how: &str, spent: u64, read_through: Option<Seq>) -> Value {
+    let mut end = json!({ "how": how, "spend": { "usd_micros": spent * 10_000 } });
+    if let Some(line) = read_through {
+        end["read_through"] = json!(line);
+    }
+    end
+}
+
+/// Returns the answer of `act`, 200, whose result is `result`.
+fn answered(act: &str, result: &Value) -> (u16, Value) {
+    let answer = json!({ "ok": true, "command": act, "result": result, "next_actions": [] });
+    (200, answer)
+}
+
+/// Returns what [`claimed_with`] does, on a database whose units wait for a lock and sit idle as every test's do.
 async fn claimed() -> (Program, LeaseNumber, CardId, HandedClaim) {
-    let (both, lease) = begun(1).await;
+    claimed_with(TestDatabase::TIMEOUTS).await
+}
+
+/// Returns a program whose engine, by the lease that comes beside it, began the turn 1 of a card, the card 1, and whose pool claimed the turn's attempt; the card, and the claim that the pool was handed. The database's units wait for a lock and sit idle as `timeouts` say.
+async fn claimed_with(timeouts: Timeouts) -> (Program, LeaseNumber, CardId, HandedClaim) {
+    let (both, lease) = begun_with(timeouts, 1).await;
     let mut program = both.driven(lease, 1);
     let card = program.waiting().await;
     program.advances(card).await;
@@ -54,9 +145,7 @@ async fn claimed() -> (Program, LeaseNumber, CardId, HandedClaim) {
 
 /// Returns the answer that hands the work order of `claim`, as the claim handed it.
 fn handed(claim: &HandedClaim) -> (u16, Value) {
-    let order = json!(claim.work_order);
-    let answer = json!({ "ok": true, "command": "order", "result": order, "next_actions": [] });
-    (200, answer)
+    answered("order", &json!(claim.work_order))
 }
 
 /// Returns the status of an answer, and of a refusal its code and its reason.
