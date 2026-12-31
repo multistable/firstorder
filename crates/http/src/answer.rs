@@ -22,7 +22,7 @@ pub const ELSEWHERE: &str =
     "Name the organisation that the token is of, which the token's own text names after its type.";
 
 /// What to do about a pause or a resume that is refused to an agent, whatever it would pause, since each is a person's own act.
-pub const A_PERSONS_PAUSE: &str = "Leave it to a person, in a session of their own: a laptop's token is an agent's session, its owner's own among them, and it neither pauses nor resumes. To halt a card's work now, an agent sends `take` to that card instead: the laptop's person then holds it, and no turn runs on a card that a person holds, until `hand-back`.";
+pub const A_PERSONS_PAUSE: &str = "Leave it to a person, in a session of their own: a laptop's token is an agent's session, its owner's own among them, and it neither pauses nor resumes. To halt a card's work now, an agent on an engineer's laptop sends `take` to that card instead: the laptop's person then holds it, and no turn runs on a card that a person holds, until `hand-back`.";
 
 /// What a request asks, as its answer names it, and as the log line says it where the program failed it.
 #[derive(Clone, Debug, PartialEq, Eq)]

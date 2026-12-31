@@ -75,7 +75,7 @@ fn met() -> Vec<Met> {
 const NAMES_NOTHING: &str = "Name, under a new key, each thing of the sort that the refusal asks for: a board that the policy states and that this caller sees, a channel that the board has, a card by its id or its key, an option that the ask offers. A caller who sees no board has none to name: leave it until a person lists them in the policy's people file, as an `engineer` or a `reporter`, and then send the create again under a new key. No endpoint stores a file's bytes yet, so `attach` is not sent here.";
 
 /// The fix of a pause and of a resume that an agent sends.
-const A_PERSONS_PAUSE: &str = "Leave it to a person, in a session of their own: a laptop's token is an agent's session, its owner's own among them, and it neither pauses nor resumes. To halt a card's work now, an agent sends `take` to that card instead: the laptop's person then holds it, and no turn runs on a card that a person holds, until `hand-back`.";
+const A_PERSONS_PAUSE: &str = "Leave it to a person, in a session of their own: a laptop's token is an agent's session, its owner's own among them, and it neither pauses nor resumes. To halt a card's work now, an agent on an engineer's laptop sends `take` to that card instead: the laptop's person then holds it, and no turn runs on a card that a person holds, until `hand-back`.";
 
 /// The requests of a token, of an organisation, of a read and of a create that each meet one refusal.
 fn read_and_create() -> Vec<Met> {

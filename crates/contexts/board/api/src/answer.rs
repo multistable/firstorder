@@ -79,10 +79,10 @@ const ALREADY_SETTLED: &str =
     "Send nothing: the ask is settled, as its card view shows under `asks`.";
 
 /// The fix of `already_paused`, and of `not_paused`.
-const AS_ASKED: &str = "Send nothing: the card stands as the command would leave it. Where it is paused, the refusal's `details` say since when, by whom and why, and its work goes on once a person sends `resume`.";
+const AS_ASKED: &str = "Send nothing: the card stands as the command would leave it. Where it is paused, since when, by whom and why stand in the refusal's `details` and on the card itself, and its work goes on once a person sends `resume`.";
 
 /// The fix of `reserved_tag`.
-const RESERVED_TAG: &str = "Send `pause` to the card in place of adding the tag, or `resume` in place of removing it, under a new key: each is a person's own act, never a laptop's. A create or a plan leaves the tag out, and a person pauses its card once that is made.";
+const RESERVED_TAG: &str = "Leave the tag out. Whoever may pause a card sends `pause` or `resume` to it, in a session of their own; a laptop's token does neither. To halt a card's work now, an agent on an engineer's laptop sends `take` to that card.";
 
 /// The fix of `duplicate`.
 const DUPLICATE: &str = "Send nothing where the card holds what was asked already, as its card view shows; where the command makes a thing of an id that exists, make a new id of your own for it, and where it names one thing twice, name it once, and send it again under a new key.";
