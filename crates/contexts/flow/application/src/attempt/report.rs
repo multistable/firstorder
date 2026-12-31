@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A report of a turn host, taken: what it says of its attempt kept on the attempt's row, that the attempt was heard to run told to the inbox once, and the answer that says whether the attempt goes on, and while it does, with a token anew before the one that it shows runs out.
+//! A report of a turn host, taken: what it says of its attempt kept on the attempt's row, but words that hold a credential, that the attempt was heard to run told to the inbox once, and the answer that says whether the attempt goes on, and while it does, with a token anew before the one that it shows runs out.
 
-use board_application::{Arrival, Inbox, begin, finish, keep_arrivals, now};
+use board_application::{Arrival, Inbox, begin, finish, keep_arrivals, leaks, now};
 use flow_domain::NotLive;
 use flow_ports::TurnHosts;
 use wire::access::Signatures;
@@ -12,7 +12,7 @@ use super::check::{Hold, check};
 use crate::failure::Failure;
 use crate::pool::{AttemptBearer, renewed};
 
-/// Takes `call`, a report of the attempt that `bearer` is of, as [`TurnCalls::report`](super::TurnCalls::report) says.
+/// Takes `call`, a report of the attempt that `bearer` is of, as [`TurnCalls::report`](super::TurnCalls::report) says. What it says that the turn does is dropped where it holds a credential, as [`leaks`] tells one: the rest is kept, what an earlier report said that the turn does stands, and the answer is the same, since a turn stops for nothing that it was told of its words.
 ///
 /// # Errors
 ///
@@ -38,8 +38,10 @@ where
         });
     };
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
+    // What the turn does is an agent's own words, which no command brought, so that the board's own refusal never read them.
+    let doing = call.doing.filter(|doing| !leaks(doing.as_str()));
     let report = ReportCall {
-        doing: call.doing,
+        doing,
         spend: kept.grown(&call.spend),
     };
     let kept_on = hosts.keep_report(unit, attempt, &report, at).await;
