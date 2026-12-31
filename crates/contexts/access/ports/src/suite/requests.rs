@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of a request to sign in: it is kept for an organisation that stands and for no other, as it was asked, and is found under no other; its return takes it once, and of two at once the first does; and a return that does not bring its secret takes nothing.
+//! The clauses of a request to sign in: it is kept for an organisation that stands and for no other, as it was asked, and is found under no other; its return takes it once, and of two at once the first does; a return that does not bring its secret takes nothing; and once it has ended it goes, as its organisation keeps the next.
 
 use access_domain::sign_in::{Asked, Digest, Draws, InvitationCode, Request, Use, ask};
 use wire::access::OrganisationId;
@@ -21,13 +21,13 @@ pub fn asking(id: &OrganisationId, n: u8) -> Asked {
     ask(id, Some(&code), &draws, at(0, 1))
 }
 
-/// Keeps `request` in the organisation `id`, in a unit of its own, which is kept, and returns whether the store kept it. A store's own tests take it too.
+/// Keeps `request` in the organisation `id`, in a unit of its own whose time is when it was asked, which is kept, and returns whether the store kept it. A store's own tests take it too.
 ///
 /// # Panics
 ///
 /// Where the store fails, as an assertion does.
 pub async fn requested<S: Stores>(stores: &S, id: &OrganisationId, request: &Request) -> bool {
-    let unit = stores.begin_in(id.clone(), at(0, 1)).await;
+    let unit = stores.begin_in(id.clone(), request.asked).await;
     let kept = stores.store_of(id).keep_request(unit, request).await;
     let (unit, kept) = sure(kept, "keep_request");
     stores.finish(unit).await;
@@ -181,4 +181,86 @@ pub async fn a_request_is_not_found_under_another_organisation<S: Stores>(stores
         matches!(&refused, Some(Failure::Misused(said)) if said.contains("`keep_request`")),
         "{refused:?}"
     );
+}
+
+/// Returns a request to sign in to the organisation `id`, asked `seconds` and `micros` after the suite's first instant, its values as [`asking`] writes them from `n`.
+fn asked_at(id: &OrganisationId, n: u8, seconds: i64, micros: i64) -> Request {
+    Request {
+        asked: at(seconds, micros),
+        ..asking(id, n).request
+    }
+}
+
+/// Returns whether the store keeps each of `requests`, each looked for in its own organisation by its state alone, which uses none.
+async fn stand<S: Stores>(stores: &S, requests: &[&Request]) -> Vec<bool> {
+    let mut stand = Vec::new();
+    for request in requests {
+        let found = taken(stores, &request.organisation, request.state, None).await;
+        stand.push(found.is_some());
+    }
+    stand
+}
+
+/// A request that has ended goes as its own organisation keeps the next, whether or not a return used it, and no other goes.
+///
+/// Scenario: at 0 s two requests are kept in `acme`, one of which is then returned, and one in `beta`; at 300 s one more is kept in `acme`; then one is kept in `acme` a microsecond before 600 s, and one at 600 s; and after each of the two, the first four are looked for.
+///
+/// Expected behavior:
+/// - after the first of the two, all four are there;
+/// - after the second, neither of the two that were asked in `acme` at 0 s is, and the other two are.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn an_ended_request_goes_as_its_organisation_keeps_the_next<S: Stores>(stores: &S) {
+    let (acme, beta) = (organisation(ORGANISATION), organisation(OTHER));
+    for id in [&acme, &beta] {
+        stores.members_in(id, &[]).await;
+    }
+    let (unused, used) = (asked_at(&acme, 1, 0, 0), asked_at(&acme, 5, 0, 0));
+    let (later, elsewhere) = (asked_at(&acme, 9, 300, 0), asked_at(&beta, 13, 0, 0));
+    let four = [&unused, &used, &elsewhere, &later];
+    for request in four {
+        requested(stores, &request.organisation, request).await;
+    }
+    let returned = taken(stores, &acme, used.state, Some(used.secret)).await;
+
+    let mut found = Vec::new();
+    for next in [asked_at(&acme, 17, 600, -1), asked_at(&acme, 21, 600, 0)] {
+        requested(stores, &acme, &next).await;
+        found.push(stand(stores, &four).await);
+    }
+
+    assert!(returned.is_some(), "the second request is returned");
+    assert_eq!(found, [[true; 4], [false, false, true, true]]);
+}
+
+/// Whoever asks to sign in waits for no return: an ended request that a return holds stays, and goes as the one after is kept.
+///
+/// Scenario: a request is kept at 0 s; a unit takes it by its state and its own secret, and is not ended; another is kept at 600 s beside it, and then the unit is kept; and one more is kept at 601 s.
+///
+/// Expected behavior:
+/// - the one at 600 s is kept while the unit still holds the first, which is there after it;
+/// - after the one at 601 s, the first is gone.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn whoever_asks_waits_for_no_return_of_an_ended_request<S: Stores>(stores: &S) {
+    let acme = organisation(ORGANISATION);
+    stores.members_in(&acme, &[]).await;
+    let ended = asked_at(&acme, 1, 0, 0);
+    requested(stores, &acme, &ended).await;
+    let (store, holding) = (stores.store(), stores.begin(at(600, 0)).await);
+    let taking = store.take_request(holding, ended.state, Some(ended.secret));
+    let (holding, _) = sure(taking.await, "take_request");
+
+    let beside = requested(stores, &acme, &asked_at(&acme, 5, 600, 0)).await;
+    stores.finish(holding).await;
+    let after = stand(stores, &[&ended]).await;
+    requested(stores, &acme, &asked_at(&acme, 9, 601, 0)).await;
+    let at_last = stand(stores, &[&ended]).await;
+
+    assert!(beside, "a request is kept while the ended one is held");
+    assert_eq!([after, at_last], [[true], [false]]);
 }

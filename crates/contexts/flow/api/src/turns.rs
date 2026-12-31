@@ -10,7 +10,7 @@ use axum::body::Body;
 use axum::extract::Request;
 use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
-use firstorder_http::{ELSEWHERE, Stop, answered, body, bug, shown};
+use firstorder_http::{Asked, ELSEWHERE, Stop, answered, body, bug, ended, endpoint, shown};
 use flow_application::{
     Failure, NoAttempt, NoBearer, NotLive, SignedAttempt, TurnCalls, attempt_of,
 };
@@ -19,7 +19,6 @@ use wire::access::{OrganisationId, Signatures};
 use wire::endpoints::{Address, END_AT, LIMIT, ORDER_AT, REPORT_AT};
 use wire::{Code, Refusal};
 
-use crate::endpoint;
 use crate::http::{failed, read_by};
 
 /// What a turn host asks, each of which has an endpoint.
@@ -71,16 +70,22 @@ where
         let (signatures, hosts) = given.clone();
         router.merge(endpoint(
             act.address(),
-            act.name(),
+            move |_| act.name(),
             unread,
-            move |named, request| asked(act, named, request, signatures, hosts),
+            move |asked, named, request| {
+                ended(
+                    asked.clone(),
+                    taken(act, asked, named, request, signatures, hosts),
+                )
+            },
         ))
     })
 }
 
-/// Answers `request`, which asks `act` for an attempt of the turn that its path names, by `named`, on what `hosts` gives for the organisation of its token, which `signatures` knows.
-async fn asked<C: TurnCalls>(
+/// Takes `request`, which asks `act` for an attempt of the turn that its path names, by `named`, on what `hosts` gives for the organisation of its token, which `signatures` knows, and returns the answer to what was `asked`.
+async fn taken<C: TurnCalls>(
     act: Act,
+    asked: Asked,
     named: OfTurn,
     request: Request,
     signatures: impl Signatures,
@@ -93,37 +98,40 @@ async fn asked<C: TurnCalls>(
     let bearer = lasting
         .map_err(|failure| undone(&failure))?
         .map_err(unproven)?;
-    let name = act.name();
     match act {
         Act::Order => {
             let order = hosts.order(&bearer).await;
             let order = order
                 .map_err(|failure| undone(&failure))?
                 .map_err(not_live)?;
-            answered(name, order)
+            answered(&asked, order)
         }
         Act::Report => {
-            let report = told(name, &head.headers, sent).await?;
+            let report = told(&asked, &head.headers, sent).await?;
             let answer = hosts.report(&bearer, report).await;
-            answered(name, answer.map_err(|failure| failed(&failure))?)
+            answered(&asked, answer.map_err(|failure| failed(&failure))?)
         }
         Act::End => {
-            let end = told(name, &head.headers, sent).await?;
-            let taken = hosts.end(&bearer, &end).await;
-            answered(name, taken.map_err(|failure| failed(&failure))?)
+            let end = told(&asked, &head.headers, sent).await?;
+            let answer = hosts.end(&bearer, &end).await;
+            answered(&asked, answer.map_err(|failure| failed(&failure))?)
         }
     }
 }
 
-/// Reads `sent`, the body that `headers` came with, whole, as what a turn host tells the program by the request `name`.
+/// Reads `sent`, the body that `headers` came with, whole, as what a turn host tells the program by what was `asked`.
 ///
 /// # Errors
 ///
 /// `bad_request` where the body is past its limit, is no JSON or is not what the request takes, and `holds_nul` where a text of it holds a NUL character.
-async fn told<T: DeserializeOwned>(name: &str, headers: &HeaderMap, sent: Body) -> Result<T, Stop> {
+async fn told<T: DeserializeOwned>(
+    asked: &Asked,
+    headers: &HeaderMap,
+    sent: Body,
+) -> Result<T, Stop> {
     let body = body(headers, sent, LIMIT).await?;
     read_by(
-        name,
+        asked,
         &body,
         "Send the request's fields as JSON, as the contract of a turn host states them.",
     )

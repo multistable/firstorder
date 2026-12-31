@@ -131,7 +131,7 @@ pub enum Code {
     UnknownRule,
     /// The policy does not hold: a file of it is missing, is none of its files or cannot be read as a file of text, or a file holds what its shape or the context that judges it refuses; `details` lists its problems.
     BadPolicy,
-    /// A card as kept differs from the fold of its lines, so what the store keeps of it is not what its log says; `details` names each such card by its id, beside the replay's counts.
+    /// A card as kept differs from the fold of its lines, so what the store keeps of it is not what its log says; `details` names each such card by its organisation and its id, beside the replay's counts.
     Drifted,
     /// The text does not read as a plan: it holds a key that a plan does not hold, a card's headline or acceptance block among them, a value of the wrong form, or a shape of a brief other than the second; or the plan names one id twice. `details` says where.
     PlanShape,
@@ -404,6 +404,15 @@ impl Refusal {
             reason: None,
             details: None,
             newer: Map::new(),
+        }
+    }
+
+    /// Returns the refusal with `sentence` after what its message says.
+    #[must_use]
+    pub fn with_sentence(self, sentence: &str) -> Self {
+        Self {
+            message: format!("{} {sentence}", self.message),
+            ..self
         }
     }
 

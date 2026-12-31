@@ -175,7 +175,8 @@ pub async fn a_line_that_a_newer_program_wrote_reads_as_newer_and_a_follower_pas
             cards: 1,
             newer: 2,
             lines: 8,
-            drifted: Vec::new()
+            drifted: Vec::new(),
+            unread: Vec::new(),
         }
     );
 }
@@ -251,7 +252,8 @@ pub async fn a_line_that_names_no_card_is_appended_and_moves_no_revision<S: Stor
             cards: 1,
             newer: 0,
             lines: 5,
-            drifted: Vec::new()
+            drifted: Vec::new(),
+            unread: Vec::new(),
         }
     );
 }
@@ -321,7 +323,8 @@ pub async fn a_line_that_names_no_card_is_fed_and_folds_into_no_card<S: Stores>(
             cards: 1,
             newer: 0,
             lines: 4,
-            drifted: Vec::new()
+            drifted: Vec::new(),
+            unread: Vec::new(),
         }
     );
 }

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the tests of access's store and of its application take of it, under the feature `testing`: an empty database of access's shape, made by the store's test database of `firstorder-pg`, whose store runs as one of access's two database roles or as the migrations' database role, which owns the tables and makes an organisation, and held to the port's suite: the store of each organisation on it, its units, which the board's store would begin and finish, the unit bound to none in which an organisation is made, an organisation marked removed, one made with its members, the members that it keeps, an automation's actor, and the route (of an installation).
+//! What the tests of access's adapters and of the parts above them take, under the feature `testing`: a stand-in for an issuer, in [`issuer`]; and an empty database of access's shape, made by the store's test database of `firstorder-pg`, whose store runs as one of access's two database roles or as the migrations' database role, which owns the tables and makes an organisation, and held to the port's suite: the store of each organisation on it, its units, which the board's store would begin and finish, the unit bound to none in which an organisation is made, an organisation marked removed, one made with its members, the members that it keeps, an automation's actor, and the route (of an installation).
 //!
 //! The statements here are the tests' own, sent as text and not checked as the crate is built, as those of the store's own tests are.
+
+pub mod issuer;
 
 use std::future::Future;
 
