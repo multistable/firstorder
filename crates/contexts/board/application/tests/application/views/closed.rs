@@ -12,7 +12,7 @@ use wire::{Code, Refusal};
 
 use crate::commit::code;
 use crate::given::{
-    self, Granted, asked, board, caller, card, comment, commit, first_owner, judging, kept, key,
+    self, Granted, asked, board, caller, card, closing, comment, commit, first_owner, kept, key,
     sent,
 };
 
@@ -25,22 +25,13 @@ fn unlisted(n: u128) -> Caller {
     }
 }
 
-/// Returns the tests' policy of `main` and `side`, with the board `closed`, where it is one of them, closed.
-fn closing(closed: &str) -> Judging {
-    let mut judging = judging(&["main", "side"]);
-    for stated in &mut judging.boards {
-        stated.open = stated.id != board(closed);
-    }
-    judging
-}
-
 /// Creates the card numbered `n` on `on`, by `caller`.
 async fn made(store: &PostgresStore, n: u8, on: &str, caller: &Caller) {
     let create = Command::Create(Create {
         board: Some(board(on)),
         ..asked(n)
     });
-    let judging = closing("none");
+    let judging = closing(given::judging(&["main", "side"]), "none");
     commit(
         store,
         &judging,
@@ -142,9 +133,19 @@ async fn a_card_is_read_by_whoever_may_read_it_on_a_closed_board_as_on_an_open_o
     made(&store, 2, "side", &caller()).await;
     let access = Granted::default();
 
-    let open = read(&store, &closing("none"), &access).await;
-    let closed = read(&store, &closing("main"), &access).await;
-    let mut unstated = closing("none");
+    let open = read(
+        &store,
+        &closing(given::judging(&["main", "side"]), "none"),
+        &access,
+    )
+    .await;
+    let closed = read(
+        &store,
+        &closing(given::judging(&["main", "side"]), "main"),
+        &access,
+    )
+    .await;
+    let mut unstated = closing(given::judging(&["main", "side"]), "none");
     unstated.boards.remove(0);
     let mut by_id = Vec::new();
     for (_, reader) in readers(&access) {
@@ -225,7 +226,7 @@ async fn a_newer_programs_card_is_read_as_newer_by_whoever_reads_its_boards_card
 
     let mut met = Vec::new();
     for closed in ["none", "main"] {
-        let judging = closing(closed);
+        let judging = closing(given::judging(&["main", "side"]), closed);
         let mut told = Vec::new();
         for reader in readers {
             told.push(
@@ -287,7 +288,7 @@ async fn a_card_that_holds_an_unread_line_is_a_bug_to_whoever_reads_its_boards_c
 
     let mut met = Vec::new();
     for closed in ["none", "main"] {
-        let judging = closing(closed);
+        let judging = closing(given::judging(&["main", "side"]), closed);
         for (name, reader) in &readers {
             let mut told = Vec::new();
             for (named, missing) in [
@@ -356,7 +357,7 @@ async fn a_card_that_holds_an_unread_line_is_judged_by_the_board_that_the_store_
         empty.write_by_hand(numberless).await;
     }
     let access = Granted::default();
-    let judging = closing("none");
+    let judging = closing(given::judging(&["main", "side"]), "none");
     let by = (&access, &judging);
 
     let mut met = Vec::new();

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A board as an object: the spec that a client writes of it, and the board in force, with each value that the spec leaves out and where it comes from.
+//! A board as an object: its collection, the spec that a client writes of it, and the board in force, with each value that the spec leaves out and where it comes from.
 //!
 //! The values in force come from the default board that the caller hands over, never from a copy kept here, so that the program states its default policy once.
 
@@ -36,11 +36,11 @@ pub struct BoardSpec {
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-default-from" = "binary"))]
     pub name: Option<BoardName>,
-    /// Whether the board is left out of the lists that show every board. Absent where the default board's word holds.
+    /// Whether the board is left out of the pages that show the cards of every board. The list of the boards holds it all the same, since it is the configuration. Absent where the default board's word holds.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-default-from" = "binary"))]
     pub hidden: Option<bool>,
-    /// Whether the board is open to the whole organisation. A person's or an extension's command on a closed one, or read of a card there, is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; and the feed leaves its lines out for anyone else. Absent where the default board's word holds.
+    /// Whether the board is open to the whole organisation. A person's or an extension's command on a closed one, or read of it or of a card there, is answered as on a board that is not there, but to an admin, to whoever the policy lists as an owner, an engineer or a reporter, and to whoever is granted a role of a board there or, but a guest's, at the organisation; and the feed leaves its lines out for anyone else. Absent where the default board's word holds.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-default-from" = "binary"))]
     pub open: Option<bool>,
@@ -74,6 +74,9 @@ fn prefix_written<S: Serializer>(
 }
 
 impl BoardSpec {
+    /// The collection of an organisation's boards, as an address names it.
+    pub const COLLECTION: &'static str = "boards";
+
     /// Returns the board in force of the board `id` whose spec this is, where `default` is the default board, and each value that the spec leaves out, by its field's name, with where it comes from.
     ///
     /// A value that the spec gives is in force as it is, and is no default. The prefix, left out, is the id's letters in capitals, and the name the id as it is; every other value left out is the default board's. The board in force holds no name, since no rule judges by one.
@@ -135,7 +138,7 @@ impl BoardSpec {
             default.reopen_within_days
         });
         let board = Board {
-            id: BoardId::named(id.as_str()),
+            id: BoardId::from(id),
             prefix,
             hidden,
             open,
@@ -144,6 +147,13 @@ impl BoardSpec {
             reopen_within_days,
         };
         (board, defaults)
+    }
+}
+
+/// A board's id is its object's, a slug, by which a card names its board.
+impl From<&Id> for BoardId {
+    fn from(id: &Id) -> Self {
+        Self::named(id.as_str())
     }
 }
 

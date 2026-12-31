@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use board_infrastructure::testing::Empty;
 use board_ports::{KeptObject, Store};
-use firstorder_board_application::{Collected, keep_policy_files};
+use firstorder_board_application::{Collected, On, keep_policy_files};
 use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
 use wire::access::{OrganisationId, Permission};
@@ -48,6 +48,7 @@ impl Serialize for Long {
 impl Collected for Long {
     const COLLECTION: &'static str = "long";
     const READ: Permission = Permission::PolicyRead;
+    const ON: On = On::Organisation;
 
     fn taken(_: Policy) -> BTreeMap<Id, Self> {
         let long = "\u{1}".repeat(66_666) + "mmmm";

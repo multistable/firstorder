@@ -12,10 +12,7 @@ use crate::{Page, Refused};
 /// Returns the files of the configured objects, one for each collection: of one that is read alone, the object in the envelope; of one that is listed too, as [`listed`] says; and of a pool, which is made and not read, what its making takes and what it answers, as [`pool::pools`] says.
 pub(super) fn objects() -> [Generated; 4] {
     [
-        Generated::of(
-            "contracts/boards.json",
-            named(answered::<Object<BoardSpec>>()),
-        ),
+        Generated::of("contracts/boards.json", listed::<BoardSpec>("Boards")),
         Generated::of(
             "contracts/settings.json",
             named(answered::<Object<SettingsSpec>>()),

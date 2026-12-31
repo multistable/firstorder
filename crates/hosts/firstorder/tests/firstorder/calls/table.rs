@@ -14,10 +14,11 @@ use crate::endpoints::runners;
 use crate::serve::LOCAL;
 
 /// What a request puts for each part of a path that stands in braces: `local`, and the id of a thing that `local` holds as the test asks.
-pub(crate) const HELD: [(&str, &str); 5] = [
+pub(crate) const HELD: [(&str, &str); 6] = [
     ("{org}", LOCAL),
     ("{card}", CARD),
     ("{pool}", "main"),
+    ("{board}", "fo"),
     ("{tag}", "paused"),
     ("{turn}", "1"),
 ];

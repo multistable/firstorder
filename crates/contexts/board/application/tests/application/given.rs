@@ -10,7 +10,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::Empty;
-use firstorder_board_application::{Addressed, Judging, Sender, Sent, Store, access, follow};
+use firstorder_board_application::{
+    Addressed, Judging, Sender, Sent, Store, access, follow, keep_policy_files,
+};
 use wire::Refusal;
 use wire::access::{At, Caller, GrantGiven, GrantId, OrganisationId, Role, Surface, To};
 use wire::board::{
@@ -132,6 +134,28 @@ pub(crate) fn judging(boards: &[&str]) -> Judging {
         roles: BTreeMap::from([(person(), Role::Engineer), (first_owner(), Role::Owner)]),
         first_owner: Some(first_owner()),
     }
+}
+
+/// Returns `judging` with its board `closed` closed, and every other open: where it states no such board, every one is open.
+pub(crate) fn closing(mut judging: Judging, closed: &str) -> Judging {
+    for stated in &mut judging.boards {
+        stated.open = stated.id != board(closed);
+    }
+    judging
+}
+
+/// Returns an empty database whose store keeps the policy that states `boards` and closes `closed`, one of them, with that policy as its caller holds it.
+pub(crate) async fn closed_board(boards: &[&str], closed: &str) -> (Empty, Judging) {
+    let mut files = files(boards);
+    let id = format!("id = \"{closed}\"\n");
+    let stated = files.remove("board.toml").unwrap();
+    let (before, entry) = stated.split_once(&id).unwrap();
+    let (prefix, rest) = entry.split_once('\n').unwrap();
+    let stated = format!("{before}{id}{prefix}\nopen = false\n{rest}");
+    files.insert("board.toml".to_owned(), stated);
+    let empty = Empty::create().await.unwrap();
+    keep_policy_files(&empty.store(), &files).await.unwrap();
+    (empty, closing(judging(boards), closed))
 }
 
 /// Returns the first owner of the policy, who sends nothing in any test.
