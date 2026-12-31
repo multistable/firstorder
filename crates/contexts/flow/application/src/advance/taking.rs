@@ -41,7 +41,7 @@ pub enum Taking {
 
 /// Takes the next arrival of the organisation's inbox, past the last that the engine took, for the engine whose lease is numbered `lease`, on `parts`, those of the organisation, as its platform's actor. A delivery (of the forge) brings forward the reading of the pulls of each card that holds a link, of whatever kind, to the pull that it names, in one unit fenced for that lease, by no policy and with no line. What is told of an attempt is taken so: in one unit, fenced for that lease, it locks the arrival's card and the card's attempts, writes the line that the arrival owes the card's log, where it owes one, marks the arrival taken, and moves on what the engine has taken: all of it is kept, or none.
 ///
-/// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that was heard to run writes that once, as [`heard_line`] judges. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, and [`ended_line`] where what ran it says that it has ended, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where one is removed and nothing is written, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go, and has failed since when it had. What it had spent, only what ran it says, as it says that it has ended: a loss that its pool or its runner (of a pool) told names none, and a turn's end counts nothing for it.
+/// A claim writes its line once. Where the line leaves the platform's move for `begun` as the card's next step, as a turn's first claim does, the card makes that move in the same unit. An attempt that was heard to run writes that once, as [`heard_line`] judges. An attempt that is gone writes its loss or its turn's end, as [`lost_line`] and [`gone_line`] judge, and [`ended_line`] where what ran it says that it has ended, or nothing where the log says already that it is gone; and only then is it removed from the attempts, so that its turn's next can be offered; where one is removed and nothing is written, no line makes the card due, so the card is due at once, since its next turn may have waited for the attempt to go, and has failed since when it had. What it had spent is what its last report said, which the store keeps on it, or more where its end says more: so a loss that its pool or its runner (of a pool) told, neither of which says it, names that too, and a turn's end counts it. An attempt that never reported and says no end names none. The line that an end says that its session read is held here against the last that the program gave the attempt, where the card is locked and its lines are read.
 ///
 /// The policy in force judges what the unit writes, read as [`advance`](crate::advance) reads it: before the unit, and once more where a policy was kept between the two, so that the unit never asks the store for a second connection while it holds its first. A look in a unit of its own comes before, and finds whether anything arrived that this program knows, and what: where nothing did, that look is all that the taking does, and no policy is read.
 ///
@@ -157,8 +157,7 @@ where
         }
         AttemptArrival::Claimed(_) | AttemptArrival::Started(_) => false,
     };
-    let last_line = entries.last().map(|entry| entry.seq);
-    let line = owed(&run.turn, told, kept, last_line);
+    let line = owed(&run, told, kept);
     let unmarked = gone && line.is_none();
     if let Some(line) = line {
         unit = written(board, unit, judging, parts.actor, &held, run, line).await?;
@@ -228,13 +227,10 @@ fn read(arrival: &KeptArrival) -> Result<Option<Arrived>, Failure> {
     })
 }
 
-/// Returns the line that `told` owes the log of the card whose turn is `turn`, where it owes one: `kept` is the attempt that it tells of, where the store keeps it still, and `last_line` the card's last line (of the log).
-fn owed(
-    turn: &Turn,
-    told: AttemptArrival,
-    kept: Option<&KeptAttempt>,
-    last_line: Option<Seq>,
-) -> Option<TurnLine> {
+/// Returns the line that `told` owes the log of the card whose run is `run`, where it owes one: `kept` is the attempt that it tells of, where the store keeps it still.
+fn owed(run: &Run, told: AttemptArrival, kept: Option<&KeptAttempt>) -> Option<TurnLine> {
+    let turn = &run.turn;
+    let spend = kept.and_then(KeptAttempt::spend);
     let AttemptRef {
         card: _,
         turn: number,
@@ -257,17 +253,28 @@ fn owed(
             };
             return heard_line(turn, heard).map(TurnLine::Heard);
         }
-        AttemptArrival::Ended(ended) => ended_line(turn, &ended, kept, last_line),
+        AttemptArrival::Ended(ended) => ended_line(turn, &ended, kept, given(run)),
         AttemptArrival::Gone(gone) => match gone.how {
-            Some(how) => lost_line(turn, number, attempt, how, None),
-            None => gone_line(turn, number, attempt, Afterwards::Stopped, None),
+            Some(how) => lost_line(turn, number, attempt, how, spend),
+            None => gone_line(turn, number, attempt, Afterwards::Stopped, spend),
         },
-        AttemptArrival::Return(returned) => lost_line(turn, number, attempt, returned.how, None),
+        AttemptArrival::Return(returned) => lost_line(turn, number, attempt, returned.how, spend),
     };
     gone.map(|line| match line {
         GoneLine::Lost(lost) => TurnLine::Lost(lost),
         GoneLine::Ended(ended) => TurnLine::Ended(ended),
     })
+}
+
+/// Returns the last line (of the log) that the program gave the attempt that `run` has running: the start of its turn, which was begun on the lines before it, since no endpoint gives a turn host a line yet. None where no turn runs, whose attempts owe no line.
+fn given(run: &Run) -> Option<Seq> {
+    match &run.turn {
+        Turn::Running(running) => {
+            let session = run.sessions.get(&running.session);
+            session.map(|session| session.last_start)
+        }
+        Turn::Settled(_) => None,
+    }
 }
 
 /// Writes `line` on `card`, whose run before it is `run`, as `platform`, and then moves the card for `begun` where that is its next step, and never where the policy of `judging` states no board of the card's; returns the unit.

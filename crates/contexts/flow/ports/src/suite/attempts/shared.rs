@@ -43,7 +43,7 @@ async fn stop<S: Stores>(
 }
 
 /// Offers `order`'s attempt in the organisation `id` at 1 s, and has it claimed.
-async fn handed_out<S: Stores>(
+pub(super) async fn handed_out<S: Stores>(
     stores: &S,
     id: &OrganisationId,
     number: LeaseNumber,

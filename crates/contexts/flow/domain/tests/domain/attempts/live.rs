@@ -19,6 +19,7 @@ fn kept(is: Attempt, stopped: Option<Time>) -> KeptAttempt {
         is,
         heard: None,
         stopped,
+        spent: None,
     }
 }
 
