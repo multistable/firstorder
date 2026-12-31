@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The gate, as the step reads it: no build begins on a card that carries no yes where its type waits for one or says neither, nor ever on an ungated card, in working, landing and needs a person alike; in working and landing an ungated card is investigated. A decline's telling is the one exception, of the kind that acted last. Waiting to start gives what working gives.
 
-use firstorder_flow_domain::{Begin, Decided, Gate, Situation, Step, next_step};
+use firstorder_flow_domain::{Begin, Decided, Gate, Situation, Step};
 use wire::access::Kind;
 use wire::board::Role;
 use wire::flow::{Ending, Occasion};
 
-use crate::fixtures::{Log, at, declined, ended, sample, session, situation, started, turn};
+use crate::fixtures::{
+    Log, at, declined, ended, next_step, sample, session, situation, started, turn,
+};
 
 /// No build begins on a card that carries no yes where its type waits for one, or says neither; an ungated card is investigated, and never built.
 ///
