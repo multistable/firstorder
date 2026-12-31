@@ -20,6 +20,7 @@ mod flow {
     mod arrival;
     mod order;
     mod pool;
+    mod report;
 }
 #[cfg(test)]
 mod holders;

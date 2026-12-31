@@ -28,7 +28,7 @@ use crate::serve::{LOCAL, LOOPBACK};
 const WORDS: &str = "Tapirwords";
 
 /// The word by which each endpoint of the table names itself in its answers, beside the endpoint's name. It is written by hand, from no row and no answer, so that an endpoint that is added fails the walk until its word stands here.
-const NAMED: [(&str, &str); 43] = [
+const NAMED: [(&str, &str); 45] = [
     ("cards.list", "cards"),
     ("cards.create", "create"),
     ("cards.edit", "edit"),
@@ -72,6 +72,8 @@ const NAMED: [(&str, &str); 43] = [
     ("pools.runner-return", "return"),
     ("pools.runner-retire", "retire"),
     ("turns.order", "order"),
+    ("turns.report", "report"),
+    ("turns.end", "end"),
 ];
 
 /// What a pool's calls take of a program, and its keys, of which there is none, since no call is ever made.
@@ -101,7 +103,7 @@ impl Signatures for Unmade {
     }
 }
 
-/// Keys that know every signature and make none, so that a request by an attempt's token comes to ask for its stores.
+/// Keys that know every signature and make none, so that a request by an attempt's token comes to ask for its stores, which it does before it asks for a signature.
 #[derive(Clone)]
 struct Credulous;
 
@@ -124,7 +126,9 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
     let unmade = made.clone();
     let stores = move |_: &OrganisationId| -> Stores<BoardStore, AccessStore> { unmade() };
     let unmade = made.clone();
-    let hosts = move |_: &OrganisationId| -> TurnParts<BoardStore, PostgresAttempts> { unmade() };
+    let hosts = move |_: &OrganisationId| -> TurnParts<BoardStore, PostgresAttempts, Credulous> {
+        unmade()
+    };
     let parts = move |_: &OrganisationId| -> PoolParts<
         AccessStore,
         BoardStore,

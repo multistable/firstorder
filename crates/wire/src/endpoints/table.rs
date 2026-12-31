@@ -34,7 +34,7 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 pub struct Endpoint {
     /// The collection that it is of, as its path says it: `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `policy`, `pools` or `turns`.
     pub collection: &'static str,
-    /// What it does there: a command's name, `read`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or `order`. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `order`, `report` or `end`. No two rows of a collection have one act.
     pub act: &'static str,
     /// Where a router mounts it, which the endpoints of a card's commands share.
     pub address: Address,
@@ -98,7 +98,7 @@ pub enum Method {
     Put,
 }
 
-/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. Which types of token an endpoint takes is no field of its row: the board's endpoints take one list, a laptop's and an automation's; the making of a pool another, a laptop's alone, as its description says; those of a pool's runner (of a pool) a third, a pool's alone; and that of a turn host a fourth, an attempt's alone; and each refuses every other.
+/// What a caller needs to call an endpoint: exactly one permission, or to be the one sort of caller that sends it. One endpoint asks more than the one whatever its caller sends, the read of the whole policy: its row holds the first of [`POLICY_ASKS`](super::POLICY_ASKS), and its sentence names them all. Each command is judged by it, and so is each write of an object, and each read, the feed's line by line: access's page says what else judges who may act. Which types of token an endpoint takes is no field of its row: the board's endpoints take one list, a laptop's and an automation's; the making of a pool another, a laptop's alone, as its description says; those of a pool's runner (of a pool) a third, a pool's alone; and those of a turn host a fourth, an attempt's alone; and each refuses every other.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Asks {
     /// The permission of the act that the command's name says. Where what a caller sends means another act, that act's permission is asked in its place, so that a caller may hold that one alone. A create asks others beside it, as its row says.
@@ -151,7 +151,7 @@ pub enum Takes {
     Nothing,
     /// A command: its arguments as the body, of [`LIMIT`](super::LIMIT) bytes at most, and its key in the header [`KEY`](super::KEY).
     Command(Shape),
-    /// A call of a pool's runner (of a pool): its body, of [`LIMIT`](super::LIMIT) bytes at most, with no key, since a call made again is told apart by what it says.
+    /// A call of a pool's runner (of a pool), or what a turn host says: its body, of [`LIMIT`](super::LIMIT) bytes at most, with no key, since a call made again is told apart by what it says.
     Call(Shape),
     /// A write of the object that its path names: its body, of [`LIMIT`](super::LIMIT) bytes at most, with no key, since the object's id tells whether it was made.
     Write(Shape),

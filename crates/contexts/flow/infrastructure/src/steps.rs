@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The ranks of the flow's steps in a unit, which its transaction keeps in order beside the board's: the lock of an effect, that of a pool's row, that of the attempts that a pool claimed, that of a card's attempts, or of one of them shared, that of the organisation's row and the fleet's come after the cards' and before the unit's time, where the board's port states their places.
+//! The ranks of the flow's steps in a unit, which its transaction keeps in order beside the board's: the lock of an effect, that of a pool's row, that of the attempts that a pool claimed, that of a card's attempts, or of one of them shared or alone, that of the organisation's row and the fleet's come after the cards' and before the unit's time, where the board's port states their places.
 
 use flow_ports::Failure;
 use pg::Transaction;
@@ -13,7 +13,7 @@ pub(crate) const POOL: u16 = 720;
 /// The lock of the attempts that a pool claimed, and of the offers (of an attempt) that it is to claim, whose key is the pool's id.
 pub(crate) const CLAIMS: u16 = 730;
 
-/// The lock of a card's attempts, whose key is the card's id; and that of one attempt, shared, whose key is the card's id, then the turn and the attempt's number.
+/// The lock of a card's attempts, whose key is the card's id; and that of one attempt, whose key is the card's id, then the turn and the attempt's number, and says whether the unit takes the attempt alone, by a last byte, or shares it.
 pub(crate) const ATTEMPTS: u16 = 740;
 
 /// The lock of the organisation's row, which the unit's organisation names. Its key says whether the unit takes it alone, by none, or shares it.

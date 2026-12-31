@@ -34,6 +34,17 @@ impl Both {
 
     /// Keeps in the organisation's inbox the word of what ran the attempt `a` of the card `n` that it ended as `how` says, having spent $0.50, its session having read through the line (of the log) numbered 9,000, which is past every line that a test writes.
     pub(in crate::engine) async fn ends(&self, n: u32, a: u32, how: impl Into<Open<Ending>>) {
+        self.ends_having_read(n, a, how, Seq::new(9_000)).await;
+    }
+
+    /// Keeps in the organisation's inbox what [`Both::ends`] does, of a session that read through the line (of the log) `read_through`, where it names one.
+    async fn ends_having_read(
+        &self,
+        n: u32,
+        a: u32,
+        how: impl Into<Open<Ending>>,
+        read_through: Option<Seq>,
+    ) {
         let AttemptRef {
             card,
             turn,
@@ -45,7 +56,7 @@ impl Both {
             attempt,
             how: how.into(),
             spend: cents(50),
-            read_through: Seq::new(9_000),
+            read_through,
         }))
         .await;
     }
@@ -132,12 +143,12 @@ async fn a_start_is_taken_and_written_once_and_only_of_the_attempt_that_runs() {
     assert_eq!(kept, [(attempt(1), Attempt::Claimed)]);
 }
 
-/// An attempt that has ended ends its going turn as what ran it says, with what it had spent, and its row is dropped; one whose work is done names the card's last line, where it is told to have read further.
+/// An attempt that has ended ends its going turn as what ran it says, with what it had spent, and its row is dropped; one whose work is done names the line of its turn's start, where it is told to have read further.
 ///
 /// Scenario: the attempts of six cards are claimed. What ran them says that they ended: completed, failed, out of steps, out of money, over their deadline, and in a way `newer`, which the program does not know. The engine takes the six.
 ///
 /// Expected behavior:
-/// - each writes one line, `turn.ended`, as it was told, at $0.50, and the first alone names a line that its session read through, its card's last;
+/// - each writes one line, `turn.ended`, as it was told, at $0.50, and the first alone names a line that its session read through, its turn's start, which is its card's last line then;
 /// - each card had its attempt kept, claimed, before, and has none after.
 #[tokio::test]
 async fn an_attempt_that_ended_ends_its_going_turn_as_it_says_and_its_row_is_dropped() {
@@ -176,18 +187,18 @@ async fn an_attempt_that_ended_ends_its_going_turn_as_it_says_and_its_row_is_dro
 /// Scenario: the attempts of four cards are claimed, and the turn of each is stopping, its attempt leaving. What ran them says that they ended: completed, stopped, failed, and in a way `newer`. The engine takes the four.
 ///
 /// Expected behavior:
-/// - the first writes `turn.ended`, completed, and names its card's last line; each other writes it stopped, and names none;
+/// - the first writes `turn.ended`, completed, and names its turn's start, past which its card's log went; each other writes it stopped, and names none;
 /// - each card had its attempt kept, leaving, before, and has none after.
 #[tokio::test]
 async fn an_attempt_that_ended_while_its_turn_was_stopping_ends_it_stopped_unless_it_completed() {
     let mut both = Both::create().await;
     let lease = both.hold(0, None).await.unwrap().number;
     both.building(lease, 4).await;
+    let start = both.last_line(1).await;
     for n in 1..=4 {
         both.written(10, &[line(card(n), stopping())]).await;
         stopped(&both, 10, lease, n).await;
     }
-    let last = both.last_line(1).await;
     both.ends(1, 1, Ending::Completed).await;
     both.ends(2, 1, Ending::Stopped).await;
     both.ends(3, 1, Ending::Failed).await;
@@ -202,13 +213,46 @@ async fn an_attempt_that_ended_while_its_turn_was_stopping_ends_it_stopped_unles
     both.remove().await;
 
     let expected = [
-        over(1, Ending::Completed, 50, last),
+        over(1, Ending::Completed, 50, start),
         over(1, Ending::Stopped, 50, None),
         over(1, Ending::Stopped, 50, None),
         over(1, Ending::Stopped, 50, None),
     ]
     .map(|line| (vec![(attempt(1), Attempt::Leaving)], vec![line], vec![]));
     assert_eq!(seen, expected);
+}
+
+/// An end that names a line past the last that the program gave its attempt is taken as naming that one, which is its turn's own start: so what the card's log gained after it is news to the next turn still. One before it is taken as it is told, and none as none.
+///
+/// Scenario: the turns of three cards start, their attempts are claimed, and the engine takes the claims, which writes a line on each card after its turn's start. What ran each attempt says that its work is done: the first having read through the line 9,000, which no card has; the second through its card's first line; and the third naming none. The engine takes the three.
+///
+/// Expected behavior:
+/// - the first card's end names the line of its turn's start, the second's its card's first line, and the third's none.
+#[tokio::test]
+async fn an_end_names_no_line_past_what_its_attempt_was_given() {
+    let mut both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+    both.building(lease, 3).await;
+    let start = both.last_line(1).await;
+    let first = both.entries(card(2)).await.first().map(|line| line.seq);
+    for n in 1..=3 {
+        both.arrived(n, 1).await;
+        let wrote = both.wrote(10 + n, lease, n).await;
+        assert!(!wrote.is_empty(), "the claim wrote no line past the start");
+    }
+
+    let ends = [(Seq::new(9_000), start), (first, first), (None, None)];
+    for (n, (told, _)) in (1..).zip(ends) {
+        both.ends_having_read(n, 1, Ending::Completed, told).await;
+    }
+    let mut wrote = Vec::new();
+    for n in 1..=3 {
+        wrote.extend(both.wrote(20 + n, lease, n).await);
+    }
+    both.remove().await;
+
+    let expected = ends.map(|(_, named)| over(1, Ending::Completed, 50, named));
+    assert_eq!(wrote, expected);
 }
 
 /// Of two arrivals that say that one attempt is over, the first that is taken is written, whichever kind it is, and the second, which is taken too, writes nothing.

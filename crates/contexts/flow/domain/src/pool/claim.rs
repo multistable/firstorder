@@ -32,7 +32,7 @@ pub fn lapses_at(heard: Time) -> Time {
 /// An attempt that a pool claimed, as the store keeps it from then on.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ClaimedAttempt {
-    /// The attempt, and where it is: claimed or leaving.
+    /// The attempt, and where it is: claimed, started or leaving.
     pub kept: KeptAttempt,
     /// The kind of its turn's session, whose slot it takes.
     pub kind: Open<Kind>,

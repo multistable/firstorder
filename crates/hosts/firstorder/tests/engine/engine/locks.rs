@@ -47,6 +47,8 @@ enum Call {
     LockAttempts,
     /// The flow's: locks one of a card's attempts, shared.
     ShareAttempt,
+    /// The flow's: locks one of a card's attempts, alone, which no unit does once it shared it.
+    LockAttempt,
     /// The flow's: locks the organisation's row.
     LockOrganisation,
     /// The flow's: locks the organisation's row, shared.
@@ -80,7 +82,7 @@ const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
     Step { call, name, needs }
 }
 
-/// One call for each step, in the order that the board's port states. Three steps have another call: a card's, the board's `lock_if_free`, which the board's suite holds; the tokens', access's [`LIVE`], which the test below holds to the same place; and that of what a pool claimed, the flow's `lock_offers`, which the flow's suite holds.
+/// One call for each step, in the order that the board's port states. Four steps have another call: a card's, the board's `lock_if_free`, which the board's suite holds; the tokens', access's [`LIVE`], and one attempt's, the flow's [`ALONE`], each of which the test below holds to the same place; and that of what a pool claimed, the flow's `lock_offers`, which the flow's suite holds.
 const ORDER: [Step; 19] = [
     step(Call::LockPolicy, "lock_policy", &[]),
     step(Call::Receipt, "receipt", &[]),
@@ -113,6 +115,9 @@ const ORDER: [Step; 19] = [
 
 /// The tokens' other call, which locks them as `lock_tokens` does and then asks. It has no place of its own in [`ORDER`], since a unit may make the two in either order.
 const LIVE: Step = step(Call::Live, "live", &[]);
+
+/// One attempt's other call, which locks it alone where `share_attempt` shares it. It has no place of its own in [`ORDER`], since no unit makes the two.
+const ALONE: Step = step(Call::LockAttempt, "lock_attempt", &[]);
 
 /// Why a store did not do what a call asked.
 enum Unmet {
@@ -225,14 +230,8 @@ impl Stores {
                     .0
             }
             Call::LockAttempts => self.attempts.lock_attempts(unit, card(1)).await?.0,
-            Call::ShareAttempt => {
-                let first = AttemptRef {
-                    card: card(1),
-                    turn: TurnNumber::FIRST,
-                    attempt: AttemptNumber::FIRST,
-                };
-                self.attempts.share_attempt(unit, first).await?.0
-            }
+            Call::ShareAttempt => self.attempts.share_attempt(unit, first()).await?.0,
+            Call::LockAttempt => self.attempts.lock_attempt(unit, first()).await?.0,
             Call::LockOrganisation => self.pools.lock_organisation(unit).await?.0,
             Call::ShareOrganisation => self.pools.share_organisation(unit).await?.0,
             Call::Fence => self.flow.fence(unit, self.lease).await?,
@@ -287,23 +286,38 @@ impl Stores {
     }
 }
 
-/// Returns the arrival that every unit here keeps, that the first attempt of the card 1 was heard to run: only the first unit's is kept, and any other is told again.
-fn arrival() -> Arrival {
-    let told = AttemptArrival::Started(StartedArrival {
+/// Returns the first attempt of the card 1.
+fn first() -> AttemptRef {
+    AttemptRef {
         card: card(1),
         turn: TurnNumber::FIRST,
         attempt: AttemptNumber::FIRST,
+    }
+}
+
+/// Returns the arrival that every unit here keeps, that the first attempt of the card 1 was heard to run: only the first unit's is kept, and any other is told again.
+fn arrival() -> Arrival {
+    let AttemptRef {
+        card,
+        turn,
+        attempt,
+    } = first();
+    let told = AttemptArrival::Started(StartedArrival {
+        card,
+        turn,
+        attempt,
     });
     Arrival::of_attempt(told, None)
 }
 
 /// The three stores take a unit's locks and its other steps in one order: of two calls that stand side by side in it, the earlier is `Misused` after the later, and a unit that makes every call in it is kept. A fault names two calls.
 ///
-/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Another unit locks the card 1's effect, which comes after the tokens, and then asks whether an owner holds a live token. Last, one unit locks the policy, a command's key, the board, the card 1, the grants, the tokens, the card's effect, a pool, what the pool claimed, the card's attempts, the first of them again, shared, and the organisation's row, alone and then shared, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
+/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Another unit locks the card 1's effect, which comes after the tokens, and then asks whether an owner holds a live token; one locks the organisation's row, and then the card's first attempt alone; and one locks that attempt alone, and then all of the card's. Last, one unit locks the policy, a command's key, the board, the card 1, the grants, the tokens, the card's effect, a pool, what the pool claimed, the card's attempts, the first of them again, shared, and the organisation's row, alone and then shared, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
 ///
 /// Expected behavior:
 /// - each earlier call made after the later is `Misused`, and no call before the two is;
 /// - the question is `Misused` after the effect, as the tokens' lock is;
+/// - the lock of the attempt alone is `Misused` after the organisation's row, as its share is, and that of all the card's attempts after it;
 /// - each call of the last unit is done, and the unit is kept.
 #[tokio::test]
 async fn the_three_stores_take_a_units_locks_in_one_order() {
@@ -316,6 +330,12 @@ async fn the_three_stores_take_a_units_locks_in_one_order() {
         faults.extend(stores.turned_round(earlier, later).await.err());
         if earlier.call == Call::LockTokens {
             faults.extend(stores.turned_round(&LIVE, later).await.err());
+        }
+        if earlier.call == Call::ShareAttempt {
+            faults.extend(stores.turned_round(&ALONE, later).await.err());
+        }
+        if later.call == Call::ShareAttempt {
+            faults.extend(stores.turned_round(earlier, &ALONE).await.err());
         }
     }
     match stores.unit(ORDER.iter()).await {
