@@ -4,10 +4,10 @@
 use pg::TestDatabase;
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and the front's read of the fleet's row, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 57] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 59] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
-    // `keep_claim`, which reads the work order; `keep_listed`, which finds each attempt; and
-    // `share_attempt`, `lock_attempt` and `keep_report`, which read one.
+    // `keep_claim`, which reads the work order, and what signed it; `keep_listed`, which finds
+    // each attempt; and `share_attempt`, `lock_attempt` and `keep_report`, which read one.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
     // `keep_report`, which keeps what a turn does now, and when it said so.
     (TestDatabase::ROLES.callers, "attempts.doing", "UPDATE"),
@@ -93,10 +93,14 @@ pub(crate) const GRANTED: [(&str, &str, &str); 57] = [
     (TestDatabase::ROLES.platform, "attempts", "DELETE"),
     // `keep_offer`, which makes an attempt's row.
     (TestDatabase::ROLES.platform, "attempts", "INSERT"),
-    // `lock_attempts`, which reads a card's; and the other five, which find a turn's.
+    // `lock_attempts`, which reads a card's; `offer_of`, which reads its offer whole; and the
+    // other six, which find a turn's.
     (TestDatabase::ROLES.platform, "attempts", "SELECT"),
     // `keep_lapsed`, which writes when a claim lapsed.
     (TestDatabase::ROLES.platform, "attempts.lapsed_at", "UPDATE"),
+    // `keep_signature`, which writes the signature of a work order, and which key made it.
+    (TestDatabase::ROLES.platform, "attempts.signature", "UPDATE"),
+    (TestDatabase::ROLES.platform, "attempts.signed_by", "UPDATE"),
     // `keep_stopped`, which writes it; and `lock_attempts`'s lock, which asks it.
     (
         TestDatabase::ROLES.platform,

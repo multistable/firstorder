@@ -17,6 +17,7 @@ use wire::board::{CardId, Seq};
 
 use super::super::Within;
 use super::Stalled;
+use crate::engine::offers::EngineKey;
 
 impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
     type Unit = S::Unit;
@@ -201,6 +202,7 @@ impl Organisations for Stalled<Within<'_>> {
         Stalled<PostgresAttempts>,
         Stalled<PostgresEffects>,
         AccessStore,
+        EngineKey,
     >;
 
     /// The parts are given by one call of the stall, `parts`, whatever they read and keep of the platform's actor; the board's store, the flow's and those of the attempts and of the effects among them are wrapped.
@@ -214,6 +216,7 @@ impl Organisations for Stalled<Within<'_>> {
             effects: self.stall.over(parts.effects),
             access: parts.access,
             landing: parts.landing,
+            signatures: parts.signatures,
             organisation: parts.organisation,
             actor: parts.actor,
         })

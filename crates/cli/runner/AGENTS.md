@@ -1,10 +1,10 @@
 The runner of a pool: it claims attempts, starts each that it can where its pool runs turns, and hands back what it cannot run.
 
-The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [hub](../AGENTS.md) its rules join. Built today: the round, the loop that registers, goes round and retires, and the launcher for a machine. The runner calls `serve` over HTTP, with its pool's token. No command runs a runner or makes a pool.
+The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [hub](../AGENTS.md) its rules join. Built today: the round, the loop and the launcher for a machine. The runner calls `serve` over HTTP, with its pool's token. No command runs a runner or makes a pool.
 
 ## Rules
 
-- **What stands outside a runner stands behind a trait of its own, and nothing else does:** the program, `ProgramCalls`, and the place where the pool runs turns, `Launcher`. Each is earned by the third reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md), the outside world. The first has one implementation, over the crate `client`, which alone names the library of HTTP. Each trait has one stand-in, under the feature `testing`. What every launcher must do is the suite of `Launcher`, under the feature `suite`, which each launcher's tests call. Held by review.
+- **What stands outside a runner stands behind a trait of its own, and nothing else does:** the program, `ProgramCalls`; the place where the pool runs turns, `Launcher`; and the engine's key, `OrderKey`, which checks a work order and signs none. Each is earned by the third reason of [`ports-as-one-value.md`](../../../.agents/patterns/ports-as-one-value.md), the outside world. The first has one implementation, over the crate `client`, which alone names the library of HTTP; the third has none, since whatever starts a runner gives it. What every launcher must do is its suite, under the feature `suite`, which each launcher's tests call. Held by review.
 - **A runner keeps nothing from one round to the next, and its launcher knows what the pool holds from the pool alone,** so that a runner that starts again, or takes another's place, goes on from there. Held by `a_new_runner_on_the_same_pool_makes_the_same_next_call`, and by the suite.
 - **An attempt's first process on a machine is the built program as its supervisor, and no shell,** a role and no command, which `main` takes from the name that the program is started under, `SUPERVISOR`. It alone signals the attempt's group of processes, only while it has not collected the program that leads it, and it starts the file that was named, or nothing. Held by SEC-001, `the_supervisors_name_reaches_no_command` and `a_file_of_no_known_form_never_begins_and_no_shell_runs_it`, and by review.
 - **On a machine, whether an attempt runs is told by the lock on its output, and never by a process's number,** and `src/machine/folder.rs` says what its program can spoil. One whose folder is shut stands as one that runs, and a person is told of it by one log line at `error`, once for as long as its launcher finds it shut. Held by `an_ending_that_is_no_plain_file_of_the_supervisors_is_silent` and `an_attempt_whose_folder_is_shut_is_held_still`, and the lock by review.
@@ -14,10 +14,11 @@ The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [h
 - **What ended is removed only once the program knows of it:** one whose loss the runner can say in a return once that return was taken, and every other that ended, once a `claim` that named it was answered, since a claim that no call listed is handed out again, and would be started twice. Held by the tests in [`ends.rs`](tests/runner/ends.rs); that a launcher tells how each stands, by the suite.
 - **An answer to retire ends the rounds, and starts and removes nothing,** since what runs is left to the pool's next active runner. So does what a person must mend, which `Finished` hands on with its fix: a refusal, an answer that does not read, and a server over TLS not believed, as by an ended certificate, or asking for one; what runs the runner starts it again once mended. But no answer, a refusal that may be tried again, and a `bug`, which may not recur, are met by the same call after the rest, save a `retire`, made once. Held by [`rounds.rs`](tests/runner/rounds.rs) and the host's [`called.rs`](../../hosts/firstorder/tests/firstorder/launched/called.rs).
 - **A runner gives a call up later than any `claim` waits at the program,** so that one that waits its longest is heard. Held by the host's `a_runner_gives_a_call_up_later_than_a_claim_may_wait`.
-- **Two attempts of one turn never run at once, and none is started twice, whatever is lost, repeated, ended or restarted,** and though the program acts on a call after a later one, where it answers as stopped an attempt that a call names and that it no longer has, as law 21 of [`flow.md`](../../../docs/spec/flow.md) asks. Held by the property in [`any_order.rs`](tests/runner/any_order.rs), and by the tests in [`late.rs`](tests/runner/late.rs).
-- **What went wrong in a round is one log line at `warn`, each time,** and a runner writes none at `error`, since it cannot tell a removal that fails once from one that a person must mend: the program is to tell that, from the calls that go on naming the attempt, and does not yet. A line names the attempt where it is of one, with a code at most, and never says why its launcher failed. What ends the loop writes none, since its caller is handed it. Held by the tests in [`logged.rs`](tests/runner/logged.rs).
+- **Two attempts of one turn never run at once, and none is started twice, whatever is lost, repeated, ended or restarted,** and though the program acts on a call after a later one, where it answers as stopped an attempt that a call names and that it no longer has, as law 21 of `flow.md` asks. Held by the property in [`any_order.rs`](tests/runner/any_order.rs), and by the tests in [`late.rs`](tests/runner/late.rs).
+- **What went wrong in a round is one log line at `warn`, each time,** and a runner writes none at `error`, since it cannot tell a removal that fails once from one that a person must mend: the program is to tell, from the calls that go on naming the attempt, and does not yet. A line names the attempt where it is of one, with a code at most, and never says why its launcher failed. What ends the loop writes none, since its caller is handed it. Held by the tests in [`logged.rs`](tests/runner/logged.rs).
 - **A claim is started once, however often it is handed out.** Held by the tests in [`answers.rs`](tests/runner/answers.rs); a runner starts every claim that it is handed, so to leave as it is one whose attempt the pool holds is each launcher's, by the suite.
-- **An order that cannot be used costs its claim alone, which is returned as never started:** one of another shape, one that names another attempt, organisation or pool, and one whose last time has passed as its attempt is to be started. Held by the tests in [`orders.rs`](tests/runner/orders.rs).
+- **An order that cannot be used costs its claim alone, which is returned as never started, with why,** as law 69 of `flow.md` says. Held by the tests in [`orders.rs`](tests/runner/orders.rs).
+- **A runner that has its engine's key judges and starts the text that was signed, and nothing beside it:** no code here writes an order again to check it. Held by the tests in [`signed.rs`](tests/runner/signed.rs).
 - **The launcher is handed the work order as it came, never as it was read,** so that what a newer program wrote is not lost. Held by `the_launcher_is_handed_the_order_as_it_came`; to start the attempt from it, and from its claim's token, is each launcher's, by the suite.
 
 ## Map
@@ -25,13 +26,14 @@ The crate `runner/`, the package `firstorder-runner`, of the row `cli`, whose [h
 <!-- begin generated map -->
 <!-- end generated map -->
 - [`src/runner.rs`](src/runner.rs): `Runner`, one round and what it comes to, `Outcome`.
-- [`src/rounds.rs`](src/rounds.rs): the loop, `Runner::run`, what ends it, and its log lines.
-- [`src/calls.rs`](src/calls.rs): `ProgramCalls`, and why no answer came, `Unanswered`.
+- [`src/rounds.rs`](src/rounds.rs): the loop, `Runner::run`, its end and log lines.
+- [`src/orders.rs`](src/orders.rs): what a runner starts an attempt from, `Orders`, and `OrderKey`.
+- [`src/calls.rs`](src/calls.rs): `ProgramCalls` and `Unanswered`.
 - [`src/http.rs`](src/http.rs): `ProgramOverHttp`, and the bound of a call.
-- [`src/launcher.rs`](src/launcher.rs): `Launcher`, and why it did not do what it was asked.
-- [`src/machine.rs`](src/machine.rs): `MachineLauncher`, the launcher for a machine.
-- [`src/suite.rs`](src/suite.rs): the suite that every launcher is held to, and what a launcher's tests hand it, `PoolUnderTest`.
-- [`src/testing.rs`](src/testing.rs): the two stand-ins, `ProgramOfAPool` and `LauncherInMemory`.
+- [`src/launcher.rs`](src/launcher.rs): `Launcher`, and its failure.
+- [`src/machine.rs`](src/machine.rs): `MachineLauncher`.
+- [`src/suite.rs`](src/suite.rs): the launchers' suite, and what a launcher's tests hand it, `PoolUnderTest`.
+- [`src/testing.rs`](src/testing.rs): a stand-in for each trait, under the feature `testing`.
 
 ## Language
 
@@ -44,11 +46,11 @@ Owns:
 - **rest (of a runner)**: the wait that the loop's caller gives before the next call or round. The loop says how the last one went (`Went`), and the caller answers with its word: to go on or to retire (`Word`). Another sense than flow's **rest (of the forge)**.
 - **finished**: said of the loop once it calls no more, and why (`Finished`): it retired, it was not its pool's active one any more, or a refusal ended it. An attempt **ends**.
 - **end (of an attempt)**: how a clause of the suite has what runs of an attempt end by itself: well, or by a crash (`End`).
-- **program's calls**: a pool's four calls as its runner makes them of the program, `ProgramCalls`. Flow's trait that answers them has another name.
+- **program's calls**: a pool's four calls as its runner makes them of the program, `ProgramCalls`.
 - **away**: said of the program where nothing answered a call, or a gateway did, at 408, 429 or a 5xx, so that it is not known whether the call took effect: `Unanswered::Away`.
-- **fault (of a launcher)**: what a clause of the suite makes a launcher fail at, to see what it does then: reading what the pool holds, starting an attempt or removing one (`Fault`). Another sense than the tools' **fault**, stated in [`tools/AGENTS.md`](../../../tools/AGENTS.md).
+- **fault (of a launcher)**: what a clause of the suite makes a launcher fail at, to see what it does then: reading what the pool holds, starting an attempt or removing one (`Fault`). Another sense than the tools' **fault**.
 
-Reads from the specification: runner (of a pool), pool, call (of a pool), active, retire, remove, attempt, claim, work order, attempt token, return, loss (of an attempt) and turn, which [`flow.md`](../../../docs/spec/flow.md) states; from `wire`, refusal; and from the crate `client`, stop (of a call). Each keeps its owner's sense.
+Reads from the specification: runner (of a pool), pool, call (of a pool), active, retire, remove, attempt, claim, work order, signed order, attempt token, return, loss (of an attempt) and turn, which [`flow.md`](../../../docs/spec/flow.md) states; from `wire`, refusal; and from the crate `client`, stop (of a call). Each keeps its owner's sense.
 
 Never says: lane; ledger.
 

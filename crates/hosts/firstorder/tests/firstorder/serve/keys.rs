@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The keys of the built program's front, as a line names their files: the one that every test's front signs with, and a front that is given none, one whose file is not there, or a key's own text in its file's place.
+//! The keys of the built program's two parts, as a line names their files: the one that every test's front signs with, and that of every test's engine; and a part that is given none, one whose file is not there, or a key's own text in its file's place.
 
 use std::fs::{self, OpenOptions};
 use std::io::{ErrorKind, Write as _};
@@ -23,10 +23,13 @@ use crate::unreached::NOWHERE;
 /// The file of the key that every test's front signs with, in the folder that cargo keeps for the tests.
 const SIGNING_KEY: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/signing-key.pem");
 
+/// The file of the key that every test's engine signs its work orders with, beside the front's.
+const ORDER_SIGNING_KEY: &str = concat!(env!("CARGO_TARGET_TMPDIR"), "/order-signing-key.pem");
+
 /// A file that is not there.
 const NO_FILE: &str = "/firstorder-no-such-folder/key.pem";
 
-/// The one making of the key's file in this process.
+/// The one making of the two keys' files in this process.
 static MADE: Once = Once::new();
 
 /// Returns `serve` of the built program for its front, which signs with the key in [`SIGNING_KEY`], with `words` after that and no `FIRSTORDER_DATABASE`.
@@ -37,7 +40,13 @@ pub(crate) fn front(words: &[&str]) -> Command {
     command
 }
 
-/// Returns the key in [`SIGNING_KEY`], so that a test signs what every test's front takes as signed by itself.
+/// Returns `serve` of the built program for its engine, which signs with the key in [`ORDER_SIGNING_KEY`], with no `FIRSTORDER_DATABASE`.
+pub(crate) fn engine() -> Command {
+    MADE.call_once(made);
+    serve(&["--part", "engine", "--order-signing-key", ORDER_SIGNING_KEY])
+}
+
+/// Returns the key in [`SIGNING_KEY`], the front's, so that a test signs what every test's front takes as signed by itself. No engine signs by it, and no front knows the engine's.
 pub(crate) fn signing_key() -> EcdsaKeyPair {
     MADE.call_once(made);
     let text = fs::read_to_string(SIGNING_KEY).unwrap();
@@ -65,12 +74,18 @@ fn pem(body: &str) -> String {
     )
 }
 
-/// Draws a key for the tests and gives its file the name [`SIGNING_KEY`], its owner's alone, where no file has that name yet. Each process that finds none writes a file of its own and links it there, which the first alone does: so a program reads a whole key, never a part of one, and every test and every front that a test runs hold the same one.
+/// Draws a key for the tests' front, and another for their engine, and gives their files the names [`SIGNING_KEY`] and [`ORDER_SIGNING_KEY`], each its owner's alone, where no file has that name yet. Each process that finds none writes a file of its own and links it there, which the first alone does: so a program reads a whole key, never a part of one, and every test and every front that a test runs hold the same one, and so does every engine.
 fn made() {
-    if Path::new(SIGNING_KEY).exists() {
-        return;
+    for named in [SIGNING_KEY, ORDER_SIGNING_KEY] {
+        if !Path::new(named).exists() {
+            linked(named);
+        }
     }
-    let own = Path::new(SIGNING_KEY).with_extension(std::process::id().to_string());
+}
+
+/// Draws a key and gives its file the name `named`, where another process has not meanwhile.
+fn linked(named: &str) {
+    let own = Path::new(named).with_extension(std::process::id().to_string());
     let mut file = OpenOptions::new()
         .write(true)
         .create(true)
@@ -79,7 +94,7 @@ fn made() {
         .open(&own)
         .unwrap();
     file.write_all(pem(&drawn()).as_bytes()).unwrap();
-    if let Err(error) = fs::hard_link(&own, SIGNING_KEY) {
+    if let Err(error) = fs::hard_link(&own, named) {
         assert_eq!(error.kind(), ErrorKind::AlreadyExists, "{error}");
     }
     fs::remove_file(own).unwrap();
@@ -108,6 +123,30 @@ fn a_front_with_no_key_to_sign_by_is_refused_before_it_listens_or_asks_its_datab
     }
 }
 
+/// An engine that has no key to sign its work orders with does not start: it draws none, since no runner (of a pool) would know it. It is told so before its database is asked anything.
+///
+/// Scenario: the program's engine is run with no `--order-signing-key`, and then with one that names a file that is not there, each on a database that cannot be reached.
+///
+/// Expected behavior:
+/// - each exits 2 with one line, which the committed schema admits: the refusal `usage`, which names the flag `--order-signing-key` under `argument`, and not `away`.
+#[test]
+fn an_engine_with_no_key_to_sign_by_is_refused_before_it_asks_its_database() {
+    for named in [&[][..], &["--order-signing-key", NO_FILE]] {
+        let mut command = serve(&["--part", "engine"]);
+        let (exit, answer) = ended(command.args(named).env(VARIABLE, NOWHERE));
+
+        assert_eq!(exit, Some(2), "{answer}");
+        assert!(admitted(SCHEMA, &answer), "{answer}");
+        assert_eq!(answer["error"]["code"], "usage", "{answer}");
+        let details = &answer["error"]["details"];
+        assert_eq!(
+            *details,
+            json!({"argument": "--order-signing-key"}),
+            "{answer}"
+        );
+    }
+}
+
 /// A front that is given the public half of one more key to check by takes it: it starts by none that it cannot read.
 ///
 /// Scenario: the program's front is run with a key to sign with and a `--checking-key` that names a file that is not there, on a database that cannot be reached.
@@ -128,7 +167,7 @@ fn a_front_whose_key_to_check_by_cannot_be_read_is_refused() {
 
 /// A key's own text, given in the place of its file's name, is nowhere in what the program prints, which a cluster keeps as a log and an agent as its transcript.
 ///
-/// Scenario: a private key drawn for the test is written in PEM, and as its base64 on one line; the program's front is given each as `--signing-key`, and as `--checking-key` beside a key that signs; each on a database that cannot be reached, and with none named.
+/// Scenario: a private key drawn for the test is written in PEM, and as its base64 on one line; the program's front is given each as `--signing-key`, and as `--checking-key` beside a key that signs, and its engine as `--order-signing-key`; each on a database that cannot be reached, and with none named.
 ///
 /// Expected behavior:
 /// - each exits 2 with one line, which the committed schema admits, and nothing on standard error: the refusal `usage`; where a database is named, it names the flag under `argument`;
@@ -137,10 +176,11 @@ fn a_front_whose_key_to_check_by_cannot_be_read_is_refused() {
 fn a_keys_text_given_in_its_files_place_is_never_said_back() {
     let body = drawn();
     for text in [pem(&body), body.clone()] {
-        for flag in ["--signing-key", "--checking-key"] {
+        for flag in ["--signing-key", "--checking-key", "--order-signing-key"] {
             for named in [true, false] {
                 let mut command = match flag {
                     "--signing-key" => serve(&["--part", "front"]),
+                    "--order-signing-key" => serve(&["--part", "engine"]),
                     _ => front(&[]),
                 };
                 command.args([flag, &text]);
