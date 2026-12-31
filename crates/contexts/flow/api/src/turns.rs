@@ -12,7 +12,7 @@ use axum::http::{HeaderMap, Method, Uri};
 use axum::middleware::map_response;
 use axum::response::Response;
 use firstorder_http::{
-    Asked, ELSEWHERE, REPORT, Stop, answered, body, bug, ended, endpoint, shown,
+    Asked, ELSEWHERE, PublicAddress, REPORT, Stop, answered, body, bug, ended, endpoint, shown,
 };
 use flow_application::{
     Failure, NoAttempt, NoBearer, NotLive, SignedAttempt, TurnCalls, Unhidden, Untold, attempt_of,
@@ -62,25 +62,24 @@ impl Act {
 /// The texts by which a path names an organisation, a card of its, and a turn of that card.
 type OfTurn = (String, String, String);
 
-/// Returns the endpoints of a turn host alone, with no answer of their own to any other path. `signatures` knows the attempt tokens that the program signed. `hosts` gives what one organisation's turn hosts ask: each request asks it once at most, for the organisation that its token is of, and drops what it gave as it ends, so giving them must ask the database nothing.
-pub fn turn_endpoints<C, M, S>(signatures: S, hosts: M) -> Router
+/// Returns the endpoints of a turn host alone, with no answer of their own to any other path. `signatures` knows the attempt tokens that the program signed. `hosts` gives what one organisation's turn hosts ask: each request asks it once at most, for the organisation that its token is of, and drops what it gave as it ends, so giving them must ask the database nothing. `public` is the address at which people's browsers reach the program, or none where nobody signs in to it from one: no browser's sign-in opens one of these, and a request that shows one beside a token is refused here as everywhere.
+pub fn turn_endpoints<C, M, S>(signatures: S, hosts: M, public: Option<PublicAddress>) -> Router
 where
     C: TurnCalls + 'static,
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
     S: Signatures + Clone + 'static,
 {
-    let given = (signatures, hosts);
+    let given = (signatures, hosts, public);
     let endpoints = Act::ALL.into_iter().fold(Router::new(), |router, act| {
-        let (signatures, hosts) = given.clone();
+        let (signatures, hosts, public) = given.clone();
         router.merge(endpoint(
             act.address(),
             move |_| act.name(),
             unread,
             move |asked, named, request| {
-                ended(
-                    asked.clone(),
-                    taken(act, asked, named, request, signatures, hosts),
-                )
+                let of = asked.clone();
+                let taken = taken(act, of, named, request, signatures, hosts, public);
+                ended(asked, taken)
             },
         ))
     });
@@ -98,7 +97,7 @@ async fn telling(answer: Response) -> Response {
     Response::from_parts(head, Body::from(said))
 }
 
-/// Takes `request`, which asks `act` for an attempt of the turn that its path names, by `named`, on what `hosts` gives for the organisation of its token, which `signatures` knows, and returns the answer to what was `asked`.
+/// Takes `request`, which asks `act` for an attempt of the turn that its path names, by `named`, on what `hosts` gives for the organisation of its token, which `signatures` knows, and returns the answer to what was `asked`. `public` is as [`turn_endpoints`] says.
 async fn taken<C: TurnCalls>(
     act: Act,
     asked: Asked,
@@ -106,9 +105,11 @@ async fn taken<C: TurnCalls>(
     request: Request,
     signatures: impl Signatures,
     hosts: impl Fn(&OrganisationId) -> C,
+    public: Option<PublicAddress>,
 ) -> Result<Response, Stop> {
     let (head, sent) = request.into_parts();
-    let signed = signed(&named, &head.headers, &signatures)?;
+    let shown = shown(&head.headers, public.as_ref())?.token();
+    let signed = signed(&named, shown, &signatures)?;
     let hosts = hosts(signed.organisation());
     let lasting = hosts.lasting(signed).await;
     let bearer = lasting
@@ -151,17 +152,17 @@ async fn told<T: DeserializeOwned>(
     )
 }
 
-/// Returns what the attempt token that `headers` show says, once the organisation that a path names, by the first of `named`, is its own, `signatures` knows it, and the card and the turn that the path names, by the two others, are its attempt's. It asks no store.
+/// Returns what the attempt token that a request shows, as `shown`, says, once the organisation that a path names, by the first of `named`, is its own, `signatures` knows it, and the card and the turn that the path names, by the two others, are its attempt's. It asks no store.
 ///
 /// # Errors
 ///
-/// What [`unproven`] refuses, where they show no such token; and what [`no_turn`] refuses, where the path does not name that turn.
+/// What [`unproven`] refuses, where it is no such token; and what [`no_turn`] refuses, where the path does not name that turn.
 fn signed(
     (organisation, card, turn): &OfTurn,
-    headers: &HeaderMap,
+    shown: Option<&str>,
     signatures: &impl Signatures,
 ) -> Result<SignedAttempt, Stop> {
-    let signed = attempt_of(organisation, shown(headers), signatures).map_err(unproven)?;
+    let signed = attempt_of(organisation, shown, signatures).map_err(unproven)?;
     let own = signed.attempt_ref();
     // Each has one text here, the one that the claim writes, and is compared as that and never read: a card's id is read in more forms than one, and a turn is its number with no sign and no zero before it.
     if *card != own.card.to_string() || *turn != own.turn.to_string() {

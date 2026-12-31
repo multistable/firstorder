@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint of an organisation's settings: its path, where a router mounts it, and its row of the table.
 
-use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
+use super::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Shape, Takes,
+};
 use crate::access::Permission;
 use crate::object::SettingsSpec;
 
@@ -20,6 +22,7 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     act: "read",
     address: SETTINGS_AT,
     asks: Asks::Permission(Permission::SettingsRead),
+    opened_by: PEOPLE_AND_AUTOMATIONS,
     query: &[],
     takes: Takes::Nothing,
     answers: Answers::Envelope(Shape {
