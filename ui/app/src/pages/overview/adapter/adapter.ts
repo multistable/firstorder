@@ -35,29 +35,38 @@ function sumOf(columns: Columns): number {
   return columns.reduce((sum, { cards }) => sum + cards, 0);
 }
 
+/** Returns how many cards the server counts in some of the roles. */
+function among(columns: Columns, roles: readonly string[]): number {
+  return sumOf(columns.filter(({ role }) => roles.includes(role)));
+}
+
 /** Returns how many of a project's open cards stand in each column. */
 function countsOf(columns: Columns): Counts {
-  const among = (roles: readonly KnownRole[]): number =>
-    sumOf(columns.filter(({ role }) => roles.some((known) => known === role)));
   return {
-    waiting: among(ROLES.waiting),
-    working: among(ROLES.working),
-    person: among(ROLES.person),
-    landing: among(ROLES.landing),
+    waiting: among(columns, ROLES.waiting),
+    working: among(columns, ROLES.working),
+    person: among(columns, ROLES.person),
+    landing: among(columns, ROLES.landing),
   };
+}
+
+/** Returns whether two counts hold as many cards in each role, in one that the page does not know too. */
+function agree(some: Columns, others: Columns): boolean {
+  return [...some, ...others].every(({ role }) => among(some, [role]) === among(others, [role]));
 }
 
 /**
  * Returns each of the reader's projects that has an open card, with its counts; or nothing where the
- * projects together do not count what the server counts over every board, since a card is then on a board
- * that is none of them, and no name is known to say that project by. A card that was opened or closed
+ * projects together do not count in each role what the server counts over every board, since a card is then
+ * on a board that is none of them, and no name is known to say that project by; or a project is on a board
+ * that the policy hides, as `Lacking` says. A card that was opened or closed, or that took another role,
  * between the calls reads so too, until the day is read again.
  */
 function projectsOf(
   { columns, ofBoards }: DayRead,
   projects: Lacking["projects"],
 ): readonly Project[] | undefined {
-  if (sumOf(ofBoards.flat()) !== sumOf(columns)) {
+  if (!agree(ofBoards.flat(), columns)) {
     return undefined;
   }
   return projects.flatMap((project, at) => {
@@ -68,8 +77,9 @@ function projectsOf(
 
 /**
  * Returns how the page stands, or nothing where no signed board draws how it does, as where one ask is such
- * that none draws it: it is not left out in silence. A day with no open card is the first one only where no
- * repository is connected, no piece was ever at work and no ask waits; no board draws any other such day.
+ * that none draws it: it is not left out in silence. A day with no open card, by the count over every board
+ * and by each project's own, is the first one only where no repository is connected, no piece was ever at
+ * work and no ask waits; no board draws any other such day.
  */
 function standsOf(
   read: DayRead,
@@ -79,7 +89,7 @@ function standsOf(
   if (!asks.every((asked) => asked !== undefined)) {
     return undefined;
   }
-  if (sumOf(read.columns) === 0) {
+  if (sumOf(read.columns) === 0 && sumOf(read.ofBoards.flat()) === 0) {
     const [first] = projects;
     const begun = connected || everAtWork || asks.length > 0;
     return begun || first === undefined

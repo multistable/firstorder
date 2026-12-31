@@ -25,9 +25,13 @@ export interface Lacking {
   readonly passOn: Acts["passOn"];
   /**
    * Which projects the reader has, with the name of each and the address of its page: no endpoint lists the
-   * boards, a board has an id and no name, and the page is not built. The first day names the first of them. None is on a
-   * board that the policy hides: the server leaves such a board out of what it counts over every board and
-   * counts it where it is named, so that the counts would never agree, and no day with one would be drawn.
+   * boards, a board has an id and no name, and the page is not built. The first day names the first of them.
+   *
+   * None is to be on a board that the policy hides, and no endpoint says which boards it hides. The server
+   * counts such a board where it is named, and leaves it out of the count over every board. So a day on which
+   * a card of it is open is undrawn, but for one on which as many are open in the same roles on boards that
+   * are none of these: that day is drawn, and says nothing of those. One answer that gives each board with
+   * its counts would end this.
    */
   readonly projects: readonly Pick<Project, "project" | "name" | "href">[];
   /** Whether a repository is connected, which the policy alone says, and an administrator alone may read: once one is, a day with nothing open is not the first. */

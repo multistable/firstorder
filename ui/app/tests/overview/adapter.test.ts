@@ -230,6 +230,27 @@ const STANDS: readonly (readonly [string, Work, Partial<Lacking>, unknown])[] = 
     { kind: "today", asks: [signOff(8, "b-7")], projects: COUNTED },
   ],
   ["a project whose board the policy hides", { cards: CARDS, hidden: "storefront" }, {}, "undrawn"],
+  [
+    "a project on a hidden board that has nothing open",
+    { cards: CARDS, hidden: "payroll" },
+    {},
+    { kind: "today", asks: [], projects: COUNTED },
+  ],
+  [
+    "a project on a hidden board, and as many pieces in other roles on a board that has no name",
+    {
+      cards: [...CARDS, ...[8, 9, 10].map((created) => listed(created, "b-7", "intake"))],
+      hidden: "storefront",
+    },
+    {},
+    "undrawn",
+  ],
+  [
+    "a piece open on a hidden board alone and no repository connected",
+    { cards: [listed(1, "platform", "working")], hidden: "platform" },
+    { connected: false },
+    "undrawn",
+  ],
 ];
 
 /**
@@ -240,7 +261,9 @@ const STANDS: readonly (readonly [string, Work, Partial<Lacking>, unknown])[] = 
  * where a piece was at work before the repository was taken away, and where an ask waits on a card of a
  * board that the policy hides. It is read with pieces open though no repository is connected; with an ask
  * that waits; with a piece on a board that the caller gives no name for; with an ask on such a board, which
- * the policy hides; and with a project of the caller's on a board that it hides.
+ * the policy hides; and with a project of the caller's on a board that it hides: where pieces are open on
+ * it, where none is, where as many are open in other roles on a board that the caller does not name, and
+ * where the only open piece is on it and no repository is connected.
  *
  * Expected behavior:
  * - with nothing open, no repository, no piece ever at work and no ask it is the first day, which names the
@@ -250,8 +273,9 @@ const STANDS: readonly (readonly [string, Work, Partial<Lacking>, unknown])[] = 
  * - every other day with nothing open is said to be undrawn, so that no ask is left out in silence;
  * - so is a day with a piece on a board that has no name: no id stands in its place, and the piece is not
  *   left out in silence either;
- * - so is a day with a project on a hidden board: the server counts it where it is named, and not over every
- *   board, so that the two do not agree.
+ * - so is a day with a piece open on the hidden board of a project: the server counts it where it is named,
+ *   and not over every board, so that the two do not agree in each role, and the day is never the first one;
+ *   where nothing is open on that board they agree, and the day is drawn.
  */
 test.for(STANDS)("a day with %s stands so", async ([, work, given, stands]) => {
   const { reading } = await read(working(work), given);
