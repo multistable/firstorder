@@ -8,12 +8,13 @@ use firstorder_board_domain::{Attempt, Card, Given, decide, evolve, replay};
 use proptest::prelude::*;
 use proptest::strategy::ValueTree;
 use proptest::test_runner::TestRunner;
+use wire::Sample;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
     Accept, Addressee, Answer, Ask, AskKind, AskOption, Assign, Attach, Check, CheckState, Close,
     Closing, Command, Comment, ConfirmShown, Create, Decline, Edit, EditComment, HandBack, Link,
-    LinkKind, Move, Need, Note, Piece, Priority, Reopen, SetOwner, Split, Subject, Tag, Take,
-    Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
+    LinkKind, Move, Need, Note, Piece, Priority, Proof, Reopen, SetOwner, Split, Subject, Tag,
+    Take, Target, Unlink, Untag, Via, Waive, WithdrawAsk, WithdrawComment,
 };
 use wire::log::Entry;
 
@@ -21,8 +22,8 @@ use crate::fixtures::{
     a_bug, a_file, ada, card_id, engineer, entry, given, grace, id, now, person, reporter, turn,
 };
 
-/// The board's 27 kinds of entry, as the published language writes them.
-const KINDS: [&str; 27] = [
+/// The board's 28 kinds of entry, as the published language writes them.
+const KINDS: [&str; 28] = [
     "card.created",
     "card.edited",
     "card.moved",
@@ -50,6 +51,7 @@ const KINDS: [&str; 27] = [
     "ask.withdrawn",
     "check.set",
     "check.waived",
+    "proof.given",
 ];
 
 /// Returns the given facts of the logs: the tests' board, with file 500 in the store.
@@ -198,7 +200,7 @@ fn word_commands() -> impl Strategy<Value = Command> {
     ]
 }
 
-/// Returns the commands that mark a card: tag, untag, link, unlink, attach, check and waive.
+/// Returns the commands that mark a card: tag, untag, link, unlink, attach, check, waive and give a proof.
 fn mark_commands() -> impl Strategy<Value = Command> {
     let tag = proptest::sample::select(vec!["flaky", "ui"]);
     let check = proptest::sample::select(vec!["ci", "lint"]);
@@ -210,6 +212,7 @@ fn mark_commands() -> impl Strategy<Value = Command> {
         CheckState::NotNeeded,
     ]);
     prop_oneof![
+        proptest::sample::select(Proof::samples()).prop_map(Command::Proof),
         tag.clone().prop_map(|id| Command::Tag(Tag {
             tag: id.parse().unwrap()
         })),
@@ -304,12 +307,12 @@ proptest! {
     }
 }
 
-/// The property's logs write every one of the board's 27 kinds of entry, so that each kind is written to the store, read back and replayed.
+/// The property's logs write every one of the board's 28 kinds of entry, so that each kind is written to the store, read back and replayed.
 ///
 /// Scenario: 300 logs are drawn by the property's generator with a fixed seed, and decided as the property decides them.
 ///
 /// Expected behavior:
-/// - the kinds of the lines that they write about their card are, between them, the board's 27.
+/// - the kinds of the lines that they write about their card are, between them, the board's 28.
 #[test]
 fn the_propertys_logs_write_every_kind_of_entry() {
     let mut runner = TestRunner::deterministic();

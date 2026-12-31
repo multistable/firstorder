@@ -11,7 +11,7 @@ use serde::{Deserialize, Serialize};
 use crate::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardCreated, CardId, CardKey, CardType, ChannelId,
     CheckSet, Closing, CommentId, FileAttached, Holder, LinkAdded, OptionKey, Prefix, Priority,
-    Role, Seq, TagAdded, Via,
+    ProofGiven, Role, Seq, TagAdded, Via,
 };
 use crate::sample::Sample;
 use crate::{Grows, Open, Time};
@@ -78,6 +78,9 @@ pub struct CardView {
     pub asks: Vec<AskView>,
     /// Its checks, each with its setter.
     pub checks: Vec<CheckView>,
+    /// Its latest proof, whole. Absent until one is given, and from the answer of an earlier program, which said none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub proof: Option<ProofGiven>,
     /// Its latest brief. Absent until one is handed in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub brief: Option<BriefView>,
@@ -307,7 +310,7 @@ impl Sample for TurnCard {
 }
 
 impl Sample for CardView {
-    /// Returns a closed card with a comment, a tag, a link, a file, an ask, a check and a brief, whose title, body, first comment and first ask each hold hidden text, and an open one that leaves out each field that it may.
+    /// Returns a closed card with a comment, a tag, a link, a file, an ask, a check, a proof and a brief, whose title, body, first comment and first ask each hold hidden text, and an open one that leaves out each field that it may.
     fn samples() -> Vec<Self> {
         let open = Self {
             id: CardId::numbered(1),
@@ -336,6 +339,7 @@ impl Sample for CardView {
             files: Vec::new(),
             asks: Vec::new(),
             checks: Vec::new(),
+            proof: None,
             brief: None,
             channel: None,
             owner: None,
@@ -366,6 +370,7 @@ impl Sample for CardView {
                     set,
                 })
                 .collect(),
+            proof: ProofGiven::samples().into_iter().next(),
             brief: Some(BriefView {
                 comment: CommentId::numbered(30),
                 revision: NonZeroU32::MIN,

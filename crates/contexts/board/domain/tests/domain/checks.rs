@@ -363,3 +363,48 @@ fn a_check_that_would_waive_and_a_split_without_a_piece_are_refused_bad_request(
         ]
     );
 }
+
+/// No check is named `proof`, in any state and by anyone who sets checks, so that a check's state is never read as what ran on a change: each is refused, and told the command that says it.
+///
+/// Scenario: on the bug, an engineer, their laptop, a build's turn and the platform each set the check `proof`, passed and then pending; an investigation's turn, which sets no check, sets it too.
+///
+/// Expected behavior:
+/// - each of the four is refused `bad_request`, in a sentence that names the command `proof` and who sends it;
+/// - the investigation's is refused `not_yours`, as each check of its is.
+#[test]
+fn no_check_is_named_proof() {
+    let card = bug().0;
+    let laptop = Caller::Laptop {
+        actor: ada(),
+        role: PersonRole::Engineer,
+    };
+    let build = turn(Kind::Build, Attempt::Live);
+    let sentence = "No check is named `proof`: say what ran on the card's change by the command `proof`, with one entry for each repository. An engineer's laptop sends it, or a build's turn.";
+
+    for caller in [engineer(), laptop, build, platform()] {
+        for state in [CheckState::Passed, CheckState::Pending] {
+            let set = decide(
+                Some(&card),
+                &check("proof", state),
+                &caller,
+                &given(),
+                now(),
+            );
+            let refused = set.map_err(|refusal| (code_of(&refusal), refusal.to_string()));
+            assert_eq!(
+                refused,
+                Err((Code::BadRequest, sentence.to_owned())),
+                "{caller:?} {state:?}"
+            );
+        }
+    }
+    assert_eq!(
+        met(
+            &card,
+            &check("proof", CheckState::Passed),
+            &turn(Kind::Investigate, Attempt::Live),
+            &given()
+        ),
+        Err("not_yours".to_owned())
+    );
+}
