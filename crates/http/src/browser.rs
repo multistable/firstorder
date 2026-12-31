@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A person's browser, as the program meets it over HTTP: the one address at which it reaches the program, the two cookies that the program gives it, and whether what it sends comes from the program's own pages. This is the one place that names a cookie, that reads one and that writes one, and the judgement of where a request comes from stands beside it, since a browser sends a cookie with what another site's page asks of it too.
+//! A person's browser, as the program meets it over HTTP: the one address at which it reaches the program, the two cookies that the program gives it, and whether what it sends comes from the program's own pages. This is the one place that names a cookie, that reads one and that writes one, and the judgement of where a request comes from stands beside it, since a browser sends a cookie with what a page of another host of the same site asks of it too.
 
 use axum::http::header::{COOKIE, ORIGIN};
 use axum::http::uri::Scheme;
@@ -110,7 +110,7 @@ impl Cookie {
     }
 }
 
-/// Refuses a request, by its `headers`, that does not come from a page of the program's own, at `public`, as its browser says: by `Sec-Fetch-Site`, which each browser that people use today sends, and otherwise by `Origin`. It is asked of a write that a cookie answers for, or that gives one, before any store is, since a browser would send the cookie whichever page asked. A write that shows a token owes it nothing: no page can have a browser send one.
+/// Refuses a request, by its `headers`, that does not come from a page of the program's own, at `public`, as its browser says: by `Sec-Fetch-Site`, which each browser that people use today sends, and otherwise by `Origin`. It is asked of a write that a cookie answers for, or that gives one, before any store is, since a browser sends the cookie with what a page of another host of the same site asks for too. A write that shows a token owes it nothing: no page can have a browser send one.
 ///
 /// # Errors
 ///
@@ -132,7 +132,7 @@ pub fn from_our_page(headers: &HeaderMap, public: &PublicAddress) -> Result<(), 
     }
     Err(Stop::new(
         Code::BadRequest,
-        "The request does not say that it comes from a page of the program's own, and a browser would send it with its person's cookie whichever page asked for it.",
+        "The request does not say that it comes from a page of the program's own, and a browser may send its person's cookie with what another page asks for.",
         "Make the request from a page that the program serves, opened at its public address, so that the browser says `Sec-Fetch-Site: same-origin`, or names that address as the `Origin`.",
     ))
 }
