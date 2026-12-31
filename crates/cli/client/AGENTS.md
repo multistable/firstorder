@@ -23,7 +23,7 @@ The crate `client/`, the package `firstorder-client`, of the row `cli`, whose [h
 - [`src/http.rs`](src/http.rs): `Http`, the transport, and `CALL`.
 - [`src/ids.rs`](src/ids.rs): the ids made from a key.
 - [`src/shell.rs`](src/shell.rs): `quoted`, a word of a line to run, in a next action or a fix, quoted for a shell.
-- [`src/testing.rs`](src/testing.rs): `Answering`, the one stand-in server that answers calls and keeps them, under the feature `testing`, for this crate's tests and the command line's.
+- [`src/testing.rs`](src/testing.rs): `Answering`, the one stand-in server that answers calls and keeps them, under the feature `testing`, for the tests of this crate and its callers.
 - [`src/tls.rs`](src/tls.rs): how TLS is spoken, and `Unbelieved`.
 
 ## Language
