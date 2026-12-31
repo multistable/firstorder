@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The making of an organisation: its row, the platform's actor and its first member, in one unit, which its caller finishes; and the first admin's grant, in the same unit.
+//! The making of an organisation: its row, the platform's actor, its agents' and its first member, in one unit, which its caller finishes; and the first admin's grant, in the same unit.
 
 use access_domain::DefaultRole;
 use access_ports::{Failure, NewOrganisation, Organisation, Store};
-use wire::access::{At, GrantGiven, GrantId, To};
+use wire::access::{At, GrantGiven, GrantId, Kind, To};
 use wire::board::ActorId;
 
 /// What became of an organisation that a use case was asked to make, with `T`, what the use case hands on of one that it made.
@@ -17,16 +17,20 @@ pub enum Made<T> {
     Removed,
 }
 
-/// The two actors that an organisation is made with.
+/// The actors that an organisation is made with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Founders {
     /// The platform's actor.
     pub platform: ActorId,
     /// The actor of the person named first in it, its first member.
     pub first: ActorId,
+    /// The actor of the agents that build.
+    pub build: ActorId,
+    /// The actor of the agents that investigate.
+    pub investigate: ActorId,
 }
 
-/// Makes the organisation `new` of `store`, the organisation that the store was built for, in `unit`, which its caller began bound to no organisation, and which its caller finishes: its row, and then, bound to its id, the platform's actor and the actor of the person named first in it, each kept with the id that `ids` gives where the store keeps none, and that person's membership. It hands back the unit with the two actors as the store keeps them, so that what a context above writes of the new organisation is kept with it, or not at all. Where an organisation of the id is kept already, removed or not, it writes nothing, and drops the unit.
+/// Makes the organisation `new` of `store`, the organisation that the store was built for, in `unit`, which its caller began bound to no organisation, and which its caller finishes: its row, and then, bound to its id, the platform's actor, the actor of the agents of each kind (of session) and the actor of the person named first in it, each kept with the id that `ids` gives where the store keeps none, and that person's membership. It hands back the unit with the actors as the store keeps them, so that what a context above writes of the new organisation is kept with it, or not at all. Where an organisation of the id is kept already, removed or not, it writes nothing, and drops the unit.
 ///
 /// # Errors
 ///
@@ -44,9 +48,19 @@ pub async fn make_organisation<S: Store>(
         Organisation::Removed => return Ok(Made::Removed),
     }
     let (unit, platform) = store.platform(unit, ids.platform).await?;
+    let (unit, build) = store.agent(unit, Kind::Build, ids.build).await?;
+    let (unit, investigate) = store
+        .agent(unit, Kind::Investigate, ids.investigate)
+        .await?;
     let (unit, first) = store.actor(unit, &new.first, ids.first).await?;
     let unit = store.member(unit, first).await?;
-    Ok(Made::New((unit, Founders { platform, first })))
+    let founders = Founders {
+        platform,
+        first,
+        build,
+        investigate,
+    };
+    Ok(Made::New((unit, founders)))
 }
 
 /// Gives the person named first in a new organisation the role `admin` at the organisation, by the grant `id`, in `unit`, in which [`make_organisation`] made it with `founders`. The platform's actor gives it, and nobody is judged, since a new organisation holds no grant that a giver could be judged on. It answers the line that access owes the log, `grant.given`, for its caller to append in the unit.

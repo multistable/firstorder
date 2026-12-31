@@ -111,6 +111,8 @@ pub(crate) async fn beta(test: &TestDatabase, policy: &Path) -> String {
         Founders {
             platform: ActorId::numbered(0xb0),
             first: ActorId::numbered(0xb1),
+            build: ActorId::numbered(0xb2),
+            investigate: ActorId::numbered(0xb3),
         },
     )
     .await

@@ -226,6 +226,8 @@ fn making(asked: &Asked) -> Result<Making, Box<Refused>> {
         ids: Founders {
             platform: drawn()?,
             first: drawn()?,
+            build: drawn()?,
+            investigate: drawn()?,
         },
         grant: drawn()?,
         policy: None,
