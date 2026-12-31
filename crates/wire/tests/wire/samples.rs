@@ -12,12 +12,13 @@ use firstorder_wire::board::{
     AskView, AsksPage, CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed,
 };
 use firstorder_wire::flow::{
-    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndedArrival, GoneArrival, HandedOrder,
-    RegisterCall, RetireCall, ReturnAnswer, ReturnArrival, ReturnCall, StartedArrival, WorkOrder,
+    Acknowledged, ClaimAnswer, ClaimCall, ClaimedArrival, EndCall, EndedArrival, GoneArrival,
+    HandedOrder, RegisterCall, ReportAnswer, ReportCall, RetireCall, ReturnAnswer, ReturnArrival,
+    ReturnCall, StartedArrival, WorkOrder,
 };
 use firstorder_wire::landing::{DeliveryArrival, ForgeAnswers};
 use firstorder_wire::log::{Entry, FeedLine, FeedPage};
-use firstorder_wire::object::{BoardSpec, Object, PoolMade, PoolMake, SettingsSpec};
+use firstorder_wire::object::{BoardSpec, Object, PoolSpec, SettingsSpec, Write, Written};
 use firstorder_wire::policy::{self, Checked, PolicyWhole, Tag};
 use firstorder_wire::{
     CaseAnswer, CaseAnswers, Code, Description, Envelope, Listing, NextAction, Outcome, Page,
@@ -227,13 +228,21 @@ fn pool_calls() -> Vec<Value> {
     .concat()
 }
 
-/// Returns the whole answer that holds each sample of a work order, as its claim handed it, beside a refusal.
-fn orders() -> Vec<Value> {
+/// Returns each sample of what a turn host says, and of the whole answer to each: the work order of its attempt, as its claim handed it, beside a refusal, that to a report and that to an end.
+fn turn_hosts() -> Vec<Value> {
     let handed = json_of(WorkOrder::samples())
         .into_iter()
         .map(|order| serde_json::from_value::<HandedOrder>(order).unwrap())
         .collect();
-    envelopes(handed, vec![usage()])
+    [
+        envelopes(handed, vec![usage()]),
+        json_of(ReportCall::samples()),
+        json_of(ReportAnswer::samples()),
+        envelopes(ReportAnswer::samples(), Vec::new()),
+        json_of(EndCall::samples()),
+        envelopes(Acknowledged::samples(), Vec::new()),
+    ]
+    .concat()
 }
 
 /// Returns what each read of the tags answers: a page of the samples, beside a refusal, and each of them.
@@ -245,11 +254,11 @@ fn tags() -> Vec<Value> {
     .concat()
 }
 
-/// Returns each sample of what the making of a pool takes, and of its whole answer.
+/// Returns each sample of what a write of a pool takes, and of its whole answer.
 fn pools() -> Vec<Value> {
     [
-        json_of(PoolMake::samples()),
-        envelopes(PoolMade::samples(), vec![usage()]),
+        json_of(Write::<PoolSpec>::samples()),
+        envelopes(Written::<PoolSpec>::samples(), vec![usage()]),
     ]
     .concat()
 }
@@ -332,7 +341,7 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),
         ("contracts/pool-runner.json", pool_calls()),
-        ("contracts/turn-host.json", orders()),
+        ("contracts/turn-host.json", turn_hosts()),
         ("contracts/attempt-arrivals.json", arrivals()),
         (
             "contracts/delivery-arrival.json",

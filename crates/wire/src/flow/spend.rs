@@ -76,6 +76,13 @@ impl TryFrom<u64> for UsdMicros {
     }
 }
 
+/// An amount as a store's column holds it, a signed number of 64 bits: an amount up to [`GREATEST_EXACT`] is the same number there.
+impl From<UsdMicros> for i64 {
+    fn from(amount: UsdMicros) -> Self {
+        amount.0.cast_signed()
+    }
+}
+
 /// What a turn, or one attempt of it, is known to have cost. In `turn.ended` it is the whole turn's, over all of its attempts. In `attempt.lost`, and in what an attempt's end tells the program, it is that attempt's alone, and holds nothing of what the attempts before it spent, since the program adds those.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct Spend {

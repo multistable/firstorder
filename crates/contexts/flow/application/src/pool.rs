@@ -14,6 +14,7 @@ use wire::object::Id;
 
 use crate::Failure;
 
+pub(crate) use attempt_token::renewed;
 pub use attempt_token::{
     ATTEMPT_TOKEN_SECONDS, AttemptBearer, NoAttempt, SignedAttempt, attempt_of,
 };

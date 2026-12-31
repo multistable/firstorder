@@ -2,7 +2,7 @@
 //! A pool as an object, against `contracts/pools.json`: its slots, stated or from the program; what the making of one takes and refuses; and its token, which stands beside the object and is printed by nothing.
 
 use firstorder_wire::Sample;
-use firstorder_wire::object::{Object, PoolMade, PoolMake, PoolSlots, PoolSpec};
+use firstorder_wire::object::{Object, PoolSlots, PoolSpec, Write, Written};
 use serde_json::{Value, json};
 
 use crate::contracts::{POOLS, admits, definition, schema};
@@ -45,17 +45,17 @@ fn a_pool_that_states_no_slots_has_one_of_each_kind() {
 #[test]
 fn the_making_of_a_pool_is_refused_at_the_field_that_is_wrong() {
     let main = "main".parse().unwrap();
-    let contract = definition(&schema(POOLS), "PoolMake");
+    let contract = definition(&schema(POOLS), "PoolWrite");
     let stated = json!({"slots": {"build": 3, "investigate": 0}});
-    let answered = serde_json::to_value(&PoolMade::samples()[1].pool).unwrap();
-    let mut good: Vec<Value> = PoolMake::samples()
+    let answered = serde_json::to_value(&Object::<PoolSpec>::samples()[1]).unwrap();
+    let mut good: Vec<Value> = Write::<PoolSpec>::samples()
         .iter()
-        .map(|make| serde_json::to_value(make).unwrap())
+        .map(|write| serde_json::to_value(write).unwrap())
         .collect();
     good.extend([json!({}), answered]);
 
     for body in &good {
-        let spec = PoolSpec::written(&main, body).unwrap();
+        let Write { spec } = Write::<PoolSpec>::read(&main, body).unwrap();
         assert!(admits(&contract, body), "{body}");
         let spec = serde_json::to_value(spec).unwrap();
         let written = body.get("spec").cloned().unwrap_or(json!({}));
@@ -79,7 +79,7 @@ fn the_making_of_a_pool_is_refused_at_the_field_that_is_wrong() {
         (json!({"spec": {"proof": "issued"}}), "/spec/proof"),
         (json!({"spec": {"token": "fo_pool_acme_1"}}), "/spec/token"),
     ] {
-        let refused = PoolSpec::written(&main, &body).unwrap_err();
+        let refused = Write::<PoolSpec>::read(&main, &body).unwrap_err();
         let refused = serde_json::to_value(refused).unwrap();
         assert_eq!(refused["code"], "invalid", "{refused}");
         let problems = refused["details"]["problems"].as_array().unwrap();
@@ -93,12 +93,12 @@ fn the_making_of_a_pool_is_refused_at_the_field_that_is_wrong() {
 /// Scenario: a making at the address `main` names a manager, an id that is another's, and in its spec one kind of slot alone and a field that the spec has not; then one names a manager that does not read, and a spec that is no object.
 ///
 /// Expected behavior:
-/// - the first is refused `invalid` at each of the four places, and at the manager in the words that nothing keeps who manages a pool yet;
+/// - the first is refused `invalid` at each of the four places, and at the manager in the words that no request says which manager it comes from;
 /// - the second is refused at its two places, at the manager once, in the same words.
 #[test]
 fn each_fault_of_a_making_is_told_at_once_a_manager_among_them() {
     let faults = |body: &Value| -> Value {
-        let refused = PoolSpec::written(&"main".parse().unwrap(), body).unwrap_err();
+        let refused = Write::<PoolSpec>::read(&"main".parse().unwrap(), body).unwrap_err();
         let mut refused = serde_json::to_value(refused).unwrap();
         assert_eq!(refused["code"], "invalid", "{refused}");
         let problems = refused["details"]["problems"].take();
@@ -108,7 +108,7 @@ fn each_fault_of_a_making_is_told_at_once_a_manager_among_them() {
     };
     let unmanaged = json!([
         "/managed_by",
-        "Nothing keeps who manages a pool yet, so its making names no manager.",
+        "No request says yet which manager it comes from, so a write names none.",
     ]);
 
     let four = faults(&json!({
@@ -149,20 +149,20 @@ fn each_fault_of_a_making_is_told_at_once_a_manager_among_them() {
 /// - what is printed holds no token.
 #[test]
 fn the_answer_holds_the_token_beside_the_pool_and_prints_none() {
-    let contract = definition(&schema(POOLS), "PoolMade");
-    let samples = PoolMade::samples();
+    let contract = definition(&schema(POOLS), "PoolWritten");
+    let samples = Written::<PoolSpec>::samples();
 
     for made in &samples {
         let value = serde_json::to_value(made).unwrap();
         assert!(admits(&contract, &value), "{value}");
-        assert_eq!(&serde_json::from_value::<PoolMade>(value).unwrap(), made);
+        let read = serde_json::from_value::<Written<PoolSpec>>(value).unwrap();
+        assert_eq!(&read, made);
     }
-    let PoolMade { pool, token } = &samples[0];
-    let _: &Object<PoolSpec> = pool;
+    let token = samples[0].token.as_ref().unwrap();
     assert_eq!(
         serde_json::to_value(&samples[0]).unwrap(),
         json!({
-            "pool": {
+            "object": {
                 "id": "main",
                 "etag": "7d41c8",
                 "generation": 1,
@@ -178,4 +178,30 @@ fn the_answer_holds_the_token_beside_the_pool_and_prints_none() {
     let printed = format!("{:?}", samples[0]);
     assert!(!printed.contains(token.as_str()), "{printed}");
     assert!(printed.contains("PoolToken(…)"), "{printed}");
+}
+
+/// The answer of a write that gives no token leaves the token out, and never says it as null, so that a reader tells by the field alone whether there is one to keep.
+///
+/// Scenario: the sample of the pool `main` as a write with no token of its own answers it is written, and checked against the contract; and then so is that text with a token of null.
+///
+/// Expected behavior:
+/// - the answer holds the object, as it is written alone, and nothing beside it;
+/// - the contract admits it, and does not admit the null.
+#[test]
+fn the_answer_of_a_write_that_gives_no_token_holds_none() {
+    let contract = definition(&schema(POOLS), "PoolWritten");
+    let object = Object::<PoolSpec>::samples().remove(0);
+    let alone = serde_json::to_value(&object).unwrap();
+
+    let written = Written {
+        object,
+        token: None,
+    };
+    let written = serde_json::to_value(written).unwrap();
+    let mut null = written.clone();
+    null["token"] = Value::Null;
+
+    assert_eq!(written, json!({"object": alone}));
+    assert!(admits(&contract, &written), "{written}");
+    assert!(!admits(&contract, &null), "{null}");
 }

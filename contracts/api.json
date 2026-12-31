@@ -1991,7 +1991,7 @@
     "/v1/orgs/{org}/pools/{pool}": {
       "put": {
         "operationId": "pools.make",
-        "description": "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
+        "description": "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
         "security": [
           {
             "token": [
@@ -2005,6 +2005,9 @@
           },
           {
             "$ref": "#/components/parameters/pool"
+          },
+          {
+            "$ref": "#/components/parameters/if-none-match"
           }
         ],
         "requestBody": {
@@ -2013,7 +2016,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "pools.json#/$defs/PoolMake"
+                "$ref": "pools.json#/$defs/PoolWrite"
               }
             }
           }
@@ -2024,7 +2027,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "pools.json#/$defs/MakeAnswered"
+                  "$ref": "pools.json#/$defs/WriteAnswered"
                 }
               }
             }
@@ -2293,6 +2296,116 @@
           }
         }
       }
+    },
+    "/v1/orgs/{org}/turns/{card}/{turn}/report": {
+      "post": {
+        "operationId": "turns.report",
+        "description": "Keeps what the turn does now and what the attempt whose token the request shows has spent so far, and that the attempt was heard to run, the first time. It answers whether the attempt is to stop, and does so too once the attempt is not live, where another endpoint refuses. While the attempt goes on, it gives a token anew once less than half of the life of the one that is shown is left. A spend that is less than an earlier report's leaves that one as it was. The attempt's turn host alone calls it, with the attempt's token, and it asks no permission.",
+        "security": [
+          {
+            "attempt": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/card"
+          },
+          {
+            "$ref": "#/components/parameters/turn"
+          }
+        ],
+        "requestBody": {
+          "description": "What the call says, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "turn-host.json#/$defs/ReportCall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "turn-host.json#/$defs/ReportAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "turn-host.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v1/orgs/{org}/turns/{card}/{turn}/end": {
+      "post": {
+        "operationId": "turns.end",
+        "description": "Says how the attempt whose token the request shows has ended, with what it spent, once nothing of it runs. It is taken once the attempt is not live too. Sent again it is answered the same, and nothing more is kept. The attempt's turn host alone calls it, with the attempt's token, and it asks no permission.",
+        "security": [
+          {
+            "attempt": []
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/card"
+          },
+          {
+            "$ref": "#/components/parameters/turn"
+          }
+        ],
+        "requestBody": {
+          "description": "What the call says, in 262144 bytes at most: a longer body is refused before it is read whole.",
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "turn-host.json#/$defs/EndCall"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "turn-host.json#/$defs/EndAnswered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "turn-host.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2352,6 +2465,16 @@
           "minLength": 1,
           "maxLength": 255,
           "pattern": "^[!-~]*$"
+        }
+      },
+      "if-none-match": {
+        "name": "if-none-match",
+        "in": "header",
+        "required": true,
+        "description": "That there is no object of the id that the path names, as `*`: the request makes one, and is refused `already_exists` where there is one.",
+        "schema": {
+          "type": "string",
+          "const": "*"
         }
       },
       "expect": {

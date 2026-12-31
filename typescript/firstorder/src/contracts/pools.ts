@@ -7,7 +7,7 @@ import type { Class, Code, Refusal } from "./refusal.ts";
 export type { Class, Code, Refusal };
 
 /**
- * What the endpoints of a pool as an object take and answer, each a definition: `PoolMake`, what the making of a pool takes, and `MakeAnswered`, the whole answer that it writes, beside `Refused`, that of a call that was refused.
+ * What a write of an object of the collection takes and answers: the write, the one definition whose name ends in `Write`; `WriteAnswered`, the object as it leaves it, with its token where it gave one; and `Refused`, where it was refused.
  */
 export interface Pools {
   [k: string]: unknown;
@@ -38,27 +38,27 @@ export interface PoolSlots {
 }
 
 /**
- * What the making of a pool takes: what its maker writes of it. It may hold also the object that a read answered, whose `id` is then the address's, and whose fields that are the server's own are dropped.
+ * A client's write of an object: its spec. It may hold also what a read of the object answered, whose `id` is then the address's, and whose fields that are the server's own are dropped; but no `managed_by`, since no request says yet which manager it comes from.
  */
-export interface PoolMake {
+export interface PoolWrite {
   /**
-   * The pool's spec. Absent where its maker leaves every field of it out.
+   * What the client wrote of the object: its spec, whole. Absent where it leaves every field of it out.
    */
   spec?: PoolSpec;
 }
 
 /**
- * What the making of a pool answers: the pool as it now stands, and its token, which no later answer holds.
+ * What a write of an object answers: the object as it now stands and, where the write gave it one, the token by which it proves itself.
  */
-export interface PoolMade {
+export interface PoolWritten {
   /**
-   * The pool, which never holds its token.
+   * The object, which never holds its token.
    */
-  pool: Pool;
+  object: Pool;
   /**
-   * The pool's token, shown here once: the program keeps its hash alone, and cannot show it again.
+   * The object's token, shown here once: the program keeps its hash alone, and cannot show it again. Absent where the write gave it none.
    */
-  token: PoolToken;
+  token?: PoolToken;
 }
 
 /**
@@ -132,6 +132,19 @@ export interface ManagedBy {
 export type Manager = string;
 
 /**
+ * Each value of `Manager` that its contract knows.
+ */
+export const MANAGER_VALUES = [
+  "files",
+  "terraform",
+] as const;
+
+/**
+ * A value of `Manager` that its contract knows.
+ */
+export type KnownManager = (typeof MANAGER_VALUES)[number];
+
+/**
  * A manager's own id: which folder's applier, or which Terraform workspace.
  */
 export type ManagerId = string;
@@ -154,6 +167,18 @@ export interface InForce {
  * Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it.
  */
 export type Source = string;
+
+/**
+ * Each value of `Source` that its contract knows.
+ */
+export const SOURCE_VALUES = [
+  "binary",
+] as const;
+
+/**
+ * A value of `Source` that its contract knows.
+ */
+export type KnownSource = (typeof SOURCE_VALUES)[number];
 
 /**
  * An object's status: the server's alone, which no write sets.
@@ -260,7 +285,7 @@ export type Scalar = number | string;
 /**
  * The answer of a command that did what was asked.
  */
-export interface MakeAnswered {
+export interface WriteAnswered {
   /**
    * Always true: the command did what was asked.
    */
@@ -278,7 +303,7 @@ export interface MakeAnswered {
   /**
    * What it answers.
    */
-  result: PoolMade;
+  result: PoolWritten;
   /**
    * What can be run next.
    */

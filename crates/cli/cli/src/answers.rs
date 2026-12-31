@@ -271,7 +271,7 @@ pub(crate) fn ended<R, N: IntoIterator<Item = NextAction>>(
     answered.with_args(command.args(given))
 }
 
-/// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`, after the listing that names the commands where the words should name one. It is the one usage refusal of a command's words: the program gives it before the command runs, and a leaf gives it too where what its form read does not hold what the form says, which the reader refused already: a count of words by place, a required flag, one flag of an either, both of two that go together, no flag that another's value bars, a value of a choice or a word not written as it must be.
+/// Returns the refusal of the words after `command`'s own that its form does not take, as `unread` says why, whose details give its facts, and whose fix names the command and says what to give it in their place. Nothing is offered to run but `describe`, after the listing that names the commands where the words should name one. It is the one usage refusal of a command's words: the program gives it before the command runs, and a leaf gives it too where what its form read does not hold what the form says, which the reader refused already: a count of words by place, a required flag, one flag of an either, all of those that go together, no flag that another's value bars, a value of a choice or a word not written as it must be.
 pub(crate) fn misread<R>(command: &Command, unread: &Unread) -> Envelope<R> {
     unread_by(
         &command.line(),

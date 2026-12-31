@@ -4,7 +4,7 @@
 //! An issuer may give a person's address to someone else, and never their subject. So an address finds a member once, and the identity ever after.
 
 use wire::Time;
-use wire::access::{IdentityLinked, IdentityUnlinked};
+use wire::access::{IdentityBound, IdentityUnbound};
 use wire::board::ActorId;
 
 use super::claims::{Identity, Proven};
@@ -58,7 +58,7 @@ pub struct Admitted {
     /// The member who is signed in.
     member: ActorId,
     /// What is to be kept of a member who signs in for the first time.
-    first: Option<(Binding, IdentityLinked)>,
+    first: Option<(Binding, IdentityBound)>,
 }
 
 impl Admitted {
@@ -70,7 +70,7 @@ impl Admitted {
 
     /// Returns, for a member who signs in for the first time, their binding from now on, to keep in place of the one that they had, and the payload of the line that is owed; none for a member who was bound already, of whom nothing changes.
     #[must_use]
-    pub const fn first(&self) -> Option<&(Binding, IdentityLinked)> {
+    pub const fn first(&self) -> Option<&(Binding, IdentityBound)> {
         self.first.as_ref()
     }
 }
@@ -132,7 +132,7 @@ pub fn admit(
     if at >= invitation.ends {
         return Err(NotAdmitted::CodeEnded);
     }
-    let owed = IdentityLinked {
+    let owed = IdentityBound {
         member: member.actor,
         issuer: proven.identity().issuer.as_str().to_owned(),
     };
@@ -166,7 +166,7 @@ pub struct Unbound {
     /// Their binding from now on, to keep in place of the one that they had.
     binding: Binding,
     /// The payload of the line that is owed.
-    owed: IdentityUnlinked,
+    owed: IdentityUnbound,
 }
 
 impl Unbound {
@@ -178,7 +178,7 @@ impl Unbound {
 
     /// Returns the payload of the line that is owed.
     #[must_use]
-    pub const fn owed(&self) -> &IdentityUnlinked {
+    pub const fn owed(&self) -> &IdentityUnbound {
         &self.owed
     }
 }
@@ -199,7 +199,7 @@ pub fn unbind(member: &Member, invitation: Invitation) -> Result<Unbound, NotBou
         Binding::Uninvited | Binding::Invited(_) => Err(NotBound),
         Binding::Bound(identity) => Ok(Unbound {
             binding: Binding::Invited(invitation),
-            owed: IdentityUnlinked {
+            owed: IdentityUnbound {
                 member: member.actor,
                 issuer: identity.issuer.as_str().to_owned(),
             },

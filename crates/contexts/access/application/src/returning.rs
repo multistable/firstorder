@@ -6,11 +6,10 @@ use access_domain::sign_in::{
     Return, Returned, SignIn, SignInSecret, judge,
 };
 use access_ports::{Failure, Issuer, IssuerCode, NotExchanged, SignIns};
-use wire::Refusal;
-use wire::access::{IdentityLinked, OrganisationId};
+use wire::access::{IdentityBound, OrganisationId};
 use wire::board::ActorId;
 
-/// The browsers of a cell's organisations, as signing in keeps them: each call is one whole unit of a store that keeps the board's log beside access's rows, begun, written and kept before the call answers, so that no unit is held while an issuer is asked. Access keeps no log, so whoever has both implements it, by access's use case of the same name, and appends the line that [`KeptSignIn::owed`] names in the unit that kept the sign-in.
+/// The browsers of a cell's organisations, as signing in keeps them: each call is one whole unit of a store that keeps the board's log beside access's rows, begun, written and kept before the call answers, so that no unit is held while an issuer is asked. Access keeps no log, so whoever has both implements it, by access's use case of the same name, and appends the line that [`UnkeptSignIn::owed`] names in the unit that keeps the sign-in.
 pub trait Browsers: Send + Sync {
     /// Asks to sign in to `organisation`, as [`ask`](crate::ask) says.
     ///
@@ -22,7 +21,7 @@ pub trait Browsers: Send + Sync {
         organisation: &OrganisationId,
         invitation: Option<&InvitationCode>,
         draws: &Draws,
-    ) -> impl Future<Output = Result<Result<Asked, Refusal>, Failure>> + Send;
+    ) -> impl Future<Output = Result<Asked, Failure>> + Send;
 
     /// Returns the request that `back` is the return of, once it is judged and its use is kept, as [`returned`](crate::returned) says.
     ///
@@ -92,9 +91,55 @@ impl From<NotAdmitted> for NotSignedIn {
     }
 }
 
-/// A person who is signed in from one browser, once their sign-in is kept: which member they are, the secret for that browser alone, and the line of the log that is owed where it is their first time.
+/// The sign-in of a person who was admitted, written in a unit that is not finished: the line of the log that is owed in that unit, where it is their first time, and nothing of who is signed in, since nobody is until it is kept.
 ///
-/// Only [`admitted`] makes one, once the store has kept the sign-in: no code outside this module can build it, so nobody is told that they are signed in whose sign-in is not kept. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
+/// Only [`admitted`] makes one, and only [`keep`](Self::keep) makes a [`KeptSignIn`] of it, by finishing the unit. Of these two, the first compiles, since the line that is owed is to be appended before the unit is finished, and the second, which asks for the secret of a sign-in that is not kept, does not:
+///
+/// ```
+/// use firstorder_access_application::UnkeptSignIn;
+///
+/// fn given(one: &UnkeptSignIn) -> bool {
+///     one.owed().is_some()
+/// }
+/// ```
+///
+/// ```compile_fail,E0599
+/// use firstorder_access_application::UnkeptSignIn;
+///
+/// fn given(one: &UnkeptSignIn) -> bool {
+///     one.secret().is_some()
+/// }
+/// ```
+#[derive(Debug, PartialEq, Eq)]
+#[must_use = "a sign-in is kept, and signs somebody in, only once its unit is finished"]
+pub struct UnkeptSignIn {
+    /// The sign-in, as it is once it is kept.
+    sign_in: KeptSignIn,
+    /// The line that is owed, where it is their first time.
+    owed: Option<IdentityBound>,
+}
+
+impl UnkeptSignIn {
+    /// Returns the payload of the line of the log that is owed for a member who signed in for the first time, `identity.bound`, which its caller appends in the unit that the sign-in is written in, before that is finished; none for one who was bound already.
+    #[must_use]
+    pub const fn owed(&self) -> Option<&IdentityBound> {
+        self.owed.as_ref()
+    }
+
+    /// Finishes `unit`, the one that [`admitted`] answered beside this, by `store`, and returns the sign-in, which is kept.
+    ///
+    /// # Errors
+    ///
+    /// The failure of the store's `finish`. The sign-in is then lost with its unit, or, where the connection went as it was being kept, it may stand: nobody has its secret, and the person asks to sign in anew.
+    pub async fn keep<S: SignIns>(self, store: &S, unit: S::Unit) -> Result<KeptSignIn, Failure> {
+        store.finish(unit).await?;
+        Ok(self.sign_in)
+    }
+}
+
+/// A person who is signed in from one browser, whose sign-in is kept: which member they are, and the secret for that browser alone.
+///
+/// Only [`UnkeptSignIn::keep`] gives one, once the store has finished the unit that the sign-in was written in: no code outside this module can build it, so nobody is told that they are signed in whose sign-in is not kept. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
 ///
 /// ```
 /// use firstorder_access_application::KeptSignIn;
@@ -117,8 +162,6 @@ pub struct KeptSignIn {
     member: ActorId,
     /// The secret of their sign-in.
     secret: SignInSecret,
-    /// The line that is owed, where it is their first time.
-    owed: Option<IdentityLinked>,
 }
 
 impl KeptSignIn {
@@ -132,12 +175,6 @@ impl KeptSignIn {
     #[must_use]
     pub const fn secret(&self) -> &SignInSecret {
         &self.secret
-    }
-
-    /// Returns the payload of the line of the log that is owed for a member who signed in for the first time, `identity.linked`, which is appended in the unit that kept the sign-in; none for one who was bound already.
-    #[must_use]
-    pub const fn owed(&self) -> Option<&IdentityLinked> {
-        self.owed.as_ref()
     }
 }
 
@@ -167,9 +204,9 @@ pub async fn returning<B: Browsers, I: Issuer>(
     browsers.admitted(claims, expected, &returned, random).await
 }
 
-/// Admits the person whom `claims` are said of, for the request that `returned` holds, in `unit`, a unit of the board's store that its caller began: judges the claims against `expected`, at the unit's time; finds which member the person is, as the domain's judgement says; keeps the binding of a member who signs in for the first time, in place of their invitation; and keeps the sign-in of the browser that they came back by, whose secret is written from `random`, 32 bytes that its caller drew at random. The members are read under the tokens' lock, so that of two who first sign in as one member at once the second is judged on what the first kept.
+/// Admits the person whom `claims` are said of, for the request that `returned` holds, in `unit`, a unit of the board's store that its caller began: judges the claims against `expected`, at the unit's time; finds which member the person is, as the domain's judgement says; keeps the binding of a member who signs in for the first time, in place of their invitation; and writes the sign-in of the browser that they came back by, whose secret is written from `random`, 32 bytes that its caller drew at random. It hands the unit back, not finished, with the sign-in as [`UnkeptSignIn`] says it: its caller appends there the line that is owed, and then keeps both, by [`UnkeptSignIn::keep`]. The members are read under the tokens' lock, so that of two who first sign in as one member at once the second is judged on what the first kept.
 ///
-/// It is the one use case that signs anybody in, and it keeps what it answers: the domain's own judgement of who is admitted, which keeps nothing, is published by no name here. Of these two, the first compiles, and the second, which asks for that judgement, does not:
+/// It is the one use case that signs anybody in, and what it answers signs nobody in until it is kept: the domain's own judgement of who is admitted, which writes nothing, is published by no name here. Of these two, the first compiles, and the second, which asks for that judgement, does not:
 ///
 /// ```
 /// use firstorder_access_application::admitted;
@@ -189,7 +226,7 @@ pub async fn admitted<S: SignIns>(
     expected: &Expected,
     returned: &Returned,
     random: &[u8; 32],
-) -> Result<Result<(S::Unit, KeptSignIn), NotSignedIn>, Failure> {
+) -> Result<Result<(S::Unit, UnkeptSignIn), NotSignedIn>, Failure> {
     if !store.is_of(&returned.request().organisation) {
         return Err(Failure::Misused(
             "The request to sign in names another organisation than the store's: a person signs in to the organisation that they asked to sign in to.",
@@ -214,10 +251,12 @@ pub async fn admitted<S: SignIns>(
     };
     let (sign_in, secret) = SignIn::made(random, &admitted);
     let unit = store.keep_sign_in(unit, &sign_in).await?;
-    let kept = KeptSignIn {
-        member: admitted.member(),
-        secret,
+    let unkept = UnkeptSignIn {
+        sign_in: KeptSignIn {
+            member: admitted.member(),
+            secret,
+        },
         owed: admitted.first().map(|(_, owed)| owed.clone()),
     };
-    Ok(Ok((unit, kept)))
+    Ok(Ok((unit, unkept)))
 }

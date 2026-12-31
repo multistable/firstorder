@@ -15,7 +15,7 @@ use wire::object::{Id, PoolSpec};
 use wire::{Code, Refusal};
 
 use super::{LIMIT, refusal};
-use crate::asking::{before_its_body, put, served, stating, token};
+use crate::asking::{MAKES, before_its_body, put, put_saying, served, stating, token};
 
 /// The byte that the live laptop's token of `local` is made of.
 const LIVE: u8 = 1;
@@ -185,6 +185,35 @@ async fn a_making_that_breaks_two_steps_is_refused_by_the_first() {
     assert_eq!(asked, 0);
 }
 
+/// A making that does not say that it makes a pool, and replaces none, makes none, so that a request which means a pool that it read is never taken for one that makes another.
+///
+/// Scenario: over a stand-in that counts the pools that it is asked for, the live laptop asks for `main` with no word of what it expects; with an etag in its place; and with the word that there is none beside an etag that it read.
+///
+/// Expected behavior:
+/// - each is 422 `bad_request`, with the fix that this test writes out;
+/// - no pool is asked for.
+#[tokio::test]
+async fn a_making_that_does_not_say_that_it_makes_asks_for_no_pool() {
+    let etag = "If-None-Match: \"7d41c8\"\r\n";
+    let both = format!("{MAKES}If-Match: \"7d41c8\"\r\n");
+    let (answers, asked) = stood(Does::Keeps, move |listen| {
+        ["", etag, &both].map(|says| {
+            let live = laptop(LIVE);
+            put_saying(listen, &at("local", "main"), Some(&live), says, "{}")
+        })
+    })
+    .await;
+
+    for answer in &answers {
+        assert_eq!(refusal(answer), (422, json!("bad_request"), json!(false)));
+        assert_eq!(
+            answer.1["fix"],
+            "Send the request with the header `If-None-Match: *` and with no `If-Match`: this endpoint makes an object of an id that none has, and replaces none."
+        );
+    }
+    assert_eq!(asked, 0);
+}
+
 /// The body of a making is 262144 bytes at most, and one that states a byte more is refused before any of it comes, and before any pool is asked for.
 ///
 /// Scenario: over a stand-in that has every pool already, `main` is asked for with an empty object and spaces after it up to the limit, and with a stated length of one byte past the limit, and nothing of the body.
@@ -308,7 +337,7 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         ),
         (
             (403, "not_permitted", false),
-            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A later pool is made by a person who is signed in as themselves, and no request signs anyone in so yet.",
+            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A later pool is made by a person who is signed in as themselves, and no endpoint takes such a sign-in yet.",
         ),
         (
             (503, "busy", true),

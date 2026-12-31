@@ -94,7 +94,7 @@ async fn the_tables_keep_each_organisations_rows_apart() {
     assert_eq!(gaps, Ok(vec![]));
 }
 
-/// The flow's migrations grant each database role what its calls need, the platform's those of the store, of the attempts' side, of the effects' side and of the cell's side and the callers' those of the pools' side, of the turn hosts' side and the front's read of when the lease runs out and how many beats failed, and nothing else: no other privilege, no other table or sequence and no column, and nothing to any other role or to every role.
+/// The flow's migrations grant each database role what its calls need, the platform's those of the store, of the attempts' side, of the effects' side and of the cell's side and the callers' those of the pools' side, of the turn hosts' side and the front's read of when the lease runs out, how many beats failed and since when the oldest card and the oldest effect are due, and nothing else: no other privilege, no other table or sequence and no column, and nothing to any other role or to every role.
 ///
 /// Scenario: on an empty database of the flow's shape, every grant on a table or a sequence of its schema, or on a column, to anyone but its owner is read from the catalogue.
 ///
@@ -113,9 +113,9 @@ async fn each_database_role_is_granted_what_its_calls_need_and_nothing_else() {
     assert_eq!(grants, granted);
 }
 
-/// Each of the flow's database roles is refused, as a right not held, what it is not granted: the callers', every call of the store and of the cell's side, its reads of every organisation among them, every read of the fleet's row but when the lease runs out and how many beats failed, with its lock and its change, every call of the attempts' side that writes, though it may lock a card's attempts, and what no call makes, a change of a pool's slots and its removal, of an attempt, its work order, and any read of an effect; the platform's, every call of the pools' side that needs no other first, and what no call makes, a due time's removal, and a change of an attempt's work order or of its runner (of a pool), or of an effect's card; and either, a change of the history of migrations, which the migrations' database role alone writes.
+/// Each of the flow's database roles is refused, as a right not held, what it is not granted: the callers', every call of the store and of the cell's side, its reads of every organisation among them, every read of the fleet's row but when the lease runs out, how many beats failed and since when the oldest card and the oldest effect are due, with its lock and its change, every call of the attempts' side that writes, though it may lock a card's attempts, and what no call makes, a change of a pool's slots and its removal, of an attempt, its work order, and any read of a card's due time or of an effect; the platform's, every call of the pools' side that needs no other first, and what no call makes, a due time's removal, and a change of an attempt's work order, of its runner (of a pool) or of what it reported, or of an effect's card; and either, a change of the history of migrations, which the migrations' database role alone writes.
 ///
-/// Scenario: on an empty database of the flow's shape, the store of `acme` as the callers' database role is fenced for the lease 1 in a unit, and reads the cards due outside one; the cell's side as the callers' database role claims the lease, renews the lease 1, gives it back, reads every place and reads which organisations hold cards due; a unit of `acme`'s attempts' side as the callers' database role locks a card's; the store of `acme`'s pools as the platform's database role keeps a pool, locks one, and locks the organisation's row, each in a unit; the platform's database role deletes `acme`'s due times by hand, in a transaction bound to `acme`, and changes the work orders of its attempts, their runners and the cards of its effects, each in one, and the callers' changes the slots of `acme`'s pools and deletes them, makes, stops, lapses and deletes an attempt, changes its work order, reads the effects, and, of the fleet's row, reads the whole, reads the lease's number, locks it as it reads when the lease runs out, and changes that time and the failed beats, each in one; then the callers' database role and the platform's each delete the history's rows.
+/// Scenario: on an empty database of the flow's shape, the store of `acme` as the callers' database role is fenced for the lease 1 in a unit, and reads the cards due outside one; the cell's side as the callers' database role claims the lease, renews the lease 1, gives it back, reads every place and reads which organisations hold cards due; a unit of `acme`'s attempts' side as the callers' database role locks a card's; the store of `acme`'s pools as the platform's database role keeps a pool, locks one, and locks the organisation's row, each in a unit; the platform's database role deletes `acme`'s due times by hand, in a transaction bound to `acme`, and changes the work orders of its attempts, their runners, what a report of one says that it does and that it spent and the cards of its effects, each in one, and the callers' changes the slots of `acme`'s pools and deletes them, makes, stops, lapses and deletes an attempt, changes its work order, reads the due times of the cards, reads the effects, and, of the fleet's row, reads the whole, reads the lease's number, locks it as it reads when the lease runs out, and changes that time, the failed beats and since when the oldest card and the oldest effect are due, each in one; then the callers' database role and the platform's each delete the history's rows.
 ///
 /// Expected behavior:
 /// - each of the callers' seven calls of the store and of the cell's side, and of the platform's three, is `Corrupt`, with the code of a right not held, `42501`, and the lock of a card's attempts finds none;
@@ -158,11 +158,14 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
             .await
             .err(),
     ];
+    let code = |error: sqlx::Error| TestDatabase::code(&Postgres::of(&error));
     let mut refused = Vec::new();
     for (role, statement) in [
         (empty.served(), "DELETE FROM runs"),
         (empty.served(), "UPDATE attempts SET work_order = '{}'"),
         (empty.served(), "UPDATE attempts SET runner = 'one'"),
+        (empty.served(), "UPDATE attempts SET doing = 'It reads.'"),
+        (empty.served(), "UPDATE attempts SET spend = 0"),
         (empty.served(), "UPDATE effects SET card = id"),
         (&callers, "UPDATE pools SET slots = '{}'"),
         (&callers, "DELETE FROM pools"),
@@ -171,36 +174,35 @@ async fn each_database_role_is_refused_what_it_is_not_granted() {
         (&callers, "UPDATE attempts SET lapsed_at = now()"),
         (&callers, "UPDATE attempts SET work_order = '{}'"),
         (&callers, "DELETE FROM attempts"),
+        (&callers, "SELECT due_at FROM runs"),
         (&callers, "SELECT FROM effects"),
         (&callers, "SELECT * FROM fleet"),
         (&callers, "SELECT engine FROM fleet"),
         (&callers, "SELECT until FROM fleet FOR UPDATE"),
         (&callers, "UPDATE fleet SET until = now()"),
         (&callers, "UPDATE fleet SET failed_beats = 0"),
+        (&callers, "UPDATE fleet SET oldest_due_card = NULL"),
+        (&callers, "UPDATE fleet SET oldest_due_effect = NULL"),
     ] {
         let mut writing = bound(role, &acme).begin().await.unwrap();
         let written = sqlx::query(statement).execute(writing.connection()).await;
-        refused.push(written.err());
+        refused.push(written.err().map(code));
     }
     for role in [callers, empty.served().clone()] {
         let mut writing = role.begin().await.unwrap();
         let written = sqlx::query(AssertSqlSafe(format!("DELETE FROM {HISTORY}")))
             .execute(writing.connection())
             .await;
-        refused.push(written.err());
+        refused.push(written.err().map(code));
     }
     empty.remove().await.unwrap();
-    let refused: Vec<Option<String>> = refused
-        .into_iter()
-        .map(|error| error.map(|error| TestDatabase::code(&Postgres::of(&error))))
-        .collect();
 
     let corrupt = Some(Failure::Corrupt("Postgres failed with `42501`.".to_owned()));
     assert_eq!([fenced, due], [&corrupt; 2].map(Clone::clone));
     assert_eq!(locked, Ok(vec![]));
     assert_eq!(cell_calls, [&corrupt; 5].map(Clone::clone));
     assert_eq!(pool_calls, [corrupt.clone(), corrupt.clone(), corrupt]);
-    assert_eq!(refused, vec![Some("42501".to_owned()); 19]);
+    assert_eq!(refused, vec![Some("42501".to_owned()); 24]);
 }
 
 /// A run of the flow's migrations that is not told both of its database roles' names is refused, with what to tell it, and keeps nothing, so that a later run told them grants to them.
@@ -383,6 +385,44 @@ async fn a_run_that_grants_the_callers_the_attempts_untold_is_refused_and_keeps_
     })));
     assert_eq!(versions, [1, 2, 3, 4, 5, 6]);
     assert_eq!(read, Ok(0));
+}
+
+/// The migration that grants the callers' database role what a turn host's report keeps is refused, on a database that ran those before it, where its run is not told that role's name; and it keeps nothing, so that a later run told it grants.
+///
+/// Scenario: an empty database runs the flow's migrations before the fifteenth, told both names; then every migration, told only the platform's; then the versions that ran are read; then every migration is run, told both, after which the callers' database role changes the four things that a report keeps by hand, bound to `acme`, which has no attempt.
+///
+/// Expected behavior:
+/// - the second run is refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds those before the fifteenth;
+/// - the third runs, and the change is let through.
+#[tokio::test]
+async fn a_run_that_grants_the_callers_a_report_untold_is_refused_and_keeps_nothing() {
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    empty.migrated_below(15).await.unwrap();
+    let before = empty.versions().await.unwrap();
+    let platforms = &TestDatabase::ROLES.told()[1..];
+    let untold = pg::migrate(empty.database(), HISTORY, sqlx::migrate!(), platforms).await;
+    let versions = empty.versions().await.unwrap();
+    migrate(empty.database(), TestDatabase::ROLES)
+        .await
+        .unwrap();
+    let acme = bound(&empty.callers(), &id("acme"));
+    let mut unit = acme.begin().await.unwrap();
+    let changed = sqlx::query(
+        "UPDATE attempts SET doing = 'It reads.', doing_at = now(), spend = 0, started_at = now()",
+    )
+    .execute(unit.connection())
+    .await
+    .map(|changed| changed.rows_affected())
+    .map_err(|error| TestDatabase::code(&Postgres::of(&error)));
+    drop(unit);
+    empty.remove().await.unwrap();
+
+    assert_eq!(untold, Err(Unmigrated::Failed(Postgres::Reported {
+        code: Some("P0001".to_owned()),
+        words: "The flow's migrations grant the callers' database role what a turn host's report keeps, and were not told its name: tell the run each, as the settings `firstorder.callers` and `firstorder.platform`, which the flow's `migrate` sets from its `DatabaseRoles`.".to_owned(),
+    })));
+    assert_eq!(versions, before);
+    assert_eq!(changed, Ok(0));
 }
 
 /// The manifest of the flow's store, whose `told` the check of the queries' descriptions reads.

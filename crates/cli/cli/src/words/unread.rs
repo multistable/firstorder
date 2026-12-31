@@ -105,7 +105,7 @@ impl Flag {
         }
     }
 
-    /// Returns this flag as one that a line gives together with the flag `other`, or gives neither: each of the two names the other so.
+    /// Returns this flag as one that a line gives together with the flag `other`, or gives neither: each of the two names the other so. Of three that go together each names the next, and the last the first, so that a line which gives any gives them all.
     pub(crate) const fn together_with(self, other: &'static str) -> Self {
         Self {
             together: Some(other),

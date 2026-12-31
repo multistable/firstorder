@@ -64,7 +64,7 @@ pub trait SignIns: Store {
 
     /// Keeps `request`, as it was asked, and returns whether it did: for an organisation that the store does not keep, and for one that was removed, it keeps none, and says no more of which of the two it is.
     ///
-    /// It takes away, in the same unit, each request of the organisation that has ended by the unit's time, [`Request::LASTS`] seconds after it was asked, whether or not a return used it, but one that another unit holds, which it does not wait for: so what is kept of whoever asked and never came back goes as somebody else asks.
+    /// It takes away, in the same unit, the requests of the organisation that have ended by the unit's time, [`Request::LASTS`] seconds after each was asked, whether or not a return used it, a hundred of them at the most, and none that another unit holds, which it does not wait for: so what is kept of whoever asked and never came back goes as others ask, and nobody waits for all that a crowd left.
     ///
     /// # Errors
     ///

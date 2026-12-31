@@ -97,6 +97,21 @@ export interface Criterion {
 export type Oracle = string;
 
 /**
+ * Each value of `Oracle` that its contract knows.
+ */
+export const ORACLE_VALUES = [
+  "reference",
+  "cases",
+  "hidden_scenarios",
+  "trial",
+] as const;
+
+/**
+ * A value of `Oracle` that its contract knows.
+ */
+export type KnownOracle = (typeof ORACLE_VALUES)[number];
+
+/**
  * A decision (of a plan): an answered ask of the project's card that the plan rests on, by the ask's number among the card's asks, with the earlier decisions that it replaces.
  */
 export interface PlanDecision {
@@ -193,6 +208,19 @@ export type TagId = string;
  * The holder (of a piece): who will hold its card once it is cut, by its sort alone, since the person is the project's engineer; from a set that may grow, as a card's holder is. A command that holds a value that the program does not know is refused as invalid. Known values: `program`: The program, whose agents work its card. `person`: A person: the project's engineer holds its card, and no agent works it.
  */
 export type PieceHolder = string;
+
+/**
+ * Each value of `PieceHolder` that its contract knows.
+ */
+export const PIECE_HOLDER_VALUES = [
+  "program",
+  "person",
+] as const;
+
+/**
+ * A value of `PieceHolder` that its contract knows.
+ */
+export type KnownPieceHolder = (typeof PIECE_HOLDER_VALUES)[number];
 
 /**
  * One milestone of a plan: a point where evidence is gathered and a person signs before the pieces that name it are cut.

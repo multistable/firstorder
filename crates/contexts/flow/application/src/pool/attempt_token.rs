@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The attempt token: what a claim hands, by which what runs an attempt calls the program. The program signs it and keeps nothing of it, so that the check of one asks no store: its text says whose it is, and its signature that the program said so.
+//! The attempt token: what a claim hands, and the answer to a report gives anew, by which what runs an attempt calls the program. The program signs it and keeps nothing of it, so that the check of one asks no store: its text says whose it is, and its signature that the program said so.
 
 use access_application::{NoBearer, Token};
 use base64::Engine;
@@ -13,7 +13,7 @@ use wire::{Open, Time};
 use crate::claim::Handed;
 use crate::failure::Failure;
 
-/// How long an attempt token lasts from when a claim hands it, in whole seconds: 30 minutes.
+/// How long an attempt token lasts from when a claim hands it, or the answer to a report gives it, in whole seconds: 30 minutes.
 pub const ATTEMPT_TOKEN_SECONDS: u32 = 30 * 60;
 
 /// What every attempt token opens with, which says its type. It is none of access's, whose tokens it stands beside: no two types of token open alike.
@@ -53,7 +53,7 @@ impl SignedAttempt {
         self.bearer.attempt
     }
 
-    /// Returns whom the token is of, where it lasts at `at`. `at` is the store's time, as the end that the claim wrote is, so that no two clocks are compared.
+    /// Returns whom the token is of, where it lasts at `at`. `at` is the store's time, as the end that the token says is, so that no two clocks are compared.
     ///
     /// # Errors
     ///
@@ -181,6 +181,40 @@ pub(super) async fn attempt_token(
         kind: kind_of(&handed.order)?,
         ends: handed.at.plus_seconds(ATTEMPT_TOKEN_SECONDS),
     };
+    signed(organisation, &bearer, signatures).await
+}
+
+/// Returns a token anew of the attempt that `bearer` is of, in `organisation`, which ends [`ATTEMPT_TOKEN_SECONDS`] after `at`, the store's time, and is signed by the key of `signatures` that signs. None where half of what a token lasts, or more, is left of `bearer`'s at `at`: so a turn host that reports each minute is given one once in 15 minutes, and holds one that lasts through 15 in which it cannot reach the program. The one that it showed is taken until its own end all the same, since the program keeps nothing of either.
+///
+/// # Errors
+///
+/// [`Failure::NoToken`] where it was not signed.
+pub(crate) async fn renewed(
+    organisation: &OrganisationId,
+    bearer: &AttemptBearer,
+    at: Time,
+    signatures: &impl Signatures,
+) -> Result<Option<AttemptToken>, Failure> {
+    if bearer.ends.seconds_since(at) >= i64::from(ATTEMPT_TOKEN_SECONDS / 2) {
+        return Ok(None);
+    }
+    let anew = AttemptBearer {
+        ends: at.plus_seconds(ATTEMPT_TOKEN_SECONDS),
+        ..bearer.clone()
+    };
+    signed(organisation, &anew, signatures).await.map(Some)
+}
+
+/// Returns the attempt token that says `bearer`, of `organisation`, signed by the key of `signatures` that signs.
+///
+/// # Errors
+///
+/// [`Failure::NoToken`] where it was not signed.
+async fn signed(
+    organisation: &OrganisationId,
+    bearer: &AttemptBearer,
+    signatures: &impl Signatures,
+) -> Result<AttemptToken, Failure> {
     let key = signatures.signing_key().as_str();
     let body = URL_SAFE_NO_PAD.encode(json!(bearer).to_string());
     let signed = format!("{OPENING}{organisation}_{key}.{body}");
