@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE fleet SET until = timestamptz 'epoch' + $4::bigint * interval '1 second' + $5::bigint * interval '1 microsecond'\n        WHERE engine = $1 AND until > timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'\n        RETURNING engine",
+  "query": "UPDATE fleet SET failed_beats = $6, until = timestamptz 'epoch' + $4::bigint * interval '1 second' + $5::bigint * interval '1 microsecond'\n        WHERE engine = $1 AND until > timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'\n        RETURNING engine",
   "describe": {
     "columns": [
       {
@@ -21,6 +21,7 @@
         "Int8",
         "Int8",
         "Int8",
+        "Int8",
         "Int8"
       ]
     },
@@ -28,5 +29,5 @@
       false
     ]
   },
-  "hash": "51277ee31ae189e01de1e38af527d7ed6914fed42eb20c2383d199cc77225224"
+  "hash": "58bd8961ff3636c83dc7b1506ebbb78d470c0e5b93794677d165df7b05ea4e19"
 }

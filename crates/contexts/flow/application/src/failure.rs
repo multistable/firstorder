@@ -67,15 +67,7 @@ impl Failure {
     #[must_use]
     pub const fn code(&self) -> &'static str {
         match self {
-            Self::Board(failure) => match failure {
-                board_application::Failure::Busy(_) => "board_busy",
-                board_application::Failure::Lost => "board_lost",
-                board_application::Failure::Raced => "board_raced",
-                board_application::Failure::Misused(_) => "board_misused",
-                board_application::Failure::Unread(_) | board_application::Failure::Corrupt(_) => {
-                    "board_corrupt"
-                }
-            },
+            Self::Board(failure) => failure.code(),
             Self::HeadBusy => "board_head_busy",
             Self::Flow(failure) => match failure {
                 flow_ports::Failure::Busy => "flow_busy",

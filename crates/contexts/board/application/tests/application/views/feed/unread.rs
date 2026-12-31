@@ -7,8 +7,8 @@ use std::slice::from_ref;
 use board_infrastructure::testing::Empty;
 use board_ports::suite::{ByHand, Stores as _, created_on};
 use serde_json::json;
+use wire::Code;
 use wire::access::{At, Role};
-use wire::{Code, Refusal};
 
 use super::closed::MEMBER;
 use super::{BOARDS, OTHER, WRITER, listing, log, note, on_page, read, told, words};
@@ -161,7 +161,7 @@ async fn an_unread_line_is_told_to_whoever_reads_its_board_or_to_the_administrat
 /// Scenario: the card 1 is created on `main` with comments and asks, some of them private. Their writer, listed as an engineer, reads the feed while the server cancels each read of a card's row, and again once it cancels none.
 ///
 /// Expected behavior:
-/// - the first page is refused `bug`, with the code of a cancelled statement;
+/// - the first page is refused `bug`, for a store that is corrupt, with nothing of what the database said;
 /// - the second holds every line whole.
 #[tokio::test]
 async fn a_page_whose_read_of_a_card_is_cancelled_is_refused() {
@@ -179,8 +179,10 @@ async fn a_page_whose_read_of_a_card_is_cancelled_is_refused() {
     let again = read(&store, by, &writer, None, None).await;
     empty.remove().await.unwrap();
 
-    let refusal = Refusal::new(Code::Bug, "Postgres failed with `57014`.");
-    assert_eq!(cancelled, Err(Box::new(refusal)));
+    let refused = cancelled.unwrap_err();
+    assert_eq!(refused.code(), Code::Bug, "{refused:?}");
+    assert_eq!(refused.reason(), Some("board_corrupt"));
+    assert!(!format!("{refused:?}").contains("57014"), "{refused:?}");
     lines.push(json!({"end": {"why": "closed", "after": 8}}));
     assert_eq!(again, Ok(lines));
 }

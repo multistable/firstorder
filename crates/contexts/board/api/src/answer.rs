@@ -1,93 +1,54 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an endpoint answers: the envelope that every command answers, with the HTTP status of its refusal's class, or 200 for a result; or lines, for a page of the feed.
+//! What an endpoint of the board's says to do about a refusal: what the step that refused the request says, or else what the refusal's code gives at that endpoint. How an answer is written is `firstorder_http`'s, alike at every endpoint.
 
-use axum::body::Body;
-use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::Response;
 use board_application::Doing;
-use serde::Serialize;
-use wire::endpoints::{LINES, Method};
-use wire::log::FeedLine;
-use wire::{Code, Envelope, Open, Refusal};
+use firstorder_http::{Asked, ELSEWHERE, REPORT, bug};
+use wire::endpoints::Method;
+use wire::{Code, Open, Refusal};
 
-/// A request's refusal, with what to do about it where the step that refused it says.
+/// Why a request is refused, by who says what to do about it.
 #[derive(Debug)]
-pub(crate) struct Stop {
-    /// The refusal.
-    pub(crate) refusal: Box<Refusal>,
-    /// What to do about it, which never says its sentence again: the step's own, or none, where the refusal's code gives it at the endpoint that answers.
-    pub(crate) fix: Option<String>,
+pub(crate) enum Stop {
+    /// The step that refused it, as each does that reads the request.
+    Said(firstorder_http::Stop),
+    /// The refusal's code, at the endpoint that answers, where a use case of the board's or of access's refused it.
+    Judged(Box<Refusal>),
+}
+
+impl From<firstorder_http::Stop> for Stop {
+    /// Gives the refusal of a step that says what to do about it.
+    fn from(stop: firstorder_http::Stop) -> Self {
+        Self::Said(stop)
+    }
 }
 
 impl From<Box<Refusal>> for Stop {
     /// Gives a refusal of the board's or of access's use cases, whose fix its code gives at the endpoint that answers.
     fn from(refusal: Box<Refusal>) -> Self {
-        Self { refusal, fix: None }
+        Self::Judged(refusal)
     }
 }
 
-/// Returns the answer of `command`, which gives `result`: 200, and the envelope.
-pub(crate) fn answered<R: Serialize>(command: &str, result: R) -> Response {
-    written(
-        StatusCode::OK,
-        &Envelope::answered(command, result, Vec::new()),
-    )
+/// Returns the answer of what was `asked`, which `stop` refused, with the step's fix, or the one that the refusal's code gives at that endpoint.
+pub(crate) fn refused(asked: &Asked, stop: Stop) -> Response {
+    let stop = match stop {
+        Stop::Said(stop) => stop,
+        Stop::Judged(refusal) => judged(*refusal, asked.at().method),
+    };
+    firstorder_http::refused(asked, stop)
 }
 
-/// Returns the answer of `command`, which `stop` refused at an endpoint of `method`: the status of its class, and the envelope, with the step's fix, or the one that its code gives there.
-pub(crate) fn refused(command: &str, method: Method, stop: Stop) -> Response {
-    let status =
-        StatusCode::from_u16(stop.refusal.status()).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    let fix = stop
-        .fix
-        .unwrap_or_else(|| fix(&stop.refusal.code(), method).to_owned());
-    written(
-        status,
-        &Envelope::<()>::refused(command, *stop.refusal, &fix, Vec::new()),
-    )
-}
-
-/// Returns the answer that is `page`, a page of the feed: 200, and each line as one object of JSON, ended by a line feed.
-pub(crate) fn lines(page: &[FeedLine]) -> Response {
-    let mut text = Vec::new();
-    for line in page {
-        if serde_json::to_writer(&mut text, line).is_err() {
-            return unwritten();
-        }
-        text.push(b'\n');
+/// Returns `refusal`, a use case's, with its fix at an endpoint of `method`. A failure of a store's, which is a `bug` that names the failure's code as its reason, is answered as [`bug`] says, as every endpoint answers one; a `bug` that names none is answered in its own sentence, which is the board's.
+fn judged(refusal: Refusal, method: Method) -> firstorder_http::Stop {
+    let code = refusal.code();
+    if code == Code::Bug
+        && let Some(failure) = refusal.reason()
+    {
+        return bug(failure);
     }
-    response(StatusCode::OK, LINES, text)
+    firstorder_http::Stop::of(refusal, fix(&code, method))
 }
-
-/// Returns `envelope` as JSON, with `status`.
-fn written<R: Serialize>(status: StatusCode, envelope: &Envelope<R>) -> Response {
-    match serde_json::to_vec(envelope) {
-        Ok(text) => response(status, JSON, text),
-        Err(_) => unwritten(),
-    }
-}
-
-/// Returns the answer that stands for one that did not write as JSON: a `bug`, written here by hand.
-fn unwritten() -> Response {
-    let text = br#"{"ok":false,"command":"","error":{"code":"bug","class":"bug","message":"The answer did not write as JSON.","retryable":false},"next_actions":[]}"#;
-    response(StatusCode::INTERNAL_SERVER_ERROR, JSON, text.to_vec())
-}
-
-/// The media type of an answer that is one object of JSON.
-const JSON: &str = "application/json";
-
-/// Returns the answer of `status` whose body is `text`, of the media type `media`.
-fn response(status: StatusCode, media: &'static str, text: Vec<u8>) -> Response {
-    let mut response = Response::new(Body::from(text));
-    *response.status_mut() = status;
-    response
-        .headers_mut()
-        .insert(header::CONTENT_TYPE, HeaderValue::from_static(media));
-    response
-}
-
-/// The fix of a refusal that this program did not expect, or of a bug.
-const REPORT: &str = "Report the refusal, with the request that met it.";
 
 /// The fix of a code that none of the board's endpoints refuses with today.
 const NO_ENDPOINT: &str = "No endpoint of the board's refuses with this code today: report the refusal, with the request that met it.";
@@ -109,10 +70,6 @@ const NO_LINK: &str = "Name a link that the card holds, by an id that its card v
 
 /// The fix of `no_tag`.
 const NO_TAG: &str = "Send nothing, or name under a new key a tag that the card carries, by an id that its card view lists under `tags`.";
-
-/// The fix of `no_organisation`.
-const NO_ORGANISATION: &str =
-    "Name the organisation that the token is of, which the token's own text names after its type.";
 
 /// The fix of `no_object`.
 const NO_OBJECT: &str = "Name an object that the list of its collection holds, by its id.";
@@ -219,7 +176,7 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::NoAsk => NO_ASK,
         Code::NoLink => NO_LINK,
         Code::NoTag => NO_TAG,
-        Code::NoOrganisation => NO_ORGANISATION,
+        Code::NoOrganisation => ELSEWHERE,
         Code::NoObject => NO_OBJECT,
         Code::AlreadySettled => ALREADY_SETTLED,
         Code::Duplicate => DUPLICATE,

@@ -9,7 +9,7 @@ use board_application::{Doing, Sender, Store, access, caller, judging, whole_pol
 use wire::access::OrganisationId;
 use wire::endpoints::POLICY_AT;
 use wire::policy::PolicyWhole;
-use wire::{Code, Open, Refusal};
+use wire::{Code, Refusal};
 
 use crate::answer::Stop;
 use crate::objects::mounted;
@@ -49,9 +49,8 @@ async fn shown<S: Store, A: access::Store<Unit = S::Unit>>(
 
 /// Returns `refusal`, of the read of the whole policy, with [`NOT_PERMITTED`] where its caller lacks a permission, and else with the fix that its code gives.
 fn stopped(refusal: Box<Refusal>) -> Stop {
-    let lacks = refusal.code() == Open::Known(Code::NotPermitted);
-    Stop {
-        refusal,
-        fix: lacks.then(|| NOT_PERMITTED.to_owned()),
+    if refusal.code() == Code::NotPermitted {
+        return firstorder_http::Stop::of(*refusal, NOT_PERMITTED).into();
     }
+    refusal.into()
 }
