@@ -19,7 +19,7 @@ mod tags;
 mod withdrawers;
 
 pub use asked::{Asked, asked};
-pub use card::{Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Standing};
+pub use card::{Ask, Brief, Card, Check, Closed, Comment, Decision, Settled, Settling, Standing};
 pub use citation::{Cited, citable, judge_citation, judge_waiver_citation};
 pub use decide::{
     NEVER_WAIVED, Written, decide, decide_platform, gate, guard, platform_moves_open,
