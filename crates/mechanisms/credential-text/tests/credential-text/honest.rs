@@ -3,11 +3,11 @@
 
 use firstorder_credential_text::{Form, found};
 
-use crate::planted::{capitals, made_up, planted, private_key, web_token};
+use crate::planted::{capitals, closing, made_up, planted, private_key, web_token};
 
 /// A credential that is written as its beginning and `…`, and a stand-in in its place, are no finds.
 ///
-/// Scenario: the opening of each form before `…`; the openings of the keys of GitHub, Anthropic and `OpenAI` before a row of 82 `x` and a digit; a key's opening before words that say where the key goes; the two ids that AWS's own documentation writes; and the line that opens a private key in the middle of a sentence, whose words are longer than a key's line.
+/// Scenario: the opening of each form before `…`; the openings of the keys of GitHub, Anthropic and `OpenAI` before a row of 82 `x` and a digit, and that of `OpenAI`'s older key before a row of 20 on each side of its middle; the line that opens a private key, a row of 64 `x` and the line that closes it; a web token, and one that GitHub lends an app, whose parts are each a row after its opening; a key's opening before words that say where the key goes; the two ids that AWS's own documentation writes; and the line that opens a private key in the middle of a sentence, whose words are longer than a key's line.
 ///
 /// Expected behavior:
 /// - none holds a credential.
@@ -28,6 +28,18 @@ fn a_beginning_and_a_stand_in_are_no_finds() {
         .map(|opening| format!("{opening}\u{2026}"))
         .to_vec();
     honest.extend(rows.map(|opening| format!("{opening}{}7", "x".repeat(82))));
+    let row = |count: usize| "x".repeat(count);
+    let object = ["ey", "J"].concat();
+    let token = format!("{object}{0}.{object}{0}.{1}", row(20), row(43));
+    honest.push(["sk-", &row(20), "T3Blbk", "FJ", &row(20)].concat());
+    honest.push(format!(
+        "{}\n{}\n{}",
+        private_key("", "", 0),
+        row(64),
+        closing()
+    ));
+    honest.push(format!("ghs_12345_{token}"));
+    honest.push(token);
     honest.extend(["IOSFODNN7", "I44QH8DHB"].map(|id| ["AKIA", id, "EXAMPLE"].concat()));
     honest.push("sk-ant-api03-your-key-goes-here".to_owned());
     honest.push(format!("{} {sentence}", private_key("", "", 0)));
@@ -37,40 +49,42 @@ fn a_beginning_and_a_stand_in_are_no_finds() {
     }
 }
 
-/// A sentence that quotes the line that opens a private key is no find, whatever long names stand after it.
+/// A sentence that quotes the line that opens a private key is no find where nothing in it is as long as a whole line of one.
 ///
-/// Scenario: a guide's sentences, in each of which that line stands in quotation marks: before the SHA-256 of a file, before the ids of two commits, and before the paths of two files, each longer than a line of a key.
+/// Scenario: two sentences of a guide, in each of which that line stands in quotation marks: before the ids of two commits, of 40 digits each, and before the path of a file, which is 52 letters and `/` long.
 ///
 /// Expected behavior:
-/// - none holds a credential, since each says a word before what is long.
+/// - neither holds a credential.
 #[test]
 fn a_sentence_that_quotes_the_line_that_opens_a_private_key_is_no_find() {
     let line = private_key("", "", 0);
-    let digest = "d5ca11080ff1032eed71c70221a4d0d44639b7b0ccc967c7b14c0e3ce039aee9";
-    let commits = [
+    let [read, mended] = [
         "5933aba18c2f4d7e9b1a3c5d7f9e0b2d4f6a8c0e",
         "f3825ce171c40ef90f2b0ff4433fa221581d1d31",
     ];
-    let code = "crates/contexts/board/application";
-    let [read, mended] = commits;
+    let file = "crates/contexts/board/application/src/commit/leaking.rs";
 
-    for (case, text) in [
-        (
-            "a digest",
-            format!("The file opens with \"{line}\"; its sha256 is {digest}."),
-        ),
-        (
-            "two commits",
-            format!("It opens with \"{line}\", is read since {read} and was mended in {mended}."),
-        ),
-        (
-            "two paths",
-            format!(
-                "What opens with \"{line}\" is refused: see {code}/src/commit/leaking.rs and {code}/tests/application/commit/leaking.rs."
-            ),
-        ),
-    ] {
-        assert_eq!(found(&text), [], "{case}");
+    let commits =
+        format!("It opens with \"{line}\", is read since {read} and was mended in {mended}.");
+    let path = format!("What opens with \"{line}\" is refused: see {file}.");
+
+    assert_eq!(found(&commits), [], "two commits");
+    assert_eq!(found(&path), [], "a path");
+}
+
+/// A private key whose lines were broken again at fewer than 64 letters is not found: this is what the rule lets pass, and no honest text.
+///
+/// Scenario: a private key of 192 letters whose lines have 48, and one of 80 whose lines have 40, each with the line that closes it.
+///
+/// Expected behavior:
+/// - neither is found.
+#[test]
+fn a_private_key_whose_lines_were_broken_shorter_is_not_found() {
+    for (letters, lines) in [(48, 4), (40, 2)] {
+        let body = [made_up(letters), String::new()].join("\n").repeat(lines);
+        let text = format!("{}\n{body}{}\n", private_key("", "", 0), closing());
+
+        assert_eq!(found(&text), [], "lines of {letters}");
     }
 }
 

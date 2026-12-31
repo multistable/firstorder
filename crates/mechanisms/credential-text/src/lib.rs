@@ -30,14 +30,16 @@ pub fn found(text: &str) -> Vec<Found> {
     let (mut at, mut before) = (0, 0);
     while at < text.len() {
         if let Some((form, length)) = reading.at(at) {
-            // A credential is written in ASCII alone, so its bytes are its characters.
+            // A private key may hold characters of more than one byte between its lines, so `at` goes on by its bytes, and both places are said in its characters.
+            let held = text.get(at..at + length).unwrap_or_default();
+            let characters = held.chars().count();
             all.push(Found {
                 form,
                 from: before + 1,
-                to: before + length,
+                to: before + characters,
             });
             at += length;
-            before += length;
+            before += characters;
             continue;
         }
         at += 1;

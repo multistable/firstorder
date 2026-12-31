@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The forms (of a credential), a closed list: how each is named, and how a sentence says it.
 
-/// A form (of a credential): how the credentials of one maker or of one standard are written, by which a text that holds one is known. Where a maker publishes the form, it is the maker's; where none is published, it is that of the maker's credentials as scanners for secrets know them. Of the forms of a maker, what follows the opening holds at least eight different letters, and of the id of an access key the whole of it does, its opening among them: with fewer it is a stand-in, as a row of `x` is, and no credential. A form says nothing of whether a credential still opens anything.
+/// A form (of a credential): how the credentials of one maker or of one standard are written, by which a text that holds one is known. Where a maker publishes the form, it is the maker's; where none is published, it is that of the maker's credentials as scanners for secrets know them. Every form asks for at least eight different letters: a maker's, in what follows the opening; the id of an access key, in the whole of it, its opening among them; the older key of a user, on each side of its middle; a private key, in the one line that tells it; and a web token, in its signature. With fewer it is a stand-in, as a row of `x` is, and no credential. A form says nothing of whether a credential still opens anything.
 ///
 /// Of some forms, none of the letters that it names may stand right before the credential, which would then be a part of a longer word. One that ends an escape is none of them: a character as an address writes it, `%` and two hexadecimal digits; one as JSON does, `\u` and four, or `\n`, `\r` or `\t`; or the code by which a terminal changes its colour, `ESC[`, digits and `;`, and `m`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,7 +18,7 @@ pub enum Form {
     AnthropicKey,
     /// `OpenAI`'s keys of a project, of a service account or of an admin: `sk-proj-`, `sk-svcacct-` or `sk-admin-`, and at least 40 letters, digits, `_` and `-`, a digit among the first 96 of them; and its older key of a user: `sk-`, 20 letters and digits, `T3BlbkFJ`, and at least 20 more. Each with no letter and no digit right before it, but one that ends an escape.
     OpenaiKey,
-    /// A private key, armoured as PEM (RFC 7468): the line that opens it, and at least 64 characters of base64 after it, in lines of at least 40, whatever marks part them; the two headers of the older form of one with a passphrase, `Proc-Type` and `DEK-Info`, are passed over. The lines are counted to the first word, a run of 2 to 39 such characters, or to the next `-----`: a sentence that quotes the line that opens a key holds none.
+    /// A private key, armoured as PEM (RFC 7468): the line that opens it, and after it, before the next `-----`, a run of at least 64 characters of base64, which is one whole line of it. It ends with the line that closes it, where one follows, and else with its last whole line. What stands between its lines is not looked at: so a text that quotes the line that opens one, and holds such a run after it that is something else, as a SHA-256 is, is taken for one; and one whose lines were broken again at fewer than 64 is not.
     PrivateKey,
     /// A signed JSON web token (RFC 7519): a header and a claims set, each a JSON object in the URL-safe alphabet, and a signature of at least 43 characters, which is 32 bytes, joined by `.`.
     SignedWebToken,

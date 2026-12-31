@@ -32,6 +32,11 @@ pub(crate) fn private_key(sort: &str, breaks: &str, body: usize) -> String {
     format!("{opening}{breaks}{}", made_up(body))
 }
 
+/// Returns the line that closes a private key of no sort.
+pub(crate) fn closing() -> String {
+    ["-----END ", "PRIVATE KEY-----"].concat()
+}
+
 /// Returns the older key of a user of `OpenAI`'s, with `before` letters before its middle and `after` letters after it.
 pub(crate) fn older_openai(before: usize, after: usize) -> String {
     ["sk-", &made_up(before), "T3Blbk", "FJ", &made_up(after)].concat()

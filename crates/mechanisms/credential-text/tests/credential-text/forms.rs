@@ -3,7 +3,7 @@
 
 use firstorder_credential_text::{Form, Found, found};
 
-use crate::planted::{made_up, numbered, older_openai, planted, private_key};
+use crate::planted::{closing, made_up, numbered, older_openai, planted, private_key};
 
 /// A credential of each form is found, by its form and the places of its first character and its last, and a text a letter short of the form holds none.
 ///
@@ -111,26 +111,19 @@ fn a_form_is_found_by_each_of_its_openings_and_to_its_end() {
     }
 }
 
-/// A private key is found however its lines are broken, and the find ends at the last letter of its body.
+/// A private key with nothing to close it is found however its line is broken off from the line that opens it, and the find ends at the last letter of its last whole line.
 ///
-/// Scenario: the line that opens a private key and a body of 64 letters, with nothing between the two, with the line break of another system, with a line break and an indent, and with one that is written out, `\n`; then a body of two lines of 40 letters, each with its line break, and the line that closes the key.
+/// Scenario: the line that opens a private key and a body of 64 letters, with nothing between the two, with the line break of another system, with a line break and an indent, and with one that is written out, `\n`.
 ///
 /// Expected behavior:
-/// - each is one find, from its first character to the body's last letter, 27 characters, those of what breaks the line and those of the body: 91, 93, 96, 93 and 109 characters long.
+/// - each is one find, from its first character to the body's last letter, 27 characters, those of what breaks the line and those of the body: 91, 93, 96 and 93 characters long.
 #[test]
 fn a_private_key_is_found_however_its_lines_are_broken() {
-    let closed = format!(
-        "{}\n{}\n{}PRIVATE KEY-----\n",
-        private_key("", "\n", 40),
-        made_up(40),
-        "-----END "
-    );
     let written = [
         (private_key("", "", 64), 91),
         (private_key("", "\r\n", 64), 93),
         (private_key("", "\n    ", 64), 96),
         (private_key("", "\\n", 64), 93),
-        (closed, 109),
     ];
 
     for (text, to) in written {
@@ -143,50 +136,113 @@ fn a_private_key_is_found_however_its_lines_are_broken() {
     }
 }
 
-/// A private key is found as a careless hand pastes it, whatever marks stand between its lines, and the find ends at the last letter of its body.
+/// A private key is found as a careless hand pastes it, whatever stands between its lines, and the find goes from the line that opens it to the end of the one that closes it, counted in characters.
 ///
-/// Scenario: a private key whose body has two lines of 64 letters and a last one of 24, with the line that closes it: with a blank at the end of the line that opens it, with one at the end of each line, with its lines joined by a blank, as a shell prints a variable that is not quoted, in a quoted reply, in a diff that takes it out and in one that puts it in, with its line breaks written out in each of the two ways, and in the older form, with the two headers of a passphrase; and then without the line that closes it.
+/// Scenario: a private key whose body has two lines of 64 letters and a last one of 24, with the line that closes it: with a blank at the end of the line that opens it, with one at the end of each line, with its lines joined by a blank, as a shell prints a variable that is not quoted, in a quoted reply, in a diff that takes it out and in one that puts it in, after `//`, with its lines numbered from 12 on as `cat -n` numbers them, with its line breaks written out in each of the two ways, and as strings of code joined by `+`; in the older form, with the two headers of a passphrase, as it is and in a diff that adds it; and without the line that closes it. Then in a terminal's frame, each line after a character of three bytes and a blank, with a token of GitHub's on the line after it.
 ///
 /// Expected behavior:
-/// - each is one find, from its first `-` to the last letter of its last line, but the diff that takes it out from its second, since the first is the diff's;
-/// - with nothing to close it, it ends with its last whole line.
+/// - each is one find, from its first `-` to the last of the line that closes it, but the diff that takes it out from its second, since the first is the diff's;
+/// - with nothing to close it, it ends with its last whole line;
+/// - in the frame, it and the token are each at the place of their characters.
 #[test]
 fn a_private_key_is_found_as_it_is_pasted() {
-    let closing = ["-----END ", "PRIVATE KEY-----"].concat();
-    let body = [made_up(64), made_up(64), made_up(24)];
+    let [whole, last] = [64, 24].map(made_up);
     let lines = |opening: String| {
-        let [first, second, last] = body.clone();
-        [opening, first, second, last, closing.clone()]
+        [
+            opening,
+            whole.clone(),
+            whole.clone(),
+            last.clone(),
+            closing(),
+        ]
     };
     let bare = lines(private_key("", "", 0));
     let marked = |mark: &str| bare.clone().map(|line| [mark, &line].concat()).join("\n");
+    let numbered: Vec<_> = (12..)
+        .zip(&bare)
+        .map(|(n, line)| format!("{n:6}\t{line}"))
+        .collect();
     let headers = format!(
         "\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,{}\n",
         "0A1B".repeat(8)
     );
-    let mut blank = bare.clone();
-    blank[0].push(' ');
+    let older = lines(private_key("RSA ", "", 0) + &headers).join("\n");
+    let blank = marked("").replacen('\n', " \n", 1);
+    let strings = bare
+        .clone()
+        .map(|line| format!("\"{line}\\n\""))
+        .join(" +\n");
+    let form = Form::PrivateKey;
 
     for (case, text, from, to) in [
-        ("a blank after the opening", blank.join("\n"), 1, 183),
-        ("a blank after each line", bare.join(" \n"), 1, 185),
-        ("joined", bare.join(" "), 1, 182),
-        ("a reply", marked("> "), 3, 190),
-        ("taken out", marked("-"), 2, 186),
-        ("put in", marked("+"), 2, 186),
-        ("written out", bare.join("\\n"), 1, 185),
-        ("written out in two", bare.join("\\r\\n"), 1, 191),
+        ("a blank after the opening", blank, 1, 209),
+        ("a blank after each line", bare.join(" \n"), 1, 212),
+        ("joined", bare.join(" "), 1, 208),
+        ("a reply", marked("> "), 3, 218),
+        ("taken out", marked("-"), 2, 213),
+        ("put in", marked("+"), 2, 213),
+        ("a comment of code", marked("// "), 4, 223),
+        ("numbered", numbered.join("\n"), 8, 243),
+        ("written out", bare.join("\\n"), 1, 212),
+        ("written out in two", bare.join("\\r\\n"), 1, 220),
+        ("strings", strings, 2, 233),
+        ("headers", older.clone(), 1, 291),
         (
-            "headers",
-            lines(private_key("RSA ", "", 0) + &headers).join("\n"),
-            1,
-            265,
+            "headers put in",
+            ["+", &older].concat().replace('\n', "\n+"),
+            2,
+            299,
         ),
         ("not closed", bare[..4].join("\n"), 1, 157),
     ] {
-        let form = Form::PrivateKey;
         assert_eq!(found(&text), [Found { form, from, to }], "{case}");
     }
+    let framed = format!(
+        "{}\n\u{2502} {}",
+        marked("\u{2502} "),
+        planted(Form::GithubToken, 0)
+    );
+    let places: Vec<_> = found(&framed)
+        .iter()
+        .map(|found| (found.form, found.from, found.to))
+        .collect();
+    assert_eq!(places, [(form, 3, 218), (Form::GithubToken, 222, 261)]);
+}
+
+/// A text that quotes the line that opens a private key is taken for one where it holds, after it, a run of 64 letters of base64 that is something else, since what stands between is not looked at.
+///
+/// Scenario: two sentences of a guide, in each of which that line stands in quotation marks: before the SHA-256 of a file, which has 64 digits, and before the paths of two files, the second of which is 66 letters and `/` long.
+///
+/// Expected behavior:
+/// - each is one find, from the first `-` of the line that is quoted to the last letter of that run.
+#[test]
+fn a_sentence_that_quotes_the_opening_line_and_a_digest_is_taken_for_a_key() {
+    let line = private_key("", "", 0);
+    let digest = "d5ca11080ff1032eed71c70221a4d0d44639b7b0ccc967c7b14c0e3ce039aee9";
+    let code = "crates/contexts/board/application";
+    let form = Form::PrivateKey;
+
+    let summed = format!("The file opens with \"{line}\"; its sha256 is {digest}.");
+    let placed = format!(
+        "What opens with \"{line}\" is refused: see {code}/src/commit/leaking.rs and {code}/tests/application/commit/leaking.rs."
+    );
+
+    assert_eq!(
+        found(&summed),
+        [Found {
+            form,
+            from: 22,
+            to: 129
+        }]
+    );
+    assert_eq!(
+        found(&placed),
+        [Found {
+            form,
+            from: 18,
+            to: 188
+        }]
+    );
 }
 
 /// A key is found straight after an escape, whose last letter is no letter of a word; where the same letter ends no escape, the key is a part of a longer word, and no find.

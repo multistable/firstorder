@@ -8,7 +8,7 @@ use crate::Form;
 /// How many letters of a key's body are looked at, at the most, to tell a key from a stand-in. It is no less than the least that any form asks for, and so many that hardly a true key has no digit among them.
 const LOOKED: usize = 96;
 
-/// How many different letters the body of a key, and the id of one, holds at the least: one with fewer is a stand-in, as a row of `x` is.
+/// How many different letters every form asks for at the least: with fewer the text is a stand-in, as a row of `x` is.
 const DIFFERENT: u32 = 8;
 
 /// The openings of GitHub's tokens.
@@ -35,17 +35,11 @@ const PART: usize = 11;
 /// How many letters a web token's signature has at the least: those of 32 bytes.
 const SIGNATURE: usize = 43;
 
-/// How many letters of base64 follow the line that opens a private key at the least: one line of them.
-const ARMOURED: usize = 64;
-
-/// How many letters a line of a private key's body has at the least. A shorter run of them is a word, or the body's last line.
-const LINE: usize = 40;
+/// How many letters a whole line of a private key's body has at the least.
+const LINE: usize = 64;
 
 /// What begins the line that opens a private key and the one that closes it, and ends each.
 const EDGE: &[u8] = b"-----";
-
-/// What begins each of the two headers that stand before the body of a private key in the older form, where it has a passphrase, in their order.
-const HEADERS: [&[u8]; 2] = [b"Proc-Type: ", b"DEK-Info: "];
 
 /// A text as it is read, from its first byte to its last.
 pub(crate) struct Reading<'a> {
@@ -106,8 +100,8 @@ impl<'a> Reading<'a> {
         let said = run(claims, url_safe);
         let signature = claims.get(said..)?.strip_prefix(b".")?;
         let signed = run(signature, url_safe);
-        let whole =
-            header >= PART && claims.starts_with(OBJECT) && said >= PART && signed >= SIGNATURE;
+        let long = header >= PART && said >= PART && signed >= SIGNATURE;
+        let whole = long && claims.starts_with(OBJECT) && various(signature.get(..signed)?);
         whole.then_some(header + 1 + said + 1 + signed)
     }
 }
@@ -157,81 +151,55 @@ fn openai(rest: &[u8]) -> Option<usize> {
     opened(rest, &OPENAI, url_safe, 40, various_with_a_digit).or_else(|| older_openai(rest))
 }
 
-/// Returns the length of the key of `OpenAI`'s that `rest` begins with, where it is of the older form, a user's. Its middle makes it certain, so that nothing is asked of the letters beside that.
+/// Returns the length of the key of `OpenAI`'s that `rest` begins with, where it is of the older form, a user's. Its middle tells it, and holds eight different letters of its own, so the letters on each side of that are asked for as many.
 fn older_openai(rest: &[u8]) -> Option<usize> {
     let letters = |letter: u8| letter.is_ascii_alphanumeric();
     let (first, after) = rest.strip_prefix(b"sk-")?.split_at_checked(OPENAI_HALF)?;
     let last = after.strip_prefix(OPENAI_MIDDLE)?;
     let length = run(last, letters);
     let whole = run(first, letters) == OPENAI_HALF && length >= OPENAI_HALF;
-    whole.then_some(rest.len() - last.len() + length)
+    let true_one = various(first) && various(last.get(..length)?);
+    (whole && true_one).then_some(rest.len() - last.len() + length)
 }
 
-/// Returns the length of the private key that `rest` begins with, from the line that opens it to the last letter of its body; what closes it is not asked for.
+/// Returns the length of the private key that `rest` begins with, from the line that opens it to the end of the one that closes it, or, where none does, to the end of its last whole line.
 ///
-/// The letters of the body's lines are counted whatever marks part them, line breaks, blanks and those of a reply or of a diff among them, to the first word: a run of 2 letters of base64 or more that is too short for a [`LINE`]. So a sentence that quotes the line that opens a key, and then names a digest or a path, holds no key.
+/// What tells a key is the line that opens it and one whole line of its body before the next [`EDGE`]. What stands between its lines is not looked at: numbers, marks and words among them, none has to be understood.
 fn private_key(rest: &[u8]) -> Option<usize> {
-    let after = rest.strip_prefix(b"-----BEGIN ")?;
+    let body = after_edged(rest, b"BEGIN ")?;
+    let edge = body.windows(EDGE.len()).position(|edge| edge == EDGE);
+    let (body, after) = body.split_at_checked(edge.unwrap_or(body.len()))?;
+    let last = last_whole_line(body)?;
+    // A diff that takes the key out writes one hyphen more before the line that closes it.
+    let hyphens = run(after, |letter| letter == b'-');
+    let left = hyphens
+        .checked_sub(EDGE.len())
+        .and_then(|more| after_edged(after.get(more..)?, b"END "));
+    let unclosed = rest.len() - after.len() - body.len() + last;
+    Some(left.map_or(unclosed, |left| rest.len() - left.len()))
+}
+
+/// Returns what follows the line that opens a private key, or that closes one, which `rest` begins with, as `word` says which of the two.
+fn after_edged<'a>(rest: &'a [u8], word: &[u8]) -> Option<&'a [u8]> {
+    let after = rest.strip_prefix(EDGE)?.strip_prefix(word)?;
     let label =
         |letter: u8| letter.is_ascii_uppercase() || letter.is_ascii_digit() || letter == b' ';
     let (label, after) = after.split_at_checked(run(after, label))?;
-    let body = after.strip_prefix(EDGE)?;
-    if !label.ends_with(b"PRIVATE KEY") {
-        return None;
-    }
-    let closes = body.windows(EDGE.len()).position(|edge| edge == EDGE);
-    let opening = rest.len() - body.len();
-    let body = body.get(..closes.unwrap_or(body.len()))?;
-    // How many letters were counted, where the reading stands, and where the last line ends.
-    let (mut letters, mut at, mut end) = (0, headed(body), 0);
-    loop {
-        at += marks(body.get(at..)?);
-        let line = run(body.get(at..)?, base64);
-        at += line;
-        match line {
-            0 => break,
-            1 => {}
-            _ if line >= LINE => {
-                letters += line;
-                end = at;
-            }
-            _ => {
-                // The body's last line is seldom a whole one. What closes the key follows it, with one letter before that at the most: the `+` of a diff.
-                let after = body.get(at..)?;
-                if closes.is_some() && after.len() - marks(after) <= 1 {
-                    end = at;
-                }
-                break;
-            }
+    let after = after.strip_prefix(EDGE)?;
+    label.ends_with(b"PRIVATE KEY").then_some(after)
+}
+
+/// Returns where the last whole line of a private key ends in `body`: a run of at least [`LINE`] letters of base64 that is [`various`]; none where there is none.
+fn last_whole_line(body: &[u8]) -> Option<usize> {
+    let (mut at, mut last) = (0, None);
+    for line in body.split(|letter| !base64(*letter)) {
+        at += line.len();
+        if line.len() >= LINE && various(line) {
+            last = Some(at);
         }
+        at += 1;
     }
-    (letters >= ARMOURED).then_some(opening + end)
-}
-
-/// Returns how long the [`HEADERS`] are that `body`, what follows the line that opens a private key, begins with, each with the marks before it.
-fn headed(body: &[u8]) -> usize {
-    let letters = |letter: u8| letter.is_ascii_alphanumeric() || matches!(letter, b'-' | b',');
-    HEADERS.iter().fold(0, |headed, header| {
-        let after = body.get(headed..).unwrap_or_default();
-        let value = after
-            .get(marks(after)..)
-            .and_then(|rest| rest.strip_prefix(*header));
-        value.map_or(headed, |value| {
-            body.len() - value.len() + run(value, letters)
-        })
-    })
-}
-
-/// Returns how many bytes `rest` begins with that are no letter of base64: a line break or a tab as JSON writes one is two such.
-fn marks(rest: &[u8]) -> usize {
-    let mut at = 0;
-    loop {
-        at += match rest.get(at..) {
-            Some([b'\\', b'n' | b'r' | b't', ..]) => 2,
-            Some([letter, ..]) if !base64(*letter) => 1,
-            Some(_) | None => return at,
-        };
-    }
+    last
 }
 
 /// Returns the length of the key that `rest` begins with: one of `openings`, and a body of at least `least` of `letters`, as many as follow, of which the first [`LOOKED`] are `true_ones`.
