@@ -5,7 +5,7 @@
 //!
 //! The folder of an attempt holds:
 //!
-//! - [`WORK`], the folder that the program works in. The launcher puts the work order there, [`ORDER`], the attempt token, [`TOKEN`], and, where the claim says it, when the claim was handed out, [`CLAIMED`]. Nothing else of the attempt's folder is the program's.
+//! - [`WORK`], the folder that the program works in. The launcher puts the work order there, [`ORDER`], the attempt token, [`TOKEN`], and, where the claim says it, when the claim was handed out, [`CLAIMED`]; the scripted turn reads the three by these names, which its crate writes again. Nothing else of the attempt's folder is the program's.
 //! - [`OUT`], what the program prints. The launcher locks it before the attempt's folder can be seen, and the supervisor and the program hold it open: so it is locked for as long as anything of the attempt that holds it runs.
 //! - [`WORDS`], a named pipe, which the supervisor reads by the line. A line that is a [`Word`] asks for what the word says, and any other line asks for nothing.
 //! - [`BEGAN`], an empty file, which the supervisor makes just before it starts the program.

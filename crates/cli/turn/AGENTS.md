@@ -1,6 +1,6 @@
 The scripted turn: a script that the program carries plays a turn in its host's place, reports it and ends it, and no agent runs.
 
-The crate `turn/`, the package `firstorder-turn`, of the row `cli`, whose [hub](../AGENTS.md) its rules join. A launcher for a machine starts it, and nothing in the program gives one its words yet. It is no turn host: no agent, no clone and no session stands behind it.
+The crate `turn/`, the package `firstorder-turn`, of the row `cli`, whose [hub](../AGENTS.md) its rules join. The launcher for a machine starts it as an attempt's program, and no command makes such a launcher yet. It is no turn host: no agent, no clone and no session stands behind it.
 
 ## Rules
 
