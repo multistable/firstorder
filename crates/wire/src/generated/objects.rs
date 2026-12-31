@@ -9,12 +9,12 @@ use crate::object::{BoardSpec, Object, PoolSpec, SettingsSpec, Write, Written};
 use crate::policy::Tag;
 use crate::{Page, Refused};
 
-/// Returns the files of the configured objects, one for each collection: of one that is read alone, the object in the envelope; and of the tags, which are listed too, and of the pools, which are made and not read, as [`collection`] says.
+/// Returns the files of the configured objects, one for each collection: of one that is read alone, the object in the envelope; and of the boards and the tags, which are listed too, and of the pools, which are made and not read, as [`collection`] says.
 pub(super) fn objects() -> [Generated; 4] {
     [
         Generated::of(
             "contracts/boards.json",
-            named(answered::<Object<BoardSpec>>()),
+            collection::<BoardSpec>("Boards", Does::Reads),
         ),
         Generated::of(
             "contracts/settings.json",

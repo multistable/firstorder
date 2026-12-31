@@ -3,17 +3,12 @@
 
 use firstorder_wire::Sample;
 use firstorder_wire::object::{BoardSpec, Generation, Id, Object};
-use firstorder_wire::policy::{Board, Boards};
+use firstorder_wire::policy::default_board;
 use serde_json::{Value, json};
 
 use crate::contracts::{BOARDS, admits, definition, schema};
 
-/// Returns the default board that the tests hand over: the policy's sample, of the prefix `FO`, nine columns, three types of card and a reopen window of 14 days.
-fn default() -> Board {
-    Boards::samples().remove(0).board.remove(0)
-}
-
-/// The sample board's nine columns, as JSON writes them.
+/// The default board's nine columns, as JSON writes them.
 fn columns() -> Value {
     json!([
         {"name": "Triage", "role": "intake"},
@@ -28,23 +23,23 @@ fn columns() -> Value {
     ])
 }
 
-/// The sample board's three types of card, as JSON writes them.
+/// The default board's two types of card, as JSON writes them.
 fn types() -> Value {
-    json!({"bug": {"gated": true}, "feature": {"gated": true}, "question": {"gated": false}})
+    json!({"change": {"gated": true}, "question": {"gated": false}})
 }
 
-/// A board made from its id alone takes each value from the default board, but its prefix, which is its id's letters in capitals, and says each with where it comes from.
+/// A board made from its id alone takes each value from the default board, but its prefix, which is its id's letters in capitals, and its name, in whose place its id stands as it is, and says each with where it comes from.
 ///
 /// Scenario: an empty spec of the board `core-services2` is put in force beside the default board.
 ///
 /// Expected behavior:
 /// - the board in force has the id `core-services2`, the prefix `CORESERVICES`, and the default board's columns, types of card, reopen window of 14 days, showing and openness;
-/// - its defaults are each of the six fields, each from `binary`, with the value in force.
+/// - its defaults are each of the seven fields, each from `binary`, with the value in force, the name's `core-services2`.
 #[test]
 fn a_board_is_made_from_its_id_alone_with_each_value_in_force_and_its_source() {
     let id = Id::try_from("core-services2".to_owned()).unwrap();
 
-    let (board, defaults) = BoardSpec::default().in_force(&id, &default());
+    let (board, defaults) = BoardSpec::default().in_force(&id, default_board());
 
     assert_eq!(board.id.as_str(), "core-services2");
     assert_eq!(board.prefix.as_str(), "CORESERVICES");
@@ -53,13 +48,14 @@ fn a_board_is_made_from_its_id_alone_with_each_value_in_force_and_its_source() {
         (false, true, 14),
         "showing, openness and reopen window"
     );
-    assert_eq!(board.columns, default().columns);
-    assert_eq!(board.types, default().types);
+    assert_eq!(board.columns, default_board().columns);
+    assert_eq!(board.types, default_board().types);
     assert_eq!(
         serde_json::to_value(defaults).unwrap(),
         json!({
             "columns": {"value": columns(), "from": "binary"},
             "hidden": {"value": false, "from": "binary"},
+            "name": {"value": "core-services2", "from": "binary"},
             "open": {"value": true, "from": "binary"},
             "prefix": {"value": "CORESERVICES", "from": "binary"},
             "reopen_within_days": {"value": 14, "from": "binary"},
@@ -74,12 +70,13 @@ fn a_board_is_made_from_its_id_alone_with_each_value_in_force_and_its_source() {
 ///
 /// Expected behavior:
 /// - the first board in force is the spec's, field by field, and has no defaults;
-/// - the second takes its prefix and its reopen window from the spec, and its defaults are its columns, its showing, its openness and its types alone.
+/// - the second takes its prefix and its reopen window from the spec, and its defaults are its columns, its showing, its name, its openness and its types alone.
 #[test]
 fn a_value_that_the_spec_gives_is_in_force_and_never_a_default() {
     let id = Id::try_from("ops".to_owned()).unwrap();
     let whole: BoardSpec = serde_json::from_value(json!({
         "prefix": "OPS",
+        "name": "Operations",
         "hidden": true,
         "open": false,
         "columns": [{"name": "In", "role": "intake"}],
@@ -90,8 +87,8 @@ fn a_value_that_the_spec_gives_is_in_force_and_never_a_default() {
     let some: BoardSpec =
         serde_json::from_value(json!({"prefix": "OP", "reopen_within_days": 0})).unwrap();
 
-    let (board, defaults) = whole.in_force(&id, &default());
-    let (other, others) = some.in_force(&id, &default());
+    let (board, defaults) = whole.in_force(&id, default_board());
+    let (other, others) = some.in_force(&id, default_board());
 
     assert_eq!(
         (
@@ -114,7 +111,7 @@ fn a_value_that_the_spec_gives_is_in_force_and_never_a_default() {
     assert_eq!((other.prefix.as_str(), other.reopen_within_days), ("OP", 0));
     assert_eq!(
         others.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["columns", "hidden", "open", "types"]
+        ["columns", "hidden", "name", "open", "types"]
     );
 }
 
@@ -124,7 +121,7 @@ fn a_value_that_the_spec_gives_is_in_force_and_never_a_default() {
 ///
 /// Expected behavior:
 /// - each is admitted by the contract, and reads as the one that was written;
-/// - the first has the id `main`, the etag `b7c1f0`, the generation 1, no manager, an empty spec, the six defaults, and a status that observed generation 1 and waits on nothing;
+/// - the first has the id `main`, the etag `b7c1f0`, the generation 1, no manager, an empty spec, the seven defaults, and a status that observed generation 1 and waits on nothing;
 /// - the second names its manager, `terraform` and `infra-main`, and its one condition, `Removing`.
 #[test]
 fn the_contract_admits_each_sample_and_each_reads_back() {
@@ -169,6 +166,7 @@ fn the_contract_admits_each_sample_and_each_reads_back() {
         [
             "columns",
             "hidden",
+            "name",
             "open",
             "prefix",
             "reopen_within_days",
