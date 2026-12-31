@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A pool made for a caller who asks for it: who may, what is kept with it, and what its maker is shown. Callers are given here by their kind, a person signed in as themselves among them, whom no endpoint knows yet; what a request is answered is in the test target `firstorder`, in `endpoints/pools.rs`.
+//! A pool made for a caller who asks for it: who may, what is kept with it, and what its maker is shown. Callers are given here by their kind, a person signed in as themselves among them, whom no endpoint knows yet; what a request is answered is in the test target `firstorder`, in `endpoints/pools.rs`. What the first one does for the cards that wait for it is in `waiting`.
+
+mod waiting;
 
 use access_domain::{Bearer, Email, Token, TokenType};
 use access_ports::Store as _;

@@ -17,7 +17,7 @@ pub struct Fleet {
     pub runs_out: Option<i64>,
     /// How many of the engine's beats failed, one after another, as the last renewal of its lease wrote it, or 0 where it was claimed since.
     pub failed_beats: i64,
-    /// The due time of the card that has been due longest, of every organisation's, as the last renewal found it; none where none was due.
+    /// Since when the card that has been due longest is due, of every organisation's, as the last renewal found it; none where none was due.
     pub oldest_due_card: Option<i64>,
     /// Since when the effect (an act owed outside) that has been due longest could be tried, of every organisation's, as the last renewal found it; none where none was due.
     pub oldest_due_effect: Option<i64>,
@@ -85,7 +85,7 @@ pub(crate) async fn renew(
     Ok((unit, renewed.map(|_| until)))
 }
 
-/// Keeps beside the lease numbered `number`, where it is the last that a kept unit claimed, since when the oldest work of the cell is due by the unit's time: the least due time of a card, and the least time at which an effect's next try could begin, each over every organisation and none where nothing is due. The unit is its own and bound to no organisation, so that both reads reach every organisation's rows, to the platform's database role by the row rule's read across organisations. What counts as due is what the engine itself reads as due: a card as `runs::due` reads it, and an effect as `due_effects` does, of the kinds that this program knows.
+/// Keeps beside the lease numbered `number`, where it is the last that a kept unit claimed, since when the oldest work of the cell is due by the unit's time: the least time since when a card is due, and the least time at which an effect's next try could begin, each over every organisation and none where nothing is due. A card is due since its due time. One that waited for a pool that its organisation has now is due since the later of when its offer last found none and when that organisation's first was made, and since its due time where that came sooner: never since the first of the two alone, which would tell its wait for a pool as the engine's being late. The unit is its own and bound to no organisation, so that both reads reach every organisation's rows, to the platform's database role by the row rule's read across organisations. What counts as due is what the engine itself reads as due: a card as `runs::due` reads it, and an effect as `due_effects` does, of the kinds that this program knows.
 ///
 /// It is one statement, which reads before it locks the fleet's row, so that no other engine's claim waits for the reads.
 ///
@@ -105,9 +105,16 @@ pub(crate) async fn keep_oldest_due(
     let kinds = EffectKind::ALL.map(EffectKind::number);
     sqlx::query!(
         "UPDATE fleet SET
-            oldest_due_card = (
-                SELECT min(due_at) FROM runs
-                WHERE due_at <= timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
+            oldest_due_card = LEAST(
+                (
+                    SELECT min(due_at) FROM runs
+                    WHERE due_at <= timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond'
+                ),
+                (
+                    SELECT min(GREATEST(runs.no_pool_at, pooled.made_at))
+                    FROM runs JOIN pooled ON pooled.org = runs.org
+                    WHERE runs.no_pool_at IS NOT NULL
+                )
             ),
             oldest_due_effect = (
                 SELECT min(GREATEST(due_at, try_ends_at)) FROM effects
