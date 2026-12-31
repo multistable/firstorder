@@ -470,6 +470,22 @@ export function waive(
   });
 }
 
+/** Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names. It asks the permission `card.proof`. */
+export function proof(
+  credentials: Credentials,
+  at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
+  body: commands.Proof,
+): Promise<committed.Answered | committed.Refused> {
+  return send(credentials, {
+    method: "POST",
+    path: "/v1/orgs/{org}/cards/{card}/proof",
+    parts: { org: at.org, card: at.card },
+    headers: { "idempotency-key": at.key },
+    query: { expect: at.expect },
+    body,
+  });
+}
+
 /** Reads a card. It asks the permission `card.read`. */
 export function read(
   credentials: Credentials,

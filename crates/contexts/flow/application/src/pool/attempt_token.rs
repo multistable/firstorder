@@ -148,13 +148,12 @@ impl<'a> Shown<'a> {
         let (signed, signature) = text.rsplit_once('.')?;
         let (named, body) = signed.strip_prefix(OPENING)?.split_once('.')?;
         let (organisation, key) = named.split_once('_')?;
-        let signature = URL_SAFE_NO_PAD.decode(signature).ok()?;
         Some(Self {
             organisation: organisation.parse().ok()?,
             key: KeyId::read(key)?,
             signed,
             body: URL_SAFE_NO_PAD.decode(body).ok()?,
-            signature: Signature::new(signature.try_into().ok()?),
+            signature: Signature::read(signature)?,
         })
     }
 }
@@ -178,7 +177,7 @@ pub(super) async fn attempt_token(
 ) -> Result<AttemptToken, Failure> {
     let bearer = AttemptBearer {
         attempt: handed.attempt,
-        kind: kind_of(&handed.order)?,
+        kind: kind_of(&handed.order.order)?,
         ends: handed.at.plus_seconds(ATTEMPT_TOKEN_SECONDS),
     };
     signed(organisation, &bearer, signatures).await
@@ -220,8 +219,8 @@ async fn signed(
     let signed = format!("{OPENING}{organisation}_{key}.{body}");
     let signature = signatures.sign(signed.as_bytes()).await;
     let signature = signature.map_err(|Unsigned| Failure::NoToken)?;
-    let signature = URL_SAFE_NO_PAD.encode(signature.bytes());
-    AttemptToken::try_from(format!("{signed}.{signature}")).map_err(|_| Failure::NoToken)
+    let token = format!("{signed}.{}", signature.written());
+    AttemptToken::try_from(token).map_err(|_| Failure::NoToken)
 }
 
 /// Returns the kind of session that `order` says.

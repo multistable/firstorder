@@ -83,11 +83,15 @@ impl Next {
         if whole().any(Worked::superseded) {
             return Self::AtTheTick;
         }
+        // An organisation in which a look failed is there once for that, and once for its portion.
+        let mut went_on = BTreeSet::new();
         for (organisation, did) in worked {
-            if !did.as_ref().is_ok_and(|did| finished(did, until)) {
-                quiet.insert(organisation.clone());
+            if did.as_ref().is_ok_and(|did| finished(did, until)) {
+                went_on.insert(organisation);
             }
         }
+        let met = worked.iter().map(|(organisation, _)| organisation);
+        quiet.extend(met.filter(|each| !went_on.contains(each)).cloned());
         let took = |of: fn(&Worked) -> usize, most: NonZeroU16| {
             whole().map(of).sum::<usize>() >= most.get().into()
         };
@@ -95,7 +99,7 @@ impl Next {
             || took(lines, LINES_A_BEAT)
             || took(|did| did.advanced.len(), CARDS_A_BEAT)
             || took(|did| did.performed.iter().flatten().count(), READS_A_BEAT);
-        if full && whole().any(|did| finished(did, until)) {
+        if full && !went_on.is_empty() {
             Self::AtOnce
         } else {
             Self::OnceWorkWaits

@@ -3,9 +3,9 @@
 
 use board_application::{Store, now};
 use flow_domain::{Afterwards, GoneAttempt, Runner, free_slots, judge_claim};
-use flow_ports::Pools;
+use flow_ports::{ClaimedOrder, Pools};
 use wire::Time;
-use wire::flow::{AttemptRef, HandedOrder, ReturnedLoss, RunnerId};
+use wire::flow::{AttemptRef, ReturnedLoss, RunnerId};
 use wire::object::Id;
 
 use crate::Failure;
@@ -41,8 +41,8 @@ pub struct Judged {
 pub struct Handed {
     /// The attempt.
     pub attempt: AttemptRef,
-    /// Its work order, as it was offered.
-    pub order: HandedOrder,
+    /// Its work order, as it was offered and as its engine signed it.
+    pub order: ClaimedOrder,
     /// The time of the unit that handed it, by the store's clock, which its attempt token lasts from.
     pub at: Time,
 }

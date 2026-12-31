@@ -32,15 +32,16 @@ use wire::log::Event;
 use wire::object::Id;
 use wire::{Open, Sample, Time};
 
+use super::offers::EngineKey;
 use super::{Both, at, card, line};
 use crate::policy::policy;
 
-/// The engine's parts in one organisation, over the board's store `B`.
+/// The engine's parts in one organisation, over the board's store `B`, which signs its work orders by [`EngineKey`].
 pub(super) type Parts<B> =
-    EngineParts<B, FlowStore, PostgresAttempts, PostgresEffects, AccessStore>;
+    EngineParts<B, FlowStore, PostgresAttempts, PostgresEffects, AccessStore, EngineKey>;
 
 impl Both {
-    /// Returns the engine's parts in the organisation, over `board`, the board's store as the test gives it, as the platform's actor; landing reads no forge.
+    /// Returns the engine's parts in the organisation, over `board`, the board's store as the test gives it, as the platform's actor, which signs its work orders by [`EngineKey`]; landing reads no forge.
     pub(super) fn parts<B>(&self, board: B) -> Parts<B> {
         EngineParts {
             board,
@@ -49,6 +50,7 @@ impl Both {
             effects: self.effects(),
             access: self.access(),
             landing: Landing::new(Scripted::default()).into(),
+            signatures: EngineKey::held(),
             organisation: self.organisation.clone(),
             actor: platform(),
         }

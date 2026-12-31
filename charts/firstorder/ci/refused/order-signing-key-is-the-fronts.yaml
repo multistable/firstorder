@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# The key that the engine signs its work orders with read from the key that the front's signing key
+# is read from, so that whoever holds the front could sign a work order.
+# Helm says: `front.signingKey` and `engine.orderSigningKey` name one key, `signing-key.pem`, of one Secret, `firstorder-front`: each key is given for one thing, to the one workload that holds it
+engine:
+  orderSigningKey:
+    secret: firstorder-front
+    key: signing-key.pem

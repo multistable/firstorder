@@ -15,7 +15,7 @@ use super::Failure;
 ///
 /// Expected behavior:
 /// - a store that was busy or lost may pass, and so may a busy head of the log;
-/// - no other may: a call out of order, what does not read, a race or a claim superseded, a disagreement, an actor or a token not to be had, and a panic.
+/// - no other may: a call out of order, what does not read, a race or a claim superseded, a disagreement, an actor, a token or a signature not to be had, and a panic.
 #[test]
 fn a_store_that_was_busy_or_lost_alone_may_pass() {
     let refusal = Refusal::new(Code::Stale, "The card has moved on.");
@@ -43,6 +43,7 @@ fn a_store_that_was_busy_or_lost_alone_may_pass() {
         Failure::Refused(Box::new(refusal)),
         Failure::NoActor,
         Failure::NoToken,
+        Failure::NoSignature,
         Failure::Panicked,
     ];
 

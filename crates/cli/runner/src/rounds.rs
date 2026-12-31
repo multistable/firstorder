@@ -5,7 +5,7 @@ use client::Stop;
 use wire::Time;
 use wire::flow::AttemptRef;
 
-use crate::{Halt, Launcher, Outcome, ProgramCalls, Runner, Unanswered};
+use crate::{Halt, Launcher, Orders, Outcome, ProgramCalls, Runner, Unanswered};
 
 /// How the runner's last call or round went, by which its caller says when the next may begin.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +43,8 @@ impl Runner {
     ///
     /// After the call that registers it, each time that it is made, and after each round, it asks `rest` for its caller's word, saying how that went; `rest` returns once the next may begin, so that nothing here waits on a clock. It makes one call at a time, and retires only between two rounds.
     ///
+    /// A runner that was given no key to check its work orders by says so first, once, by a log line at `warn`, the event `runner.orders` with the outcome `unchecked`, since it then starts whatever the program hands it.
+    ///
     /// It keeps nothing of a round. What went wrong is a log line at `warn`, each time, but what ends the loop, which its caller is handed. An attempt that cannot be removed is no line at `error`, though until it is gone the pool may start nothing: nothing here tells a removal that fails once from one that a person must mend.
     #[must_use]
     pub fn run(
@@ -52,6 +54,15 @@ impl Runner {
         now: impl Fn() -> Time,
         mut rest: impl FnMut(Went) -> Word,
     ) -> Finished {
+        match &self.orders {
+            Orders::SignedBy(_) => {}
+            Orders::Unchecked => tracing::warn!(
+                event = "runner.orders",
+                outcome = "unchecked",
+                org = %self.org,
+                pool = %self.pool
+            ),
+        }
         let mut registered = false;
         loop {
             let went = if registered {
@@ -146,7 +157,7 @@ impl Runner {
                 card = %card,
                 turn = %turn,
                 attempt = %attempt,
-                code = unstarted.why.code()
+                code = %unstarted.why.code()
             );
         }
     }

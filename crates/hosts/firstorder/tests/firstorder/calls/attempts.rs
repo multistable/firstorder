@@ -18,6 +18,7 @@ use wire::flow::WorkOrder;
 use super::{CARD, by, http, pairs};
 use crate::by_hand;
 use crate::endpoints::runners;
+use crate::launched::signing::EnginesKey;
 use crate::serve::signing_key;
 
 /// An end that no test's token reaches.
@@ -41,11 +42,14 @@ pub(crate) async fn lease(test: &TestDatabase) -> LeaseNumber {
     hold_lease(&cell, None).await.unwrap().unwrap().number
 }
 
-/// Offers the attempt of [`order`] in the organisation `org` on `test`, for the lease numbered `lease`.
+/// Offers the attempt of [`order`] in the organisation `org` on `test`, for the lease numbered `lease`, its order signed by an engine's key drawn for it, which no front knows.
 pub(crate) async fn offered(test: &TestDatabase, lease: LeaseNumber, org: &str) {
     let bound = access_infrastructure::bound(test.database().clone(), &org.parse().unwrap());
     let attempts = PostgresAttempts::new(bound.clone());
-    assert!(by_hand::offered(&bound, &attempts, lease, &order(org)).await);
+    let key = EnginesKey::drawn();
+    let signs = async |text| key.signs(text);
+    let signed = by_hand::offered(&bound, &attempts, lease, &order(org), signs).await;
+    assert!(signed.is_some());
 }
 
 /// Registers a runner of the pool `main` of the organisation `org` at `listen`, by `pool`, that pool's token, has it claim the one attempt that is offered, and returns the claim as the answer hands it, with the attempt's `work_order` and its `attempt_token`.

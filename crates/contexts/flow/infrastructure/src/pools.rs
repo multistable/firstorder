@@ -2,11 +2,11 @@
 //! The pools' side of the store on Postgres: the pools, the runners (of a pool) that registered with each, the organisation's row, and the attempts that wait for a pool or that a pool claimed, each call but one in a unit of the board's store of the organisation: whether a pool could claim now is read in a transaction of its own.
 
 use flow_domain::{ClaimedAttempt, KeptPool, Pause, Pool, Proof, Runner, Slots};
-use flow_ports::{Failure, NOT_THE_POOLS_ORGANISATIONS, Pools};
+use flow_ports::{ClaimedOrder, Failure, NOT_THE_POOLS_ORGANISATIONS, Pools};
 use pg::{Bound, Transaction};
 use wire::Time;
 use wire::board::ActorId;
-use wire::flow::{AttemptRef, HandedOrder, RunnerId};
+use wire::flow::{AttemptRef, RunnerId};
 use wire::object::Id;
 
 use crate::claims;
@@ -300,7 +300,7 @@ impl Pools for PostgresPools {
         attempt: AttemptRef,
         runner: &RunnerId,
         at: Time,
-    ) -> Result<(Transaction, HandedOrder), Failure> {
+    ) -> Result<(Transaction, ClaimedOrder), Failure> {
         let org = self.ours(&unit)?;
         let order = claims::keep_claim(&mut unit, org, id, attempt, runner, at).await?;
         Ok((unit, order))
