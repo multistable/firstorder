@@ -16,6 +16,11 @@ front:
   deliverySecret:
     secret: "off"
     key: "on"
+  signIn:
+    issuer: https://id.example
+    client: "1"
+    outside:
+      - cidr: 203.0.113.0/28
 engine:
   resources:
     cpu: "0.5"

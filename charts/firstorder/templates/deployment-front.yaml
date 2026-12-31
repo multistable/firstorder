@@ -49,6 +49,14 @@ spec:
             - --delivery-secret
             - {{ printf "%s/delivery-secret" (include "firstorder.secrets" .) }}
             {{- end }}
+            {{- with .Values.front.signIn }}
+            - --issuer
+            - {{ .issuer | quote }}
+            - --client
+            - {{ .client | quote }}
+            - --public-address
+            - {{ printf "https://%s" $.Values.host | quote }}
+            {{- end }}
             {{- include "firstorder.database.args" (dict "root" . "role" .Values.database.roles.front) | nindent 12 }}
           ports:
             - name: http

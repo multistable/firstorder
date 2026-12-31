@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 # A cell whose three database roles each log in by token, through the service account of the
-# workload that logs in, signed for the region that the database stands in; with two organisations
-# to make, in a cluster that publishes its host in its own way, with no Ingress, through its own
-# gateway, which alone reaches the front, and with its database in its own private range. Every
-# name is an example.
+# workload that logs in, signed for the region that the database stands in; whose people sign in
+# from a browser at an issuer that answers in two narrow ranges; with two organisations to make,
+# in a cluster that publishes its host in its own way, with no Ingress, through its own gateway,
+# which alone reaches the front, and with its database in its own private range. Every name is an
+# example, and the issuer's ranges are kept for documentation.
 host: cell-one.example
 front:
   signingKey:
     secret: cell-one-front
     key: signing.pem
+  signIn:
+    issuer: https://id.example/cell-one
+    client: cell-one-front
+    outside:
+      - cidr: 203.0.113.0/28
+      - cidr: 198.51.100.0/24
+        except:
+          - 198.51.100.128/25
 engine:
   orderSigningKey:
     secret: cell-one-engine

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# An issuer at another port than 443, at which the front's network policy lets it out to nothing.
+# Helm says: at '/front/signIn/issuer': 'https://id.example:8443' does not match pattern
+front:
+  signIn:
+    issuer: https://id.example:8443
+    client: cell
+    outside:
+      - cidr: 203.0.113.0/28

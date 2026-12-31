@@ -10,8 +10,9 @@ image:
   repository: ghcr.io/multistable/firstorder
   digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
 
-# The host that the cell is reached at from outside the cluster, which the Ingress names. It
-# ends in `.invalid`, which never resolves.
+# The host that the cell is reached at from outside the cluster, which the Ingress names, and of
+# which the front's public address is made where `front.signIn` is given. It ends in `.invalid`,
+# which never resolves.
 host: firstorder.invalid
 
 # The front, which answers requests: how many of it run, the port that it listens on, and the
@@ -38,6 +39,13 @@ front:
   # `deliverySecret`, where it is given, names the secret that the forge's app signs each of its
   # deliveries with, as the `secret` and the `key` of a Secret that exists: the front alone is
   # given it, to check each delivery by. Where it is not, the front is passed none.
+  # `signIn`, where it is given, names who signs people in from a browser: `issuer`, by the name
+  # that it gives itself, `https://<host>[/<path>]`; `client`, the id by which it knows the front,
+  # as a client with no secret; and `outside`, the ranges in which the front reaches it, at port
+  # 443 alone, each written as one of `network.outside` below. The three are given together. The
+  # ranges have no default, since they are also what a front that was taken over reaches. Where
+  # `signIn` is not given, nobody signs in from a browser, and the front has no way out at port
+  # 443.
 
 # The engine, which advances cards and acts outside, and the job before a roll-out: what each
 # pod asks for.
@@ -72,9 +80,10 @@ ingress:
   secret: firstorder-tls
 
 # Who reaches each part's pods, and what each reaches, as a network policy for each: nothing that
-# is not named here, but for the one address that hands a pod its cloud role, which each reaches
-# and which is no value. Nothing reaches the engine or the job before a roll-out. Pods of the
-# cluster are named by the labels of their namespace and of their own, one of each at least.
+# is not named here, but for what `front.signIn.outside` lets the front reach, where it is given,
+# and the one address that hands a pod its cloud role, which each reaches and which is no value.
+# Nothing reaches the engine or the job before a roll-out. Pods of the cluster are named by the
+# labels of their namespace and of their own, one of each at least.
 network:
   # The pods of the cluster's way in, which alone reach the front's port.
   wayIn:

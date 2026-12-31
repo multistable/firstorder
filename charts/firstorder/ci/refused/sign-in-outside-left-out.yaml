@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# An issuer and no range in which the front reaches it: the front would start, and sign nobody in.
+# Helm says: at '/front/signIn': missing property 'outside'
+front:
+  signIn:
+    issuer: https://id.example
+    client: cell
