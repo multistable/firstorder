@@ -74,7 +74,7 @@ async fn a_pause_waits_for_a_claim_and_then_hands_out_nothing_until_it_is_resume
     assert!(offered(&both, &both.attempts(), 6, lease, &fourth).await);
 
     let (unit, _) = open(&both, 7).await;
-    let ((), ()) = TestDatabase::both(both.paused(8), async {
+    let (_, ()) = TestDatabase::both(both.paused(8), async {
         both.empty.waiting().await;
         drop(unit);
     })

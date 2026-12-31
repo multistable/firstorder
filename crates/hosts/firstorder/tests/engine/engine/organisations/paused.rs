@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: Apache-2.0
+//! What the engine does as an organisation is paused and resumed: which cards each wakes, what it stops, that it begins nothing meanwhile, and that a pause that stands no more stops nothing, whoever follows its line; and that of two pauses at once one is kept.
+
+use board_ports::Store as _;
+use board_ports::suite::Stores as _;
+use flow_application::{Advanced, Pausing, Turned};
+use landing_application::testing::Scripted;
+use pg::TestDatabase;
+use wire::access::Kind;
+use wire::board::{TagAdded, TagId};
+use wire::flow::{AttemptRef, Ending, ReturnedLoss, TurnNumber};
+use wire::log::Event;
+
+use super::super::advance::kept_back;
+use super::super::arrivals::reference;
+use super::super::claims::begun;
+use super::super::offers::{LAPSES_AFTER, person};
+use super::super::pools::{made, pool};
+use super::super::stalled::Stop;
+use super::super::{Both, MANY, at, card, following};
+use super::{advanced, organisation};
+use crate::policy::policy;
+
+/// Returns the first attempt of the turn 2 of the card `n`.
+fn second_turn(n: u32) -> AttemptRef {
+    AttemptRef {
+        turn: TurnNumber::FIRST.next(),
+        ..reference(n, 1)
+    }
+}
+
+/// A pause wakes the cards that have an attempt, and no other, and has the engine withdraw the one that no pool claimed and stop the one that a pool did; a resume wakes the cards whose turn the pause alone kept back, and no other, and has the engine begin them.
+///
+/// Scenario: of four cards that wait to start, the first's attempt is claimed, the second's is offered, the third is under a hold of turns, and the fourth is made later. The engine has followed every line, and no card is due. The organisation is paused, and the engine follows that and advances the two that are due; the fourth card is made, and the engine follows the log and advances the first, the second and the fourth. The organisation is resumed, and the engine follows that and advances the two that are due.
+///
+/// Expected behavior:
+/// - by the pause the first two are due: the first's turn is stopping, and the second's ends, stopped;
+/// - under it the first waits until its turn's limit, and the beginnings of the second's turn 2 and of the fourth's turn 1 are left; no card is due then;
+/// - by the resume the second and the fourth are due, and those two turns begin.
+#[tokio::test]
+async fn a_pause_wakes_what_has_an_attempt_and_a_resume_what_it_kept_back() {
+    let (both, lease) = begun(2).await;
+    let mut program = both.driven(lease, 1);
+    let first = program.waiting().await;
+    program.advances(first).await;
+    program.claims(&[]).await;
+    program.takes(first).await;
+    let limit = at(program.seconds - 1 + 14_400);
+    let second = program.waiting().await;
+    program.advances(second).await;
+    let third = program.waiting().await;
+    let hold = TagAdded {
+        tag: TagId::try_from("paused".to_owned()).unwrap(),
+        plain: false,
+    };
+    program.writes(Event::TagAdded(hold), third).await;
+    program.follows().await;
+    for card in [first, second, third] {
+        program.advances(card).await;
+    }
+    let before = program.both.due(program.seconds).await;
+
+    program.paused().await;
+    program.follows().await;
+    let stopped = program.both.due(program.seconds).await;
+    let stops = [
+        program.advances(first).await,
+        program.advances(second).await,
+    ];
+    let fourth = program.waiting().await;
+    program.follows().await;
+    let mut under_it = Vec::new();
+    for card in [first, second, fourth] {
+        under_it.push(program.advances(card).await);
+    }
+    let rests = program.both.due(program.seconds).await;
+    program.resumed().await;
+    program.follows().await;
+    let resumed = program.both.due(program.seconds).await;
+    let begins = [
+        program.advances(second).await,
+        program.advances(fourth).await,
+    ];
+    program.both.remove().await;
+
+    assert_eq!((before, rests), (vec![], vec![]));
+    assert_eq!(stopped, [first, second]);
+    let withdrawn = Turned::Ended(reference(2, 1), Ending::Stopped);
+    assert_eq!(
+        stops,
+        [Turned::Stopping(reference(1, 1)), withdrawn].map(Advanced::Turned)
+    );
+    let until = Some(limit);
+    assert_eq!(
+        under_it,
+        [
+            Advanced::Waits { until },
+            kept_back(TurnNumber::FIRST.next(), Kind::Build),
+            kept_back(TurnNumber::FIRST, Kind::Build),
+        ]
+    );
+    assert_eq!(resumed, [second, fourth]);
+    let begun = [second_turn(2), reference(4, 1)];
+    assert_eq!(
+        begins,
+        begun.map(|one| Advanced::Turned(Turned::Began(one)))
+    );
+}
+
+/// A pause of one organisation holds back nothing of another's, and what it held back in its own begins in the beat that follows the resume.
+///
+/// Scenario: `acme` and `beta` each have a pool and a card in intake. `acme` is paused at 6 s, and the engine beats at 10 s; `acme` is resumed at 50 s, and the engine beats at 60 s, once its first lease ran out.
+///
+/// Expected behavior:
+/// - in the first beat the beginning of `acme`'s turn is left, since the organisation is paused, and `beta`'s begins;
+/// - in the second `acme`'s begins.
+#[tokio::test]
+async fn a_pause_of_one_organisation_holds_back_nothing_of_anothers() {
+    let mut both = Both::create().await;
+    for name in ["beta", "acme"] {
+        both.within(name);
+        both.keep(&policy()).await;
+        made(&both, &pool("main", 2)).await.unwrap();
+        both.created(5, 1).await;
+    }
+
+    both.paused(6).await;
+    let paused = advanced(both.beaten(10).await);
+    both.resumed(50).await;
+    let resumed = advanced(both.beaten(60).await).swap_remove(0);
+    both.remove().await;
+
+    let begins = || Advanced::Turned(Turned::Began(reference(1, 1)));
+    let held = kept_back(TurnNumber::FIRST, Kind::Investigate);
+    assert_eq!(
+        paused,
+        [("acme", held), ("beta", begins())]
+            .map(|(name, did)| (organisation(name), vec![(card(1), Ok(did))]))
+    );
+    let begun = vec![(card(1), Ok(begins()))];
+    assert_eq!(resumed, (organisation("acme"), begun));
+}
+
+/// A pause that stands no more stops nothing, whoever follows its line: the engine reads whether the organisation is paused, and takes no line's word for it, so that a log followed again from its start changes nothing.
+///
+/// Scenario: a card's turn is begun and claimed, and the claim taken. The organisation is paused and resumed, and the engine follows both lines at once and advances the card; its place is then taken away by hand, and it follows the whole log and advances the card again. The pool calls, naming the attempt.
+///
+/// Expected behavior:
+/// - each time the card is due, and its advance waits until the claim would lapse;
+/// - no line is written on the card, and the pool is told to remove nothing.
+#[tokio::test]
+async fn a_pause_that_was_resumed_stops_nothing_as_its_line_is_followed() {
+    let (both, lease) = begun(1).await;
+    let mut program = both.driven(lease, 1);
+    let made = program.waiting().await;
+    program.advances(made).await;
+    program.claims(&[]).await;
+    let claimed = program.seconds;
+    program.takes(made).await;
+    program.follows().await;
+    program.advances(made).await;
+    let lines = program.both.entries(made).await.len();
+
+    program.paused().await;
+    program.resumed().await;
+    let mut seen = Vec::new();
+    for from_its_start in [false, true] {
+        if from_its_start {
+            program.both.empty.kept("DELETE FROM places").await.unwrap();
+        }
+        program.follows().await;
+        let due = program.both.due(program.seconds).await;
+        seen.push((due, program.advances(made).await));
+    }
+    let wrote = program.both.entries(made).await.len() - lines;
+    let removes = program.claims(&[reference(1, 1)]).await.stopped;
+    program.both.remove().await;
+
+    let until = Some(at(claimed + LAPSES_AFTER));
+    let waits = (vec![made], Advanced::Waits { until });
+    assert_eq!(seen, [waits.clone(), waits]);
+    assert_eq!((wrote, removes), (0, vec![]));
+}
+
+/// A pause that is kept as the engine is about to offer a turn's next attempt keeps the offer back, and the turn goes on once the organisation is resumed.
+///
+/// Scenario: a card's turn is begun and claimed, and its attempt is returned, preempted. The engine beats, takes that, and freezes before it asks where the next attempt is offered; the organisation is paused meanwhile, and the engine goes on. It follows the pause; the organisation is resumed; and it follows that, and advances the card.
+///
+/// Expected behavior:
+/// - no attempt is offered under the pause, and the card is not due by its line;
+/// - the card is due by the resume, and the attempt 2 is offered.
+#[tokio::test]
+async fn a_pause_kept_as_the_engine_would_offer_keeps_the_offer_back_until_the_resume() {
+    let (both, lease) = begun(1).await;
+    let mut program = both.driven(lease, 1);
+    let made = program.waiting().await;
+    program.advances(made).await;
+    program.claims(&[]).await;
+    let lost = ReturnedLoss::Preempted;
+    program.returns(reference(1, 1), lost).await;
+
+    program.seconds += 2;
+    let (now, stop) = (program.seconds, Stop::Before(&["offer_to"]));
+    let (forge, pausing) = (Scripted::default(), program.both.paused(now - 1));
+    let both = &program.both;
+    both.frozen_over(now, Some(lease), stop, &forge, pausing)
+        .await;
+    program.follows().await;
+    let under_it = (
+        program.hands(&[]).await,
+        program.both.due(program.seconds).await,
+    );
+    program.resumed().await;
+    program.follows().await;
+    let due = program.both.due(program.seconds).await;
+    let next = program.advances(made).await;
+    program.both.remove().await;
+
+    assert_eq!(under_it, (vec![], vec![]));
+    assert_eq!(due, [made]);
+    assert_eq!(next, Advanced::Turned(Turned::Offered(reference(1, 2))));
+}
+
+/// Of two pauses at once the second waits for the first, and is answered with it: one pause stands, and one line says so.
+///
+/// Scenario: a unit pauses the organisation for the person 1 at 5 s, and stays open; the person 2 pauses it at 6 s, and once that waits, the unit is kept. The engine follows the log.
+///
+/// Expected behavior:
+/// - the second is answered with the first's pause, which stands;
+/// - the log holds one line.
+#[tokio::test]
+async fn of_two_pauses_at_once_the_second_waits_and_is_answered_with_the_first() {
+    let both = Both::create().await;
+    let lease = both.hold(0, None).await.unwrap().number;
+
+    let (unit, first) = both.paused_open(5).await;
+    let caller = person(2);
+    let second = both.pausing(6, &caller, Some("Another."));
+    let (second, ()) = TestDatabase::both(second, async {
+        both.empty.waiting().await;
+        both.board(5).finish(unit).await.unwrap();
+    })
+    .await;
+    let already = match second {
+        Pausing::Already(pause) => Some(pause),
+        Pausing::Paused(_, _) => None,
+    };
+    let followed = both.follow(7, lease, MANY).await;
+    both.remove().await;
+
+    assert_eq!(already, Some(first));
+    assert_eq!(followed, following(1));
+}

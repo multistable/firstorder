@@ -9,8 +9,8 @@ use wire::board::{Holder, Role, Via, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, attempt, claimed, declined, ended, held, into, person, sample, session, situation,
-    started, stopping, turn,
+    Log, at, attempt, claimed, declined, ended, held, into, paused, person, sample, session,
+    situation, started, stopping, turn,
 };
 
 /// One case: its name, its log, its situation, and the step and the reason that it expects.
@@ -106,6 +106,35 @@ fn turns_run() -> Vec<Case> {
         ),
         ("a going turn", going, open(), WAIT, Reason::TurnGoing),
         ("a stopping turn", stops, open(), WAIT, Reason::TurnStopping),
+    ]
+}
+
+/// Returns the cases where a turn runs in a paused organisation: the second row, over the third.
+fn turns_run_while_paused() -> Vec<Case> {
+    let going = Log::default().program(started(1, 1, Kind::Build));
+    let stop = Step::Stop {
+        turn: turn(1),
+        attempt: attempt(1),
+    };
+    let offered = Situation {
+        offered: vec![into(Role::Working, Why::Begun)],
+        ..situation(Role::WaitingToStart)
+    };
+    vec![
+        (
+            "a claimed turn, whose card waits to start, in a paused organisation",
+            going.clone().by(Via::Engine, 60, claimed(1, 1)),
+            paused(offered),
+            stop,
+            Reason::Paused,
+        ),
+        (
+            "a going turn on a held card, in a paused organisation",
+            going,
+            paused(held(situation(Role::Working))),
+            stop,
+            Reason::TurnsHeld,
+        ),
     ]
 }
 
@@ -273,7 +302,7 @@ fn cards_wait() -> Vec<Case> {
 }
 
 /// How many reasons there are: one for each arm of [`number`].
-const REASONS: usize = 17;
+const REASONS: usize = 18;
 
 /// Returns the number of `reason`, from 0. It names each, so that one that is added stops the build here until it has a number, and a case that reaches it.
 const fn number(reason: Reason) -> usize {
@@ -295,16 +324,17 @@ const fn number(reason: Reason) -> usize {
         Reason::AwaitsSignoff => 14,
         Reason::RoleGivesNoTurn => 15,
         Reason::NothingNew => 16,
+        Reason::Paused => 17,
     }
 }
 
 /// Each step comes with its reason, the first that holds where its row holds in several ways, and each reason is one that a card reaches.
 ///
-/// Scenario: each card is judged at four in the afternoon. A build's turn runs: claimed at noon, four hours before; going, on a done card that a person took and a tag holds, on an open one so taken and held, on one that no one holds and on one that a tag holds; claimed a minute after noon, on a card that waits to start and is offered `begun`; going, and stopping, on a card in working. No turn runs: the last was lost; a card short of the gate was accepted, and is offered `accepted`; a card in intake is taken and held, is of a holder that a newer program wrote, or is held; a held card was declined, and nobody told its reporter; a card is done; a card in intake was worked by no turn; an investigated card that waits for a yes heard a comment five seconds ago, or nothing; a gated card waits to start with no yes; a card needs a person, and no turn ran on it, or a build did and it has no yes; a card awaits its sign-off; the board reads a card in done as open; and a card's role is one that a newer program wrote.
+/// Scenario: each card is judged at four in the afternoon. A build's turn runs: claimed at noon, four hours before; going, on a done card that a person took and a tag holds, on an open one so taken and held, on one that no one holds and on one that a tag holds; in a paused organisation, claimed a minute after noon on a card that waits to start and is offered `begun`, and going on one that a tag holds; claimed a minute after noon, on a card that waits to start and is offered `begun`; going, and stopping, on a card in working. No turn runs: the last was lost; a card short of the gate was accepted, and is offered `accepted`; a card in intake is taken and held, is of a holder that a newer program wrote, or is held; a held card was declined, and nobody told its reporter; a card is done; a card in intake was worked by no turn; an investigated card that waits for a yes heard a comment five seconds ago, or nothing; a gated card waits to start with no yes; a card needs a person, and no turn ran on it, or a build did and it has no yes; a card awaits its sign-off; the board reads a card in done as open; and a card's role is one that a newer program wrote.
 ///
 /// Expected behavior:
 /// - each case is judged to take its step, for its reason;
-/// - of the going turn's stops, the closed card's says that it is closed, though it is taken and held too, and the taken card's that a person holds it, though it is held too, as the taken card in intake says;
+/// - of the going turn's stops, the closed card's says that it is closed, though it is taken and held too, and the taken card's that a person holds it, though it is held too, as the taken card in intake says; and the held card's of a paused organisation that a tag holds it;
 /// - the cases reach every reason that there is.
 #[test]
 fn each_step_comes_with_its_reason_and_every_reason_is_reached() {
@@ -312,6 +342,7 @@ fn each_step_comes_with_its_reason_and_every_reason_is_reached() {
 
     for (name, log, situation, step, reason) in turns_run()
         .into_iter()
+        .chain(turns_run_while_paused())
         .chain(cards_owe())
         .chain(cards_wait())
     {

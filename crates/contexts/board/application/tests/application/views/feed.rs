@@ -21,6 +21,7 @@ use wire::board::{
     ActorId, Addressee, AskAnswered, AskId, AskPut, AskWithdrawn, CardId, CardView, CommentAdded,
     CommentEdited, CommentId, NoteAdded, PolicyNumber, Seq, Via,
 };
+use wire::flow::{OrgPaused, OrgResumed};
 use wire::log::Event;
 use wire::policy::PolicyChanged;
 use wire::{Code, Refusal, Sample};
@@ -317,16 +318,16 @@ async fn private_words_are_left_out_of_the_feed_as_a_view_leaves_them_out() {
     );
 }
 
-/// The organisation's own lines are its administrators' to read, but its making, which every member reads, and no guest.
+/// The organisation's own lines are its administrators' to read, but its making, its pause and its resuming, which every member reads, and no guest.
 ///
-/// Scenario: a log holds the making of the organisation, a grant given at the board `main`, its revocation, a change of the policy, a member's binding to an identity, and their unbinding, none on a card. The feed is read by the administrator; by an engineer; by a reporter; by a guest who is granted an engineer's role on `main`, the board that the grant names; and by a guest who is granted nothing.
+/// Scenario: a log holds the making of the organisation, a grant given at the board `main`, its revocation, a change of the policy, a member's binding to an identity, their unbinding, and the organisation's pause and its resuming, each with its reason, none on a card. The feed is read by the administrator; by an engineer; by a reporter; by a guest who is granted an engineer's role on `main`, the board that the grant names; and by a guest who is granted nothing.
 ///
 /// Expected behavior:
-/// - the administrator reads the six lines whole;
-/// - the engineer and the reporter read the making alone;
-/// - neither guest reads any, and each is told that the log was read to its sixth line.
+/// - the administrator reads the eight lines whole;
+/// - the engineer and the reporter read the making, the pause and the resuming alone, each whole;
+/// - neither guest reads any, and each is told that the log was read to its eighth line.
 #[tokio::test]
-async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
+async fn the_organisations_own_lines_are_its_administrators_but_its_making_and_its_pause() {
     // The board's own commands write no line of an organisation's making, so the store runs
     // here as the database role that may write any.
     let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
@@ -340,6 +341,8 @@ async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
         Event::PolicyChanged(PolicyChanged::samples().remove(0)),
         Event::IdentityBound(IdentityBound::samples().remove(0)),
         Event::IdentityUnbound(IdentityUnbound::samples().remove(0)),
+        Event::OrgPaused(OrgPaused::samples().remove(0)),
+        Event::OrgResumed(OrgResumed::samples().remove(0)),
     ]
     .map(|event| Line {
         card: None,
@@ -368,16 +371,16 @@ async fn the_organisations_own_lines_are_its_administrators_but_its_making() {
     let whole = log(&store).await;
     empty.remove().await.unwrap();
 
-    assert_eq!(whole.len(), 6);
-    assert_eq!(pages[0][..6], whole);
+    assert_eq!(whole.len(), 8);
+    assert_eq!(pages[0][..8], whole);
     for page in &pages[1..3] {
-        assert_eq!(page[..1], whole[..1]);
-        assert_eq!(told(page), (vec![1], "closed"));
+        assert_eq!((&page[..1], &page[1..3]), (&whole[..1], &whole[6..]));
+        assert_eq!(told(page), (vec![1, 7, 8], "closed"));
     }
     for page in &pages[3..] {
         assert_eq!(told(page), (vec![], "closed"));
     }
-    assert!(pages.iter().all(|page| gone(page) == Some(6)), "{pages:?}");
+    assert!(pages.iter().all(|page| gone(page) == Some(8)), "{pages:?}");
 }
 
 /// A line of a kind, or a shape of its kind, that this program does not know goes out by its number, its card and its kind alone, to whoever reads its board, or to the administrators where it is on no card.

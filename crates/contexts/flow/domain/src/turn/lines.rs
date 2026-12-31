@@ -70,7 +70,7 @@ pub fn heard_line(turn: &Turn, heard: AttemptStarted) -> Option<AttemptStarted> 
 
 /// Returns the line that `told`, the word of what ran an attempt that it has ended, writes, where `turn` runs that attempt; `kept` is the card's attempt as the store keeps it, where it keeps that one, and `given` is the last line (of the log) that the program gave the attempt.
 ///
-/// What the attempt had spent is the greater of what `told` says and what its last report said, as [`KeptAttempt::grown`] says. A turn whose work is done ends `completed`, stopping or not, and names what its session read, which is never past `given`: a session that had read further would hear no news of the lines between. A stopping turn ends `stopped` in every other way. A going one ends as `told` says, past its limit and in a way that the program does not know too, but in two ways, by which the attempt is lost, and its turn goes on or ends as [`lost_line`] says. One is that it stopped, though its turn was not asked to: an attempt whose claim lapsed was asked to go by that, so it is lost `lapsed`; one that nothing asked is lost `crashed`, which counts, since a turn that ends `stopped` is owed again at once, and one that stops of itself would be begun without end. The other is that it says that it was `lost`, which is the program's word alone, said of a turn's fourth counted loss: it is lost `crashed`, its claim lapsed or not.
+/// What the attempt had spent is the greater of what `told` says and what its last report said, as [`KeptAttempt::grown`] says. A turn whose work is done ends `completed`, stopping or not, and names what its session read, which is never past `given`: a session that had read further would hear no news of the lines between. A stopping turn ends `stopped` in every other way, and so does one whose attempt `kept` says that a stop asked to go, though no line says so yet: a report of an attempt of a paused organisation marks it so before the engine writes the line. A going one ends as `told` says, past its limit and in a way that the program does not know too, but in two ways, by which the attempt is lost, and its turn goes on or ends as [`lost_line`] says. One is that it stopped, though its turn was not asked to: an attempt whose claim lapsed was asked to go by that, so it is lost `lapsed`; one that nothing asked is lost `crashed`, which counts, since a turn that ends `stopped` is owed again at once, and one that stops of itself would be begun without end. The other is that it says that it was `lost`, which is the program's word alone, said of a turn's fourth counted loss: it is lost `crashed`, its claim lapsed or not.
 #[must_use]
 pub fn ended_line(
     turn: &Turn,
@@ -81,14 +81,15 @@ pub fn ended_line(
     let running = runs(turn, told.turn, told.attempt)?;
     let spend = kept.map_or_else(|| told.spend.clone(), |kept| kept.grown(&told.spend));
     let spend = Some(spend);
-    let loss_of = |how, spend| lost_line(turn, told.turn, told.attempt, Open::Known(how), spend);
-    let (how, read_through) = match (&told.how, running.phase) {
+    let phase = phase_of(running, kept);
+    let lost = |how, spend| Some(loss_of(running, phase, Open::Known(how), spend));
+    let (how, read_through) = match (&told.how, phase) {
         // None where `told` names no line, since none is the least.
         (Open::Known(Ending::Completed), Phase::Going | Phase::Stopping) => {
             (told.how.clone(), told.read_through.min(given))
         }
-        (Open::Known(Ending::Stopped), Phase::Going) => return loss_of(unasked(kept), spend),
-        (Open::Known(Ending::Lost), Phase::Going) => return loss_of(Loss::Crashed, spend),
+        (Open::Known(Ending::Stopped), Phase::Going) => return lost(unasked(kept), spend),
+        (Open::Known(Ending::Lost), Phase::Going) => return lost(Loss::Crashed, spend),
         (
             Open::Known(
                 Ending::OverDeadline | Ending::Failed | Ending::OutOfSteps | Ending::OutOfMoney,
@@ -115,6 +116,14 @@ pub fn ended_line(
     }))
 }
 
+/// Returns the phase of `running`, as its card's log and `kept`, its attempt as the store keeps it, tell it together: stopping where either says that a stop asked the attempt to go.
+fn phase_of(running: &Running, kept: Option<&KeptAttempt>) -> Phase {
+    match running.phase {
+        Phase::Stopping => Phase::Stopping,
+        Phase::Going => kept.map_or(Phase::Going, KeptAttempt::phase),
+    }
+}
+
 /// Returns what took an attempt that stopped while its turn was going, by where the store has it, `kept`: only the lapse of its claim asks a going turn's attempt to go.
 const fn unasked(kept: Option<&KeptAttempt>) -> Loss {
     match kept {
@@ -126,23 +135,24 @@ const fn unasked(kept: Option<&KeptAttempt>) -> Loss {
     }
 }
 
-/// Returns the line that `afterwards`, what the program learned of the attempt `attempt` of the turn `number`, writes, where `turn` runs that attempt; `spend` is what the attempt had spent when it was last heard of, where that is known. An attempt that is not gone writes none, and one that is handed out again none, since its turn goes on with the same attempt. One that is withdrawn (of an offer) writes none here: the stop that withdrew it writes its turn's end, as [`stop_line`] says.
+/// Returns the line that `afterwards`, what the program learned of the attempt `attempt` of the turn `number`, writes, where `turn` runs that attempt; `kept` is that attempt as the store keeps it, where it keeps it, which says what the attempt had spent when it was last heard of, and whether a stop asked it to go, as [`ended_line`] reads it. An attempt that is not gone writes none, and one that is handed out again none, since its turn goes on with the same attempt. One that is withdrawn (of an offer) writes none here: the stop that withdrew it writes its turn's end, as [`stop_line`] says.
 #[must_use]
 pub fn gone_line(
     turn: &Turn,
     number: TurnNumber,
     attempt: AttemptNumber,
     afterwards: Afterwards,
-    spend: Option<Spend>,
+    kept: Option<&KeptAttempt>,
 ) -> Option<GoneLine> {
     let running = runs(turn, number, attempt)?;
     match afterwards {
         Afterwards::Is(_) | Afterwards::HandedAgain | Afterwards::Withdrawn => None,
         Afterwards::Stopped => {
             let how = Open::Known(Ending::Stopped);
+            let spend = kept.and_then(KeptAttempt::spend);
             Some(GoneLine::Ended(end(running, how, spend)))
         }
-        Afterwards::Gone(how) => lost_line(turn, number, attempt, Open::Known(how), spend),
+        Afterwards::Gone(how) => lost_line(turn, number, attempt, Open::Known(how), kept),
     }
 }
 
@@ -153,18 +163,24 @@ pub fn lost_line(
     number: TurnNumber,
     attempt: AttemptNumber,
     how: Open<Loss>,
-    spend: Option<Spend>,
+    kept: Option<&KeptAttempt>,
 ) -> Option<GoneLine> {
     let running = runs(turn, number, attempt)?;
-    Some(match judge_open_loss(running, &how) {
+    let spend = kept.and_then(KeptAttempt::spend);
+    Some(loss_of(running, phase_of(running, kept), how, spend))
+}
+
+/// Returns the line of the loss of the attempt that `running` runs, taken as `how` says while the turn was in `phase`, the attempt having spent `spend`, where that is known: its turn's end where that ends the turn.
+fn loss_of(running: &Running, phase: Phase, how: Open<Loss>, spend: Option<Spend>) -> GoneLine {
+    match judge_open_loss(running, phase, &how) {
         AfterLoss::GoesOn => GoneLine::Lost(AttemptLost {
-            turn: number,
-            attempt,
+            turn: running.turn,
+            attempt: running.attempt,
             how,
             spend,
         }),
         AfterLoss::Ends(ending) => GoneLine::Ended(end(running, Open::Known(ending), spend)),
-    })
+    }
 }
 
 /// Returns the line that a stop of `running` writes, whose attempt that runs is `kept`, as the caller reads it where the attempt itself is kept: a pool may have claimed it before the line of the claim is written, and a claimed attempt is never withdrawn (of an offer). None where `kept` is not the attempt that `running` runs, since the two were then not read together. An attempt that is offered has spent nothing. A stop of a claimed attempt whose turn is stopping already writes none.

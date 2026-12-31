@@ -107,7 +107,7 @@ fn over_limit(run: &Run, now: Time) -> Option<Judgement> {
     }
 }
 
-/// The second row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where a hold of turns stands, on an open card or a closed one alike.
+/// The second row: a going turn stops where the card is closed and the turn does not tell a decline, where the program does not hold it, or where a hold of turns stands or its organisation is paused, on an open card or a closed one alike.
 fn stop(run: &Run, situation: &Situation) -> Option<Judgement> {
     match &run.turn {
         Turn::Running(running) => match running.phase {
@@ -117,6 +117,7 @@ fn stop(run: &Run, situation: &Situation) -> Option<Judgement> {
                     .then_some(Reason::Closed)
                     .or_else(|| situation.held_by_another())
                     .or_else(|| situation.turns_held())
+                    .or_else(|| situation.paused())
                     .map(|reason| Judgement {
                         step: Step::Stop {
                             turn: running.turn,

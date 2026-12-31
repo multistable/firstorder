@@ -10,7 +10,7 @@ use wire::flow::{AttemptRef, HandedOrder, RunnerId};
 use wire::object::Id;
 
 use crate::claims;
-use crate::columns::{time, written};
+use crate::columns::{pause_line, time, written};
 use crate::failures::{of, read};
 use crate::steps::{ORGANISATION, POOL};
 
@@ -222,7 +222,7 @@ impl Pools for PostgresPools {
         let org = self.ours(&unit)?;
         make_row(&mut unit, org, SHARED).await?;
         let row = sqlx::query!(
-            "SELECT (extract(epoch FROM paused_since) * 1000000)::bigint AS since, paused_by, paused_why
+            "SELECT (extract(epoch FROM paused_since) * 1000000)::bigint AS since, paused_by, paused_why, paused_line
             FROM organisation_flow WHERE org = $1 FOR SHARE",
             org
         )
@@ -230,7 +230,7 @@ impl Pools for PostgresPools {
         .await
         .map_err(|error| of(&error))?;
         let by = row.paused_by.map(ActorId::from_uuid);
-        let pause = paused(row.since, by, row.paused_why)?;
+        let pause = paused(row.since, by, row.paused_why, row.paused_line)?;
         Ok((unit, pause))
     }
 
@@ -333,13 +333,14 @@ impl Pools for PostgresPools {
         sqlx::query!(
             "UPDATE organisation_flow
             SET paused_since = timestamptz 'epoch' + $2::bigint * interval '1 second' + $3::bigint * interval '1 microsecond',
-                paused_by = $4, paused_why = $5
+                paused_by = $4, paused_why = $5, paused_line = $6
             WHERE org = $1",
             org,
             since.map(|since| since.seconds),
             since.map(|since| since.micros),
             pause.map(|pause| pause.by.as_uuid()),
-            pause.map(|pause| pause.why.as_str())
+            pause.and_then(|pause| pause.why.as_deref()),
+            pause.map(|pause| i64::from(pause.line))
         )
         .execute(unit.connection())
         .await
@@ -425,7 +426,7 @@ async fn make_row(unit: &mut Transaction, org: &str, key: &[u8]) -> Result<(), F
 async fn lock_row(unit: &mut Transaction, org: &str) -> Result<Option<Pause>, Failure> {
     make_row(unit, org, ALONE).await?;
     let row = sqlx::query!(
-        "SELECT (extract(epoch FROM paused_since) * 1000000)::bigint AS since, paused_by, paused_why
+        "SELECT (extract(epoch FROM paused_since) * 1000000)::bigint AS since, paused_by, paused_why, paused_line
         FROM organisation_flow WHERE org = $1 FOR UPDATE",
         org
     )
@@ -433,24 +434,26 @@ async fn lock_row(unit: &mut Transaction, org: &str) -> Result<Option<Pause>, Fa
     .await
     .map_err(|error| of(&error))?;
     let by = row.paused_by.map(ActorId::from_uuid);
-    paused(row.since, by, row.paused_why)
+    paused(row.since, by, row.paused_why, row.paused_line)
 }
 
-/// Returns the pause that the organisation's row holds, by its three columns: none where it holds none.
+/// Returns the pause that the organisation's row holds, by its four columns: none where it holds none. A pause may lack its reason, and nothing else.
 ///
 /// # Errors
 ///
-/// [`Failure::Corrupt`] where it holds a part of one, or a time past what a time holds.
+/// [`Failure::Corrupt`] where it holds a part of one, a time past what a time holds, or what is no line's number.
 fn paused(
     since: Option<i64>,
     by: Option<ActorId>,
     why: Option<String>,
+    line: Option<i64>,
 ) -> Result<Option<Pause>, Failure> {
-    match (since, by, why) {
-        (Some(since), Some(by), Some(why)) => Ok(Some(Pause {
+    match (since, by, line) {
+        (Some(since), Some(by), Some(line)) => Ok(Some(Pause {
             since: time(since)?,
             by,
             why,
+            line: pause_line(line)?,
         })),
         (None, None, None) => Ok(None),
         (Some(_), _, _) | (_, Some(_), _) | (_, _, Some(_)) => Err(Failure::Corrupt(

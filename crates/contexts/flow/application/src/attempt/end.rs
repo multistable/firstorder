@@ -17,8 +17,8 @@ use crate::pool::AttemptBearer;
 /// # Errors
 ///
 /// As it fails.
-pub(super) async fn end<B, T, S>(
-    parts: &TurnParts<B, T, S>,
+pub(super) async fn end<B, P, T, S>(
+    parts: &TurnParts<B, P, T, S>,
     bearer: &AttemptBearer,
     call: &EndCall,
 ) -> Result<Acknowledged, Failure>

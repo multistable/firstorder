@@ -95,6 +95,27 @@ impl<S: flow_ports::Store> flow_ports::Store for Stalled<S> {
         self.stall.through("await_pool", acting).await
     }
 
+    async fn await_resume(
+        &self,
+        unit: S::Unit,
+        card: CardId,
+        at: Time,
+        due: Option<Time>,
+    ) -> Result<S::Unit, Flow> {
+        let acting = self.store.await_resume(unit, card, at, due);
+        self.stall.through("await_resume", acting).await
+    }
+
+    async fn make_attempted_due(&self, unit: S::Unit, at: Time) -> Result<S::Unit, Flow> {
+        let acting = self.store.make_attempted_due(unit, at);
+        self.stall.through("make_attempted_due", acting).await
+    }
+
+    async fn make_resumed_due(&self, unit: S::Unit, at: Time) -> Result<S::Unit, Flow> {
+        let acting = self.store.make_resumed_due(unit, at);
+        self.stall.through("make_resumed_due", acting).await
+    }
+
     async fn failing_since(
         &self,
         unit: S::Unit,

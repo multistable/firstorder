@@ -42,14 +42,18 @@ pub const fn judge_loss(running: &Running, how: Loss) -> AfterLoss {
     }
 }
 
-/// Judges the loss of the attempt of `running` that runs now, as [`judge_loss`] does, taken in a way that this program may not know: one that it does not know counts none.
+/// Judges the loss of the attempt of `running` that runs now, as [`judge_loss`] does, but in `phase`, which may be stopping before the turn's log says so, and taken in a way that this program may not know: one that it does not know counts none.
 #[must_use]
-pub(crate) const fn judge_open_loss(running: &Running, how: &Open<Loss>) -> AfterLoss {
-    match how {
-        Open::Known(how) => judge_loss(running, *how),
-        Open::Unknown(_) => match running.phase {
-            Phase::Stopping => AfterLoss::Ends(Ending::Stopped),
-            Phase::Going => AfterLoss::GoesOn,
+pub(crate) const fn judge_open_loss(
+    running: &Running,
+    phase: Phase,
+    how: &Open<Loss>,
+) -> AfterLoss {
+    match phase {
+        Phase::Stopping => AfterLoss::Ends(Ending::Stopped),
+        Phase::Going => match how {
+            Open::Known(how) => judge_loss(running, *how),
+            Open::Unknown(_) => AfterLoss::GoesOn,
         },
     }
 }

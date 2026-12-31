@@ -15,8 +15,8 @@ use wire::log::Event;
 
 use super::now;
 use crate::fixtures::{
-    at, attempt, claimed, ended, folded, heard, kept, lost, lost_spending, session, started,
-    stopping, turn,
+    at, attempt, claimed, ended, folded, heard, kept, lost, lost_spending, reported, session,
+    started, stopping, turn,
 };
 
 /// Returns the spend of `n` cents.
@@ -207,7 +207,8 @@ fn an_attempt_that_is_gone_writes_its_loss_or_its_turns_end() {
     let stopped = vec![started(1, 1, Kind::Build), claimed(1, 1), stopping(1, 1)];
     let gone = |log: &[Event], a: u32, afterwards| {
         let turn_now = folded(log).turn;
-        gone_line(&turn_now, turn(1), attempt(a), afterwards, Some(cents(75)))
+        let kept = reported(1, a, 750_000);
+        gone_line(&turn_now, turn(1), attempt(a), afterwards, Some(&kept))
     };
     let loss = |a: u32, how| {
         GoneLine::Lost(AttemptLost {
@@ -276,7 +277,7 @@ fn a_loss_whose_spend_is_not_known_is_written_as_not_known() {
         turn(1),
         attempt(1),
         Afterwards::Gone(Loss::Crashed),
-        None,
+        Some(&kept(1, 1, Attempt::Claimed)),
     );
 
     assert_eq!(
@@ -444,7 +445,7 @@ fn an_end_costs_what_every_attempt_of_its_turn_spent() {
         turn(1),
         attempt(3),
         Afterwards::Gone(Loss::Crashed),
-        Some(cents(125)),
+        Some(&reported(1, 3, 1_250_000)),
     );
 
     assert_eq!((known.spend, unknown.spend), (cents(200), cents(75)));
@@ -483,7 +484,7 @@ fn an_end_as_asked_or_lost_counts_what_the_lost_attempts_spent() {
             turn(1),
             attempt(a),
             afterwards,
-            Some(cents(125)),
+            Some(&reported(1, a, 1_250_000)),
         );
 
         assert_eq!(

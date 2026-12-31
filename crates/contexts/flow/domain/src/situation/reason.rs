@@ -14,6 +14,8 @@ pub enum Reason {
     HeldByNobody,
     /// A hold of turns stands on the card, by the tags that its situation names.
     TurnsHeld,
+    /// The card's organisation is paused, by the line (of the log) that its situation names, while a turn of the card is going.
+    Paused,
     /// A pool claimed the turn that is going, and the board offers the card's move for that claim.
     TurnClaimed,
     /// A turn is going.

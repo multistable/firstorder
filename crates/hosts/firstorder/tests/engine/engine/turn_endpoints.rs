@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The endpoints of a turn host over the program's own stores, asked over HTTP by the token that a claim handed, at times that the test chooses, beside an engine and a pool that a test drives by hand: here until when an attempt's work order is read, and by which reason it is refused from then on; in `told` a turn played by what its turn host tells; in `spent` what an attempt that went without an end is counted to have spent; and in `met` what becomes of that where it meets another unit or its answer is lost. What the endpoints read and refuse before they ask for an attempt is in the test target's own `endpoints/turns.rs`.
+//! The endpoints of a turn host over the program's own stores, asked over HTTP by the token that a claim handed, at times that the test chooses, beside an engine and a pool that a test drives by hand: here until when an attempt's work order is read, and by which reason it is refused from then on; in `told` a turn played by what its turn host tells; in `spent` what an attempt that went without an end is counted to have spent; in `met` what becomes of that where it meets another unit or its answer is lost; and in `paused` how a pause of the organisation stops it. What the endpoints read and refuse before they ask for an attempt is in the test target's own `endpoints/turns.rs`.
 
 mod met;
+mod paused;
 mod spent;
 mod told;
 
@@ -13,7 +14,7 @@ use board_infrastructure::testing::bound_to;
 use board_ports::Inbox;
 use flow_api::turn_endpoints;
 use flow_application::{Advanced, LeaseNumber, Taking, TurnParts, Turned};
-use flow_infrastructure::PostgresAttempts;
+use flow_infrastructure::{PostgresAttempts, PostgresPools};
 use pg::{TestDatabase, Timeouts, Transaction};
 use serde_json::{Value, json};
 use wire::Open;
@@ -44,6 +45,7 @@ impl Program {
             TurnParts {
                 organisation: organisation.clone(),
                 board: twisted(board),
+                pools: PostgresPools::new(bound.clone()),
                 hosts: PostgresAttempts::new(bound),
                 signatures: keys.clone(),
             }

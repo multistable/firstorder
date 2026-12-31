@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT paused_line FROM organisation_flow WHERE org = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "paused_line",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "organisation_flow",
+            "name": "paused_line"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "ae48c1a867d9361170f54e1efe7eaea016ba08bcdc392d844e13b5882afa92c2"
+}

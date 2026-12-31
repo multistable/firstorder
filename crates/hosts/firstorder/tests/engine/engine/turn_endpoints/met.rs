@@ -20,7 +20,7 @@ use super::{answered, claimed, claimed_with, end, posted, refusal, report, token
 use crate::asking::Known;
 
 /// Returns once two sessions of the database wait for a lock that another holds, as the server's own table of locks says, and fails where none did in 400 asks with a pause of 5 ms between two.
-const TWO_WAIT: &str = "DO $$ BEGIN
+pub(super) const TWO_WAIT: &str = "DO $$ BEGIN
     FOR asked IN 1..400 LOOP
         IF (SELECT count(*) FROM pg_stat_activity
             WHERE datname = current_database() AND cardinality(pg_blocking_pids(pid)) > 0) = 2

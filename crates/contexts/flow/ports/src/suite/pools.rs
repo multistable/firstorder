@@ -3,12 +3,12 @@
 
 use std::future::Future;
 
-use flow_domain::{KeptPool, Pool, Proof, Slots};
+use flow_domain::{KeptPool, Pause, Pool, Proof, Slots};
 
 use crate::suite::Stores;
 use crate::suite::given::{
     ORGANISATION, a_pause, active, at, by_token, in_pool, keep, organisation, paused, pool_id,
-    runner, sure,
+    runner, seq, sure,
 };
 use crate::{Pools, Store};
 
@@ -151,14 +151,15 @@ pub async fn a_pool_kept_with_none_active_has_none_until_one_is_kept<S: Stores>(
     assert_eq!(spare, with("spare", Some("one")));
 }
 
-/// A pause is kept whole, who, why and since when to the microsecond, until it is resumed, in an organisation that has no pool as in one that has; and a unit dropped changes none.
+/// A pause is kept whole, who, why, since when to the microsecond and by which line, until it is resumed, in an organisation that has no pool as in one that has; one that gives no reason says none; and a unit dropped changes none.
 ///
-/// Scenario: the organisation's row is locked where no pool was kept. A unit at 1 s keeps a pause since 1 s and 7 µs, and a unit at 2 s, dropped, resumes the organisation. The pool `main` is kept. A unit at 3 s resumes the organisation. The pause is read after each.
+/// Scenario: the organisation's row is locked where no pool was kept. A unit at 1 s keeps a pause since 1 s and 7 µs, and a unit at 2 s, dropped, resumes the organisation. The pool `main` is kept. A unit at 3 s resumes the organisation, and one at 4 s keeps a pause with no reason, whose line is numbered 43. The pause is read after each.
 ///
 /// Expected behavior:
 /// - none stands at first;
 /// - the pause reads as it was kept, after the unit dropped and after the pool too;
-/// - none stands once the organisation is resumed.
+/// - none stands once the organisation is resumed;
+/// - the second pause reads as it was kept, with no reason.
 ///
 /// # Panics
 ///
@@ -186,9 +187,22 @@ pub async fn a_pause_is_kept_whole_until_it_is_resumed<S: Stores>(stores: &S) {
         .finish(sure(pools.keep_pause(unit, None).await, "keep_pause"))
         .await;
     read.push(paused(stores, &ours).await);
+    let silent = Pause {
+        since: at(4, 0),
+        why: None,
+        line: seq(43),
+        ..pause.clone()
+    };
+    let unit = stores.begin(at(4, 0)).await;
+    let (unit, _) = sure(pools.lock_organisation(unit).await, "lock_organisation");
+    let unit = sure(pools.keep_pause(unit, Some(&silent)).await, "keep_pause");
+    stores.finish(unit).await;
+    read.push(paused(stores, &ours).await);
 
     let stands = Some(pause);
-    assert_eq!(read, [None, stands.clone(), stands.clone(), stands, None]);
+    let (again, once_more) = (stands.clone(), stands.clone());
+    let expected = [None, stands, again, once_more, None, Some(silent)];
+    assert_eq!(read, expected);
 }
 
 /// A unit that locks a pool, or the organisation's row, that another holds waits until the other ends, though the other has changed nothing of it yet, then reads what it kept; and of two units that make a pool of one id at once, the second waits for the first, and makes none.

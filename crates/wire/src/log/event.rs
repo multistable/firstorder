@@ -16,8 +16,8 @@ use crate::board::{
     FileAttached, LinkAdded, LinkRemoved, NoteAdded, TagAdded, TagRemoved,
 };
 use crate::flow::{
-    AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, EffectFailed, PullClosed,
-    PullMerged, PullOpened, TurnEnded, TurnStarted, TurnStopping,
+    AttemptClaimed, AttemptLost, AttemptStarted, CardHandedOn, EffectFailed, OrgPaused, OrgResumed,
+    PullClosed, PullMerged, PullOpened, TurnEnded, TurnStarted, TurnStopping,
 };
 use crate::policy::PolicyChanged;
 use crate::sample::Sample;
@@ -158,6 +158,12 @@ pub enum Event {
     /// An act that the program owes outside for a card has failed for an hour, and the program goes on trying.
     #[serde(rename = "effect.failed")]
     EffectFailed(EffectFailed),
+    /// A person paused the organisation: no turn of it begins, and each that runs is stopped, until it is resumed.
+    #[serde(rename = "org.paused")]
+    OrgPaused(OrgPaused),
+    /// A person resumed an organisation that was paused.
+    #[serde(rename = "org.resumed")]
+    OrgResumed(OrgResumed),
 }
 
 impl Event {
@@ -207,6 +213,8 @@ impl Event {
         ("identity.bound", NonZeroU16::MIN),
         ("identity.unbound", NonZeroU16::MIN),
         ("effect.failed", NonZeroU16::MIN),
+        ("org.paused", NonZeroU16::MIN),
+        ("org.resumed", NonZeroU16::MIN),
     ];
 
     /// Returns the event's kind, as it is written.
@@ -268,6 +276,8 @@ impl Event {
             Self::IdentityBound(_) => Self::at::<41>(),
             Self::IdentityUnbound(_) => Self::at::<42>(),
             Self::EffectFailed(_) => Self::at::<43>(),
+            Self::OrgPaused(_) => Self::at::<44>(),
+            Self::OrgResumed(_) => Self::at::<45>(),
         }
     }
 
@@ -362,6 +372,8 @@ impl Sample for Event {
                 .map(Self::IdentityUnbound),
         );
         all.extend(EffectFailed::samples().into_iter().map(Self::EffectFailed));
+        all.extend(OrgPaused::samples().into_iter().map(Self::OrgPaused));
+        all.extend(OrgResumed::samples().into_iter().map(Self::OrgResumed));
         all
     }
 }

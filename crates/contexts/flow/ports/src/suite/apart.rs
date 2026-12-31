@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The clauses of organisations kept apart: a store keeps and reads the engine's place and the cards' due times of its own organisation alone, in units bound to it alone, so that one card's id may be due in each of two organisations and the engine has a place in each.
 
+use std::future::Future;
 use std::num::{NonZeroU16, NonZeroU64};
 
 use crate::suite::Stores;
@@ -158,12 +159,47 @@ pub async fn a_place_made_before_any_line_is_none_until_its_first_move<S: Stores
     assert_eq!((before, after), (None, Some(seq(1))));
 }
 
+/// Returns what each call that comes after the fence fails with, each in a unit of its own that `begun` begins: it asks to read the place, to keep the arrival 1 as the last taken, to count a failure of it, to make the card 1 due through the line 1 and through none, to read when the card 1 is due and to keep it due, to read since when it has failed and to keep it so, to keep that it waits for a pool and that it waits for a resume, and to make due the cards that have an attempt and those that a pause kept back.
+async fn asked_of_each<F: Store, B: Future<Output = F::Unit>>(
+    store: &F,
+    begun: impl Fn() -> B,
+) -> Vec<Option<Failure>> {
+    let (one, then, later) = (card(1), at(1, 0), at(11, 0));
+    vec![
+        store.place(begun().await).await.err(),
+        store.take_to(begun().await, taken(1)).await.err(),
+        store
+            .count_failure(begun().await, NonZeroU64::MIN)
+            .await
+            .err(),
+        store
+            .mark_due(begun().await, &[one], then, seq(1))
+            .await
+            .err(),
+        store.make_due(begun().await, &[one], then).await.err(),
+        store.due_at(begun().await, one).await.err(),
+        store.keep_due(begun().await, one, Some(then)).await.err(),
+        store.failing_since(begun().await, one).await.err(),
+        store
+            .keep_failing(begun().await, one, then, later)
+            .await
+            .err(),
+        store.await_pool(begun().await, one, then, None).await.err(),
+        store
+            .await_resume(begun().await, one, then, None)
+            .await
+            .err(),
+        store.make_attempted_due(begun().await, then).await.err(),
+        store.make_resumed_due(begun().await, then).await.err(),
+    ]
+}
+
 /// A unit bound to another organisation than the store's, or to none, is misused by each call of a unit, by the port's one sentence for it, and keeps nothing.
 ///
-/// Scenario: a lease is claimed at 0 s. `acme`'s store is handed units of `beta` at 1 s, one for each call: to be fenced for the lease, to make the place and to read what is taken, each a unit that nothing fenced; and to read the place, to keep the arrival 1 as the last taken, to count a failure of it, to make the card 1 due through the line 1 and through none, to read when the card 1 is due and to keep it due, to read since when it has failed and to keep it so, and to keep that it waits for a pool, each a unit that `beta`'s store fenced for the lease. It is then handed units bound to none, one for each of the same thirteen calls; these cannot be fenced, so that each call after the fence would refuse one for its order too, were its organisation not asked first. Last, each organisation reads its place and when its card 1 is due, fenced for the lease claimed at 0 s.
+/// Scenario: a lease is claimed at 0 s. `acme`'s store is handed units of `beta` at 1 s, one for each call: to be fenced for the lease, to make the place and to read what is taken, each a unit that nothing fenced; and for each of the thirteen calls that [`asked_of_each`] lists, a unit that `beta`'s store fenced for the lease. It is then handed units bound to none, one for each of the same sixteen calls; these cannot be fenced, so that each call after the fence would refuse one for its order too, were its organisation not asked first. Last, each organisation reads its place and when its card 1 is due, fenced for the lease claimed at 0 s.
 ///
 /// Expected behavior:
-/// - each of the twenty-six calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
+/// - each of the thirty-two calls is `Misused` of [`NOT_ITS_ORGANISATIONS`], the whole failure compared, so that a refusal for the unit's order is no answer;
 /// - each organisation's place is none, and its card 1 due at no time, and the lease claimed at 0 s is still the last claimed.
 ///
 /// # Panics
@@ -176,76 +212,24 @@ pub async fn a_unit_of_another_organisation_or_of_none_is_misused<S: Stores>(sto
     let other = stores.begin_in(beta.clone(), at(1, 0)).await;
     let unfenced = stores.begin_in(beta.clone(), at(1, 0)).await;
     let reading = stores.begin_in(beta.clone(), at(1, 0)).await;
-    let fenced = || fenced_in(stores, &beta, at(1, 0), number);
 
     let mut met = vec![
         store.fence(other, number).await.err(),
         store.make_place(unfenced).await.err(),
         store.taken(reading).await.err(),
-        store.place(fenced().await).await.err(),
-        store.take_to(fenced().await, taken(1)).await.err(),
-        store
-            .count_failure(fenced().await, NonZeroU64::MIN)
-            .await
-            .err(),
-        store
-            .mark_due(fenced().await, &[card(1)], at(1, 0), seq(1))
-            .await
-            .err(),
-        store
-            .make_due(fenced().await, &[card(1)], at(1, 0))
-            .await
-            .err(),
-        store.due_at(fenced().await, card(1)).await.err(),
-        store
-            .keep_due(fenced().await, card(1), Some(at(1, 0)))
-            .await
-            .err(),
-        store.failing_since(fenced().await, card(1)).await.err(),
-        store
-            .keep_failing(fenced().await, card(1), at(1, 0), at(11, 0))
-            .await
-            .err(),
     ];
+    let fenced = || fenced_in(stores, &beta, at(1, 0), number);
+    met.extend(asked_of_each(&store, fenced).await);
     met.extend([
         store.fence(stores.unbound().await, number).await.err(),
         store.make_place(stores.unbound().await).await.err(),
         store.taken(stores.unbound().await).await.err(),
-        store.place(stores.unbound().await).await.err(),
-        store.take_to(stores.unbound().await, taken(1)).await.err(),
-        store
-            .count_failure(stores.unbound().await, NonZeroU64::MIN)
-            .await
-            .err(),
-        store
-            .mark_due(stores.unbound().await, &[card(1)], at(1, 0), seq(1))
-            .await
-            .err(),
-        store
-            .make_due(stores.unbound().await, &[card(1)], at(1, 0))
-            .await
-            .err(),
-        store.due_at(stores.unbound().await, card(1)).await.err(),
-        store
-            .keep_due(stores.unbound().await, card(1), Some(at(1, 0)))
-            .await
-            .err(),
-        store
-            .failing_since(stores.unbound().await, card(1))
-            .await
-            .err(),
-        store
-            .keep_failing(stores.unbound().await, card(1), at(1, 0), at(11, 0))
-            .await
-            .err(),
     ]);
-    for unit in [fenced().await, stores.unbound().await] {
-        met.push(store.await_pool(unit, card(1), at(1, 0), None).await.err());
-    }
+    met.extend(asked_of_each(&store, || stores.unbound()).await);
     let in_acme = kept_in(stores, &acme, at(2, 0), number, &[card(1)]).await;
     let in_beta = kept_in(stores, &beta, at(2, 0), number, &[card(1)]).await;
 
     let refused = Some(Failure::Misused(NOT_ITS_ORGANISATIONS));
-    assert_eq!(met, vec![refused; 26]);
+    assert_eq!(met, vec![refused; 32]);
     assert_eq!((in_acme, in_beta), ((None, vec![None]), (None, vec![None])));
 }

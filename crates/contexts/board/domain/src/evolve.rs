@@ -8,8 +8,8 @@ use std::num::NonZeroU32;
 
 use wire::Open;
 use wire::board::{
-    ActorId, AskId, AskKind, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId, CheckSet,
-    CheckState, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject,
+    ActorId, AskId, AskKind, AskPut, CardClosed, CardCreated, CardEdited, CardMoved, ChannelId,
+    CheckSet, CheckState, Closing, CommentAdded, Grounds, Holder, Role, SIGNOFF, Subject,
 };
 use wire::log::{Entry, Event};
 
@@ -90,7 +90,9 @@ fn fold(card: &mut Card, entry: &Entry) {
         | Event::OrgCreated(_)
         | Event::PolicyChanged(_)
         | Event::IdentityBound(_)
-        | Event::IdentityUnbound(_) => {}
+        | Event::IdentityUnbound(_)
+        | Event::OrgPaused(_)
+        | Event::OrgResumed(_) => {}
         Event::CardEdited(edited) => fold_edit(card, edited),
         Event::CardMoved(moved) => fold_move(card, moved, entry),
         Event::CardAccepted(accepted) => {
@@ -279,6 +281,16 @@ fn comment(added: &CommentAdded, entry: &Entry) -> Comment {
     }
 }
 
+/// Returns the ask that `put`, the payload of `entry`, puts: shown to nobody yet, and open.
+fn ask(put: &AskPut, entry: &Entry) -> Ask {
+    Ask {
+        put: put.clone(),
+        asker: entry.actor,
+        shown: None,
+        settled: None,
+    }
+}
+
 /// Settles the ask `id` of `card` as `how` says, by the actor of `entry`, at its time; a card that holds no such ask stays as it is.
 fn settle(card: &mut Card, id: AskId, entry: &Entry, how: Settling) {
     if let Some(ask) = card.asks.get_mut(&id) {
@@ -325,13 +337,7 @@ fn fold_words(card: &mut Card, entry: &Entry) {
             }
         }
         Event::AskPut(put) => {
-            let ask = Ask {
-                put: put.clone(),
-                asker: entry.actor,
-                shown: None,
-                settled: None,
-            };
-            card.asks.insert(put.ask, ask);
+            card.asks.insert(put.ask, ask(put, entry));
         }
         Event::AskShown(shown) => {
             if let Some(ask) = card.asks.get_mut(&shown.ask) {
@@ -387,6 +393,8 @@ fn fold_words(card: &mut Card, entry: &Entry) {
         | Event::OrgCreated(_)
         | Event::PolicyChanged(_)
         | Event::IdentityBound(_)
-        | Event::IdentityUnbound(_) => {}
+        | Event::IdentityUnbound(_)
+        | Event::OrgPaused(_)
+        | Event::OrgResumed(_) => {}
     }
 }

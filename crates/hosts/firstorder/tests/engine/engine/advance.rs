@@ -169,6 +169,19 @@ pub(super) fn left_first(kind: Kind) -> Advanced {
     }
 }
 
+/// Returns the answer that leaves the beginning of a card's turn `turn`, of `kind`, in session 1, since the organisation is paused.
+pub(super) fn kept_back(turn: TurnNumber, kind: Kind) -> Advanced {
+    Advanced::Left {
+        step: Step::Begin(Begin {
+            turn,
+            session: SessionNumber::FIRST,
+            kind,
+            occasion: Occasion::First,
+        }),
+        why: Unable::Paused,
+    }
+}
+
 /// Returns the time that `advanced` waits until, where it is a wait for a time.
 fn waits_until(advanced: &Advanced) -> Option<Time> {
     match advanced {

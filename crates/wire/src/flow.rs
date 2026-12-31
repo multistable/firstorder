@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's shapes: the events of a card's turns and their attempts, of its hand-on, of its pulls and of an effect of its that keeps failing, and the numbers, the amount and the ids that they name; the four calls of a pool, with the work order that a `claim` hands out; what a turn host reports, is answered, and says of the end of its attempt; the bodies of an attempt's arrivals, which the inbox holds; and the one sum of what an arrival tells, by its kind.
+//! The flow's shapes: the events of a card's turns and their attempts, of its hand-on, of its pulls and of an effect of its that keeps failing, and those of an organisation's pause; the numbers, the amount and the ids that they name; the four calls of a pool, with the work order that a `claim` hands out; what a turn host reports, is answered, and says of the end of its attempt; the bodies of an attempt's arrivals, which the inbox holds; and the one sum of what an arrival tells, by its kind.
 //!
 //! Each file holds one concept: its values, the payloads of its events, and their samples. The log's one sum of events, in [`log`](crate::log), holds each payload as a case of its own.
 
@@ -9,6 +9,7 @@ mod effect;
 mod hand;
 mod numbers;
 mod order;
+mod organisation;
 mod pool;
 mod pull;
 mod report;
@@ -27,6 +28,7 @@ pub use order::{
     ConversationStart, EarlierAttempt, OrderLimits, OrderRepository, OrderSession, OrderVersion,
     TagRunner, WorkOrder,
 };
+pub use organisation::{OrgPaused, OrgResumed};
 pub use pool::{
     Acknowledged, AttemptRef, AttemptToken, ClaimAnswer, ClaimCall, Claims, HandedClaim,
     HandedOrder, NotActive, RegisterCall, RetireCall, ReturnAnswer, ReturnCall, ReturnedLoss,

@@ -7,18 +7,19 @@ use std::sync::Mutex;
 
 use board_ports::Store as _;
 use flow_application::{
-    ClaimedAttempt, KeptPool, Pause, Pausing, Pool, Pools, Registering, Resuming, Retiring, Runner,
-    Slots, pause, register, resume, retire,
+    ClaimedAttempt, KeptPool, Pause, Pool, Pools, Registering, Retiring, Runner, Slots, register,
+    retire,
 };
 use flow_infrastructure::PostgresPools;
 use flow_ports::Failure;
 use wire::Time;
-use wire::board::ActorId;
+use wire::board::{ActorId, Seq};
 use wire::flow::{AttemptRef, HandedOrder, RunnerId};
 use wire::object::Id;
 
 pub(super) use crate::by_hand::pool;
 
+use super::offers::person;
 use super::{Both, at, micros};
 use crate::by_hand;
 
@@ -304,57 +305,42 @@ async fn the_active_runner_that_retires_leaves_its_pool_with_none_and_another_ch
     assert_eq!((again, last), (true, two));
 }
 
-/// A pause stands as it was first given, with its unit's time, until it is resumed: a second one changes nothing, and a pause is resumed once.
+/// A pause stands as it was first given, with its unit's time and the line that says so, until it is resumed: a second one changes nothing, and a pause is resumed once.
 ///
-/// Scenario: the actor 1 pauses the organisation at 5 s, and the actor 2 at 6 s, for another reason; the organisation is resumed, and resumed again.
+/// Scenario: the person 1 pauses the organisation at 5 s, for a reason, and the person 2 at 6 s, for another; the organisation is resumed, and resumed again; and the person 2 pauses it at 9 s, for no reason that they say.
 ///
 /// Expected behavior:
-/// - the first pause is answered, by the actor 1, for their reason, since 5 s;
-/// - the second is answered with the first, which stands;
-/// - resumed, the first is answered; resumed again, that the organisation is not paused.
+/// - the first pause is the person 1's, for their reason, since 5 s, by the organisation's line 1;
+/// - the second is answered with the first, which stands, and so is the resume; the second resume is answered that there was none;
+/// - the last pause is the person 2's, with no reason, by the line 3: the resume wrote the line 2, and neither the second pause nor the second resume wrote one.
 #[tokio::test]
 async fn a_pause_stands_until_it_is_resumed_and_a_second_changes_nothing() {
     let both = Both::create().await;
-    let pools = both.pools();
-    let mut answered = Vec::new();
 
-    for (seconds, actor, why) in [(5, 1, "The bill is being read."), (6, 2, "Another.")] {
-        let board = both.board(seconds);
-        let unit = board.begin().await.unwrap();
-        let by = ActorId::numbered(actor);
-        answered.push(match pause(&board, &pools, unit, by, why).await.unwrap() {
-            Pausing::Paused(unit, pause) => {
-                board.finish(unit).await.unwrap();
-                ("paused", Some(pause))
-            }
-            Pausing::Already(pause) => ("already", Some(pause)),
-        });
-    }
-    for seconds in [7, 8] {
-        let board = both.board(seconds);
-        let unit = board.begin().await.unwrap();
-        answered.push(match resume(&pools, unit).await.unwrap() {
-            Resuming::Resumed(unit, pause) => {
-                board.finish(unit).await.unwrap();
-                ("resumed", Some(pause))
-            }
-            Resuming::NotPaused => ("not paused", None),
-        });
-    }
+    let bill = Some("The bill is being read.");
+    let first = both.pauses(5, &person(1), bill).await;
+    let second = both.pauses(6, &person(2), Some("Another.")).await;
+    let resumed = [
+        both.resumes(7, &person(2), None).await,
+        both.resumes(8, &person(2), None).await,
+    ];
+    let last = both.pauses(9, &person(2), None).await;
     both.remove().await;
 
-    let first = Some(Pause {
+    let stood = Pause {
         since: at(5),
         by: ActorId::numbered(1),
-        why: "The bill is being read.".to_owned(),
-    });
-    assert_eq!(
-        answered,
-        [
-            ("paused", first.clone()),
-            ("already", first.clone()),
-            ("resumed", first),
-            ("not paused", None),
-        ]
-    );
+        why: bill.map(ToOwned::to_owned),
+        line: Seq::new(1).unwrap(),
+    };
+    assert_eq!(first, (true, stood.clone()));
+    assert_eq!(second, (false, stood.clone()));
+    assert_eq!(resumed, [Some(stood), None]);
+    let again = Pause {
+        since: at(9),
+        by: ActorId::numbered(2),
+        why: None,
+        line: Seq::new(3).unwrap(),
+    };
+    assert_eq!(last, (true, again));
 }

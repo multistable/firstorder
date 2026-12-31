@@ -46,6 +46,21 @@ fn spend(n: u64) -> Spend {
     }
 }
 
+/// Returns the attempt numbered `attempt` of a card's first turn as the store keeps it, where it is as `is` says, heard of and stopped at no time, having reported nothing.
+fn kept(attempt: AttemptNumber, is: Attempt) -> KeptAttempt {
+    KeptAttempt {
+        attempt: AttemptRef {
+            card: super::card(1),
+            turn: TurnNumber::FIRST,
+            attempt,
+        },
+        is,
+        heard: None,
+        stopped: None,
+        spent: None,
+    }
+}
+
 /// Returns the line that `happens` writes of `run`'s turn, as flow says it, given to the board.
 fn line_of(run: &Run, happens: &Happens) -> Option<TurnLine> {
     let turn = TurnNumber::FIRST;
@@ -75,30 +90,21 @@ fn line_of(run: &Run, happens: &Happens) -> Option<TurnLine> {
             turn,
             *attempt,
             Afterwards::Gone(*how),
-            Some(spend(*spent)),
+            Some(&KeptAttempt {
+                spent: Some(spend(*spent).usd_micros),
+                ..kept(*attempt, Attempt::Started)
+            }),
         )
         .map(|line| match line {
             GoneLine::Lost(lost) => TurnLine::Lost(lost),
             GoneLine::Ended(ended) => TurnLine::Ended(ended),
         }),
-        Happens::Stopped(is) => stop_line(
-            running(),
-            &KeptAttempt {
-                attempt: AttemptRef {
-                    card: super::card(1),
-                    turn,
-                    attempt: running().attempt,
-                },
-                is: *is,
-                heard: None,
-                stopped: None,
-                spent: None,
-            },
-        )
-        .map(|line| match line {
-            StopLine::Stopping(line) => TurnLine::Stopping { line, cause: None },
-            StopLine::Ended(ended) => TurnLine::Ended(ended),
-        }),
+        Happens::Stopped(is) => {
+            stop_line(running(), &kept(running().attempt, *is)).map(|line| match line {
+                StopLine::Stopping(line) => TurnLine::Stopping { line, cause: None },
+                StopLine::Ended(ended) => TurnLine::Ended(ended),
+            })
+        }
         Happens::Ends => Some(TurnLine::Ended(limit_line(running(), None))),
     }
 }

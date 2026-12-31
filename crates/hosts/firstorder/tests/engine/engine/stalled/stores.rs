@@ -357,6 +357,11 @@ impl<S: flow_ports::Attempts> flow_ports::Attempts for Stalled<S> {
         self.stall.through("offer_to", acting).await
     }
 
+    async fn pause_line(&self, unit: S::Unit) -> Result<(S::Unit, Option<Seq>), Flow> {
+        let acting = self.store.pause_line(unit);
+        self.stall.through("pause_line", acting).await
+    }
+
     async fn keep_offer(
         &self,
         unit: S::Unit,

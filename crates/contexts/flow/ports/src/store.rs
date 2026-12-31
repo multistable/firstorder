@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store's port: the fence for the engine's lease, the engine's place in the feed, and each card's due time with since when its step has failed and whether it waits for a pool, in a unit of the board's store, and the cards due by a time, read outside one.
+//! The store's port: the fence for the engine's lease, the engine's place in the feed, and each card's due time with since when its step has failed and whether it waits for a pool or for its organisation to be resumed, in a unit of the board's store, and the cards due by a time, read outside one.
 
 use std::future::Future;
 use std::num::{NonZeroU16, NonZeroU64};
@@ -143,7 +143,7 @@ pub trait Store: Send + Sync {
         card: CardId,
     ) -> impl Future<Output = Result<(Self::Unit, Option<Time>), Failure>> + Send;
 
-    /// Keeps `due` as when `card` is next due, to the microsecond, whatever it was before: none where it is due at no time. It clears since when the card has failed, since a unit keeps a due time only where the card's step succeeded; one that failed is kept by [`Store::keep_failing`]. The card waits for no pool then: one that does is kept by [`Store::await_pool`].
+    /// Keeps `due` as when `card` is next due, to the microsecond, whatever it was before: none where it is due at no time. It clears since when the card has failed, since a unit keeps a due time only where the card's step succeeded; one that failed is kept by [`Store::keep_failing`]. The card waits for no pool then, and for no resuming of its organisation: one that does is kept by [`Store::await_pool`] or by [`Store::await_resume`].
     ///
     /// # Errors
     ///
@@ -155,7 +155,7 @@ pub trait Store: Send + Sync {
         due: Option<Time>,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Keeps that the offer of `card` found no pool at `at`, and `due` as when the card is next due, each to the microsecond, and clears since when the card has failed, as [`Store::keep_due`] does: the card waits for its organisation's first pool. It is due from when the store keeps that the organisation has a pool, whichever of the two was kept first, whatever `due` says, until a call here, of [`Store::keep_due`] or of [`Store::keep_failing`] keeps the card again. [`Store::make_due`] and [`Store::mark_due`] leave it waiting, and [`Store::due_at`] answers `due` alone.
+    /// Keeps that the offer of `card` found no pool at `at`, and `due` as when the card is next due, each to the microsecond, and clears since when the card has failed, as [`Store::keep_due`] does: the card waits for its organisation's first pool. It is due from when the store keeps that the organisation has a pool, whichever of the two was kept first, whatever `due` says, until a call here, of [`Store::keep_due`], of [`Store::await_resume`] or of [`Store::keep_failing`] keeps the card again. [`Store::make_due`] and [`Store::mark_due`] leave it waiting, and [`Store::due_at`] answers `due` alone.
     ///
     /// # Errors
     ///
@@ -166,6 +166,41 @@ pub trait Store: Send + Sync {
         card: CardId,
         at: Time,
         due: Option<Time>,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Keeps that the pause of the organisation kept back the offer of `card` at `at`, and `due` as when the card is next due, each to the microsecond, and clears since when the card has failed and that it waits for a pool, as [`Store::keep_due`] does: the card waits for its organisation to be resumed. [`Store::make_resumed_due`] makes it due, until a call here, of [`Store::keep_due`], of [`Store::await_pool`] or of [`Store::keep_failing`] keeps the card again. [`Store::make_due`] and [`Store::mark_due`] leave it waiting, and [`Store::due_at`] answers `due` alone.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::await_pool`] fails.
+    fn await_resume(
+        &self,
+        unit: Self::Unit,
+        card: CardId,
+        at: Time,
+        due: Option<Time>,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Makes each card of which the store keeps an attempt, offered, claimed or leaving, due at `at`, as [`Store::make_due`] does, and no other card: those that have something to stop once the organisation is paused.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::make_due`] fails.
+    fn make_attempted_due(
+        &self,
+        unit: Self::Unit,
+        at: Time,
+    ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Makes each card that waits for its organisation to be resumed, as [`Store::await_resume`] keeps it, due at `at`, as [`Store::make_due`] does, and waiting for that no more; and no other card.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::make_due`] fails.
+    fn make_resumed_due(
+        &self,
+        unit: Self::Unit,
+        at: Time,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
     /// Returns since when the step of `card` has failed without a success, to the microsecond. None where its last step succeeded, or where nothing was kept of it.
