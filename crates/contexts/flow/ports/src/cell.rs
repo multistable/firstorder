@@ -9,7 +9,7 @@ use wire::access::OrganisationId;
 
 use crate::{Failure, Place};
 
-/// The flow's store of the whole cell, bound to no organisation: what claims, renews and gives back the engine's lease, which no organisation owns, and what reads, of every organisation of the cell at once, the engine's place and whether it holds a card or an effect that is due. It writes no organisation's place, due time or effect, and reads nothing of an organisation's but those.
+/// The flow's store of the whole cell, bound to no organisation: what claims, renews and gives back the engine's lease, which no organisation owns, and what reads, of every organisation of the cell at once, the engine's place, whether it holds a card or an effect that is due, and since when the oldest of each is. It writes no organisation's place, due time or effect, and reads nothing of an organisation's but those.
 ///
 /// Each call runs in a transaction of its own, bound to no organisation, but that [`Cell::renew`] runs a second once its first is kept: no caller hands it a unit, so that no organisation's unit claims the lease through it, and none of its reads runs inside an organisation's unit. A call that succeeds has kept what it ran, and one that fails has dropped it, but that a renewal may be kept though its call fails, as [`Cell::renew`] says, and that a connection lost while a transaction finishes leaves it unknown whether it was kept. Its reads read only what a unit kept.
 ///
