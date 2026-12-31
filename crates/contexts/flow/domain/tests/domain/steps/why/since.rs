@@ -140,8 +140,8 @@ fn waiting() -> Vec<(Card, (StateCode, Since))> {
         ),
         (never, (StateCode::StoodStill, line(10, 1))),
         (
-            Card::new(looked_at, Role::Intake),
-            (StateCode::AwaitsYes, line(30, 3)),
+            Card::new(looked_at, Role::Intake).undecided(),
+            (StateCode::AwaitsYes, line(10, 1)),
         ),
         (
             Card::new(new(), Role::Intake).taken(),
@@ -152,7 +152,7 @@ fn waiting() -> Vec<(Card, (StateCode, Since))> {
 
 /// Since when a card waits is the line (of the log) that makes it so, the nearest one, or a time that the program alone keeps where no line says it.
 ///
-/// Scenario: an hour after noon, but for the first. Steps owed: a build claimed at 40 seconds past its limit, asked about as it reaches it; an accepted card; one accepted before its pull opened; a claimed card that waits to start; an investigation that a stop ended; a card opened again; a card with two comments. Turns that run: one asked to stop, one that the store alone knows to be stopped, one whose claim lapsed and is known to have; one that ended at its limit, whose attempt was heard of no more; one offered on a card that was closed, and one claimed on a card that a person took; one offered to a pool with no runner (of a pool); a claim that the log does not have yet, of a first attempt and of a second after the first was claimed and lost. Persons': a card asked about where no engine ever had the lease (of the engine); one that waits for a yes and never moved; and one that its creator took as they created it.
+/// Scenario: an hour after noon, but for the first. Steps owed: a build claimed at 40 seconds past its limit, asked about as it reaches it; an accepted card; one accepted before its pull opened; a claimed card that waits to start; an investigation that a stop ended; a card opened again; a card with two comments. Turns that run: one asked to stop, one that the store alone knows to be stopped, one whose claim lapsed and is known to have; one that ended at its limit, whose attempt was heard of no more; one offered on a card that was closed, and one claimed on a card that a person took; one offered to a pool with no runner (of a pool); a claim that the log does not have yet, of a first attempt and of a second after the first was claimed and lost. Persons': a card asked about where no engine ever had the lease (of the engine); one that was looked at, carries no yes and never moved; and one that its creator took as they created it.
 ///
 /// Expected behavior:
 /// - each is told since the line, or the time, that is written beside it;

@@ -15,7 +15,7 @@ use wire::flow::{CardWhy, PolicyRow};
 use wire::log::Entry;
 use wire::{Code, Refusal, Time};
 
-use super::filling::situation;
+use super::filling::{situation, turns_stopped_by};
 use crate::Token;
 use crate::failure::Failure;
 
@@ -143,6 +143,7 @@ fn detail(card: &Card, judging: &Judging) -> Detail {
     Detail {
         asks: open.map(|ask| (ask.put.ask, ask.put.to.clone())).collect(),
         barred_by: barring.map(|(tag, _)| tag.clone()),
+        holds: turns_stopped_by(&judging.tags),
         card_type: card.card_type.clone(),
     }
 }

@@ -37,8 +37,12 @@ pub(crate) enum Marked {
     Moved,
     /// A person took it.
     Taken,
+    /// It was handed back to the program.
+    HandedBack,
     /// This tag was added to it.
     Tagged(TagId),
+    /// This tag was taken off it.
+    Untagged(TagId),
     /// This ask was put on it.
     Asked(AskId),
     /// A yes, a no or a duplicate link, which the platform's move follows.
@@ -109,7 +113,9 @@ impl Marks {
                 )),
             ),
             Said::Taken => (Some(Marked::Taken), None),
+            Said::HandedBack => (Some(Marked::HandedBack), None),
             Said::Tagged(tag) => (Some(Marked::Tagged(tag.clone())), None),
+            Said::Untagged(tag) => (Some(Marked::Untagged(tag.clone())), None),
             Said::Asked(ask) => (Some(Marked::Asked(*ask)), None),
             Said::Closed => (Some(Marked::Closed), None),
             Said::Reopened => (Some(Marked::Reopened), None),

@@ -9,25 +9,10 @@ use wire::Open;
 use wire::access::Kind;
 use wire::board::{Addressee, AskId, CardType, Grounds, Holder, Role, Seq, Via, Why as Code};
 use wire::flow::{Ending, Loss, Since, StateCode, WaitsOn};
-use wire::log::Event;
 
 use super::told::{CODES, TOLD, number};
-use super::{Card, NOW, building, going, heard, line, new, offered, over, took};
+use super::{Card, NOW, asked, building, going, heard, line, new, offered, over, tagged, took};
 use crate::fixtures::{Log, at, declined, kept, lost, moved, newer_end, platform, sample};
-
-/// Returns the line (of the log) that adds the tag `id`: the first sample, of that tag.
-fn tagged(id: &str) -> Event {
-    let mut line = serde_json::to_value(sample("tag.added")).unwrap();
-    line["payload"]["tag"] = json!(id);
-    serde_json::from_value(line).unwrap()
-}
-
-/// Returns the line (of the log) that puts the ask numbered `n`: the first sample, of that ask.
-fn asked(n: u128) -> Event {
-    let mut line = serde_json::to_value(sample("ask.put")).unwrap();
-    line["payload"]["ask"] = json!(AskId::numbered(n));
-    serde_json::from_value(line).unwrap()
-}
 
 /// Returns `log` with a move of the card from `from` into `to` that its agent makes, 70 seconds after noon.
 fn into(log: Log, from: Role, to: Role) -> Log {

@@ -2,18 +2,22 @@
 //! Why a card waits: the state (of a card) that is told of it, with its sentence, whom it waits on, its station, what in the policy decides it and since when.
 
 mod agree;
+mod holds;
 mod since;
 mod states;
 mod told;
+mod yes;
 
 use firstorder_flow_domain::{
     Attempt, Decided, Detail, KeptAttempt, Known, PoolHeard, Situation, Slots, Unlogged, Unsaid,
     Why, why,
 };
+use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
-use wire::board::{Role, Seq, Via};
+use wire::board::{AskId, Role, Seq, Via};
 use wire::flow::{Ending, Since};
+use wire::log::Event;
 
 use crate::fixtures::{
     Log, actor, at, claimed, created, ended, held, kept, person, sample, situation, started,
@@ -150,4 +154,28 @@ fn time(s: u32) -> Since {
 /// Returns the log `log` with a person's `card.taken` 70 seconds after noon.
 fn took(log: Log) -> Log {
     log.person(70, sample("card.taken"))
+}
+
+/// Returns the line (of the log) that adds the tag `id`: the first sample, of that tag.
+fn tagged(id: &str) -> Event {
+    of_the_tag("tag.added", id)
+}
+
+/// Returns the line (of the log) that takes the tag `id` off: the first sample, of that tag.
+fn untagged(id: &str) -> Event {
+    of_the_tag("tag.removed", id)
+}
+
+/// Returns the first sample line (of the log) of `kind`, a tag's, with the tag `id` in it.
+fn of_the_tag(kind: &str, id: &str) -> Event {
+    let mut line = serde_json::to_value(sample(kind)).unwrap();
+    line["payload"]["tag"] = json!(id);
+    serde_json::from_value(line).unwrap()
+}
+
+/// Returns the line (of the log) that puts the ask numbered `n`: the first sample, of that ask.
+fn asked(n: u128) -> Event {
+    let mut line = serde_json::to_value(sample("ask.put")).unwrap();
+    line["payload"]["ask"] = json!(AskId::numbered(n));
+    serde_json::from_value(line).unwrap()
 }

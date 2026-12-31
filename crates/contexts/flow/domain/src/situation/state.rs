@@ -15,15 +15,15 @@ pub enum CardState {
     Agent(AgentState),
     /// A person holds it.
     Taken,
-    /// The tag `paused` holds its turns.
+    /// The tag `paused` holds its turns, and `quarantined` does not.
     Paused,
     /// The tag `quarantined` holds its turns.
     Quarantined,
-    /// This tag, another of the policy's, holds its turns.
+    /// This tag, another of the policy's, holds its turns, and neither of those two does.
     HeldByTag(TagId),
     /// It is closed, was declined, and owes its reporter the telling.
     DeclineUntold,
-    /// It stands short of the gate, its news is read, and its type, or that it has none, asks a yes.
+    /// It stands short of the gate and carries no yes, its news is read, and its type, or that it has none, asks one.
     AwaitsYes,
     /// It awaits a yes, and this tag says that nobody accepts it.
     NobodyAccepts(TagId),
@@ -35,7 +35,7 @@ pub enum CardState {
     Asked(AskedOf),
     /// The program handed it on for this, and nothing new was said since.
     HandedOn(HandedOnFor),
-    /// Its last turn did its work, and nothing new was said since.
+    /// Its last turn did its work, and nothing new was said since, though it may stand short of the gate with its yes.
     NothingNew,
     /// It awaits a person's sign-off.
     AwaitsSignoff,

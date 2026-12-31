@@ -120,15 +120,15 @@ pub enum StateCode {
     Stopping,
     /// A person holds it.
     Taken,
-    /// The tag `paused` holds its turns.
+    /// The tag `paused` holds its turns, and `quarantined` does not.
     Paused,
     /// The tag `quarantined` holds its turns.
     Quarantined,
-    /// Another tag of the policy holds its turns.
+    /// Another tag of the policy holds its turns, and neither of those two does.
     HeldByTag,
     /// It was declined, and its reporter was not told yet.
     DeclineUntold,
-    /// It was looked at, and stands short of the gate, where an engineer says yes to it.
+    /// It was looked at, stands short of the gate and carries no yes, which an engineer gives it.
     AwaitsYes,
     /// It waits for a yes, and a tag of the policy says that nobody gives it one.
     NobodyAccepts,

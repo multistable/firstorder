@@ -7,14 +7,17 @@ use board_ports::Line;
 use flow_application::Advanced;
 use wire::Sample;
 use wire::access::Kind;
-use wire::board::{AskPut, CardId, CardMoved, CardTaken, Grounds, PolicyNumber, Role, Via};
-use wire::flow::{CardHandedOn, Ending, PolicyRow, StateCode, WaitsOn};
+use wire::board::{
+    AskPut, CardClosed, CardId, CardMoved, CardReopened, CardTaken, Closing, Grounds, PolicyNumber,
+    Role, Via, Why,
+};
+use wire::flow::{CardHandedOn, Ending, Occasion, PolicyRow, StateCode, TurnNumber, WaitsOn};
 use wire::log::Event;
 
 use super::{known, looked_at, tagged};
 use crate::engine::advance::{accepted, investigation, platform};
 use crate::engine::claims::begun;
-use crate::engine::line;
+use crate::engine::{at, line};
 use StateCode::{
     Asked, AwaitsSignoff, AwaitsYes, HandedOn, HeldByTag, Landing, NoYes, NobodyAccepts,
     NothingNew, Paused, PutToAPerson, Quarantined, Taken,
@@ -47,6 +50,42 @@ fn built(card: CardId, to: Option<Role>) -> Vec<Line> {
     begins.into_iter().chain(done).chain(after).collect()
 }
 
+/// Returns the lines of a card that was looked at, accepted, and moved on by the program to wait for its start; then `back`, a person's, by which it stands short of the gate again; and then of an agent's second look at it, for `occasion`.
+fn back_with_its_yes(card: CardId, back: [Event; 2], occasion: Occasion) -> Vec<Line> {
+    let on = CardMoved {
+        from: Role::Intake.into(),
+        to: Role::WaitingToStart.into(),
+        grounds: Grounds::Platform(Why::Accepted.into()),
+    };
+    let on = Line {
+        actor: platform(),
+        via: Via::Engine,
+        ..line(card, Event::CardMoved(on))
+    };
+    let again = investigation(card, Ending::Completed).map(|mut line| {
+        if let Event::TurnStarted(started) = &mut line.event {
+            started.turn = TurnNumber::FIRST.next();
+            started.occasion = occasion.into();
+        }
+        if let Event::TurnEnded(ended) = &mut line.event {
+            ended.turn = TurnNumber::FIRST.next();
+        }
+        line
+    });
+    let back = back.map(|event| line(card, event));
+    let then = [accepted(card), on].into_iter().chain(back).chain(again);
+    looked_at(card, then)
+}
+
+/// Returns a person's move of a card from `from` into `to`, by their own right.
+fn moves(from: Role, to: Role) -> Event {
+    Event::CardMoved(CardMoved {
+        from: from.into(),
+        to: to.into(),
+        grounds: Grounds::Own,
+    })
+}
+
 /// Returns the line of the program's hand-on of `card`.
 fn handed_on(card: CardId) -> Line {
     let reason = "The agent ran out of time.".to_owned();
@@ -66,7 +105,7 @@ type Scene = (
 );
 
 /// Each state of a card that only a person's act, or anyone's words, takes it out of.
-const SCENES: [Scene; 13] = [
+const SCENES: [Scene; 15] = [
     (
         Taken,
         |card| {
@@ -138,6 +177,31 @@ const SCENES: [Scene; 13] = [
     ),
     (NothingNew, |card| built(card, None), WaitsOn::Anyone, None),
     (
+        NothingNew,
+        |card| {
+            let closed = Event::CardClosed(CardClosed {
+                how: Closing::NotPlanned.into(),
+                words: None,
+            });
+            let reopened = Event::CardReopened(CardReopened {
+                reason: "It is planned after all.".to_owned(),
+            });
+            back_with_its_yes(card, [closed, reopened], Occasion::Reopened)
+        },
+        WaitsOn::Anyone,
+        None,
+    ),
+    (
+        NothingNew,
+        |card| {
+            let begun = moves(Role::WaitingToStart, Role::Working);
+            let back = moves(Role::Working, Role::WaitingForYes);
+            back_with_its_yes(card, [begun, back], Occasion::News)
+        },
+        WaitsOn::Anyone,
+        None,
+    ),
+    (
         AwaitsSignoff,
         |card| built(card, Some(Role::AwaitingSignoff)),
         WaitsOn::Engineer,
@@ -153,7 +217,7 @@ const SCENES: [Scene; 13] = [
 
 /// A card that waits for people is told so where the engine's next step of it is to wait for a line (of the log), and is told whom it waits on by their role, and by which row of the policy where one decides it.
 ///
-/// Scenario: a card is brought to each state of [`SCENES`] by its lines: taken; held by the tags `paused`, `quarantined` and `night`; looked at, with no yes; barred by the tag `frozen`; moved into working with no yes; put to a person; asking its reporter; handed on; built; and built and moved to await a sign-off, and to land. Grace asks why each waits, and the engine advances it.
+/// Scenario: a card is brought to each state of [`SCENES`] by its lines: taken; held by the tags `paused`, `quarantined` and `night`; looked at, with no yes; barred by the tag `frozen`; moved into working with no yes; put to a person; asking its reporter; handed on; built; accepted, closed as not planned, opened again and looked at, and accepted, moved back to wait for a yes and looked at, each with the yes that the board keeps; and built and moved to await a sign-off, and to land. Grace asks why each waits, and the engine advances it.
 ///
 /// Expected behavior:
 /// - each is told by the code, the role and the policy's id that stand beside its lines, the id with the number of the policy in force, the second;
@@ -181,4 +245,34 @@ async fn a_card_that_waits_for_people_is_told_so_and_the_engine_waits_for_a_line
         (code, Some(whom), policy, Advanced::Waits { until: None })
     });
     assert_eq!(seen, expected);
+}
+
+/// What is told of a card that a tag of the policy's held is so since that tag was taken off, by the policy's own word on which tags hold turns; the taking off of one that holds none changes nothing of it.
+///
+/// Scenario: a card is built, and Grace asks why it waits; `night`, whose hold stops turns, is put on it and taken off, and she asks again; then `frozen`, which holds no turns, is, and she asks once more.
+///
+/// Expected behavior:
+/// - each time nothing new has come: first since the build ended, and then, both times, since `night` was taken off.
+#[tokio::test]
+async fn a_card_is_told_as_it_stands_since_a_tag_that_held_it_was_taken_off() {
+    let (both, lease) = begun(2).await;
+    let mut program = both.read_by_grace(lease, 1).await;
+    let card = program.card_of(|card| built(card, None)).await;
+    let built = program.seconds;
+
+    let mut seen = vec![program.why(card).await];
+    program.tagged(card, "night").await;
+    program.untagged(card, "night").await;
+    let let_go = program.seconds;
+    seen.push(program.why(card).await);
+    program.tagged(card, "frozen").await;
+    program.untagged(card, "frozen").await;
+    seen.push(program.why(card).await);
+    program.both.remove().await;
+
+    let told = seen.into_iter().map(|why| (known(why.code), why.since.at));
+    assert_eq!(
+        told.collect::<Vec<_>>(),
+        [built, let_go, let_go].map(|seconds| (NothingNew, at(seconds)))
+    );
 }

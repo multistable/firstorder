@@ -191,6 +191,7 @@ proptest! {
     ///
     /// Expected behavior:
     /// - the code that is told is one of those that the table above gives the step, and `nowhere_to_run` is told where there is no pool and only there;
+    /// - no card that carries its yes is told that it waits for one, or that nobody accepts it;
     /// - since when is never after the moment of the question;
     /// - nothing is unsaid but where the log and the store are at odds.
     #[test]
@@ -207,6 +208,9 @@ proptest! {
                 if codes.contains(&StateCode::NowhereToRun) {
                     prop_assert_eq!(code == StateCode::NowhereToRun, card.unlogged.pool.is_none());
                 }
+                let awaits = [StateCode::AwaitsYes, StateCode::NobodyAccepts];
+                let decided = card.situation.decided;
+                prop_assert!(!(awaits.contains(&code) && decided == Decided::Yes));
                 prop_assert!(why.since.at <= at(NOW));
             }
             Err(unsaid) => prop_assert_eq!(unsaid, Unsaid::AtOdds),

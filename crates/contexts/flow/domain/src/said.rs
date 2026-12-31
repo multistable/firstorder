@@ -47,8 +47,12 @@ pub(crate) enum Said<'a> {
     Unlinked(&'a LinkId),
     /// A person took the card: the marks alone keep it, since the board says who holds the card.
     Taken,
+    /// The card was handed back to the program: the marks alone keep it, as they keep its taking.
+    HandedBack,
     /// This tag was added to the card: the marks alone keep it, since the board says which tags are in effect.
     Tagged(&'a TagId),
+    /// This tag was taken off the card: the marks alone keep it, as they keep its adding.
+    Untagged(&'a TagId),
     /// This ask was put on the card: the marks alone keep it, since the board says which asks are open.
     Asked(&'a AskId),
     /// Nothing of the run, nor of the marks.
@@ -82,17 +86,17 @@ impl<'a> Said<'a> {
             Event::PullClosed(closed) => Self::PullClosed(&closed.link),
             Event::LinkRemoved(removed) => Self::Unlinked(&removed.link),
             Event::CardTaken(_) => Self::Taken,
+            Event::CardHandedBack(_) => Self::HandedBack,
             Event::TagAdded(added) => Self::Tagged(&added.tag),
+            Event::TagRemoved(removed) => Self::Untagged(&removed.tag),
             Event::AskPut(put) => Self::Asked(&put.ask),
             Event::CardEdited(_)
             | Event::CardSplit(_)
-            | Event::CardHandedBack(_)
             | Event::CardAssigned(_)
             | Event::CommentAdded(_)
             | Event::CommentEdited(_)
             | Event::CommentWithdrawn(_)
             | Event::NoteAdded(_)
-            | Event::TagRemoved(_)
             | Event::LinkAdded(_)
             | Event::FileAttached(_)
             | Event::AskShown(_)

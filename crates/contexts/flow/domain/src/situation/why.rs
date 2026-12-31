@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Why a card waits: its state (of a card), its station (of a card), what in the policy decides it, and since when. It is told from the card's judgement, by the functions that the engine asks, on what the engine would read at the same moment, so that no second rule says what the engine does next.
 
+mod since;
+
 use wire::access::Kind;
-use wire::board::{Addressee, Role};
+use wire::board::{Addressee, Role, TagId};
 use wire::flow::{AttemptRef, Occasion, Since, Station};
 use wire::{Open, Time};
 
-use super::marks::{Mark, Marked};
+use super::marks::Marked;
 use super::{
-    AgentState, AskedOf, CardState, Detail, Gate, HandedOnFor, Logged, PoolHeard, Reason,
+    AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Logged, PoolHeard, Reason,
     Situation, Unlogged,
 };
 use crate::attempt::{Attempt, KeptAttempt};
-use crate::begin::unread;
-use crate::run::Follow;
 use crate::step::{JudgedStep, Judgement, Step, judge, judge_step};
 use crate::turn::{Running, Turn};
 
@@ -127,7 +127,8 @@ impl<'a> Known<'a> {
         match judge_step(judged.step, run, &self.unlogged.kept, self.now) {
             JudgedStep::AttemptStands => Ok((
                 CardState::Agent(AgentState::LastNotGone),
-                self.logged.marks.since(&[Marked::TurnEnded]).into(),
+                self.let_go(self.logged.marks.since(&[Marked::TurnEnded]))
+                    .into(),
             )),
             JudgedStep::NextUnoffered { until: _ } => match self.pool()? {
                 Some(_) => of(AgentState::AnotherCalled),
@@ -187,9 +188,9 @@ impl<'a> Known<'a> {
                     Open::Unknown(_) => Unsaid::Newer,
                 });
             }
-            Reason::TurnsHeld => match self.situation.turns_held_by.first() {
-                Some(tag) if tag.as_str() == PAUSED => CardState::Paused,
+            Reason::TurnsHeld => match self.hold() {
                 Some(tag) if tag.as_str() == QUARANTINED => CardState::Quarantined,
+                Some(tag) if tag.as_str() == PAUSED => CardState::Paused,
                 Some(tag) => CardState::HeldByTag(tag.clone()),
                 None => return Err(Unsaid::AtOdds),
             },
@@ -205,6 +206,15 @@ impl<'a> Known<'a> {
             | Reason::TurnOwed => CardState::NextStepOwed,
         };
         Ok((state, since))
+    }
+
+    /// Returns the tag that is told of those that hold the card's turns: `quarantined` first, then `paused`, whose sentences say until when no agent works on the card and stay true while another tag holds it too; and else the first by its id, whose sentence says that one can work on it again once that tag is off.
+    fn hold(&self) -> Option<&'a TagId> {
+        let holds = &self.situation.turns_held_by;
+        [QUARANTINED, PAUSED]
+            .into_iter()
+            .find_map(|id| holds.iter().find(|tag| tag.as_str() == id))
+            .or_else(|| holds.first())
     }
 
     /// Returns the state (of a card) of one whose turn is going, by where its attempt is as the store keeps it: a claim that the engine has not taken yet is one already, since its agent starts.
@@ -248,7 +258,7 @@ impl<'a> Known<'a> {
         Ok((CardState::Agent(AgentState::GoneQuiet), only(heard)))
     }
 
-    /// Returns the state (of a card) of one that nothing owes a turn: what it asks a person, whom it was handed on to, or what its role waits for, and since when, which `since` says where nothing nearer does.
+    /// Returns the state (of a card) of one that nothing owes a turn: what it asks a person, whom it was handed on to, or what its role waits for, and since when, which `since` says where nothing nearer does. One that carries its yes waits for none, though it stands short of the gate, as one does that was opened again or moved back: the board keeps a yes there.
     fn settled(&self, since: Since) -> Result<(CardState, Since), Unsaid> {
         let marks = &self.logged.marks;
         let first_ask =
@@ -260,26 +270,26 @@ impl<'a> Known<'a> {
                 Open::Known(Addressee::Everyone | Addressee::DuplicateReporters) => AskedOf::Anyone,
                 Open::Unknown(_) => return Err(Unsaid::Newer),
             };
-            let put = marks.since(&[Marked::Asked(*ask)]);
+            let put = self.let_go(marks.since(&[Marked::Asked(*ask)]));
             return Ok((CardState::Asked(whom), put.into()));
         }
         if let Some(on) = self.handed_on() {
-            let handed = marks.since(&[Marked::HandedOn]);
+            let handed = self.let_go(marks.since(&[Marked::HandedOn]));
             return Ok((CardState::HandedOn(on), handed.into()));
         }
-        let moved = marks.last(&Marked::Moved).map(Since::from);
         match &self.situation.role {
-            Open::Known(Role::Intake | Role::WaitingForYes) => match self.situation.gate {
-                Gate::Gated | Gate::Untyped => match &self.detail.barred_by {
-                    Some(tag) => {
-                        let tagged = marks.since(&[Marked::Tagged(tag.clone())]);
-                        Ok((CardState::NobodyAccepts(tag.clone()), tagged.into()))
+            Open::Known(Role::Intake | Role::WaitingForYes) => {
+                match (self.situation.gate, self.situation.decided) {
+                    (Gate::Gated | Gate::Untyped, Decided::Awaited | Decided::No) => {
+                        Ok(self.awaits_yes())
                     }
-                    None => Ok((CardState::AwaitsYes, moved.unwrap_or(since))),
-                },
-                Gate::Ungated => Ok((CardState::NothingNew, since)),
-            },
-            Open::Known(Role::Landing) => Ok((CardState::Landing, moved.unwrap_or(since))),
+                    (Gate::Gated | Gate::Untyped, Decided::Yes)
+                    | (Gate::Ungated, Decided::Awaited | Decided::Yes | Decided::No) => {
+                        Ok((CardState::NothingNew, since))
+                    }
+                }
+            }
+            Open::Known(Role::Landing) => Ok((CardState::Landing, self.entered().into())),
             // The last three give their cards a reason of their own, or none is told of them.
             Open::Known(
                 Role::WaitingToStart
@@ -290,6 +300,18 @@ impl<'a> Known<'a> {
                 | Role::Dropped,
             ) => Ok((CardState::NothingNew, since)),
             Open::Unknown(_) => Err(Unsaid::Newer),
+        }
+    }
+
+    /// Returns the state (of a card) of one that waits for a yes, and since when: that it does, since it entered its column, or that a tag says that nobody accepts it, since that tag was put on it.
+    fn awaits_yes(&self) -> (CardState, Since) {
+        match &self.detail.barred_by {
+            Some(tag) => {
+                let tagged = self.logged.marks.since(&[Marked::Tagged(tag.clone())]);
+                let since = self.let_go(tagged).into();
+                (CardState::NobodyAccepts(tag.clone()), since)
+            }
+            None => (CardState::AwaitsYes, self.entered().into()),
         }
     }
 
@@ -404,91 +426,6 @@ impl<'a> Known<'a> {
             | CardState::StoodStill
             | CardState::NextStepOwed
             | CardState::Closed => None,
-        }
-    }
-
-    /// Returns since when the card is as `judged` says: the line (of the log) that its reason rests on, or, of a turn past its limit (of a turn), that limit, which no line says.
-    fn since(&self, judged: &Judgement) -> Since {
-        let last = |what: &[Marked]| self.logged.marks.since(what).into();
-        match judged.reason {
-            Reason::LimitReached => {
-                let limit = self.turn().and_then(Running::limit);
-                limit.map_or_else(|| last(&[Marked::TurnStarted]), only)
-            }
-            Reason::Closed => last(&[Marked::Closed, Marked::Moved]),
-            Reason::HeldByAPerson => last(&[Marked::Taken]),
-            Reason::TurnsHeld => match self.situation.turns_held_by.first() {
-                Some(tag) => last(&[Marked::Tagged(tag.clone())]),
-                None => last(&[Marked::Moved]),
-            },
-            Reason::TurnClaimed => last(&[Marked::AttemptClaimed]),
-            Reason::TurnGoing => last(&[Marked::TurnStarted, Marked::AttemptLost]),
-            Reason::TurnStopping => last(&[Marked::TurnStopping]),
-            Reason::HandOnOwed | Reason::NothingNew => last(&[Marked::TurnEnded]),
-            Reason::MoveOwed => last(&[self.called_for(judged.step)]),
-            Reason::TurnOwed | Reason::NewsGathers => match judged.step {
-                Step::Begin(begin) => self.owed_by(begin.occasion).into(),
-                Step::Stop {
-                    turn: _,
-                    attempt: _,
-                }
-                | Step::End {
-                    turn: _,
-                    attempt: _,
-                }
-                | Step::HandOn { turn: _ }
-                | Step::Move { to: _, why: _ }
-                | Step::Wait { until: _ }
-                | Step::Retire => self.news().into(),
-            },
-            Reason::HeldByNobody
-            | Reason::NoYes
-            | Reason::NeedsAPerson
-            | Reason::AwaitsSignoff
-            | Reason::RoleGivesNoTurn => last(&[Marked::Moved]),
-        }
-    }
-
-    /// Returns which of its lines (of the log) call for the platform's move `step`: a decision's, or a pull's.
-    fn called_for(&self, step: Step) -> Marked {
-        let decided = self.logged.run.follows.decided().map(Follow::why);
-        match step {
-            Step::Move { to: _, why } if decided == Some(why) => Marked::Decided,
-            Step::Move { to: _, why: _ }
-            | Step::Begin(_)
-            | Step::Stop {
-                turn: _,
-                attempt: _,
-            }
-            | Step::End {
-                turn: _,
-                attempt: _,
-            }
-            | Step::HandOn { turn: _ }
-            | Step::Wait { until: _ }
-            | Step::Retire => Marked::Pulled,
-        }
-    }
-
-    /// Returns the first line (of the log) of news that the card's session has not read, else the end of its last turn.
-    fn news(&self) -> Mark {
-        unread(&self.logged.run, self.situation).map_or_else(
-            || self.logged.marks.since(&[Marked::TurnEnded]),
-            |wake| Mark {
-                seq: wake.seq,
-                at: wake.at,
-            },
-        )
-    }
-
-    /// Returns the line (of the log) that owes the card a turn for `occasion`: the no, the move or the opening again that calls for it, or, where the last turn ended later, that end, which owes a stopped turn again; or the first news that its session has not read.
-    fn owed_by(&self, occasion: Occasion) -> Mark {
-        let marks = &self.logged.marks;
-        match occasion {
-            Occasion::Declined => marks.since(&[Marked::Declined]),
-            Occasion::First => marks.since(&[Marked::Moved, Marked::TurnEnded]),
-            Occasion::Reopened => marks.since(&[Marked::Reopened, Marked::TurnEnded]),
-            Occasion::News => self.news(),
         }
     }
 }
