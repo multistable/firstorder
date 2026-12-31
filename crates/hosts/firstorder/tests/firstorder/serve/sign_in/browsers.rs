@@ -8,6 +8,7 @@ use access_api::{BACK, LOGIN};
 use access_application::{SignInSecret, SignIns as _, signed_in_as};
 use access_infrastructure::bound;
 use access_infrastructure::testing::issuer::{CLIENT, Signer, StandIn};
+use board_application::keep_policy_files;
 use board_infrastructure::PostgresStore;
 use board_ports::Store as _;
 use cli::LOG_VARIABLE;
@@ -55,6 +56,11 @@ pub(super) struct Cell {
 impl Cell {
     /// Returns the program, for the test `name`, which serves `acme`, whose first admin was invited, is told of a stand-in for an issuer, and logs all that it can.
     pub(super) async fn of(name: &str) -> Self {
+        Self::logging(name, "trace").await
+    }
+
+    /// Returns the program as [`Self::of`] does, but that it logs what is of `level` alone. All that it writes is read as it stops, so one that is asked much must write little: once it has written more than a pipe holds, it waits, and answers nobody.
+    pub(super) async fn logging(name: &str, level: &str) -> Self {
         let (test, admin, folder) = created(name).await;
         let path = folder.join("code");
         let (exit, answer) = invites(&test, &["acme"], &path);
@@ -66,7 +72,7 @@ impl Cell {
         command
             .args(["--issuer", &issuer, "--client", CLIENT])
             .args(["--public-address", PUBLIC])
-            .env(LOG_VARIABLE, "trace");
+            .env(LOG_VARIABLE, level);
         let (running, listen) = started(&mut command);
         Self {
             test: Some(test),
@@ -80,9 +86,15 @@ impl Cell {
     }
 
     /// Returns the program's database bound to `acme`.
-    fn bound(&self) -> Bound {
+    pub(super) fn bound(&self) -> Bound {
         let test = self.test.as_ref().unwrap();
         bound(test.database().clone(), &acme())
+    }
+
+    /// Puts `policy` in force in `acme`, each of its files by its name.
+    pub(super) async fn is_under(&self, policy: &BTreeMap<String, String>) {
+        let store = PostgresStore::new(self.bound());
+        keep_policy_files(&store, policy).await.unwrap();
     }
 
     /// Removes the program's database, which runs on without it.
