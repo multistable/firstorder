@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Law 22: when a claim lapses, and when a turn reaches its limit, counted from its first claim and never from when it was offered; and the first row of law 6's table, by which a turn ends at its limit.
 
-use firstorder_flow_domain::{Running, Step, Turn, lapses_at, next_step};
+use firstorder_flow_domain::{Running, Step, Turn, lapses_at};
 use proptest::prelude::*;
 use wire::access::Kind;
 use wire::board::{Role, Via};
@@ -9,7 +9,7 @@ use wire::flow::Loss;
 use wire::log::Event;
 
 use crate::fixtures::{
-    Log, at, attempt, claimed, folded, lost, situation, started, stopping, turn,
+    Log, at, attempt, claimed, folded, lost, next_step, situation, started, stopping, turn,
 };
 
 /// Returns the turn that runs after `events`.
