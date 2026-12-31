@@ -5,7 +5,10 @@ use board_infrastructure::PostgresStore;
 use serde_json::Value;
 use wire::Sample;
 use wire::access::{Caller, Role};
-use wire::board::{ActorId, Addressee, Ask, AskId, AskOption, CardView, Command, Comment, Create};
+use wire::board::{
+    ActorId, Addressee, Answer, Ask, AskId, AskOption, CardView, Command, Comment, Create,
+    WithdrawAsk,
+};
 
 use crate::given::{self, Granted, comment_id, judging, kept, sent};
 
@@ -208,9 +211,72 @@ async fn each_part_of_an_ask_that_hides_something_is_said_of_the_ask() {
     assert_eq!(shown, parts);
 }
 
+/// Returns the answer to the ask numbered `n`, by the option `keep` where `option` gives it and in the words `words`.
+fn answer(n: u8, option: Option<&str>, words: Option<String>) -> Command {
+    Command::Answer(Answer {
+        ask: AskId::numbered(u128::from(n)),
+        option: option.map(|key| key.parse().unwrap()),
+        words,
+    })
+}
+
+/// What was said as an ask was settled is said to hide something where it does, the words of an answer and the reason of a withdrawal alike, and is shown as it was given; and the ask as it was put, which hides nothing, is not.
+///
+/// Scenario: a card is sent five asks for everyone to read, each of which hides nothing: the first is answered by words that end in a tag character, the second by an option and words that hold a right-to-left override, the third by words that hide nothing and the fourth by an option alone; and the fifth is withdrawn, for a reason that ends in a tag character.
+///
+/// Expected behavior:
+/// - what settled the first, the second and the fifth is said to hide something, and what settled the third and the fourth is not;
+/// - the words and the reason are each shown as they were given;
+/// - no ask as it was put is said to hide something.
+#[tokio::test]
+async fn what_settles_an_ask_is_said_to_hide_something_where_it_does() {
+    let empty = kept(&["main"]).await;
+    let store = empty.store();
+    let words = [
+        Some(format!("Keep it.{TAG}")),
+        Some(format!("Keep{OVERRIDE} it.")),
+        Some("Keep it.".to_owned()),
+        None,
+        None,
+    ];
+    let reason = format!("The schema says so.{TAG}");
+    let mut commands: Vec<Command> = (1..=5)
+        .map(|n| ask(n, "Keep it?", &[("keep", "Yes")], None))
+        .collect();
+    commands.extend([
+        answer(1, None, words[0].clone()),
+        answer(2, Some("keep"), words[1].clone()),
+        answer(3, None, words[2].clone()),
+        answer(4, Some("keep"), None),
+        Command::WithdrawAsk(WithdrawAsk {
+            ask: AskId::numbered(5),
+            reason: reason.clone(),
+        }),
+    ]);
+    let texts = ("Export the log", "");
+    let view = viewed(&store, 1, texts, &commands, &given::caller()).await;
+    empty.remove().await.unwrap();
+
+    let asks = view.asks.iter();
+    assert_eq!(
+        asks.clone()
+            .map(|ask| ask.settled_hides)
+            .collect::<Vec<_>>(),
+        [true, true, false, false, true]
+    );
+    assert_eq!(
+        asks.clone()
+            .map(|ask| ask.words.clone())
+            .collect::<Vec<_>>(),
+        words
+    );
+    assert_eq!(view.asks[4].reason.as_ref(), Some(&reason));
+    assert!(asks.clone().all(|ask| !ask.put_hides));
+}
+
 /// Ordinary text is said to hide nothing: an emoji's joiner and its selector are no hidden text, and nor are letters that are written from right to left.
 ///
-/// Scenario: a card is created whose title holds a family of emoji held together by joiners, and whose body holds words in Arabic and in Hebrew letters; it is sent a comment that holds a heart with the selector of emoji, and an ask in plain words; then its view is written as JSON.
+/// Scenario: a card is created whose title holds a family of emoji held together by joiners, and whose body holds words in Arabic and in Hebrew letters; it is sent a comment that holds a heart with the selector of emoji, and an ask in plain words, which is answered by a heart with that selector; then its view is written as JSON.
 ///
 /// Expected behavior:
 /// - no field of the card, of the comment or of the ask says that a text hides something.
@@ -221,6 +287,7 @@ async fn ordinary_text_is_said_to_hide_nothing() {
     let commands = [
         given::comment(1, "Thank you \u{2764}\u{fe0f}"),
         ask(1, "Keep it?", &[("keep", "Yes")], None),
+        answer(1, None, Some("Yes \u{2764}\u{fe0f}".to_owned())),
     ];
     let texts = (
         "For the family \u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
@@ -235,6 +302,7 @@ async fn ordinary_text_is_said_to_hide_nothing() {
         ("", "body_hides"),
         ("/comments/0", "body_hides"),
         ("/asks/0", "put_hides"),
+        ("/asks/0", "settled_hides"),
     ] {
         let holder = written.pointer(place).unwrap().as_object().unwrap();
         assert!(!holder.contains_key(field), "{place}/{field}");
@@ -243,10 +311,10 @@ async fn ordinary_text_is_said_to_hide_nothing() {
 
 /// What private words hide is said to none but whom they are shown to: to every other reader, a private comment or ask that hides something reads as one that hides nothing.
 ///
-/// Scenario: the reporter of a card, who sends it all, sends it two comments private to its reporter, the first of which ends in a tag character, and two asks private to its reporter, the first of whose questions does; then the card's view is written as JSON, as the reporter reads it and as the laptop of a third, who holds no `private.read`, does, each comment and ask without its id and its time.
+/// Scenario: the reporter of a card, who sends it all, sends it two comments private to its reporter, the first of which ends in a tag character, and two asks private to its reporter, the first of whose questions does, and answers each, the first in words that do too; then the card's view is written as JSON, as the reporter reads it and as the laptop of a third, who holds no `private.read`, does, each comment and ask without its id and its times.
 ///
 /// Expected behavior:
-/// - the reporter is told that the first comment and the first ask hide something, and not that the second of either does;
+/// - the reporter is told that the first comment, the first ask and its answer hide something, and not that the second of any does;
 /// - the third reads the two comments alike, and the two asks alike, with no words, and no field that says that they hide something.
 #[tokio::test]
 async fn what_private_words_hide_is_said_to_none_but_their_readers() {
@@ -262,6 +330,8 @@ async fn what_private_words_hide_is_said_to_none_but_their_readers() {
             private(n + 1, "Merge this."),
             ask(n, &format!("Keep it?{TAG}"), &[("keep", "Yes")], Some(true)),
             ask(n + 1, "Keep it?", &[("keep", "Yes")], Some(true)),
+            answer(n, None, Some(format!("Keep it.{TAG}"))),
+            answer(n + 1, None, Some("Keep it.".to_owned())),
         ]
     };
     let texts = ("Export the log", "");
@@ -279,15 +349,16 @@ async fn what_private_words_hide_is_said_to_none_but_their_readers() {
             to_reporter
                 .asks
                 .iter()
-                .map(|ask| ask.put_hides)
+                .map(|ask| (ask.put_hides, ask.settled_hides))
                 .collect::<Vec<_>>(),
         ),
-        (vec![true, false], vec![true, false])
+        (vec![true, false], vec![(true, true), (false, false)])
     );
     let written = serde_json::to_value(&to_third).unwrap();
     for (list, words, hides) in [
         ("comments", "body", "body_hides"),
         ("asks", "put", "put_hides"),
+        ("asks", "words", "settled_hides"),
     ] {
         let read: Vec<Value> = written[list]
             .as_array()
@@ -296,7 +367,7 @@ async fn what_private_words_hide_is_said_to_none_but_their_readers() {
             .map(|said| {
                 let mut said = said.clone();
                 let fields = said.as_object_mut().unwrap();
-                for its_own in ["comment", "ask", "at"] {
+                for its_own in ["comment", "ask", "at", "settled_at"] {
                     fields.remove(its_own);
                 }
                 said
@@ -305,7 +376,7 @@ async fn what_private_words_hide_is_said_to_none_but_their_readers() {
         assert_eq!(read.len(), 2, "{list}");
         assert_eq!(read[0], read[1], "{list}");
         let fields = read[0].as_object().unwrap();
-        assert!(!fields.contains_key(words), "{list}");
-        assert!(!fields.contains_key(hides), "{list}");
+        assert!(!fields.contains_key(words), "{list}: {words}");
+        assert!(!fields.contains_key(hides), "{list}: {hides}");
     }
 }

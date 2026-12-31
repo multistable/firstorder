@@ -116,14 +116,15 @@ async fn the_asks_that_wait_are_listed_a_page_at_a_time_until_each_is_answered()
     assert_eq!(said(&settled.1), json!([[twelve], 1, ["fo"], null]));
 }
 
-/// The program lists what waits for whom it runs as, lists the next page by the line that it offers, and shows one ask whole, with the line that answers it.
+/// The program lists what waits for whom it runs as, lists the next page by the line that it offers, and shows one ask whole, with the line that answers it, and then with what was answered.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; its first admin creates the card 1 on `fo`, and puts on it the asks 11 and 12, each to its reporter; the built program's `ask list` runs with `--limit 1`, and then the one line that it offers does; and `ask show` runs with the card's key and the ask 11, and then the line that it offers, with words.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; its first admin creates the card 1 on `fo`, and puts on it the asks 11 and 12, each to its reporter; the built program's `ask list` runs with `--limit 1`, and then the one line that it offers does; and `ask show` runs with the card's key and the ask 11, then the line that it offers, with words, and then `ask show` again.
 ///
 /// Expected behavior:
 /// - the first lists 11, exit 0, and offers one line, which lists 12, exit 0, and offers nothing;
-/// - the ask shown is one that its contract admits: 11, with the need that no list tells, exit 0;
-/// - the line that it offers answers the ask, exit 0.
+/// - the ask shown is one that its contract admits: 11, with the need that no list tells, and no answer, exit 0;
+/// - the line that it offers answers the ask, exit 0;
+/// - the ask shown again is one that its contract admits too, exit 0: answered, by the one who asked it, at a time that it says, in the words of the answer.
 #[tokio::test]
 async fn the_program_lists_the_asks_that_wait_and_shows_one_with_the_line_that_answers_it() {
     let test = fresh().await;
@@ -146,28 +147,38 @@ async fn the_program_lists_the_asks_that_wait_and_shows_one_with_the_line_that_a
 
     let first = commanded(&server, &["ask", "list", "--limit", "1"]);
     let second = run(&offered(&first.1));
-    let shown = commanded(&server, &["ask", "show", "FO-1", "--ask", &id(11)]);
+    let show = || commanded(&server, &["ask", "show", "FO-1", "--ask", &id(11)]);
+    let shown = show();
     let mut answering = offered(&shown.1);
     if let Some(words) = answering.last_mut() {
         "Yes.".clone_into(words);
     }
     let answered = run(&answering);
+    let settled = show();
     drop(server);
     test.remove().await.unwrap();
 
-    let exits = [&first, &second, &shown, &answered].map(|(exit, _)| *exit);
-    assert_eq!(exits, [Some(0); 4], "{} {}", shown.1, answered.1);
+    let exits = [&first, &second, &shown, &answered, &settled].map(|(exit, _)| *exit);
+    assert_eq!(exits, [Some(0); 5], "{} {}", shown.1, answered.1);
     assert_eq!(said(&first.1)[0], json!(["Question 11?"]));
     assert_eq!(first.1["next_actions"].as_array().map(Vec::len), Some(1));
     assert_eq!(said(&second.1)[0], json!(["Question 12?"]));
     assert_eq!(second.1["next_actions"], json!([]));
-    assert!(admitted(ASK_VIEW, &shown.1), "{}", shown.1);
+    for (_, said) in [&shown, &settled] {
+        assert!(admitted(ASK_VIEW, said), "{said}");
+    }
     let ask = &shown.1["result"];
     assert_eq!(
-        (&ask["ask"], &ask["put"]["need"]),
-        (&json!(id(11)), &json!("product_decision"))
+        (&ask["ask"], &ask["put"]["need"], &ask["words"]),
+        (&json!(id(11)), &json!("product_decision"), &Value::Null)
     );
     assert_eq!(answered.1["command"], "firstorder card answer");
+    let told = &settled.1["result"];
+    assert_eq!(
+        (&told["settled"], &told["settled_by"], &told["words"]),
+        (&json!("answered"), &ask["asker"], &json!("Yes."))
+    );
+    assert!(told["settled_at"].is_string(), "{told}");
 }
 
 /// A query that the list of asks does not read is refused with what it holds, a person's name among them, since the list is the caller's own.

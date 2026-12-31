@@ -16,7 +16,7 @@ use crate::words::{Form, Given, Place, Places, Unread};
 /// One ask, whole.
 pub(crate) const ASK_SHOW: Command = Command {
     words: "ask show",
-    says: "Show one ask whole, the one of `--ask`, by its id, on the card named after these words, by its id or the card's key: whom it is for, who asked it, its question and its options, unless they are private and you may not read them, what the asker needs and whether the card waits on it, when it was shown, and how it was settled.",
+    says: "Show one ask whole, the one of `--ask`, by its id, on the card named after these words, by its id or the card's key: whom it is for, who asked it, its question and its options, unless they are private and you may not read them, what the asker needs and whether the card waits on it, when it was shown, and, once it is settled, how, by whom and when, with the option and the words that answered it or why it was withdrawn, unless those are private and you may not read them.",
     effect: Effect::Reads,
     reversible: true,
     external: false,

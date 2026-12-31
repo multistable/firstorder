@@ -23,7 +23,7 @@ use crate::served_engine::due_long_ago;
 
 /// The server prints no token and no words of a request, at its most talkative level, whether it answers the request or refuses it.
 ///
-/// Scenario: a test database is brought to the program's tables with a card due long ago that the board does not hold, so that the engine writes a log line; the program's front serves on it, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, and a token of the reporter's that has ended is kept; the card 1 is created by the first token with a title of marked words, read, and sent a comment of marked words; then are refused: a comment whose body is no JSON, and one whose body is JSON of another shape, each of marked words; a command whose name is a marked word; a read whose `{card}` is a marked word, and a comment to a `{card}` that is another; a read by a made-up token, and one by the ended token; reads, and comments, whose `{card}` is the made-up token, and the ended one; and reads whose `{org}` is the made-up token, the ended one, and a marked word; both are stopped.
+/// Scenario: a test database is brought to the program's tables with a card due long ago that the board does not hold, so that the engine writes a log line; the program's front serves on it, and its engine beats beside, each with `FIRSTORDER_LOG` at `trace`, every line of the program's own targets, and a token of the reporter's that has ended is kept; the card 1 is created by the first token with a title of marked words, read, and sent a comment of marked words; two asks of marked words are put on it, of which one is answered in marked words and the other withdrawn for a reason of marked words, and it is read again, with the answer and the reason in what is answered; then are refused: a comment whose body is no JSON, and one whose body is JSON of another shape, each of marked words; a command whose name is a marked word; a read whose `{card}` is a marked word, and a comment to a `{card}` that is another; a read by a made-up token, and one by the ended token; reads, and comments, whose `{card}` is the made-up token, and the ended one; and reads whose `{org}` is the made-up token, the ended one, and a marked word; both are stopped.
 ///
 /// Expected behavior:
 /// - neither stream of either holds the first token, the made-up one, the ended one, or any marked word;
@@ -58,11 +58,13 @@ async fn the_server_prints_no_token_and_no_words() {
         &pairs(&by(&token, Some("comment-1"))),
         &json!({ "comment": "00000000-0000-4000-8000-0000000000c1", "body": "Okapiwords in the comment." }).to_string(),
     );
+    let settled = settled(listen, &token);
     refused(listen, &token, &[made_up.as_str(), ended.as_str()]);
     let Served { running, .. } = server;
     let [front, engine] = [running, engine].map(printed);
     test.remove().await.unwrap();
 
+    assert_eq!(settled, ["Pangolinwords", "Kinkajouwords"]);
     let printed = [front.concat(), engine.concat()].concat();
     for secret in [
         token.as_str(),
@@ -70,6 +72,9 @@ async fn the_server_prints_no_token_and_no_words() {
         ended.as_str(),
         "Tapirwords",
         "Okapiwords",
+        "Aardvarkwords",
+        "Pangolinwords",
+        "Kinkajouwords",
         "Zebuwords",
         "Zorillawords",
         "Quokkawords",
@@ -87,6 +92,43 @@ async fn the_server_prints_no_token_and_no_words() {
     let errors = [front_errors, engine_errors].concat();
     let lines: Vec<Value> = errors.lines().map(logged).collect();
     assert!(lines.iter().all(ours), "{printed}");
+}
+
+/// Puts two asks of marked words on the card by `token`, answers the first in marked words and withdraws the second for a reason of marked words, and returns the words and the reason as a read of the card then answers them.
+fn settled(listen: SocketAddr, token: &str) -> [Value; 2] {
+    let id = |n: u8| format!("00000000-0000-4000-8000-0000000000a{n}");
+    let ask = |n: u8| {
+        json!({
+            "ask": id(n),
+            "kind": "question",
+            "to": "reporter",
+            "question": "Aardvarkwords in the question?",
+            "options": [],
+            "need": "product_decision",
+        })
+    };
+    for (key, name, args) in [
+        ("ask-1", "ask", ask(1)),
+        ("ask-2", "ask", ask(2)),
+        (
+            "answer-1",
+            "answer",
+            json!({"ask": id(1), "words": "Pangolinwords"}),
+        ),
+        (
+            "withdraw-1",
+            "withdraw-ask",
+            json!({"ask": id(2), "reason": "Kinkajouwords"}),
+        ),
+    ] {
+        let path = format!("/v1/orgs/local/cards/{CARD}/{name}");
+        let headers = by(token, Some(key));
+        let (status, answer) = http(listen, "POST", &path, &pairs(&headers), &args.to_string());
+        assert_eq!(status, 200, "{answer}");
+    }
+    let view = read(listen, token, CARD).1;
+    let asks = &view["result"]["asks"];
+    [asks[0]["words"].clone(), asks[1]["reason"].clone()]
 }
 
 /// Tells the program that `running` runs to end, and returns what it printed, on standard output and on standard error.
