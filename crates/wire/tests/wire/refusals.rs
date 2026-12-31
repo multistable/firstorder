@@ -422,6 +422,8 @@ fn each_contract_refers_to_the_one_refusal() {
         [
             "contracts/describe.json",
             "contracts/listing.json",
+            "contracts/skill-show.json",
+            "contracts/skill-install.json",
             "contracts/dev-cases.json",
             "contracts/dev-read.json",
             "contracts/policy-check.json",

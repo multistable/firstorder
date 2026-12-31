@@ -9,6 +9,12 @@ pub(crate) const DESCRIBE: &str = include_str!("../../../../contracts/describe.j
 /// The schema of what the bare program and a group (of commands) alone answer, as the repository holds it.
 pub(crate) const LISTING: &str = include_str!("../../../../contracts/listing.json");
 
+/// The schema of `skill show`, as the repository holds it.
+pub(crate) const SKILL_SHOW: &str = include_str!("../../../../contracts/skill-show.json");
+
+/// The schema of `skill install`, as the repository holds it.
+pub(crate) const SKILL_INSTALL: &str = include_str!("../../../../contracts/skill-install.json");
+
 /// The schema of `dev cases`, as the repository holds it.
 pub(crate) const DEV_CASES: &str = include_str!("../../../../contracts/dev-cases.json");
 

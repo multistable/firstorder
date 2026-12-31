@@ -11,6 +11,8 @@ use crate::contracts::{EVENTS, SERVE_SAYINGS, admits, definition, schema};
 const CLOSED: &[(&str, &[&str])] = &[
     ("contracts/describe.json", &["Envelope"]),
     ("contracts/listing.json", &["Envelope"]),
+    ("contracts/skill-show.json", &["Envelope"]),
+    ("contracts/skill-install.json", &["Envelope"]),
     ("contracts/dev-cases.json", &["Envelope", "CaseAnswer"]),
     (
         "contracts/dev-read.json",
@@ -144,6 +146,8 @@ fn each_set_that_may_grow_is_open_in_every_contract() {
         [
             ("contracts/describe.json", 4),
             ("contracts/listing.json", 0),
+            ("contracts/skill-show.json", 0),
+            ("contracts/skill-install.json", 0),
             ("contracts/dev-cases.json", 0),
             ("contracts/dev-read.json", 1),
             ("contracts/events.json", 22),

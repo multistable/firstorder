@@ -20,7 +20,8 @@ use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, PolicyWhole};
 use crate::{
-    CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Saying, Served, Up,
+    CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Saying, Served,
+    SkillInstalled, SkillShown, Up,
 };
 
 mod api;
@@ -69,14 +70,13 @@ pub fn generated() -> Vec<Generated> {
             text: written(said(schema::<Envelope<Description>>(), KEPT)),
         },
         Generated::of("contracts/listing.json", answered::<Listing>()),
+        Generated::of("contracts/skill-show.json", answered::<SkillShown>()),
+        Generated::of("contracts/skill-install.json", answered::<SkillInstalled>()),
         Generated {
             path: "contracts/dev-cases.json",
             text: written(said(schema::<Envelope<CaseAnswers>>(), KEPT)),
         },
-        Generated {
-            path: "contracts/dev-read.json",
-            text: written(found()),
-        },
+        Generated::of("contracts/dev-read.json", found()),
         Generated {
             path: "contracts/events.json",
             text: written(entries()),

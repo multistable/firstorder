@@ -1410,8 +1410,10 @@ dependencies = [
  "firstorder-cli",
  "firstorder-client",
  "firstorder-wire",
+ "hex",
  "serde",
  "serde_json",
+ "sha2 0.11.3",
  "strsim",
 ]
 

@@ -19,6 +19,7 @@ use crate::permission::PERMISSION_LIST;
 use crate::policy::show::POLICY_SHOW;
 use crate::serve::ListenFlag;
 use crate::serving::up::UP;
+use crate::skill::{install::SKILL_INSTALL, show::SKILL_SHOW};
 use crate::words::{Flag, Form, Given, Place, Places, Takes, Values, Written};
 use crate::{card, cases, describe, policy, read, replay, serve};
 
@@ -186,6 +187,8 @@ pub const COMMANDS: &[Command] = &[
     PERMISSION_LIST,
     POLICY_CHECK,
     POLICY_SHOW,
+    SKILL_SHOW,
+    SKILL_INSTALL,
     SERVE,
     UP,
     FEED,
