@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // This product's own, beside kinegraph's tests (ORIGIN.md). How the render takes the pictures of a
-// board where the browser gives them, refuses one once, or refuses one twice, and what it does of any
-// other failure. A stand-in answers for the page, and no browser starts.
+// board where the browser gives them, refuses one once, or refuses one at every asking, and what it
+// does of any other failure. A stand-in answers for the page, and no browser starts.
 import { expect, test } from "vitest";
 
 import { Refused } from "../../src/browser/camera.ts";
 import { pictured } from "../../src/render/picture.ts";
-import { camera, REFUSAL } from "../helpers/camera.ts";
+import { camera, REFUSAL, refusals } from "../helpers/camera.ts";
 
 /** What the render asks for of a board 2000 px high: its whole picture, then its two slices. */
 const WHOLE = { path: "/render/12a-trace.png", fullPage: true };
@@ -23,16 +23,18 @@ const SECOND = {
 
 /**
  * Takes the pictures of a board from a stand-in for its page, which answers each ask in turn by the
- * failure given, or by a picture where none is given or none is left. Returns what was thrown, and
- * what was asked for.
+ * failure given, or by a picture where none is given or none is left. Returns what was thrown, what
+ * was asked for, and what was said on the standard error.
  */
-async function taking(...answers: (Error | undefined)[]): Promise<[unknown, unknown[]]> {
-  const { page, asks } = camera(...answers);
+async function taking(
+  ...answers: (Error | undefined)[]
+): Promise<[unknown, readonly unknown[], readonly unknown[]]> {
+  const { page, asks, said } = camera(...answers);
   try {
     await pictured(page, new URL("file:///render/"), "12a-trace", 2000);
-    return [undefined, asks];
+    return [undefined, asks, said];
   } catch (error) {
-    return [error, asks];
+    return [error, asks, said];
   }
 }
 
@@ -42,10 +44,11 @@ async function taking(...answers: (Error | undefined)[]): Promise<[unknown, unkn
  * Scenario: the pictures of a board are taken from a page that gives each at once.
  *
  * Expected behavior:
- * - nothing fails, and the page was asked for the whole picture, then for each slice, once.
+ * - nothing fails, and the page was asked for the whole picture, then for each slice, once;
+ * - nothing is said on the standard error.
  */
 test("a picture that the browser gives is asked for once", async () => {
-  expect(await taking()).toEqual([undefined, [WHOLE, FIRST, SECOND]]);
+  expect(await taking()).toEqual([undefined, [WHOLE, FIRST, SECOND], []]);
 });
 
 /**
@@ -55,55 +58,58 @@ test("a picture that the browser gives is asked for once", async () => {
  * then gives it, and does the same with the first slice.
  *
  * Expected behavior:
- * - nothing fails, and the page was asked twice for each of the two, and once for the last slice.
+ * - nothing fails, and the page was asked twice for each of the two, and once for the last slice;
+ * - each of the two is said once on the standard error, with the board's name.
  */
 test("a picture that the browser refuses once is taken again", async () => {
   const seen = await taking(new Error(REFUSAL), undefined, new Error(REFUSAL));
 
-  expect(seen).toEqual([undefined, [WHOLE, WHOLE, FIRST, FIRST, SECOND]]);
+  const line =
+    "the browser refused a picture of the board `12a-trace`, and gave it at asking 2 of 5";
+  expect(seen).toEqual([undefined, [WHOLE, WHOLE, FIRST, FIRST, SECOND], [line, line]]);
 });
 
 /**
- * A picture that the browser refuses twice is told as the browser's refusal, and names the board.
+ * A picture that the browser refuses at every asking is told as its refusal, and names the board.
  *
- * Scenario: the pictures of a board are taken from a page that refuses the whole picture twice, and
- * would then give it.
+ * Scenario: the pictures of a board are taken from a page that refuses the whole picture five times,
+ * and would then give it.
  *
  * Expected behavior:
- * - it fails by a class of its own, whose sentence says that the browser refused twice, for which
+ * - it fails by a class of its own, whose sentence says how often the browser refused, for which
  *   board, that this is no finding, what to do, and what the browser said;
- * - the page was asked twice for that picture, and for nothing after it.
+ * - the page was asked five times for that picture, and for nothing after it.
  */
-test("a picture that the browser refuses twice is told as its refusal, with the board", async () => {
-  const [thrown, asks] = await taking(new Error(REFUSAL), new Error(REFUSAL));
+test("a picture that the browser refuses at every asking is told as its refusal, with the board", async () => {
+  const [thrown, asks] = await taking(...refusals(5));
 
   expect(thrown).toBeInstanceOf(Refused);
   expect(thrown).toHaveProperty(
     "message",
-    `the browser refused a picture of the board \`12a-trace\` twice, which is no finding about the board: run the render again (${REFUSAL})`,
+    `the browser refused a picture of the board \`12a-trace\` 5 times, which is no finding about the board: run the render again (${REFUSAL})`,
   );
-  expect(asks).toEqual([WHOLE, WHOLE]);
+  expect(asks).toEqual([WHOLE, WHOLE, WHOLE, WHOLE, WHOLE]);
 });
 
 /**
- * A slice that the browser refuses twice is told as the whole picture is, and no slice after it is taken.
+ * A slice that the browser refuses at every asking is told as the whole picture is, and no slice after it is taken.
  *
  * Scenario: the pictures of a board are taken from a page that gives the whole picture, and refuses
- * the first slice twice.
+ * the first slice five times.
  *
  * Expected behavior:
  * - it fails by the same class, in the same sentence, with the board's name;
- * - the page was asked once for the whole picture, twice for the first slice, and for nothing after it.
+ * - the page was asked once for the whole picture, five times for the first slice, and for nothing after it.
  */
-test("a slice that the browser refuses twice is told as its refusal, with the board", async () => {
-  const [thrown, asks] = await taking(undefined, new Error(REFUSAL), new Error(REFUSAL));
+test("a slice that the browser refuses at every asking is told as its refusal, with the board", async () => {
+  const [thrown, asks] = await taking(undefined, ...refusals(5));
 
   expect(thrown).toBeInstanceOf(Refused);
   expect(thrown).toHaveProperty(
     "message",
-    `the browser refused a picture of the board \`12a-trace\` twice, which is no finding about the board: run the render again (${REFUSAL})`,
+    `the browser refused a picture of the board \`12a-trace\` 5 times, which is no finding about the board: run the render again (${REFUSAL})`,
   );
-  expect(asks).toEqual([WHOLE, FIRST, FIRST]);
+  expect(asks).toEqual([WHOLE, FIRST, FIRST, FIRST, FIRST, FIRST]);
 });
 
 /**
@@ -136,13 +142,15 @@ test.each([
  * is closed when it is asked again.
  *
  * Expected behavior:
- * - it fails by the page's second failure, and the page was asked twice.
+ * - it fails by the page's second failure, and the page was asked twice;
+ * - no line says that the picture was given.
  */
 test("a page that closes after a refusal is told as closed", async () => {
   const closed = new Error("page.screenshot: Target page, context or browser has been closed");
 
-  const [thrown, asks] = await taking(new Error(REFUSAL), closed);
+  const [thrown, asks, said] = await taking(new Error(REFUSAL), closed);
 
   expect(thrown).toBe(closed);
   expect(asks).toEqual([WHOLE, WHOLE]);
+  expect(said).toEqual([]);
 });

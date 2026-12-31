@@ -157,7 +157,7 @@ pub enum Standing {
 
 impl Grows for Standing {}
 
-/// An ask on a card: whom it is for, as it was put, and where it stands: open, or settled, with how, by whom, when and in what words. Where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board, it stands without what it asks and without what was said to it: the ask as it was put, the option and the words that answered it, and the reason that it was withdrawn for.
+/// An ask on a card: whom it is for, as it was put, and where it stands: open, or settled, with how, by whom, when and in what words, where any were said. Where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board, it stands without what it asks and without what was said to it: the ask as it was put, the option and the words that answered it, and the reason that it was withdrawn for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AskView {
     /// Its id.
@@ -180,16 +180,16 @@ pub struct AskView {
     /// How it was settled. Absent while it is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settled: Option<Open<Settling>>,
-    /// Who settled it: who answered it, or who withdrew it. Absent while it is open, and from the answer of an earlier program, which did not say.
+    /// Who settled it: who answered it, who did what it asked for, or who withdrew it. Absent while it is open, and from the answer of an earlier program, which did not say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settled_by: Option<ActorId>,
     /// When it was settled. Absent while it is open, and from the answer of an earlier program, which did not say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settled_at: Option<Time>,
-    /// The option that answered it. Absent where words alone answered it, it is not answered, or the ask as it was put is absent.
+    /// The option that answered it. Absent where words alone, or the act that it asked for, answered it, it is not answered, or the ask as it was put is absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub option: Option<OptionKey>,
-    /// The words that answered it. Absent where an option alone answered it, it is not answered, or the ask as it was put is absent, and from the answer of an earlier program, which did not say.
+    /// The words that answered it. Absent where an option alone, or the act that it asked for, answered it, it is not answered, or the ask as it was put is absent, and from the answer of an earlier program, which did not say.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
     /// Why it was withdrawn, in words. Absent where it is not withdrawn, or the ask as it was put is absent, and from the answer of an earlier program, which did not say.
@@ -205,7 +205,7 @@ pub struct AskView {
 #[schemars(transform = crate::open::open)]
 #[serde(rename_all = "snake_case")]
 pub enum Settling {
-    /// Answered, by an option, words or both.
+    /// Answered, by an option, words or both, or, of an ask of an acceptance or of a sign-off, by the act that it asked for, which gives neither.
     Answered,
     /// Withdrawn, by who asked or by an engineer.
     Withdrawn,
