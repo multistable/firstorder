@@ -13,7 +13,7 @@ use flow_ports::Pools;
 use wire::Refusal;
 use wire::access::{Caller, Permission, Signatures};
 use wire::board::ActorId;
-use wire::object::{Generation, Id, Object, PoolMade, PoolSlots, PoolSpec, PoolToken};
+use wire::object::{Generation, Id, Object, PoolSlots, PoolSpec, PoolToken, Written};
 
 use super::{Making, Means, PoolParts, make_pool};
 use crate::advance::judged;
@@ -23,7 +23,7 @@ use crate::failure::Failure;
 #[derive(Debug)]
 pub enum MakingAsked {
     /// The pool is made and kept, with its token, which is shown nowhere else.
-    Made(Box<PoolMade>),
+    Made(Box<Written<PoolSpec>>),
     /// The organisation has a pool of that id already, which stays as it was, and its token with it.
     Kept,
     /// The caller may not make it, by the check's refusal: nothing was kept. Whoever holds no grant for it is refused in the same words whether or not the organisation has a pool, as [`PoolParts::make_as`] says.
@@ -152,9 +152,9 @@ where
             pool = %id,
             actor = %caller.actor()
         );
-        Ok(MakingAsked::Made(Box::new(PoolMade {
-            pool: object,
-            token: PoolToken::new(token.written().to_owned()),
+        Ok(MakingAsked::Made(Box::new(Written {
+            object,
+            token: Some(PoolToken::new(token.written().to_owned())),
         })))
     }
 }

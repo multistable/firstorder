@@ -100,9 +100,37 @@ export type AttemptNumber = number;
 export type Kind = string;
 
 /**
+ * Each value of `Kind` that its contract knows.
+ */
+export const KIND_VALUES = [
+  "build",
+  "investigate",
+] as const;
+
+/**
+ * A value of `Kind` that its contract knows.
+ */
+export type KnownKind = (typeof KIND_VALUES)[number];
+
+/**
  * Why a turn began, from a set that may grow. A turn begun again after a stop keeps the occasion of the turn that the stop ended. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `first`: It is the card's first turn of its kind. `declined`: It tells the card's reporter that a person declined the card. `reopened`: The card was opened again after its close. `news`: News woke its session.
  */
 export type Occasion = string;
+
+/**
+ * Each value of `Occasion` that its contract knows.
+ */
+export const OCCASION_VALUES = [
+  "first",
+  "declined",
+  "reopened",
+  "news",
+] as const;
+
+/**
+ * A value of `Occasion` that its contract knows.
+ */
+export type KnownOccasion = (typeof OCCASION_VALUES)[number];
 
 /**
  * The session that a work order's turn runs in.

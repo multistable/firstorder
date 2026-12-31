@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint that makes a pool, for a person through their laptop's token, and answers it with the pool's own token, once.
 //!
-//! A request is read in the one order that `firstorder_http` states for every endpoint. It takes a laptop's token and no other; its path's pool must read as an id, the one that its maker chose; and once whose the token is was read, its body is, and then the pool is made, where its maker may make one. So nothing of the body is read of a caller who is nobody here, and whoever may not make a pool is never told whether the organisation has one of that id.
+//! A request is read in the one order that `firstorder_http` states for every endpoint. It takes a laptop's token and no other; its path's pool must read as an id, the one that its maker chose; once whose the token is was read, the request must say that it makes a pool, and hold no query; and then its body is read, and the pool is made, where its maker may make one. So nothing of the body is read of a caller who is nobody here, and whoever may not make a pool is never told whether the organisation has one of that id.
 
 use axum::Router;
 use axum::extract::Request;
 use axum::response::Response;
-use firstorder_http::{Asked, ELSEWHERE, Stop, answered, body, bug, ended, endpoint, shown};
+use firstorder_http::{
+    Asked, ELSEWHERE, Stop, answered, body, bug, ended, endpoint, makes, query, shown,
+};
 use flow_application::{Failure, MakingAsked, NoBearer, PoolMaker, laptop_token_at};
 use wire::Code;
 use wire::access::OrganisationId;
 use wire::endpoints::{LIMIT, POOL_AT};
-use wire::object::{Id, PoolSpec};
+use wire::object::{Id, PoolSpec, Write};
 
 use crate::Named;
 use crate::http::{json, unlooked, unread};
@@ -51,8 +53,14 @@ async fn made<C: PoolMaker>(
     let actor = actor
         .map_err(|failure| unlooked(&failure))?
         .map_err(unsigned)?;
+    makes(&head.headers)?;
+    query(head.uri.query(), [], |wrong| {
+        let message = format!("The query {wrong}: it reads none, so no pool was made.");
+        let fix = "Send the request with no query, and it makes the pool: nothing tells yet what a making would do, and makes none.";
+        Stop::new(Code::BadRequest, &message, fix)
+    })?;
     let body = json(&asked, &body(&head.headers, sent, LIMIT).await?, FIELDS)?;
-    let spec = PoolSpec::written(&pool, &body).map_err(|refusal| {
+    let Write { spec } = Write::<PoolSpec>::read(&pool, &body).map_err(|refusal| {
         let fix = "Mend each place that `details` names, as the contract `contracts/pools.json` states it, and send the whole again.";
         Stop::of(*refusal, fix)
     })?;

@@ -114,6 +114,19 @@ export interface ManagedBy {
 export type Manager = string;
 
 /**
+ * Each value of `Manager` that its contract knows.
+ */
+export const MANAGER_VALUES = [
+  "files",
+  "terraform",
+] as const;
+
+/**
+ * A value of `Manager` that its contract knows.
+ */
+export type KnownManager = (typeof MANAGER_VALUES)[number];
+
+/**
  * A manager's own id: which folder's applier, or which Terraform workspace.
  */
 export type ManagerId = string;
@@ -232,6 +245,20 @@ export interface Acceptance {
 export type Accepter = string;
 
 /**
+ * Each value of `Accepter` that its contract knows.
+ */
+export const ACCEPTER_VALUES = [
+  "engineer",
+  "creator",
+  "nobody",
+] as const;
+
+/**
+ * A value of `Accepter` that its contract knows.
+ */
+export type KnownAccepter = (typeof ACCEPTER_VALUES)[number];
+
+/**
  * An actor as the policy names them: an extension by its name, or a person by their email address.
  */
 export type ActorName = string;
@@ -250,6 +277,20 @@ export interface Hold {
  * What a hold stops, from the most to the least, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `turns`: Every turn: a running turn is stopped and none begins. `writes`: Every write: turns go on with a token that only reads, and nothing lands. `landing`: Landing: turns go on, nothing lands, and a queued pull request is taken out.
  */
 export type Stops = string;
+
+/**
+ * Each value of `Stops` that its contract knows.
+ */
+export const STOPS_VALUES = [
+  "turns",
+  "writes",
+  "landing",
+] as const;
+
+/**
+ * A value of `Stops` that its contract knows.
+ */
+export type KnownStops = (typeof STOPS_VALUES)[number];
 
 /**
  * How the turns of a card that carries a tag run. Flow judges each part; until it does, each is kept as written.
@@ -338,6 +379,22 @@ export type RepositoryName = string;
 export type Stage = string;
 
 /**
+ * Each value of `Stage` that its contract knows.
+ */
+export const STAGE_VALUES = [
+  "brief",
+  "build",
+  "landing",
+  "merge",
+  "done",
+] as const;
+
+/**
+ * A value of `Stage` that its contract knows.
+ */
+export type KnownStage = (typeof STAGE_VALUES)[number];
+
+/**
  * A value in force that a spec leaves out, and where it comes from.
  */
 export interface InForce {
@@ -355,6 +412,18 @@ export interface InForce {
  * Where a value in force comes from, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `binary`: The program, which gives it.
  */
 export type Source = string;
+
+/**
+ * Each value of `Source` that its contract knows.
+ */
+export const SOURCE_VALUES = [
+  "binary",
+] as const;
+
+/**
+ * A value of `Source` that its contract knows.
+ */
+export type KnownSource = (typeof SOURCE_VALUES)[number];
 
 /**
  * An object's status: the server's alone, which no write sets.

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A pool as an object: the spec that its maker writes of it, the slots in force where the spec states none, and what the making of one takes and answers, with the pool's token beside the object and never in it.
+//! A pool as an object: the spec that its maker writes of it, the slots in force where the spec states none, and its token, which stands beside the object in what its making answers and never in it.
 
 use std::collections::BTreeMap;
 use std::fmt::{self, Debug, Formatter};
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
+use serde_json::json;
 
-use crate::object::{Etag, Generation, Id, InForce, Object, Source, Write};
+use crate::Open;
+use crate::object::{Etag, Generation, Id, InForce, Object, Source};
 use crate::sample::Sample;
-use crate::{Open, Refusal};
 
 /// What a pool's maker writes of it: each field that they give, and none that they leave out.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -36,16 +36,6 @@ impl PoolSpec {
     /// The collection of an organisation's pools, as an address names it.
     pub const COLLECTION: &'static str = "pools";
 
-    /// Reads `body`, the body of the making of the pool that the address names `address`, and returns the spec that it writes.
-    ///
-    /// # Errors
-    ///
-    /// Refuses the body `invalid` as [`Write::read`] does, each of its problems at once, and at `managed_by` where it has one, since nothing keeps who manages a pool yet.
-    pub fn written(address: &Id, body: &Value) -> Result<Self, Box<Refusal>> {
-        let why = "Nothing keeps who manages a pool yet, so its making names no manager.";
-        Write::read_unmanaged(address, body, why)
-    }
-
     /// Returns the slots in force of the pool whose spec this is, and each value that the spec leaves out, by its field's name, with where it comes from: one slot of each kind of session, from the program.
     #[must_use]
     pub fn in_force(&self) -> (PoolSlots, BTreeMap<String, InForce>) {
@@ -67,14 +57,6 @@ impl PoolSpec {
         };
         (slots, BTreeMap::from([("slots".to_owned(), taken)]))
     }
-}
-
-/// What the making of a pool takes: what its maker writes of it. It may hold also the object that a read answered, whose `id` is then the address's, and whose fields that are the server's own are dropped.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct PoolMake {
-    /// The pool's spec. Absent where its maker leaves every field of it out.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub spec: Option<PoolSpec>,
 }
 
 /// The token of a pool, as it is written, which its runner (of a pool) shows with each call.
@@ -103,15 +85,6 @@ impl Debug for PoolToken {
     }
 }
 
-/// What the making of a pool answers: the pool as it now stands, and its token, which no later answer holds.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct PoolMade {
-    /// The pool, which never holds its token.
-    pub pool: Object<PoolSpec>,
-    /// The pool's token, shown here once: the program keeps its hash alone, and cannot show it again.
-    pub token: PoolToken,
-}
-
 impl Sample for PoolSpec {
     /// Returns the spec of a pool whose maker wrote nothing, and of one that runs three builds and no investigation.
     fn samples() -> Vec<Self> {
@@ -123,19 +96,8 @@ impl Sample for PoolSpec {
     }
 }
 
-impl Sample for PoolMake {
-    /// Returns the making of a pool whose maker writes no spec, and one of each sample of a spec.
-    fn samples() -> Vec<Self> {
-        let written = PoolSpec::samples().into_iter().map(Some);
-        std::iter::once(None)
-            .chain(written)
-            .map(|spec| Self { spec })
-            .collect()
-    }
-}
-
-impl Sample for PoolMade {
-    /// Returns the pool `main` as it was made of each sample of its spec, with its token.
+impl Sample for Object<PoolSpec> {
+    /// Returns the pool `main` as it was made of each sample of its spec.
     fn samples() -> Vec<Self> {
         PoolSpec::samples()
             .into_iter()
@@ -143,10 +105,7 @@ impl Sample for PoolMade {
             .map(|(spec, etag)| {
                 let (_, defaults) = spec.in_force();
                 let id = Id::named("main");
-                Self {
-                    pool: Object::new(id, Etag::new(etag), Generation::FIRST, None, spec, defaults),
-                    token: PoolToken::new("a-pool-token".to_owned()),
-                }
+                Self::new(id, Etag::new(etag), Generation::FIRST, None, spec, defaults)
             })
             .collect()
     }
