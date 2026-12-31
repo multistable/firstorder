@@ -1724,6 +1724,49 @@
         }
       }
     },
+    "/v1/orgs/{org}/cards/{card}/why": {
+      "get": {
+        "operationId": "cards.why",
+        "description": "Says why a card waits: what holds of it, whom it waits on, and since when.",
+        "security": [
+          {
+            "token": [
+              "card.read"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/org"
+          },
+          {
+            "$ref": "#/components/parameters/card"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "It did what was asked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "card-why.json#/$defs/Answered"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "It did not: a refusal, with the HTTP status of its class. A request that HTTP itself cannot read is answered with a status of the 4xx kind and no body, or not at all.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "card-why.json#/$defs/Refused"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/orgs/{org}/asks": {
       "get": {
         "operationId": "asks.list",

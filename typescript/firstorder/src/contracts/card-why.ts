@@ -1,0 +1,277 @@
+// SPDX-License-Identifier: Apache-2.0
+// Written from `contracts/card-why.json`, and never by hand, by:
+//     pnpm --dir typescript/firstorder run generate
+
+import type { Class, Code, Refusal } from "./refusal.ts";
+
+export type { Class, Code, Refusal };
+
+/**
+ * What a command answers.
+ */
+export type Envelope = Answered | Refused;
+
+/**
+ * The answer of a command that did what was asked.
+ */
+export interface Answered {
+  /**
+   * Always true: the command did what was asked.
+   */
+  ok: true;
+  /**
+   * The command that ran.
+   */
+  command: string;
+  /**
+   * The arguments that it ran with. Absent where it took none.
+   */
+  args?: {
+    [k: string]: unknown;
+  };
+  /**
+   * What it answers.
+   */
+  result: CardWhy;
+  /**
+   * What can be run next.
+   */
+  next_actions: NextAction[];
+}
+
+/**
+ * Why a card waits, or that it waits for nothing: what holds of it, whom it waits on, and since when. It names no person, no pool and no board, so that whoever may read the card may read all of it.
+ */
+export interface CardWhy {
+  /**
+   * Which part of a card's way it is in. Absent on a closed card, and where a newer program wrote the role of its column.
+   */
+  station?: Station;
+  /**
+   * What holds of the card.
+   */
+  code: StateCode;
+  /**
+   * The same, as one sentence or two for a person, with no time in it.
+   */
+  says: string;
+  /**
+   * Whom the card waits on, by their role alone. Absent on a closed card, which waits on nobody.
+   */
+  waits_on?: WaitsOn;
+  /**
+   * What in the policy decides it. Absent where the policy decides nothing of it.
+   */
+  policy?: PolicyRow;
+  /**
+   * Since when it holds.
+   */
+  since: Since;
+}
+
+/**
+ * Which part of a card's way it is in, from a set that may grow: the kind of its agent while one has it, else what its column's role says. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `intake`: It came in, and is looked at before its yes. `queue`: It has its yes, and waits for its work to start. `build`: It is being built. `investigate`: It is being investigated. `verify`: Its work is done, and is being verified. `land`: Its work is landing.
+ */
+export type Station = string;
+
+/**
+ * Each value of `Station` that its contract knows.
+ */
+export const STATION_VALUES = [
+  "intake",
+  "queue",
+  "build",
+  "investigate",
+  "verify",
+  "land",
+] as const;
+
+/**
+ * A value of `Station` that its contract knows.
+ */
+export type KnownStation = (typeof STATION_VALUES)[number];
+
+/**
+ * What holds of a card, from a set that may grow: one code for each state (of a card). A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `calling`: It owes a turn now, and nothing holds the turn back. `gathering`: Its news gathers before a turn begins for it. `nowhere_to_run`: It owes a turn, or its turn's next attempt, and its organisation has no pool. `last_not_gone`: It owes a turn, and an attempt of an earlier one is not known to be gone. `in_line`: Its turn is offered, and no pool has claimed it. `offline`: Its turn is offered to a pool that no runner (of a pool) of its calls for. `no_room`: Its turn is offered to a pool that has no slot of its kind. `at_work`: A pool claimed its turn, and what runs it is heard of. `another_called`: An attempt of its turn was lost, and the next is not offered yet. `gone_quiet`: The claim of its turn lapsed, and its attempt is not known to be gone. `stopping`: Its turn has to stop, and has not ended. `taken`: A person holds it. `paused`: The tag `paused` holds its turns. `quarantined`: The tag `quarantined` holds its turns. `held_by_tag`: Another tag of the policy holds its turns. `decline_untold`: It was declined, and its reporter was not told yet. `awaits_yes`: It was looked at, and stands short of the gate, where an engineer says yes to it. `nobody_accepts`: It waits for a yes, and a tag of the policy says that nobody gives it one. `no_yes`: It is past the gate, and carries no yes. `put_to_a_person`: It was put to a person, and its last turn gives its next no kind. `asked`: An ask on it is open. `handed_on`: The program handed it on, and nothing new was said since. `nothing_new`: Its last turn did its work, and nothing new was said since. `awaits_signoff`: It awaits a person's sign-off. `landing`: Its work waits to land. `late`: The program fails at it, again and again. `stood_still`: No engine has the lease (of the engine), so that no card of any organisation moves. `next_step_owed`: It owes a step that begins no turn and stops none: its turn's end, its hand-on or a move of the platform's. `closed`: It is closed.
+ */
+export type StateCode = string;
+
+/**
+ * Each value of `StateCode` that its contract knows.
+ */
+export const STATE_CODE_VALUES = [
+  "calling",
+  "gathering",
+  "nowhere_to_run",
+  "last_not_gone",
+  "in_line",
+  "offline",
+  "no_room",
+  "at_work",
+  "another_called",
+  "gone_quiet",
+  "stopping",
+  "taken",
+  "paused",
+  "quarantined",
+  "held_by_tag",
+  "decline_untold",
+  "awaits_yes",
+  "nobody_accepts",
+  "no_yes",
+  "put_to_a_person",
+  "asked",
+  "handed_on",
+  "nothing_new",
+  "awaits_signoff",
+  "landing",
+  "late",
+  "stood_still",
+  "next_step_owed",
+  "closed",
+] as const;
+
+/**
+ * A value of `StateCode` that its contract knows.
+ */
+export type KnownStateCode = (typeof STATE_CODE_VALUES)[number];
+
+/**
+ * Whom a card waits on, from a set that may grow: a role, and never a person's name. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `program`: The program itself, and no person. `admin`: An admin of the organisation. `engineer`: An engineer. `reporter`: Whoever asked for the card. `anyone`: Anyone on the card.
+ */
+export type WaitsOn = string;
+
+/**
+ * Each value of `WaitsOn` that its contract knows.
+ */
+export const WAITS_ON_VALUES = [
+  "program",
+  "admin",
+  "engineer",
+  "reporter",
+  "anyone",
+] as const;
+
+/**
+ * A value of `WaitsOn` that its contract knows.
+ */
+export type KnownWaitsOn = (typeof WAITS_ON_VALUES)[number];
+
+/**
+ * What in the policy in force decides why a card waits.
+ */
+export interface PolicyRow {
+  /**
+   * The id of the tag, or the name of the type of card, that decides it, as the code says which.
+   */
+  rule: string;
+  /**
+   * The number of the policy that says so.
+   */
+  number: PolicyNumber;
+}
+
+/**
+ * The number of a policy that the install took, from 1. A policy with a greater number was taken later.
+ */
+export type PolicyNumber = number;
+
+/**
+ * Since when what holds of a card does.
+ */
+export interface Since {
+  /**
+   * The time.
+   */
+  at: Time;
+  /**
+   * The `seq` of the line (of the log) that says it, which its reader may not be one to read. Absent where no line does, as of a time that the program alone keeps.
+   */
+  line?: Seq;
+}
+
+/**
+ * An instant, written in RFC 3339 and in UTC.
+ */
+export type Time = string;
+
+/**
+ * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
+ */
+export type Seq = number;
+
+/**
+ * A command that can be run next.
+ */
+export interface NextAction {
+  /**
+   * The command line. It runs as written or, with `params`, once each placeholder is filled.
+   */
+  command: string;
+  /**
+   * What running it does, in one sentence.
+   */
+  description: string;
+  /**
+   * What each placeholder of the command takes, by its name.
+   */
+  params?: {
+    [k: string]: Param;
+  };
+}
+
+/**
+ * What one placeholder of a command takes.
+ */
+export interface Param {
+  /**
+   * The value to give, known from this answer.
+   */
+  value?: Scalar;
+  /**
+   * What leaving it out means.
+   */
+  default?: Scalar;
+  /**
+   * The only values that it takes.
+   */
+  enum?: string[];
+  /**
+   * What it means in the command.
+   */
+  description?: string;
+}
+
+/**
+ * A value that is written as one word of a command line.
+ */
+export type Scalar = number | string;
+
+/**
+ * The answer of a command that did not do what was asked.
+ */
+export interface Refused {
+  /**
+   * Always false: the command did not do what was asked.
+   */
+  ok: false;
+  /**
+   * The command that was asked for, as far as it was understood.
+   */
+  command: string;
+  /**
+   * The arguments that it ran with. Absent where it never ran.
+   */
+  args?: {
+    [k: string]: unknown;
+  };
+  error: Refusal;
+  /**
+   * What to do about it. It never says the message again.
+   */
+  fix?: string;
+  /**
+   * What can be run next.
+   */
+  next_actions: NextAction[];
+}

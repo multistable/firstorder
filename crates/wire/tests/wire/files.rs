@@ -7,9 +7,9 @@ use firstorder_wire::{Generated, Listing, Sample, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    API, ASK_VIEW, ASKS_PAGE, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CARD_VIEW, CARDS_PAGE,
-    COMMANDS, COMMITTED, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY, EVENTS, FEED,
-    FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID,
+    API, ASK_VIEW, ASKS_PAGE, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CARD_VIEW, CARD_WHY,
+    CARDS_PAGE, COMMANDS, COMMITTED, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY,
+    EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID,
     PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUNNER, POOLS, READY, RECEIPT,
     REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, TAGS, TURN_HOST, UP, WORK_ORDER, admits, schema,
 };
@@ -77,6 +77,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/up.json", UP),
         ("contracts/ready.json", READY),
         ("contracts/card-view.json", CARD_VIEW),
+        ("contracts/card-why.json", CARD_WHY),
         ("contracts/cards-page.json", CARDS_PAGE),
         ("contracts/asks-page.json", ASKS_PAGE),
         ("contracts/ask-view.json", ASK_VIEW),

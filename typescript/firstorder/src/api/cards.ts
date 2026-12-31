@@ -3,6 +3,7 @@
 //     pnpm --dir typescript/firstorder run generate
 
 import type * as cardView from "../contracts/card-view.ts";
+import type * as cardWhy from "../contracts/card-why.ts";
 import type * as cardsPage from "../contracts/cards-page.ts";
 import type * as commands from "../contracts/commands.ts";
 import type * as committed from "../contracts/committed.ts";
@@ -478,6 +479,18 @@ export function read(
   return send(credentials, {
     method: "GET",
     path: "/v1/orgs/{org}/cards/{card}",
+    parts: { org: at.org, card: at.card },
+  });
+}
+
+/** Says why a card waits: what holds of it, whom it waits on, and since when. It asks the permission `card.read`. */
+export function why(
+  credentials: Credentials,
+  at: parameters.Org & parameters.Card,
+): Promise<cardWhy.Answered | cardWhy.Refused> {
+  return send(credentials, {
+    method: "GET",
+    path: "/v1/orgs/{org}/cards/{card}/why",
     parts: { org: at.org, card: at.card },
   });
 }
