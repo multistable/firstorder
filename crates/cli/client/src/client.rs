@@ -8,7 +8,9 @@ use serde::de::DeserializeOwned;
 use serde::{Serialize, Serializer};
 use serde_json::Value;
 use wire::Envelope;
-use wire::board::{CardFilter, CardView, CardsPage, Command, CommandKey, Committed, Create, Seq};
+use wire::board::{
+    AsksPage, CardFilter, CardId, CardView, CardsPage, Command, CommandKey, Committed, Create, Seq,
+};
 use wire::flow::{
     Acknowledged, ClaimAnswer, ClaimCall, RegisterCall, RetireCall, ReturnAnswer, ReturnCall,
 };
@@ -111,6 +113,20 @@ impl<'a> Client<'a> {
             after,
             limit,
         })
+    }
+
+    /// Returns a page of the asks that wait for the caller on the open cards that they read, or of every one of `card` that is not settled where it is given, `limit` of them at the most: the one put first first, from the one after that which the line `after` put, or from the first where it is absent; and beside it what is so of the whole list.
+    ///
+    /// # Errors
+    ///
+    /// As [`create`](Self::create).
+    pub fn asks(
+        &self,
+        card: Option<CardId>,
+        after: Option<Seq>,
+        limit: usize,
+    ) -> Result<Read<AsksPage>, Box<Stop>> {
+        self.called(&Call::Asks { card, after, limit })
     }
 
     /// Returns the policy in force of the caller's organisation, whole: its number, and the text of each of its files as it was written.

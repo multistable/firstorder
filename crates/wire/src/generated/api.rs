@@ -127,6 +127,8 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         Query::OfHolder => "of-holder",
         Query::OfTag => "of-tag",
         Query::OfType => "of-type",
+        Query::AsksOfCard => "asks-of-card",
+        Query::AfterAsk => "after-ask",
     }));
     let mut operation = Map::from_iter([
         ("operationId".to_owned(), endpoint.name().into()),
@@ -260,6 +262,7 @@ fn parameters() -> Value {
         all.extend(sent);
     }
     all.extend(of_a_list_of_cards());
+    all.extend(of_a_list_of_asks());
     Value::Object(all)
 }
 
@@ -345,19 +348,46 @@ fn of_a_list_of_cards() -> Map<String, Value> {
             "after-card",
             AFTER,
             "The card after which the page begins, the newest first, by the number of the line that created it: the `after` of the page before. Without it the page begins at the newest.",
-            json!({ "type": "string", "pattern": "^0*[1-9][0-9]*$" }),
+            json!({ "type": "string", "pattern": LINE }),
         ),
     ]
+    .map(|(key, name, says, schema)| queried(key, name, says, &schema))
     .into_iter()
-    .map(|(key, name, says, schema)| {
-        let parameter = json!({
-            "name": name,
-            "in": "query",
-            "required": false,
-            "description": says,
-            "schema": schema,
-        });
-        (key.to_owned(), parameter)
-    })
     .collect()
+}
+
+/// Returns each parameter that the query of a list of asks alone may hold: the card whose asks it holds, and the ask after which its page begins.
+fn of_a_list_of_asks() -> Map<String, Value> {
+    [
+        (
+            "asks-of-card",
+            OF_CARD,
+            "The one open card whose asks the list holds, by its id: every one that is not settled, whomever it waits for. Without it the list is of the asks that wait for the caller, on every open card that they may read.",
+            json!({ "$ref": "asks-page.json#/$defs/CardId" }),
+        ),
+        (
+            "after-ask",
+            AFTER,
+            "The ask after which the page begins, the one put first first, by the number of the line that put it: the `after` of the page before, which holds its place though that ask was settled since. Without it the page begins at the one put first.",
+            json!({ "type": "string", "pattern": LINE }),
+        ),
+    ]
+    .map(|(key, name, says, schema)| queried(key, name, says, &schema))
+    .into_iter()
+    .collect()
+}
+
+/// The form of a line's number where a query gives it as the text that a page's `after` holds.
+const LINE: &str = "^0*[1-9][0-9]*$";
+
+/// Returns, under `key`, the parameter that a query may hold and may leave out: its name there, what it says, and the schema of its value.
+fn queried(key: &str, name: &str, says: &str, schema: &Value) -> (String, Value) {
+    let parameter = json!({
+        "name": name,
+        "in": "query",
+        "required": false,
+        "description": says,
+        "schema": schema,
+    });
+    (key.to_owned(), parameter)
 }

@@ -8,13 +8,13 @@ use std::num::NonZeroU16;
 
 use access_application::{Grants, Target};
 use board_domain::Card;
-use board_ports::{Failure, Fed, Paged, Read, Store};
+use board_ports::{Failure, Fed, Paged, Store};
 use wire::access::{Caller, Permission, Role};
 use wire::board::{ActorId, AskId, BoardId, CardId, CommentId, Seq};
 use wire::log::{Entry, Event, FeedEnd, FeedItem, FeedLine, FeedWhy};
 use wire::{Code, Refusal};
 
-use super::{Reader, Said, Words, asking};
+use super::{Reader, Said, Words, asking, judged_on};
 use crate::act::permitted::as_checked;
 use crate::commit::Sender;
 use crate::failed::{Doing, met};
@@ -198,7 +198,7 @@ async fn ask<S: Store, A: Grants<S::Unit>>(
     Ok(())
 }
 
-/// Reads anew each card whose private words one of `lines` may hold, where the reader reads the line at all. A card that does not fold, since a newer program wrote a line of it or one of its lines does not read, is left out, and stops no page: nobody can say who reads its private words, so none are shown. Any other failure of the read fails the page, which may be read again.
+/// Reads anew each card whose private words one of `lines` may hold, where the reader reads the line at all, but one that [`judged_on`] says does not fold, which stops no page. Any other failure of the read fails the page, which may be read again.
 async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Paged]) -> Result<(), Failure> {
     let cards: BTreeSet<CardId> = lines
         .iter()
@@ -223,20 +223,8 @@ async fn read<S: Store>(store: &S, facts: &mut Facts, lines: &[Paged]) -> Result
         .collect();
     facts.cards.clear();
     for id in cards {
-        match store.read_card(id).await {
-            Ok(Some(Read::Card(card))) => {
-                facts.cards.insert(id, *card);
-            }
-            Ok(
-                Some(Read::Newer {
-                    board: _,
-                    kind: _,
-                    v: _,
-                })
-                | None,
-            )
-            | Err(Failure::Unread(_)) => {}
-            Err(failure) => return Err(failure),
+        if let Some(card) = judged_on(store, id).await? {
+            facts.cards.insert(id, card);
         }
     }
     Ok(())

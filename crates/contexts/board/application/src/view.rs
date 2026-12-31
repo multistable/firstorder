@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a door answers of a card: the card found by its id or its key, and its view under the policy in force, to whoever may read it; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, whose private words are shown by that one rule; and in `listed`, of a list of the open cards, which holds no words but a card's title.
+//! What a door answers of a card: the card found by its id or its key, and its view under the policy in force, to whoever may read it; and the card that a command is sent to. Who is shown private words is decided here, once. In `feed`, what a door answers of the feed, and in `asked`, of a list of the asks that wait, whose private words are each shown by that one rule; and in `listed`, of a list of the open cards, which holds no words but a card's title.
 
+mod asked;
 mod feed;
 mod listed;
 pub(crate) mod page;
@@ -23,6 +24,7 @@ use crate::in_force::access_failed;
 use crate::judging::{Judging, gate};
 use crate::lookups;
 
+pub use asked::{AsksAsked, list_asks};
 pub use feed::feed;
 pub use listed::{CardsAsked, list_cards};
 
@@ -290,6 +292,27 @@ struct Reader {
     private: bool,
 }
 
+/// Returns the card `id` as `store` reads it outside any unit, for whoever judges by it who is shown its private words. None where the store holds none, and where it does not fold, since a newer program wrote a line of it or one of its lines does not read: nobody can then say who reads its private words, so none are shown.
+///
+/// # Errors
+///
+/// Any other failure of the store's read.
+async fn judged_on<S: Store>(store: &S, id: CardId) -> Result<Option<Card>, Failure> {
+    match store.read_card(id).await {
+        Ok(Some(Read::Card(card))) => Ok(Some(*card)),
+        Ok(
+            Some(Read::Newer {
+                board: _,
+                kind: _,
+                v: _,
+            })
+            | None,
+        )
+        | Err(Failure::Unread(_)) => Ok(None),
+        Err(failure) => Err(failure),
+    }
+}
+
 /// Words on a card, by who wrote them and for whom.
 struct Said<'a> {
     /// Who wrote them.
@@ -319,7 +342,7 @@ impl<'a> Said<'a> {
         }
     }
 
-    /// Returns whether `reader`, who reads `card`, is shown the words on it. It is the one place that decides it, for the card's view and for the feed's lines: words that are not private, to every reader; private words, to their author, to whom they are for, and to whoever holds `private.read` on the card's board; and to no one else, the reporters of the cards closed as duplicates among them, whom the card alone does not name.
+    /// Returns whether `reader`, who reads `card`, is shown the words on it. It is the one place that decides it, for the card's view, for the feed's lines and for a list of asks: words that are not private, to every reader; private words, to their author, to whom they are for, and to whoever holds `private.read` on the card's board; and to no one else, the reporters of the cards closed as duplicates among them, whom the card alone does not name.
     fn read_by(&self, card: &Card, reader: Reader) -> Words {
         let theirs = self.author == reader.actor || card.addresses(self.to, reader.actor);
         if !self.private || theirs || reader.private {

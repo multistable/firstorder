@@ -11,6 +11,7 @@ GET /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/cards/{card}
+GET /v1/orgs/{org}/asks
 GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/settings
 GET /v1/orgs/{org}/tags
@@ -34,6 +35,7 @@ GET /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/cards/{card}
+GET /v1/orgs/{org}/asks
 GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/settings
 GET /v1/orgs/{org}/tags
@@ -57,6 +59,7 @@ GET /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/cards/{card}
+GET /v1/orgs/{org}/asks
 GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/settings
 GET /v1/orgs/{org}/tags
@@ -75,11 +78,12 @@ POST /v1/orgs/{org}/turns/{card}/{turn}/report
 POST /v1/orgs/{org}/turns/{card}/{turn}/end
 
 [a path whose `{org}` is no text]
-422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
 GET /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards
 POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/cards/{card}
+GET /v1/orgs/{org}/asks
 GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/settings
 GET /v1/orgs/{org}/tags
@@ -97,7 +101,7 @@ POST /v1/orgs/{org}/turns/{card}/{turn}/report
 POST /v1/orgs/{org}/turns/{card}/{turn}/end
 
 [a path whose `{card}` is no text]
-422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
 POST /v1/orgs/{org}/cards/{card}/{command}
 GET /v1/orgs/{org}/cards/{card}
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}` or a `{turn}` of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation and the card each by its id, and the turn by its number, as `GET /v1/orgs/{org}/turns/{card}/{turn}/order`, `POST /v1/orgs/{org}/turns/{card}/{turn}/report` and `POST /v1/orgs/{org}/turns/{card}/{turn}/end` take them.","next_actions":[]}
@@ -106,11 +110,11 @@ POST /v1/orgs/{org}/turns/{card}/{turn}/report
 POST /v1/orgs/{org}/turns/{card}/{turn}/end
 
 [a path whose `{command}` is no text]
-422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
 POST /v1/orgs/{org}/cards/{card}/{command}
 
 [a path whose `{tag}` is no text]
-422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"No endpoint reads `WORD`: an `{org}`, a `{card}`, a `{tag}` or a command of its path is no text of UTF-8 once its percent-encoding is read.","retryable":false},"fix":"Name the organisation by its id, the card by its id or its key, the tag by its id, and the command by its name, as `GET /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards`, `POST /v1/orgs/{org}/cards/{card}/{command}`, `GET /v1/orgs/{org}/cards/{card}`, `GET /v1/orgs/{org}/asks`, `GET /v1/orgs/{org}/feed`, `GET /v1/orgs/{org}/settings`, `GET /v1/orgs/{org}/tags`, `GET /v1/orgs/{org}/tags/{tag}` and `GET /v1/orgs/{org}/policy` take them.","next_actions":[]}
 GET /v1/orgs/{org}/tags/{tag}
 
 [a path whose `{pool}` is no text]
@@ -136,6 +140,8 @@ GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/tags
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of cards holds a name that the endpoint does not read: it holds `board`, `role`, `owner`, `holder`, `tag` and `type`, which narrow it, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query, or with what narrows the list: `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, which is `program`, `no_one` or an actor's id, `tag=<id>` and `type=<name>`; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits.","next_actions":[]}
 GET /v1/orgs/{org}/cards
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks holds a name that the endpoint does not read: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
+GET /v1/orgs/{org}/asks
 
 [a query that gives `expect` twice]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The command's query gives `expect` more than once: it holds `expect` alone, at most once, with the revision of the card that the command expects.","retryable":false},"fix":"Send the command with no query, or with `?expect=<revision>`, a whole number from 1, as the card view shows the card's `revision`.","next_actions":[]}
@@ -152,6 +158,8 @@ GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/tags
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of cards gives `after` more than once: it holds `board`, `role`, `owner`, `holder`, `tag` and `type`, which narrow it, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query, or with what narrows the list: `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, which is `program`, `no_one` or an actor's id, `tag=<id>` and `type=<name>`; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits.","next_actions":[]}
 GET /v1/orgs/{org}/cards
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks gives `after` more than once: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
+GET /v1/orgs/{org}/asks
 
 [a query that gives `after` no value]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The feed's query gives `after` a value that is no line's number: it holds `after`, with the number of a line, and `card`, with a card's id, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query; for the next, with `?after=<seq>`, the `after` of the last page's end; and for one card's lines, with `card=<id>`, the card's id and not its key.","next_actions":[]}
@@ -160,26 +168,36 @@ GET /v1/orgs/{org}/feed
 GET /v1/orgs/{org}/tags
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of cards gives `after` a value that is no line's number: it holds `board`, `role`, `owner`, `holder`, `tag` and `type`, which narrow it, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query, or with what narrows the list: `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, which is `program`, `no_one` or an actor's id, `tag=<id>` and `type=<name>`; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits.","next_actions":[]}
 GET /v1/orgs/{org}/cards
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks gives `after` a value that is no line's number: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
+GET /v1/orgs/{org}/asks
 
 [a query that gives `card` twice]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The feed's query gives `card` more than once: it holds `after`, with the number of a line, and `card`, with a card's id, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query; for the next, with `?after=<seq>`, the `after` of the last page's end; and for one card's lines, with `card=<id>`, the card's id and not its key.","next_actions":[]}
 GET /v1/orgs/{org}/feed
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks gives `card` more than once: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
+GET /v1/orgs/{org}/asks
 
 [a query that gives `card` no value]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The feed's query gives `card` a value that is no card's id: it holds `after`, with the number of a line, and `card`, with a card's id, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query; for the next, with `?after=<seq>`, the `after` of the last page's end; and for one card's lines, with `card=<id>`, the card's id and not its key.","next_actions":[]}
 GET /v1/orgs/{org}/feed
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks gives `card` a value that is no card's id: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
+GET /v1/orgs/{org}/asks
 
 [a query that gives `limit` twice]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The list's query gives `limit` more than once: it holds `after`, with an object's id, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query; for the next, with `?after=<id>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
 GET /v1/orgs/{org}/tags
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of cards gives `limit` more than once: it holds `board`, `role`, `owner`, `holder`, `tag` and `type`, which narrow it, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query, or with what narrows the list: `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, which is `program`, `no_one` or an actor's id, `tag=<id>` and `type=<name>`; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits.","next_actions":[]}
 GET /v1/orgs/{org}/cards
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks gives `limit` more than once: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
+GET /v1/orgs/{org}/asks
 
 [a query that gives `limit` no value]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The list's query gives `limit` a value that is no number of objects that a page holds: it holds `after`, with an object's id, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query; for the next, with `?after=<id>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
 GET /v1/orgs/{org}/tags
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of cards gives `limit` a value that is no number of cards that a page holds: it holds `board`, `role`, `owner`, `holder`, `tag` and `type`, which narrow it, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query, or with what narrows the list: `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, which is `program`, `no_one` or an actor's id, `tag=<id>` and `type=<name>`; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits.","next_actions":[]}
 GET /v1/orgs/{org}/cards
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks gives `limit` a value that is no number of asks that a page holds: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
+GET /v1/orgs/{org}/asks
 
 [a query that gives `board` twice]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of cards gives `board` more than once: it holds `board`, `role`, `owner`, `holder`, `tag` and `type`, which narrow it, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page with no query, or with what narrows the list: `board=<id>`, `role=<role>`, `owner=<actor's id>`, `holder=<holder>`, which is `program`, `no_one` or an actor's id, `tag=<id>` and `type=<name>`; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`. Write a space in a value as `%20` or `+`, and any other character that an address sets apart as `%` and its two hex digits.","next_actions":[]}

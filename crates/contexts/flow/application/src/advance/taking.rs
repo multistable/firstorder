@@ -7,7 +7,7 @@ use board_application::{
 };
 use flow_domain::{
     Afterwards, Attempt, GoneLine, KeptAttempt, LeaseNumber, Run, Step, Turn, claim_line,
-    ended_line, fold, gone_line, heard_line, lost_line, next_step,
+    ended_line, fold, gone_line, heard_line, judge, lost_line,
 };
 use flow_ports::{Attempts, Effects, Failure as Flow, Taken};
 use wire::Open;
@@ -300,7 +300,7 @@ async fn written<B: Inbox>(
     };
     let run = entries.iter().fold(run, fold);
     let (unit, at) = now(board, unit).await.map_err(Failure::Board)?;
-    let to = match next_step(&run, &situation, at) {
+    let to = match judge(&run, &situation, at).step {
         Step::Move {
             to,
             why: Why::Begun,
