@@ -89,11 +89,16 @@ const NOBODY = [[{ kind: "unstarted" }], []];
 /** What is said last of one that an agent worked on. */
 const AN_AGENT = [[], [{ kind: "saved", branch: "saved/PLT-28" }]];
 
-/** Lines that say that an agent worked on a piece, each alone, and one of a person's that says no such thing. */
+/** Returns a line about a turn, which the engine writes as the platform. */
+function engines(kind: string): FeedItem {
+  return { ...line(2, "a-platform", kind), via: "engine" };
+}
+
+/** Lines that say that an agent worked on a piece, each alone, and two that say no such thing: a person's, and that a turn started, which is written as the turn is offered. */
 const LINES: readonly (readonly [string, FeedItem, typeof NOBODY | typeof AN_AGENT])[] = [
   ["a person's comment", line(2, PEOPLE.jun, "comment.added", { comment: "m-1" }), NOBODY],
-  ["the start of a turn", line(2, PEOPLE.agent, "turn.started"), AN_AGENT],
-  ["the start of an attempt", line(2, PEOPLE.agent, "attempt.started"), AN_AGENT],
+  ["the start of a turn", engines("turn.started"), NOBODY],
+  ["the start of an attempt", engines("attempt.started"), AN_AGENT],
   [
     "a note from a person's laptop",
     { ...line(2, PEOPLE.jun, "note.added", { text: "Reading" }), via: "laptop" },
@@ -111,8 +116,8 @@ const LINES: readonly (readonly [string, FeedItem, typeof NOBODY | typeof AN_AGE
  * that a turn wrote.
  *
  * Expected behavior:
- * - after the person's comment, the first says that no agent has started it, and the second says
- *   nothing of saved work;
+ * - after the person's comment, and after the start of a turn, which no agent may have taken yet, the
+ *   first says that no agent has started it, and the second says nothing of saved work;
  * - after any other, the first does not say so, and the second says where the agent's work is saved.
  */
 test.for(LINES)("what is said of an agent after %s", async ([, one, said]) => {

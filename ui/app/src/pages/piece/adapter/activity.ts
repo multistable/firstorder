@@ -133,8 +133,12 @@ function entry(from: From, line: FeedItem): Entry | undefined {
   }
 }
 
-/** The kinds of line that say that an agent worked: its turn began, an attempt of it ran, or it noted a step. */
-const WORK = new Set(["turn.started", "attempt.started", "note.added"]);
+/**
+ * The kinds of line that say that an agent worked: an attempt at its turn was heard to run, or it noted a
+ * step. That its turn started, `turn.started`, is none of them: the line is written as the turn is offered,
+ * before any pool took it.
+ */
+const WORK = new Set(["attempt.started", "note.added"]);
 
 /** Returns whether a line says that an agent worked on the piece: by its kind, or by the turn that it came through. */
 function worked(lines: readonly FeedItem[]): boolean {
