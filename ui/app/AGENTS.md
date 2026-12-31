@@ -4,7 +4,7 @@ The app's web pages, built into a bundle that the program embeds and serves.
 
 ## Rules
 
-- **A built page draws what its signed boards draw:** their words in their order, their parts, where each stands, its colours, then the picture itself, at each width that a board was signed at. In dark, where no board was signed, it is held to the words, the parts and where each stands, and to no picture. Held by `pnpm --dir ui run screens`, for each state that a page's `states.tsx` names; one that names none fails the run. That a page names every state that was signed is held by review.
+- **A built page draws what its signed boards draw:** their words in their order, their parts, where each stands, its colours, then the picture itself, at each width that a board was signed at. In dark it is held to the words, the parts and where each stands, and to no picture. Held by `pnpm --dir ui run screens`, for each state that a page's `states.tsx` names; one that names none fails the run. That a page names every state that was signed is held by review.
 - **A board that cannot be built as it is drawn goes back to the maintainer with both pictures,** and neither the board nor the page is bent to pass. Held by review.
 - **A page's markup departs from its board's only as the list in [`departures.ts`](../tools/src/screens/departures.ts) says,** each departure with the rule that asks for it, and shown to the maintainer before it is added. Held by the same command, which reads of a part its element, its `k-` classes and its `role`, `type`, `title`, `placeholder`, `disabled`, `href`, `data-cut` and `aria-` attributes. A reader holds the rest: any other attribute, an `aria-` attribute that names another element by its id, as `aria-labelledby`, and an element that only lays out or sets words, as `<b>` in place of `<span>`.
 - **A page is built in its own folder, and writes in no other page's:** its `page.ts` says how it is drawn, and its `states.tsx` in which states it is held to a board. The table names every page already, so that building one leaves the table as it is. Held by review.
@@ -46,6 +46,10 @@ Owns:
 - **Delivered**: the view of what closed, a line for each close and each revert: landed, answered, dropped, reverted. "What closed" is the part's name in the design system alone.
 - **reverts … its landing of …, by …**: what a revert's line says of the landing that it undid.
 - **trace (of a piece)**: its one timeline of events, over every session and turn. Another sense than a request's, which `crates/AGENTS.md` states.
+- **at work**: said of an agent, and of its piece, from when a pool took a turn of it until that turn ends or is lost for good.
+- **lamp**: the mark of an agent at work, half lit, blue and steady. It says one thing: that the agent's turn host reported less than two minutes ago, by the server's clock. It is judged as the page is drawn, and an open page keeps it until the piece is read again; one that is out is not drawn. The kit draws it, in its area `live`: another sense than a trace's Live.
+- **what the agent does now**: the words that its turn host last reported, or the newest note of its turn where that came later or holds them whole; never a note from a laptop, or of an earlier turn. It is said once among what happened, only while the lamp is lit, and under the title too, but where the turn is stopping. A note, board's word, stays; words that no note says are gone with the turn.
+- **checklist**: the steps that an agent keeps of its work, said as so many of all done.
 - **Live, Back to live**: a trace kept at its end, and the press that goes back to it.
 - **calls, files changed so far**: what stands under an agent's note, and what stands at the head of a trace.
 - **reached, not yet reached**: said of a comment and its agent.
@@ -60,7 +64,7 @@ Owns:
 - **way in**: how a piece came in: board's **channel**.
 - **broken**: a place of the organisation's set-up that is broken; disabled, suspended and repair are said of the places themselves.
 
-Reads from [`../AGENTS.md`](../AGENTS.md): design token, kit, part, canvas, sheet, width; from [`typescript/AGENTS.md`](../../typescript/AGENTS.md): TypeScript client; from [`board.md`](../../docs/spec/board.md): channel.
+Reads from [`../AGENTS.md`](../AGENTS.md): design token, kit, part, canvas, sheet, width; from [`typescript/AGENTS.md`](../../typescript/AGENTS.md): TypeScript client; from [`board.md`](../../docs/spec/board.md): channel, note; from [`flow.md`](../../docs/spec/flow.md): turn, claimed, stopping, turn host, report, pool.
 
 Never says: lane; ledger; client, alone.
 

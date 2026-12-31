@@ -53,7 +53,7 @@ pub struct Why {
 
 /// Why nothing is told of a card: no sentence says what holds of it, and none is guessed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Untold {
+pub enum Unsaid {
     /// A newer program wrote the role of its column, its holder, or whom its ask is for.
     Newer,
     /// No one holds it: neither the program nor a person.
@@ -66,7 +66,7 @@ pub enum Untold {
     AtOdds,
 }
 
-impl Untold {
+impl Unsaid {
     /// Returns what holds of the card, for whoever mends the program.
     #[must_use]
     pub const fn says(self) -> &'static str {
@@ -85,7 +85,7 @@ impl Untold {
 /// # Errors
 ///
 /// Returns what holds of the card where no sentence says it.
-pub fn why(known: &Known<'_>) -> Result<Why, Untold> {
+pub fn why(known: &Known<'_>) -> Result<Why, Unsaid> {
     let judged = judge(&known.logged.run, known.situation, known.now);
     let (state, since) = if judged.step == Step::Retire {
         (CardState::Closed, known.since(&judged))
@@ -120,7 +120,7 @@ impl<'a> Known<'a> {
     }
 
     /// Returns the state (of a card) that `judged`, its judgement, comes to, by what the store keeps of its attempts, and since when.
-    fn stepped(&self, judged: &Judgement) -> Result<(CardState, Since), Untold> {
+    fn stepped(&self, judged: &Judgement) -> Result<(CardState, Since), Unsaid> {
         let run = &self.logged.run;
         let since = self.since(judged);
         let of = |state: AgentState| Ok((CardState::Agent(state), since));
@@ -168,7 +168,7 @@ impl<'a> Known<'a> {
     }
 
     /// Returns the state (of a card) of one whose step is to wait, for `reason`, and since when, which `since` says where nothing nearer does.
-    fn waits(&self, reason: Reason, since: Since) -> Result<(CardState, Since), Untold> {
+    fn waits(&self, reason: Reason, since: Since) -> Result<(CardState, Since), Unsaid> {
         let state = match reason {
             Reason::TurnGoing => return self.running(since),
             Reason::NothingNew => return self.settled(since),
@@ -177,21 +177,21 @@ impl<'a> Known<'a> {
             Reason::HeldByAPerson => CardState::Taken,
             Reason::HeldByNobody => {
                 return Err(match &self.situation.holder {
-                    Open::Known(_) => Untold::NoOneHolds,
-                    Open::Unknown(_) => Untold::Newer,
+                    Open::Known(_) => Unsaid::NoOneHolds,
+                    Open::Unknown(_) => Unsaid::Newer,
                 });
             }
             Reason::RoleGivesNoTurn => {
                 return Err(match &self.situation.role {
-                    Open::Known(_) => Untold::OpenThoughDone,
-                    Open::Unknown(_) => Untold::Newer,
+                    Open::Known(_) => Unsaid::OpenThoughDone,
+                    Open::Unknown(_) => Unsaid::Newer,
                 });
             }
             Reason::TurnsHeld => match self.situation.turns_held_by.first() {
                 Some(tag) if tag.as_str() == PAUSED => CardState::Paused,
                 Some(tag) if tag.as_str() == QUARANTINED => CardState::Quarantined,
                 Some(tag) => CardState::HeldByTag(tag.clone()),
-                None => return Err(Untold::AtOdds),
+                None => return Err(Unsaid::AtOdds),
             },
             Reason::NoYes => CardState::NoYes,
             Reason::NeedsAPerson => CardState::PutToAPerson,
@@ -208,12 +208,12 @@ impl<'a> Known<'a> {
     }
 
     /// Returns the state (of a card) of one whose turn is going, by where its attempt is as the store keeps it: a claim that the engine has not taken yet is one already, since its agent starts.
-    fn running(&self, since: Since) -> Result<(CardState, Since), Untold> {
-        let kept = self.kept().ok_or(Untold::AtOdds)?;
+    fn running(&self, since: Since) -> Result<(CardState, Since), Unsaid> {
+        let kept = self.kept().ok_or(Unsaid::AtOdds)?;
         let of = |state: AgentState, since| Ok((CardState::Agent(state), since));
         match kept.is {
             Attempt::Offered => {
-                let pool = self.pool()?.ok_or(Untold::AtOdds)?;
+                let pool = self.pool()?.ok_or(Unsaid::AtOdds)?;
                 if !self.has_room(pool) {
                     of(AgentState::NoRoom, since)
                 } else if pool.offline(self.now) {
@@ -239,17 +239,17 @@ impl<'a> Known<'a> {
     }
 
     /// Returns that nothing was heard of `attempt` for as long as a claim lasts, since it was last heard of.
-    fn quiet(&self, attempt: AttemptRef) -> Result<(CardState, Since), Untold> {
+    fn quiet(&self, attempt: AttemptRef) -> Result<(CardState, Since), Unsaid> {
         let kept = self.unlogged.kept.iter();
         let heard = kept
             .filter(|kept| kept.attempt == attempt)
             .find_map(|kept| kept.heard)
-            .ok_or(Untold::AtOdds)?;
+            .ok_or(Unsaid::AtOdds)?;
         Ok((CardState::Agent(AgentState::GoneQuiet), only(heard)))
     }
 
     /// Returns the state (of a card) of one that nothing owes a turn: what it asks a person, whom it was handed on to, or what its role waits for, and since when, which `since` says where nothing nearer does.
-    fn settled(&self, since: Since) -> Result<(CardState, Since), Untold> {
+    fn settled(&self, since: Since) -> Result<(CardState, Since), Unsaid> {
         let marks = &self.logged.marks;
         let first_ask =
             (self.detail.asks.iter()).min_by_key(|(ask, _)| marks.last(&Marked::Asked(*ask)));
@@ -258,7 +258,7 @@ impl<'a> Known<'a> {
                 Open::Known(Addressee::Engineer) => AskedOf::Engineer,
                 Open::Known(Addressee::Reporter) => AskedOf::Reporter,
                 Open::Known(Addressee::Everyone | Addressee::DuplicateReporters) => AskedOf::Anyone,
-                Open::Unknown(_) => return Err(Untold::Newer),
+                Open::Unknown(_) => return Err(Unsaid::Newer),
             };
             let put = marks.since(&[Marked::Asked(*ask)]);
             return Ok((CardState::Asked(whom), put.into()));
@@ -289,7 +289,7 @@ impl<'a> Known<'a> {
                 | Role::Done
                 | Role::Dropped,
             ) => Ok((CardState::NothingNew, since)),
-            Open::Unknown(_) => Err(Untold::Newer),
+            Open::Unknown(_) => Err(Unsaid::Newer),
         }
     }
 
@@ -307,9 +307,9 @@ impl<'a> Known<'a> {
     /// # Errors
     ///
     /// Returns that the organisation is paused, where it is: no offer (of an attempt) is then made or claimed.
-    fn pool(&self) -> Result<Option<&'a PoolHeard>, Untold> {
+    fn pool(&self) -> Result<Option<&'a PoolHeard>, Unsaid> {
         match self.unlogged.paused_since {
-            Some(_) => Err(Untold::OrganisationPaused),
+            Some(_) => Err(Unsaid::OrganisationPaused),
             None => Ok(self.unlogged.pool.as_ref()),
         }
     }

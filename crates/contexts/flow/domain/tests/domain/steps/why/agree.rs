@@ -3,7 +3,7 @@
 
 use firstorder_flow_domain::{
     Attempt, Decided, Gate, JudgedStep, KeptAttempt, Phase, PoolHeard, Running, Slots, Step, Turn,
-    Untold, judge, judge_step,
+    Unsaid, judge, judge_step,
 };
 use proptest::prelude::*;
 use wire::Open;
@@ -192,7 +192,7 @@ proptest! {
     /// Expected behavior:
     /// - the code that is told is one of those that the table above gives the step, and `nowhere_to_run` is told where there is no pool and only there;
     /// - since when is never after the moment of the question;
-    /// - nothing is untold but where the log and the store are at odds.
+    /// - nothing is unsaid but where the log and the store are at odds.
     #[test]
     fn whatever_the_engine_would_do_next_the_answer_says_so(card in known()) {
         let run = card.log.run();
@@ -209,7 +209,7 @@ proptest! {
                 }
                 prop_assert!(why.since.at <= at(NOW));
             }
-            Err(untold) => prop_assert_eq!(untold, Untold::AtOdds),
+            Err(unsaid) => prop_assert_eq!(unsaid, Unsaid::AtOdds),
         }
     }
 }

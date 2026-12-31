@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, and as the policy alone gives it, the first owner, and the round robin's engineers. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
+//! What the policy in force gives: a declared tag's hold, as the policy writes it, each person's role with an owner's for each admin, and as the policy alone gives it, their name, the first owner, and the round robin's engineers. Held here since a caller reads the policy in force through `judging`, which needs access's store beside the board's, and this crate's tests can make no store of access's.
 
 use std::collections::BTreeMap;
 use std::num::NonZeroU32;
@@ -181,6 +181,32 @@ fn an_admin_has_an_owners_role_whatever_the_policy_says() {
         BTreeMap::from([owner(1), owner(2), owner(3), reporter, owner(5)])
     );
     assert_eq!(engineers, [ActorId::numbered(2)]);
+}
+
+/// A person is named, by their actor, as the policy writes their name, and nobody else has a name.
+///
+/// Scenario: the policy lists Ana, who has the actor 2, and Bo, who has none; the actor 1 is an admin whom it does not list.
+///
+/// Expected behavior:
+/// - the one name is Ana's, by the actor 2, and it is not her address.
+#[test]
+fn a_person_is_named_by_their_actor_as_the_policy_writes_it() {
+    let called = |email, name: &str| Person {
+        name: name.to_owned(),
+        ..person(email, Role::Engineer)
+    };
+    let people = people(vec![
+        called("ana@example.com", "Ana"),
+        called("bo@example.com", "Bo"),
+    ]);
+    let actors = BTreeMap::from([actor("ana@example.com", 2)]);
+
+    let judging = judged_by(people, &actors, &[1]);
+
+    assert_eq!(
+        judging.names,
+        BTreeMap::from([(ActorId::numbered(2), "Ana".to_owned())])
+    );
 }
 
 /// The round robin's engineers are the people whom `people.toml` lists as engineers and who have an actor, in its order, never in the order of their ids, and each of them is present.

@@ -16,7 +16,7 @@ pub use marks::Logged;
 pub use reason::Reason;
 pub use state::{AgentState, AskedOf, CardState};
 pub use unlogged::{Detail, PoolHeard, Unlogged};
-pub use why::{Known, Untold, Why, why};
+pub use why::{Known, Unsaid, Why, why};
 
 /// What a step reads of its card besides its run.
 #[derive(Clone, Debug, PartialEq, Eq)]

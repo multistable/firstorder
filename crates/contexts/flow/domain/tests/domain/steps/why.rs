@@ -7,7 +7,7 @@ mod states;
 mod told;
 
 use firstorder_flow_domain::{
-    Attempt, Decided, Detail, KeptAttempt, Known, PoolHeard, Situation, Slots, Unlogged, Untold,
+    Attempt, Decided, Detail, KeptAttempt, Known, PoolHeard, Situation, Slots, Unlogged, Unsaid,
     Why, why,
 };
 use wire::Open;
@@ -81,12 +81,12 @@ impl Card {
     }
 
     /// Returns why it waits, an hour after noon.
-    fn why(&self) -> Result<Why, Untold> {
+    fn why(&self) -> Result<Why, Unsaid> {
         self.why_at(NOW)
     }
 
     /// Returns why it waits, `now` seconds after noon.
-    fn why_at(&self, now: u32) -> Result<Why, Untold> {
+    fn why_at(&self, now: u32) -> Result<Why, Unsaid> {
         let logged = self.log.logged().unwrap();
         why(&Known {
             logged: &logged,

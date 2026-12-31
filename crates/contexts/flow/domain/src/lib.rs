@@ -36,7 +36,7 @@ pub use session::Session;
 pub use share::{Balance, Balances, Level, Share, allowance, share};
 pub use situation::{
     AgentState, AskedOf, CardState, Decided, Detail, Gate, HandedOnFor, Known, Logged, PoolHeard,
-    Reason, Situation, Unlogged, Untold, Why, why,
+    Reason, Situation, Unlogged, Unsaid, Why, why,
 };
 pub use step::{JudgedStep, Judgement, Step, judge, judge_step};
 pub use turn::{

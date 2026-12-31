@@ -34,7 +34,6 @@ pub use attempts::shared::{
     a_call_of_the_turn_hosts_out_of_order_is_misused,
     a_unit_shares_an_attempt_of_its_own_organisation_alone,
     an_attempt_that_a_unit_shares_is_read_as_it_stands,
-    an_attempts_work_order_is_read_as_it_was_offered,
     units_that_share_an_attempt_wait_for_a_change_of_it_alone,
 };
 pub use attempts::unlogged::{

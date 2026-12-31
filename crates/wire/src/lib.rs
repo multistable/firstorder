@@ -93,7 +93,7 @@ pub mod endpoints {
         Shape, Takes, declared,
     };
     pub use tags::{TAG_AT, TAGS_AT};
-    pub use turns::{END_AT, ORDER_AT, REPORT_AT};
+    pub use turns::{END_AT, REPORT_AT, TURN_CARD_AT};
 }
 
 /// The shape that every object has, whatever its collection: its id, its etag, its generation, who manages it, its spec, the defaults in force beside the spec, and its status; a client's write of one, how it is judged and what it is answered; the collections, a board as an object, an organisation's settings as one, a tag as one, whose spec is the policy's own `Tag`, and a pool as one; and what each field of an object states before its contract is written. Their files stand in `src/object/`, and it has no file of its own, as the log has none.

@@ -34,7 +34,7 @@ pub fn declared() -> impl Iterator<Item = &'static Endpoint> {
 pub struct Endpoint {
     /// The collection that it is of, as its path says it: `cards`, `asks`, `feed`, `settings`, `boards`, `tags`, `policy`, `pools` or `turns`.
     pub collection: &'static str,
-    /// What it does there: a command's name, `read`, `why`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `order`, `report` or `end`. No two rows of a collection have one act.
+    /// What it does there: a command's name, `read`, `why`, `list`, `make`, `runner-` and the name of a call that a pool's runner (of a pool) makes, or, of a turn host's, `card`, `report` or `end`. No two rows of a collection have one act.
     pub act: &'static str,
     /// Where a router mounts it, which the endpoints of a card's commands share.
     pub address: Address,

@@ -2,7 +2,7 @@
 // Words of a piece's page for its port's facts, each as the signed boards write it: who wrote, what a line
 // says, the money. The page's other words stand in the parts that draw them.
 import { clock, joined } from "../../shell/when.ts";
-import type { Author, Entry, Person, PiecePort, Standing } from "./port.ts";
+import type { Author, Entry, Person, PiecePort, Standing, Turn } from "./port.ts";
 
 /** Returns who a person is to the reader: `you`, or their name. */
 export function named({ name, you }: Person): string {
@@ -17,9 +17,19 @@ export function money({ piece }: PiecePort): string {
   return joined(`$${String(spend)}`, "of", `$${String(limit)}`);
 }
 
+/** When a comment's words will reach an agent whose turn stands so. */
+const REACHES: Readonly<Record<Turn["stands"], string>> = {
+  claimed: "Your words reach the agent when it starts.",
+  running: "Your words reach the agent before it acts again.",
+  stopping: "Your words reach the agent when it next works.",
+  lost: "Your words reach the agent when it next works.",
+};
+
 /** Returns when a comment's words will reach the agent. A closed piece has none to reach, and says nothing. */
-export function help({ kind }: Standing): string {
-  switch (kind) {
+export function help(standing: Standing): string {
+  switch (standing.kind) {
+    case "working":
+      return REACHES[standing.turn.stands];
     case "question":
       return "Your words reach the agent when it next works.";
     case "waiting":

@@ -65,6 +65,7 @@ fn judging_of(
     Judging {
         policy: number,
         people: policy.people.clone(),
+        names: names(&policy.people, actors),
         boards: policy.boards.in_force(default_board()),
         tags: declared(policy, actors),
         engineers: engineers(&policy.people, actors),
@@ -97,6 +98,20 @@ pub fn access_failed(failure: access_application::Failure) -> Failure {
         access_application::Failure::Misused(sentence) => Failure::Misused(sentence),
         access_application::Failure::Corrupt(sentence) => Failure::Corrupt(sentence),
     }
+}
+
+/// Returns the name of each person of `people` who has an actor, by that actor.
+fn names(people: &People, actors: &BTreeMap<Email, ActorId>) -> BTreeMap<ActorId, String> {
+    people
+        .person
+        .iter()
+        .filter_map(|person| {
+            Some((
+                *actors.get(&Email::read(&person.email))?,
+                person.name.clone(),
+            ))
+        })
+        .collect()
 }
 
 /// Returns the round robin's engineers: the people of `people` whose role is engineer, as [`of_role`] lists them, each present.

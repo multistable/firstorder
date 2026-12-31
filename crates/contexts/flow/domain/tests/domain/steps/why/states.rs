@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use firstorder_flow_domain::{Attempt, Gate, KeptAttempt, PoolHeard, Situation, Slots, Untold};
+use firstorder_flow_domain::{Attempt, Gate, KeptAttempt, PoolHeard, Situation, Slots, Unsaid};
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
@@ -388,36 +388,36 @@ fn what_no_sentence_says_is_named_and_not_guessed() {
     let lost_one = building().by(Via::Engine, 50, lost(1, 1, Loss::Crashed));
     let at_work = Card::new(building(), Role::Working);
 
-    for (card, untold) in [
+    for (card, unsaid) in [
         (
             with(&|card| card.holder = Open::Known(Holder::NoOne)),
-            Untold::NoOneHolds,
+            Unsaid::NoOneHolds,
         ),
         (
             with(&|card| card.holder = Open::Unknown(newer())),
-            Untold::Newer,
+            Unsaid::Newer,
         ),
         (
             with(&|card| card.role = Open::Unknown(newer())),
-            Untold::Newer,
+            Unsaid::Newer,
         ),
         (
             with(&|card| card.role = Open::Known(Role::Done)),
-            Untold::OpenThoughDone,
+            Unsaid::OpenThoughDone,
         ),
-        (asks, Untold::Newer),
+        (asks, Unsaid::Newer),
         (
             paused(Card::new(new(), Role::Intake)),
-            Untold::OrganisationPaused,
+            Unsaid::OrganisationPaused,
         ),
-        (paused(waiting()), Untold::OrganisationPaused),
+        (paused(waiting()), Unsaid::OrganisationPaused),
         (
             paused(Card::new(lost_one, Role::Working)),
-            Untold::OrganisationPaused,
+            Unsaid::OrganisationPaused,
         ),
-        (at_work.clone(), Untold::AtOdds),
+        (at_work.clone(), Unsaid::AtOdds),
     ] {
-        assert_eq!(card.why().unwrap_err(), untold);
+        assert_eq!(card.why().unwrap_err(), unsaid);
     }
     let claimed = paused(at_work.keeping(heard(NOW - 10))).why().unwrap();
     assert_eq!(claimed.state.code(), StateCode::AtWork);

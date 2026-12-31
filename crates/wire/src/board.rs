@@ -52,7 +52,8 @@ mod view {
 
     pub use asked::{AskedCard, AsksPage, ListedAsk, UnreadableAsk, UnreadableWhy, Waiting};
     pub use card::{
-        AskView, BriefView, CardView, CheckView, ClosedView, CommentView, Gate, Settling, Standing,
+        AskView, BriefView, CardView, CheckView, ClosedView, CommentView, Gate, OnCard, Part,
+        Settling, Standing, TurnCard,
     };
     pub use listed::{CardFilter, CardsPage, ColumnCount, ListedCard};
 }
@@ -91,6 +92,6 @@ pub use role::Role;
 pub use tag::{Tag, TagAdded, TagRemoved, Untag};
 pub use view::{
     AskView, AskedCard, AsksPage, BriefView, CardFilter, CardView, CardsPage, CheckView,
-    ClosedView, ColumnCount, CommentView, Gate, ListedAsk, ListedCard, Settling, Standing,
-    UnreadableAsk, UnreadableWhy, Waiting,
+    ClosedView, ColumnCount, CommentView, Gate, ListedAsk, ListedCard, OnCard, Part, Settling,
+    Standing, TurnCard, UnreadableAsk, UnreadableWhy, Waiting,
 };

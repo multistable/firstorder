@@ -8,7 +8,7 @@ use board_application::{
     Acceptance, Card, Doing, Judging, Opened, Sender, SignedIn, Store, bearer, caller, in_effect,
     judging, now, opened, token_at,
 };
-use flow_domain::{Detail, Known, Logged, Unlogged, Untold};
+use flow_domain::{Detail, Known, Logged, Unlogged, Unsaid};
 use flow_ports::Readers;
 use wire::access::OrganisationId;
 use wire::flow::{CardWhy, PolicyRow};
@@ -96,7 +96,7 @@ where
 ///
 /// # Errors
 ///
-/// What [`untold`] refuses, where no sentence says what holds of the card.
+/// What [`unsaid`] refuses, where no sentence says what holds of the card.
 fn told(
     card: &Card,
     lines: &[Entry],
@@ -121,7 +121,7 @@ fn told(
         unlogged,
         now,
     };
-    let why = flow_domain::why(&known).map_err(|holds| untold(card, holds))?;
+    let why = flow_domain::why(&known).map_err(|holds| unsaid(card, holds))?;
     Ok(CardWhy {
         station: why.station.map(Into::into),
         code: why.state.code().into(),
@@ -148,13 +148,13 @@ fn detail(card: &Card, judging: &Judging) -> Detail {
 }
 
 /// Refuses to say why `card` waits, since what holds of it, `holds`, has no sentence: a card that a newer program wrote is a newer program's to tell, and any other is this program's own want, said as it stands.
-fn untold(card: &Card, holds: Untold) -> Box<Refusal> {
+fn unsaid(card: &Card, holds: Unsaid) -> Box<Refusal> {
     let code = match holds {
-        Untold::Newer => Code::NewerCard,
-        Untold::NoOneHolds
-        | Untold::OpenThoughDone
-        | Untold::OrganisationPaused
-        | Untold::AtOdds => Code::Bug,
+        Unsaid::Newer => Code::NewerCard,
+        Unsaid::NoOneHolds
+        | Unsaid::OpenThoughDone
+        | Unsaid::OrganisationPaused
+        | Unsaid::AtOdds => Code::Bug,
     };
     Box::new(Refusal::new(
         code,

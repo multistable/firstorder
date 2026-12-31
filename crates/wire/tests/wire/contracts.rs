@@ -151,13 +151,15 @@ pub(crate) fn admits(schema: &Value, value: &Value) -> bool {
     validator(schema).is_valid(value)
 }
 
-/// Returns the validator of `schema`, each format checked, which reads [`REFUSAL`] and [`FEED`] where `schema` refers to them.
+/// Returns the validator of `schema`, each format checked, which reads [`REFUSAL`], [`FEED`] and [`CARD_VIEW`] where `schema` refers to them.
 pub(crate) fn validator(schema: &Value) -> jsonschema::Validator {
     let shared = |text| jsonschema::Resource::from_contents(self::schema(text));
     let registry = jsonschema::Registry::new()
         .add("json-schema:///refusal.json", shared(REFUSAL))
         .unwrap()
         .add("json-schema:///feed.json", shared(FEED))
+        .unwrap()
+        .add("json-schema:///card-view.json", shared(CARD_VIEW))
         .unwrap()
         .prepare()
         .unwrap();
