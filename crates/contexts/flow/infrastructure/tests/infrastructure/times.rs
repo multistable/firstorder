@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The least time that Postgres keeps: a due time at it is kept, and one before it is refused where it is given, never kept and then read as `Corrupt`; so are a claim, a renewal and a give-back whose time is before it. When the lease runs out, as the front reads it, is held in a file of its own (`watched`).
+//! The least time that Postgres keeps: a due time at it is kept, and one before it is refused where it is given, never kept and then read as `Corrupt`; so are a claim, a renewal and a give-back whose time is before it. When the lease runs out and how many beats failed, as the front reads them, are held in a file of their own (`watched`).
 
 mod watched;
 
@@ -86,8 +86,9 @@ async fn a_claim_and_a_renewal_in_a_unit_before_the_least_are_misused() {
     let number = empty.cell(at(0, 0)).claim().await.unwrap().unwrap().number;
 
     let early = empty.cell(time(LEAST - 1));
-    let (claim, renewal) = (early.claim().await.err(), early.renew(number).await.err());
-    let until = empty.cell(at(1, 0)).renew(number).await.unwrap();
+    let claim = early.claim().await.err();
+    let renewal = early.renew(number, 0).await.err();
+    let until = empty.cell(at(1, 0)).renew(number, 0).await.unwrap();
     empty.remove().await.unwrap();
 
     for each in [claim, renewal] {
@@ -109,7 +110,7 @@ async fn a_give_back_in_a_unit_before_the_least_is_misused() {
     let number = empty.cell(at(0, 0)).claim().await.unwrap().unwrap().number;
 
     let early = empty.cell(time(LEAST - 1)).give_back(number).await;
-    let until = empty.cell(at(1, 0)).renew(number).await.unwrap();
+    let until = empty.cell(at(1, 0)).renew(number, 0).await.unwrap();
     empty.remove().await.unwrap();
 
     assert!(matches!(early, Err(Failure::Misused(_))), "{early:?}");

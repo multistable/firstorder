@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The manifest of the program's app at the forge, held whole: its events to those that the program reads, its rights to those that the app may ask for, its two addresses to the program's paths on the one host that stands for its reader's, and each other field to its value.
+//! The manifest of the program's app at the forge, held whole: its events to those that the program reads, its rights to those that the app may ask for, its two addresses to the program's paths on the one host that stands for its reader's, and each other field to its value. And its page's command, held to the names that it writes into the address of the forge's form.
 
 use std::collections::BTreeSet;
 
@@ -9,6 +9,9 @@ use super::bodies::read_events;
 
 /// The manifest, from which whoever runs the program registers an app.
 const MANIFEST: &str = include_str!("../../../../../../../packaging/app/manifest.json");
+
+/// The page for whoever registers an app, whose one command prints the address of the forge's form, filled in from the manifest.
+const PAGE: &str = include_str!("../../../../../../../packaging/app/README.md");
 
 /// The events that the forge sends to every app, and that none can ask for.
 const UNASKED: [&str; 2] = ["installation", "installation_repositories"];
@@ -118,6 +121,34 @@ fn both_addresses_stand_on_the_host_that_stands_for_the_readers() {
         manifest["callback_urls"],
         json!(["https://firstorder.example/v1/installations/callback/github"]),
         "{mend}"
+    );
+}
+
+/// The page's command writes each name into the address as a program opens it, so no bare bracket stands there.
+///
+/// Scenario: the command is read from the page and is not run, since it needs `jq`: each name that it writes out, in its order. The name of each right is the manifest's own, which the command copies.
+///
+/// Expected behavior:
+/// - they are the seven names of the forge's form, and the two that name a list end with their brackets encoded, as `%5B%5D`.
+#[test]
+fn the_pages_command_writes_no_bare_bracket_into_the_address() {
+    let (_, command) = PAGE.split_once("```sh\n").unwrap();
+    let (command, _) = command.split_once("```\n").unwrap();
+    let names = command.split("asks(\"").skip(1);
+    let names: Vec<&str> = names.map(|name| name.split_once('"').unwrap().0).collect();
+
+    assert_eq!(
+        names,
+        [
+            "url",
+            "public",
+            "webhook_active",
+            "webhook_url",
+            "callback_urls%5B%5D",
+            "request_oauth_on_install",
+            "events%5B%5D",
+        ],
+        "The command in `packaging/app/README.md` writes these names into the address as they stand. A program that is handed an address with a bare bracket may encode the whole of it once more, and the forge's form then opens wrongly filled in: write `[]` as `%5B%5D`."
     );
 }
 

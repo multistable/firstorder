@@ -108,6 +108,8 @@ struct Script {
     failing_now: Mutex<Option<Step>>,
     /// The calls made, in order, each with its organisation where it was made in one.
     calls: Mutex<Vec<(Option<OrganisationId>, Call)>>,
+    /// How many failed beats each asking for a lease that the engine had was given, a `hold` or a `renew`, in order.
+    failed_beats: Mutex<Vec<u32>>,
     /// What the engine does for a card that panics, with the card, if anything does.
     panicking: Option<(Part, CardId)>,
     /// The effects owed, in the order that they are due.
@@ -142,6 +144,7 @@ impl StandIn {
             fails: Mutex::new(VecDeque::new()),
             failing_now: Mutex::new(None),
             calls: Mutex::new(Vec::new()),
+            failed_beats: Mutex::default(),
             panicking: None,
             owing: Vec::new(),
             resting: None,
@@ -300,6 +303,11 @@ impl StandIn {
         calls.iter().map(|(_, call)| *call).collect()
     }
 
+    /// Returns how many failed beats each asking for a lease that the engine had was given, a `hold` or a `renew`, in order.
+    pub(crate) fn failed_beats(&self) -> Vec<u32> {
+        self.script.failed_beats.lock().unwrap().clone()
+    }
+
     /// Returns the calls made in an organisation, in order, each with its organisation.
     pub(crate) fn calls_within(&self) -> Vec<(OrganisationId, Call)> {
         let calls = self.script.calls.lock().unwrap();
@@ -392,8 +400,12 @@ impl Engine for StandIn {
 
     fn hold(
         &self,
-        mine: Option<LeaseNumber>,
+        mine: Option<(LeaseNumber, u32)>,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
+        let mine = mine.map(|(number, failed_beats)| {
+            self.script.failed_beats.lock().unwrap().push(failed_beats);
+            number
+        });
         self.script.called(None, Call::Hold(mine));
         after(self.script.asking, self.script.held())
     }
@@ -401,7 +413,9 @@ impl Engine for StandIn {
     fn renew(
         &self,
         lease: LeaseNumber,
+        failed_beats: u32,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
+        self.script.failed_beats.lock().unwrap().push(failed_beats);
         self.script.called(None, Call::Renew(lease));
         let renewed = self.script.renewing.clone();
         let answer = renewed.unwrap_or_else(|| Ok(Some(values::lease(lease.get().get()))));

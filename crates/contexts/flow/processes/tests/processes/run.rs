@@ -417,3 +417,57 @@ async fn a_give_back_that_fails_is_told_once_and_not_tried_again() {
     };
     assert_eq!(told, [passed, Told::NotGivenBack(BUSY)]);
 }
+
+/// Returns how many failed beats each renewal of a lease that `engine` had was given, in order, over a loop of `beats` beats.
+async fn written(engine: &StandIn, beats: usize) -> Vec<u32> {
+    let mut ticks = Ticking::only(beats);
+    let stop = ticks.stop();
+    run(engine, &mut ticks, stop, |_| {}).await;
+    engine.failed_beats()
+}
+
+/// A beat whose hold fails is counted, one after another, and a whole beat takes the count to 0.
+///
+/// Scenario: an engine loops for five beats, and claims lease 1 in the first; the holds of the second and the third fail.
+///
+/// Expected behavior:
+/// - the renewals that open the four later beats write 0, 1, 2 and, after the whole fourth, 0.
+#[tokio::test]
+async fn a_beat_whose_hold_fails_is_counted_until_a_whole_one() {
+    let fails = [None, Some(Step::Hold), Some(Step::Hold)];
+    let engine = StandIn::new(&[Some(lease(1))], &[], None).failing_in(&fails);
+
+    assert_eq!(written(&engine, 5).await, [0, 1, 2, 0]);
+}
+
+/// A beat that cannot read which organisations have work is counted, one after another, the one that claimed the lease among them, and a whole beat takes the count to 0.
+///
+/// Scenario: an engine loops for four beats, and claims lease 1 in the first; that read fails in the first two.
+///
+/// Expected behavior:
+/// - the renewals that open the three later beats write 1, 2 and, after the whole third, 0.
+#[tokio::test]
+async fn a_beat_that_cannot_read_what_has_work_is_counted_until_a_whole_one() {
+    let engine = StandIn::new(&[Some(lease(1))], &[], None).failing_in(&[Some(Step::Working); 2]);
+
+    assert_eq!(written(&engine, 4).await, [1, 2, 0]);
+}
+
+/// A beat whose renewal on its way fails is counted, and that renewal writes how many failed before its beat; a lease claimed anew begins the count at 0.
+///
+/// Scenario: on the runtime's paused clock, an engine loops for three beats, in each of which the advance of card 1 takes ten seconds and the renewal after it fails; its first hold claims lease 1, and its second and third answer the same lease, or lease 2, which the second then claims.
+///
+/// Expected behavior:
+/// - with lease 1 throughout, the renewals write 0 in the first beat, 1 twice in the second and 2 twice in the third;
+/// - where the second claims lease 2, the renewal on its way writes 0, and the third's 1.
+#[tokio::test(start_paused = true)]
+async fn a_beat_whose_renewal_fails_is_counted_and_a_claim_begins_at_0() {
+    for (second, wrote) in [(1, [0, 1, 1, 2, 2]), (2, [0, 1, 0, 1, 1])] {
+        let holds = [Some(lease(1)), Some(lease(second))];
+        let engine = StandIn::new(&holds, &[card(1), card(2)], None)
+            .taking(card(1), 10)
+            .renewing(Err(BUSY));
+
+        assert_eq!(written(&engine, 3).await, wrote, "lease {second}");
+    }
+}
