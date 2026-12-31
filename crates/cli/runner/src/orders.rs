@@ -18,14 +18,14 @@ pub trait OrderKey: Debug + Send + Sync {
 /// What a runner starts an attempt from, a closed set.
 #[derive(Clone, Debug)]
 pub enum Orders {
-    /// The work order that its engine signed, by this key, and nothing else that its claim holds of one.
+    /// The work order that its engine signed, by this key, and nothing that its claim holds beside it but the attempt's token.
     SignedBy(Arc<dyn OrderKey>),
     /// The work order as the program handed it, with no check of who wrote it, since the runner was given no key.
     Unchecked,
 }
 
 impl Orders {
-    /// Returns the claim that the attempt of `claim` may be started from. Where the runner has a key, its work order is read from the very text that the engine signed, once the signature holds, so that the order that `claim` holds beside that text decides nothing and reaches no launcher; where it has none, it is `claim` as it came.
+    /// Returns the claim that the attempt of `claim` may be started from. Where the runner has a key, its work order is read from the very text that the engine signed, once the signature holds, so that the order that `claim` holds beside that text decides nothing and reaches no launcher; and when the claim was handed out, which nothing signs, is left out, so that what runs the attempt counts the order's minutes from its own start. Where the runner has no key, it is `claim` as it came.
     ///
     /// # Errors
     ///
@@ -46,6 +46,7 @@ impl Orders {
             .map_err(|error| WhyUnstarted::Unreadable(error.to_string()))?;
         Ok(HandedClaim {
             work_order,
+            claimed: None,
             ..claim.clone()
         })
     }

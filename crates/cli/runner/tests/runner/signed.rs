@@ -255,6 +255,31 @@ fn what_the_program_writes_beside_a_signed_order_is_never_read() {
     assert_eq!(refused, unstarted(why, WhyNeverStarted::AnotherPool));
 }
 
+/// A runner that checks its orders hands its launcher no word of when a claim was handed out, since nothing signs that; one that was given no key hands on what the claim says.
+///
+/// Scenario: card 1's attempt, whose order is signed and whose claim says when it was handed out, is offered to the pool of a runner that was given its engine's key, and then to that of one that was given none.
+///
+/// Expected behavior:
+/// - each starts it: the first from the claim without that time, and the second from the claim as it came.
+#[test]
+fn when_a_claim_was_handed_out_is_handed_on_by_a_runner_with_no_key_alone() {
+    let timed = HandedClaim {
+        claimed: Some(last_time()),
+        ..signed(1)
+    };
+
+    let started = [keyed(), runner()].map(|runner| {
+        let program = ProgramOfAPool::new(runner.id.clone());
+        let launcher = LauncherInMemory::default();
+        program.offer(timed.clone());
+        let outcome = runner.round(&program, &launcher, last_time);
+        (outcome, launcher.acts())
+    });
+
+    let whole = |claim| (Outcome::default(), vec![Act::Started(claim)]);
+    assert_eq!(started, [whole(signed(1)), whole(timed)]);
+}
+
 /// A launcher that could not start an attempt is why its return says that it never started.
 ///
 /// Scenario: card 1's attempt, whose order is signed, is offered to a pool whose launcher cannot start it.

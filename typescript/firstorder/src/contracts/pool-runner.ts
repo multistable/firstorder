@@ -157,7 +157,7 @@ export interface HandedClaim {
    */
   signed_order?: SignedOrder;
   /**
-   * When the claim was handed out, by the program's clock. A turn's first attempt reaches its limit once the minutes of its order's limits are over, counted from then. The limit of a later attempt may come sooner than that count says, since its minutes were what was left of the turn's when it was offered, and so may that of a claim that was handed out before; the answer to a report says so. Absent from a release that does not say it.
+   * When the claim was handed out, by the program's clock. A turn's first attempt reaches its limit once the minutes of its order's limits are over, counted from then. The limit of a later attempt may come sooner than that count says, since its minutes were what was left of the turn's when it was offered, and so may that of a claim that was handed out before; the answer to a report says so. Nothing signs it, so a runner (of a pool) that checks its orders hands it on to nothing that it starts. Absent from a release that does not say it.
    */
   claimed?: Time;
 }

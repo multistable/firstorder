@@ -187,7 +187,7 @@ pub struct HandedClaim {
     /// The same work order as its engine signed it. A runner (of a pool) that holds the public half of the engine's key starts the attempt from this one alone, and never reads the other. Absent where the engine that offered the attempt signed none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub signed_order: Option<SignedOrder>,
-    /// When the claim was handed out, by the program's clock. A turn's first attempt reaches its limit once the minutes of its order's limits are over, counted from then. The limit of a later attempt may come sooner than that count says, since its minutes were what was left of the turn's when it was offered, and so may that of a claim that was handed out before; the answer to a report says so. Absent from a release that does not say it.
+    /// When the claim was handed out, by the program's clock. A turn's first attempt reaches its limit once the minutes of its order's limits are over, counted from then. The limit of a later attempt may come sooner than that count says, since its minutes were what was left of the turn's when it was offered, and so may that of a claim that was handed out before; the answer to a report says so. Nothing signs it, so a runner (of a pool) that checks its orders hands it on to nothing that it starts. Absent from a release that does not say it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub claimed: Option<Time>,
 }
