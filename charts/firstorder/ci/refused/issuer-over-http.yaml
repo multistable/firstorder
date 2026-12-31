@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# An issuer with no TLS, where a person's code could be read on its way.
+# Helm says: at '/front/signIn/issuer': 'http://id.example' does not match pattern
+front:
+  signIn:
+    issuer: http://id.example
+    client: cell
+    outside:
+      - cidr: 203.0.113.0/28

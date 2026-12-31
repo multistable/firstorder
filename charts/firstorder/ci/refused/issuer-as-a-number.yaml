@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+# An issuer written as a bare number, which no pattern reads, since a pattern judges a string
+# alone.
+# Helm says: at '/front/signIn/issuer': got number, want string
+front:
+  signIn:
+    issuer: 443
+    client: cell
+    outside:
+      - cidr: 203.0.113.0/28
