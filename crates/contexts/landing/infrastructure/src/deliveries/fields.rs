@@ -1,9 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 //! One field of a delivery's body, read by its path, or refused by that path, as the port's [`Unreadable`] says.
 
+#[cfg(test)]
+mod tests;
+
+use std::fmt::{self, Formatter};
+
 use landing_ports::Unreadable;
-use serde::de::DeserializeOwned;
+use serde::de::{DeserializeOwned, IgnoredAny, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer};
 use serde_json::{Map, Value};
+
+/// The name of each of a body's own fields that the program reads, of any event. A field of another name is passed over as it is read, so that nothing of it is held, such as a push's `commits`, which whoever pushes makes as long as they like. A field that an event comes to be read from is named here too, or it reads as missing.
+const READ: [&str; 17] = [
+    "action",
+    "after",
+    "before",
+    "check_run",
+    "context",
+    "deployment",
+    "deployment_status",
+    "installation",
+    "issue",
+    "pull_request",
+    "ref",
+    "repositories_added",
+    "repositories_removed",
+    "repository",
+    "sender",
+    "sha",
+    "state",
+];
 
 /// Returns what was `read` of a field that a body may leave out, and none where it does.
 ///
@@ -18,19 +45,17 @@ pub(super) fn unless_missing<T>(read: Result<T, Unreadable>) -> Result<Option<T>
     }
 }
 
-/// A delivery's body, parsed once. It has no `Debug`, so that nothing prints it.
+/// A delivery's body, parsed once: of its own fields, those that [`READ`] names. It has no `Debug`, so that nothing prints it.
 pub(super) struct Fields(Value);
 
 impl Fields {
-    /// Parses `body`, which is one JSON object.
+    /// Parses `body`, which is one JSON object. A field that is passed over is still JSON, and no more is asked of it.
     ///
     /// # Errors
     ///
     /// [`Unreadable::NoObject`] where it is anything else.
     pub(super) fn parse(body: &[u8]) -> Result<Self, Unreadable> {
-        serde_json::from_slice::<Map<String, Value>>(body)
-            .map(|fields| Self(Value::Object(fields)))
-            .map_err(|_| Unreadable::NoObject)
+        serde_json::from_slice(body).map_err(|_| Unreadable::NoObject)
     }
 
     /// Returns whether the body holds anything but null at `path`.
@@ -68,5 +93,34 @@ impl Fields {
                 .ok_or(Unreadable::Missing(path))?;
         }
         Ok(value)
+    }
+}
+
+impl<'de> Deserialize<'de> for Fields {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_map(Keeping)
+    }
+}
+
+/// Reads an object field by field, and keeps those that [`READ`] names.
+struct Keeping;
+
+impl<'de> Visitor<'de> for Keeping {
+    type Value = Fields;
+
+    fn expecting(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
+        formatter.write_str("an object")
+    }
+
+    fn visit_map<A: MapAccess<'de>>(self, mut object: A) -> Result<Fields, A::Error> {
+        let mut kept = Map::new();
+        while let Some(name) = object.next_key::<String>()? {
+            if READ.contains(&name.as_str()) {
+                kept.insert(name, object.next_value()?);
+            } else {
+                object.next_value::<IgnoredAny>()?;
+            }
+        }
+        Ok(Fields(Value::Object(kept)))
     }
 }
