@@ -126,7 +126,7 @@ pub async fn keep_pools_token<S: Store>(
     store.keep_token(unit, &token.hash(), &bearer).await
 }
 
-/// Keeps `token` for the automation `actor`, which [`Stores::automation_in`] kept, in `unit`, as [`keep_persons_token`] keeps one for a person. A store's own tests take it too, and those of the layers above.
+/// Keeps `token` for the automation `actor`, which [`Stores::automation_in`] or a unit kept, in `unit`, as [`keep_persons_token`] keeps one for a person. A store's own tests take it too, and those of the layers above.
 ///
 /// # Errors
 ///
@@ -160,6 +160,11 @@ pub(super) async fn kept<S: Stores>(stores: &S, at: Time, address: &str, id: u8,
 /// Returns the pool's id `text`.
 pub(super) fn pool(text: &str) -> Id {
     sure(text.parse(), "a pool's id")
+}
+
+/// Returns the automation's id `text`.
+pub(super) fn automation(text: &str) -> Id {
+    sure(text.parse(), "an automation's id")
 }
 
 /// Keeps a token of the hash of the token `n` for the pool `id`, in a unit whose time is `at`, and keeps the unit.

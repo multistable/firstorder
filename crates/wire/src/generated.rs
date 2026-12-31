@@ -8,7 +8,7 @@ use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
 use crate::access::{
-    Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
+    AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations, Permission,
     PublishedPermission,
 };
 use crate::board::plan::Plan;
@@ -66,10 +66,7 @@ pub fn generated() -> Vec<Generated> {
             path: "contracts/describe.json",
             text: written(said(schema::<Envelope<Description>>(), KEPT)),
         },
-        Generated {
-            path: "contracts/listing.json",
-            text: written(answered::<Listing>()),
-        },
+        Generated::of("contracts/listing.json", answered::<Listing>()),
         Generated {
             path: "contracts/dev-cases.json",
             text: written(said(schema::<Envelope<CaseAnswers>>(), KEPT)),
@@ -111,6 +108,10 @@ pub fn generated() -> Vec<Generated> {
         Generated::of("contracts/org-create.json", answered::<OrgCreated>()),
         Generated::of("contracts/org-invite.json", answered::<OrgInvited>()),
         Generated::of("contracts/org-list.json", answered::<Organisations>()),
+        Generated::of(
+            "contracts/automation-create.json",
+            answered::<AutomationMade>(),
+        ),
         Generated::of("contracts/organisation-id.json", schema::<OrganisationId>()),
         Generated::of("contracts/permissions.json", permissions()),
         Generated::of(

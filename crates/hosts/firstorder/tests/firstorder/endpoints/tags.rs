@@ -4,7 +4,7 @@
 use serde_json::{Value, json};
 
 use super::runners::defined;
-use crate::calls::{beta, by, http, pairs, served, tags_of};
+use crate::calls::{beta, served, tags_of};
 use crate::policy::folder;
 use crate::serve::{LOCAL, fresh};
 
@@ -20,13 +20,13 @@ fn ids(answer: &Value) -> Vec<&str> {
         .collect()
 }
 
-/// Whoever holds `admin` at an organisation lists its tags by a laptop's live token of it, a page at a time, by the address that each page gives of the next, and reads one as the list gives it; and reads no other organisation's.
+/// Whoever holds `admin` at an organisation lists its tags by a laptop's live token of it, a page at a time, each by the `after` of the one before, and reads one as the list gives it; and reads no other organisation's.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token and a policy that declares three tags; the organisation `beta` is made there with a live token of its own; `local`'s token lists the tags with no query, and then one at a time, by the address that the page's guidance gives, as it stands; it reads `paused`, and `missing`, which no tag is; and `beta`'s token lists the tags of `local`.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token and a policy that declares three tags; the organisation `beta` is made there with a live token of its own; `local`'s token lists the tags with no query, and then one at a time, the second page by the first's `after`; it reads `paused`, and `missing`, which no tag is; and `beta`'s token lists the tags of `local`.
 ///
 /// Expected behavior:
 /// - the whole list is 200, and holds `channel-night`, `paused` and `quarantined`, and has neither guidance nor `after`;
-/// - the first page of one holds the first, whose id is its `after`, and its guidance is what this test writes out; the address in it, asked as it stands, answers a page that holds the second;
+/// - the first page of one holds the first, whose id is its `after`, and its guidance is what this test writes out; the page after that id holds the second;
 /// - `paused` is 200, and is the object that the list gives; `missing` is 404 `no_object`, with its fix; `beta`'s is 404 `no_organisation`;
 /// - each answer is one that the contract defines for it.
 #[tokio::test]
@@ -37,14 +37,10 @@ async fn an_organisations_tags_are_listed_and_read_by_its_own_token_alone() {
     let (listen, token) = (server.listen, server.token.clone());
     let theirs = beta(&test, &policy).await;
 
-    let ours = |rest| tags_of(LOCAL, listen, &token, rest);
+    let ours = |rest: &str| tags_of(LOCAL, listen, &token, rest);
     let (whole, first) = (ours(""), ours("?limit=1"));
-    let next = first.1["result"]["guidance"]
-        .as_str()
-        .and_then(|said| said.split('`').find_map(|part| part.strip_prefix("GET ")))
-        .unwrap()
-        .to_owned();
-    let second = http(listen, "GET", &next, &pairs(&by(&token, None)), "");
+    let after = first.1["result"]["after"].as_str().unwrap();
+    let second = ours(&format!("?limit=1&after={after}"));
     let (paused, missing) = (ours("/paused"), ours("/missing"));
     let others = tags_of(LOCAL, listen, &theirs, "");
     drop(server);
@@ -68,7 +64,7 @@ async fn an_organisations_tags_are_listed_and_read_by_its_own_token_alone() {
     assert_eq!(first.1["result"]["after"], "channel-night");
     assert_eq!(
         first.1["result"]["guidance"],
-        "More of the 3 stand after `channel-night`: ask `GET /v1/orgs/local/tags?after=channel-night&limit=1` for the next page."
+        "More of the 3 stand after these."
     );
     assert_eq!(ids(&second.1), ["paused"]);
     assert_eq!(paused.1["result"], whole.1["result"]["items"][1]);
@@ -84,7 +80,7 @@ async fn an_organisations_tags_are_listed_and_read_by_its_own_token_alone() {
 
 /// A query that the list does not read is refused with what it holds, and never passed over, so that no caller takes a page for the one that they asked for.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; its tags are listed with a `limit` of 0, of 101 and of no number, `after` a text that is no id, with a name that the list does not read, and with `after` twice.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token; its tags are listed with a `limit` of 0, of 101 and of no number, `after` a text that is no id, with a name that the list does not read, and with `after` twice, as two ids and as one and then a text that is no id.
 ///
 /// Expected behavior:
 /// - each is 422 `bad_request`, which says what is wrong with it, and that the list's query holds `after` and `limit` and nothing else;
@@ -113,6 +109,7 @@ async fn a_query_that_the_list_does_not_read_is_refused() {
         ),
         ("?page=2", "holds a name that the endpoint does not read"),
         ("?after=a&after=b", "gives `after` more than once"),
+        ("?after=a&after=No-Id", "gives `after` more than once"),
     ];
 
     let answers = asked.map(|(query, _)| tags_of(LOCAL, server.listen, &server.token, query));

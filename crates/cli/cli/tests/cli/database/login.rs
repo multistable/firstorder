@@ -6,12 +6,14 @@ use std::ffi::OsString;
 
 use firstorder_cli::testing::{answered_json, describe_action, next_lines, program, words};
 use firstorder_cli::{
-    AddressRead, Addresses, Asked, COMMANDS, DatabaseGiven, DatabaseLogin, DevReplay, Granted,
-    Inviting, KeptWith, Operate, Program, Refused, Serve, Serving, Uncreated,
+    AddressRead, Addresses, Asked, Automating, COMMANDS, DatabaseGiven, DatabaseLogin, DevReplay,
+    Granted, Inviting, KeptWith, Operate, Program, Refused, Serve, Serving, Uncreated,
 };
 use serde_json::{Value, json};
 use wire::Saying;
-use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
+use wire::access::{
+    AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
+};
 use wire::board::ReplayFound;
 use wire::{Code, Served};
 
@@ -19,13 +21,14 @@ use wire::{Code, Served};
 const ADDRESS: &str = "postgresql://keeper@db.example/firstorder";
 
 /// A line of each command that opens the database that it is given, `serve`'s once for each of its parts.
-const LINES: [&str; 7] = [
+const LINES: [&str; 8] = [
     "serve --part front --signing-key key.pem",
     "serve --part engine",
     "migrate --callers-role front --platform-role engine",
     "org create acme --admin ada@example.com",
     "org invite acme --code code",
     "org list",
+    "automation create acme deploys --first-token token --server http://127.0.0.1:7171",
     "dev replay",
 ];
 
@@ -81,6 +84,14 @@ impl Operate for Notes {
     }
 
     fn invite(&self, database: &DatabaseGiven, _: &Inviting) -> Result<OrgInvited, Box<Refused>> {
+        Err(self.noted(database))
+    }
+
+    fn automate(
+        &self,
+        database: &DatabaseGiven,
+        _: &Automating,
+    ) -> Result<AutomationMade, Box<Refused>> {
         Err(self.noted(database))
     }
 
@@ -181,6 +192,7 @@ fn every_command_that_opens_the_database_that_it_is_given_takes_a_login() {
             "org create",
             "org invite",
             "org list",
+            "automation create",
             "serve"
         ]
     );

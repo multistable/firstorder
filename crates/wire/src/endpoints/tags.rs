@@ -31,7 +31,7 @@ pub(super) const ROWS: &[Endpoint] = &[
             contract: "tags.json",
             definition: "ListAnswered",
         }),
-        says: "Lists a page of the tags that an organisation's policy declares, in the order of their ids, each as the read of it answers it. Where more follow, the page's `after` says after which tag the next begins, and its `guidance` gives the next one's address.",
+        says: "Lists a page of the tags that an organisation's policy declares, in the order of their ids, each as the read of it answers it. Where more follow, the page's `after` says after which tag the next begins.",
     },
     Endpoint {
         collection: Tag::COLLECTION,
