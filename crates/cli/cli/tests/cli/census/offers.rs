@@ -73,6 +73,16 @@ impl Server {
             | Call::Claim { pool: _, call: _ }
             | Call::Return { pool: _, call: _ }
             | Call::Retire { pool: _, call: _ } => panic!("no command makes a pool's call"),
+            Call::Report {
+                card: _,
+                turn: _,
+                call: _,
+            }
+            | Call::End {
+                card: _,
+                turn: _,
+                call: _,
+            } => panic!("no command makes a turn's call"),
         };
         answered.unwrap()
     }
