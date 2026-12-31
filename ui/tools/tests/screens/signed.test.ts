@@ -26,7 +26,7 @@ function judge(root: URL, path: string): System {
  * the digest of each file as it stands.
  *
  * Expected behavior:
- * - the record lists every board of the folder and the sheet, forty-one boards in all, and no other;
+ * - the record lists every board of the folder and the sheet, forty-four boards in all, and no other;
  * - each file's digest is the record's.
  */
 test("a signed screen is kept byte for byte", () => {
@@ -40,7 +40,7 @@ test("a signed screen is kept byte for byte", () => {
     sha256(readFileSync(new URL(`${CANVAS}/${file}`, ROOT))),
   ]);
 
-  expect(drawn).toHaveLength(41);
+  expect(drawn).toHaveLength(44);
   expect(held.map(([file]) => file).toSorted()).toEqual([...drawn, SHEET].toSorted());
   expect(digests).toEqual(held);
 });

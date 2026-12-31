@@ -28,13 +28,22 @@ export const firstSignIn: FirstSignIn = {
 /** The person came to choose from another organisation's page, so there is one to go back to. */
 export const choosing: Choosing = { kind: "choosing", goOn: done, cancel: done };
 
-/** The person is no member of Northgate, or there is none. */
+/** The person was not signed in to Northgate. */
 export const refused: Refused = {
   kind: "refused",
   refusal: "not_signed_in",
   organisation: "northgate",
   back: "#page-sign-in/signed-out",
 };
+
+/** The same, since the issuer that people sign in at is away. */
+export const refusedAway: Refused = { ...refused, refusal: "away" };
+
+/** The same, since the store did not answer. */
+export const refusedBusy: Refused = { ...refused, refusal: "busy" };
+
+/** The same, since the program failed. */
+export const refusedByBug: Refused = { ...refused, refusal: "bug" };
 
 /** The command line on the person's computer asks to act as them. */
 export const commandLine: CommandLine = {

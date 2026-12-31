@@ -256,11 +256,11 @@ test("a refusal is read from the address by its code", () => {
   const says = pages.map((page) => wordsOf(grounded(page.port)).replace(" Back to sign-in", ""));
 
   expect(says).toEqual([
-    "You cannot sign in to quillmoor: there is no such organisation, or you are not one of its members.",
-    "Ask to sign in again later; while it stays so, whoever runs the program finds in its log which case it is.",
-    "Ask to sign in again once the store answers.",
-    "Report the refusal, with the request that met it.",
-    "Report the refusal, with the request that met it.",
+    "You were not signed in to quillmoor. Start again, from your invitation's link if you have one. If it goes on, ask an admin of quillmoor.",
+    "You were not signed in, because the service that checks who you are does not answer as it should. Try again later. If it goes on, tell whoever runs this program.",
+    "You were not signed in, because the database did not answer. Try again in a minute.",
+    "You were not signed in, because of a fault in the program. Try again. If it goes on, tell whoever runs it.",
+    "You were not signed in, because of a fault in the program. Try again. If it goes on, tell whoever runs it.",
   ]);
   expect(pages.map((page) => standing(page, "refused").back)).toEqual(
     pages.map(() => "/sign-in?org=quillmoor"),

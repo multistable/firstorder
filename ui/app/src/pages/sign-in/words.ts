@@ -9,21 +9,21 @@ export function invitedBy({ by, as }: Invited): string {
 }
 
 /**
- * Returns the sentence that says why nobody was signed in. Of a person whom the organisation does not know
- * it is the signed board's, which names the organisation. Of any other refusal, and where no organisation
- * is known to name, it is the fix that the server gives with that refusal, word for word.
+ * Returns what the page says to whoever was not signed in: that they were not, and what they do next. The
+ * address carries the refusal's code alone, and the page words it. A code stands for several cases, and no
+ * sentence tells which it was: nobody learns from the page who is a member, or which organisations there are.
  */
 export function refusedFor({ refusal, organisation }: Refused): string {
   switch (refusal) {
     case "not_signed_in":
       return organisation === undefined
-        ? "Start again: see that the organisation's id is right, and give the code whole, as whoever invited you sent it. If it goes on, ask an admin of the organisation."
-        : `You cannot sign in to ${organisation}: there is no such organisation, or you are not one of its members.`;
+        ? "You were not signed in. See that the organisation's name is right, and start again, from your invitation's link if you have one. If it goes on, ask an admin of the organisation."
+        : `You were not signed in to ${organisation}. Start again, from your invitation's link if you have one. If it goes on, ask an admin of ${organisation}.`;
     case "away":
-      return "Ask to sign in again later; while it stays so, whoever runs the program finds in its log which case it is.";
+      return "You were not signed in, because the service that checks who you are does not answer as it should. Try again later. If it goes on, tell whoever runs this program.";
     case "busy":
-      return "Ask to sign in again once the store answers.";
+      return "You were not signed in, because the database did not answer. Try again in a minute.";
     case "bug":
-      return "Report the refusal, with the request that met it.";
+      return "You were not signed in, because of a fault in the program. Try again. If it goes on, tell whoever runs it.";
   }
 }

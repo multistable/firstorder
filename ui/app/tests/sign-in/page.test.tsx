@@ -8,6 +8,9 @@ import {
   commandLine,
   firstSignIn,
   refused,
+  refusedAway,
+  refusedBusy,
+  refusedByBug,
   signedOut,
 } from "../../src/pages/sign-in/invented.ts";
 import { boardAt, pageAs, partsAs, wordsOf } from "../helpers/markup.ts";
@@ -20,6 +23,14 @@ const STATES = [
   ["sign-in-12-first-sign-in", firstSignIn],
   ["sign-in-14-choosing", choosing],
   ["sign-in-16-refused", refused],
+] as const;
+
+/** Each state that was signed at a desk alone, by its board. */
+const AT_A_DESK = [
+  ["sign-in-18-command-line", commandLine],
+  ["sign-in-20-away", refusedAway],
+  ["sign-in-22-busy", refusedBusy],
+  ["sign-in-24-bug", refusedByBug],
 ] as const;
 
 /**
@@ -57,15 +68,16 @@ test("the signed-out page is drawn in dark as its signed boards draw it", () => 
 });
 
 /**
- * The page by which a command line asks to act as a person is drawn as its signed board draws it.
+ * Each state that was signed at a desk alone is drawn there as its signed board draws it.
  *
- * Scenario: the state, which was signed at a desk alone, is drawn.
+ * Scenario: the page by which a command line asks to act as a person is drawn, and that of each refusal
+ * but `not_signed_in`.
  *
  * Expected behavior:
  * - the page has every element and every text of the board, in its order, and no other.
  */
-test("the page that a command line asks by is drawn as its signed board draws it", () => {
-  expect(pageAs(grounded(commandLine))).toEqual(boardAt("sign-in-18-command-line", 1440));
+test.for(AT_A_DESK)("%s is drawn at a desk as its signed board draws it", ([board, port]) => {
+  expect(pageAs(grounded(port))).toEqual(boardAt(board, 1440));
 });
 
 /**
@@ -105,25 +117,24 @@ test("choosing has no Cancel for one who came from nowhere", () => {
   );
 });
 
-/** The words of the fix that the server gives with each refusal of a sign-in. */
-const FIXES = {
-  not_signed_in:
-    "Start again: see that the organisation's id is right, and give the code whole, as whoever invited you sent it. If it goes on, ask an admin of the organisation.",
-  away: "Ask to sign in again later; while it stays so, whoever runs the program finds in its log which case it is.",
-  busy: "Ask to sign in again once the store answers.",
-  bug: "Report the refusal, with the request that met it.",
+/** What the page says of each refusal that names no organisation. */
+const SAID = {
+  away: "You were not signed in, because the service that checks who you are does not answer as it should. Try again later. If it goes on, tell whoever runs this program.",
+  busy: "You were not signed in, because the database did not answer. Try again in a minute.",
+  bug: "You were not signed in, because of a fault in the program. Try again. If it goes on, tell whoever runs it.",
 } as const;
 
 /**
- * Whoever was not signed in reads why, in the signed board's words or in the server's, and the way back.
+ * Whoever was not signed in reads that they were not, what to do next, and the way back.
  *
  * Scenario: the page is drawn for each of the server's four refusals, with the organisation that was tried,
  * then with none, as where what was given is no organisation's id.
  *
  * Expected behavior:
- * - where the person is not signed in to an organisation that is known, the page says the board's sentence;
- * - in every other case it says the fix that the server gives with that refusal, whole, and names nobody;
- * - each has the board's way back under it, and says nothing else.
+ * - of `not_signed_in` the page names the organisation that was tried, or has the person see that its name
+ *   is right where none is known; and it says of neither which case it was;
+ * - of each other refusal it says one thing, whichever organisation was tried;
+ * - each has the way back under it, and says nothing else.
  */
 test("each refusal says its own sentence, and the way back", () => {
   const why = (["not_signed_in", "away", "busy", "bug"] as const).flatMap((refusal) =>
@@ -131,19 +142,17 @@ test("each refusal says its own sentence, and the way back", () => {
       wordsOf(grounded({ ...refused, refusal, organisation })),
     ),
   );
-  const board =
-    "You cannot sign in to northgate: there is no such organisation, or you are not one of its members.";
 
   expect(why).toEqual(
     [
-      board,
-      FIXES.not_signed_in,
-      FIXES.away,
-      FIXES.away,
-      FIXES.busy,
-      FIXES.busy,
-      FIXES.bug,
-      FIXES.bug,
+      "You were not signed in to northgate. Start again, from your invitation's link if you have one. If it goes on, ask an admin of northgate.",
+      "You were not signed in. See that the organisation's name is right, and start again, from your invitation's link if you have one. If it goes on, ask an admin of the organisation.",
+      SAID.away,
+      SAID.away,
+      SAID.busy,
+      SAID.busy,
+      SAID.bug,
+      SAID.bug,
     ].map((sentence) => `${sentence} Back to sign-in`),
   );
 });
