@@ -152,8 +152,8 @@ async function planted(page: Page): Promise<{ refused: string[]; title: string }
  * The program serves the app at each of its addresses, and a page asks nothing but the program.
  *
  * Scenario: the program's `up` serves in a folder of its own; the browser opens an address of each page
- * of the table, with no token. No page draws anything yet, so an element that names a theme, as every
- * page's own does, is put in each document. The packages' notices are asked for beside them.
+ * of the table, with no token. A page that is not built yet draws nothing, so an element that names a
+ * theme, as every page's own does, is put in each document. The packages' notices are asked for beside them.
  *
  * Expected behavior:
  * - each address answers 200, throws nothing and says no error, as a refusal by the content policy is;

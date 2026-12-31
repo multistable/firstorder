@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT card, turn, attempt FROM attempts\n            WHERE org = $1 AND pool = $2 AND kind = $3 AND runner IS NULL\n            ORDER BY offered_at, card, turn LIMIT $4 FOR UPDATE SKIP LOCKED",
+  "query": "SELECT card, turn, attempt FROM attempts\n            WHERE org = $1 AND pool = $2 AND kind = $3 AND runner IS NULL AND signature IS NOT NULL\n            ORDER BY offered_at, card, turn LIMIT $4 FOR UPDATE SKIP LOCKED",
   "describe": {
     "columns": [
       {
@@ -51,5 +51,5 @@
       false
     ]
   },
-  "hash": "c214e96e7170060824cce8d3a597b49fe0948289463281c67c056374afea278e"
+  "hash": "deed9db8a5b1bce09e769b67676570765dd56245ef586d383daa8228ac3a22b8"
 }

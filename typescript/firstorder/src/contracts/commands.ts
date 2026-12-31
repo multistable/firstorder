@@ -326,6 +326,94 @@ export const CHECK_STATE_VALUES = [
 export type KnownCheckState = (typeof CHECK_STATE_VALUES)[number];
 
 /**
+ * What a proof says of one repository, as `proof` takes it.
+ */
+export interface ProofEntry {
+  /**
+   * The repository.
+   */
+  repository: RepositoryName;
+  /**
+   * What is said of it: that something ran, or that nothing did.
+   */
+  said: ProofSaid;
+}
+
+/**
+ * A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.
+ */
+export type RepositoryName = string;
+
+/**
+ * What a proof says of a repository, from a set that may grow, written as one field named for the case. A command that holds a value that the program does not know is refused as invalid.
+ */
+export interface ProofSaid {
+  /**
+   * Something ran, on one commit.
+   */
+  ran?: Ran;
+  /**
+   * Nothing ran, for a reason.
+   */
+  not_run?: NotRun;
+}
+
+/**
+ * A run, in one repository.
+ */
+export interface Ran {
+  /**
+   * The commit that it ran on.
+   */
+  commit: Commit;
+  /**
+   * The command that ran, as it was given.
+   */
+  command: string;
+  /**
+   * How it ended.
+   */
+  ended: Ended;
+}
+
+/**
+ * A commit, by its id: forty lowercase hexadecimal digits.
+ */
+export type Commit = string;
+
+/**
+ * How a run ended, from a set that may grow. A command that holds a value that the program does not know is refused as invalid. Known values: `passed`: It passed. `failed`: It failed.
+ */
+export type Ended = string;
+
+/**
+ * Each value of `Ended` that its contract knows.
+ */
+export const ENDED_VALUES = [
+  "passed",
+  "failed",
+] as const;
+
+/**
+ * A value of `Ended` that its contract knows.
+ */
+export type KnownEnded = (typeof ENDED_VALUES)[number];
+
+/**
+ * Why nothing ran, in one repository.
+ */
+export interface NotRun {
+  /**
+   * Why nothing ran, in words.
+   */
+  reason: string;
+  /**
+   * The commit on which nothing ran. Absent where there is none.
+   */
+  commit?: Commit;
+}
+
+/**
  * What `create` takes: a new card, to put on a board.
  */
 export interface Create {
@@ -787,6 +875,16 @@ export interface Waive {
    * A person's words that waive it, which an agent cites. Absent where a person waives it.
    */
   cites?: CommentId;
+}
+
+/**
+ * What `proof` takes: what whoever gives it says ran on the card's change, one entry for each repository that it names.
+ */
+export interface Proof {
+  /**
+   * One entry for each repository, and one at the least.
+   */
+  entries: ProofEntry[];
 }
 
 /**

@@ -8,8 +8,8 @@ use std::num::NonZeroU32;
 
 use wire::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet, Closing,
-    CommentId, FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role,
-    TagAdded, TagId, Via,
+    CommentId, FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, ProofGiven,
+    Role, TagAdded, TagId, Via,
 };
 use wire::{Open, Time};
 
@@ -70,6 +70,8 @@ pub struct Card {
     pub asks: BTreeMap<AskId, Ask>,
     /// Its checks, each named by its subject and its name.
     pub checks: Vec<Check>,
+    /// Its proof, as it was last given, whole. Absent until one is given.
+    pub proof: Option<ProofGiven>,
     /// Its latest brief. No event sets it until `brief.given`, which arrives with the command `brief`.
     pub brief: Option<Brief>,
 }

@@ -25,6 +25,7 @@ use wire::log::Event;
 
 use super::advance::{Parts, accepted, left_investigation, platform, unheld};
 use super::effects::{again, scripted};
+use super::offers::EngineKey;
 use super::{Both, at, card, each, following, line, micros};
 use crate::policy::policy;
 
@@ -56,6 +57,7 @@ impl Organisations for Within<'_> {
             effects: PostgresEffects::new(bound),
             access,
             landing: Landing::new(self.forge.clone()).into(),
+            signatures: EngineKey::held(),
             organisation: organisation.clone(),
             actor,
         })

@@ -50,7 +50,8 @@ pub(crate) const fn makes(command: &Command) -> Makes<'_> {
         | Command::WithdrawAsk(_)
         | Command::ConfirmShown(_)
         | Command::Check(_)
-        | Command::Waive(_) => Makes::Nothing,
+        | Command::Waive(_)
+        | Command::Proof(_) => Makes::Nothing,
     }
 }
 
@@ -94,7 +95,8 @@ pub(crate) const fn cites(command: &Command) -> Option<CommentId> {
         | Command::Answer(_)
         | Command::WithdrawAsk(_)
         | Command::ConfirmShown(_)
-        | Command::Check(_) => None,
+        | Command::Check(_)
+        | Command::Proof(_) => None,
     }
 }
 

@@ -6,19 +6,19 @@ use std::collections::{BTreeMap, BTreeSet};
 use firstorder_board_domain::{Asked, asked, decide};
 use serde_json::json;
 use wire::Open;
-use wire::access::{Caller, Permission};
+use wire::access::{Caller, Permission, Role as PersonRole, Surface};
 use wire::board::{ActorId, Addressee, Command, CommentId, Create, Role, SIGNOFF, TagAdded};
 use wire::endpoints::{Asks, declared as endpoints};
 
 use super::{TABLE, callers, card_for, command_for, marked};
-use crate::fixtures::{a_bug, engineer, id, now, reporter};
+use crate::fixtures::{a_bug, ada, engineer, id, now, reporter};
 
 mod cases;
 
 use cases::{Case, carrying, guarded, in_effect, moving, untag};
 
-/// The callers' names in the golden file, in the order of [`callers`].
-const NAMES: [&str; 11] = [
+/// The callers' names in the golden file, in the order of [`senders`].
+const NAMES: [&str; 13] = [
     "engineer",
     "owner",
     "reporter",
@@ -30,14 +30,43 @@ const NAMES: [&str; 11] = [
     "extension",
     "platform",
     "connector",
+    "engineer_at_a_page",
+    "automation",
 ];
 
-/// Returns the names of those whom `is` picks among the people and the agents that send the commands, a laptop being its person: `everyone` where it picks all, and `nobody` where it picks none.
+/// Each caller that the golden file names only in the cases where they are asked or answered otherwise than another, beside that other.
+const LIKE: [(&str, &str); 2] = [
+    ("engineer_at_a_page", "engineer"),
+    ("automation", "platform"),
+];
+
+/// Returns the callers of the golden file: those of [`callers`], with each person of them at their command line; the engineer again, at a page; and an automation.
+fn senders() -> Vec<Caller> {
+    let people = [
+        (ada(), PersonRole::Engineer),
+        (id(5), PersonRole::Owner),
+        (reporter(), PersonRole::Reporter),
+        (id(4), PersonRole::Guest),
+    ];
+    let typing = people.map(|(actor, role)| Caller::Person {
+        actor,
+        role,
+        surface: Surface::CommandLine,
+    });
+    let agents = callers().into_iter().skip(typing.len());
+    typing
+        .into_iter()
+        .chain(agents)
+        .chain([engineer(), Caller::Automation { actor: id(80) }])
+        .collect()
+}
+
+/// Returns the names of those whom `is` picks among the people and the agents that send the commands, a laptop being its person, and whoever is at a page the same at their command line: `everyone` where it picks all, and `nobody` where it picks none.
 fn named(is: impl Fn(ActorId) -> bool) -> String {
     let senders: Vec<(&str, Caller)> = NAMES
         .into_iter()
-        .zip(callers())
-        .filter(|(name, _)| !name.ends_with("_laptop"))
+        .zip(senders())
+        .filter(|(name, _)| !name.ends_with("_laptop") && !name.ends_with("_page"))
         .collect();
     let picked: Vec<&str> = senders
         .iter()
@@ -101,11 +130,11 @@ fn written(asked: &Asked) -> String {
 
 /// Every command asks of every sort of caller what the golden file says, and is answered by the board's own tables as it says.
 ///
-/// Scenario: each case of the golden file is sent by each of the eleven callers: the rows of the command table; a create that takes its card, one on another board and creates with a tag; every move between two roles, one of a card that another owns, and those that cite a person's words; an acceptance and a waiver by whom they cite; a guarded tag by its setters; the tag `paused`, added, removed and created with; the edit and the withdrawal of a guest's own comment; an answer to each sort of ask; an ask's withdrawal by who asked it; and the checks `signoff` and `ci`.
+/// Scenario: each case of the golden file is sent by each of the thirteen callers: the rows of the command table; a create that takes its card, one on another board and creates with a tag; every move between two roles, one of a card that another owns, and those that cite a person's words; an acceptance and a waiver by whom they cite; a guarded tag by its setters; the tag `paused`, added, removed and created with; the edit and the withdrawal of a guest's own comment; an answer to each sort of ask; an ask's withdrawal by who asked it; and the checks `signoff` and `ci`.
 ///
 /// Expected behavior:
 /// - what each asks and the board's answer are the second and the third column of `asked.txt`, for its case, whose facts are its card's, and for its caller;
-/// - the file holds no other line: 139 cases, each with every caller once.
+/// - the file holds no other line: 140 cases, each with every caller once, two of them as [`LIKE`] says.
 #[test]
 fn every_command_asks_and_is_answered_as_the_golden_file_says() {
     let mut golden = Vec::new();
@@ -119,17 +148,21 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
             continue;
         }
         let columns: Vec<&str> = line.split(" | ").collect();
-        golden.extend(
-            columns[0]
-                .split(' ')
-                .map(|caller| format!("{opening_line} {caller} | {} | {}", columns[1], columns[2])),
-        );
+        let answer = format!("{} | {}", columns[1], columns[2]);
+        let callers = columns[0].split(' ');
+        golden.extend(callers.map(|caller| (opening_line, caller, answer.clone())));
+    }
+    for (name, like) in LIKE {
+        let own = |case| golden.iter().any(|line| (line.0, line.1) == (case, name));
+        let others = golden.iter().filter(|line| line.1 == like && !own(line.0));
+        let others: Vec<_> = others.map(|line| (line.0, name, line.2.clone())).collect();
+        golden.extend(others);
     }
     let mut judged = BTreeSet::new();
     for case in cases::every() {
         let opening = opening(&case);
         let card = case.card.as_ref();
-        for (name, caller) in NAMES.into_iter().zip(callers()) {
+        for (name, caller) in NAMES.into_iter().zip(senders()) {
             let asks = asked(&case.command, card, &caller, &case.given.tags);
             let today = match decide(card, &case.command, &caller, &case.given, now()) {
                 Ok(_) => "ok".to_owned(),
@@ -139,8 +172,11 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
         }
     }
 
-    assert_eq!(golden.len(), 139 * NAMES.len());
-    let golden: BTreeSet<String> = golden.into_iter().collect();
+    assert_eq!(golden.len(), 140 * NAMES.len());
+    let golden = golden.into_iter();
+    let golden: BTreeSet<String> = golden
+        .map(|(case, caller, answer)| format!("{case} {caller} | {answer}"))
+        .collect();
     let unwritten: Vec<_> = judged.difference(&golden).collect();
     let unjudged: Vec<_> = golden.difference(&judged).collect();
     assert_eq!((unwritten, unjudged), (Vec::new(), Vec::new()));
@@ -151,7 +187,7 @@ fn every_command_asks_and_is_answered_as_the_golden_file_says() {
 /// Scenario: each row of the command table is sent by an engineer, a move from working into needing a person in the place of its own, which declines, and is read beside the row of its endpoint.
 ///
 /// Expected behavior:
-/// - the first permission that it asks is its endpoint's, for each of the 28 commands whose endpoint names one;
+/// - the first permission that it asks is its endpoint's, for each of the 29 commands whose endpoint names one;
 /// - `confirm-shown` asks a connector alone, as its endpoint does.
 #[test]
 fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
@@ -184,7 +220,7 @@ fn a_command_that_means_no_other_act_asks_its_endpoints_permission_first() {
             Asks::Attempt => panic!("`{name}`: a command's endpoint takes an attempt's token"),
         }
     }
-    assert_eq!(permissions, 28);
+    assert_eq!(permissions, 29);
 }
 
 /// Removing a tag asks by the tag as the card carries it, and by its declaration where the card carries none.

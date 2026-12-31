@@ -13,7 +13,7 @@ use crate::turns::{the_board, turn};
 /// Scenario: for each of the two kinds, each permission of the published list that it declares is written, in the list's order, as the file writes a line, with `by_citing` where the permission is personal, and with `on_board` where the check permits it to a turn of the kind, citing no one, on its card's board.
 ///
 /// Expected behavior:
-/// - the lines are those of `kinds.txt`, in its order: 14 of a build's and 12 of an investigation's;
+/// - the lines are those of `kinds.txt`, in its order: 15 of a build's and 12 of an investigation's;
 /// - on its board a build is given the search alone, and an investigation a create, `card.tag` and the search.
 #[test]
 fn each_kind_declares_what_the_golden_file_says() {
@@ -45,6 +45,6 @@ fn each_kind_declares_what_the_golden_file_says() {
         }
     }
 
-    assert_eq!(golden.len(), 26);
+    assert_eq!(golden.len(), 27);
     assert_eq!(declared, golden);
 }

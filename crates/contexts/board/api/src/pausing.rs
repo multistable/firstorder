@@ -43,7 +43,8 @@ pub(crate) fn stopped(command: &Command, refusal: Box<Refusal>) -> Stop {
         | Command::WithdrawAsk(_)
         | Command::ConfirmShown(_)
         | Command::Check(_)
-        | Command::Waive(_) => return refusal.into(),
+        | Command::Waive(_)
+        | Command::Proof(_) => return refusal.into(),
     }
     let code = refusal.code();
     if code == Code::PersonOnly {

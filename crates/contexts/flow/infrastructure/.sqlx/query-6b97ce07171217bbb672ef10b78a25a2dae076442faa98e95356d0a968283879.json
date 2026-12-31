@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE attempts SET signed_by = $6, signature = $7\n        WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4 AND work_order::text = $5",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6b97ce07171217bbb672ef10b78a25a2dae076442faa98e95356d0a968283879"
+}

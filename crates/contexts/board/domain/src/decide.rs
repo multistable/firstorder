@@ -13,6 +13,7 @@ mod decision;
 mod marks;
 mod moving;
 mod pausing;
+mod proving;
 mod who;
 mod words;
 
@@ -106,7 +107,8 @@ fn decided(
             | Command::WithdrawAsk(_)
             | Command::ConfirmShown(_)
             | Command::Check(_)
-            | Command::Waive(_) => Err(who::refuse(Code::NoCard, "No card has this id.")),
+            | Command::Waive(_)
+            | Command::Proof(_) => Err(who::refuse(Code::NoCard, "No card has this id.")),
         };
     };
     who::turn_guard(caller, card)?;
@@ -163,6 +165,7 @@ fn on_card(
         Command::ConfirmShown(shown) => asks::shown(card, shown, caller),
         Command::Check(check) => checks::check(card, check, caller, given),
         Command::Waive(waive) => checks::waive(card, waive, caller, given),
+        Command::Proof(proof) => proving::proof(proof, caller),
     }
 }
 
@@ -197,7 +200,8 @@ fn pieces(card: &Card, command: &Command, given: &Given) -> Vec<Written> {
         | Command::WithdrawAsk(_)
         | Command::ConfirmShown(_)
         | Command::Check(_)
-        | Command::Waive(_) => Vec::new(),
+        | Command::Waive(_)
+        | Command::Proof(_) => Vec::new(),
     }
 }
 

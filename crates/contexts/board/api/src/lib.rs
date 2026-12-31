@@ -3,7 +3,7 @@
 //!
 //! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on stores made for that organisation and for that request alone, so that nothing of one organisation is kept for the next request.
 //!
-//! Each request is read in the one order that `firstorder_http` states for every endpoint, and answered as it says, while whoever mounts the endpoints answers a path or a method that none of them holds. The token is a laptop's or an automation's and no other type's, held to the organisation that the path names before any store is made or asked, and then read, before the board is touched. Once the request is read whole, the policy in force is, from the store for that request alone, and who the caller is under it; and last comes the board's use case. Each answers the envelope, but the feed, whose page is lines; a refusal has the fix of its code at that endpoint, never an answer in another's words. A request's work runs to its end, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
+//! Each request is read in the one order that `firstorder_http` states for every endpoint, and answered as it says, while whoever mounts the endpoints answers a path or a method that none of them holds. The credential is a laptop's token, an automation's, or the sign-in of a person's browser, and no other, held to the organisation that the path names before any store is made or asked, and then read, before the board is touched. Once the request is read whole, the policy in force is, from the store for that request alone, and who the caller is under it; and last comes the board's use case. Each answers the envelope, but the feed, whose page is lines; a refusal has the fix of its code at that endpoint, never an answer in another's words. A request's work runs to its end, so that a caller that goes before its answer leaves nothing half done: the same request sent again under its key is answered as the first was kept.
 //!
 //! Nothing here writes a line to either stream: the one line of a request that the program failed is `firstorder_http`'s, and no header's value and no body is printed, at any level.
 
@@ -20,7 +20,7 @@ use axum::Router;
 use axum::extract::Request;
 use axum::response::Response;
 use board_application::{Addressed, Sent, Store, access, card_addressed, commit, view};
-use firstorder_http::{Asked, answered, body};
+use firstorder_http::{Asked, PublicAddress, answered, body};
 use wire::Code;
 use wire::access::OrganisationId;
 use wire::board::Command;
@@ -28,7 +28,7 @@ use wire::endpoints::{CARD_AT, COMMAND_AT, CREATE_AT, LIMIT, commands};
 
 use crate::answer::Stop;
 pub use crate::answer::fix;
-use crate::mounted::{entered, mounted};
+use crate::mounted::{Parts, entered, mounted};
 use crate::pausing::stopped;
 use crate::read::{expected, key};
 
@@ -40,14 +40,15 @@ pub struct Stores<S, A> {
     pub access: A,
 }
 
-/// Returns the board's endpoints, those that `wire::endpoints` names of the cards, of the asks, of the feed, of the settings, of the boards, of the tags and of the policy, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its token both name, and drops what it made as it ends, so making them must ask the database nothing.
-pub fn endpoints<S, A, M>(stores: M) -> Router
+/// Returns the board's endpoints, those that `wire::endpoints` names of the cards, of the asks, of the feed, of the settings, of the boards, of the tags and of the policy, and no answer to any other path or method, which is for whoever mounts them to give. `stores` makes an organisation's stores: each request calls it once at most, for the organisation that its path and its credential both name, and drops what it made as it ends, so making them must ask the database nothing. `public` is the address at which people's browsers reach the program, or none where nobody signs in to it from one, and then a browser's sign-in opens none of them.
+pub fn endpoints<S, A, M>(stores: M, public: Option<PublicAddress>) -> Router
 where
     S: Store + Send + Sync + 'static,
-    A: access::Store<Unit = S::Unit> + Send + Sync + 'static,
+    A: access::SignIns<Unit = S::Unit> + Send + Sync + 'static,
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
-    let (creating, sending, reading) = (stores.clone(), stores.clone(), stores.clone());
+    let parts = Parts { stores, public };
+    let (creating, sending, reading) = (parts.clone(), parts.clone(), parts.clone());
     Router::new()
         .merge(mounted(
             CREATE_AT,
@@ -64,24 +65,24 @@ where
             |_| "card",
             move |asked, named, request| shown(reading, asked, named, request),
         ))
-        .merge(listed::endpoints(stores.clone()))
-        .merge(feed::endpoints(stores.clone()))
-        .merge(objects::endpoints(stores.clone()))
-        .merge(policy::endpoints(stores))
+        .merge(listed::endpoints(parts.clone()))
+        .merge(feed::endpoints(parts.clone()))
+        .merge(objects::endpoints(parts.clone()))
+        .merge(policy::endpoints(parts))
 }
 
 /// The texts by which a path names an organisation, a card of its, and the command that is sent to the card.
 type OfCommand = (String, String, String);
 
 /// Creates, in the organisation that `org` names, the card that the arguments of `create` name, which are the body of `request`, and returns the answer to what was `asked`.
-async fn created<S: Store, A: access::Store<Unit = S::Unit>>(
-    stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+async fn created<S: Store, A: access::SignIns<Unit = S::Unit>>(
+    parts: Parts<impl Fn(&OrganisationId) -> Stores<S, A>>,
     asked: Asked,
     org: String,
     request: Request,
 ) -> Result<Response, Stop> {
     let (head, args) = request.into_parts();
-    let entered = entered(stores, &asked, &org, &head.headers).await?;
+    let entered = entered(&parts, &asked, &org, &head.headers).await?;
     let key = key(&head.headers)?;
     let args = body(&head.headers, args, LIMIT).await?;
     let create = wire::endpoints::create(&args).map_err(|why| not_the_arguments(&asked, &why))?;
@@ -97,14 +98,14 @@ async fn created<S: Store, A: access::Store<Unit = S::Unit>>(
 }
 
 /// Sends the command that was `asked` to the card that the path names, by its id or its key, of the organisation that the path names, with the arguments that are the body of `request`, expecting the revision of the card that its query names, where it names one; and returns the answer.
-async fn sent<S: Store, A: access::Store<Unit = S::Unit>>(
-    stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+async fn sent<S: Store, A: access::SignIns<Unit = S::Unit>>(
+    parts: Parts<impl Fn(&OrganisationId) -> Stores<S, A>>,
     asked: Asked,
     (org, card, _): OfCommand,
     request: Request,
 ) -> Result<Response, Stop> {
     let (head, args) = request.into_parts();
-    let entered = entered(stores, &asked, &org, &head.headers).await?;
+    let entered = entered(&parts, &asked, &org, &head.headers).await?;
     let name = asked.command();
     if !commands().contains(&name) {
         return Err(unknown(name).into());
@@ -129,14 +130,14 @@ async fn sent<S: Store, A: access::Store<Unit = S::Unit>>(
 }
 
 /// Reads the card that the path names, by its id or its key, of the organisation that the path names, as its view, for a caller who may read it, and returns the answer to what was `asked`.
-async fn shown<S: Store, A: access::Store<Unit = S::Unit>>(
-    stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+async fn shown<S: Store, A: access::SignIns<Unit = S::Unit>>(
+    parts: Parts<impl Fn(&OrganisationId) -> Stores<S, A>>,
     asked: Asked,
     (org, card): (String, String),
     request: Request,
 ) -> Result<Response, Stop> {
     let (head, _) = request.into_parts();
-    let entered = entered(stores, &asked, &org, &head.headers).await?;
+    let entered = entered(&parts, &asked, &org, &head.headers).await?;
     let by = entered.judged().await?;
     let view = view(&by.board, &by.access, &by.judging, &by.sender(), &card).await?;
     Ok(answered(&asked, view)?)

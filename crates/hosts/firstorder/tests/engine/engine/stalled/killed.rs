@@ -31,9 +31,21 @@ async fn check_survives(part: Part) {
     both.remove().await;
 }
 
-/// A card survives an engine killed after any call up to the end of its follow, and the next engine finishes it.
+/// A card survives an engine killed after any call up to the end of its look for what no engine signed, and the next engine finishes it.
 ///
-/// Scenario: for each call that an engine makes of its stores from the claim of its lease until it has kept that it followed an accepted card's two lines, such a card of its own is made; an engine claims a lease, beats, and is killed once the store has acted in that call; another engine beats 45 s after, once the lease ran out.
+/// Scenario: for each call that an engine makes of its stores from the claim of its lease until it has looked in the organisation, an accepted card of its own is made; an engine claims a lease, beats, and is killed once the store has acted in that call; another engine beats 45 s after, once the lease ran out.
+///
+/// Expected behavior:
+/// - after each kill, the card has moved into waiting to start, once: it holds its two lines and one move, and is due at no time;
+/// - its two lines are followed, and the move's line waits for the next beat.
+#[tokio::test]
+async fn a_card_survives_an_engine_killed_at_any_call_of_its_look_and_the_next_finishes_it() {
+    Box::pin(check_survives(Part::Look)).await;
+}
+
+/// A card survives an engine killed after any call of its follow, and the next engine finishes it.
+///
+/// Scenario: for each call that an engine makes of its stores after its look until it has kept that it followed an accepted card's two lines, such a card of its own is made; an engine claims a lease, beats, and is killed once the store has acted in that call; another engine beats 45 s after, once the lease ran out.
 ///
 /// Expected behavior:
 /// - after each kill, the card has moved into waiting to start, once: it holds its two lines and one move, and is due at no time;

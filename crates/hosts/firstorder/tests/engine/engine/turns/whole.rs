@@ -35,7 +35,7 @@ pub(in crate::engine) struct Program {
     /// Its database.
     pub(in crate::engine) both: Both,
     /// The engine's lease.
-    lease: LeaseNumber,
+    pub(super) lease: LeaseNumber,
     /// The second of the last unit.
     pub(in crate::engine) seconds: u32,
 }
@@ -59,7 +59,7 @@ impl Program {
     }
 
     /// Returns the second of a unit after every one before.
-    const fn next(&mut self) -> u32 {
+    pub(super) const fn next(&mut self) -> u32 {
         self.seconds += 1;
         self.seconds
     }
@@ -179,6 +179,7 @@ impl Program {
             turn: attempt.turn,
             attempt: attempt.attempt,
             how,
+            why: None,
         };
         let answer = calls(&self.both, seconds, &given)
             .take_return(&POOL.parse().unwrap(), &call)

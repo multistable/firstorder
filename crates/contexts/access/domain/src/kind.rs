@@ -20,10 +20,11 @@ const EITHER: &[Permission] = &[
     Permission::CardWithdraw,
 ];
 
-/// What a build declares beside: a split, a check, and a waiver, which it does only by citing a person's words.
+/// What a build declares beside: a split, a check, its card's proof, and a waiver, which it does only by citing a person's words.
 const BUILD: &[Permission] = &[
     Permission::CardSplit,
     Permission::CardCheck,
+    Permission::CardProof,
     Permission::CardWaive,
 ];
 

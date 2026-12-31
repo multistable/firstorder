@@ -2,14 +2,14 @@
 // The area `field` of the kit, held to the signed boards by its markup.
 import { expect, test } from "vitest";
 
-import { Help, KeyCap, LabelledLines, Lines } from "../src/field/index.ts";
+import { Help, KeyCap, LabelledLine, LabelledLines, Lines } from "../src/field/index.ts";
 import { boards, parts, changed, wired } from "./helpers/page.ts";
 
 /**
  * Every field of the signed boards is the kit's.
  *
  * Scenario: the field of a comment is drawn for each of the six pieces that the boards draw, and the
- * field for a reason under its label.
+ * field for a reason and the one for an organisation's name, each under its label.
  *
  * Expected behavior:
  * - the kit's fields and the boards' are the same, and neither has one that the other lacks.
@@ -26,6 +26,7 @@ test("every field is drawn as the signed boards draw it", () => {
       value=""
       onChange={changed}
     />,
+    <LabelledLine key="organisation" id="organisation" label="Name" value="" onChange={changed} />,
   ]);
 
   expect(drawn).toEqual(boards("k-field"));
@@ -70,18 +71,21 @@ test("the key cap is drawn as the signed boards draw it", () => {
 /**
  * A field holds what the page gives it, and tells the page of each change.
  *
- * Scenario: a field with no drawn label and a labelled one are each given words and a function.
+ * Scenario: a field with no drawn label, a labelled one and one of a single line are each given words
+ * and a function.
  *
  * Expected behavior:
  * - each hands the words and the function to its one field.
  */
 test("a field holds its words and tells of a change", () => {
-  const both = [
+  const all = [
     <Lines key="lines" label="Comment on INS-12" value="By the day" onChange={changed} />,
     <LabelledLines key="labelled" id="why" label="Why" value="By the day" onChange={changed} />,
+    <LabelledLine key="line" id="name" label="Name" value="By the day" onChange={changed} />,
   ];
 
-  expect(both.map((part) => [wired(part, "value"), wired(part, "onChange")])).toEqual([
+  expect(all.map((part) => [wired(part, "value"), wired(part, "onChange")])).toEqual([
+    [["By the day"], [changed]],
     [["By the day"], [changed]],
     [["By the day"], [changed]],
   ]);

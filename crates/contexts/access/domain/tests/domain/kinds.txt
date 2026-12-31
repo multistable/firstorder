@@ -10,6 +10,7 @@ build card.link - -
 build card.attach - -
 build card.ask - -
 build card.check - -
+build card.proof - -
 build card.accept by_citing -
 build card.waive by_citing -
 build card.withdraw by_citing -

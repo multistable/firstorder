@@ -23,6 +23,12 @@ pub const ELSEWHERE: &str =
 
 /// What to do about a pause or a resume that is refused to an agent, whatever it would pause, since each is a person's own act.
 pub const A_PERSONS_PAUSE: &str = "Leave it to a person, in a session of their own: a laptop's token is an agent's session, its owner's own among them, and it neither pauses nor resumes. To halt a card's work now, an agent on an engineer's laptop sends `take` to that card instead: the laptop's person then holds it, and no turn runs on a card that a person holds, until `hand-back`.";
+/// What to do about a browser that is signed in as nobody.
+const SIGN_IN_AGAIN: &str =
+    "Sign in again, at the program's own page of signing in, with the organisation.";
+
+/// What to do about a browser that is signed in to another organisation than the one that the address names.
+const SIGNED_IN_ELSEWHERE: &str = "Name the organisation that the browser is signed in to, which is one at a time, or sign in to the other, at the program's own page of signing in.";
 
 /// What a request asks, as its answer names it, and as the log line says it where the program failed it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,14 +119,28 @@ fn broken(code: &str, message: &str) -> Stop {
     Stop::of(Refusal::new(Code::Bug, message).with_reason(code), REPORT)
 }
 
-/// Returns the refusal of a request whose token could not be looked up, since the store did not answer in time, or the connection to it went: `busy`, and nothing of what the request asks was begun. It is for a context that has no words of its own there: one whose caller is told what to send again words its own.
+/// Returns the refusal of a request whose credential could not be looked up, since the store did not answer in time, or the connection to it went: `busy`, and nothing of what the request asks was begun. `unsaid` is what the store did not say, as its sentence has it, as "whose the request's token is". It is for a context that has no words of its own there: one whose caller is told what to send again words its own.
 #[must_use]
-pub fn not_looked_up() -> Stop {
+pub fn not_looked_up(unsaid: &str) -> Stop {
+    let message = format!(
+        "The store did not answer in time, or the connection to it went, before it said {unsaid}, so nothing that the request asks was done."
+    );
     Stop::new(
         Code::Busy,
-        "The store did not answer in time, or the connection to it went, before it said whose the request's token is, so nothing that the request asks was done.",
+        &message,
         "Make the same request again once the store answers.",
     )
+}
+
+/// Returns `refusal`, of a browser that is signed in as nobody at the address that it asks, in access's words, with what its person does, which is the same whichever endpoint it asks and is never what whoever calls with a token does.
+#[must_use]
+pub fn signed_in_as_nobody(refusal: Refusal) -> Stop {
+    let fix = if refusal.code() == Code::NoOrganisation {
+        SIGNED_IN_ELSEWHERE
+    } else {
+        SIGN_IN_AGAIN
+    };
+    Stop::of(refusal, fix)
 }
 
 /// Returns the answer to a request of `method` to `uri`, whose path an endpoint holds and has a part that is no text once its percent-encoding is read: `bad_request`, before anything else of the request is read. `parts` names the parts of such a path, and `fix` says how each is named and which endpoints take them, since both are the context's own. The word by which the answer names what was asked is the method and the path as they were sent.
@@ -196,6 +216,14 @@ fn stopped(command: &str, stop: Stop) -> Response {
     // No envelope of a refusal fails to write, since all that it holds is text; its status says the refusal still.
     let text = serde_json::to_vec(&envelope).unwrap_or_default();
     response(status, JSON, text)
+}
+
+/// Returns `answer` as one that is never stored, by the browser that asked or by what stands between it and the program. It is what an endpoint answers a request that shows a cookie, so that nobody who opens the browser later, once its person is signed out, is shown what they read; and the answers by which a person signs in and out. A page and its files are none of these: they hold no fact of any organisation, and may be kept.
+#[must_use]
+pub fn unstored(mut answer: Response) -> Response {
+    let headers = answer.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    answer
 }
 
 /// Returns the answer of `status` whose body is `text`, of the media type `media`.

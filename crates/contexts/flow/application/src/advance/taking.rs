@@ -50,8 +50,8 @@ pub enum Taking {
 /// # Errors
 ///
 /// [`Failure::Board`] where the board's store fails, or access's as the board's store words the same case, or the store keeps no policy, or one that does not read, or where the arrival's body does not read; [`Failure::HeadBusy`] where another unit holds the head of the organisation's log for longer than the lock is waited for; [`Failure::Flow`] where the flow's store fails, but for a later lease, which answers [`Taking::Superseded`]; [`Failure::NoSuchCard`] where the board holds no card that the arrival names; and [`Failure::Refused`] where the board refuses the line, or the move that it offered, and it refuses neither. Nothing of the unit is kept then, but where the connection went while the unit finished, which leaves it unknown whether the unit was kept.
-pub async fn take_once<B, F, T, E, A>(
-    parts: &EngineParts<B, F, T, E, A>,
+pub async fn take_once<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     lease: LeaseNumber,
 ) -> Result<Taking, Failure>
 where
@@ -85,8 +85,8 @@ where
 /// # Errors
 ///
 /// As [`take_once`] fails once its look ended.
-async fn attempt_taken<B, F, T, E, A>(
-    parts: &EngineParts<B, F, T, E, A>,
+async fn attempt_taken<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     lease: LeaseNumber,
 ) -> Result<Taking, Failure>
 where
@@ -107,8 +107,8 @@ where
 /// # Errors
 ///
 /// As [`take_once`] fails in its unit.
-async fn taken_by<B, F, T, E, A>(
-    parts: &EngineParts<B, F, T, E, A>,
+async fn taken_by<B, F, T, E, A, S>(
+    parts: &EngineParts<B, F, T, E, A, S>,
     judging: &Judging,
     lease: LeaseNumber,
     unit: B::Unit,

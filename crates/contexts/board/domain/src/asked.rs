@@ -73,6 +73,7 @@ pub fn asked(
         Command::Attach(_) => Permission::CardAttach,
         Command::Ask(_) | Command::WithdrawAsk(_) => Permission::CardAsk,
         Command::Waive(_) => Permission::CardWaive,
+        Command::Proof(_) => Permission::CardProof,
     };
     Asked::Permissions {
         first,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The table of the endpoints: each row's name, address and permission, what the one that asks several permissions is published to ask, and the commands that it holds.
+//! The table of the endpoints: each row's name, address and permission, the credentials that open it, what the one that asks several permissions is published to ask, and the commands that it holds.
 
 mod api;
 mod asked;
@@ -11,14 +11,14 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use firstorder_wire::board::Command;
 use firstorder_wire::endpoints::{
-    Asks, Endpoint, Method, POLICY_ASKS, Query, Shape, Takes, declared,
+    Asks, Credential, Endpoint, Method, POLICY_ASKS, Query, Shape, Takes, declared,
 };
 use serde_json::{Value, json};
 
 use crate::contracts::{API, schema};
 
 /// Each endpoint by its name, its method, its path below its collection's, which is `/v1/orgs/{org}/` and the first part of its name, and the permission that it holds, or none.
-const ROWS: [(&str, &str, &str, Option<&str>); 47] = [
+const ROWS: [(&str, &str, &str, Option<&str>); 48] = [
     ("cards.list", "GET", "", Some("card.read")),
     ("cards.create", "POST", "", Some("card.create")),
     ("cards.edit", "POST", "/{card}/edit", Some("card.edit")),
@@ -109,6 +109,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 47] = [
     ("cards.confirm-shown", "POST", "/{card}/confirm-shown", None),
     ("cards.check", "POST", "/{card}/check", Some("card.check")),
     ("cards.waive", "POST", "/{card}/waive", Some("card.waive")),
+    ("cards.proof", "POST", "/{card}/proof", Some("card.proof")),
     ("cards.read", "GET", "/{card}", Some("card.read")),
     ("asks.list", "GET", "", Some("card.read")),
     ("feed.read", "GET", "", Some("board.read")),
@@ -201,6 +202,36 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
         ]
         .map(|(name, caller)| (name.to_owned(), caller))
     );
+}
+
+/// Each endpoint says which credentials open it, and a browser's sign-in opens each that a laptop's token does and no other, so that no page reaches what a pool's runner or a turn host alone calls.
+///
+/// Scenario: each endpoint of the table is read by its name, with the credentials that it says open it.
+///
+/// Expected behavior:
+/// - a laptop's token and a sign-in open the making of a pool, and no automation's does;
+/// - a pool's token alone opens the four calls of its runner, and an attempt's alone the three of a turn host;
+/// - a laptop's, an automation's and a sign-in open each other.
+#[test]
+fn each_endpoint_says_which_credentials_open_it() {
+    for endpoint in declared() {
+        let name = endpoint.name();
+        let opened: &[Credential] = match name.as_str() {
+            "pools.make" => &[Credential::Laptop, Credential::SignIn],
+            "pools.runner-register"
+            | "pools.runner-claim"
+            | "pools.runner-return"
+            | "pools.runner-retire" => &[Credential::Pool],
+            "turns.card" | "turns.report" | "turns.end" => &[Credential::Attempt],
+            _ => &[
+                Credential::Laptop,
+                Credential::Automation,
+                Credential::SignIn,
+            ],
+        };
+
+        assert_eq!(endpoint.opened_by, opened, "{name}");
+    }
 }
 
 /// The read of the whole policy is published as one that asks more than the permission that is listed of it: its description names each, and the document says so of it alone.

@@ -68,7 +68,7 @@ Every design token of [`tokens.json`](tokens.json), the one source of the design
 | `field-edge-invalid`   | component | `{failure}` `{red-700}` `#bd150b`          | `{failure}` `{red-300}` `#ff6f61`          | Component. A field's edge when what it holds is refused.                                               |
 | `panel-fill`           | component | `{surface}` `{paper-100}` `#f6f5f1`        | `{surface}` `{graphite-800}` `#232528`     | Component. A panel's face.                                                                             |
 | `panel-edge`           | component | `{rule}` `{stone-500}` `#8e8b81`           | `{rule}` `{graphite-600}` `#55585e`        | Component. A panel's edge: decor; the caption names the panel.                                         |
-| `hatch`                | component | `{frame}` `{stone-600}` `#7d7a71`          | `{frame}` `{graphite-400}` `#72767d`       | Component. Hatching: a lowered guard, a placeholder, what is out of reach.                             |
+| `hatch`                | component | `{frame}` `{stone-600}` `#7d7a71`          | `{frame}` `{graphite-400}` `#72767d`       | Component. Hatching: a placeholder, what is out of reach.                                              |
 | `readout-plate`        | component | `{plate}` `{carbon-950}` `#111111`         | `{plate}` `{graphite-950}` `#0b0c0d`       | Component. A readout's plate.                                                                          |
 | `readout-figure`       | component | `{on-plate}` `{paper-50}` `#f1efe9`        | `{on-plate}` `{paper-50}` `#f1efe9`        | Component. A readout's figures.                                                                        |
 | `readout-lit`          | component | `{signal}` `{amber-500}` `#ff9a00`         | `{signal}` `{amber-500}` `#ff9a00`         | Component. A readout's figures when a person is needed.                                                |
@@ -229,7 +229,7 @@ Every design token of [`tokens.json`](tokens.json), the one source of the design
 | ---------------- | ----- | ------------------------------------------------ |
 | `radius-plate`   | `2px` | A readout's plate, a small tag, an agent's mark. |
 | `radius-control` | `3px` | Buttons, fields, chips and tiles.                |
-| `radius-panel`   | `6px` | Panels, the guard and a page's head.             |
+| `radius-panel`   | `6px` | Panels and a page's head.                        |
 
 ## `line`
 
@@ -244,36 +244,26 @@ Every design token of [`tokens.json`](tokens.json), the one source of the design
 
 ## `size`
 
-| Design token           | Value   | Usage                                                                                                       |
-| ---------------------- | ------- | ----------------------------------------------------------------------------------------------------------- |
-| `target-min`           | `24px`  | The least height and width of a control and of a row that is pressed (WCAG 2.5.8); 44px on a phone.         |
-| `row-dense`            | `24px`  | A dense row: turns, lines of the log, checks, attempts; 44px on a phone.                                    |
-| `row-regular`          | `36px`  | A regular row: pieces, plans, forms; 64px on a phone.                                                       |
-| `control-small`        | `32px`  | A small button, in a row or a panel's head; the keep-up control; 44px on a phone.                           |
-| `field-height`         | `40px`  | A one-line field; 48px on a phone.                                                                          |
-| `control`              | `44px`  | A regular button; the stop.                                                                                 |
-| `mark-tiny`            | `10px`  | A state's mark in a delivery track.                                                                         |
-| `mark-small`           | `12px`  | A state's mark in a chip or a row.                                                                          |
-| `mark`                 | `16px`  | A state's mark at the head of a piece's page.                                                               |
-| `raise-depth`          | `3px`   | How far a button stands proud, and travels when pressed.                                                    |
-| `avatar`               | `20px`  | A person's initials, and an agent's mark, on a tile or in a row.                                            |
-| `tile-width`           | `272px` | A tile's least width at a desk; on a board it is as wide as its column.                                     |
-| `column-width`         | `288px` | A column's width, with its gutter.                                                                          |
-| `meter`                | `120px` | A meter's width: a value against its band, in a row.                                                        |
-| `chart`                | `96px`  | A trend's height.                                                                                           |
-| `field-text`           | `14px`  | A field's text: 16 on a phone, or its browser zooms on focus.                                               |
-| `sheet-width`          | `640px` | The overlay's width over a page at a desk; on a phone the sheet is as wide as the screen.                   |
-| `clock-width`          | `112px` | A row's clock column, the same in every row of a list, so that its figures line up.                         |
-| `stop-well-width`      | `86px`  | Stop's well: the guard closed over it; on a phone the guard hinges to the left, a target of 44 when lifted. |
-| `stop-well-height`     | `66px`  | Stop's well's height; on a phone, one target high.                                                          |
-| `stop-button-left`     | `8px`   | Where Stop stands in its well, from the left: past the lifted guard on a phone.                             |
-| `stop-button-top`      | `18px`  | Where Stop stands in its well, from the top: under the lifted guard on a desk.                              |
-| `stop-button-width`    | `70px`  | Stop's width.                                                                                               |
-| `stop-button-height`   | `40px`  | Stop's height: a target of 44 on a phone.                                                                   |
-| `stop-guard-top`       | `14px`  | Where the closed guard stands from the well's top.                                                          |
-| `stop-guard-height`    | `50px`  | The closed guard's height: a target of 44 on a phone.                                                       |
-| `stop-guard-up-width`  | `86px`  | The lifted guard's width: the well's on a desk, a target of 44 at its left on a phone, which lowers it.     |
-| `stop-guard-up-height` | `14px`  | The lifted guard's height: a strip at the top on a desk, the well's on a phone.                             |
+| Design token    | Value   | Usage                                                                                               |
+| --------------- | ------- | --------------------------------------------------------------------------------------------------- |
+| `target-min`    | `24px`  | The least height and width of a control and of a row that is pressed (WCAG 2.5.8); 44px on a phone. |
+| `row-dense`     | `24px`  | A dense row: turns, lines of the log, checks, attempts; 44px on a phone.                            |
+| `row-regular`   | `36px`  | A regular row: pieces, plans, forms; 64px on a phone.                                               |
+| `control-small` | `32px`  | A small button, in a row or a panel's head; the keep-up control; 44px on a phone.                   |
+| `field-height`  | `40px`  | A one-line field; 48px on a phone.                                                                  |
+| `control`       | `44px`  | A regular button; the stop.                                                                         |
+| `mark-tiny`     | `10px`  | A state's mark in a delivery track.                                                                 |
+| `mark-small`    | `12px`  | A state's mark in a chip or a row.                                                                  |
+| `mark`          | `16px`  | A state's mark at the head of a piece's page.                                                       |
+| `raise-depth`   | `3px`   | How far a button stands proud, and travels when pressed.                                            |
+| `avatar`        | `20px`  | A person's initials, and an agent's mark, on a tile or in a row.                                    |
+| `tile-width`    | `272px` | A tile's least width at a desk; on a board it is as wide as its column.                             |
+| `column-width`  | `288px` | A column's width, with its gutter.                                                                  |
+| `meter`         | `120px` | A meter's width: a value against its band, in a row.                                                |
+| `chart`         | `96px`  | A trend's height.                                                                                   |
+| `field-text`    | `14px`  | A field's text: 16 on a phone, or its browser zooms on focus.                                       |
+| `sheet-width`   | `640px` | The overlay's width over a page at a desk; on a phone the sheet is as wide as the screen.           |
+| `clock-width`   | `112px` | A row's clock column, the same in every row of a list, so that its figures line up.                 |
 
 ## `duration`
 
@@ -281,7 +271,7 @@ Every design token of [`tokens.json`](tokens.json), the one source of the design
 | ---------------- | ------- | ---------------------------------------------------------------------- |
 | `motion-press`   | `60ms`  | A pressed button travels its raise down, and back on release.          |
 | `motion-state`   | `80ms`  | A state changes: a lamp lights, a word changes, an edge settles. Once. |
-| `motion-open`    | `120ms` | A panel or the stop's guard opens. Once.                               |
+| `motion-open`    | `120ms` | A panel opens. Once.                                                   |
 | `motion-reduced` | `0ms`   | Every duration while the system asks for reduced motion.               |
 
 ## `easing`
