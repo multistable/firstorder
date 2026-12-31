@@ -36,6 +36,7 @@ use crate::shaped::shaped;
 mod addresses;
 
 pub(crate) use self::automation::automation_made;
+pub(crate) use self::invited::{code, created, invites};
 pub(crate) use self::local::{files, made, made_with_token, migrated, policy_kept};
 pub(crate) use self::tables::last_and_first;
 
@@ -131,7 +132,7 @@ pub(crate) async fn log(test: &TestDatabase, id: &OrganisationId) -> Vec<Entry> 
 }
 
 /// Returns the id of `acme`.
-fn acme() -> OrganisationId {
+pub(crate) fn acme() -> OrganisationId {
     "acme".parse().unwrap()
 }
 

@@ -5,7 +5,7 @@ use firstorder_access_domain::sign_in::{
     Binding, Member, NotDrawn, SignIn, SignInSecret, Use, admit,
 };
 
-use crate::checks::actor;
+use crate::checks::{actor, organisation};
 use crate::sign_in_claims::{address, judged, right};
 use crate::sign_in_requests::{COUNTED, after, asked, own};
 use crate::tokens::{counted, hexadecimal};
@@ -64,5 +64,32 @@ fn a_sign_ins_secret_reads_back_from_its_own_form_alone() {
     assert_eq!(SignInSecret::read(COUNTED).unwrap().written(), COUNTED);
     for text in [short.to_owned(), format!("{COUNTED}A"), format!("{short}+")] {
         assert_eq!(SignInSecret::read(&text), Err(NotDrawn), "{text}");
+    }
+}
+
+/// What a browser holds of its sign-in names the organisation before the secret, so that whoever reads it knows whose store to ask, and a text of any other form names none.
+///
+/// Scenario: a secret of 43 characters, two of them underscores, is written for the organisation `acme`, and read back; then a text with no organisation is read, one whose organisation is no id, one whose secret is a character short, and one with no underscore.
+///
+/// Expected behavior:
+/// - it is written as `acme`, an underscore and the 43 characters, and is read back as the two;
+/// - each of the other four is `NotDrawn`.
+#[test]
+fn what_a_browser_holds_of_its_sign_in_names_its_organisation() {
+    let characters = format!("_{}_", "a".repeat(41));
+    let secret = SignInSecret::read(&characters).unwrap();
+    let acme = organisation("acme");
+
+    let held = secret.beside(&acme);
+
+    assert_eq!(held, format!("acme_{characters}"));
+    assert_eq!(SignInSecret::read_beside(&held), Ok((acme, secret)));
+    for text in [
+        format!("_{characters}"),
+        format!("No Id_{characters}"),
+        format!("acme_{}", "a".repeat(42)),
+        "a".repeat(48),
+    ] {
+        assert_eq!(SignInSecret::read_beside(&text), Err(NotDrawn), "{text}");
     }
 }

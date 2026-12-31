@@ -6,6 +6,7 @@ use std::fmt::{self, Debug, Formatter};
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use sha2::{Digest as _, Sha256};
+use wire::access::OrganisationId;
 
 /// How many characters 32 bytes are in the URL-safe alphabet, unpadded.
 pub(crate) const CHARACTERS: usize = 43;
@@ -35,6 +36,20 @@ impl Drawn {
         } else {
             Err(NotDrawn)
         }
+    }
+
+    /// Reads `text` as an organisation's id, `_` and 43 characters, as a text is written that says which organisation's store keeps what the characters are of. No organisation's id holds an underscore, so the first one sets the parts off.
+    pub(crate) fn read_beside_its_organisation(
+        text: &str,
+    ) -> Result<(OrganisationId, Self), NotDrawn> {
+        let (organisation, characters) = text.split_once('_').ok_or(NotDrawn)?;
+        let drawn = Self::read(characters)?;
+        Ok((organisation.parse().map_err(|_| NotDrawn)?, drawn))
+    }
+
+    /// Returns its 43 characters, after the id of `organisation` and `_`, as [`read_beside_its_organisation`](Self::read_beside_its_organisation) reads them.
+    pub(crate) fn written_beside(&self, organisation: &OrganisationId) -> String {
+        format!("{organisation}_{}", self.0)
     }
 
     /// Returns its 43 characters.

@@ -5,7 +5,7 @@ use access_domain::check::{Resource, Target};
 use access_domain::sign_in::{self, Binding, Invitation, InvitationCode, Member, NotBound};
 use access_ports::{Failure, SignIns};
 use wire::Time;
-use wire::access::{IdentityUnlinked, Permission};
+use wire::access::{IdentityUnbound, Permission};
 use wire::board::ActorId;
 
 use crate::check::{Asker, Refused, permitted};
@@ -61,7 +61,7 @@ pub async fn invite<S: SignIns>(
     Ok(Ok((unit, code)))
 }
 
-/// Unbinds `member`, by `asker`, in `unit`, as [`invite`] invites one: keeps an invitation in place of their binding, so that the identity that they were bound to signs them in no more, and ends every browser's sign-in of theirs, so that whoever was signed in by it is signed in no more; and returns the code of the invitation, answered this once, and the payload of the line of the log that is owed for it, `identity.unlinked`. Whoever asks must be permitted `member.manage` at the organisation.
+/// Unbinds `member`, by `asker`, in `unit`, as [`invite`] invites one: keeps an invitation in place of their binding, so that the identity that they were bound to signs them in no more, and ends every browser's sign-in of theirs, so that whoever was signed in by it is signed in no more; and returns the code of the invitation, answered this once, and the payload of the line of the log that is owed for it, `identity.unbound`. Whoever asks must be permitted `member.manage` at the organisation.
 ///
 /// # Errors
 ///
@@ -72,7 +72,7 @@ pub async fn unbind<S: SignIns>(
     asker: &Asker<'_>,
     member: ActorId,
     random: &[u8; 32],
-) -> Result<Result<(S::Unit, InvitationCode, IdentityUnlinked), NotUnbound>, Failure> {
+) -> Result<Result<(S::Unit, InvitationCode, IdentityUnbound), NotUnbound>, Failure> {
     let (unit, now, found) = match managed(store, unit, asker, member).await? {
         Ok(managed) => managed,
         Err(refused) => return Ok(Err(NotUnbound::Refused(refused))),

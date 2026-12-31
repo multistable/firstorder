@@ -156,6 +156,7 @@ async fn seen() -> Seen {
             metrics: None,
             signing_key,
             checking_key: None,
+            issuer: None,
         },
     };
 

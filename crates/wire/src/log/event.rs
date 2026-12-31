@@ -8,7 +8,7 @@ use std::num::NonZeroU16;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::access::{GrantGiven, GrantRevoked, IdentityLinked, IdentityUnlinked, OrgCreated};
+use crate::access::{GrantGiven, GrantRevoked, IdentityBound, IdentityUnbound, OrgCreated};
 use crate::board::{
     AskAnswered, AskPut, AskShown, AskWithdrawn, CardAccepted, CardAssigned, CardClosed,
     CardCreated, CardDeclined, CardEdited, CardHandedBack, CardMoved, CardOwnerSet, CardReopened,
@@ -150,11 +150,11 @@ pub enum Event {
     #[serde(rename = "policy.changed")]
     PolicyChanged(PolicyChanged),
     /// A member was bound to the identity by which they sign in.
-    #[serde(rename = "identity.linked")]
-    IdentityLinked(IdentityLinked),
+    #[serde(rename = "identity.bound")]
+    IdentityBound(IdentityBound),
     /// A member was unbound from the identity by which they signed in.
-    #[serde(rename = "identity.unlinked")]
-    IdentityUnlinked(IdentityUnlinked),
+    #[serde(rename = "identity.unbound")]
+    IdentityUnbound(IdentityUnbound),
     /// An act that the program owes outside for a card has failed for an hour, and the program goes on trying.
     #[serde(rename = "effect.failed")]
     EffectFailed(EffectFailed),
@@ -204,8 +204,8 @@ impl Event {
         ("card.owner_set", NonZeroU16::MIN),
         ("org.created", NonZeroU16::MIN),
         ("policy.changed", NonZeroU16::MIN),
-        ("identity.linked", NonZeroU16::MIN),
-        ("identity.unlinked", NonZeroU16::MIN),
+        ("identity.bound", NonZeroU16::MIN),
+        ("identity.unbound", NonZeroU16::MIN),
         ("effect.failed", NonZeroU16::MIN),
     ];
 
@@ -265,8 +265,8 @@ impl Event {
             Self::CardOwnerSet(_) => Self::at::<38>(),
             Self::OrgCreated(_) => Self::at::<39>(),
             Self::PolicyChanged(_) => Self::at::<40>(),
-            Self::IdentityLinked(_) => Self::at::<41>(),
-            Self::IdentityUnlinked(_) => Self::at::<42>(),
+            Self::IdentityBound(_) => Self::at::<41>(),
+            Self::IdentityUnbound(_) => Self::at::<42>(),
             Self::EffectFailed(_) => Self::at::<43>(),
         }
     }
@@ -352,14 +352,14 @@ impl Sample for Event {
                 .map(Self::PolicyChanged),
         );
         all.extend(
-            IdentityLinked::samples()
+            IdentityBound::samples()
                 .into_iter()
-                .map(Self::IdentityLinked),
+                .map(Self::IdentityBound),
         );
         all.extend(
-            IdentityUnlinked::samples()
+            IdentityUnbound::samples()
                 .into_iter()
-                .map(Self::IdentityUnlinked),
+                .map(Self::IdentityUnbound),
         );
         all.extend(EffectFailed::samples().into_iter().map(Self::EffectFailed));
         all

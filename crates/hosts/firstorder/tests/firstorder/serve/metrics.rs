@@ -86,7 +86,7 @@ fn refused(mut command: Command) -> (Option<i32>, Value) {
 ///
 /// Expected behavior:
 /// - it exits 4 with one line: the refusal `address_taken`, not to be tried again as it was sent, and not `away`, since it listens before it connects;
-/// - its message names `--metrics` and the address, and says that another program holds it or this one's `--listen` does; its fix names `--metrics`; and its details give the address, under `metrics`.
+/// - its message names `--metrics` and the address, and says that another program holds it or this one does; its fix names `--metrics`, and says how its address is written; and its details give the address, under `metrics`.
 #[test]
 fn an_address_of_the_metrics_that_is_held_is_refused_by_its_flag_before_anything_connects() {
     let held = TcpListener::bind(LOOPBACK).unwrap();
@@ -97,12 +97,11 @@ fn an_address_of_the_metrics_that_is_held_is_refused_by_its_flag_before_anything
     let refusal = json!({
         "code": "address_taken",
         "class": "conflict",
-        "message": format!("The address that `--metrics` gives, `{taken}`, is held already, by another program or by this one's `--listen`."),
+        "message": format!("The address that `--metrics` gives, `{taken}`, is held already: by another program, or by this one, where the two addresses that its line gives are one to the system."),
         "retryable": false,
         "details": {"metrics": taken},
     });
-    let fix =
-        "Give `--metrics` an address that nothing holds, or stop the program that holds this one.";
+    let fix = "Give `--metrics` an address that nothing holds, written `<IP address>:<port from 1>`, or stop the program that holds this one.";
     assert_eq!(exit, Some(4), "{answer}");
     assert_eq!((&answer["error"], &answer["fix"]), (&refusal, &json!(fix)));
 }
@@ -145,7 +144,7 @@ fn one_address_for_the_requests_and_the_metrics_is_refused_before_anything_is_op
 ///
 /// Expected behavior:
 /// - it exits 2 with one line, the refusal `usage`, whose message names the address and gives the system's words after it;
-/// - its fix names `--metrics`, and its details give the address, under `metrics`.
+/// - its fix names `--metrics` and says how its address is written, and its details give the address, under `metrics`.
 #[test]
 fn an_address_of_the_metrics_that_is_not_this_machines_is_usage() {
     let (exit, answer) = refused(front(&[
@@ -164,7 +163,7 @@ fn an_address_of_the_metrics_that_is_not_this_machines_is_usage() {
     );
     assert_eq!(
         answer["fix"],
-        "Give `--metrics` an address of this machine, and a port that its user may take."
+        "Give `--metrics` an address of this machine, written `<IP address>:<port from 1>`, with a port that its user may take."
     );
     assert_eq!(
         answer["error"]["details"],
