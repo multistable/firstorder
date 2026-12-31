@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use wire::Refusal;
 use wire::access::{Caller, Role, Surface};
 use wire::board::ActorId;
-use wire::object::{PoolMade, PoolSlots, PoolSpec};
+use wire::object::{Object, PoolSlots, PoolSpec, PoolToken};
 use wire::policy;
 
 use super::{Both, kept, pool};
@@ -90,10 +90,10 @@ async fn asked(given: &Given<'_>, seconds: u32, by: Caller, id: &str, build: u16
     made.unwrap()
 }
 
-/// Returns what `asked` made.
-fn made(asked: MakingAsked) -> PoolMade {
+/// Returns the pool that `asked` made, and its token.
+fn made(asked: MakingAsked) -> (Object<PoolSpec>, PoolToken) {
     match asked {
-        MakingAsked::Made(made) => *made,
+        MakingAsked::Made(made) => (made.object, made.token.unwrap()),
         MakingAsked::Kept | MakingAsked::NotPermitted(_) => panic!("no pool was made: {asked:?}"),
     }
 }
@@ -247,9 +247,9 @@ async fn a_pool_and_its_token_are_kept_by_one_unit_or_neither_is() {
     let (both, lease) = peopled().await;
     let given = Given::new(&both, lease);
 
-    let main = made(asked(&given, 1, laptop(GRACE, Role::Owner), "main", 2).await);
+    let (main, token) = made(asked(&given, 1, laptop(GRACE, Role::Owner), "main", 2).await);
     let wrote = both.empty.kept(ONE_UNIT).await;
-    let shown = pool_token_at("local", Some(main.token.as_str())).unwrap();
+    let shown = pool_token_at("local", Some(token.as_str())).unwrap();
     let whose = calls(&both, 2, &given).pool_of(&shown).await;
     let same = Given::new(&both, lease);
     let parts = calls(&both, 3, &same);
@@ -259,14 +259,14 @@ async fn a_pool_and_its_token_are_kept_by_one_unit_or_neither_is() {
     let spare = kept(&both, "spare").await;
     both.remove().await;
 
-    let object = json!(main.pool);
+    let object = json!(main);
     let slots = json!({ "slots": { "build": 2, "investigate": 1 } });
     assert_eq!(
         (&object["id"], &object["generation"], &object["spec"]),
         (&json!("main"), &json!(1), &slots),
         "{object}"
     );
-    assert!(!object.to_string().contains(main.token.as_str()));
+    assert!(!object.to_string().contains(token.as_str()));
     assert_eq!(wrote, Ok(()));
     assert_eq!(whose, Ok(Ok("main".parse().unwrap())));
     assert!(failed.is_err(), "{failed:?}");
@@ -289,7 +289,7 @@ async fn a_pool_made_is_one_log_line_that_holds_no_token() {
         logger.with_writer(kept).finish()
     });
 
-    let main = made(asked(&given, 1, laptop(GRACE, Role::Owner), "main", 2).await);
+    let (_, token) = made(asked(&given, 1, laptop(GRACE, Role::Owner), "main", 2).await);
     let lines = logged.lines();
     drop(logged);
     both.remove().await;
@@ -315,6 +315,6 @@ async fn a_pool_made_is_one_log_line_that_holds_no_token() {
             "target": "firstorder_flow_application::pool::making",
         })]
     );
-    let token = main.token.as_str();
-    assert!(lines.iter().all(|line| !line.contains(token)), "{lines:?}");
+    let holds = |line: &String| line.contains(token.as_str());
+    assert!(!lines.iter().any(holds), "{lines:?}");
 }

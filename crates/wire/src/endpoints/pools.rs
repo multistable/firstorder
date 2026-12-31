@@ -21,13 +21,13 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     address: POOL_AT,
     asks: Asks::Permission(Permission::PoolManage),
     query: &[],
-    takes: Takes::Write(Shape {
+    takes: Takes::Make(Shape {
         contract: CONTRACT,
-        definition: "PoolMake",
+        definition: "PoolWrite",
     }),
     answers: Answers::Envelope(Shape {
         contract: CONTRACT,
-        definition: "MakeAnswered",
+        definition: "WriteAnswered",
     }),
-    says: "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
+    says: "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
 }];

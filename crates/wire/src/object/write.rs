@@ -1,24 +1,66 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A client's write of an object: its body as it is read, and how it is judged against the object as held.
+//! A client's write of an object: its body as it is read, how it is judged against the object as held, and what it is answered.
 //!
-//! A body may be what a read answered, edited: the fields that are the server's own, which the object's schema says are read-only, are taken and dropped, so that a read, an edit and a write work for any client. Any other field that the write does not know is refused `invalid`, at its pointer, so that a misspelt field never passes as no field. Whether the write may go ahead is judged before anything is written: `already_exists` where it would make an object that is there, `managed_elsewhere` where another manager manages it, `stale` where it was read at another etag, and `invalid` where it changes a field of the spec that is fixed when the object is made, which the object's schema says too.
+//! A body may be what a read answered, edited: the fields that are the server's own, which the object's schema says are read-only, are taken and dropped, so that a read, an edit and a write work for any client. A body names no manager, whatever its collection, since no request says yet which manager it comes from: what it would hand over, nobody could write over HTTP again. Any other field that the write does not know is refused `invalid`, at its pointer, so that a misspelt field never passes as no field. Whether the write may go ahead is judged before anything is written: `already_exists` where it would make an object that is there, `managed_elsewhere` where another manager manages it, `stale` where it was read at another etag, and `invalid` where it changes a field of the spec that is fixed when the object is made, which the object's schema says too.
 
 use schemars::generate::SchemaSettings;
 use schemars::{JsonSchema, Schema};
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::object::{Etag, Id, ManagedBy, Object};
+use crate::object::{Etag, Id, ManagedBy, Object, PoolToken};
+use crate::sample::Sample;
 use crate::{Code, Location, Problem, Problems, Refusal};
 
-/// A client's write of an object, as its body is read.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// A client's write of an object: its spec. It may hold also what a read of the object answered, whose `id` is then the address's, and whose fields that are the server's own are dropped; but no `managed_by`, since no request says yet which manager it comes from.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
+#[schemars(transform = spec_left_out)]
 pub struct Write<S> {
-    /// What the client wrote of the object: its spec, whole.
+    /// What the client wrote of the object: its spec, whole. Absent where it leaves every field of it out.
     pub spec: S,
-    /// The manager that the write hands the object to. Absent where it names none.
-    pub managed_by: Option<ManagedBy>,
+}
+
+/// Says in `schema`, a write's, that its spec may be left out, as [`Write::read`] takes one with none.
+fn spec_left_out(schema: &mut Schema) {
+    schema.remove("required");
+}
+
+/// What a write of an object answers: the object as it now stands and, where the write gave it one, the token by which it proves itself.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct Written<S> {
+    /// The object, which never holds its token.
+    pub object: Object<S>,
+    /// The object's token, shown here once: the program keeps its hash alone, and cannot show it again. Absent where the write gave it none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub token: Option<PoolToken>,
+}
+
+impl<S: Sample> Sample for Write<S> {
+    /// Returns the write of each sample of the spec.
+    fn samples() -> Vec<Self> {
+        let specs = S::samples().into_iter();
+        specs.map(|spec| Self { spec }).collect()
+    }
+}
+
+impl<S> Sample for Written<S>
+where
+    Object<S>: Sample + Clone,
+{
+    /// Returns each sample of the object, made with a token, and then written with none.
+    fn samples() -> Vec<Self> {
+        let token = || PoolToken::new("a-pool-token".to_owned());
+        let objects = Object::samples().into_iter();
+        objects
+            .flat_map(|object: Object<S>| {
+                [Some(token()), None].map(|token| Self {
+                    object: object.clone(),
+                    token,
+                })
+            })
+            .collect()
+    }
 }
 
 /// What a write expects of the object as held, as a command (to the board) expects a card's revision: its expect.
@@ -35,7 +77,7 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
     ///
     /// # Errors
     ///
-    /// Refuses the body `invalid`, with each of its problems in `details`, as [`Problems::refusal`] says them, each in no file: a body that is not an object, as a whole; and each at its pointer from the top of the body, an `id` that is not the address's, a `managed_by` that does not read, a field at the top, or of the spec, that the write does not know, and a value of the spec that does not read. Those of the body's top come in the order of its fields, then those of its spec in the order of the spec's.
+    /// Refuses the body `invalid`, with each of its problems in `details`, as [`Problems::refusal`] says them, each in no file: a body that is not an object, as a whole; and each at its pointer from the top of the body, an `id` that is not the address's, a `managed_by`, whatever it holds, a field at the top, or of the spec, that the write does not know, and a value of the spec that does not read. Those of the body's top come in the order of its fields, then those of its spec in the order of the spec's.
     pub fn read(address: &Id, body: &Value) -> Result<Self, Box<Refusal>> {
         Self::read_and_judge(address, body, |_| Vec::new())
     }
@@ -50,28 +92,6 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
         body: &Value,
         judge: impl FnOnce(&S) -> Vec<Problem>,
     ) -> Result<Self, Box<Refusal>> {
-        let named =
-            |value: &Value| serde_json::from_value(value.clone()).map_err(|error| unread(&error));
-        Self::taken(address, body, named, judge)
-    }
-
-    /// Reads the body of a write, as [`Write::read`] does, of an object of which nothing keeps who manages it, and returns the spec that it writes.
-    ///
-    /// # Errors
-    ///
-    /// Refuses the body `invalid` as [`Write::read`] does, and where it has a `managed_by`, whatever that holds, with the sentence `why` there, once, among the other problems of the body's top.
-    pub(super) fn read_unmanaged(address: &Id, body: &Value, why: &str) -> Result<S, Box<Refusal>> {
-        let unkept = |_: &Value| Err(why.to_owned());
-        Self::taken(address, body, unkept, |_| Vec::new()).map(|write| write.spec)
-    }
-
-    /// Reads the body of a write as [`Write::read_and_judge`] does, where `manager` returns the manager that a `managed_by` names, or the sentence that says why the write names none.
-    fn taken(
-        address: &Id,
-        body: &Value,
-        manager: impl Fn(&Value) -> Result<ManagedBy, String>,
-        judge: impl FnOnce(&S) -> Vec<Problem>,
-    ) -> Result<Self, Box<Refusal>> {
         let Some(fields) = body.as_object() else {
             return Err(invalid(
                 &Problem::at(Location::Whole, "A write is a JSON object."),
@@ -79,7 +99,6 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
             ));
         };
         let mut problems = Vec::new();
-        let mut managed_by = None;
         let servers = read_only::<Object<S>>();
         let empty = Value::Object(Map::new());
         let mut spec = &empty;
@@ -91,25 +110,28 @@ impl<S: DeserializeOwned + JsonSchema> Write<S> {
                     if value.as_str() != Some(address.as_str()) {
                         problems.push(problem(
                             &["id"],
-                            &format!("The id is the address's, `{}`, where the write gives one.", address.as_str()),
+                            &format!(
+                                "The id is the address's, `{}`, where the write gives one.",
+                                address.as_str()
+                            ),
                         ));
                     }
                 }
                 "spec" => spec = value,
-                "managed_by" => match manager(value) {
-                    Ok(named) => managed_by = Some(named),
-                    Err(why) => problems.push(problem(&["managed_by"], &why)),
-                },
+                "managed_by" => problems.push(problem(
+                    &["managed_by"],
+                    "No request says yet which manager it comes from, so a write names none.",
+                )),
                 _ => problems.push(problem(
                     &[name],
-                    "No field of a write has this name: it holds `spec`, and may hold `id` and `managed_by`.",
+                    "No field of a write has this name: it holds `spec`, and may hold `id`.",
                 )),
             }
         }
         let spec = spec_of::<S>(spec, &mut problems);
         problems.extend(spec.as_ref().map_or_default(judge));
         match (spec, problems.split_first()) {
-            (Some(spec), None) => Ok(Self { spec, managed_by }),
+            (Some(spec), None) => Ok(Self { spec }),
             (Some(_) | None, Some((first, rest))) => Err(invalid(first, rest)),
             // A spec that does not read adds its problem, so none with no problem is not met; were it met, it would be the spec as a whole that does not read.
             (None, None) => Err(invalid(&problem(&["spec"], "The spec does not read."), &[])),
@@ -201,7 +223,7 @@ fn invalid(first: &Problem, rest: &[Problem]) -> Box<Refusal> {
     Box::new(Problems::refusal(Code::Invalid, "write", first, rest))
 }
 
-/// Judges `write` against the object as held under its id, `held`, or none: what the write expects of it, `expect`; who writes, `writer`, a manager or none for a person; and what the write says. Returns who manages the object once the write is made: the manager that the write names; else whoever managed it; else the writer, where a manager writes an object that nobody manages.
+/// Judges `write` against the object as held under its id, `held`, or none: what the write expects of it, `expect`; who writes, `writer`, a manager or none for a person; and what the write says. Returns who manages the object once the write is made: the manager that the writer hands it to, `hands_to`; else whoever managed it; else the writer, where a manager writes an object that nobody manages.
 ///
 /// # Errors
 ///
@@ -210,6 +232,7 @@ pub fn judged<S: Serialize + JsonSchema>(
     held: Option<&Object<S>>,
     expect: &Expect,
     writer: Option<&ManagedBy>,
+    hands_to: Option<&ManagedBy>,
     write: &Write<S>,
 ) -> Result<Option<ManagedBy>, Box<Refusal>> {
     let stale = || {
@@ -220,7 +243,7 @@ pub fn judged<S: Serialize + JsonSchema>(
     };
     let Some(held) = held else {
         return match expect {
-            Expect::Absent => Ok(write.managed_by.as_ref().or(writer).cloned()),
+            Expect::Absent => Ok(hands_to.or(writer).cloned()),
             Expect::At(_) => Err(stale()),
         };
     };
@@ -250,7 +273,7 @@ pub fn judged<S: Serialize + JsonSchema>(
     }
     match changed_fixed(held, &write.spec).split_first() {
         Some((first, rest)) => Err(invalid(first, rest)),
-        None => Ok(write.managed_by.as_ref().or(manager).cloned()),
+        None => Ok(hands_to.or(manager).cloned()),
     }
 }
 

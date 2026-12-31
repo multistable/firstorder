@@ -7,16 +7,17 @@ import type * as pools from "../contracts/pools.ts";
 import { type Credentials, send } from "../send.ts";
 import type * as parameters from "./parameters.ts";
 
-/** Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`. It asks the permission `pool.manage`. */
+/** Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`. It asks the permission `pool.manage`. */
 export function make(
   credentials: Credentials,
-  at: parameters.Org & parameters.Pool,
-  body: pools.PoolMake,
-): Promise<pools.MakeAnswered | pools.Refused> {
+  at: parameters.Org & parameters.Pool & parameters.IfNoneMatch,
+  body: pools.PoolWrite,
+): Promise<pools.WriteAnswered | pools.Refused> {
   return send(credentials, {
     method: "PUT",
     path: "/v1/orgs/{org}/pools/{pool}",
     parts: { org: at.org, pool: at.pool },
+    headers: { "if-none-match": at.ifNoneMatch },
     body,
   });
 }
