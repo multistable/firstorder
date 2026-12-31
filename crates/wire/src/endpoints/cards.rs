@@ -159,6 +159,11 @@ pub(super) const CARDS: &[Endpoint] = &[
         "Sets the state of a check. The check `signoff` asks `card.signoff` in place of `card.check`.",
     ),
     asking("waive", Permission::CardWaive, "Waives a check."),
+    asking(
+        "proof",
+        Permission::CardProof,
+        "Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names.",
+    ),
     Endpoint {
         collection: "cards",
         act: "read",

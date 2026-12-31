@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::board::{
     Accept, Answer, Ask, Assign, Attach, Check, Close, Comment, ConfirmShown, Create, Decline,
-    Edit, EditComment, HandBack, Link, Move, Note, Reopen, Role, SetOwner, Split, Tag, Take,
+    Edit, EditComment, HandBack, Link, Move, Note, Proof, Reopen, Role, SetOwner, Split, Tag, Take,
     Unlink, Untag, Waive, Why, WithdrawAsk, WithdrawComment,
 };
 use crate::open::Grows;
@@ -73,6 +73,8 @@ pub enum Command {
     Check(Check),
     /// Waives a check.
     Waive(Waive),
+    /// Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names.
+    Proof(Proof),
 }
 
 impl Command {
@@ -105,6 +107,7 @@ impl Command {
         "confirm-shown",
         "check",
         "waive",
+        "proof",
     ];
 }
 
@@ -162,6 +165,7 @@ impl Sample for Command {
         all.extend(ConfirmShown::samples().into_iter().map(Self::ConfirmShown));
         all.extend(Check::samples().into_iter().map(Self::Check));
         all.extend(Waive::samples().into_iter().map(Self::Waive));
+        all.extend(Proof::samples().into_iter().map(Self::Proof));
         all
     }
 }

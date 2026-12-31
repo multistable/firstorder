@@ -104,6 +104,7 @@ impl<'a> Said<'a> {
             | Event::AskWithdrawn(_)
             | Event::CheckSet(_)
             | Event::CheckWaived(_)
+            | Event::ProofGiven(_)
             | Event::EffectFailed(_)
             | Event::GrantGiven(_)
             | Event::GrantRevoked(_)

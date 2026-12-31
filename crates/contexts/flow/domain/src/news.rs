@@ -66,6 +66,7 @@ pub fn news(entry: &Entry) -> Option<News> {
         | Event::AskWithdrawn(_)
         | Event::CheckSet(_)
         | Event::CheckWaived(_)
+        | Event::ProofGiven(_)
         | Event::TurnStarted(_)
         | Event::AttemptLost(_)
         | Event::TurnStopping(_)
