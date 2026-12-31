@@ -85,8 +85,9 @@ fn each_cookie_is_given_and_taken_back_word_for_word() {
         Cookie::Request.taken_back().unwrap(),
     ];
 
+    // As texts, since a header that nothing prints shows a failure of this test nothing either.
     assert_eq!(
-        given,
+        given.each_ref().map(|given| given.to_str().unwrap()),
         [
             "__Host-firstorder=acme_one; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000",
             "__Host-firstorder-request=two; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=600",
