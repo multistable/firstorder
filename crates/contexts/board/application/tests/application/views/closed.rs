@@ -192,6 +192,39 @@ async fn a_card_is_read_by_whoever_may_read_it_on_a_closed_board_as_on_an_open_o
     }
 }
 
+/// A read of a card asks the check as often of one that is hidden from its reader as of one that is not there, whichever way it is named, so that neither the answer nor the program's log of refusals tells the two apart.
+///
+/// Scenario: the policy closes `main`, and an engineer creates the card 1 there; the maintainer of `side` reads it by its id and by its key; then the card 9, by its id, the key `PA-9` of the closed board, and `XX-1`, whose prefix no board has.
+///
+/// Expected behavior:
+/// - each of the five is refused `no_card`, and the grants of its reader were read once for each.
+#[tokio::test]
+async fn a_hidden_card_is_asked_of_the_check_as_one_that_is_not_there() {
+    let empty = kept(&["main", "side"]).await;
+    let store = empty.store();
+    made(&store, 1, "main", &caller()).await;
+    let judging = closing(given::judging(&["main", "side"]), "main");
+    let access = Granted::default();
+    let reader = unlisted(0xe019);
+    access.give(*reader.actor(), "maintainer", At::Board(board("side")));
+
+    let mut met = Vec::new();
+    for named in [
+        card(1).to_string(),
+        "PA-1".to_owned(),
+        card(9).to_string(),
+        "PA-9".to_owned(),
+        "XX-1".to_owned(),
+    ] {
+        let before = access.asked();
+        let view = given::viewed(&store, (&access, &judging), &named, &reader).await;
+        met.push((code(&view), access.asked() - before));
+    }
+    empty.remove().await.unwrap();
+
+    assert_eq!(met, [(Some(Code::NoCard), 1); 5]);
+}
+
 /// A card that a newer program wrote on is read as such by whoever reads the cards of its board, and by nobody else, since the program knows its board and nothing more of it.
 ///
 /// Scenario: a guest whom the policy does not list creates the card 1 on `main`, and a newer program writes a line on it; it is read by an engineer, by a member, by a maintainer of `side`, by the guest who reported it, by the turn that works on it and by that turn once its attempt has ended, by its id and by its key: while `main` is open, and once the policy closes it.

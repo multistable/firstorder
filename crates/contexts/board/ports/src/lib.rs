@@ -22,8 +22,8 @@ pub use facts::{Facts, Wanted};
 pub use failure::{Busy, Failure, Unread};
 pub use inbox::{Arrival, ArrivalKind, ArrivalNumber, Inbox, KeptArrival, TraceContext};
 pub use lines::{
-    Counted, Fed, Followed, KeptAsk, KeptCard, Line, ListReader, ListedAsks, ListedCards, Paged,
-    Read, Replay, UnreadLine,
+    CardNamed, Counted, Fed, Followed, KeptAsk, KeptCard, Line, ListReader, ListedAsks,
+    ListedCards, Paged, Read, Replay, UnreadLine, WithLines,
 };
 pub use objects::{KeptObject, PolicyAndObject, PolicyAndObjects};
 pub use policies::KeptPolicy;

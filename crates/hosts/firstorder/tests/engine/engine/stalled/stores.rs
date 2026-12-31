@@ -12,9 +12,9 @@ use std::sync::{Arc, Mutex};
 
 use board_application::Read;
 use board_ports::{
-    Arrival, ArrivalNumber, Chained, Facts, Failure as Board, Followed, KeptArrival, KeptObject,
-    KeptPolicy, KeptReceipt, Line, ListReader, ListedAsks, ListedCards, Locking, Paged,
-    PolicyAndObject, PolicyAndObjects, Replay, Wanted,
+    Arrival, ArrivalNumber, CardNamed, Chained, Facts, Failure as Board, Followed, KeptArrival,
+    KeptObject, KeptPolicy, KeptReceipt, Line, ListReader, ListedAsks, ListedCards, Locking, Paged,
+    PolicyAndObject, PolicyAndObjects, Replay, Wanted, WithLines,
 };
 use flow_application::{KeptAttempt, OfferTo};
 use flow_ports::Failure as Flow;
@@ -251,6 +251,11 @@ impl<S: board_ports::Store> board_ports::Store for Stalled<S> {
     ) -> Result<S::Unit, Board> {
         let acting = self.store.keep_object(unit, collection, id, object);
         self.stall.through("keep_object", acting).await
+    }
+
+    async fn begin_on(&self, named: &CardNamed) -> Result<(S::Unit, Option<WithLines>), Board> {
+        let acting = self.store.begin_on(named);
+        self.stall.through("begin_on", acting).await
     }
 
     async fn read_card(&self, card: CardId) -> Result<Option<Read>, Board> {

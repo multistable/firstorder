@@ -59,6 +59,7 @@ impl Columns {
             card,
             listed,
             asks: waiting,
+            lines: _,
         } = folded;
         let card_type = listed.card_type.as_ref().map(serde_json::to_string);
         Ok(Self {

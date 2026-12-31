@@ -13,8 +13,9 @@ use wire::log::Entry;
 use wire::object::Id;
 
 use crate::{
-    Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line, ListReader,
-    ListedAsks, ListedCards, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay, Wanted,
+    CardNamed, Chained, Facts, Failure, Followed, KeptObject, KeptPolicy, KeptReceipt, Line,
+    ListReader, ListedAsks, ListedCards, Paged, PolicyAndObject, PolicyAndObjects, Read, Replay,
+    Wanted, WithLines,
 };
 
 /// The sentence of the [`Failure::Misused`] that every store gives for a unit that is not bound to its organisation, bound to another or to none, whatever the call: so that a caller, and the suite, tell it from a call out of order.
@@ -26,7 +27,7 @@ pub const NOT_ITS_ORGANISATIONS: &str = "A unit came that is not bound to the st
 ///
 /// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never reaches [`Store::finish`]. A call of a unit that is not bound to the store's organisation, bound to another or to none, [`Store::finish`] among them, fails with [`Failure::Misused`] of [`NOT_ITS_ORGANISATIONS`], whatever the call and before anything else is asked of the unit, its order among them, and writes nothing.
 ///
-/// The reads that need no unit, [`Store::read_card`], [`Store::read_numbered`], [`Store::linked`], [`Store::listed`], [`Store::asks`], [`Store::follow`], [`Store::page`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
+/// A caller that reads more of a card than one call answers, all of one moment, begins its unit by [`Store::begin_on`]. The reads that need no unit, [`Store::read_card`], [`Store::read_numbered`], [`Store::linked`], [`Store::listed`], [`Store::asks`], [`Store::follow`], [`Store::page`], [`Store::chained`] and [`Store::replay`], each take a connection of their own.
 pub trait Store: Send + Sync {
     /// A unit of the store. Another context's store that names the same unit writes in it, so that what it keeps is kept or lost with the board's lines. Dropped before [`Store::finish`], it writes nothing.
     type Unit: Send;
@@ -214,6 +215,16 @@ pub trait Store: Send + Sync {
         id: &Id,
         object: &KeptObject,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
+
+    /// Begins a unit that reads one moment and writes nothing, finds the card that `named` names, and returns the unit with the card and its lines. None where the store holds no such card. It takes no lock and waits for no other unit, and what the unit reads after it, by a call of another context's store too, is of the same moment as the card. Of a card that the store does not hold it asks all that it asks of one that it holds, so that a caller who may not say which it was takes the same reads for either. A call of the unit that would write or lock is a failure of the database's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Store::read_card`], and [`Failure::Lost`] or [`Failure::Busy`] as [`Store::begin`].
+    fn begin_on(
+        &self,
+        named: &CardNamed,
+    ) -> impl Future<Output = Result<(Self::Unit, Option<WithLines>), Failure>> + Send;
 
     /// Returns `card` folded from its lines, outside any unit, as [`Store::lock`] reads it. None where the store holds no such card.
     ///
