@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The list of asks on Postgres, held to each clause of its port's suite that lists them, as the callers' database role; and what only Postgres shows of it: that an ask's words are in its line and never in its card's row, that an ask whose time microseconds do not count is in no list, that a run of the migrations tells which asks wait on the cards that a release before kept, and by which index a list is read where few of many cards hold an ask.
+//! The list of asks on Postgres, held to each clause of its port's suite that lists them, as the callers' database role; and what only Postgres shows of it: that an ask's words are in its line and never in its card's row, that an ask whose time microseconds do not count is in no list, that a page and the log's last line beside it are read in one snapshot, that a run of the migrations tells which asks wait on the cards that a release before kept, and by which index a list is read where few of many cards hold an ask.
 
 use std::collections::BTreeSet;
 use std::num::NonZeroU16;
@@ -12,7 +12,7 @@ use pg::TestDatabase;
 use sqlx::AssertSqlSafe;
 use uuid::Uuid;
 use wire::Sample;
-use wire::board::{ActorId, Addressee, AskId, AskPut};
+use wire::board::{ActorId, Addressee, AskId, AskPut, Seq};
 use wire::log::Event;
 
 use super::plans::statements;
@@ -170,6 +170,53 @@ async fn an_ask_put_past_what_microseconds_count_is_in_no_list() {
 
     assert_eq!((page.total, &page.boards), (1, &[board("main")].into()));
     assert_eq!(puts(page), [(3, put(2))]);
+}
+
+/// A page of asks, how many there are and the log's last line are read in one snapshot, so that whoever follows the feed from that line passes over no ask that the page did not hold.
+///
+/// Scenario: an ask is put on the card 1 by the line 2. A second session locks the table of the logs' heads whole, and the card's asks are listed: the list reads the asks and their lines, then waits for the head. Once it waits, the session keeps a second ask by the line 3, as a unit would, with the card's row and the head, and lets the table go. The asks are then listed again.
+///
+/// Expected behavior:
+/// - the first list holds the one ask, one in all, and says that the log's last line is the line 2, as they stood when it began to read;
+/// - the second holds both, two in all, and says that it is the line 3.
+#[tokio::test]
+async fn a_page_of_asks_and_its_place_are_read_in_one_snapshot() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    created_to(&store, 1).await;
+    putting(&store, &[put(1)]).await;
+    let mut holding = empty.database().begin().await.unwrap();
+    sqlx::raw_sql("LOCK TABLE head IN ACCESS EXCLUSIVE MODE")
+        .execute(holding.connection())
+        .await
+        .unwrap();
+    let keep = async {
+        empty.waiting().await;
+        sqlx::raw_sql(
+            r#"INSERT INTO events (org, seq, card, revision, board, at, actor, via, kind, v, body, policy, cause, prev, digest, salt)
+            SELECT org, 3, card, 3, board, at, actor, via, kind, v, body, policy, cause, digest, digest, salt FROM events
+            WHERE org = 'test' AND seq = 2;
+            UPDATE cards SET revision = 3, asks = replace(asks, '}]', '},{"line":3,"for":[]}]')
+            WHERE org = 'test';
+            UPDATE head SET seq = 3 WHERE org = 'test';"#,
+        )
+        .execute(holding.connection())
+        .await
+        .unwrap();
+        holding.finish().await.unwrap();
+    };
+
+    let (beside, ()) = tokio::join!(listed(&store), keep);
+    let after = listed(&store).await;
+    empty.remove().await.unwrap();
+
+    let said = |page: ListedAsks| {
+        let (total, head) = (page.total, page.head);
+        let lines: Vec<u64> = puts(page).into_iter().map(|(line, _)| line).collect();
+        (lines, total, head)
+    };
+    assert_eq!(said(beside), (vec![2], 1, Seq::new(2)));
+    assert_eq!(said(after), (vec![2, 3], 2, Seq::new(3)));
 }
 
 /// A run of the board's migrations tells which asks wait on each card that a release before kept, whose row it had written already but for them.
