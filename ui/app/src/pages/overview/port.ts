@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // The port of Overview: what waits for its reader, how many pieces of each project stand where, and the
-// answers that the page takes. The data of the signed boards stand behind it for the check. A fact is a
-// value, and the page finds the words for it. What a person or an agent wrote is passed as it was written.
+// answers that the page takes. The data of the signed boards stand behind it for the check, and the
+// TypeScript client's calls for the app. A fact is a value, and the page finds the words for it. What a
+// person or an agent wrote is passed as it was written.
 import type { Thing } from "firstorder-kit/ask";
 
 import type { Done, FramePort, Option } from "../../shell/port.ts";
