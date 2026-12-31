@@ -235,6 +235,47 @@ pub async fn an_ended_request_goes_as_its_organisation_keeps_the_next<S: Stores>
     assert_eq!(found, [[true; 4], [false, false, true, true]]);
 }
 
+/// An organisation that keeps a request takes a hundred of its ended ones away at the most, so that nobody waits for all that a crowd left, and the rest goes as it keeps the next.
+///
+/// Scenario: at 0 s a hundred and one requests are kept in `acme`; one more is kept at 600 s, and another at 601 s; and after each of the two, the hundred and one are looked for.
+///
+/// Expected behavior:
+/// - after the first of the two, one is there;
+/// - after the second, none is.
+///
+/// # Panics
+///
+/// Where the store does not do what the clause states, as an assertion does.
+pub async fn a_hundred_ended_requests_go_at_the_most_as_the_next_is_kept<S: Stores>(stores: &S) {
+    let acme = organisation(ORGANISATION);
+    stores.members_in(&acme, &[]).await;
+    let store = stores.store_of(&acme);
+    let crowd: Vec<Request> = (1..=101).map(|n| asked_at(&acme, n, 0, 0)).collect();
+    let mut unit = stores.begin_in(acme.clone(), at(0, 0)).await;
+    for request in &crowd {
+        let kept = store.keep_request(unit, request).await;
+        (unit, _) = sure(kept, "keep_request");
+    }
+    stores.finish(unit).await;
+
+    let mut left = Vec::new();
+    for next in [asked_at(&acme, 201, 600, 0), asked_at(&acme, 211, 601, 0)] {
+        requested(stores, &acme, &next).await;
+        let mut there = 0;
+        let mut unit = stores.begin_in(acme.clone(), next.asked).await;
+        for request in &crowd {
+            let taken = store.take_request(unit, request.state, None).await;
+            let (same, found) = sure(taken, "take_request");
+            unit = same;
+            there += usize::from(found.is_some());
+        }
+        stores.finish(unit).await;
+        left.push(there);
+    }
+
+    assert_eq!(left, [1, 0]);
+}
+
 /// Whoever asks to sign in waits for no return: an ended request that a return holds stays, and goes as the one after is kept.
 ///
 /// Scenario: a request is kept at 0 s; a unit takes it by its state and its own secret, and is not ended; another is kept at 600 s beside it, and then the unit is kept; and one more is kept at 601 s.
