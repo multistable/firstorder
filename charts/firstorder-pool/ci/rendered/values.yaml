@@ -400,10 +400,11 @@ spec:
 # the cluster cannot judge is refused as well, by `failurePolicy`.
 #
 # Each expression asks for a value that is dangerous, or for the one that the chart was given, and
-# never whether a field is there: the cluster fills in some, such as a pod's empty
-# `securityContext`. Each field that one names is in the schema of a Job at every version of
-# Kubernetes that the repository keeps. A map or a list below holds values of one type, since the
-# cluster refuses an expression that mixes them.
+# never whether a field is there, but for a probe and a lifecycle hook, which the cluster fills in for
+# nobody: it fills in others, such as a pod's empty `securityContext`. Each field that one names is in
+# the schema of a Job at every version of Kubernetes that the repository keeps, but
+# `restartPolicyRules`, which is not in that of 1.33: there it reads as left out. A map or a list below
+# holds values of one type, since the cluster refuses an expression that mixes them.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -459,8 +460,8 @@ spec:
       message: >-
         The Job is not made by the pool's runner, which alone makes one here: let it start the
         attempt
-    # No other Secret there has a name of this form. Without it, a Job named as a Secret of the other
-    # kind could mount that Secret as its attempt's own.
+    # No other Secret there has a name of this form, and the values take none for a kind. Without it, a
+    # Job named as a Secret of the other kind could mount that Secret as its attempt's own.
     - expression: object.metadata.name.matches('^fo-[0-9a-f]{32}$')
       message: >-
         The Job is not named as an attempt's Job is: name it `fo-` and 32 hexadecimal digits in
@@ -592,15 +593,20 @@ spec:
       message: >-
         The Job may make a second pod: set `backoffLimit` to 0, `parallelism` and `completions` to 1,
         and no failure policy that ignores a failure
-    # A container's own rules for a restart, where a version has them, ask it to name a policy too.
+    # A container's own rules for a restart, where a version has them, can start its whole pod again,
+    # those of a side container too.
     - expression: >-
         variables.pod.?restartPolicy.orValue('Always') == 'Never' &&
-        variables.pod.containers.all(c, c.?restartPolicy.orValue('') == '')
+        variables.pod.containers.all(c, c.?restartPolicy.orValue('') == '') &&
+        variables.pod.?initContainers.orValue([]).all(c,
+        c.?restartPolicy.orValue('') in ['', 'Always']) &&
+        variables.containers.all(c, c.?restartPolicyRules.orValue([]).size() == 0)
       message: >-
-        The Job may start a container again in its pod: set `restartPolicy` to Never for the pod, and
-        none for a container
-    # 14400 seconds is the longest turn. The pod has the deadline too, since the Job's ends no pod
-    # that outlives its Job.
+        The Job may start a container again in its pod: set `restartPolicy` to Never for the pod, to
+        none for a container and to Always for a side container alone, and give no
+        `restartPolicyRules`
+    # 14400 seconds is the longest turn, the program's own `TURN_MINUTES`, to which a test holds it. The
+    # pod has the deadline too, since the Job's ends no pod that outlives its Job.
     - expression: >-
         has(object.spec.activeDeadlineSeconds) &&
         object.spec.activeDeadlineSeconds <= 14400 &&
@@ -609,14 +615,26 @@ spec:
       message: >-
         The Job may run for longer than a turn may: set `activeDeadlineSeconds` to 14400 at the most,
         on the Job and on its pod
+    # A Job that is suspended, or that another controller keeps, is ended by no deadline; and an object
+    # with a finalizer is not removed until something takes it off, which the pool's runner may not do.
+    - expression: >-
+        !object.spec.?suspend.orValue(false) &&
+        object.spec.?managedBy.orValue('kubernetes.io/job-controller') ==
+        'kubernetes.io/job-controller' &&
+        object.metadata.?finalizers.orValue([]).size() == 0 &&
+        object.spec.template.?metadata.?finalizers.orValue([]).size() == 0
+      message: >-
+        The Job would stay past its deadline or its removal: take `suspend`, `managedBy` and
+        `finalizers` out
     - expression: variables.pod.?terminationGracePeriodSeconds.orValue(30) <= 180
       message: >-
         The Job's pod may run on for longer than a stop gives it: set `terminationGracePeriodSeconds`
         to 180 at the most
     - expression: >-
-        [object.metadata, object.spec.template.?metadata.orValue({})].all(m,
-        m.?annotations.orValue({}).all(name, name in variables.annotations &&
-        m.annotations[name] == variables.annotations[name]))
+        [object.metadata.?annotations.orValue({}),
+        object.spec.template.?metadata.?annotations.orValue({})].all(given,
+        given.all(name, name in variables.annotations &&
+        given[name] == variables.annotations[name]))
       message: >-
         The Job or its pod carries an annotation that the chart does not list for sessions, or lists
         with another value: take it out, or list it in the chart's values
@@ -660,8 +678,9 @@ spec:
 # Source: firstorder-pool/templates/admission-secrets.yaml
 # SPDX-License-Identifier: Apache-2.0
 # What a Secret of the sessions' namespace may not be, whoever makes it: one that the cluster fills
-# with a token of a service account, which does not end. The pool's runner makes Secrets there, and
-# would have such a token of a kind's service account by making one more.
+# with a token of a service account, which does not end; nor one that stays once it is removed. The
+# pool's runner makes Secrets there, and would have such a token of a kind's service account by making
+# one more.
 apiVersion: admissionregistration.k8s.io/v1
 kind: ValidatingAdmissionPolicy
 metadata:
@@ -689,6 +708,11 @@ spec:
       message: >-
         The Secret is of the type that the cluster fills with a service account's token, which no
         session is given: make it of another type
+    # A Secret with a finalizer is not removed until something takes it off, which the pool's runner may
+    # not do.
+    - expression: object.metadata.?finalizers.orValue([]).size() == 0
+      message: >-
+        The Secret would stay past its removal: take `finalizers` out
 
 ---
 # Source: firstorder-pool/templates/admission-jobs.yaml

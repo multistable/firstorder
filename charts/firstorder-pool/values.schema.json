@@ -257,8 +257,11 @@
           "required": ["cpu", "memory", "scratch"],
           "properties": {
             "cpu": {
-              "description": "The share of the processor.",
-              "$ref": "#/definitions/cpu"
+              "description": "The share of the processor: more than 0, since a node reads a limit of 0 as none.",
+              "allOf": [
+                { "$ref": "#/definitions/cpu" }
+              ],
+              "not": { "pattern": "^0(\\.0+)?$" }
             },
             "memory": {
               "description": "The memory.",
@@ -274,10 +277,11 @@
           "description": "The Secrets that its Job may name beside its attempt's own. None unless given.",
           "type": "array",
           "items": {
-            "description": "The name of a Secret that exists in the sessions' namespace. A secret itself is no value.",
+            "description": "The name of a Secret that exists in the sessions' namespace, and never one as an attempt's is named, `fo-` and 32 hexadecimal digits, by which a Job of the other kind could mount it as its own. A secret itself is no value.",
             "type": "string",
             "maxLength": 253,
-            "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$"
+            "pattern": "^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$",
+            "not": { "pattern": "^fo-[0-9a-f]{32}$" }
           }
         }
       }
@@ -286,7 +290,7 @@
       "description": "The taints of a node that a pod tolerates.",
       "type": "array",
       "items": {
-        "description": "A taint by its key, which is given, since a toleration of none tolerates every taint; by its value, but where `operator` is `Exists`; and by its effect, or of every effect.",
+        "description": "A taint by its key, which is given, since a toleration of none tolerates every taint; by its value, but where `operator` is `Exists`, which takes none, since the cluster refuses a pod that gives one; and by its effect, or of every effect.",
         "type": "object",
         "additionalProperties": false,
         "required": ["key"],
@@ -299,10 +303,30 @@
             "enum": ["Equal", "Exists"]
           },
           "value": {
-            "type": "string"
+            "description": "The taint's value, left out where the taint has none: the cluster's API drops an empty one, and no Job would then be the same as what the rule of admission asks for.",
+            "type": "string",
+            "minLength": 1
           },
           "effect": {
             "enum": ["NoSchedule", "PreferNoSchedule", "NoExecute"]
+          }
+        },
+        "if": {
+          "additionalProperties": false,
+          "required": ["operator"],
+          "properties": {
+            "key": true,
+            "operator": { "const": "Exists" },
+            "value": true,
+            "effect": true
+          }
+        },
+        "then": {
+          "additionalProperties": false,
+          "properties": {
+            "key": true,
+            "operator": true,
+            "effect": true
           }
         }
       }

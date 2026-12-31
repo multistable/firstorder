@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# A side container with a rule for a restart, which can start a whole pod again. A cluster that has no
+# such rules, as one of version 1.33, drops the field, and lets the Job in without it, or says that it
+# knows no such field.
+# The cluster says: The Job may start a container again in its pod
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: again
+          image: registry.example/sessions/build@sha256:ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb
+          command:
+            - sleep
+            - "60"
+          restartPolicy: Always
+          restartPolicyRules:
+            - action: Restart
+              exitCodes:
+                operator: In
+                values:
+                  - 0
+          resources:
+            limits:
+              cpu: "4"
+              memory: 16Gi
+              ephemeral-storage: 40Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
