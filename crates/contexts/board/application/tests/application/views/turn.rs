@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a turn is told of its own card, a build's and an investigation's alike: its open words, with whoever the card names; of private words for somebody else, that they are there and no more; and the number of the last line that it was read by.
+//! What a turn is told of its own card, a build's and an investigation's alike: its open words, with whoever the card names; its private words where they are for everyone, and of those for somebody else that they are there; and the number of the last line that it was read by.
 
 use std::num::NonZeroU32;
 use std::sync::Mutex;
@@ -146,9 +146,12 @@ async fn a_turn_is_told_its_card_whole_and_whoever_it_names_by_name_and_part() {
     }
 }
 
-/// Returns the comment `n` and the asks `2n - 1` and `2n`, each private and for `to`: the first ask is answered, in words, and the second withdrawn. Each text ends in a tag character, which hides.
+/// Each private text of a test here, which ends in a tag character, which hides.
+const SECRET: &str = "Swordfish.\u{e0041}";
+
+/// Returns the comment `n` and the asks `2n - 1` and `2n`, each private and for `to`: the first ask is answered, in words, and the second withdrawn. Each text is [`SECRET`].
 fn private_to(n: u8, to: Addressee) -> Vec<Command> {
-    let secret = || "Swordfish.\u{e0041}".to_owned();
+    let secret = || SECRET.to_owned();
     let asks = [2 * n - 1, 2 * n].map(|ask| AskId::numbered(ask.into()));
     let put = asks.map(|ask| {
         Command::Ask(Ask {
@@ -181,16 +184,17 @@ fn private_to(n: u8, to: Addressee) -> Vec<Command> {
     words
 }
 
-/// Private words are told to no turn, whomever they are for: that they are there, by whom, when and for whom, how an ask was settled, by whom and when, and nothing else, not even that they hide something.
+/// Private words that are for somebody else are told to no turn: it is told that they are there, as any reader is whom they are not for, and not even that they hide something. Private words that are for everyone are told to it, as they are to every reader.
 ///
-/// Scenario: an engineer writes on the card 1, privately for its reporter, for its engineer and for the reporters of its duplicates in turn, a comment, an ask that they answer in words and an ask that they withdraw for a reason, each text of which ends in a tag character; then a build and an investigation each read it.
+/// Scenario: an engineer writes on the card 1, privately for its reporter, for its engineer, for the reporters of its duplicates and for everyone in turn, a comment, an ask that they answer in words and an ask that they withdraw for a reason, each text of which ends in a tag character; then a build and an investigation each read it.
 ///
 /// Expected behavior:
-/// - each is told of each comment and of each ask the fields that this test writes out, beside their times, and no other;
-/// - nothing that either is told holds a word of what was written;
+/// - each is told of each comment and of each ask for the first three the fields that this test writes out, beside their times, and no other;
+/// - of the comment and of the two asks for everyone, each is told the five texts as they were written, and that each hides something;
+/// - nothing else that either is told holds a word of what was written, or says that it hides something;
 /// - the writer is named among the people, with no name and no part.
 #[tokio::test]
-async fn private_words_are_told_to_no_turn_whomever_they_are_for() {
+async fn private_words_for_somebody_else_are_told_to_no_turn_and_those_for_everyone_are() {
     let empty = kept(&["main"]).await;
     let store = empty.store();
     let parts = [
@@ -198,8 +202,9 @@ async fn private_words_are_told_to_no_turn_whomever_they_are_for() {
         ("engineer", Addressee::Engineer),
         ("duplicate_reporters", Addressee::DuplicateReporters),
     ];
+    let everyone = [("everyone", Addressee::Everyone)];
     let words = (1..)
-        .zip(parts)
+        .zip(parts.into_iter().chain(everyone))
         .flat_map(|(n, (_, to))| private_to(n, to))
         .collect();
     written(&store, words).await;
@@ -226,10 +231,29 @@ async fn private_words_are_told_to_no_turn_whomever_they_are_for() {
         .collect();
     for told in turns {
         let told = serde_json::to_value(told).unwrap();
-        assert_eq!(timeless(&told["card"]["comments"], "at"), comments);
-        assert_eq!(timeless(&told["card"]["asks"], "settled_at"), asks);
-        assert!(!told.to_string().contains("Swordfish"), "{told}");
-        assert!(!told.to_string().contains("hides"), "{told}");
+        let mut said = timeless(&told["card"]["comments"], "at");
+        let mut asked = timeless(&told["card"]["asks"], "settled_at");
+        let (comment, open) = (said.split_off(comments.len()), asked.split_off(asks.len()));
+        assert_eq!((said, asked), (comments.clone(), asks.clone()));
+        let texts = [
+            &comment[0]["body"],
+            &open[0]["put"]["question"],
+            &open[0]["words"],
+            &open[1]["put"]["question"],
+            &open[1]["reason"],
+        ];
+        assert_eq!(texts, [&json!(SECRET); 5]);
+        let marks = [
+            &comment[0]["body_hides"],
+            &open[0]["put_hides"],
+            &open[0]["settled_hides"],
+            &open[1]["put_hides"],
+            &open[1]["settled_hides"],
+        ];
+        assert_eq!(marks, [&json!(true); 5]);
+        let whole = told.to_string();
+        let held = ["Swordfish", "hides"].map(|word| whole.matches(word).count());
+        assert_eq!(held, [texts.len(), marks.len()], "{whole}");
         assert_eq!(told["people"][3], json!({"actor": WRITER, "parts": []}));
     }
 }

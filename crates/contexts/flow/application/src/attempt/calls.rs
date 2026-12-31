@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a turn host asks for the attempt that it runs, each answered whole: in a unit of the board's store that begins and ends here. Whoever hands a request on sees first that its token is of the attempt that it names.
+//! What a turn host asks for the attempt that it runs, each answered whole, by a unit of the board's store that begins and ends here: a report's and an end's asks whether the attempt is live and keeps what is told, and that of the read of a card begins once the board read the card, and asks only that. Whoever hands a request on sees first that its token is of the attempt that it names.
 
 use std::future::Future;
 
@@ -20,7 +20,7 @@ use crate::pool::{AttemptBearer, NoAttempt, SignedAttempt};
 ///
 /// Each fails with [`Failure::Board`] where the board's store does, and with [`Failure::Flow`] where the flow's does.
 pub trait TurnCalls: Send + Sync {
-    /// Returns whom `signed`, what an attempt token of the organisation says, is of, where the token lasts at the store's time; or why it does not. It locks nothing and writes nothing, and never asks whether the attempt is live: each act for the attempt finds that, in its own unit.
+    /// Returns whom `signed`, what an attempt token of the organisation says, is of, where the token lasts at the store's time; or why it does not. It locks nothing and writes nothing, and never asks whether the attempt is live: each act for the attempt asks that itself.
     ///
     /// # Errors
     ///
@@ -30,7 +30,7 @@ pub trait TurnCalls: Send + Sync {
         signed: SignedAttempt,
     ) -> impl Future<Output = Result<Result<AttemptBearer, NoAttempt>, Failure>> + Send;
 
-    /// Returns the card of the attempt that `bearer` is of, while the attempt is live, as board's `turn_card` says it to the attempt's turn: the card, whoever it names, and the number of its last line; or why the turn is not told it. It writes nothing, and whoever tells it to the turn writes it as [`Unhidden`](super::Unhidden).
+    /// Returns the card of the attempt that `bearer` is of, while the attempt is live, as board's `turn_card` says it to the attempt's turn: the card, whoever it names, and the number of its last line; or why the turn is not told it. The card is read first, and whether the attempt is live is asked after it: so what is returned was read while the attempt was live, and an attempt that is not is told that, whatever the read gave. It writes nothing, and whoever tells it to the turn writes it as [`Unhidden`](super::Unhidden).
     ///
     /// # Errors
     ///

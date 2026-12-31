@@ -165,6 +165,39 @@ async fn a_body_that_is_not_what_a_turn_host_tells_is_refused_before_it_is_hande
     assert_eq!(names, ["report", "end"]);
 }
 
+/// What a turn host is refused holds no hidden text either, though some refusals say back what was sent: they are written by the same place as what it is told.
+///
+/// Scenario: an end whose `how` is `completed` with a zero-width space inside it is told of the attempt by its token; and a report is told at an address whose turn is no text once its percent-encoding is read, and holds a zero-width space as it stands.
+///
+/// Expected behavior:
+/// - each is 422 `bad_request`, whose sentence says back what was sent without that character, the second's as the answer's command too;
+/// - no text of either answer holds the character, and nothing is handed on.
+#[tokio::test]
+async fn a_refusal_says_back_what_a_turn_host_sent_with_no_hidden_text() {
+    let ((end, report), asked) = stood(Does::Answers, |listen| {
+        let mut said = json!(EndCall::samples()[0]);
+        said["how"] = json!("comp\u{200b}leted");
+        let end = post(listen, &path(1, "end"), Some(&own()), &said.to_string());
+        let unread = format!("/v1/orgs/local/turns/{CARD}/%FF\u{200b}/report");
+        (end, post(listen, &unread, Some(&own()), "{}"))
+    })
+    .await;
+
+    let invalid = (422, json!("bad_request"), json!(false));
+    assert_eq!([&end, &report].map(refusal), [invalid.clone(), invalid]);
+    let message = end.1["error"]["message"].as_str().unwrap();
+    let (said_back, _) = message.split_once(", expected").unwrap();
+    assert_eq!(
+        said_back,
+        "The body is not what `end` takes: unknown variant `completed`"
+    );
+    let command = format!("POST /v1/orgs/local/turns/{CARD}/%FF/report");
+    assert_eq!(report.1["command"], command);
+    let answers = [end, report].map(|(_, answer)| answer.to_string());
+    assert!(!answers.concat().contains('\u{200b}'), "{answers:?}");
+    assert_eq!(asked, [lasting()]);
+}
+
 /// A report or an end whose store does not answer is refused so that it is told again, in words that say whether it may have been kept: nothing was, where the store failed as the token's end was judged, and it may have been, where it failed after. A token that could not be signed anew is the program's own failure, by its code.
 ///
 /// Scenario: a report and an end are each told over a stand-in whose store is lost as its time is read, then over one whose store is busy as the attempt is asked for, and then over one that could sign no token.

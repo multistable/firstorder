@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The three endpoints of a turn host, each asked by the token of the attempt that it runs: the read of the card that the attempt's turn works on; its report of how its turn goes, whose answer says whether the attempt goes on; and the attempt's end.
 //!
-//! A request is read in the one order that `firstorder_http` states for every endpoint. It takes an attempt's token and no other, of which the program keeps nothing: the token's text says whose it is, and its signature that the program said so, before any store is asked; and the card and the turn that the path names must be those of its attempt, in the text that the claim writes. Then the store's time says whether the token has ended, which is all that a store says of the token; and only then is the attempt asked for, in the unit that answers. So whoever asks of a turn that is not their token's is told that alone, whatever there is of that turn. The body of a report and of an end is read once the token was seen to last, and before the attempt is asked for; the read of a card takes none, and reads none.
+//! A request is read in the one order that `firstorder_http` states for every endpoint. It takes an attempt's token and no other, of which the program keeps nothing: the token's text says whose it is, and its signature that the program said so, before any store is asked; and the card and the turn that the path names must be those of its attempt, in the text that the claim writes. Then the store's time says whether the token has ended, which is all that a store says of the token; and only then is the attempt asked for: by a report and an end in the unit that keeps them, and by the read of a card after the card was read, in a unit that does nothing else. So whoever asks of a turn that is not their token's is told that alone, whatever there is of that turn. The body of a report and of an end is read once the token was seen to last, and before the attempt is asked for; the read of a card takes none, and reads none.
 //!
-//! A card is read while the attempt is live, and refused from then on. Whatever a turn is told is written with no hidden text. A report and an end are taken once it is not live too, since they are how the program hears that what it asked to go went.
+//! A card is told while the attempt is live, and refused from then on. A report and an end are taken once it is not live too, since they are how the program hears that what it asked to go went. Whatever the three answer, a refusal too, is written with no hidden text, by [`telling`].
 
 use axum::Router;
-use axum::body::Body;
+use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::http::{HeaderMap, Method, Uri};
+use axum::middleware::map_response;
 use axum::response::Response;
 use firstorder_http::{
     Asked, ELSEWHERE, REPORT, Stop, answered, body, bug, ended, endpoint, shown,
@@ -16,8 +17,8 @@ use firstorder_http::{
 use flow_application::{
     Failure, NoAttempt, NoBearer, NotLive, SignedAttempt, TurnCalls, Unhidden, Untold, attempt_of,
 };
-use serde::Serialize;
 use serde::de::DeserializeOwned;
+use serde_json::Value;
 use wire::access::{OrganisationId, Signatures};
 use wire::endpoints::{Address, END_AT, LIMIT, REPORT_AT, TURN_CARD_AT};
 use wire::{Code, Refusal};
@@ -69,7 +70,7 @@ where
     S: Signatures + Clone + 'static,
 {
     let given = (signatures, hosts);
-    Act::ALL.into_iter().fold(Router::new(), |router, act| {
+    let endpoints = Act::ALL.into_iter().fold(Router::new(), |router, act| {
         let (signatures, hosts) = given.clone();
         router.merge(endpoint(
             act.address(),
@@ -82,7 +83,19 @@ where
                 )
             },
         ))
-    })
+    });
+    endpoints.route_layer(map_response(telling))
+}
+
+/// Returns `answer`, what an endpoint of a turn host answers, a result or a refusal, with no hidden text in any text of it. Every answer to a turn host passes here, so that none is told a text as it was given.
+async fn telling(answer: Response) -> Response {
+    let (head, said) = answer.into_parts();
+    // Each answer is JSON that this program wrote whole. One that is none, as that of a method that no endpoint takes, says nothing, and is answered so.
+    let said = to_bytes(said, usize::MAX).await.unwrap_or_default();
+    let said = serde_json::from_slice::<Value>(&said)
+        .and_then(|said| serde_json::to_vec(&Unhidden(said)))
+        .unwrap_or_default();
+    Response::from_parts(head, Body::from(said))
 }
 
 /// Takes `request`, which asks `act` for an attempt of the turn that its path names, by `named`, on what `hosts` gives for the organisation of its token, which `signatures` knows, and returns the answer to what was `asked`.
@@ -105,28 +118,19 @@ async fn taken<C: TurnCalls>(
         Act::Card => {
             let card = hosts.card(&bearer).await;
             let card = card.map_err(|failure| undone(&failure))?.map_err(untold)?;
-            telling(&asked, card)
+            answered(&asked, card)
         }
         Act::Report => {
             let report = told(&asked, &head.headers, sent).await?;
             let answer = hosts.report(&bearer, report).await;
-            telling(&asked, answer.map_err(|failure| failed(&failure))?)
+            answered(&asked, answer.map_err(|failure| failed(&failure))?)
         }
         Act::End => {
             let end = told(&asked, &head.headers, sent).await?;
             let answer = hosts.end(&bearer, &end).await;
-            telling(&asked, answer.map_err(|failure| failed(&failure))?)
+            answered(&asked, answer.map_err(|failure| failed(&failure))?)
         }
     }
-}
-
-/// Returns the answer to what was `asked` that tells a turn `answer`: 200 and the envelope, with no hidden text in any text of it. Every answer to a turn is written here, so that none is told a text as it was given.
-///
-/// # Errors
-///
-/// `bug` where `answer` does not write as JSON.
-fn telling<A: Serialize>(asked: &Asked, answer: A) -> Result<Response, Stop> {
-    answered(asked, Unhidden(answer))
 }
 
 /// Reads `sent`, the body that `headers` came with, whole, as what a turn host tells the program by what was `asked`.

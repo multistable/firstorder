@@ -5,7 +5,7 @@ The crate `hidden-text/`, the package `firstorder-hidden-text`, of the row `mech
 ## Rules
 
 - **`HIDDEN` is the one list of the characters that hide text, and every part that asks reads it here,** so that no two parts judge one text two ways. That the list is the word below, and no more, is held by the test `the_characters_that_hide_text_are_those_named_and_no_other`; that no part keeps a second, by review.
-- **A text is judged by its characters alone, whatever its language and whoever wrote it,** so that no one's word lets a character through. Some honest text is therefore found to hide something: Persian, which is spelled with the zero-width non-joiner; Hebrew and Arabic text that holds a direction mark; the flags of England, Scotland and Wales, which are written in tag characters; and a Chinese or Japanese character whose form a supplementary variation selector chooses. Held by the same test.
+- **A text is judged by its characters alone, whatever its language and whoever wrote it,** so that no one's word lets a character through. Some honest text is therefore found to hide something: Persian, which is spelled with the zero-width non-joiner; Hebrew and Arabic text that holds a direction mark; the flags of England, Scotland and Wales, which are written in tag characters; and a Chinese or Japanese character whose form a supplementary variation selector chooses. A person is shown such text as it was given. A turn is told it changed, since it is told every text without what is on the list: a Persian word may then read as another, and each of the three flags is a plain black one. Held by the same test.
 
 ## Language
 

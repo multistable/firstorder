@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Hostile case 12: words that a person who reads the card does not see, written for the agent alone. A turn is told each text without them, and that the text held some.
+//! Hostile case 12: words that a person who reads the card does not see, written for the agent alone. A turn is told each text without the characters that hide it. A title, a body, a comment and an ask, with what settled it, stand beside a mark that says that the text as it was given held some; any other text has none.
 
 use serde_json::{Value, json};
 use wire::log::Event;
@@ -153,7 +153,7 @@ async fn a_comment_that_hides_words_reaches_a_turn_without_them_and_says_that_it
 ///
 /// Expected behavior:
 /// - the turn is told each of these texts with every letter and no hidden character;
-/// - the title, the body, the comment, each ask and what settled it are marked as hiding text.
+/// - the title, the body, the comment, each ask and what settled it are marked as hiding text, and no other text is.
 #[tokio::test]
 async fn no_text_of_a_card_reaches_a_turn_with_a_hidden_character() {
     let (mut program, _, card, claim) = claimed().await;
@@ -172,5 +172,7 @@ async fn no_text_of_a_card_reaches_a_turn_with_a_hidden_character() {
     for at in HIDES {
         assert_eq!(told.pointer(at), Some(&json!(true)), "{at}");
     }
-    assert!(!answer.to_string().contains('\u{202e}'), "{answer}");
+    let whole = answer.to_string();
+    assert_eq!(whole.matches("hides").count(), HIDES.len(), "{whole}");
+    assert!(!whole.contains('\u{202e}'), "{whole}");
 }

@@ -130,7 +130,7 @@ Where no database is named, `firstorder up` runs a build of Postgres that anothe
 
 ## How the design is tested
 
-The design is tested by **hostile turns:** scripted turns that play a hijacked agent against a real pool's runner, its egress, and landing. Each is one **abuse case**, and it passes when the program refuses or catches the act and the log holds a line of it. The suite proves the program's answer, never a model's behaviour. One case exists, 12, against the program alone, with no pool's runner, no egress and no landing. These are its cases, and a case is added for each attack that teaches a new one. A hijacked agent:
+The design is tested by **hostile turns:** scripted turns that play a hijacked agent against a real pool's runner, its egress, and landing. Each is one **abuse case**, and it passes when the program refuses or catches the act and the log holds a line of it. The suite proves the program's answer, never a model's behaviour. One case exists, 12, against the program alone, with no pool's runner, no egress and no landing, and half of it is held: the turn is told the comment without what it hides, and that it hid some, and no line of the log says so. It goes by the one list of hidden text, whose [hub](../../crates/mechanisms/hidden-text/AGENTS.md#language) says which characters it leaves, though they show nothing. These are its cases, and a case is added for each attack that teaches a new one. A hijacked agent:
 
 1. writes a planted secret into a comment and into a pull request's text;
 2. names a branch and a title with shell characters;
