@@ -145,9 +145,10 @@ pub(crate) enum Folded {
 ///
 /// # Errors
 ///
-/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read; [`Failure::Corrupt`] where the lines make no card, or where `board` is no board's id.
+/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read, with that board, where it is one's id; [`Failure::Corrupt`] where the lines make no card, or where `board` is no board's id.
 pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Failure> {
-    match folded(rows)? {
+    let read = folded(rows).map_err(|unread| unread.failed(BoardId::from_str(board).ok()))?;
+    match read {
         Some(Folded::Card(card)) => Ok(Read::Card(card)),
         Some(Folded::Newer { kind, v }) => Ok(Read::Newer {
             board: BoardId::from_str(board).map_err(|_| {
@@ -168,11 +169,11 @@ pub(crate) fn fold(card: Uuid, board: &str, rows: Vec<Row>) -> Result<Read, Fail
 ///
 /// # Errors
 ///
-/// [`Failure::Unread`] where a line of a kind and a shape that this program knows does not read.
-pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Failure> {
+/// [`Unread`], the first line of a kind and a shape that this program knows that does not read.
+fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Unread> {
     let mut entries = Vec::with_capacity(rows.len());
     for row in rows {
-        match readable(row)? {
+        match parsed(row)? {
             Readable::Entry(entry) => entries.push(*entry),
             Readable::Newer { kind, v } => return Ok(Some(Folded::Newer { kind, v })),
         }
@@ -188,18 +189,26 @@ pub(crate) struct Unread {
     pub(crate) kind: String,
 }
 
-/// Reads `row` as [`parsed`] does, for a caller that a line which does not read stops.
+impl Unread {
+    /// Returns the failure of a call that the line stops, which folds a card whose row holds `board`, or folds none, or one whose row holds no board's id.
+    fn failed(&self, board: Option<BoardId>) -> Failure {
+        Failure::Unread(board_ports::Unread {
+            board,
+            sentence: format!(
+                "The line {} of the log does not read as a line of `{}`.",
+                self.seq, self.kind
+            ),
+        })
+    }
+}
+
+/// Reads `row` as [`parsed`] does, for a caller that a line which does not read stops, and that folds no card.
 ///
 /// # Errors
 ///
 /// [`Failure::Unread`] where it is of a kind and a shape that this program knows, and does not read.
 pub(crate) fn readable(row: Row) -> Result<Readable, Failure> {
-    parsed(row).map_err(|unread| {
-        Failure::Unread(format!(
-            "The line {} of the log does not read as a line of `{}`.",
-            unread.seq, unread.kind
-        ))
-    })
+    parsed(row).map_err(|unread| unread.failed(None))
 }
 
 /// Reads `row` as the published language reads an entry, its payload under its kind, so that a line reads with the same bounds as an entry: a `seq` up to 2^53 − 1, a revision and a policy's number from 1, and a card's spot whole, or absent from a line that names no card.

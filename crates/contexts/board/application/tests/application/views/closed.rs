@@ -12,7 +12,8 @@ use wire::{Code, Refusal};
 
 use crate::commit::code;
 use crate::given::{
-    self, Granted, asked, board, caller, card, commit, first_owner, judging, kept, key,
+    self, Granted, asked, board, caller, card, comment, commit, first_owner, judging, kept, key,
+    sent,
 };
 
 /// Returns a person on the page, numbered `n`, whom no policy here lists.
@@ -333,34 +334,66 @@ async fn a_card_that_holds_an_unread_line_is_a_bug_to_whoever_reads_its_boards_c
     );
 }
 
-/// A card whose one line says no board, since the line's own number does not read, is there to nobody by its id, for nobody can say who reads it; its key says its board, and by it whoever reads that board's cards is told of the `bug`.
+/// A card that holds an unread line is judged by the board that the store keeps of it beside its lines, and by none of its lines, so that it is answered alike by its id and by its key, though the unread line is its first, or its only one, and holds no number that a line has. Where the store keeps no board's id there, no key names the card, nobody can say who reads it, and it is there to nobody.
 ///
-/// Scenario: an engineer creates the card 2 on `side` and then the card 1 on `main`, and the number of the card 1's one line, the log's second, is set by hand one past the greatest; the engineer, and a guest whom the policy does not list, read the card 1 by its id and by its key.
+/// Scenario: an engineer creates the card 3 on `side`, and then the cards 1 and 2 on `main`, and comments on the card 2; the numbers of the creations of those two, the log's second and third lines, are set by hand past the greatest. The engineer, and a guest whom the policy does not list, read each of the two by its id and by its key; then the board that the store keeps of the card 1 is set by hand to the empty text, which is no board's id, and both read that card again.
 ///
 /// Expected behavior:
-/// - by its id, each is refused `no_card`;
-/// - by its key, the engineer is refused `bug`, and the guest `no_card`.
+/// - of each card, by its id and by its key, the engineer is refused `bug`, and the guest `no_card`;
+/// - of the card 1, once the store keeps no board's id of it, each is refused `no_card`, by its id and by its key.
 #[tokio::test]
-async fn a_card_that_holds_an_unread_line_and_says_no_board_is_there_to_nobody_by_its_id() {
+async fn a_card_that_holds_an_unread_line_is_judged_by_the_board_that_the_store_keeps_of_it() {
     let empty = kept(&["main", "side"]).await;
     let store = empty.store();
-    made(&store, 2, "side", &caller()).await;
-    made(&store, 1, "main", &caller()).await;
-    let numberless = ByHand::Seq(2, GREATEST_EXACT + 1);
-    empty.write_by_hand(numberless).await;
+    for (n, on) in [(3, "side"), (1, "main"), (2, "main")] {
+        made(&store, n, on, &caller()).await;
+    }
+    sent(&store, card(2), &comment(1, "Seen."), "seen")
+        .await
+        .unwrap();
+    for (seq, past) in [(2, 1), (3, 2)] {
+        let numberless = ByHand::Seq(seq, GREATEST_EXACT + past);
+        empty.write_by_hand(numberless).await;
+    }
     let access = Granted::default();
     let judging = closing("none");
+    let by = (&access, &judging);
 
     let mut met = Vec::new();
-    for reader in [caller(), unlisted(0xe014)] {
-        for named in [card(1).to_string(), "PA-1".to_owned()] {
-            met.push(code_of(&store, (&access, &judging), named, &reader).await);
-        }
+    for (n, key) in [(1, "PA-1"), (2, "PA-2")] {
+        met.push(told_of(&store, by, n, key).await);
     }
+    empty
+        .kept(
+            "INSERT INTO boards (org, id, next_number) VALUES ('test', '', 2);
+            UPDATE cards SET board = ''
+            WHERE org = 'test' AND id = '00000000-0000-0000-0000-000000000001'",
+        )
+        .await
+        .unwrap();
+    let boardless = told_of(&store, by, 1, "PA-1").await;
     empty.remove().await.unwrap();
 
-    let none = Some(Code::NoCard);
-    assert_eq!(met, [none, Some(Code::Bug), none, none]);
+    let (bug, none) = (Some(Code::Bug), Some(Code::NoCard));
+    assert_eq!(met, [[bug, bug, none, none]; 2]);
+    assert_eq!(boardless, [none; 4]);
+}
+
+/// Returns the code of what an engineer, and then a guest whom the policy does not list, is refused of the card numbered `n`, by its id and then by `key`, its key.
+async fn told_of<S: Store>(
+    store: &S,
+    by: (&Granted, &Judging),
+    n: u8,
+    key: &str,
+) -> [Option<Code>; 4] {
+    let (engineer, guest) = (caller(), unlisted(0xe014));
+    let id = card(n).to_string();
+    [
+        code_of(store, by, id.clone(), &engineer).await,
+        code_of(store, by, key.to_owned(), &engineer).await,
+        code_of(store, by, id, &guest).await,
+        code_of(store, by, key.to_owned(), &guest).await,
+    ]
 }
 
 /// Returns the code of what `reader` is refused of the card that `named` names, or none where they read it.

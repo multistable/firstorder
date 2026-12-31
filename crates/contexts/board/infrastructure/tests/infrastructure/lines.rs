@@ -4,7 +4,7 @@
 use std::num::NonZeroU16;
 
 use board_ports::suite::{self, ByHand, Stores, board, card, created, created_on};
-use board_ports::{Failure, Fed, Followed, Paged, Read, Replay, Store, UnreadLine};
+use board_ports::{Failure, Fed, Followed, Paged, Read, Replay, Store, Unread, UnreadLine};
 use firstorder_board_infrastructure::testing::Empty;
 use firstorder_board_infrastructure::{DIGESTS, HISTORY, NotMigrated, migratable, migrate};
 use pg::{Failure as Postgres, TestDatabase, Unmigrated};
@@ -160,11 +160,12 @@ fn unread(seq: u64, card: Option<CardId>) -> Fed {
     }
 }
 
-/// Returns the failure of a read that ends at the line `seq`, a note that does not read, which says nothing of its row but that.
+/// Returns the failure of a read of a card of `main` that ends at the line `seq`, a note that does not read, which says the card's board, and nothing of the line's row but which it is.
 fn ended_at(seq: u64) -> Failure {
-    Failure::Unread(format!(
-        "The line {seq} of the log does not read as a line of `note.added`."
-    ))
+    Failure::Unread(Unread {
+        board: Some(board("main")),
+        sentence: format!("The line {seq} of the log does not read as a line of `note.added`."),
+    })
 }
 
 /// Returns the line `seq`, about `card`, where it is about one, as a replay names a note that does not read.

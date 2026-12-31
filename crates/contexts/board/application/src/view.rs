@@ -12,9 +12,7 @@ use board_domain::{Ask, Card, Comment, Gate, Settled, Standing};
 use board_ports::{Failure, Read, Store};
 use hidden_text::hides;
 use wire::access::Permission;
-use wire::board::{
-    self as published, ActorId, Addressee, BoardId, CardId, CardKey, CardView, CommentId,
-};
+use wire::board::{self as published, ActorId, Addressee, CardId, CardKey, CardView, CommentId};
 use wire::{Code, Open, Refusal};
 
 use crate::act::permitted::as_checked;
@@ -108,57 +106,6 @@ const fn asking<'a>(judging: &'a Judging, sender: &Sender<'a>) -> Asking<'a> {
     }
 }
 
-/// Returns the board of the card that `named` names, which does not fold: the one of its key's prefix, or, where it is named by its id, the one that its first line says; none where neither names one, a first line whose own number or board does not read among them.
-///
-/// # Errors
-///
-/// The store's failure to read the line, for another reason than what the line holds.
-async fn board_of<S: Store>(
-    store: &S,
-    judging: &Judging,
-    named: &str,
-) -> Result<Option<BoardId>, Failure> {
-    if let Ok(key) = named.parse::<CardKey>() {
-        return Ok(lookups::board(judging, &key).map(|board| board.id.clone()));
-    }
-    let Ok(id) = named.parse::<CardId>() else {
-        return Ok(None);
-    };
-    match store.page(None, Some(id), NonZeroU16::MIN).await {
-        Ok(first) => Ok(first.into_iter().find_map(|paged| paged.board)),
-        Err(Failure::Corrupt(_)) => Ok(None),
-        Err(failure) => Err(failure),
-    }
-}
-
-/// Refuses the read of the card that `named` names, a line of which does not read, which `unread` says: as `unread` answers a read, to a caller of `asking` who reads the cards of its board, or, by its id, to the turn that works on it, on the grants that a unit of its own reads by `access`; and to anybody else, in the words of a card that is not there. Where nothing says its board, nobody can say who reads it, and it is there to nobody. A failure of the store on the way is answered as a read is.
-async fn unfolded<S: Store, A: Grants<S::Unit>>(
-    store: &S,
-    access: &A,
-    asking: &Asking<'_>,
-    named: &str,
-    unread: Failure,
-) -> Box<Refusal> {
-    let judged = async {
-        let Some(board) = board_of(store, asking.judging, named).await? else {
-            return Ok(false);
-        };
-        let by_id = named.parse::<CardId>().ok();
-        let unit = store.begin().await?;
-        // The unit wrote nothing, and is dropped.
-        let (_, judged) = asking
-            .reads_unfolded(access, unit, &board, by_id)
-            .await
-            .map_err(access_failed)?;
-        Ok(judged.is_ok())
-    };
-    match judged.await {
-        Ok(true) => met(unread, Doing::Reading),
-        Ok(false) => nameless(named),
-        Err(failure) => met(failure, Doing::Reading),
-    }
-}
-
 /// Returns the view of the card that `named` names, by its id or its key, as `sender` reads it under `judging`, where the check says that they read it, as it judges a command to it: they hold `card.read` on it, by a grant or by who they are to it, on the grants that a unit of its own reads by `access`, which writes nothing and locks nothing. A card that they may not read is answered in the words of one that is not there, whatever it holds.
 ///
 /// The view is all of the card but what a person decided of it, which it shows as the gate that its board gives it, and but the private words of each comment and ask that `sender` neither wrote nor is whom they are for, where they hold no `private.read` on the card's board. Beside each title, body, comment and ask whose words it shows, it says whether they hold hidden text.
@@ -174,11 +121,20 @@ pub async fn view<S: Store, A: Grants<S::Unit>>(
     named: &str,
 ) -> Result<CardView, Box<Refusal>> {
     let asking = asking(judging, sender);
-    let read = match found(store, judging, named).await? {
-        Ok(Some(read)) => read,
+    let by_id = named.parse::<CardId>().ok();
+    let (read, target) = match found(store, judging, named).await? {
+        Ok(Some(read)) => {
+            let target = asking.card(&read, by_id);
+            (Ok(read), target)
+        }
         Ok(None) => return Err(nameless(named)),
-        Err(unread @ Failure::Unread(_)) => {
-            return Err(unfolded(store, access, &asking, named, unread).await);
+        Err(Failure::Unread(unread)) => {
+            // Where the card's row keeps no board's id, nobody can say who reads the card.
+            let Some(board) = &unread.board else {
+                return Err(nameless(named));
+            };
+            let target = asking.unfolded(board, by_id);
+            (Err(unread), target)
         }
         Err(failure) => return Err(met(failure, Doing::Reading)),
     };
@@ -187,17 +143,17 @@ pub async fn view<S: Store, A: Grants<S::Unit>>(
         .begin()
         .await
         .map_err(|failure| met(failure, Doing::Reading))?;
-    let by_id = named.parse::<CardId>().ok();
     let (unit, judged) = asking
-        .reads(access, unit, &read, by_id)
+        .holds(access, unit, Permission::CardRead, target)
         .await
         .map_err(failed)?;
     if judged.is_err() {
         return Err(nameless(named));
     }
     let card = match read {
-        Read::Card(card) => *card,
-        Read::Newer { board: _, kind, v } => return Err(newer_card(named, &kind, v)),
+        Ok(Read::Card(card)) => *card,
+        Ok(Read::Newer { board: _, kind, v }) => return Err(newer_card(named, &kind, v)),
+        Err(unread) => return Err(met(Failure::Unread(unread), Doing::Reading)),
     };
     let mut reader = Reader {
         actor: *sender.caller.actor(),

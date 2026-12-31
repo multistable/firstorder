@@ -88,7 +88,7 @@ impl<'a> Asking<'a> {
         Ok((unit, each))
     }
 
-    /// Asks whether the caller reads the card that the store read as `read`: `card.read` on the card, with who each person is to it. A card that holds a newer program's line says its board alone, so nobody is anyone to it: it is asked of by the id `named`, by which a turn sees its own card, and where it was named by its key, which holds no id, on its board.
+    /// Asks whether the caller reads the card that the store read as `read`: `card.read` on what [`Asking::card`] says of it.
     ///
     /// # Errors
     ///
@@ -100,7 +100,13 @@ impl<'a> Asking<'a> {
         read: &Read,
         named: Option<CardId>,
     ) -> Result<(Unit, Result<(), Refused>), Failure> {
-        let target = match read {
+        let target = self.card(read, named);
+        self.holds(access, unit, Permission::CardRead, target).await
+    }
+
+    /// Returns what a read of the card that the store read as `read`, and that its caller named by the id `named`, where by an id, is asked of: the card, with who each person is to it; and of a card that holds a newer program's line, which says its board alone, what [`Asking::unfolded`] says.
+    pub(crate) fn card(&self, read: &Read, named: Option<CardId>) -> Target {
+        match read {
             Read::Card(card) => Target::Card(Checked {
                 board: as_checked(&card.board, self.judging),
                 id: card.id,
@@ -111,28 +117,11 @@ impl<'a> Asking<'a> {
                 kind: _,
                 v: _,
             } => self.unfolded(board, named),
-        };
-        self.holds(access, unit, Permission::CardRead, target).await
+        }
     }
 
-    /// Asks whether the caller reads the card of `board` that `named` names, as [`Asking::reads`] asks it of a card that holds a newer program's line: a card that holds a line which does not read folds into nothing either, so nobody is anyone to it.
-    ///
-    /// # Errors
-    ///
-    /// Access's failure, as its calls say.
-    pub(crate) async fn reads_unfolded<Unit, G: Grants<Unit>>(
-        &self,
-        access: &G,
-        unit: Unit,
-        board: &BoardId,
-        named: Option<CardId>,
-    ) -> Result<(Unit, Result<(), Refused>), Failure> {
-        let target = self.unfolded(board, named);
-        self.holds(access, unit, Permission::CardRead, target).await
-    }
-
-    /// Returns what a read of a card of `board` that does not fold is asked of: the card, by the id `named`, to which nobody is anyone, or its board where it was named by its key.
-    fn unfolded(&self, board: &BoardId, named: Option<CardId>) -> Target {
+    /// Returns what a read of a card of `board` that folds into nothing is asked of, since it holds a newer program's line or one that does not read, so that nobody is anyone to it: the card, by the id `named`, by which a turn sees its own; and its board, where it was named by its key, which holds no id.
+    pub(crate) fn unfolded(&self, board: &BoardId, named: Option<CardId>) -> Target {
         let board = as_checked(board, self.judging);
         match named {
             Some(id) => Target::Card(Checked {
