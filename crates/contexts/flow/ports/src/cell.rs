@@ -15,14 +15,14 @@ use crate::{Failure, Place};
 ///
 /// [`Cell::claim`], [`Cell::renew`] and [`Cell::give_back`] take the fleet's lock, which an organisation's [`Store::fence`](crate::Store::fence) takes too, and read their transaction's one time after it, so that a call that waited for the lock reads the time after its wait. A store keeps a time to the microsecond, and a call that reads its time, where that is before 24 November 4714 BC, 00:00:00 UTC, fails with [`Failure::Misused`], and keeps nothing.
 pub trait Cell: Send + Sync {
-    /// Claims the lease where the last ran out, by the call's time: its number is greater than every number that a claim was given before, kept or not, and is never given again; it lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time. None where the last still stands.
+    /// Claims the lease where the last ran out, by the call's time: its number is greater than every number that a claim was given before, kept or not, and is never given again; it lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time, and the count of the failed beats begins at 0. None where the last still stands.
     ///
     /// # Errors
     ///
     /// [`Failure::Corrupt`] where the fleet's row is missing; [`Failure::Misused`] where the call's time is before the least that the store keeps; [`Failure::Busy`] as anywhere. Nothing is kept then. [`Failure::Lost`] where the connection went: nothing is kept where it went before the claim finished, and where it went while the claim finished it is unknown whether the claim was kept, and the answer does not say which. The caller holds no lease by that answer; a lease that was kept so stands until it runs out, with no engine that knows its number, and a claim meanwhile gives none.
     fn claim(&self) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send;
 
-    /// Renews the lease numbered `number` where it is the last that a kept unit claimed and has not run out by the call's time: it then lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time, which is returned. None where it ran out by then, or where it is not the last claimed.
+    /// Renews the lease numbered `number` where it is the last that a kept unit claimed and has not run out by the call's time: it then lasts until [`LEASE_SECONDS`](flow_domain::LEASE_SECONDS) after that time, which is returned, and `failed_beats`, how many of the engine's beats have failed, one after another, is kept beside it, in the same write. None where it ran out by then, or where it is not the last claimed, and nothing is kept then.
     ///
     /// # Errors
     ///
@@ -30,6 +30,7 @@ pub trait Cell: Send + Sync {
     fn renew(
         &self,
         number: LeaseNumber,
+        failed_beats: u32,
     ) -> impl Future<Output = Result<Option<Time>, Failure>> + Send;
 
     /// Gives back the lease numbered `number`, so that another engine claims one without waiting for its end: where it is the last that a kept unit claimed and has not run out by the call's time, it runs out at that time. It keeps its number, so a unit is fenced for it until another is claimed, and the next claim's number is greater. Where it ran out by then, or where it is not the last claimed, nothing changes; the answer does not say so, since no caller would act on it.
