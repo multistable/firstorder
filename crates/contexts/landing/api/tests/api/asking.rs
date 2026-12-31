@@ -3,6 +3,7 @@
 
 use std::convert::Infallible;
 use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 
@@ -117,6 +118,22 @@ impl http_body::Body for Unending {
         _: &mut Context<'_>,
     ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
         Poll::Pending
+    }
+}
+
+/// A body of `{}` that keeps whether it was asked for anything.
+pub(crate) struct Asked(pub(crate) Arc<AtomicBool>);
+
+impl http_body::Body for Asked {
+    type Data = Bytes;
+    type Error = Infallible;
+
+    fn poll_frame(
+        self: Pin<&mut Self>,
+        _: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, Infallible>>> {
+        let first = !self.0.swap(true, Ordering::Relaxed);
+        Poll::Ready(first.then(|| Ok(Frame::data(Bytes::from_static(b"{}")))))
     }
 }
 
