@@ -21,7 +21,7 @@ use axum::Router;
 use axum::extract::Request;
 use axum::http::{self, HeaderValue, Uri, header};
 use axum::response::Response;
-use firstorder_http::{Asked, PublicAddress, Stop, endpoint, refused, whole};
+use firstorder_http::{Asked, PublicAddress, Stop, endpoint, refused, unstored, whole};
 use wire::Code;
 use wire::access::OrganisationId;
 use wire::endpoints::{Address, Method};
@@ -172,11 +172,10 @@ fn unread(method: &http::Method, uri: &Uri) -> Response {
     firstorder_http::unread(method, uri, "a part", "Ask for the path as it is written.")
 }
 
-/// Returns `answer` as one that nothing between keeps, and whose own address the browser names to no page that it goes to next.
-fn unshared(mut answer: Response) -> Response {
-    let headers = answer.headers_mut();
-    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-    headers.insert(
+/// Returns `answer` as one that is never stored, and whose own address the browser names to no page that it goes to next.
+fn unshared(answer: Response) -> Response {
+    let mut answer = unstored(answer);
+    answer.headers_mut().insert(
         header::REFERRER_POLICY,
         HeaderValue::from_static("no-referrer"),
     );

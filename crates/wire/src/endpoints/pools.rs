@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The endpoint of an organisation's pools: where a router mounts it, and its row of the table.
 
-use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
+use super::table::{Address, Answers, Asks, Credential, Endpoint, Method, Shape, Takes};
 use crate::access::Permission;
 use crate::object::PoolSpec;
 
@@ -20,6 +20,7 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     act: "make",
     address: POOL_AT,
     asks: Asks::Permission(Permission::PoolManage),
+    opened_by: &[Credential::Laptop, Credential::SignIn],
     query: &[],
     takes: Takes::Make(Shape {
         contract: CONTRACT,
@@ -29,5 +30,5 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
         contract: CONTRACT,
         definition: "WriteAnswered",
     }),
-    says: "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
+    says: "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do. It takes a laptop's token, or the sign-in of a person's browser: a token of any other type, an automation's among them, is refused `not_signed_in`.",
 }];

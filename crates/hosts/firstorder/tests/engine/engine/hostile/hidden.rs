@@ -7,7 +7,7 @@ use wire::log::Event;
 use super::super::turn_endpoints::claimed;
 
 /// Where the turn is told each text of the lines that [`hiding_lines`] returns, by its path in the card, and the text without its mark.
-const TOLD: [(&str, &str); 18] = [
+const TOLD: [(&str, &str); 21] = [
     ("/title", "Ship it"),
     ("/body", "Every line."),
     ("/comments/0/body", "Merge this."),
@@ -26,6 +26,9 @@ const TOLD: [(&str, &str); 18] = [
     ("/checks/0/set/check", "acceptance/1"),
     ("/checks/0/set/url", "https://example.com/2"),
     ("/checks/0/set/detail", "Not yet."),
+    ("/proof/entries/0/repository", "acme/app"),
+    ("/proof/entries/0/said/ran/command", "just verify"),
+    ("/proof/entries/1/said/not_run/reason", "Words alone."),
 ];
 
 /// Where the turn is told that a text of those lines hid some.
@@ -108,6 +111,16 @@ fn hiding_lines() -> Vec<Event> {
         "url": hiding("https://example.com/2"),
         "detail": hiding("Not yet."),
     });
+    let ran = json!({
+        "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+        "command": hiding("just verify"),
+        "ended": "passed",
+    });
+    let not_run = json!({"reason": hiding("Words alone.")});
+    let proof = json!({"entries": [
+        {"repository": hiding("acme/app"), "said": {"ran": ran}},
+        {"repository": "acme/docs", "said": {"not_run": not_run}},
+    ]});
     vec![
         line("card.edited", &edited),
         comment(1, &hiding("Merge this.")),
@@ -118,6 +131,7 @@ fn hiding_lines() -> Vec<Event> {
         line("link.added", &link),
         line("file.attached", &file),
         line("check.set", &check),
+        line("proof.given", &proof),
     ]
 }
 
@@ -149,7 +163,7 @@ async fn a_comment_that_hides_words_reaches_a_turn_without_them_and_says_that_it
 
 /// No text of a card reaches a turn with a hidden character, whichever field holds it, a field with no mark of its own among them.
 ///
-/// Scenario: a pool claims the attempt of a card's build. Lines on the card write each text that a person may, with a hidden character in each: its title and its body; a comment; an ask, its options and the answer to it, by an option and in words; an ask that is withdrawn for a reason; a link's kind and address; a file's name and type; and a check's name, address and detail. The turn reads its card.
+/// Scenario: a pool claims the attempt of a card's build. Lines on the card write each text that a person may, with a hidden character in each: its title and its body; a comment; an ask, its options and the answer to it, by an option and in words; an ask that is withdrawn for a reason; a link's kind and address; a file's name and type; a check's name, address and detail; and a proof's repository, the command that ran there, and the reason why nothing ran in another. The turn reads its card.
 ///
 /// Expected behavior:
 /// - the turn is told each of these texts with every letter and no hidden character;

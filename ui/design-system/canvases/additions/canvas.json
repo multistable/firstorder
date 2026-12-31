@@ -84,7 +84,7 @@
       "x": 3440,
       "y": 12450,
       "w": 1600,
-      "h": 3600,
+      "h": 3060,
       "title": "09 · Phone sizes"
     },
     "10-rules.dc.html": {
@@ -96,84 +96,84 @@
     },
     "11-links.dc.html": {
       "x": 0,
-      "y": 16210,
+      "y": 15670,
       "w": 1600,
       "h": 1930,
       "title": "11 · A link"
     },
     "12a-trace.dc.html": {
       "x": 1720,
-      "y": 16210,
+      "y": 15670,
       "w": 1600,
       "h": 3880,
       "title": "12a · A piece's stream: Activity and the trace"
     },
     "12b-trace-follow.dc.html": {
       "x": 3440,
-      "y": 16210,
+      "y": 15670,
       "w": 1600,
       "h": 1780,
       "title": "12b · A piece's stream: its checklist, and following it"
     },
     "13-comments.dc.html": {
       "x": 5160,
-      "y": 16210,
+      "y": 15670,
       "w": 1600,
       "h": 4540,
       "title": "13 · A comment, and what the planner worked"
     },
     "14-over-the-page.dc.html": {
       "x": 0,
-      "y": 20910,
+      "y": 20370,
       "w": 1600,
       "h": 6500,
       "title": "14 · Over the page"
     },
     "15-plans.dc.html": {
       "x": 1720,
-      "y": 20910,
+      "y": 20370,
       "w": 1600,
       "h": 7270,
       "title": "15 · A plan's page"
     },
     "16-objects-and-reach.dc.html": {
       "x": 3440,
-      "y": 20910,
+      "y": 20370,
       "w": 1600,
       "h": 5460,
       "title": "16 · Mono text, a lock, a track's people, out of reach"
     },
     "17-what-closed.dc.html": {
       "x": 5160,
-      "y": 20910,
+      "y": 20370,
       "w": 1600,
       "h": 2400,
       "title": "17 · What closed"
     },
     "18-frame.dc.html": {
       "x": 0,
-      "y": 28340,
+      "y": 27800,
       "w": 1600,
       "h": 3040,
       "title": "18 · The frame"
     },
     "19-not-in-the-first-release.dc.html": {
       "x": 1720,
-      "y": 28340,
+      "y": 27800,
       "w": 1600,
       "h": 1320,
       "title": "19 · Not in the first release"
     },
     "20-forms.dc.html": {
       "x": 3440,
-      "y": 28340,
+      "y": 27800,
       "w": 1600,
       "h": 5570,
       "title": "20 · A short form, and a value shown once"
     },
     "21-in-force.dc.html": {
       "x": 5160,
-      "y": 28340,
+      "y": 27800,
       "w": 1600,
       "h": 3480,
       "title": "21 · What is in force, out of reach, still reading"

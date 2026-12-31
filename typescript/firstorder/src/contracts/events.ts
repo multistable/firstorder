@@ -39,7 +39,7 @@ export interface Entry {
    */
   cause?: Seq;
   /**
-   * Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card. `attempt.claimed`: A pool claimed an attempt of a turn. `attempt.started`: An attempt of a turn was heard to run. `grant.given`: A role was given to a member, at the organisation or at one board. `grant.revoked`: A grant was revoked. `card.owner_set`: A card was given another owner. `org.created`: An organisation was made, with its first admin. `policy.changed`: Objects of the policy were written or removed, and the policy took its next number. `identity.bound`: A member was bound to the identity by which they sign in. `identity.unbound`: A member was unbound from the identity by which they signed in. `effect.failed`: An act that the program owes outside for a card has failed for an hour, and the program goes on trying.
+   * Which case this is, from a set that may grow. The definition named for it is what `payload` holds. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `card.created`: A card was created. `card.edited`: A card's title, body, type or priority changed. `card.moved`: A card moved from one role to another. `card.accepted`: A person accepted a card, and its work may begin. `card.declined`: A person declined a card. `card.closed`: A card was closed. `card.reopened`: A closed card was opened again. `card.split`: A card's work was split among new cards. `card.taken`: A person took a card, and the program stopped acting on it. `card.handed_back`: A person handed a card back to the program. `card.assigned`: A card was given an engineer. `comment.added`: Words were added to a card. `comment.edited`: A comment was written again. `comment.withdrawn`: A comment was withdrawn. `note.added`: An agent noted a step that it took, for people to see. `tag.added`: A tag was added to a card. `tag.removed`: A tag was taken away from a card. `link.added`: A card was tied to a thing outside it, or to another card. `link.removed`: A link was taken away. `file.attached`: A file was attached to a card. `ask.put`: An ask was put to a person. `ask.shown`: An ask reached its addressee. `ask.answered`: An ask was answered. `ask.withdrawn`: An ask was withdrawn. `check.set`: A check was set, or its state changed. `check.waived`: A check was waived. `turn.started`: A turn began, in a session of its card. `attempt.lost`: An attempt of a turn went without a result, and the turn goes on with its next. `turn.stopping`: The program asked a turn to stop. `turn.ended`: A turn ended. `card.handed_on`: The program handed a card to a person, since its work on it could go no further. `pull.opened`: The engine found open a pull that a link ties to the card. `pull.merged`: The engine found merged a pull that a link ties to the card. `pull.closed`: The engine found closed without merging a pull that a link ties to the card. `attempt.claimed`: A pool claimed an attempt of a turn. `attempt.started`: An attempt of a turn was heard to run. `grant.given`: A role was given to a member, at the organisation or at one board. `grant.revoked`: A grant was revoked. `card.owner_set`: A card was given another owner. `org.created`: An organisation was made, with its first admin. `policy.changed`: Objects of the policy were written or removed, and the policy took its next number. `identity.bound`: A member was bound to the identity by which they sign in. `identity.unbound`: A member was unbound from the identity by which they signed in. `effect.failed`: An act that the program owes outside for a card has failed for an hour, and the program goes on trying. `proof.given`: A card's proof was given: what whoever gave it says ran on the card's change, one entry for each repository that it names.
    */
   kind: string;
   /**
@@ -708,6 +708,89 @@ export const OWED_ACT_VALUES = [
  * A value of `OwedAct` that its contract knows.
  */
 export type KnownOwedAct = (typeof OWED_ACT_VALUES)[number];
+
+/**
+ * What a proof says of one repository.
+ */
+export interface EntryGiven {
+  /**
+   * The repository.
+   */
+  repository: RepositoryName;
+  /**
+   * What is said of it: that something ran, or that nothing did.
+   */
+  said: ProofSaid;
+}
+
+/**
+ * A repository, as `owner/name`: two parts, neither empty, with no space and no other `/`.
+ */
+export type RepositoryName = string;
+
+/**
+ * What a proof says of a repository, from a set that may grow, written as one field named for the case. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.
+ */
+export interface ProofSaid {
+  /**
+   * Something ran, on one commit.
+   */
+  ran?: Ran;
+  /**
+   * Nothing ran, for a reason.
+   */
+  not_run?: NotRun;
+}
+
+/**
+ * A run, in one repository.
+ */
+export interface Ran {
+  /**
+   * The commit that it ran on.
+   */
+  commit: Commit;
+  /**
+   * The command that ran, as it was given.
+   */
+  command: string;
+  /**
+   * How it ended.
+   */
+  ended: Ended;
+}
+
+/**
+ * How a run ended, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `passed`: It passed. `failed`: It failed.
+ */
+export type Ended = string;
+
+/**
+ * Each value of `Ended` that its contract knows.
+ */
+export const ENDED_VALUES = [
+  "passed",
+  "failed",
+] as const;
+
+/**
+ * A value of `Ended` that its contract knows.
+ */
+export type KnownEnded = (typeof ENDED_VALUES)[number];
+
+/**
+ * Why nothing ran, in one repository.
+ */
+export interface NotRun {
+  /**
+   * Why nothing ran, in words.
+   */
+  reason: string;
+  /**
+   * The commit on which nothing ran. Absent where there is none.
+   */
+  commit?: Commit;
+}
 
 /**
  * The payload of `card.created`: the card as it was created. Its tags and links follow in lines of their own.
@@ -1482,6 +1565,16 @@ export interface EffectFailed {
    * The time from which its tries fail. The card's log says this once for each such time: an act that did what it was to do, and fails again, fails from another.
    */
   since: Time;
+}
+
+/**
+ * The payload of `proof.given`: what whoever gave it says ran on the card's change, one entry for each repository that it names. It takes the place of the proof before it, whole.
+ */
+export interface ProofGiven {
+  /**
+   * One entry for each repository that it names, in the order given.
+   */
+  entries: EntryGiven[];
 }
 
 /**

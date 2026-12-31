@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The folds of what marks a card: its tags, links, files and checks.
+//! The folds of what marks a card: its tags, links, files, checks and proof.
 
 use std::collections::BTreeMap;
 
 use firstorder_board_domain::{Attempt, Card, Check};
-use wire::Open;
 use wire::access::{Caller, Kind};
 use wire::board::{
     Bytes, CheckSet, CheckState, CheckWaived, FileAttached, LinkAdded, LinkKind, LinkRemoved,
-    Stage, Subject, TagAdded, TagRemoved, Target,
+    ProofGiven, Stage, Subject, TagAdded, TagRemoved, Target,
 };
 use wire::log::Event;
+use wire::{Open, Sample};
 
 use super::{card, fold, revision};
 use crate::fixtures::{engineer, id, turn};
@@ -284,5 +284,34 @@ fn check_waived_puts_the_check_in_the_state_waived() {
             revision: revision(2),
             ..start
         })
+    );
+}
+
+/// `proof.given` puts its entries on the card, in the place of the proof that it held, whole.
+///
+/// Scenario: a build's turn gives a proof of two repositories to a card with none, and then one of a single repository, whose run failed, to the card that holds the first.
+///
+/// Expected behavior:
+/// - the first card holds the two entries, and the second the one alone; each is at revision 2.
+#[test]
+fn proof_given_takes_the_place_of_the_proof_before_it() {
+    let build = turn(Kind::Build, Attempt::Live);
+    let [two, one, _] = ProofGiven::samples().try_into().unwrap();
+    let holding = |proof: &ProofGiven| Card {
+        proof: Some(proof.clone()),
+        ..card()
+    };
+    let at_two = |card| Card {
+        revision: revision(2),
+        ..card
+    };
+
+    assert_eq!(
+        fold(Some(card()), &build, &Event::ProofGiven(two.clone())),
+        Some(at_two(holding(&two)))
+    );
+    assert_eq!(
+        fold(Some(holding(&two)), &build, &Event::ProofGiven(one.clone())),
+        Some(at_two(holding(&one)))
     );
 }

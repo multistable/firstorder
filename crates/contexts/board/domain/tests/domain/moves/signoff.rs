@@ -2,8 +2,11 @@
 //! An agent's move from working into landing, read from the card's check `signoff`, which is the one fact of the card's sign-off.
 
 use firstorder_board_domain::{Attempt, Card, decide};
+use serde_json::json;
 use wire::access::Kind;
-use wire::board::{CardMoved, Check, CheckState, Command, Grounds, Move, Role, SIGNOFF, Subject};
+use wire::board::{
+    CardMoved, Check, CheckState, Command, Grounds, Move, Proof, Role, SIGNOFF, Subject,
+};
 use wire::log::Event;
 use wire::{Code, Open};
 
@@ -80,4 +83,40 @@ fn an_agents_move_into_landing_waits_on_the_cards_check_signoff() {
     assert_eq!(other, moved);
     assert_eq!(waiting, [refused.clone(), refused.clone(), refused]);
     assert_eq!(passed, moved);
+}
+
+/// A card's proof is no leave to land: a run that passed stands in the place of no sign-off.
+///
+/// Scenario: the bug in working, ada its engineer, whose check `signoff` she set pending, holds the proof that a build's turn gave, of one repository, whose run passed; the turn moves it into landing.
+///
+/// Expected behavior:
+/// - the card holds the proof;
+/// - the move is refused `person_signoff`.
+#[test]
+fn a_proof_that_passed_lets_no_turn_into_landing_before_the_sign_off() {
+    let working = Card {
+        engineer: Some(ada()),
+        ..in_role(&bug().0, Role::Working)
+    };
+    let pending = checked(working, SIGNOFF, CheckState::Pending);
+    let passed = json!([{
+        "repository": "acme/app",
+        "said": {"ran": {
+            "commit": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
+            "command": "cargo test",
+            "ended": "passed",
+        }},
+    }]);
+    let proof = Command::Proof(Proof {
+        entries: serde_json::from_value(passed.clone()).unwrap(),
+    });
+    let build = turn(Kind::Build, Attempt::Live);
+
+    let (proven, _) = apply(Some(pending), &proof, &build, now(), &mut 20);
+    let proven = proven.unwrap();
+    let met = into_landing(&proven);
+
+    let held = proven.proof.map(|proof| json!(proof.entries));
+    assert_eq!(held, Some(passed));
+    assert_eq!(met.map_err(|(code, _)| code), Err(Code::PersonSignoff));
 }

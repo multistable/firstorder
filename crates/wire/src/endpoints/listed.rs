@@ -2,7 +2,9 @@
 //! The endpoint that lists an organisation's open cards: where a router mounts it, the names that its query may hold, how a holder is written there and read, and its row of the table.
 
 use super::cards::CREATE;
-use super::table::{Address, Answers, Asks, Endpoint, Method, Query, Shape, Takes};
+use super::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Query, Shape, Takes,
+};
 use crate::access::Permission;
 use crate::board::Holder;
 
@@ -62,6 +64,7 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     act: "list",
     address: CARDS_AT,
     asks: Asks::Permission(Permission::CardRead),
+    opened_by: PEOPLE_AND_AUTOMATIONS,
     query: &[
         Query::OfBoard,
         Query::OfRole,
