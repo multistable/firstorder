@@ -7,21 +7,12 @@ use wire::access::{At, Caller, Connector, Kind, Role, Turn};
 use wire::board::AskId;
 
 use super::hidden::untaken_on;
-use super::{
-    Door, Judging, Store, ask, command, edit, guest, listing, on_page, reporter, turn, written,
-};
+use super::{Door, Store, ask, command, edit, guest, listing, on_page, reporter, turn, written};
 use crate::commit::code;
-use crate::given::{Granted, board, caller, card, comment, comment_id, first_owner, head, kept};
+use crate::given::{
+    Granted, board, caller, card, closing, comment, comment_id, first_owner, head, kept,
+};
 use crate::twisted::{Twist, Twisted};
-
-/// Returns the policy of [`listing`] that states `boards`, with the board `closed` closed.
-fn closing(boards: &[&str], closed: &str) -> Judging {
-    let mut judging = listing(boards);
-    for stated in &mut judging.boards {
-        stated.open = stated.id != board(closed);
-    }
-    judging
-}
 
 /// Returns a person whom no policy lists, and gives them the role `member` at the organisation.
 pub(super) fn member(access: &Granted) -> Caller {
@@ -71,7 +62,7 @@ async fn a_closed_board_is_not_there_to_whoever_holds_nothing_on_it() {
     door.commits(&guest(), card(1), &untaken_on(1, "main"), "create-1", None)
         .await
         .unwrap();
-    door.judging = closing(&["main", "side"], "main");
+    door.judging = closing(listing(&["main", "side"]), "main");
     let before = head(&door.store).await;
 
     let guests = told(&door, &guest(), 3).await;
@@ -160,7 +151,7 @@ fn holders<S>(door: &mut Door<S>) -> [(&'static str, Caller); 6] {
 async fn a_closed_board_answers_whoever_holds_a_role_on_it_as_an_open_one() {
     let empty = kept(&["main", "side"]).await;
     let mut door = Door::on(empty.store(), &["main", "side"]);
-    door.judging = closing(&["main", "side"], "main");
+    door.judging = closing(listing(&["main", "side"]), "main");
     let holders = holders(&mut door);
 
     let mut met = Vec::new();
@@ -245,7 +236,7 @@ async fn a_newer_programs_card_is_hidden_with_its_own_board_alone() {
 
     let mut met = Vec::new();
     for closed in ["none", "side", "main"] {
-        newer.judging = closing(&["main", "side"], closed);
+        newer.judging = closing(listing(&["main", "side"]), closed);
         for caller in [&member, &caller()] {
             let by_id = newer.commits(caller, card(1), &words, closed, None).await;
             let by_key = newer.named(caller, "PA-1", &words, "by-key").await;
@@ -275,7 +266,7 @@ async fn a_turn_learns_nothing_of_a_closed_board_but_its_own_cards() {
             .await
             .unwrap();
     }
-    door.judging = closing(&["main", "side"], "main");
+    door.judging = closing(listing(&["main", "side"]), "main");
     let ended = Turn {
         live: false,
         ..turn(Kind::Build, 1)
@@ -337,7 +328,7 @@ async fn a_turn_that_cites_whoever_holds_nothing_on_a_closed_board_is_not_permit
                 .unwrap();
         }
     }
-    door.judging = closing(&["main", "side"], "main");
+    door.judging = closing(listing(&["main", "side"]), "main");
 
     let mut met = Vec::new();
     for n in [1, 2] {
@@ -378,7 +369,7 @@ async fn a_connector_says_on_a_closed_board_that_an_ask_was_shown() {
     let empty = kept(&["main", "side"]).await;
     let mut door = Door::on(empty.store(), &["main", "side"]);
     asked_of_a_guest(&door).await;
-    door.judging = closing(&["main", "side"], "main");
+    door.judging = closing(listing(&["main", "side"]), "main");
     let connector = Caller::Connector {
         connector: Connector::Slack,
         actor: *guest().actor(),

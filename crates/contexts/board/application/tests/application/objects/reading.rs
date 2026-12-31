@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who reads an organisation's configuration, by the role that they hold at the organisation or at one board, or by being an automation, and what a read that a store failed is answered.
+//! Who reads an organisation's configuration, by the role that they hold at the organisation or at one board, or by being an automation, and what a read that a store failed is answered. Who reads a board is in `boards`.
 
 use std::collections::BTreeMap;
 
 use firstorder_board_application::{
-    Collected, Judging, PageAsked, Sender, Store, card_addressed, feed, list_objects, read_object,
-    view,
+    Collected, Judging, On, PageAsked, Sender, Store, card_addressed, feed, list_objects,
+    read_object, view,
 };
 use serde::{Serialize, Serializer};
 use serde_json::{Value, json};
 use wire::access::{At, Caller, OrganisationId, Permission, Role};
 use wire::board::ActorId;
 use wire::endpoints::{Asks, Method, declared};
-use wire::object::{Id, InForce, Object, SettingsSpec};
+use wire::object::{BoardSpec, Id, InForce, Object, SettingsSpec};
 use wire::policy::{Policy, Tag};
 use wire::{Code, Open, Page, Refusal};
 
@@ -71,7 +71,7 @@ pub(crate) async fn settings_of<S: Store>(store: &S) -> Result<Object<SettingsSp
 }
 
 /// Returns the laptop of a person whom the policy does not list.
-fn stranger() -> Caller {
+pub(crate) fn stranger() -> Caller {
     Caller::Laptop {
         actor: ActorId::numbered(0xe0ff),
         role: Role::Guest,
@@ -237,12 +237,13 @@ impl Serialize for Audited {
 impl Collected for Audited {
     const COLLECTION: &'static str = "audited";
     const READ: Permission = Permission::AuditRead;
+    const ON: On = On::Organisation;
 
     fn taken(_: Policy) -> BTreeMap<Id, Self> {
         BTreeMap::new()
     }
 
-    fn left_out(&self, _: &OrganisationId) -> BTreeMap<String, InForce> {
+    fn left_out(&self, _: &OrganisationId, _: &Id) -> BTreeMap<String, InForce> {
         match *self {}
     }
 }
@@ -296,6 +297,7 @@ async fn an_automation_reads_what_its_credential_holds_and_a_reporters_laptop_no
 fn each_collections_rows_ask_what_its_reads_ask() {
     let read = [
         (SettingsSpec::COLLECTION, SettingsSpec::READ),
+        (BoardSpec::COLLECTION, BoardSpec::READ),
         (Tag::COLLECTION, Tag::READ),
     ];
 

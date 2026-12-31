@@ -245,11 +245,15 @@ fn turn_hosts() -> Vec<Value> {
     .concat()
 }
 
-/// Returns what each read of the tags answers: a page of the samples, beside a refusal, and each of them.
-fn tags() -> Vec<Value> {
+/// Returns what each read of a collection of the spec `S` that is listed answers: a page of the samples, beside a refusal, and each of them.
+fn listed<S>() -> Vec<Value>
+where
+    Object<S>: Sample + Serialize,
+    Page<Object<S>>: Sample + Serialize,
+{
     [
-        envelopes(Page::<Object<Tag>>::samples(), vec![usage()]),
-        envelopes(Object::<Tag>::samples(), Vec::new()),
+        envelopes(Page::<Object<S>>::samples(), vec![usage()]),
+        envelopes(Object::<S>::samples(), Vec::new()),
     ]
     .concat()
 }
@@ -334,9 +338,9 @@ fn written_roots() -> Vec<(&'static str, Vec<Value>)> {
         ("contracts/permissions.json", json_of(Permission::ALL)),
         plain::<Page<PublishedPermission>>("contracts/permission-list.json"),
         plain::<PolicyWhole>("contracts/policy.json"),
-        plain::<Object<BoardSpec>>("contracts/boards.json"),
+        ("contracts/boards.json", listed::<BoardSpec>()),
         plain::<Object<SettingsSpec>>("contracts/settings.json"),
-        ("contracts/tags.json", tags()),
+        ("contracts/tags.json", listed::<Tag>()),
         ("contracts/pools.json", pools()),
         ("contracts/plan.json", json_of(Plan::samples())),
         ("contracts/work-order.json", json_of(WorkOrder::samples())),

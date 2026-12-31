@@ -3,12 +3,43 @@
 
 use std::collections::BTreeMap;
 
-use firstorder_wire::board::Role;
-use firstorder_wire::object::SettingsSpec;
+use firstorder_wire::board::{CardType, Role};
+use firstorder_wire::object::{BoardSpec, SettingsSpec};
 use firstorder_wire::policy::{
-    Board, Boards, Column, Hold, Limits, PAUSED, People, Policy, QUARANTINED, Repositories, Stops,
-    Tag, Tags, Type, default_policy,
+    Board, BoardEntry, Boards, Column, Hold, Limits, PAUSED, People, Policy, QUARANTINED,
+    Repositories, Stops, Tag, Tags, Type, default_board, default_policy,
 };
+
+/// Returns the columns that the default policy's board states: Triage to Canceled, one for each role in the roles' order.
+fn columns() -> Vec<Column> {
+    let names = [
+        "Triage",
+        "Backlog",
+        "Todo",
+        "In Progress",
+        "Needs Input",
+        "Awaiting Sign-off",
+        "Releasing",
+        "Done",
+        "Canceled",
+    ];
+    names
+        .iter()
+        .zip(Role::ALL.iter().copied())
+        .map(|(name, role)| Column {
+            name: (*name).to_owned(),
+            role,
+        })
+        .collect()
+}
+
+/// Returns the types of card that the default policy's board states: `change`, gated, and `question`, not.
+fn types() -> BTreeMap<CardType, Type> {
+    BTreeMap::from([
+        ("change".parse().unwrap(), Type { gated: true }),
+        ("question".parse().unwrap(), Type { gated: false }),
+    ])
+}
 
 /// The default policy is three of the policy's own files, and they read.
 ///
@@ -31,42 +62,23 @@ fn the_default_policy_is_three_files_of_the_policy_that_read() {
 /// Scenario: the default policy's files are read as the policy.
 ///
 /// Expected behavior:
-/// - one board, `main`, with the prefix `FO`, shown, whose columns are Triage to Canceled, one for each role in the roles' order; whose types are `change`, gated, and `question`, not; and whose reopen window is 14 days;
+/// - one board, `main`, whose entry gives the prefix `FO`, the columns Triage to Canceled, one for each role in the roles' order, the types `change`, gated, and `question`, not, and a reopen window of 14 days, and leaves out a name, whether it is hidden and whether it is open;
 /// - no person;
 /// - the tags `paused` and `quarantined`, each with its meaning and a hold of turns, no setter and no other effect, and no other tag;
 /// - no repository, each limit its default, and no setting, so that each is the program's own.
 #[test]
 fn the_default_policy_holds_one_board_no_person_and_paused() {
-    let names = [
-        "Triage",
-        "Backlog",
-        "Todo",
-        "In Progress",
-        "Needs Input",
-        "Awaiting Sign-off",
-        "Releasing",
-        "Done",
-        "Canceled",
-    ];
-    let columns = names
-        .iter()
-        .zip(Role::ALL.iter().copied())
-        .map(|(name, role)| Column {
-            name: (*name).to_owned(),
-            role,
-        })
-        .collect();
-    let board = Board {
+    let board = BoardEntry {
         id: "main".parse().unwrap(),
-        prefix: "FO".to_owned().try_into().unwrap(),
-        hidden: false,
-        open: true,
-        columns,
-        types: BTreeMap::from([
-            ("change".parse().unwrap(), Type { gated: true }),
-            ("question".parse().unwrap(), Type { gated: false }),
-        ]),
-        reopen_within_days: 14,
+        spec: BoardSpec {
+            prefix: Some("FO".to_owned().try_into().unwrap()),
+            name: None,
+            hidden: None,
+            open: None,
+            columns: Some(columns()),
+            types: Some(types()),
+            reopen_within_days: Some(14),
+        },
     };
     let people = People { person: Vec::new() };
     let paused = Tag {
@@ -104,4 +116,32 @@ fn the_default_policy_holds_one_board_no_person_and_paused() {
             settings: SettingsSpec::default(),
         }
     );
+}
+
+/// The default board, which every board takes what it leaves out from, is the one that the default policy states, so that the program states each of those values once.
+///
+/// Scenario: the default board is asked for, and the default policy's files are read as the policy.
+///
+/// Expected behavior:
+/// - it is `main`, with the prefix `FO`, shown and open, which its file leaves to it, and with the columns, the types and the reopen window of 14 days that its file states;
+/// - the default policy's one board, in force beside it, is the same.
+#[test]
+fn the_default_board_is_the_default_policys_one() {
+    let policy = Policy::read(&default_policy()).unwrap();
+
+    let default = default_board();
+
+    assert_eq!(
+        default,
+        &Board {
+            id: "main".parse().unwrap(),
+            prefix: "FO".to_owned().try_into().unwrap(),
+            hidden: false,
+            open: true,
+            columns: columns(),
+            types: types(),
+            reopen_within_days: 14,
+        }
+    );
+    assert_eq!(policy.boards.in_force(default), vec![default.clone()]);
 }
