@@ -57,8 +57,8 @@ function restarts(): void {
 }
 
 /** Returns what the menu offers, each by its word, with what it does once the menu is shut: the acts that the head does not draw, which on a phone is every one, then Restart, and Close, which opens its second step. */
-function offered({ port, size, holding }: Drawn): readonly (readonly [string, () => void])[] {
-  const acts = size === "phone" ? actsOf(port) : [];
+function offered({ port, width, holding }: Drawn): readonly (readonly [string, () => void])[] {
+  const acts = width === "phone" ? actsOf(port) : [];
   return [
     ...acts.map(({ word, act }) => [word, takes(holding, "head", act)] as const),
     ...(port.acts.restart === undefined ? [] : [["Restart", restarts] as const]),
@@ -68,7 +68,7 @@ function offered({ port, size, holding }: Drawn): readonly (readonly [string, ()
 
 /** The press More, and the menu that it opens. */
 function More(drawn: Drawn): ReactElement {
-  const { size, holding } = drawn;
+  const { width, holding } = drawn;
   const { menu } = holding.held;
   const chosen = (then: () => void) => () => {
     holding.change({ menu: false });
@@ -77,7 +77,7 @@ function More(drawn: Drawn): ReactElement {
   const unfolded = menu ? "open" : "shut";
   return (
     <Floats onShut={menu ? turns(holding, { menu: false }) : undefined}>
-      {size === "desk" ? (
+      {width === "desk" ? (
         <Button look="quiet" size="small" menu={unfolded} onPress={turns(holding, { menu: !menu })}>
           More
         </Button>
@@ -100,17 +100,17 @@ function More(drawn: Drawn): ReactElement {
 }
 
 /** The acts of the head: of a closed piece Reopen alone, which takes the words of the comment's box for its reason. */
-function HeadActs({ port, size, holding }: Drawn): ReactNode {
+function HeadActs({ port, width, holding }: Drawn): ReactNode {
   if (port.piece.standing.kind === "answered") {
     const { words } = holding.held;
     const reopen = takes(holding, "head", () => port.acts.reopen(words), { words: "" });
     return (
-      <Button look="quiet" size={BUTTONS[size]} onPress={reopen}>
+      <Button look="quiet" size={BUTTONS[width]} onPress={reopen}>
         Reopen
       </Button>
     );
   }
-  const buttons = size === "desk" ? actsOf(port) : [];
+  const buttons = width === "desk" ? actsOf(port) : [];
   return (
     <>
       {buttons.map(({ word, act }) => (
@@ -118,7 +118,7 @@ function HeadActs({ port, size, holding }: Drawn): ReactNode {
           {word}
         </Button>
       ))}
-      <More port={port} size={size} holding={holding} />
+      <More port={port} width={width} holding={holding} />
     </>
   );
 }
@@ -151,15 +151,15 @@ function Stands({ port }: { readonly port: PiecePort }): ReactNode {
 }
 
 /** The head of the page. */
-export function Head({ port, size, holding }: Drawn): ReactElement {
+export function Head({ port, width, holding }: Drawn): ReactElement {
   const { key, title, within } = port.piece;
   return (
     <header className="col">
       <Where within={within} piece={key} />
       <div className="row" style={APART}>
-        <Title size={size}>{title}</Title>
+        <Title width={width}>{title}</Title>
         <div className="row" style={WHOLE}>
-          <HeadActs port={port} size={size} holding={holding} />
+          <HeadActs port={port} width={width} holding={holding} />
         </div>
       </div>
       <Stands port={port} />

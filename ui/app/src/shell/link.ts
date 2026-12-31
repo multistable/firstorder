@@ -2,7 +2,7 @@
 // The address that a link of the app leads to. A page that is not built has none here, so that the
 // compiler refuses a link to it, and an address with a word missing.
 import type { ADDRESSES } from "./addresses.ts";
-import type { Built, Held } from "./page.ts";
+import type { AddressWords, Built } from "./page.ts";
 
 /** The patterns of the table whose page is built. */
 type Linked = Extract<(typeof ADDRESSES)[number], readonly [string, Built]>[0];
@@ -15,10 +15,10 @@ type Name<Pattern extends string> = Pattern extends `${string}:${infer First}/${
     : never;
 
 /** The words of an address, each by its name in the address's pattern. */
-export type Words<Pattern extends string> = Readonly<Record<Name<Pattern>, string>>;
+export type WordsOf<Pattern extends string> = Readonly<Record<Name<Pattern>, string>>;
 
 /** Fills a pattern with the words that its address holds, each by its name there. */
-function filled(pattern: string, held: Held): string {
+function filled(pattern: string, held: AddressWords): string {
   return pattern
     .split("/")
     .map((name) => (name.startsWith(":") ? encodeURIComponent(held[name.slice(1)] ?? "") : name))
@@ -26,6 +26,9 @@ function filled(pattern: string, held: Held): string {
 }
 
 /** Returns the address of a built page, by its pattern in the table and the words that it holds. */
-export function addressOf<Pattern extends Linked>(pattern: Pattern, held: Words<Pattern>): string {
+export function addressOf<Pattern extends Linked>(
+  pattern: Pattern,
+  held: WordsOf<Pattern>,
+): string {
   return filled(pattern, held);
 }

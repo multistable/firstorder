@@ -2,19 +2,21 @@
 // A page's title: the one heading at its head, in the display face, smaller on a phone.
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 
+import type { Width } from "./width.ts";
+
 /** A title gives way to the presses at its side, and wraps. */
 const NARROWS: CSSProperties = { minWidth: 0 };
 
-/** The title of a page, at a desk's size or a phone's. */
+/** The title of a page, at a desk's width or a phone's. */
 export function Title({
-  size,
+  width,
   children,
 }: {
-  readonly size: "desk" | "phone";
+  readonly width: Width;
   readonly children: ReactNode;
 }): ReactElement {
   return (
-    <h1 className={`${size === "desk" ? "k-display-l" : "k-display-m"} now`} style={NARROWS}>
+    <h1 className={`${width === "desk" ? "k-display-l" : "k-display-m"} now`} style={NARROWS}>
       {children}
     </h1>
   );

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 // What a page asks of the browser's window: which of the two layouts fits it, and the reader's theme.
+import type { Width } from "firstorder-kit/text";
 import { useCallback, useSyncExternalStore } from "react";
 
 /** How a page is drawn to fit its window and its reader. */
 export interface Fit {
   /** A desk's layout, or a phone's, which a window narrower than 640 px takes. */
-  readonly size: "desk" | "phone";
+  readonly width: Width;
   readonly theme: "light" | "dark";
 }
 
@@ -28,5 +29,5 @@ function useMatch(query: string): boolean {
 export function useFit(): Fit {
   const phone = useMatch("(width < 640px)");
   const dark = useMatch("(prefers-color-scheme: dark)");
-  return { size: phone ? "phone" : "desk", theme: dark ? "dark" : "light" };
+  return { width: phone ? "phone" : "desk", theme: dark ? "dark" : "light" };
 }
