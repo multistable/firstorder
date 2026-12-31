@@ -11,8 +11,8 @@ use crate::contracts::{
     COMMANDS, COMMITTED, DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY, EVENTS, FEED,
     FEED_PAGE, LISTING, MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID,
     PERMISSION_LIST, PERMISSIONS, PLAN, POLICY, POLICY_CHECK, POOL_RUNNER, POOLS, READY, RECEIPT,
-    REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, SMOKE, TAGS, TURN_HOST, UP, WORK_ORDER, admits,
-    schema,
+    REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS, SKILL_INSTALL, SKILL_SHOW, SMOKE, TAGS, TURN_HOST, UP,
+    WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -67,6 +67,8 @@ fn each_committed_contract_is_what_its_type_writes() {
     let committed = [
         ("contracts/describe.json", DESCRIBE),
         ("contracts/listing.json", LISTING),
+        ("contracts/skill-show.json", SKILL_SHOW),
+        ("contracts/skill-install.json", SKILL_INSTALL),
         ("contracts/dev-cases.json", DEV_CASES),
         ("contracts/dev-read.json", DEV_READ),
         ("contracts/events.json", EVENTS),
