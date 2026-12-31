@@ -32,7 +32,13 @@ function refusalOf(code: string): Refusal {
   }
 }
 
-/** Takes what stands after `#` out of the browser's address, and returns it. No entry of the browser's history holds it then. */
+/**
+ * Takes what stands after `#` out of the browser's address, and returns it. No entry of this tab holds an
+ * invitation's code then. The browser's own list of visited addresses may keep the link as it was opened,
+ * and a page that the browser kept whole as it was left still holds the code. What bounds both: the code
+ * opens nothing without the invited address, verified at the issuer, ends after seven days, and is used
+ * once.
+ */
 function takenOut(): string {
   const { pathname, search, hash } = location;
   if (hash !== "") {
