@@ -218,7 +218,6 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::NeverWaivable => NEVER_WAIVABLE,
         Code::NotAnEngineer => NOT_AN_ENGINEER,
         Code::NotAnOwner => NOT_AN_OWNER,
-
         Code::EmptyWords => EMPTY_WORDS,
         Code::BadRef => of(doing, BAD_REF),
         Code::BadRequest => of(doing, BAD_REQUEST),
