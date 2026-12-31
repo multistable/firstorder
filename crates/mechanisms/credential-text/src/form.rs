@@ -12,9 +12,9 @@ pub enum Form {
     GithubFineGrainedToken,
     /// The id of an access key of AWS's: `AKIA`, or `ASIA` for a temporary one, and 16 capitals and digits, which stand in no longer run of them. One that ends in `EXAMPLE`, as those of AWS's own documentation do, is none.
     AwsAccessKeyId,
-    /// Anthropic's keys: `sk-ant-`, a word that names the key's use, perhaps with a number, `-`, and at least 40 letters, digits, `_` and `-`, a digit among them.
+    /// Anthropic's keys: `sk-ant-`, a word that names the key's use, perhaps with a number, `-`, and at least 40 letters, digits, `_` and `-`, a digit among the first 96 of them.
     AnthropicKey,
-    /// `OpenAI`'s keys of a project, of a service account or of an admin: `sk-proj-`, `sk-svcacct-` or `sk-admin-`, and at least 40 letters, digits, `_` and `-`, a digit among them.
+    /// `OpenAI`'s keys of a project, of a service account or of an admin: `sk-proj-`, `sk-svcacct-` or `sk-admin-`, and at least 40 letters, digits, `_` and `-`, a digit among the first 96 of them.
     OpenaiKey,
     /// A private key, armoured as PEM (RFC 7468): the line that opens it, and at least 64 characters of base64 after it, over as many lines as they take.
     PrivateKey,
