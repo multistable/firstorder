@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The forms (of a credential), a closed list: how each is named, and how a sentence says it.
 
-/// A form (of a credential): how the credentials of one maker or of one standard are written, by which a text that holds one is known. Where a maker publishes the form, it is the maker's; where none is published, it is that of the maker's credentials as scanners for secrets know them. Of the forms of a maker, what follows the opening holds at least eight different letters: with fewer it is a stand-in, as a row of `x` is, and no credential. A form says nothing of whether a credential still opens anything.
+/// A form (of a credential): how the credentials of one maker or of one standard are written, by which a text that holds one is known. Where a maker publishes the form, it is the maker's; where none is published, it is that of the maker's credentials as scanners for secrets know them. Of the forms of a maker, what follows the opening holds at least eight different letters, and of the id of an access key the whole of it does, its opening among them: with fewer it is a stand-in, as a row of `x` is, and no credential. A form says nothing of whether a credential still opens anything.
+///
+/// Of some forms, none of the letters that it names may stand right before the credential, which would then be a part of a longer word. One that ends an escape is none of them: a character as an address writes it, `%` and two hexadecimal digits; one as JSON does, `\u` and four, or `\n`, `\r` or `\t`; or the code by which a terminal changes its colour, `ESC[`, digits and `;`, and `m`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Form {
     /// GitHub's tokens: `ghp_`, `gho_`, `ghu_`, `ghs_` or `ghr_`, and then at least 36 letters and digits.
@@ -10,13 +12,13 @@ pub enum Form {
     GithubAppToken,
     /// GitHub's fine-grained personal tokens: `github_pat_`, and then at least 82 letters, digits and `_`.
     GithubFineGrainedToken,
-    /// The id of an access key of AWS's: `AKIA`, or `ASIA` for a temporary one, and 16 capitals and digits, which stand in no longer run of them. One that ends in `EXAMPLE`, as those of AWS's own documentation do, is none.
+    /// The id of an access key of AWS's: `AKIA`, or `ASIA` for a temporary one, and 16 capitals and digits, with no capital and no digit right before them, but one that ends an escape, and none right after. One that ends in `EXAMPLE`, as those of AWS's own documentation do, is none.
     AwsAccessKeyId,
-    /// Anthropic's keys: `sk-ant-`, a word that names the key's use, perhaps with a number, `-`, and at least 40 letters, digits, `_` and `-`, a digit among the first 96 of them.
+    /// Anthropic's keys: `sk-ant-`, a word that names the key's use, perhaps with a number, `-`, and at least 40 letters, digits, `_` and `-`, a digit among the first 96 of them; with no letter and no digit right before it, but one that ends an escape.
     AnthropicKey,
-    /// `OpenAI`'s keys of a project, of a service account or of an admin: `sk-proj-`, `sk-svcacct-` or `sk-admin-`, and at least 40 letters, digits, `_` and `-`, a digit among the first 96 of them.
+    /// `OpenAI`'s keys of a project, of a service account or of an admin: `sk-proj-`, `sk-svcacct-` or `sk-admin-`, and at least 40 letters, digits, `_` and `-`, a digit among the first 96 of them; and its older key of a user: `sk-`, 20 letters and digits, `T3BlbkFJ`, and at least 20 more. Each with no letter and no digit right before it, but one that ends an escape.
     OpenaiKey,
-    /// A private key, armoured as PEM (RFC 7468): the line that opens it, and at least 64 characters of base64 after it, over as many lines as they take.
+    /// A private key, armoured as PEM (RFC 7468): the line that opens it, and at least 64 characters of base64 after it, in lines of at least 40, whatever marks part them; the two headers of the older form of one with a passphrase, `Proc-Type` and `DEK-Info`, are passed over. The lines are counted to the first word, a run of 2 to 39 such characters, or to the next `-----`: a sentence that quotes the line that opens a key holds none.
     PrivateKey,
     /// A signed JSON web token (RFC 7519): a header and a claims set, each a JSON object in the URL-safe alphabet, and a signature of at least 43 characters, which is 32 bytes, joined by `.`.
     SignedWebToken,

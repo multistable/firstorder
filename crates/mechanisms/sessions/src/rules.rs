@@ -75,8 +75,11 @@ impl Rules {
         Rule::new("aws-access-key-id", "(?:AKIA|ASIA)[A-Z0-9]{16}"),
         // Anthropic's keys: `sk-ant-`, a word that names the key's use, perhaps with a number, `-`, and the key.
         Rule::new("anthropic-key", "sk-ant-[a-z]+[0-9]*-[A-Za-z0-9_-]{32,}"),
-        // OpenAI's keys of a project, a service account or an admin: `sk-proj-`, `sk-svcacct-` or `sk-admin-`, and the key.
-        Rule::new("openai-key", "sk-(?:proj|svcacct|admin)-[A-Za-z0-9_-]{32,}"),
+        // OpenAI's keys of a project, a service account or an admin: `sk-proj-`, `sk-svcacct-` or `sk-admin-`, and the key; and its older key of a user: `sk-`, 20 letters and digits, `T3BlbkFJ`, and at least 20 more.
+        Rule::new(
+            "openai-key",
+            "sk-(?:(?:proj|svcacct|admin)-[A-Za-z0-9_-]{32,}|[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20,})",
+        ),
         // Slack's tokens: `xoxb-`, `xoxp-`, `xoxa-`, `xoxe-`, `xoxo-`, `xoxr-` or `xoxs-`, and an app's `xapp-`, then the token.
         Rule::new("slack-token", "(?:xox[abeoprs]|xapp)-[A-Za-z0-9-]{10,}"),
         // Slack's incoming webhooks and a workflow's triggers, whose address is the credential.

@@ -124,6 +124,27 @@ fn each_rule_blanks_a_credential_of_its_form() {
     }
 }
 
+/// The older key of a user of `OpenAI`'s, which no word of its opening tells, is blanked by the rule of `OpenAI`'s keys, by its middle.
+///
+/// Scenario: between two words, a made-up key of `sk-`, 20 letters, the middle and 20 letters; the same with 21 letters at its end; and with 19.
+///
+/// Expected behavior:
+/// - the first two become `[redacted:openai-key]`, and the words stay;
+/// - the third stays as it was.
+#[test]
+fn an_older_key_of_openais_is_blanked_whole() {
+    let rules = Rules::binary();
+    let text = |after: usize| {
+        let key = ["sk-", &made_up(20), "T3Blbk", "FJ", &made_up(after)].concat();
+        format!("before {key} after")
+    };
+
+    let redacted = [20, 21, 19].map(|after| rules.redact(&text(after)).into_owned());
+
+    let whole = "before [redacted:openai-key] after";
+    assert_eq!(redacted, [whole, whole, &text(19)]);
+}
+
 /// No rule of the binary blanks a near miss.
 ///
 /// Scenario: for each rule, a text that falls short of its form by a character or a part.

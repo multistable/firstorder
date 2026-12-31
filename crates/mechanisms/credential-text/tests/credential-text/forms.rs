@@ -3,7 +3,7 @@
 
 use firstorder_credential_text::{Form, Found, found};
 
-use crate::planted::{made_up, numbered, planted, private_key};
+use crate::planted::{made_up, numbered, older_openai, planted, private_key};
 
 /// A credential of each form is found, by its form and the places of its first character and its last, and a text a letter short of the form holds none.
 ///
@@ -66,7 +66,7 @@ fn each_form_has_a_name_and_words_of_its_own() {
 
 /// A form is found by each of its openings, and with a longer body than the least, to that body's end.
 ///
-/// Scenario: GitHub's four other openings, AWS's for a temporary key, a key of Anthropic's of another use with no number, the two other openings of `OpenAI`'s keys, and four more sorts of a private key, each with the least body that its form takes; then a token of GitHub's of 50 letters, and a key of `OpenAI`'s of 160.
+/// Scenario: GitHub's four other openings, AWS's for a temporary key, a key of Anthropic's of another use with no number, the two other openings of `OpenAI`'s keys and its older key of a user, and four more sorts of a private key, each with the least body that its form takes; then a token of GitHub's of 50 letters, and a key of `OpenAI`'s of 160.
 ///
 /// Expected behavior:
 /// - each is one find of its form, from its first character to its last.
@@ -91,6 +91,7 @@ fn a_form_is_found_by_each_of_its_openings_and_to_its_end() {
             Form::AnthropicKey,
             ["sk-ant-", "admin-"].concat() + &numbered(40),
         ),
+        (Form::OpenaiKey, older_openai(20, 20)),
         (Form::GithubToken, ["gh", "p_"].concat() + &made_up(50)),
         (Form::OpenaiKey, planted(Form::OpenaiKey, 0) + &made_up(120)),
     ];
@@ -139,6 +140,132 @@ fn a_private_key_is_found_however_its_lines_are_broken() {
             to,
         };
         assert_eq!(found(&text), [whole], "of {to}");
+    }
+}
+
+/// A private key is found as a careless hand pastes it, whatever marks stand between its lines, and the find ends at the last letter of its body.
+///
+/// Scenario: a private key whose body has two lines of 64 letters and a last one of 24, with the line that closes it: with a blank at the end of the line that opens it, with one at the end of each line, with its lines joined by a blank, as a shell prints a variable that is not quoted, in a quoted reply, in a diff that takes it out and in one that puts it in, with its line breaks written out in each of the two ways, and in the older form, with the two headers of a passphrase; and then without the line that closes it.
+///
+/// Expected behavior:
+/// - each is one find, from its first `-` to the last letter of its last line, but the diff that takes it out from its second, since the first is the diff's;
+/// - with nothing to close it, it ends with its last whole line.
+#[test]
+fn a_private_key_is_found_as_it_is_pasted() {
+    let closing = ["-----END ", "PRIVATE KEY-----"].concat();
+    let body = [made_up(64), made_up(64), made_up(24)];
+    let lines = |opening: String| {
+        let [first, second, last] = body.clone();
+        [opening, first, second, last, closing.clone()]
+    };
+    let bare = lines(private_key("", "", 0));
+    let marked = |mark: &str| bare.clone().map(|line| [mark, &line].concat()).join("\n");
+    let headers = format!(
+        "\nProc-Type: 4,ENCRYPTED\nDEK-Info: AES-128-CBC,{}\n",
+        "0A1B".repeat(8)
+    );
+    let mut blank = bare.clone();
+    blank[0].push(' ');
+
+    for (case, text, from, to) in [
+        ("a blank after the opening", blank.join("\n"), 1, 183),
+        ("a blank after each line", bare.join(" \n"), 1, 185),
+        ("joined", bare.join(" "), 1, 182),
+        ("a reply", marked("> "), 3, 190),
+        ("taken out", marked("-"), 2, 186),
+        ("put in", marked("+"), 2, 186),
+        ("written out", bare.join("\\n"), 1, 185),
+        ("written out in two", bare.join("\\r\\n"), 1, 191),
+        (
+            "headers",
+            lines(private_key("RSA ", "", 0) + &headers).join("\n"),
+            1,
+            265,
+        ),
+        ("not closed", bare[..4].join("\n"), 1, 157),
+    ] {
+        let form = Form::PrivateKey;
+        assert_eq!(found(&text), [Found { form, from, to }], "{case}");
+    }
+}
+
+/// A key is found straight after an escape, whose last letter is no letter of a word; where the same letter ends no escape, the key is a part of a longer word, and no find.
+///
+/// Scenario: after each escape, a key of Anthropic's, one of `OpenAI`'s, its older one and the id of an access key of AWS's: after `%3D` and `%2f`, as an address writes a character; after `\u0022`, `\n`, `\r` and `\t`, as JSON does; and after two codes by which a terminal changes its colour. Then after the four of these that end so without their first character, and after `%3` and a letter that is no digit of 16.
+///
+/// Expected behavior:
+/// - each is found from the first character after the escape;
+/// - after what is no escape, no key of the two vendors is; and nor is the id, where a capital or a digit stands before it.
+#[test]
+fn a_key_is_found_straight_after_an_escape() {
+    let keys = [
+        (Form::AnthropicKey, planted(Form::AnthropicKey, 0)),
+        (Form::OpenaiKey, planted(Form::OpenaiKey, 0)),
+        (Form::OpenaiKey, older_openai(20, 20)),
+        (Form::AwsAccessKeyId, planted(Form::AwsAccessKeyId, 0)),
+    ];
+
+    for escape in [
+        "%3D",
+        "%2f",
+        "\\u0022",
+        "\\n",
+        "\\r",
+        "\\t",
+        "\u{1b}[32m",
+        "\u{1b}[1;31m",
+    ] {
+        for (form, key) in &keys {
+            let after = Found {
+                form: *form,
+                from: escape.len() + 1,
+                to: escape.len() + key.len(),
+            };
+            let case = format!("{escape:?}, {form:?}");
+            assert_eq!(found(&format!("{escape}{key}")), [after], "{case}");
+        }
+    }
+    for (form, key) in &keys {
+        let before: &[&str] = if *form == Form::AwsAccessKeyId {
+            &["3D", "u0022", "%3G"]
+        } else {
+            &["3D", "u0022", "n", "[32m", "%3G"]
+        };
+        for word in before {
+            let case = format!("{word:?}, {form:?}");
+            assert_eq!(found(&format!("{word}{key}")), [], "{case}");
+        }
+    }
+}
+
+/// The older key of a user of `OpenAI`'s is found by its middle, with 20 letters and digits before that and 20 after it.
+///
+/// Scenario: such a key with 21 letters after its middle; then one with 19 before its middle, one with 21 there, one with 19 after it, and one whose middle has another last letter.
+///
+/// Expected behavior:
+/// - the first is one find, to its last letter, and none of the others is a find.
+#[test]
+fn an_older_key_of_openais_is_found_by_its_middle() {
+    let form = Form::OpenaiKey;
+    let other = older_openai(20, 20).replacen("FJ", "FK", 1);
+
+    let longer = found(&older_openai(20, 21));
+
+    assert_eq!(
+        longer,
+        [Found {
+            form,
+            from: 1,
+            to: 52
+        }]
+    );
+    for near in [
+        older_openai(19, 20),
+        older_openai(21, 20),
+        older_openai(20, 19),
+        other,
+    ] {
+        assert_eq!(found(&near), [], "{near:.14}, of {}", near.len());
     }
 }
 

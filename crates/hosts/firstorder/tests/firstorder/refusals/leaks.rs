@@ -3,6 +3,7 @@
 
 use access_domain::{Token, TokenType};
 use board_application::leaks;
+use credential_text::Form;
 use sessions::Rules;
 
 use crate::calls::CARD;
@@ -22,9 +23,45 @@ fn web_token() -> String {
     format!("{object}{header}.{object}{claims}.{signature}")
 }
 
+/// Returns a made-up credential of `form`, of a length that a true one has, and what the rules write in its place. Each form has its own here, so that one that is added to the list owes one.
+fn specimen(form: Form) -> (String, &'static str) {
+    let armour = |edge: &str| format!("-----{edge} PRIVATE KEY-----");
+    match form {
+        Form::GithubToken => (
+            ["gh", "p_"].concat() + &made_up(36),
+            "[redacted:github-token]",
+        ),
+        Form::GithubAppToken => (
+            ["gh", "s_12345_"].concat() + &web_token(),
+            "ghs_12345_[redacted:jwt]",
+        ),
+        Form::GithubFineGrainedToken => (
+            ["github", "_pat_"].concat() + &made_up(82),
+            "[redacted:github-fine-grained-token]",
+        ),
+        Form::AwsAccessKeyId => (
+            ["AK", "IA"].concat() + &made_up(16).to_uppercase(),
+            "[redacted:aws-access-key-id]",
+        ),
+        Form::AnthropicKey => (
+            ["sk-ant-", "api03-"].concat() + &made_up(95),
+            "[redacted:anthropic-key]",
+        ),
+        Form::OpenaiKey => (
+            ["sk-", "proj-"].concat() + &made_up(156),
+            "[redacted:openai-key]",
+        ),
+        Form::PrivateKey => (
+            format!("{}\n{}\n{}", armour("BEGIN"), made_up(64), armour("END")),
+            "[redacted:private-key]",
+        ),
+        Form::SignedWebToken => (web_token(), "[redacted:jwt]"),
+    }
+}
+
 /// Whatever a command is refused for is blanked in a transcript too: a whole credential of each form, the program's own two among them, leaves none of the characters that are its secret.
 ///
-/// Scenario: a made-up credential of each of the ten forms stands between two words, the program's own made as access and a claim make them: the text is asked whether it leaks, and is redacted by the rules that the binary carries.
+/// Scenario: a made-up credential of each form of the list, the older key of a user of `OpenAI`'s, whose form has another opening, and the program's own two, made as access and a claim make them, each stand between two words: the text is asked whether it leaks, and is redacted by the rules that the binary carries.
 ///
 /// Expected behavior:
 /// - each leaks;
@@ -33,43 +70,20 @@ fn web_token() -> String {
 fn what_a_command_is_refused_for_is_blanked_in_a_transcript_too() {
     let organisation = LOCAL.parse().unwrap();
     let kept = Token::made(TokenType::Pool, &organisation, &[0xa7; 32]);
-    let armour = |edge: &str| format!("-----{edge} PRIVATE KEY-----");
-    let private = format!("{}\n{}\n{}", armour("BEGIN"), made_up(64), armour("END"));
-    let rules = Rules::binary();
-
-    for (credential, blanked) in [
+    let older = ["sk-", &made_up(20), "T3Blbk", "FJ", &made_up(20)].concat();
+    let others = [
+        (older, "[redacted:openai-key]"),
         (kept.written().to_owned(), "[redacted:firstorder-token]"),
         (signed(LOCAL, CARD, FAR), "[redacted:firstorder-token]"),
-        (
-            ["gh", "p_"].concat() + &made_up(36),
-            "[redacted:github-token]",
-        ),
-        (
-            ["gh", "s_12345_"].concat() + &web_token(),
-            "ghs_12345_[redacted:jwt]",
-        ),
-        (
-            ["github", "_pat_"].concat() + &made_up(82),
-            "[redacted:github-fine-grained-token]",
-        ),
-        (
-            ["AK", "IA"].concat() + &made_up(16).to_uppercase(),
-            "[redacted:aws-access-key-id]",
-        ),
-        (
-            ["sk-ant-", "api03-"].concat() + &made_up(95),
-            "[redacted:anthropic-key]",
-        ),
-        (
-            ["sk-", "proj-"].concat() + &made_up(156),
-            "[redacted:openai-key]",
-        ),
-        (private, "[redacted:private-key]"),
-        (web_token(), "[redacted:jwt]"),
-    ] {
+    ];
+    let rules = Rules::binary();
+
+    for (credential, blanked) in Form::ALL.map(specimen).into_iter().chain(others) {
         let text = format!("before {credential} after");
+        let redacted = rules.redact(&text);
 
         assert!(leaks(&text), "{blanked}");
-        assert_eq!(rules.redact(&text), format!("before {blanked} after"));
+        // Said by the rule alone, since what is left of a credential would be said whole.
+        assert!(redacted == format!("before {blanked} after"), "{blanked}");
     }
 }

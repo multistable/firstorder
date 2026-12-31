@@ -1195,6 +1195,7 @@ dependencies = [
  "firstorder-board-ports",
  "firstorder-cli",
  "firstorder-client",
+ "firstorder-credential-text",
  "firstorder-diffs",
  "firstorder-flow-api",
  "firstorder-flow-application",

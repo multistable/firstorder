@@ -15,7 +15,7 @@ fn over_and_over(part: &str, length: usize) -> String {
 
 /// A text of many openings, each of which is followed by a run of letters that holds the next ones, is read in one pass.
 ///
-/// Scenario: seven texts of 256 KiB: what a web token opens with, over and over; the same, in two halves and a third part, which is a letter too short for a signature; what the long form of a token that GitHub lends an app opens with, up to its web token's own opening, over and over; and the openings of a short token of GitHub's, of a key of Anthropic's and of a private key, each over and over, and the last once more, before a body of 63 letters each time.
+/// Scenario: nine texts of 256 KiB: what a web token opens with, over and over; the same, in two halves and a third part, which is a letter too short for a signature; what the long form of a token that GitHub lends an app opens with, up to its web token's own opening, over and over; and the openings of a short token of GitHub's, of a key of Anthropic's and of a private key, each over and over, and the last once more, before a body of 63 letters each time; the opening of a private key once, before marks alone; and a row of digits, `m` and the opening of a key of Anthropic's, over and over, as after a colour that no terminal's code begins.
 ///
 /// Expected behavior:
 /// - none holds a credential, and each is read within the runner's limit.
@@ -24,6 +24,7 @@ fn a_text_of_many_openings_is_read_in_one_pass() {
     let object = ["ey", "J"].concat();
     let half = over_and_over(&object, LONG / 2);
     let private = ["-----BEGIN ", "PRIVATE KEY-----"].concat();
+    let marks = private.clone() + &over_and_over("\n> ", LONG);
 
     for (case, text) in [
         ("web tokens", over_and_over(&object, LONG)),
@@ -38,6 +39,11 @@ fn a_text_of_many_openings_is_read_in_one_pass() {
         (
             "armoured, with a body",
             over_and_over(&(private + &made_up(63)), LONG),
+        ),
+        ("armoured, before marks", marks),
+        (
+            "coloured",
+            over_and_over(&("1".repeat(1024) + "msk-ant-a-"), LONG),
         ),
     ] {
         assert!(text.len() >= LONG, "{case}");

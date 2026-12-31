@@ -37,6 +37,43 @@ fn a_beginning_and_a_stand_in_are_no_finds() {
     }
 }
 
+/// A sentence that quotes the line that opens a private key is no find, whatever long names stand after it.
+///
+/// Scenario: a guide's sentences, in each of which that line stands in quotation marks: before the SHA-256 of a file, before the ids of two commits, and before the paths of two files, each longer than a line of a key.
+///
+/// Expected behavior:
+/// - none holds a credential, since each says a word before what is long.
+#[test]
+fn a_sentence_that_quotes_the_line_that_opens_a_private_key_is_no_find() {
+    let line = private_key("", "", 0);
+    let digest = "d5ca11080ff1032eed71c70221a4d0d44639b7b0ccc967c7b14c0e3ce039aee9";
+    let commits = [
+        "5933aba18c2f4d7e9b1a3c5d7f9e0b2d4f6a8c0e",
+        "f3825ce171c40ef90f2b0ff4433fa221581d1d31",
+    ];
+    let code = "crates/contexts/board/application";
+    let [read, mended] = commits;
+
+    for (case, text) in [
+        (
+            "a digest",
+            format!("The file opens with \"{line}\"; its sha256 is {digest}."),
+        ),
+        (
+            "two commits",
+            format!("It opens with \"{line}\", is read since {read} and was mended in {mended}."),
+        ),
+        (
+            "two paths",
+            format!(
+                "What opens with \"{line}\" is refused: see {code}/src/commit/leaking.rs and {code}/tests/application/commit/leaking.rs."
+            ),
+        ),
+    ] {
+        assert_eq!(found(&text), [], "{case}");
+    }
+}
+
 /// The names, the digests and the encoded files of ordinary work are no finds, however long.
 ///
 /// Scenario: a commit's id, a SHA-256 in hexadecimal and a SHA-512 in base64; every letter of base64, over and over, more than 10,000 of them, and those of its URL-safe alphabet; two names of branches, in which `sk-ant-` and `sk-admin-` each stand inside a word, before more than 40 characters with a digit among them; a certificate and a public key; the id of a user of AWS's; and an id of an access key of AWS's inside a longer run of capitals and digits, by a character before it and by one after it.
