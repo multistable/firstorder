@@ -216,7 +216,7 @@ fn sent() -> Vec<Met> {
             "POST",
             to("confirm-shown"),
             json!({ "ask": ask, "where": "laptop" }).to_string(),
-            "Leave it to whom the refusal's sentence names: the same command from this token is refused again.",
+            "Leave it to whom the refusal's sentence names: the same command from this caller is refused again.",
         ),
     ]
 }

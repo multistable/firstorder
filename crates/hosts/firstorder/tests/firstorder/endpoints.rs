@@ -3,7 +3,7 @@
 
 mod automations;
 mod closed;
-mod every;
+pub(crate) mod every;
 mod failed;
 mod feed;
 mod listed;
