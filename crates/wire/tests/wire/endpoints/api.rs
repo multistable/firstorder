@@ -3,7 +3,7 @@
 
 use firstorder_wire::board::CommandKey;
 use firstorder_wire::endpoints::{LIMIT, after, declared, page_limit, revision};
-use firstorder_wire::generated;
+use firstorder_wire::{Generated, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{API, FEED, admits, schema};
@@ -18,9 +18,8 @@ fn references(node: &Value) -> Vec<&str> {
     node["$ref"].as_str().into_iter().chain(below).collect()
 }
 
-/// Returns each reference of `document` that names nothing: no part of its own, and no part of another contract that the crate writes.
-fn unresolved(document: &Value) -> Vec<&str> {
-    let files = generated();
+/// Returns each reference of `document` that names nothing: no part of its own, and no part of another contract among `files`, those that the crate writes.
+fn unresolved<'a>(document: &'a Value, files: &[Generated]) -> Vec<&'a str> {
     references(document)
         .into_iter()
         .filter(|reference| {
@@ -268,13 +267,13 @@ fn the_contract_holds_the_read_of_the_feed() {
     assert_eq!(shapes("default"), of("application/json", "Refused"));
 }
 
-/// The making of a pool is published as the write of the object that its path names, under the scheme of a laptop's token with its one permission, and says that its answer alone shows the pool's token, and that no automation's makes one.
+/// The making of a pool is published as a write that makes the object that its path names, by the header that says so, under the scheme of a laptop's token with its one permission, and says that its answer alone shows the pool's token, that it reads no query, and that no automation's makes one.
 ///
-/// Scenario: the endpoint `PUT /v1/orgs/{org}/pools/{pool}` of the committed contract is read.
+/// Scenario: the endpoint `PUT /v1/orgs/{org}/pools/{pool}` of the committed contract is read, with its header.
 ///
 /// Expected behavior:
-/// - it names its organisation and its pool, and no key; declares `pool.manage` under the scheme of a laptop's token; takes the body that the pools' contract states, and answers what that contract does;
-/// - its description says that the answer alone shows the token, and for how long it lasts, and that it takes a laptop's token alone, and refuses an automation's.
+/// - it names its organisation and its pool, and no key; needs the header `if-none-match`, whose one value is `*`; declares `pool.manage` under the scheme of a laptop's token; takes the body that the pools' contract states, and answers what that contract does;
+/// - its description says that the answer alone shows the token, and for how long it lasts, that it is refused with a query, and that it takes a laptop's token alone, and refuses an automation's.
 #[test]
 fn the_contract_holds_the_making_of_a_pool() {
     let api = schema(API);
@@ -286,8 +285,14 @@ fn the_contract_holds_the_making_of_a_pool() {
         json!([
             {"$ref": "#/components/parameters/org"},
             {"$ref": "#/components/parameters/pool"},
+            {"$ref": "#/components/parameters/if-none-match"},
         ])
     );
+    let header = &api["components"]["parameters"]["if-none-match"];
+    assert_eq!(header["name"], "if-none-match");
+    assert_eq!(header["in"], "header");
+    assert_eq!(header["required"], true);
+    assert_eq!(header["schema"], json!({"type": "string", "const": "*"}));
     assert_eq!(make["security"], json!([{"token": ["pool.manage"]}]));
     assert_eq!(
         [
@@ -295,11 +300,12 @@ fn the_contract_holds_the_making_of_a_pool() {
             shape(&make["responses"]["200"]),
             shape(&make["responses"]["default"]),
         ],
-        ["PoolMake", "MakeAnswered", "Refused"]
+        ["PoolWrite", "WriteAnswered", "Refused"]
             .map(|name| json!(format!("pools.json#/$defs/{name}")))
     );
     for said in [
         "This answer alone shows the token, which lasts 90 days",
+        "It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do.",
         "It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
     ] {
         let does = make["description"].as_str().unwrap();
@@ -392,19 +398,19 @@ fn the_contract_holds_each_call_of_a_pools_runner_under_its_own_scheme() {
 /// - each planted one is found.
 #[test]
 fn each_reference_of_the_contract_names_what_is_published() {
-    let api = schema(API);
+    let (api, files) = (schema(API), generated());
     let planted = [
         "commands.json#/$defs/frobnicate",
         "frobnicated.json",
         "#/components/parameters/command",
     ];
 
-    assert_eq!(unresolved(&api), Vec::<&str>::new());
+    assert_eq!(unresolved(&api, &files), Vec::<&str>::new());
     assert!(references(&api).len() > declared().count());
     for reference in planted {
         let mut document = api.clone();
         document["paths"]["/planted"] = json!({"get": {"schema": {"$ref": reference}}});
-        assert_eq!(unresolved(&document), [reference]);
+        assert_eq!(unresolved(&document, &files), [reference]);
     }
 }
 
