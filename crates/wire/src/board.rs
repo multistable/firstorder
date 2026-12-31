@@ -19,10 +19,12 @@ mod receipt;
 mod role;
 mod tag;
 
-/// What `dev replay` answers, and its refusal. Its file stands in `src/board/replay/`, for the reason that the views' do.
+/// What `dev replay` answers, and its refusal. Its files stand in `src/board/replay/`, for the reason that the views' do.
 mod replay {
+    mod broken;
     mod replayed;
 
+    pub use broken::{BrokenChain, HowBroken};
     pub use replayed::{DriftedCard, ReplayFound, Replayed, UnreadLine};
 }
 
@@ -87,7 +89,7 @@ pub use line::{GREATEST_EXACT, PolicyNumber, Seq, Spot, Via};
 pub use link::{Link, LinkAdded, LinkRemoved, Target, Unlink};
 pub use moves::{Accept, CardAccepted, CardDeclined, CardMoved, Decline, Grounds, Move, Why};
 pub use receipt::{Committed, Receipt};
-pub use replay::{DriftedCard, ReplayFound, Replayed, UnreadLine};
+pub use replay::{BrokenChain, DriftedCard, HowBroken, ReplayFound, Replayed, UnreadLine};
 pub use role::Role;
 pub use tag::{Tag, TagAdded, TagRemoved, Untag};
 pub use view::{

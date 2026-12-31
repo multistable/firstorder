@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What `dev replay` answers of a database whose every card folds as kept, and its refusal of one that holds what does not: `drifted`, where a card as kept differs from the fold of its lines, and `bug`, where a line of a log does not read. Each names every such card and line, with its organisation.
+//! What `dev replay` answers of a database whose every card folds as kept and whose every log's chain holds, and its refusal of another: `drifted`, where a card as kept differs from the fold of its lines or a log's chain is broken, and `bug`, where a line of a log does not read. Each names every such card, log and line, with its organisation.
 //!
 //! A card that holds a line of a newer program is counted, and refuses nothing where the store keeps its row: this program does not fold it, so it cannot say that it differs. Where the store keeps no row of it, it is drifted as any card is.
 
@@ -7,11 +7,11 @@ use schemars::JsonSchema;
 use serde::Serialize;
 
 use crate::access::OrganisationId;
-use crate::board::{CardId, GREATEST_EXACT, Seq};
+use crate::board::{BrokenChain, CardId, GREATEST_EXACT, Seq};
 use crate::refusal::{Code, Refusal};
 use crate::sample::Sample;
 
-/// What `dev replay` answers of a database whose every card folds as kept: how many organisations it read, and, over all of them, how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is.
+/// What `dev replay` answers of a database whose every card folds as kept and whose every log's chain holds: how many organisations it read, and, over all of them, how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct Replayed {
     /// How many organisations it read: each that access lists, those removed among them, and each other whose head says that its log holds a line.
@@ -69,16 +69,20 @@ pub struct UnreadLine {
     pub kind: String,
 }
 
-/// What a replay found: its counts, each card as kept that differs from the fold of its lines, and each line that does not read. Where it found a card or a line, it is the `details` of the refusal: `drifted` where every line reads, and `bug` where one does not.
+/// What a replay found: its counts, each card as kept that differs from the fold of its lines, each log whose chain is broken, and each line that does not read. Where it found a card, a log or a line, it is the `details` of the refusal: `drifted` where every line reads, and `bug` where one does not.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, JsonSchema)]
 pub struct ReplayFound {
-    /// The replay's counts, written beside the cards and the lines as the answer writes them.
+    /// The replay's counts, written beside the cards, the logs and the lines as the answer writes them.
     #[serde(flatten)]
     pub replayed: Replayed,
     /// Each card as kept that differs from the fold of its lines, in the order of their organisations' ids and then of their own. Absent where none does.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(min = 1))]
     pub drifted: Vec<DriftedCard>,
+    /// Each log whose chain is broken, by the first line where it is, in the order of their organisations' ids. A log with a row whose number is none that a line has is not among them, since its chain is not judged: that row is among the lines that do not read. Absent where no chain that was judged is broken.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schemars(length(min = 1))]
+    pub broken: Vec<BrokenChain>,
     /// Each line that does not read, in the order of their organisations' ids and then of their numbers, as the rows hold them. The card of one is left unfolded, and is not among the cards folded. Absent where every line reads.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(min = 1))]
@@ -86,7 +90,7 @@ pub struct ReplayFound {
 }
 
 impl ReplayFound {
-    /// Returns the refusal of what the replay found: `bug` where a line does not read, which names each card that drifted beside it, and `drifted` where only cards did; none where it found neither.
+    /// Returns the refusal of what the replay found: `bug` where a line does not read, which names each card that drifted and each log whose chain is broken beside it, and `drifted` where every line reads; none where it found none of the three.
     ///
     /// Its message says how many of each, for a person, and its `details` are this value, for a program.
     #[must_use]
@@ -103,11 +107,20 @@ impl ReplayFound {
             1 => Some("1 line does not read".to_owned()),
             many => Some(format!("{many} lines do not read")),
         };
-        let (code, found) = match (lines, cards) {
-            (None, None) => return None,
-            (None, Some(cards)) => (Code::Drifted, cards),
-            (Some(lines), None) => (Code::Bug, lines),
-            (Some(lines), Some(cards)) => (Code::Bug, format!("{lines}, and {cards}")),
+        let chains = match self.broken.len() {
+            0 => None,
+            1 => Some("1 log's chain is broken".to_owned()),
+            many => Some(format!("{many} logs' chains are broken")),
+        };
+        let code = match &lines {
+            Some(_) => Code::Bug,
+            None => Code::Drifted,
+        };
+        let parts: Vec<String> = [lines, cards, chains].into_iter().flatten().collect();
+        let found = match parts.as_slice() {
+            [] => return None,
+            [only] => only.clone(),
+            [first @ .., last] => format!("{}, and {last}", first.join(", ")),
         };
         let message = format!(
             "{found}; `details` says which, each with its organisation, beside the replay's counts."
@@ -129,7 +142,7 @@ impl Sample for Replayed {
 }
 
 impl Sample for ReplayFound {
-    /// Returns what three replays found: two cards that drifted; two lines that do not read, of which one names no card and holds no number that a line has; and all four.
+    /// Returns what five replays found: two cards that drifted; two lines that do not read, of which one names no card and holds no number that a line has; those four; two logs whose chains are broken; and all six.
     fn samples() -> Vec<Self> {
         let organisation = OrganisationId::named("acme");
         let drifted = [1, 2].map(|n| DriftedCard {
@@ -150,12 +163,21 @@ impl Sample for ReplayFound {
                 kind: "card.created".to_owned(),
             },
         ];
+        let chains = BrokenChain::samples();
+        let of_each: [(&[_], &[_], &[_]); 5] = [
+            (&drifted, &[], &[]),
+            (&[], &unread, &[]),
+            (&drifted, &unread, &[]),
+            (&[], &[], &chains),
+            (&drifted, &unread, &chains),
+        ];
         let mut found = Vec::new();
         for replayed in Replayed::samples() {
-            for (cards, lines) in [(&drifted[..], &[][..]), (&[], &unread), (&drifted, &unread)] {
+            for (cards, lines, broken) in of_each {
                 found.push(Self {
                     replayed,
                     drifted: cards.to_vec(),
+                    broken: broken.to_vec(),
                     unread: lines.to_vec(),
                 });
             }
