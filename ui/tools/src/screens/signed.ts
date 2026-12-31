@@ -26,11 +26,23 @@ export function signedBoards(root: URL): string[] {
     .map(({ path }) => basename(path));
 }
 
-/** Returns the signed boards of a state, one for each width that it was signed at. */
-export function boardsOf(root: URL, state: string): string[] {
-  return WIDTHS.map((width) => `${state}-${width}-light.dc.html`).filter((file) =>
-    existsSync(new URL(`${CANVAS}/${file}`, root)),
-  );
+/** The boards of a state at one width, by their files: the one signed in light and, where one was, the one in dark. */
+export interface AtWidth {
+  readonly light: string;
+  readonly dark?: string;
+}
+
+/** Returns the signed boards of a state, at each width that it was signed at. */
+export function boardsOf(root: URL, state: string): AtWidth[] {
+  const isSigned = (file: string): boolean => existsSync(new URL(`${CANVAS}/${file}`, root));
+  return WIDTHS.flatMap((width) => {
+    const light = `${state}-${width}-light.dc.html`;
+    const dark = `${state}-${width}-dark.dc.html`;
+    if (!isSigned(light)) {
+      return [];
+    }
+    return [isSigned(dark) ? { light, dark } : { light }];
+  });
 }
 
 /** Returns how a signed board is opened: in the window that it was drawn in, with the sheet beside it or with another. */

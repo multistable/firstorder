@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The canvas of signed screens as the repository holds it: each file the one that was signed off,
-// and its boards judged by the sheet beside them, with no post-it asked of them.
+// its boards judged by the sheet beside them, with no post-it asked of them, and which of them a state
+// of a page is held to.
 import { readdirSync, readFileSync } from "node:fs";
 import { basename } from "node:path";
 
@@ -8,7 +9,7 @@ import { expect, test } from "vitest";
 
 import { boardFaults, SHEET, signedFaults, type System } from "../../src/boards.ts";
 import { boards, DESIGN, signedWith } from "../../src/files.ts";
-import { CANVAS } from "../../src/screens/signed.ts";
+import { boardsOf, CANVAS } from "../../src/screens/signed.ts";
 import { board, SYSTEM } from "../helpers/board.ts";
 import { holding, recorded, ROOT, rooted, sha256 } from "../helpers/repository.ts";
 
@@ -91,4 +92,35 @@ test("a signed screen needs no post-it, and is refused for all else", () => {
     "board-part",
   ]);
   expect(committed).toEqual([]);
+});
+
+/**
+ * A state is held in dark to the board that was signed in dark, at each width that one was.
+ *
+ * Scenario: a canvas holds five boards of three states: one signed at both widths, in dark at a desk
+ * alone; one signed at a desk alone, in light; and one signed in dark alone, on a phone.
+ *
+ * Expected behavior:
+ * - the first gives its light board and its dark one at a desk, and its light one alone on a phone;
+ * - the second gives its one board;
+ * - the third gives none, since a page is held to a board in light first.
+ */
+test("a state is held in dark to the board that was signed in dark", () => {
+  const files = [
+    "in-1440-light",
+    "in-1440-dark",
+    "in-390-light",
+    "desk-1440-light",
+    "night-390-dark",
+  ].map((name) => [`${CANVAS}/${name}.dc.html`, ""] as const);
+  const root = rooted(holding(Object.fromEntries(files)));
+
+  expect(["in", "desk", "night"].map((state) => boardsOf(root, state))).toEqual([
+    [
+      { light: "in-1440-light.dc.html", dark: "in-1440-dark.dc.html" },
+      { light: "in-390-light.dc.html" },
+    ],
+    [{ light: "desk-1440-light.dc.html" }],
+    [],
+  ]);
 });

@@ -5,18 +5,23 @@
 // Each is planted in a stand-in: a signed board drawn as a page would draw it, with the design
 // system's present sheet and with the markup of the departures. The stand-in itself has no fault, so
 // what is found of a plant is the plant's. The fault of the sheet, `screen-sheet`, is planted in every
-// drawing of that board with the present sheet, the one with the board's own markup among them. Each
-// `plant` runs in the browser.
+// drawing of that board with the present sheet, the one with the board's own markup among them. Two
+// are planted in a second board, which was signed in dark, so that a page is seen to be held to such a
+// board by its colours and its picture too. Each `plant` runs in the browser.
 import type { Change } from "./departures.ts";
 import type { Title } from "./compare.ts";
 
 /** The board that the plants are put in, by its file. It holds a field, two answers and a mark. */
 export const PLANTED_BOARD = "piece-26-brief-1440-light.dc.html";
+/** The board that the plants of a board in dark are put in. It holds one button. */
+export const PLANTED_IN_DARK = "sign-in-10-signed-out-1440-dark.dc.html";
 
 /** A fault planted: what it is, how it is put there, and the title and the words of the finding that refuses it. */
 export interface Plant {
   readonly fault: string;
   readonly plant: () => void;
+  /** The board that it is planted in, `PLANTED_BOARD` where none is given. */
+  readonly board?: string;
   /** The theme that it is planted in, light where none is given. */
   readonly theme?: "dark";
   readonly title: Title;
@@ -231,5 +236,33 @@ export const PLANTS: readonly Plant[] = [
     },
     title: "screen-sheet",
     names: "in light, with its own markup: screen-picture",
+  },
+  {
+    fault: "a part moved by one pixel, beside a board signed in dark",
+    plant: () => {
+      document.querySelector<HTMLElement>(".k-button")?.style.setProperty("translate", "1px");
+    },
+    board: PLANTED_IN_DARK,
+    theme: "dark",
+    title: "screen-place",
+    names: '1 px to the right: <button class="k-button k-button--small" type="button"> "Sign in"',
+  },
+  {
+    fault: "a colour one step off, beside a board signed in dark",
+    plant: () => {
+      const button = document.querySelector(".k-button");
+      if (button !== null) {
+        const [red = 0, green = 0, blue = 0] = (
+          getComputedStyle(button).backgroundColor.match(/\d+/gu) ?? []
+        ).map(Number);
+        const sheet = new CSSStyleSheet();
+        sheet.replaceSync(`button.k-button { background: rgb(${red} ${green} ${blue + 1}); }`);
+        document.adoptedStyleSheets.push(sheet);
+      }
+    },
+    board: PLANTED_IN_DARK,
+    theme: "dark",
+    title: "screen-colour",
+    names: "`background-color` is",
   },
 ];

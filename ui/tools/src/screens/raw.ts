@@ -2,7 +2,7 @@
 // The colours that the app writes raw, where it is to read a design token: in its stylesheets, in the
 // document `index.html`, which no state opens, and in what a page writes for itself: a `style`, a
 // `<style>`, an attribute of SVG. A raw colour may equal its token's in light, so neither the picture
-// nor the computed colours tell it, and in dark no board says what a colour is to be.
+// nor the computed colours tell it, and in dark few boards say what a colour is to be.
 import { readdirSync, readFileSync } from "node:fs";
 
 import { parse } from "postcss";
