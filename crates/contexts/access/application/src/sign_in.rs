@@ -4,11 +4,11 @@
 use access_domain::check::{Resource, Target};
 use access_domain::sign_in::{
     self, Admitted, Binding, Invitation, InvitationCode, Member, NotAdmitted, NotBound, Proven,
-    Returned, Unlinked,
+    Returned,
 };
 use access_ports::{Failure, SignIns};
 use wire::Time;
-use wire::access::Permission;
+use wire::access::{IdentityUnlinked, Permission};
 use wire::board::ActorId;
 
 use crate::check::{Asker, Refused, permitted};
@@ -64,7 +64,7 @@ pub async fn invite<S: SignIns>(
     Ok(Ok((unit, code)))
 }
 
-/// Returns who is signed in by what `proven` holds of them, for the request that `returned` holds, in `unit`, a unit of the board's store that its caller began, as the domain's judgement says, at the unit's time; and keeps the binding of a member who signs in for the first time, in place of their invitation. The members are read under the tokens' lock, so that of two who first sign in as one member at once the second is judged on what the first kept.
+/// Returns who is signed in by what `proven` holds of them, for the request that `returned` holds, in `unit`, a unit of the board's store that its caller began, as the domain's judgement says, at the unit's time; and keeps the binding of a member who signs in for the first time, in place of their invitation. For such a member the answer holds the payload of the line of the log that is owed, `identity.linked`. The members are read under the tokens' lock, so that of two who first sign in as one member at once the second is judged on what the first kept.
 ///
 /// Whoever is not signed in is told one thing for every case of [`NotAdmitted`], which its caller sees to.
 ///
@@ -98,7 +98,7 @@ pub async fn admit<S: SignIns>(
     Ok(Ok((unit, admitted)))
 }
 
-/// Unbinds `member`, by `asker`, in `unit`, as [`invite`] invites one: keeps an invitation in place of their binding, so that the identity that they were bound to signs them in no more, and ends every browser's sign-in of theirs, so that whoever was signed in by it is signed in no more; and returns the code of the invitation, answered this once, and what the line of the log says that is owed for it. Whoever asks must be permitted `member.manage` at the organisation.
+/// Unbinds `member`, by `asker`, in `unit`, as [`invite`] invites one: keeps an invitation in place of their binding, so that the identity that they were bound to signs them in no more, and ends every browser's sign-in of theirs, so that whoever was signed in by it is signed in no more; and returns the code of the invitation, answered this once, and the payload of the line of the log that is owed for it, `identity.unlinked`. Whoever asks must be permitted `member.manage` at the organisation.
 ///
 /// # Errors
 ///
@@ -109,7 +109,7 @@ pub async fn unbind<S: SignIns>(
     asker: &Asker<'_>,
     member: ActorId,
     random: &[u8; 32],
-) -> Result<Result<(S::Unit, InvitationCode, Unlinked), NotUnbound>, Failure> {
+) -> Result<Result<(S::Unit, InvitationCode, IdentityUnlinked), NotUnbound>, Failure> {
     let (unit, now, found) = match managed(store, unit, asker, member).await? {
         Ok(managed) => managed,
         Err(refused) => return Ok(Err(NotUnbound::Refused(refused))),

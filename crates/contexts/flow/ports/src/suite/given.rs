@@ -110,9 +110,9 @@ pub(super) async fn engine<S: Stores>(stores: &S, at: Time) -> LeaseNumber {
     sure(claimed(stores, at).await.ok_or("no lease"), "claim").number
 }
 
-/// Renews the lease numbered `number` by the cell's side, at `at`, and returns what `renew` answered.
+/// Renews the lease numbered `number`, none of whose beats failed, by the cell's side, at `at`, and returns what `renew` answered.
 pub(super) async fn renewed<S: Stores>(stores: &S, at: Time, number: LeaseNumber) -> Option<Time> {
-    sure(stores.cell(at).renew(number).await, "renew")
+    sure(stores.cell(at).renew(number, 0).await, "renew")
 }
 
 /// Gives back the lease numbered `number` by the cell's side, at `at`.

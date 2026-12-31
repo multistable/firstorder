@@ -25,17 +25,17 @@ pub trait Engine: Send + Sync {
     /// The engine's use cases in one organisation.
     type Within: InOrganisation;
 
-    /// Holds the engine's lease, as [`hold_lease`](crate::hold_lease) does: renews the lease numbered `mine` where it still stands, or claims one where the last ran out. None where another engine's lease stands.
+    /// Holds the engine's lease, as [`hold_lease`](crate::hold_lease) does: renews `mine`, the number of its lease with how many of its beats have failed, one after another, where the lease still stands, or claims one where the last ran out. None where another engine's lease stands.
     ///
     /// # Errors
     ///
     /// As [`hold_lease`](crate::hold_lease) fails.
     fn hold(
         &self,
-        mine: Option<LeaseNumber>,
+        mine: Option<(LeaseNumber, u32)>,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send;
 
-    /// Renews the engine's lease numbered `lease`, as [`renew_lease`](crate::renew_lease) does, and claims none. None where it no longer stands.
+    /// Renews the engine's lease numbered `lease`, as [`renew_lease`](crate::renew_lease) does, with `failed_beats`, how many of the engine's beats have failed, one after another, and claims none. None where it no longer stands.
     ///
     /// # Errors
     ///
@@ -43,6 +43,7 @@ pub trait Engine: Send + Sync {
     fn renew(
         &self,
         lease: LeaseNumber,
+        failed_beats: u32,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send;
 
     /// Gives back the engine's lease numbered `lease`, as [`give_back_lease`](crate::give_back_lease) does.
@@ -217,7 +218,7 @@ where
 
     fn hold(
         &self,
-        mine: Option<LeaseNumber>,
+        mine: Option<(LeaseNumber, u32)>,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
         hold_lease(&self.flow, mine)
     }
@@ -225,8 +226,9 @@ where
     fn renew(
         &self,
         lease: LeaseNumber,
+        failed_beats: u32,
     ) -> impl Future<Output = Result<Option<Lease>, Failure>> + Send {
-        renew_lease(&self.flow, lease)
+        renew_lease(&self.flow, lease, failed_beats)
     }
 
     fn give_back(&self, lease: LeaseNumber) -> impl Future<Output = Result<(), Failure>> + Send {

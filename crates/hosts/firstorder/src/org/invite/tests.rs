@@ -10,36 +10,15 @@ use access_domain::sign_in::{Binding, Digest, InvitationCode};
 use board_application::Failure;
 use board_infrastructure::PostgresStore;
 use board_ports::Store as _;
-use cli::{Asked, Inviting};
-use pg::{Address, Bound, DatabaseRoles, TestDatabase};
+use cli::Inviting;
+use pg::{Address, Bound};
 use serde_json::{Value, json};
 use wire::{Code, Open};
 
 use super::{invited, unfinished};
 use crate::lossy::{Ends, Lossy};
-use crate::org::made;
-use crate::refused::parts;
-use crate::tables;
-
-/// Makes a database of the program's tables that keeps `acme`, whose first admin is Ada, and returns it, with the address that a refusal shows of it.
-async fn kept() -> (TestDatabase, Address) {
-    let DatabaseRoles { callers, platform } = TestDatabase::ROLES;
-    let test = TestDatabase::create_with(TestDatabase::TIMEOUTS, &[callers, platform])
-        .await
-        .unwrap();
-    let shown = Address::read("postgresql://firstorder@localhost/firstorder").unwrap();
-    tables::migrated(test.database(), TestDatabase::ROLES, &shown, "migrate")
-        .await
-        .ok()
-        .unwrap();
-    let asked = Asked {
-        id: "acme".parse().unwrap(),
-        admin: "ada@example.com".parse().unwrap(),
-    };
-    let making = made(test.database(), &asked, &shown, "org create").await;
-    making.ok().unwrap();
-    (test, shown)
-}
+use crate::org::tests::acme_kept;
+use crate::refused::{parts, reason};
 
 /// Returns the invitation of `acme`'s first admin, whose code goes to the file at `path`.
 fn inviting(path: &Path) -> Inviting {
@@ -125,13 +104,13 @@ fn is_told_as_what_it_may_hold(place: &Path, asked: &Inviting, shown: &Address) 
 /// Scenario: the first admin of `acme` is invited, by a code to a file; and again, by one to a new file, where the board's store drops the unit and answers that the database refused to keep it; where it drops it and answers that the connection went; and where it keeps it and answers the same; then where it keeps it and says so, to the same new file; and last, that file being there and its folder shut to writes, a unit ends with a lost answer, and one with the database's refusal to keep it.
 ///
 /// Expected behavior:
-/// - the first of the three is refused `bug`, and says nothing of a lost answer; the next two are refused `away`, saying that it is not known whether the invitation was kept, that the file is removed and that a code made before may open nothing, with a fix that says to run the same line again and to hand on the code in the new file, and the organisation and the file in the details;
+/// - the first of the three is refused `bug`, and says nothing of a lost answer; the next two are refused `away`, with the reason `invitation_lost`, saying that it is not known whether the invitation was kept, that the file is removed and that a code made before may open nothing, with a fix that says to run the same line again and to hand on the code in the new file, and the organisation and the file in the details;
 /// - after each of the three no file is left; the code made before is the one that the store keeps after the first two, and not after the third;
 /// - the next answers that file, which holds the code that the store then keeps;
 /// - the last two are refused `bug`: the first says that the answer was lost and that the code in the file may be good, with a fix that asks for another file; and the second says that the file holds what was not kept.
 #[tokio::test]
 async fn an_invitation_that_is_not_known_to_be_kept_leaves_no_file() {
-    let (test, shown) = kept().await;
+    let (test, shown) = acme_kept().await;
     let place = std::env::temp_dir().join(format!("firstorder-org-invite-{}", test.name()));
     fs::create_dir_all(&place).unwrap();
     let [before, path] = ["before", "code"].map(|name| place.join(name));
@@ -140,14 +119,16 @@ async fn an_invitation_that_is_not_known_to_be_kept_leaves_no_file() {
     let earlier = invited(bound.clone(), &shown, &earlier, PostgresStore::new).await;
     let asked = inviting(&path);
 
-    let (mut met, mut left) = (Vec::new(), Vec::new());
+    let (mut met, mut reasons, mut left) = (Vec::new(), Vec::new(), Vec::new());
     for ends in [Ends::Refused, Ends::DroppedThenLost, Ends::KeptThenLost] {
         let lossy = |bound| Lossy {
             store: PostgresStore::new(bound),
             ends,
         };
         let refused = invited(bound.clone(), &shown, &asked, lossy).await;
-        met.push(parts(&refused.err().unwrap()));
+        let refused = refused.err().unwrap();
+        met.push(parts(&refused));
+        reasons.push(reason(&refused));
         left.push((path.exists(), stands(&bound).await == digest(&before)));
     }
     let last = invited(bound.clone(), &shown, &asked, PostgresStore::new).await;
@@ -171,6 +152,10 @@ async fn an_invitation_that_is_not_known_to_be_kept_leaves_no_file() {
     assert_eq!(code, Open::Known(Code::Bug));
     assert!(!message.contains("answer was lost"), "{message}");
     assert_eq!(met, [away.clone(), away]);
+    assert_eq!(
+        Value::from(reasons),
+        json!([null, "invitation_lost", "invitation_lost"])
+    );
     assert_eq!(left, [(false, true), (false, true), (false, false)]);
     assert_eq!(last.ok().unwrap().file, file);
     assert!(is_kept, "the file does not hold the code that is kept");

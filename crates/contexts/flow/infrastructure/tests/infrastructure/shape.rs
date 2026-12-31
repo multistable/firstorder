@@ -13,8 +13,8 @@ use crate::empty::Empty;
 /// Scenario: a database is brought to the flow's shape, and its migrations are run again; then a newer release's migration 15 is kept in the history by hand, with a table of its own, and the migrations are run again; last, the checksum that the history keeps of the first migration is changed by hand, and they are run once more.
 ///
 /// Expected behavior:
-/// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the migrations 1 to 12 and 14, each once;
-/// - the run after the migration 15 succeeds, and the history holds it too, once, beside those;
+/// - the second run does nothing, and succeeds, and the history `flow_migrations` holds the migrations 1 to 14, each once;
+/// - the run after the migration 15 succeeds, and the history holds the migrations 1 to 15, each once;
 /// - the last is `Corrupt`, saying that the migration 1 has changed since it ran.
 #[tokio::test]
 async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt() {
@@ -37,9 +37,12 @@ async fn the_migrations_run_once_beside_a_later_one_and_a_changed_one_is_corrupt
     empty.remove().await.unwrap();
 
     assert_eq!(again, Ok(()));
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
     assert_eq!(beside, Ok(()));
-    assert_eq!(with_later, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 15]);
+    assert_eq!(
+        with_later,
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+    );
     assert_eq!(
         changed,
         Err(Failure::Corrupt(
@@ -106,7 +109,7 @@ async fn two_runs_of_the_migrations_at_once_take_turns_and_run_each_migration_on
 
     assert_eq!(ended, (Ok(true), Ok(())));
     assert_eq!((first, second), (Ok(()), Ok(())));
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
 }
 
 /// A run of the flow's migrations that failed keeps no lock, so the next run is not kept waiting.
@@ -151,7 +154,7 @@ async fn a_run_of_the_migrations_that_failed_keeps_no_lock() {
     assert_eq!(held, 0);
     assert_eq!(waited, (Ok(true), Ok(())));
     assert_eq!(again, Ok(()));
-    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14]);
+    assert_eq!(versions, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
 }
 
 /// The fleet's row missing is `Corrupt`, for a claim, a renewal, a give-back and a fence alike.
@@ -166,7 +169,8 @@ async fn the_fleets_row_missing_is_corrupt() {
     empty.kept("DELETE FROM fleet").await.unwrap();
 
     let cell = empty.cell(at(0, 0));
-    let (claim, renew) = (cell.claim().await.err(), cell.renew(lease(1)).await.err());
+    let claim = cell.claim().await.err();
+    let renew = cell.renew(lease(1), 0).await.err();
     let give_back = cell.give_back(lease(1)).await.err();
     let unit = empty.begin(at(0, 0)).await;
     let fence = empty.store().fence(unit, lease(1)).await.err();

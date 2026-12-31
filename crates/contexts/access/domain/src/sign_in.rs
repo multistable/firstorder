@@ -10,9 +10,7 @@ mod invitation;
 mod request;
 
 pub use crate::drawn::{Digest, NotDrawn};
-pub use binding::{
-    Admitted, Binding, Linked, Member, NotAdmitted, NotBound, Unbound, Unlinked, admit, unbind,
-};
+pub use binding::{Admitted, Binding, Member, NotAdmitted, NotBound, Unbound, admit, unbind};
 pub use browser::{SignIn, SignInSecret};
 pub use claims::{
     ClaimedAddress, Claims, Client, Expected, Identity, Issuer, NotAClient, NotASubject,

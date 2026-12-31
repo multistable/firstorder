@@ -33,7 +33,7 @@ pub enum Code {
     NoCheck,
     /// The card carries no tag of this id.
     NoTag,
-    /// The address names no organisation of the caller's: it is another's, none has that id, or the text is no organisation's id. Which it was is never said.
+    /// The address names no organisation of the caller's: it is another's, none has that id, or the text is no organisation's id. Which it was is never said. Or a command that works on the database itself names one that the database does not keep, or keeps as removed.
     NoOrganisation,
     /// The address names no pool that its organisation has: it is another's, none has that id, or the text is no id; or the request's token is of another pool of the organisation. Which it was is never said.
     NoPool,
@@ -81,7 +81,7 @@ pub enum Code {
     DatabaseDown,
     /// A write would make an object whose id another object holds already.
     AlreadyExists,
-    /// The making of an organisation was sent with a first token, and its answer was lost: the organisation may have been made and its token kept, or nothing was kept, and which it was is not known. The token's file is left, so the same line again is refused for that file: list the organisations first, to see whether it was made.
+    /// The making of an organisation with a first token, or of an automation, was sent, and its answer was lost: it may have been made and its token kept, or nothing was kept, and which it was is not known. The token's file is left, and the same line again makes nothing while that file is there: the fix says how to see which it was.
     AnswerLost,
     /// The request shows no token of ours that its endpoint takes and the program keeps: none, one that does not read as a token, one of another type than the endpoint takes, or one that the program does not know.
     NotSignedIn,
@@ -167,7 +167,7 @@ pub enum Code {
     Busy,
     /// A write does not hold: a field that it does not know, or a value that does not read; `details` lists its problems, each where it is.
     Invalid,
-    /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made.
+    /// Something that the program needs in order to answer, the database or the server that it calls, cannot be reached now or did not answer in time; a refusal names it by its host, with its port or its database's name, and never by a user or a password. Or a signal stopped `up` before it served, and the same line again goes on from what it made. Or a member's invitation was sent, and its answer was lost, which `reason` says, `invitation_lost`: the file of its code is removed, and the same line again makes another code.
     Away,
     /// The program failed, and its trace says where.
     Bug,
@@ -403,7 +403,7 @@ impl Refusal {
         }
     }
 
-    /// Returns the refusal with `reason`, the finer cause, a word that its code's sentence lists, in place of any that it had.
+    /// Returns the refusal with `reason`, the finer cause, in place of any that it had: a word that its code's sentence lists, or, of a `bug`, the code of the failure that the program met.
     #[must_use]
     pub fn with_reason(self, reason: &str) -> Self {
         Self {
@@ -443,6 +443,12 @@ impl Refusal {
     #[must_use]
     pub fn code(&self) -> Open<Code> {
         self.code.clone()
+    }
+
+    /// Returns the finer cause, a word of the program's and never a sentence: one that its code's sentence lists, or, of a `bug`, the code of the failure that the program met; none where the refusal says none.
+    #[must_use]
+    pub fn reason(&self) -> Option<&str> {
+        self.reason.as_deref()
     }
 
     /// Returns the HTTP status that an endpoint answers it with: its class's, or 500, as for a bug, for a class that this program does not know or a refusal of a newer code that says none.

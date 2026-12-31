@@ -19,6 +19,8 @@ pub enum Unrenewed {
 pub(crate) struct Holding {
     /// The lease, as the hold or the last renewal answered it.
     pub(crate) lease: Lease,
+    /// How many of the lease's beats failed, one after another, before this one, which each renewal in the beat writes: 0 where the beat claimed the lease.
+    pub(crate) failed_beats: u32,
     /// Why the beat could not renew it, once it could not, or that a look found it another's.
     pub(crate) unrenewed: Option<Unrenewed>,
     /// When the beat last asked for it, read before the asking, so that the lease stands for its whole length after this at least.
@@ -26,7 +28,7 @@ pub(crate) struct Holding {
 }
 
 impl Holding {
-    /// Holds the lease of the engine whose lease is numbered `mine`, or that has none, as [`Engine::hold`] does. None where another engine's lease stands.
+    /// Holds the lease of the engine whose lease is numbered `mine`, or that has none, as [`Engine::hold`] does, after `failed_beats` of its beats that failed, one after another. None where another engine's lease stands.
     ///
     /// # Errors
     ///
@@ -34,11 +36,20 @@ impl Holding {
     pub(crate) async fn of<E: Engine>(
         engine: &E,
         mine: Option<LeaseNumber>,
+        failed_beats: u32,
     ) -> Result<Option<Self>, Failure> {
         let asked = Instant::now();
-        let held = engine.hold(mine).await?;
+        let held = engine
+            .hold(mine.map(|number| (number, failed_beats)))
+            .await?;
         Ok(held.map(|lease| Self {
             lease,
+            // A lease of another number than the engine's was claimed.
+            failed_beats: if mine == Some(lease.number) {
+                failed_beats
+            } else {
+                0
+            },
             unrenewed: None,
             asked,
         }))
@@ -53,7 +64,7 @@ impl Holding {
         if asked.duration_since(self.asked) < Duration::from_secs(RENEW_SECONDS.into()) {
             return true;
         }
-        match engine.renew(self.lease.number).await {
+        match engine.renew(self.lease.number, self.failed_beats).await {
             Ok(Some(lease)) => {
                 self.lease = lease;
                 self.asked = asked;

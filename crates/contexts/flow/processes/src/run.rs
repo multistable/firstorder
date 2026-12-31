@@ -124,7 +124,7 @@ pub enum Told {
     NotGivenBack(Failure),
 }
 
-/// Beats for `engine` once each tick of `ticks`, until `stop` ends, and tells `tell` what a person reads of each beat. It beats at the first tick whenever the stop comes, so that an engine beats once, however soon its program is stopped; before each later beat it waits for the next tick, which a stop cuts short. A stop ends the loop after the beat in flight, and before the next. Then, as its last act, the engine gives back the lease that its last beat left it, so that another engine claims one at once; one that has none, as where it stands by, gives none back. A give-back that fails is told, and not tried again: another engine then claims a lease once this one runs out.
+/// Beats for `engine` once each tick of `ticks`, until `stop` ends, and tells `tell` what a person reads of each beat. It beats at the first tick whenever the stop comes, so that an engine beats once, however soon its program is stopped; before each later beat it waits for the next tick, which a stop cuts short. It counts the beats that failed, one after another, and each renewal of the lease writes how many there were. A stop ends the loop after the beat in flight, and before the next. Then, as its last act, the engine gives back the lease that its last beat left it, so that another engine claims one at once; one that has none, as where it stands by, gives none back. A give-back that fails is told, and not tried again: another engine then claims a lease once this one runs out.
 pub async fn run<E: Engine>(
     engine: &E,
     ticks: &mut impl Ticks,
@@ -133,13 +133,24 @@ pub async fn run<E: Engine>(
 ) {
     let mut stop = pin!(stop);
     let mut mine = None;
+    let mut failed_beats = 0;
     let mut looks = Looks::default();
     let mut rest = None;
     let mut rotation = Rotation::default();
     let mut standing_by = false;
     ticks.tick().await;
     loop {
-        match beat_after(engine, &mut mine, &mut looks, &mut rest, &mut rotation).await {
+        let beaten = beat_after(
+            engine,
+            &mut mine,
+            &mut failed_beats,
+            &mut looks,
+            &mut rest,
+            &mut rotation,
+        )
+        .await;
+        failed_beats = counted(failed_beats, &beaten);
+        match beaten {
             Ok(Beat::StandsBy) => {
                 if !standing_by {
                     standing_by = true;
@@ -173,6 +184,26 @@ pub async fn run<E: Engine>(
         && let Err(failure) = engine.give_back(number).await
     {
         tell(Told::NotGivenBack(failure));
+    }
+}
+
+/// Returns how many beats have failed, one after another, once a beat that `before` such came before has answered `beaten`: one more where it failed, as [`Told::Failed`] tells it, and none where it did not.
+fn counted(before: u32, beaten: &Result<Beat, Failure>) -> u32 {
+    match beaten {
+        Err(_)
+        | Ok(Beat::Held {
+            lease: _,
+            worked: _,
+            unrenewed: Some(Unrenewed::Failed(_)),
+        }) => before.saturating_add(1),
+        Ok(
+            Beat::StandsBy
+            | Beat::Held {
+                lease: _,
+                worked: _,
+                unrenewed: Some(Unrenewed::Gone) | None,
+            },
+        ) => 0,
     }
 }
 

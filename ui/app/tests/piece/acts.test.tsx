@@ -15,33 +15,19 @@ import {
   waiting,
 } from "../../src/pages/piece/invented.ts";
 import type { PiecePort } from "../../src/pages/piece/port.ts";
-import type { Holding } from "../../src/shell/holding.tsx";
+import { type Told, told } from "../helpers/page.tsx";
 import { recorded, still } from "../helpers/piece.tsx";
 import { press, pressesOf } from "../helpers/presses.ts";
 
-/** What a press did: the calls of the port, where the act was taken and what it uses up, and each change of what the page holds, with the step that it opened or shut. */
-interface Did {
+/** What a press did, with the calls that it made of the port. */
+interface Did extends Pick<Told<Held, ActPlace>, "taken" | "changes"> {
   readonly calls: unknown[][];
-  readonly taken: [at: ActPlace, spent: Partial<Held> | undefined][];
-  readonly changes: [part: Partial<Held>, step?: ActPlace][];
 }
 
 /** Takes a press of a page that holds these things. */
 function take(port: PiecePort, width: Width, words: string, held: Partial<Held> = {}): Did {
   const { port: kept, calls } = recorded(port);
-  const taken: Did["taken"] = [];
-  const changes: Did["changes"] = [];
-  const holding: Holding<Held, ActPlace> = {
-    held: { ...AT_FIRST, ...held },
-    refusal: undefined,
-    change: (part, step) => {
-      changes.push(step === undefined ? [part] : [part, step]);
-    },
-    take: (at, act, spent) => {
-      taken.push([at, spent]);
-      void act();
-    },
-  };
+  const { holding, taken, changes } = told<Held, ActPlace>({ ...AT_FIRST, ...held });
   press(Body({ port: kept, width, holding }), words);
   return { calls, taken, changes };
 }

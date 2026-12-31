@@ -16,11 +16,12 @@ const WINDOW = new URL("../src/shell/window.css", import.meta.url);
 const CANVAS = new URL("../../design-system/canvases/screens/", import.meta.url);
 
 /**
- * The rules that the boards do not write: the first is theirs for every run of facts, and here for one
- * that holds nothing to press; the others draw the departures' markup, which no board has.
+ * The rules that the boards do not write: the first is theirs for every run of facts, and here for every
+ * one but that which holds the focus, whose ring it would cut; the others draw the departures' markup,
+ * which no board has.
  */
 const DEPARTURES = [
-  "[data-facts]:not(:has(a, button)) { overflow: hidden }",
+  "[data-facts]:not(:has(:focus-visible)) { overflow: hidden }",
   ":where(button.k-link) { font: inherit }",
   ":where(button.k-link) { letter-spacing: inherit }",
   'header.line .k-tabs a.k-tab[aria-current="page"] { color: var(--tab-on-ink) }',
@@ -57,7 +58,6 @@ const LEFT_OUT = [
   "span.k-out",
   "ul",
   // no signed board draws it
-  ".head > .note",
   ".k-row-end > span.k-out",
   ".postit",
   '[data-mark="inline"] .k-mark',
@@ -134,6 +134,24 @@ test("the layout says what the signed boards styled for themselves", () => {
     lacking: lacks.filter((one) => selectors.has(under(one))),
     leftOut: [...new Set(lacks.map((one) => under(one)))].toSorted(),
   }).toEqual({ beside: DEPARTURES, lacking: [], leftOut: LEFT_OUT.toSorted() });
+});
+
+/**
+ * The app's own layout says what stands round the kit's parts, and nothing of what the kit lays out.
+ *
+ * Scenario: the app's layout is read without the kit's, which it imports. The kit's test holds that each
+ * class of a part has a rule, wherever in a selector, so it says nothing of a rule of `.row` that stands
+ * here in the place of the kit's.
+ *
+ * Expected behavior:
+ * - its rules are those of the document's body, of a page's body and of the grid, and no other.
+ */
+test("the app's own layout holds the page's body and its grid alone", () => {
+  const own = declared(readFileSync(LAYOUT, "utf8").replaceAll(IMPORT, ""));
+
+  expect(new Set(own.map((one) => under(one)))).toEqual(
+    new Set(["body", ".sheet", '[data-size="phone"] .sheet', ".grid", '[data-size="phone"] .grid']),
+  );
 });
 
 /**

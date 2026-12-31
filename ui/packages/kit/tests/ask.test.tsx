@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // The area `ask` of the kit, held to the signed boards by its markup.
+import type { ReactElement } from "react";
 import { expect, test } from "vitest";
 
 import { Button } from "../src/action/index.ts";
-import { Ask, Asks } from "../src/ask/index.ts";
+import { Ask, Asks, type Thing } from "../src/ask/index.ts";
+import type { Width } from "../src/text/index.ts";
 import { boards, parts, press } from "./helpers/page.ts";
 
-/** What waits for a person on the boards: what it wants, how long it has waited, its words, and each answer with its look. */
+/** What waits for a person on a piece's boards: what it wants, how long it has waited, its words, and each answer with its look. */
 const ASKS = [
   [
     "Your answer",
@@ -37,18 +39,123 @@ const ASKS = [
   ],
 ] as const;
 
+/** Returns a piece of the boards, as an ask of Overview is about it. */
+function piece(key: string, title: string): Thing {
+  return { kind: "piece", key, title, href: `#page-piece/${key}` };
+}
+
+/** What waits for the reader of Overview, the oldest first: what it is about, what it wants, how long it has waited, its words, and each answer with its look. */
+const OF_OVERVIEW = [
+  [
+    piece("PLT-29", "Read the pool's limits from the new config"),
+    "your sign-off",
+    "2\u00A0h\u00A05\u00A0min",
+    "Its checks passed in both repositories and the review found nothing.",
+    [
+      ["person", "Sign off"],
+      ["quiet", "Ask for changes"],
+    ],
+  ],
+  [
+    { kind: "plan", title: "Move to Postgres 17", revision: 4, href: "#page-plan/PLT-7" },
+    "your acceptance",
+    "40\u00A0min",
+    "The suite ran clean on 17, so PLT-33's fallback guards nothing that the tests have not shown.",
+    [
+      ["person", "Accept"],
+      ["quiet", "Ask for changes"],
+    ],
+  ],
+  [
+    piece("PLT-46", "Raise the queue's worker count"),
+    "your word on its budget",
+    "25\u00A0min",
+    "It is one check away from landing.",
+    [
+      ["person", "Raise to $250"],
+      ["quiet", "Take over"],
+    ],
+  ],
+  [
+    piece("INS-12", "Why did Tuesday's refunds total drop?"),
+    "your answer",
+    "15\u00A0min",
+    "Count the refunds by the day they settled, or by the day they were made?",
+    [
+      ["person", "By the day they settled"],
+      ["quiet", "By the day they were made"],
+    ],
+  ],
+  [
+    piece("STO-20", "The order email shows the wrong currency"),
+    "your answer",
+    "10\u00A0min",
+    "They say the cause and that the fix lands today, and quote no record.",
+    [
+      ["person", "Pass on"],
+      ["quiet", "Edit"],
+    ],
+  ],
+  [
+    piece("PLT-29", "Read the pool's limits from the new config"),
+    "your answer",
+    "8\u00A0min",
+    "Jun Hale's web #233 names this piece and touches a path that its brief does not expect: is it this piece's?",
+    [
+      ["quiet", "Link it"],
+      ["quiet", "Not this piece"],
+    ],
+  ],
+] as const;
+
+/** How long each of the first three has waited where the server is out of reach. */
+const OUT = ["2\u00A0h\u00A011\u00A0min", "46\u00A0min", "31\u00A0min"] as const;
+
+/** Returns the first asks of Overview at a width, as many as are told, out of reach where the waits of that board are given. */
+function needsYou(width: Width, many: number, out: readonly string[] = []): ReactElement {
+  return (
+    <Asks key={`${width} ${String(many)} ${String(out.length)}`} id="needs-you">
+      {OF_OVERVIEW.slice(0, many).map(([thing, wants, waited, says, answers], at) => (
+        <Ask
+          key={says}
+          thing={thing}
+          width={width}
+          wants={wants}
+          waited={out[at] ?? waited}
+          out={out.length > 0}
+          says={says}
+        >
+          {answers.map(([look, word]) => (
+            <Button
+              key={word}
+              look={look}
+              size={width === "desk" ? "small" : "regular"}
+              out={out.length > 0}
+              onPress={press}
+            >
+              {word}
+            </Button>
+          ))}
+        </Ask>
+      ))}
+    </Asks>
+  );
+}
+
 /**
  * Every item of the signed boards that waits for a person is the kit's.
  *
- * Scenario: the question, the acceptance and the word that the boards ask of their reader are drawn,
- * each with its two answers, small as at a desk and regular as on a phone.
+ * Scenario: the question, the acceptance and the word that a piece's boards ask of their reader are drawn,
+ * each with its two answers, small as at a desk and regular as on a phone. Then the asks of Overview's
+ * reader are drawn at both widths, each with the thing that it is about: the first three, all six, and
+ * the first three where the server is out of reach.
  *
  * Expected behavior:
- * - the kit's six lists and the boards' are the same, and neither has one that the other lacks.
+ * - the kit's twelve lists and the boards' are the same, and neither has one that the other lacks.
  */
 test("every ask is drawn as the signed boards draw it", () => {
-  const drawn = parts(
-    ASKS.flatMap(([wants, waited, says, answers]) =>
+  const drawn = parts([
+    ...ASKS.flatMap(([wants, waited, says, answers]) =>
       (["small", "regular"] as const).map((size) => (
         <Asks key={wants + size}>
           <Ask wants={wants} waited={waited} says={says}>
@@ -61,8 +168,13 @@ test("every ask is drawn as the signed boards draw it", () => {
         </Asks>
       )),
     ),
-  );
+    ...(["desk", "phone"] as const).flatMap((width) => [
+      needsYou(width, 3),
+      needsYou(width, 6),
+      needsYou(width, 3, OUT),
+    ]),
+  ]);
 
-  expect(drawn).toHaveLength(6);
+  expect(drawn).toHaveLength(12);
   expect(drawn).toEqual(boards("k-items"));
 });

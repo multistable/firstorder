@@ -15,7 +15,7 @@ use wire::object::{Id, PoolSpec};
 use wire::{Code, Refusal};
 
 use super::{LIMIT, refusal};
-use crate::asking::{before_its_body, put, served, token};
+use crate::asking::{before_its_body, put, served, stating, token};
 
 /// The byte that the live laptop's token of `local` is made of.
 const LIVE: u8 = 1;
@@ -185,9 +185,9 @@ async fn a_making_that_breaks_two_steps_is_refused_by_the_first() {
     assert_eq!(asked, 0);
 }
 
-/// The body of a making is 262144 bytes at most, and one byte more is refused before any pool is asked for.
+/// The body of a making is 262144 bytes at most, and one that states a byte more is refused before any of it comes, and before any pool is asked for.
 ///
-/// Scenario: over a stand-in that has every pool already, `main` is asked for with an empty object and spaces after it up to the limit, and with one space more.
+/// Scenario: over a stand-in that has every pool already, `main` is asked for with an empty object and spaces after it up to the limit, and with a stated length of one byte past the limit, and nothing of the body.
 ///
 /// Expected behavior:
 /// - the first is read and handed on: 409 `already_exists`;
@@ -195,10 +195,12 @@ async fn a_making_that_breaks_two_steps_is_refused_by_the_first() {
 #[tokio::test]
 async fn a_makings_body_is_262144_bytes_at_most() {
     let (answers, asked) = stood(Does::Keeps, |listen| {
-        [LIMIT, LIMIT + 1].map(|bytes| {
-            let body = "{}".to_owned() + &" ".repeat(bytes - 2);
-            put(listen, &at("local", "main"), Some(&laptop(LIVE)), &body)
-        })
+        let (path, live) = (at("local", "main"), laptop(LIVE));
+        let body = "{}".to_owned() + &" ".repeat(LIMIT - 2);
+        [
+            put(listen, &path, Some(&live), &body),
+            stating(listen, &format!("PUT {path}"), Some(&live), LIMIT + 1),
+        ]
     })
     .await;
 
@@ -209,7 +211,7 @@ async fn a_makings_body_is_262144_bytes_at_most() {
             (422, json!("bad_request"), json!(false)),
         ]
     );
-    let fix = "Send a body of 262144 bytes at most, whole.";
+    let fix = "Send a body of 262144 bytes at most.";
     assert_eq!(answers[1].1["fix"], fix);
     assert_eq!(asked, 1);
 }
@@ -243,7 +245,7 @@ async fn each_refusal_of_what_is_no_making_says_what_to_do() {
     let expected = [
         (
             "not_signed_in",
-            "Send the request with a live laptop's token of the organisation, as `Authorization: Bearer fo_laptop_…`: a pool's token makes no pool, and nor does an automation's.",
+            "Send the request with a live laptop's token of the organisation, whose text begins with `fo_laptop_`: a pool's token makes no pool, and nor does an automation's.",
         ),
         (
             "token_ended",
@@ -263,7 +265,7 @@ async fn each_refusal_of_what_is_no_making_says_what_to_do() {
         ),
         (
             "holds_nul",
-            "Make the call with no NUL character in any text of its body.",
+            "Send the request with no NUL character in any text of its body.",
         ),
         (
             "invalid",
@@ -314,11 +316,11 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         ),
         (
             (500, "bug", false),
-            "Report the refusal, with the call that met it.",
+            "Report the refusal, with the request that met it.",
         ),
         (
             (503, "busy", true),
-            "Make the same call again once the store answers: nothing is kept of it twice.",
+            "Make the same request again once the store answers.",
         ),
     ];
     for (answer, ((status, code, again), fix)) in answers.iter().zip(expected) {
@@ -326,5 +328,8 @@ async fn a_pool_that_was_not_made_is_answered_by_why() {
         assert_eq!(answer.1["fix"], fix);
     }
     let bug = &answers[3].1["error"]["message"];
-    assert_eq!(bug, "The call was not answered: it failed as `no_token`.");
+    assert_eq!(
+        bug,
+        "The request was not answered: it failed as `no_token`."
+    );
 }

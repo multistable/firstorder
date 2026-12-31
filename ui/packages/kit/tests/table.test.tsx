@@ -2,7 +2,14 @@
 // The area `table` of the kit, held to the signed boards by its markup.
 import { expect, test } from "vitest";
 
-import { type CheckRow, CheckTable, EvidenceTable, NamedFacts } from "../src/table/index.ts";
+import {
+  type CheckRow,
+  CheckTable,
+  EvidenceTable,
+  NamedFacts,
+  type WorkRow,
+  WorkTable,
+} from "../src/table/index.ts";
 import { boards, parts } from "./helpers/page.ts";
 
 /** The owner, the engineer and the money of each piece that the boards draw at both widths. */
@@ -47,12 +54,53 @@ const EVIDENCE = [
   "finance's sheet for December, rows 214 to 231",
 ];
 
+/** The projects of Overview's boards, each with how many of its pieces wait, are worked, need a person and are landing. */
+const WORK = {
+  yours: [
+    ["Platform", 4, 3, 3, 2],
+    ["Storefront", 2, 2, 3, 2],
+    ["Insights", 1, 1, 1, 0],
+  ],
+  calm: [
+    ["Platform", 1, 3, 1, 3],
+    ["Storefront", 3, 1, 1, 0],
+    ["Insights", 0, 1, 0, 0],
+  ],
+  paused: [
+    ["Storefront", 5, 0, 2, 2],
+    ["Insights", 2, 0, 1, 0],
+  ],
+} as const;
+
+/** The heads of the columns that they are counted in. */
+const HEADS = ["Waiting", "Working", "Needs a person", "Landing"];
+
+/** Returns the rows of a table of projects, whose need of a person is the reader's own on the board `yours`. */
+function rows(board: keyof typeof WORK): readonly WorkRow[] {
+  return WORK[board].map(([name, waiting, working, person, landing]) => ({
+    name,
+    href: `#page-project/${name.toLowerCase()}`,
+    counts: [
+      { count: waiting, words: `${String(waiting)}\u00A0waiting`, yours: false },
+      { count: working, words: `${String(working)}\u00A0working`, yours: false },
+      {
+        count: person,
+        words: `${String(person)}\u00A0${person === 1 ? "needs" : "need"} a person`,
+        yours: board === "yours",
+      },
+      { count: landing, words: `${String(landing)}\u00A0landing`, yours: false },
+    ],
+  }));
+}
+
 /**
  * Every table of the signed boards is the kit's.
  *
  * Scenario: the facts of each piece are drawn at a desk's width, that of the piece taken over among
  * them, which was signed at a desk alone; and with them the evidence that the boards draw and the
- * checks, whose second is pending on one board and running on another.
+ * checks, whose second is pending on one board and running on another. Then the three tables of projects
+ * are drawn at both widths: one with counts in amber, one with a project of one count alone, and one that
+ * lacks a project.
  *
  * Expected behavior:
  * - the kit's tables and the boards' are the same, and neither has one that the other lacks.
@@ -65,6 +113,11 @@ test("every table is drawn as the signed boards draw it", () => {
     <CheckTable key="pending" checks={checks("pending")} />,
     <CheckTable key="running" checks={checks("running")} />,
     <EvidenceTable key="evidence" evidence={EVIDENCE} />,
+    ...(["yours", "calm", "paused"] as const).flatMap((board) =>
+      (["desk", "phone"] as const).map((width) => (
+        <WorkTable key={board + width} width={width} heads={HEADS} rows={rows(board)} />
+      )),
+    ),
   ]);
 
   expect(drawn).toEqual(boards("k-table"));

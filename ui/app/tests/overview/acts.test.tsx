@@ -1,0 +1,127 @@
+// SPDX-License-Identifier: Apache-2.0
+// What each press of Overview does: one call of its port, or something that opens on the page.
+import { expect, test, vi } from "vitest";
+
+import { Body } from "../../src/pages/overview/body.tsx";
+import { type ActPlace, AT_FIRST, type Held } from "../../src/pages/overview/drawn.ts";
+import { offline, today, unfolded } from "../../src/pages/overview/invented.ts";
+import { framed, still } from "../helpers/overview.tsx";
+import { kept, told } from "../helpers/page.tsx";
+import { focusedIn, press, pressesOf } from "../helpers/presses.ts";
+
+/** What a press did: the calls of the port, where each act was taken, and each change of what the page holds. */
+interface Did {
+  readonly calls: unknown[][];
+  readonly taken: unknown[];
+  readonly changes: unknown[];
+}
+
+/** Takes a press of the ordinary day, on a page that holds this. */
+function take(words: string, held: Held = AT_FIRST): Did {
+  const { acts, calls } = kept(today.acts);
+  const { holding, taken, changes } = told<Held, ActPlace>(held);
+  press(Body({ port: { ...today, acts }, width: "desk", holding }), words);
+  return { calls, taken: taken.map(([at]) => at), changes };
+}
+
+/**
+ * Each answer of the page is one call of its port, its own, of the ask that it stands in.
+ *
+ * Scenario: each press that acts is taken once: those of the first three asks, and, once the rest are
+ * drawn, those of the question, of the held words and of the pull request.
+ *
+ * Expected behavior:
+ * - each makes one call, of the act that its word names, with the ask's id, and an option where it takes one;
+ * - each is taken at its own ask, and changes nothing of what the page holds.
+ */
+test("each answer is its own call of the port, of its own ask", () => {
+  const acts = [
+    take("Sign off"),
+    take("Accept"),
+    take("Raise to $250"),
+    take("Take over"),
+    take("By the day they settled", unfolded),
+    take("By the day they were made", unfolded),
+    take("Pass on", unfolded),
+    take("Link it", unfolded),
+    take("Not this piece", unfolded),
+  ];
+
+  expect(acts.map(({ calls }) => calls)).toEqual([
+    [["signOff", "limits-sign-off"]],
+    [["accept", "postgres-revision-4"]],
+    [["raise", "workers-budget"]],
+    [["takeOver", "workers-budget"]],
+    [["answer", "refunds-day", "settled"]],
+    [["answer", "refunds-day", "made"]],
+    [["passOn", "currency-reply"]],
+    [["answer", "limits-pull-request", "link"]],
+    [["answer", "limits-pull-request", "other"]],
+  ]);
+  expect(acts.map(({ taken }) => taken)).toEqual(acts.map(({ calls }) => [calls[0]?.[1]]));
+  expect(acts.flatMap(({ changes }) => changes)).toEqual([]);
+});
+
+/** Returns whether each ask that the page draws takes the focus as it comes. */
+function focused(held: Held): boolean[] {
+  return focusedIn(Body({ port: today, width: "desk", holding: still(held) }), "k-item");
+}
+
+/**
+ * The press under the asks brings in the rest, the first of which takes the focus, and puts them back.
+ *
+ * Scenario: "and 3 more" is taken, then "Show fewer". The page is drawn as each leaves it, and as a state
+ * of the check opens it, with every ask and nobody's press.
+ *
+ * Expected behavior:
+ * - neither calls anything of the port;
+ * - after the first, the fourth of the six asks takes the focus, and no other;
+ * - after the second, and where nobody pressed, none does.
+ */
+test("the press under the asks brings in the rest, and puts them back", () => {
+  const brought = { all: true, brought: "refunds-day" };
+
+  expect([take("and 3 more"), take("Show fewer", brought)]).toEqual([
+    { calls: [], taken: [], changes: [[brought]] },
+    { calls: [], taken: [], changes: [[AT_FIRST]] },
+  ]);
+  expect([brought, AT_FIRST, unfolded].map((held) => focused(held))).toEqual([
+    [false, false, false, true, false, false],
+    [false, false, false],
+    [false, false, false, false, false, false],
+  ]);
+});
+
+/**
+ * A press whose next step no signed board of Overview draws does nothing: Ask for changes, and Edit.
+ *
+ * Scenario: each is taken once, Edit once every ask is drawn.
+ *
+ * Expected behavior:
+ * - neither calls anything of the port, nor changes what the page holds.
+ */
+test("Ask for changes and Edit do nothing yet", () => {
+  const nothing = { calls: [], taken: [], changes: [] };
+
+  expect([take("Ask for changes"), take("Edit", unfolded)]).toEqual([nothing, nothing]);
+});
+
+/**
+ * While the server is out of reach no answer can be sent, and Try again asks it once more.
+ *
+ * Scenario: the page is drawn in its frame while the server is out of reach, with every ask, and Try again
+ * is taken.
+ *
+ * Expected behavior:
+ * - the presses that the page has are Search, Try again and Show fewer: no answer of an ask is one;
+ * - Try again is one call of what the port gives for it.
+ */
+test("out of reach, Try again is a press and no answer is", () => {
+  const tryAgain = vi.fn<() => void>();
+  const inForce = { kind: "out-of-reach", read: today.now, tryAgain } as const;
+  const page = framed({ ...offline, inForce }, "desk", still(unfolded));
+  press(page, "Try again");
+
+  expect(pressesOf(page)).toEqual(["Search⌘K", "Try again", "Show fewer"]);
+  expect(tryAgain).toHaveBeenCalledTimes(1);
+});

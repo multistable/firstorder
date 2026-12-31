@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What an automation may do, by the one grant that it holds by being one: neither the check (of a permission) nor a grant's giving or revoking reads anything that the store keeps for it, and it gives a grant by it.
+//! What an automation may do, by the one grant that it holds by being one: neither the check (of a permission) nor a grant's giving or revoking reads anything that the store keeps for it, and it gives a grant by it; and its making, with its token, by whoever runs the program.
 
 use std::collections::BTreeMap;
 use std::future::ready;
 
 use access_domain::Hash;
+use access_infrastructure::testing::{DatabaseRole, Empty};
 use access_ports::suite::Stores as _;
 use access_ports::{Found, FoundGrant, Organisation};
 use firstorder_access_application::{
-    Bearer, Email, Failure, Missing, Place, Refused, Resource, Step, Store, Target, give,
-    permitted, revoke,
+    Bearer, Email, Failure, Missing, Place, Refused, Resource, Step, Store, Target, Token,
+    TokenType, Unmakeable, give, make_automation, permitted, revoke,
 };
 use wire::access::{
     At, Caller, GrantGiven, GrantId, GrantRevoked, OrganisationId, Permission, Role, Surface,
 };
 use wire::board::ActorId;
 
-use crate::given::{actor, ours};
+use crate::given::{actor, organisation, ours};
 use crate::people::{NOBODY, gave, kept, line, new, people, person};
 use crate::permitted::{asker, reported_by};
 
@@ -244,4 +245,82 @@ async fn an_automation_gives_a_grant_by_the_one_that_it_holds_by_being_one() {
     let owed = line(10, NOBODY, "engineer", At::Organisation);
     assert_eq!(given, Ok(owed.clone()));
     assert_eq!(found, FoundGrant::Live(owed));
+}
+
+/// Makes the automation `id` as the actor numbered `n`, with a token written from 32 bytes that are each `n`, in a unit of its own, which is kept where the automation is made; and returns the token, or why there is none.
+async fn makes(empty: &Empty, id: &str, n: u8) -> Result<Token, Unmakeable> {
+    let store = empty.store_of(&ours());
+    let unit = empty.begin_now(&ours()).await.unwrap();
+    let id = id.parse().unwrap();
+    let (unit, token) = make_automation(&store, unit, &ours(), &id, actor(n), &[n; 32])
+        .await
+        .unwrap()?;
+    empty.finish(unit).await;
+    Ok(token)
+}
+
+/// Returns the automation's token of the tests' organisation, whose 32 bytes are each `n`.
+fn of_automation(n: u8) -> Token {
+    Token::made(TokenType::Automation, &ours(), &[n; 32])
+}
+
+/// An automation is made with a token of its own, which the store keeps by its hash; a second of its id is not made, and keeps no token; and none is made in an organisation that is not there or was removed, which is told before an id that is taken.
+///
+/// Scenario: on an empty database, the automation `deploys` is made as the actor 7, in an organisation that is not there; the organisation is then kept, and `deploys` is made as the actor 8, and again as the actor 9; the three tokens are read; then the organisation is marked removed, and `deploys` is made as the actor 10, where both its refusals are true.
+///
+/// Expected behavior:
+/// - the first and the last find no organisation, the second is made, with the automation's token that its bytes write, and the third finds the id taken;
+/// - the second's token is live, the actor 8's, and neither of the others is kept.
+#[tokio::test]
+async fn an_automation_is_made_once_with_a_token_of_its_own() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    let store = empty.store_of(&ours());
+
+    let mut met = vec![makes(&empty, "deploys", 7).await];
+    empty.members_in(&ours(), &[]).await;
+    met.push(makes(&empty, "deploys", 8).await);
+    met.push(makes(&empty, "deploys", 9).await);
+    let mut found = Vec::new();
+    for n in [7, 8, 9] {
+        found.push(store.token(&of_automation(n).hash()).await.unwrap());
+    }
+    empty.removed(&ours()).await;
+    met.push(makes(&empty, "deploys", 10).await);
+    empty.remove().await.unwrap();
+
+    assert_eq!(
+        met,
+        [
+            Err(Unmakeable::NoOrganisation),
+            Ok(of_automation(8)),
+            Err(Unmakeable::Taken),
+            Err(Unmakeable::NoOrganisation),
+        ]
+    );
+    let live = Found::Live(Bearer::Automation(actor(8)));
+    assert_eq!(found, [Found::NotKept, live, Found::NotKept]);
+}
+
+/// An automation is made by its own organisation's store alone, since its token's text names the organisation in which it is looked up.
+///
+/// Scenario: the tests' organisation is kept, and its store is asked for the automation `deploys` of `beta`.
+///
+/// Expected behavior:
+/// - it is `Misused`, by a sentence that says so.
+#[tokio::test]
+async fn an_automation_of_another_organisation_than_the_stores_is_misused() {
+    let empty = Empty::create_as(DatabaseRole::Migrations).await.unwrap();
+    empty.members_in(&ours(), &[]).await;
+    let store = empty.store_of(&ours());
+    let unit = empty.begin_now(&ours()).await.unwrap();
+
+    let id = "deploys".parse().unwrap();
+    let beta = organisation("beta");
+    let made = make_automation(&store, unit, &beta, &id, actor(1), &[1; 32]).await;
+    empty.remove().await.unwrap();
+
+    assert!(
+        matches!(&made, Err(Failure::Misused(said)) if said.contains("in another organisation")),
+        "the automation of another organisation was asked for"
+    );
 }

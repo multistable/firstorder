@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-// What the port of every page shares: the facts of the frame round it, and how an act of it ends.
+// What the ports of the pages share: the facts of the frame round each, an answer that a question offers,
+// with the press that a page draws an answer as, and how an act ends.
+import type { ButtonLook } from "firstorder-kit/action";
 import type { RefusalDrawn } from "firstorder-kit/refusal";
 
 /** What every page's port gives its frame. */
@@ -9,16 +11,43 @@ export interface FramePort {
   readonly reader: string;
   /** The zone that instants are said in. */
   readonly zone: string;
-  /** The instant that the port's facts were read at, by which a day is today and a wait has its length. */
+  /**
+   * The instant by which a day is today and a wait has its length: when the port's facts were read, or a
+   * later one while the server is out of reach.
+   */
   readonly now: string;
   /** Finds pieces by their key and their title. */
   readonly search: (words: string) => Promise<readonly Found[] | RefusalDrawn>;
+  /** What is in force for everyone, where something is. */
+  readonly inForce?: InForce;
 }
+
+/** What is in force for everyone on every page (DS-ATTN-002). */
+export type InForce =
+  /** The organisation is paused, by the person named. */
+  | { readonly kind: "paused"; readonly since: string; readonly by: string }
+  /** The server cannot be reached, and the page keeps what it last read (DS-COND-001). What `tryAgain` reads is a new port. */
+  | { readonly kind: "out-of-reach"; readonly read: string; readonly tryAgain: () => void };
 
 /** A piece that a search found. */
 export interface Found {
   readonly key: string;
   readonly title: string;
+}
+
+/** An answer that a question offers. */
+export interface Option {
+  readonly option: string;
+  readonly says: string;
+  /** Whether whoever asked recommends it. */
+  readonly recommended: boolean;
+}
+
+/** An answer as a page draws it: the word on its press, its look and what the press does. The recommended one is drawn as the person's own. */
+export interface Answer {
+  readonly word: string;
+  readonly look: ButtonLook;
+  readonly press: () => void;
 }
 
 /** How an act of a port ends: done, or refused, as the server wrote it. It never throws. */

@@ -32,6 +32,8 @@ cli.workspace = true
 # The card commands' transport, which the program hands the commands with what it found.
 client.workspace = true
 diffs.workspace = true
+# The one answer to a path or a method that no endpoint holds.
+firstorder-http.workspace = true
 # The making of a pool and the endpoints of its runner, which `serve` mounts; and the flow's use
 # cases, its store on Postgres, and the engine's loop, which `serve` runs.
 flow-api.workspace = true
@@ -75,7 +77,8 @@ sha2 = { version = "0.11.3", default-features = false }
 # The runtime that `serve` runs on: its threads, its sockets, the signals that stop it, and
 # the bound of a stop.
 tokio = { workspace = true, features = ["net", "rt-multi-thread", "signal", "sync", "time"] }
-# The credentials file that `org create` and `up` write a token to, and that the card commands read.
+# The credentials file that `org create`, `automation create` and `up` write a token to, and
+# that the card commands read.
 toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "serde"] }
 # The program's log lines, and its one logger, which writes each as JSON to standard error.
 tracing.workspace = true
@@ -91,8 +94,8 @@ wire.workspace = true
 # the code that `org invite` wrote, with the claims of an issuer that they make up.
 access-domain.workspace = true
 access-ports = { workspace = true, features = ["suite"] }
-# The tests hand `up`'s credential's step, `org create`'s and `org invite`'s a board's store
-# whose unit ends as they choose, and the engine a board's store whose lock reads a newer
+# The tests hand `up`'s credential's step and those of the commands of organisations that
+# write a new file a board's store whose unit ends as they choose, and the engine a board's store whose lock reads a newer
 # program's line, as the suite twists one.
 board-ports = { workspace = true, features = ["suite"] }
 # The engine's tests read cards' pulls through landing, over its stand-in for the forge,
@@ -110,6 +113,8 @@ client = { workspace = true, features = ["testing"] }
 # The program that stands in for this one in a runner's tests is held to flow's own table of
 # an attempt.
 flow-domain.workspace = true
+# Each refusal's fix that a test of an endpoint reads is held to what is true at both doors.
+firstorder-http = { workspace = true, features = ["testing"] }
 runner = { workspace = true, features = ["testing"] }
 # The unit tests of `up` start its Postgres from the crate's stand-ins, and those of a real one
 # from its maker's build, which they reach as the program reaches its database.
@@ -134,5 +139,6 @@ rustls = { version = "0.23.49", default-features = false, features = ["ring", "s
 # token. And TLS before the tests' Postgres, which speaks none.
 tokio = { workspace = true, features = ["io-util", "test-util"] }
 tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"] }
-# The tests read back the credentials file that `org create` or `up` writes.
+# The tests read back the credentials file that `org create`, `automation create` or `up`
+# writes.
 toml = { version = "1.2.3", default-features = false, features = ["parse", "serde"] }
