@@ -56,7 +56,7 @@ async fn ordered<C: TurnCalls>(
     let order = order
         .map_err(|failure| undone(&failure))?
         .map_err(not_live)?;
-    answered(asked.command(), order)
+    answered(&asked, order)
 }
 
 /// Returns what the attempt token that `headers` show says, once the organisation that a path names, by the first of `named`, is its own, `signatures` knows it, and the card and the turn that the path names, by the two others, are its attempt's. It asks no store.

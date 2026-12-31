@@ -57,7 +57,7 @@ async fn made<C: PoolMaker>(
         Stop::of(*refusal, fix)
     })?;
     match maker.make(actor, &pool, spec).await {
-        Ok(MakingAsked::Made(made)) => answered(asked.command(), made),
+        Ok(MakingAsked::Made(made)) => answered(&asked, made),
         Ok(MakingAsked::Kept) => Err(Stop::new(
             Code::AlreadyExists,
             "The organisation has a pool of this id already, which stays as it is, and its token with it.",

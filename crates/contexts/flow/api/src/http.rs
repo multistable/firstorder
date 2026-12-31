@@ -115,7 +115,7 @@ pub(crate) fn said<A: Serialize>(
     said: Result<Option<A>, Failure>,
 ) -> Result<Response, Stop> {
     match said {
-        Ok(Some(answer)) => answered(asked.command(), answer),
+        Ok(Some(answer)) => answered(asked, answer),
         Ok(None) => Err(no_pool()),
         Err(failure) => Err(failed(&failure)),
     }

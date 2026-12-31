@@ -1,30 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The configured objects over HTTP: where the reads of each collection are mounted, and what each does once its path is read, before its answer is written.
+//! The configured objects over HTTP: where the reads of each collection are mounted, and what each does once its path is read.
 //!
 //! A read of an object, or of a page of a collection, holds the token to the organisation that its path names, as every endpoint does, and then asks the board's use case, which asks access's check for the permission that the endpoint's row of the table declares: nothing of who may read is decided here. The reads are the same for every collection: one that is listed is one line of [`endpoints`].
 
-use std::future::Future;
-
 use axum::Router;
-use axum::extract::Path;
-use axum::extract::rejection::PathRejection;
-use axum::http::{HeaderMap, Method, Uri};
-use axum::routing::on;
-use board_application::{
-    Collected, Doing, PageAsked, Sender, Store, access, caller, judging, list_objects, read_object,
-};
-use firstorder_http::{Asked, answered, filter};
-use serde::Serialize;
-use serde::de::DeserializeOwned;
+use axum::extract::Request;
+use axum::response::Response;
+use board_application::{Collected, PageAsked, Store, access, list_objects, read_object};
+use firstorder_http::{Asked, answered};
 use wire::Page;
 use wire::access::OrganisationId;
 use wire::endpoints::{Address, SETTINGS_AT, TAG_AT, TAGS_AT};
 use wire::object::{Object, SettingsSpec};
 use wire::policy::Tag;
 
+use crate::Stores;
 use crate::answer::Stop;
+use crate::mounted::{entered, mounted};
 use crate::read::listed;
-use crate::{Stores, entered, unread, whole};
 
 /// Returns the objects' endpoints alone, with no answer of their own to any other path. `stores` makes an organisation's stores, as [`endpoints`](crate::endpoints) says.
 pub(crate) fn endpoints<S, A, M>(stores: M) -> Router
@@ -35,10 +28,14 @@ where
 {
     let settings = stores.clone();
     Router::new()
-        .merge(mounted(SETTINGS_AT, "settings", move |org, _, headers| {
-            let id = SettingsSpec::id().to_string();
-            one::<SettingsSpec, _, _>(settings, (org, id), headers)
-        }))
+        .merge(mounted(
+            SETTINGS_AT,
+            |_| "settings",
+            move |asked, org, request| {
+                let id = SettingsSpec::id().to_string();
+                one::<SettingsSpec, _, _>(settings, asked, (org, id), request)
+            },
+        ))
         .merge(collection::<Tag, _, _, _>(
             stores,
             (TAGS_AT, "tags"),
@@ -59,67 +56,46 @@ where
     M: Fn(&OrganisationId) -> Stores<S, A> + Clone + Send + Sync + 'static,
 {
     let reading = stores.clone();
-    mounted(list.0, list.1, move |org, uri, headers| {
-        page::<C, _, _>(stores, org, uri, headers)
-    })
-    .merge(mounted(read.0, read.1, move |path, _, headers| {
-        one::<C, _, _>(reading, path, headers)
-    }))
+    mounted(
+        list.0,
+        move |_| list.1,
+        move |asked, org, request| page::<C, _, _>(stores, asked, org, request),
+    )
+    .merge(mounted(
+        read.0,
+        move |_| read.1,
+        move |asked, named, request| one::<C, _, _>(reading, asked, named, request),
+    ))
 }
 
-/// Returns the read at `at` alone, of an object, of a page of a collection or of the whole policy, which answers as the command `command`: `work` is given the parts of the path that a caller fills, the request's address, which holds its query, and its headers, and runs to its end.
-pub(crate) fn mounted<P, R, F, W>(at: Address, command: &'static str, work: W) -> Router
-where
-    P: DeserializeOwned + Send + 'static,
-    R: Serialize + 'static,
-    F: Future<Output = Result<R, Stop>> + Send + 'static,
-    W: FnOnce(P, Uri, HeaderMap) -> F + Clone + Send + Sync + 'static,
-{
-    let read = move |path: Result<Path<P>, PathRejection>,
-                     method: Method,
-                     uri: Uri,
-                     headers: HeaderMap| async move {
-        match path {
-            Ok(Path(path)) => {
-                let asked = Asked::new(command, at, &uri);
-                let work = work(path, uri, headers);
-                whole(asked, async move { Ok(answered(command, work.await?)?) }).await
-            }
-            Err(_) => unread(&method, &uri),
-        }
-    };
-    Router::new().route(at.path, on(filter(at.method), read))
-}
-
-/// Reads the object of the collection `C` that `id` names, of the organisation that `org` names.
+/// Reads the object of the collection `C` that `id` names, of the organisation that `org` names, and returns the answer to what was `asked`.
 async fn one<C: Collected, S: Store, A: access::Store<Unit = S::Unit>>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+    asked: Asked,
     (org, id): (String, String),
-    headers: HeaderMap,
-) -> Result<Object<C>, Stop> {
-    let (signed_in, organisation, stores) = entered(stores, &org, &headers, Doing::Reading).await?;
-    let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
-    let sender = Sender {
-        organisation: &organisation,
-        caller: &caller(signed_in, &judging),
-    };
-    Ok(read_object(&stores.board, &stores.access, &judging, &sender, &id).await?)
+    request: Request,
+) -> Result<Response, Stop> {
+    let (head, _) = request.into_parts();
+    let entered = entered(stores, &asked, &org, &head.headers).await?;
+    let by = entered.judged().await?;
+    let object: Object<C> =
+        read_object(&by.board, &by.access, &by.judging, &by.sender(), &id).await?;
+    Ok(answered(&asked, object)?)
 }
 
-/// Reads the page of the collection `C` that the query of `uri` names, of the organisation that `org` names.
+/// Reads the page of the collection `C` that the query of `request` names, of the organisation that `org` names, and returns the answer to what was `asked`.
 async fn page<C: Collected, S: Store, A: access::Store<Unit = S::Unit>>(
     stores: impl Fn(&OrganisationId) -> Stores<S, A>,
+    asked: Asked,
     org: String,
-    uri: Uri,
-    headers: HeaderMap,
-) -> Result<Page<Object<C>>, Stop> {
-    let (signed_in, organisation, stores) = entered(stores, &org, &headers, Doing::Reading).await?;
-    let (after, limit) = listed(uri.query())?;
-    let judging = judging(&stores.board, &stores.access, Doing::Reading).await?;
-    let sender = Sender {
-        organisation: &organisation,
-        caller: &caller(signed_in, &judging),
-    };
-    let asked = PageAsked { after, limit };
-    Ok(list_objects(&stores.board, &stores.access, &judging, &sender, &asked).await?)
+    request: Request,
+) -> Result<Response, Stop> {
+    let (head, _) = request.into_parts();
+    let entered = entered(stores, &asked, &org, &head.headers).await?;
+    let (after, limit) = listed(head.uri.query())?;
+    let of = PageAsked { after, limit };
+    let by = entered.judged().await?;
+    let page: Page<Object<C>> =
+        list_objects(&by.board, &by.access, &by.judging, &by.sender(), &of).await?;
+    Ok(answered(&asked, page)?)
 }

@@ -66,7 +66,7 @@ async fn an_endpoint_hands_its_work_what_was_asked_what_its_path_names_and_the_r
                 let sent = String::from_utf8(sent.into()).unwrap();
                 let at = asked.at().to_string();
                 let result = json!([at, org, act, head.uri.query(), sent]);
-                answered(asked.command(), result)
+                answered(&asked, result)
             })
         },
     );
@@ -129,9 +129,9 @@ async fn code((ending, response): (&'static str, Response)) -> (&'static str, u1
 /// - each names the command that was asked.
 #[tokio::test]
 async fn work_is_answered_alike_under_either_ending() {
-    let answers = || async { answered("paint", json!({})) };
+    let answers = || async { answered(&asked(), json!({})) };
     let refuses = || async { Err(Stop::new(Code::Stale, "It moved.", "Read it again.")) };
-    let panics = || async { panic!("marked words") };
+    let panics = || async { panic!("the work broke") };
 
     let responses = [
         ("whole", whole(asked(), answers()).await),
@@ -188,7 +188,7 @@ where
             yield_now().await;
         }
         tell.send("ended").unwrap();
-        answered("paint", json!({}))
+        answered(&asked(), json!({}))
     };
 
     let began = tokio::select! {
