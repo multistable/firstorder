@@ -126,7 +126,7 @@ const ROWS: [(&str, &str, &str, Option<&str>); 45] = [
     ("pools.runner-claim", "POST", "/{pool}/runner/claim", None),
     ("pools.runner-return", "POST", "/{pool}/runner/return", None),
     ("pools.runner-retire", "POST", "/{pool}/runner/retire", None),
-    ("turns.order", "GET", "/{card}/{turn}/order", None),
+    ("turns.card", "GET", "/{card}/{turn}/card", None),
     ("turns.report", "POST", "/{card}/{turn}/report", None),
     ("turns.end", "POST", "/{card}/{turn}/end", None),
 ];
@@ -173,7 +173,7 @@ fn each_endpoint_is_declared_with_its_address_and_its_permission() {
 /// Expected behavior:
 /// - a connector alone calls `cards.confirm-shown`, and nothing else;
 /// - a pool's runner alone calls the four of a pool, and nothing else;
-/// - a turn host alone calls `turns.order`, `turns.report` and `turns.end`, and nothing else.
+/// - a turn host alone calls `turns.card`, `turns.report` and `turns.end`, and nothing else.
 #[test]
 fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
     let none: Vec<(String, &str)> = declared()
@@ -193,7 +193,7 @@ fn each_endpoint_that_asks_no_permission_says_who_alone_calls_it() {
             ("pools.runner-claim", "runner"),
             ("pools.runner-return", "runner"),
             ("pools.runner-retire", "runner"),
-            ("turns.order", "turn host"),
+            ("turns.card", "turn host"),
             ("turns.report", "turn host"),
             ("turns.end", "turn host"),
         ]
