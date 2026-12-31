@@ -16,7 +16,6 @@ mod plan;
 pub mod policy;
 mod round_robin;
 mod tags;
-mod waits;
 mod withdrawers;
 
 pub use asked::{Asked, asked};
@@ -26,7 +25,7 @@ pub use decide::{
     NEVER_WAIVED, Written, decide, decide_platform, gate, guard, platform_moves_open,
 };
 pub use etag::etag;
-pub use evolve::{Listed, closing_role, evolve, listed, replay};
+pub use evolve::{Listed, WaitingAsk, closing_role, evolve, listed, replay, waiting, waits_for};
 pub use given::{
     Acceptance, Author, Channel, Declared, Engineer, Given, OwnedBy, Presence, Required, Route,
     Setter, Stored, TagType, may_own,
@@ -43,5 +42,4 @@ pub use plan::{
 };
 pub use round_robin::{Entering, engineer_for, pick, reassignee};
 pub use tags::{disagreement, in_effect};
-pub use waits::{WaitingAsk, waiting, waits_for};
 pub use withdrawers::Withdrawers;
