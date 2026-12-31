@@ -62,7 +62,7 @@ fn the_default_policy_is_three_files_of_the_policy_that_read() {
 /// Scenario: the default policy's files are read as the policy.
 ///
 /// Expected behavior:
-/// - one board, `main`, whose entry gives the prefix `FO`, the columns Triage to Canceled, one for each role in the roles' order, the types `change`, gated, and `question`, not, and a reopen window of 14 days, and leaves out whether it is hidden and whether it is open;
+/// - one board, `main`, whose entry gives the prefix `FO`, the columns Triage to Canceled, one for each role in the roles' order, the types `change`, gated, and `question`, not, and a reopen window of 14 days, and leaves out a name, whether it is hidden and whether it is open;
 /// - no person;
 /// - the tags `paused` and `quarantined`, each with its meaning and a hold of turns, no setter and no other effect, and no other tag;
 /// - no repository, each limit its default, and no setting, so that each is the program's own.
@@ -72,6 +72,7 @@ fn the_default_policy_holds_one_board_no_person_and_paused() {
         id: "main".parse().unwrap(),
         spec: BoardSpec {
             prefix: Some("FO".to_owned().try_into().unwrap()),
+            name: None,
             hidden: None,
             open: None,
             columns: Some(columns()),

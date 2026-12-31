@@ -13,7 +13,7 @@ use crate::board::{BoardId, CardType, Prefix};
 use crate::object::{
     Condition, Etag, Generation, Holds, Id, InForce, ManagedBy, Manager, ManagerId, Object, Source,
 };
-use crate::policy::{Board, Column, Type, default_board};
+use crate::policy::{Board, BoardName, Column, Type, default_board};
 use crate::sample::Sample;
 use crate::{Open, Time};
 
@@ -32,6 +32,10 @@ pub struct BoardSpec {
         extend("x-default-from" = "binary", "x-fixed" = true)
     )]
     pub prefix: Option<Prefix>,
+    /// The board's name, which people read, and which may be changed at any time. Absent where nobody gave the board one, and its id then stands in the name's place, as it is.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(extend("x-default-from" = "binary"))]
+    pub name: Option<BoardName>,
     /// Whether the board is left out of the lists that show every board. Absent where the default board's word holds.
     #[serde(skip_serializing_if = "Option::is_none")]
     #[schemars(extend("x-default-from" = "binary"))]
@@ -72,9 +76,18 @@ fn prefix_written<S: Serializer>(
 impl BoardSpec {
     /// Returns the board in force of the board `id` whose spec this is, where `default` is the default board, and each value that the spec leaves out, by its field's name, with where it comes from.
     ///
-    /// A value that the spec gives is in force as it is, and is no default. The prefix, left out, is the id's letters in capitals; every other value left out is the default board's.
+    /// A value that the spec gives is in force as it is, and is no default. The prefix, left out, is the id's letters in capitals, and the name the id as it is; every other value left out is the default board's. The board in force holds no name, since no rule judges by one.
     #[must_use]
     pub fn in_force(&self, id: &Id, default: &Board) -> (Board, BTreeMap<String, InForce>) {
+        let Self {
+            prefix,
+            name,
+            hidden,
+            open,
+            columns,
+            types,
+            reopen_within_days,
+        } = self.clone();
         let mut defaults = BTreeMap::new();
         let mut taken = |name: &str, value: Value| {
             defaults.insert(
@@ -85,7 +98,7 @@ impl BoardSpec {
                 },
             );
         };
-        let prefix = self.prefix.clone().unwrap_or_else(|| {
+        let prefix = prefix.unwrap_or_else(|| {
             let letters: String = id
                 .as_str()
                 .chars()
@@ -95,23 +108,26 @@ impl BoardSpec {
             taken("prefix", Value::from(letters.as_str()));
             Prefix::named(&letters)
         });
-        let hidden = self.hidden.unwrap_or_else(|| {
+        if name.is_none() {
+            taken("name", Value::from(id.as_str()));
+        }
+        let hidden = hidden.unwrap_or_else(|| {
             taken("hidden", Value::from(default.hidden));
             default.hidden
         });
-        let open = self.open.unwrap_or_else(|| {
+        let open = open.unwrap_or_else(|| {
             taken("open", Value::from(default.open));
             default.open
         });
-        let columns = self.columns.clone().unwrap_or_else(|| {
+        let columns = columns.unwrap_or_else(|| {
             taken("columns", written(&default.columns));
             default.columns.clone()
         });
-        let types = self.types.clone().unwrap_or_else(|| {
+        let types = types.unwrap_or_else(|| {
             taken("types", written(&default.types));
             default.types.clone()
         });
-        let reopen_within_days = self.reopen_within_days.unwrap_or_else(|| {
+        let reopen_within_days = reopen_within_days.unwrap_or_else(|| {
             taken(
                 "reopen_within_days",
                 Value::from(default.reopen_within_days),
@@ -158,6 +174,7 @@ impl Sample for Object<BoardSpec> {
             "core",
             BoardSpec {
                 prefix: Some(Prefix::named("CORE")),
+                name: None,
                 hidden: None,
                 open: None,
                 columns: None,

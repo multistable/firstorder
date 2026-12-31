@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 18's clauses on the boards: a policy names each once, by its id and by its prefix, and a board is judged as it is in force, and never only as its entry is written.
+//! Law 18's clauses on the boards: a policy names each once, by its id and by its prefix, a board is judged as it is in force, and never only as its entry is written, and its name holds no hidden text.
 
 use firstorder_board_domain::policy::problems;
+use wire::{Location, Problem};
 
 use super::{BY_ID, BY_PREFIX, named, twice};
 
@@ -79,6 +80,36 @@ fn a_prefix_that_is_left_out_is_judged_as_it_is_in_force() {
         [
             twice(1, "prefix", "WEBSHOP", BY_PREFIX),
             twice(2, "prefix", "WEBSHOP", BY_PREFIX),
+        ]
+    );
+}
+
+/// A name that holds what a reader does not see is a problem, so that what a screen draws of a board is all that its name says; and a name that another board has is none, since the id tells the two apart.
+///
+/// Scenario: a policy lists `web` with the name `Shop`, `ops` with the name `Shop` too, and `ops` again under another prefix, whose name holds a zero-width space.
+///
+/// Expected behavior:
+/// - the third board is a problem of its id, and then of its name, at the name's pointer, which says the board by its id;
+/// - no other board is a problem.
+#[test]
+fn a_name_that_holds_hidden_text_is_a_problem_and_a_name_twice_is_none() {
+    let mut policy = named(&[("web", "WEB"), ("ops", "OPS"), ("ops", "OP")]);
+    let names = ["Shop", "Shop", "Sh\u{200b}op"];
+    for (entry, name) in policy.boards.board.iter_mut().zip(names) {
+        entry.spec.name = Some(name.to_owned().try_into().unwrap());
+    }
+
+    let found = problems(&policy);
+
+    assert_eq!(
+        found,
+        [
+            twice(2, "id", "ops", BY_ID),
+            Problem::new(
+                "board.toml",
+                Location::value(&["board", "2", "name"]),
+                "The name of the board `ops` holds hidden text, which a reader does not see: type the name anew, without it.",
+            ),
         ]
     );
 }

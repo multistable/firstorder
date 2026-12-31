@@ -167,6 +167,11 @@
           "x-default-from": "binary",
           "x-fixed": true
         },
+        "name": {
+          "$ref": "#/$defs/BoardName",
+          "x-default-from": "binary",
+          "description": "The board's name, which people read, and which may be changed at any time. Absent where nobody gave the board one, and its id then stands in the name's place, as it is."
+        },
         "hidden": {
           "type": "boolean",
           "description": "Whether the board is left out of the lists that show every board. Absent where the default board's word holds.",
@@ -204,6 +209,13 @@
       },
       "description": "What a client writes of a board: each field that it gives, and none that it leaves out."
     },
+    "BoardName": {
+      "type": "string",
+      "description": "A board's name, which people read: 1 to 60 characters on one line, with no white space at either end. Nothing finds a board by its name, and two boards may have one name. One that holds hidden text, which a reader does not see, is refused with the policy that would hold it.",
+      "minLength": 1,
+      "maxLength": 60,
+      "pattern": "^[^\\s\\u0000-\\u001f\\u007f-\\u009f]([^\\u0000-\\u001f\\u007f-\\u009f\\u2028\\u2029]*[^\\s\\u0000-\\u001f\\u007f-\\u009f])?$"
+    },
     "Column": {
       "type": "object",
       "additionalProperties": false,
@@ -221,7 +233,7 @@
         "name",
         "role"
       ],
-      "description": "A column of a board: the name that the install gives it, and what it means to the program."
+      "description": "A column of a board: the name that the organisation gives it, and what it means to the program."
     },
     "Role": {
       "description": "What a column means to the program, from a set that may grow. Every rule is written against the role, and a board has one column for each. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `intake`: Where a card comes in, before anyone sorts it. `waiting_for_yes`: Where a card's brief waits for a person to accept the card or decline it. `waiting_to_start`: Where an accepted card waits for its work to begin. `working`: Where a card's work is done. `needs_person`: Where a card waits on a person. `awaiting_signoff`: Where a card's work waits for a person's sign-off. `landing`: Where a card's work is merged. `done`: Where a card ends once its work is done. `dropped`: Where a card ends that no one will work on.",

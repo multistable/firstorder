@@ -123,6 +123,10 @@ export interface BoardSpec {
    */
   prefix?: string;
   /**
+   * The board's name, which people read, and which may be changed at any time. Absent where nobody gave the board one, and its id then stands in the name's place, as it is.
+   */
+  name?: BoardName;
+  /**
    * Whether the board is left out of the lists that show every board. Absent where the default board's word holds.
    */
   hidden?: boolean;
@@ -147,7 +151,12 @@ export interface BoardSpec {
 }
 
 /**
- * A column of a board: the name that the install gives it, and what it means to the program.
+ * A board's name, which people read: 1 to 60 characters on one line, with no white space at either end. Nothing finds a board by its name, and two boards may have one name. One that holds hidden text, which a reader does not see, is refused with the policy that would hold it.
+ */
+export type BoardName = string;
+
+/**
+ * A column of a board: the name that the organisation gives it, and what it means to the program.
  */
 export interface Column {
   /**

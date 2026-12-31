@@ -6,12 +6,13 @@
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
-use schemars::JsonSchema;
+use schemars::{JsonSchema, Schema};
 use serde::{Deserialize, Serialize};
 
 use crate::board::{BoardId, CardType, Prefix, Role};
 use crate::object::{BoardSpec, Id};
 use crate::sample::Sample;
+use crate::{Code, Refusal};
 
 /// The file `board.toml`: each board of the organisation, as `[[board]]` lists it.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -50,6 +51,8 @@ struct Written {
     id: Id,
     /// The key of [`BoardSpec::prefix`].
     prefix: Option<Prefix>,
+    /// The key of [`BoardSpec::name`].
+    name: Option<BoardName>,
     /// The key of [`BoardSpec::hidden`].
     hidden: Option<bool>,
     /// The key of [`BoardSpec::open`].
@@ -67,6 +70,7 @@ impl From<Written> for BoardEntry {
         let Written {
             id,
             prefix,
+            name,
             hidden,
             open,
             columns,
@@ -77,6 +81,7 @@ impl From<Written> for BoardEntry {
             id,
             spec: BoardSpec {
                 prefix,
+                name,
                 hidden,
                 open,
                 columns,
@@ -84,6 +89,51 @@ impl From<Written> for BoardEntry {
                 reopen_within_days,
             },
         }
+    }
+}
+
+/// A board's name, which people read: 1 to 60 characters on one line, with no white space at either end. Nothing finds a board by its name, and two boards may have one name. One that holds hidden text, which a reader does not see, is refused with the policy that would hold it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(try_from = "String")]
+#[schemars(transform = BoardName::one_line)]
+pub struct BoardName(String);
+
+impl BoardName {
+    /// The most characters that a name holds.
+    const LONGEST: usize = 60;
+
+    /// The pattern of one line with no white space at either end, which the name's schema publishes: a line is ended by a control character or by one of Unicode's two separators, U+2028 and U+2029.
+    const ONE_LINE: &str = r"^[^\s\u0000-\u001f\u007f-\u009f]([^\u0000-\u001f\u007f-\u009f\u2028\u2029]*[^\s\u0000-\u001f\u007f-\u009f])?$";
+
+    /// Gives the name's schema its bounds and its pattern, which a schema takes from `String` without.
+    fn one_line(schema: &mut Schema) {
+        schema.insert("minLength".to_owned(), 1.into());
+        schema.insert("maxLength".to_owned(), Self::LONGEST.into());
+        schema.insert("pattern".to_owned(), Self::ONE_LINE.into());
+    }
+
+    /// Returns the name as it is written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for BoardName {
+    type Error = Refusal;
+
+    /// Reads a name, and refuses one that is empty, too long, of two lines, or that begins or ends with white space.
+    fn try_from(text: String) -> Result<Self, Refusal> {
+        let fits = (1..=Self::LONGEST).contains(&text.chars().count());
+        let ends_a_line =
+            |letter: char| letter.is_control() || matches!(letter, '\u{2028}' | '\u{2029}');
+        if !fits || text.trim() != text || text.contains(ends_a_line) {
+            return Err(Refusal::new(
+                Code::BadRef,
+                "A board's name is 1 to 60 characters on one line, with no white space at either end.",
+            ));
+        }
+        Ok(Self(text))
     }
 }
 
@@ -136,7 +186,7 @@ pub fn default_board() -> &'static Board {
     board
 }
 
-/// A column of a board: the name that the install gives it, and what it means to the program.
+/// A column of a board: the name that the organisation gives it, and what it means to the program.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Column {
@@ -179,6 +229,7 @@ impl Sample for Boards {
                 id: Id::named("main"),
                 spec: BoardSpec {
                     prefix: Some(Prefix::named("FO")),
+                    name: None,
                     hidden: None,
                     open: None,
                     columns: Some(columns.into()),

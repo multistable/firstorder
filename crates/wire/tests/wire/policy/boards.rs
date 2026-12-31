@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The entries of `board.toml`: what one leaves out stays left out and is in force from the default board, whether a board is open among it, and what its id may be.
+//! The entries of `board.toml`: what one leaves out stays left out and is in force from the default board, whether a board is open among it, and what its id and its name may be.
 
 use firstorder_wire::object::BoardSpec;
 use firstorder_wire::policy::{Board, Boards, default_board};
 use serde_json::json;
 
 use super::BOARDS;
+use crate::contracts::{self, admits, definition, schema};
 
 /// Returns the message of the refusal of `text` as a board file, and the text that it points at.
 fn refused(text: &str) -> (String, &str) {
@@ -127,4 +128,45 @@ fn a_board_is_open_unless_its_file_says_otherwise() {
     });
 
     assert_eq!(read, [(true, false), (true, false), (false, false)]);
+}
+
+/// A board's name is one line that a screen can draw, and the contract says the same.
+///
+/// Scenario: an entry is read under each of four names at the bounds of the rule: of one character, of two words, in another alphabet, and of 60 characters of two bytes each; then under each of nine that break it: the empty one, one of 61 characters, one that begins with a space, one that ends with one, and one with a no-break space at its end, and one that holds a line feed, a line feed at its end, a tab, and Unicode's separator of lines. The contract's definition of a name is asked of each.
+///
+/// Expected behavior:
+/// - each of the four is read as it was written, and the contract admits it;
+/// - each of the nine is refused where it stands, in one sentence, which says the rule, and the contract admits none.
+#[test]
+fn a_boards_name_is_one_line_of_60_characters_at_most() {
+    let contract = definition(&schema(contracts::BOARDS), "BoardName");
+    let entry = |name: &str| format!("[[board]]\nid = \"ops\"\nname = {}\n", json!(name));
+    let (longest, longer) = ("\u{e9}".repeat(60), "\u{e9}".repeat(61));
+
+    for name in ["a", "Billing exports", "\u{8acb}\u{6c42}", &longest] {
+        let read: Boards = toml::from_str(&entry(name)).unwrap();
+        let read = read.board[0].spec.name.as_ref().unwrap();
+        assert_eq!(read.as_str(), name);
+        assert!(admits(&contract, &json!(name)), "{name:?}");
+    }
+    for name in [
+        "",
+        &longer,
+        " Shop",
+        "Shop ",
+        "Shop\u{a0}",
+        "Web\nshop",
+        "Shop\n",
+        "Web\tshop",
+        "Web\u{2028}shop",
+    ] {
+        let text = entry(name);
+        let (message, at) = refused(&text);
+        assert_eq!(at, json!(name).to_string());
+        assert_eq!(
+            message,
+            "A board's name is 1 to 60 characters on one line, with no white space at either end."
+        );
+        assert!(!admits(&contract, &json!(name)), "{name:?}");
+    }
 }
