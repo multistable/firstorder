@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A client with no issuer that knows it, which the program refuses as it starts.
+# Helm says: at '/front/signIn': missing property 'issuer'
+front:
+  signIn:
+    client: cell
+    outside:
+      - cidr: 203.0.113.0/28
