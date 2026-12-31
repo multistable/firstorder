@@ -104,7 +104,7 @@ async fn an_administrators_laptop_makes_the_first_pool_alone_and_is_shown_its_to
 
 /// An automation makes no pool, though it holds `pool.manage` by being one: its token is refused as one that the endpoint does not take, before there is a pool and after it, so that the first pool stays an administrator's laptop's to make.
 ///
-/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, an owner's laptop's; an automation is kept there by hand, since no command makes one, with a live token. By that token the settings are read, and the pool `main` is asked for; the owner's laptop makes `main`; and the automation asks for `main` again, and for the pool `spare`.
+/// Scenario: the program serves the organisation `local`, made on an empty test database with a first token, an owner's laptop's; an automation is kept there by hand, with a live token. By that token the settings are read, and the pool `main` is asked for; the owner's laptop makes `main`; and the automation asks for `main` again, and for the pool `spare`.
 ///
 /// Expected behavior:
 /// - the settings are read, 200, so the automation's token is live;

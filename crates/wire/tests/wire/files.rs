@@ -7,11 +7,11 @@ use firstorder_wire::{Generated, Listing, Sample, generated};
 use serde_json::{Value, json};
 
 use crate::contracts::{
-    API, ATTEMPT_ARRIVALS, BOARDS, CARD_VIEW, CARDS_PAGE, COMMANDS, COMMITTED, DELIVERY_ARRIVAL,
-    DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING, MIGRATE,
-    ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN, POLICY,
-    POLICY_CHECK, POOL_RUNNER, POOLS, READY, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS, SETTINGS,
-    TAGS, UP, WORK_ORDER, admits, schema,
+    API, ATTEMPT_ARRIVALS, AUTOMATION_CREATE, BOARDS, CARD_VIEW, CARDS_PAGE, COMMANDS, COMMITTED,
+    DELIVERY_ARRIVAL, DESCRIBE, DEV_CASES, DEV_READ, DEV_REPLAY, EVENTS, FEED, FEED_PAGE, LISTING,
+    MIGRATE, ORG_CREATE, ORG_INVITE, ORG_LIST, ORGANISATION_ID, PERMISSION_LIST, PERMISSIONS, PLAN,
+    POLICY, POLICY_CHECK, POOL_RUNNER, POOLS, READY, RECEIPT, REFUSAL, SERVE, SERVE_SAYINGS,
+    SETTINGS, TAGS, UP, WORK_ORDER, admits, schema,
 };
 
 /// Returns the file that the crate generates for `describe`, the first that it lists.
@@ -86,6 +86,7 @@ fn each_committed_contract_is_what_its_type_writes() {
         ("contracts/org-create.json", ORG_CREATE),
         ("contracts/org-invite.json", ORG_INVITE),
         ("contracts/org-list.json", ORG_LIST),
+        ("contracts/automation-create.json", AUTOMATION_CREATE),
         ("contracts/organisation-id.json", ORGANISATION_ID),
         ("contracts/permissions.json", PERMISSIONS),
         ("contracts/permission-list.json", PERMISSION_LIST),

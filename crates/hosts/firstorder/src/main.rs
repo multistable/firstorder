@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `serve`, `dev replay`, `migrate`, `org create`, `org invite` and `org list` open a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
+//! The program `firstorder`. It sets up its one logger, makes its parts once, as one value, its version, its rules, its judgements, the reader of its database, its server, the forge that `dev read` asks and the server's engine reads, the machine that `up` runs on, what `serve`, `dev replay` and the commands of organisations open a database with, the transport of the card commands and their keys, and hands them, its words and its input to the commands, and exits with the status that they answer. Started under one other name, it is no command: it is the supervisor of an attempt on this machine.
 
 mod card;
 mod cases;
@@ -28,7 +28,7 @@ mod handed;
 #[cfg(test)]
 #[path = "../tests/shared/logged.rs"]
 mod logged;
-/// The board's store with a unit's end that the test chooses, which the tests of `up`'s credential, of `org create` and of `org invite` each hand their step: one file, which each reaches here.
+/// The board's store with a unit's end that the test chooses, which the tests of `up`'s credential, of `org create`, of `org invite` and of `automation create` each hand their step: one file, which each reaches here.
 #[cfg(test)]
 #[path = "../tests/shared/lossy.rs"]
 mod lossy;

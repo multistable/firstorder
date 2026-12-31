@@ -4,6 +4,10 @@
 //! The commands are those of [`COMMANDS`], each one entry of the list and one leaf's file. A line of no word, or of a group's words, is answered with the groups and commands that it holds, the lowest level first; another line that is not a command is answered too: the refusal says what to run instead. Under the feature `testing`, `testing` holds the values that stand in for the program's parts, each written once, and the program made of them, which the command line's own tests and its unit tests run the commands with.
 
 mod answers;
+/// The command that makes an automation, whose leaf's file stands in `src/automation/`.
+mod automation {
+    pub(crate) mod create;
+}
 mod card;
 mod cases;
 mod commands;
@@ -13,7 +17,7 @@ mod describe;
 mod feed {
     pub(crate) mod page;
 }
-/// The commands of those who run the program on a database: `migrate`, `org create`, `org invite` and `org list`, each a leaf's file in `src/org/`.
+/// The commands of organisations, which those who run the program run on a database: the leaf's file of each stands in `src/org/`, but that of the one whose group is `automation`; and the part of the program that answers them all.
 mod org {
     pub(crate) mod create;
     pub(crate) mod invite;
@@ -36,6 +40,7 @@ pub mod testing;
 mod words;
 
 pub use answers::{LOG_VARIABLE, Program, run, takes};
+pub use automation::create::AUTOMATION_CREATE;
 pub use card::Keys;
 pub use cases::{Ruled, Rules};
 pub use commands::{COMMANDS, Command, DEV_REPLAY, SERVE};
@@ -46,7 +51,9 @@ pub use org::create::ORG_CREATE;
 pub use org::invite::ORG_INVITE;
 pub use org::list::ORG_LIST;
 pub use org::migrate::MIGRATE;
-pub use org::operate::{Asked, FirstToken, Granted, Inviting, KeptWith, Operate, Uncreated};
+pub use org::operate::{
+    Asked, Automating, FirstToken, Granted, Inviting, KeptWith, Operate, Uncreated,
+};
 pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;

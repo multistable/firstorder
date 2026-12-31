@@ -53,7 +53,7 @@ pub struct Program<'a> {
     pub dev_read: &'a dyn DevRead,
     /// What `dev replay` replays the board's log with.
     pub dev_replay: &'a dyn DevReplay,
-    /// What `migrate`, `org create`, `org invite` and `org list` work on a database with.
+    /// What the commands of organisations work on a database with.
     pub operate: &'a dyn Operate,
     /// What carries the card commands' calls to the server.
     pub transport: &'a dyn Transport,
