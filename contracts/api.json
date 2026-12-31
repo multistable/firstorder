@@ -2183,7 +2183,7 @@
     "/v1/orgs/{org}/pools/{pool}": {
       "put": {
         "operationId": "pools.make",
-        "description": "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
+        "description": "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do. It takes a laptop's token, or the sign-in of a person's browser: a token of any other type, an automation's among them, is refused `not_signed_in`.",
         "security": [
           {
             "token": [
@@ -2606,7 +2606,7 @@
         "name": "org",
         "in": "path",
         "required": true,
-        "description": "The organisation, by its id: the one that the caller's token names.",
+        "description": "The organisation, by its id: the one that the caller's credential names.",
         "schema": {
           "$ref": "organisation-id.json"
         }
@@ -2815,7 +2815,7 @@
       "token": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it, or, of the read of the whole policy, the first of those that its description names. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card."
+        "description": "The caller's token, a laptop's or an automation's: no other type of token is taken under this scheme, and an endpoint that takes a laptop's alone says so. Where people sign in to the program from a browser, the cookie of such a sign-in opens each endpoint of this scheme too, in the token's place: the program's own pages show it, no client does, a request that shows both is refused, and so is a request by it that does not say that it comes from such a page. The list that an endpoint's `security` gives under this scheme names the one permission that the endpoint asks, as `permissions.json` publishes it, or, of the read of the whole policy, the first of those that its description names. Where the list is empty the endpoint asks none, and its description says who alone calls it. Each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line: `docs/spec/access.md` says what else judges who may act on a card."
       },
       "pool": {
         "type": "http",

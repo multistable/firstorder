@@ -2,7 +2,9 @@
 //! The endpoint of the feed: its path, where a router mounts it, the names that its query may hold and the reader of the one that is a number, and its row of the table.
 
 use super::pages::number;
-use super::table::{Address, Answers, Asks, Endpoint, Method, Query, Shape, Takes};
+use super::table::{
+    Address, Answers, Asks, Endpoint, Method, PEOPLE_AND_AUTOMATIONS, Query, Shape, Takes,
+};
 use crate::access::Permission;
 use crate::board::Seq;
 
@@ -33,6 +35,7 @@ pub(super) const ROWS: &[Endpoint] = &[Endpoint {
     act: "read",
     address: FEED_AT,
     asks: Asks::Permission(Permission::BoardRead),
+    opened_by: PEOPLE_AND_AUTOMATIONS,
     query: &[Query::After, Query::OfCard],
     takes: Takes::Nothing,
     answers: Answers::Lines(Shape {

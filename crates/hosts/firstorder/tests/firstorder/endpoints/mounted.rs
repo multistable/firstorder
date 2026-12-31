@@ -9,7 +9,7 @@ use crate::mounts::{addresses, mounted, unasked};
 
 /// Returns the board's router, whose stores panic where they are asked for, since nothing here sends a request.
 fn router() -> Router {
-    board_api::endpoints(unasked)
+    board_api::endpoints(unasked, None)
 }
 
 /// The print of a router names each address that it mounts.

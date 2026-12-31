@@ -3,10 +3,10 @@
 
 use std::future::Future;
 
-use access_application::Store as Access;
+use access_application::{NoSignIn, SignInSecret, SignIns};
 use board_application::{
     Acceptance, Card, Doing, Judging, Opened, Sender, SignedIn, Store, bearer, caller, in_effect,
-    judging, now, opened, token_at,
+    judging, now, opened, person_at_a_page, token_at,
 };
 use flow_domain::{Detail, Known, Logged, Unlogged, Unsaid};
 use flow_ports::Readers;
@@ -31,6 +31,16 @@ pub trait CardCalls: Send + Sync {
         token: &Token,
     ) -> impl Future<Output = Result<SignedIn, Box<Refusal>>> + Send;
 
+    /// Returns the person whom the browser that shows `secret` is signed in as, at a page, before the policy in force is read, or why it is signed in as nobody. To find the sign-in is to use it, as the board's [`person_at_a_page`] says, which is all that it writes.
+    ///
+    /// # Errors
+    ///
+    /// `busy` and `bug` where access's store fails.
+    fn reader_at_a_page(
+        &self,
+        secret: &SignInSecret,
+    ) -> impl Future<Output = Result<Result<SignedIn, NoSignIn>, Box<Refusal>>> + Send;
+
     /// Returns why the card waits that `named` names, by its id or its key, to `reader`, who is judged as whoever reads the card's view is, by the same function of the board's. What is told is the judgement that the engine asks, [`why`](flow_domain::why), on what the engine would read of the card at the same moment under the policy in force. Nothing of the flow's is read of a card before its reader is let in, and nothing is locked or written.
     ///
     /// # Errors
@@ -47,7 +57,7 @@ pub trait CardCalls: Send + Sync {
 pub struct CardParts<A, B, R> {
     /// The organisation.
     pub organisation: OrganisationId,
-    /// Access's store, which says whose a token is, and reads the grants of whoever reads.
+    /// Access's store, which says whose a token or a browser's sign-in is, and reads the grants of whoever reads.
     pub access: A,
     /// The board's store, in whose unit everything of the card is read.
     pub board: B,
@@ -66,12 +76,19 @@ pub fn reader_token_at(org: &str, shown: Option<&str>) -> Result<Token, Box<Refu
 
 impl<A, B, R> CardCalls for CardParts<A, B, R>
 where
-    A: Access<Unit = B::Unit>,
+    A: SignIns<Unit = B::Unit>,
     B: Store,
     R: Readers<Unit = B::Unit>,
 {
     async fn reader_of(&self, token: &Token) -> Result<SignedIn, Box<Refusal>> {
         bearer(&self.access, token, Doing::Reading).await
+    }
+
+    async fn reader_at_a_page(
+        &self,
+        secret: &SignInSecret,
+    ) -> Result<Result<SignedIn, NoSignIn>, Box<Refusal>> {
+        person_at_a_page(&self.access, secret, Doing::Reading).await
     }
 
     async fn why(&self, reader: SignedIn, named: &str) -> Result<CardWhy, Box<Refusal>> {
