@@ -16,7 +16,7 @@ use crate::given::{
 use crate::objects::reading::{page_by, read_by, stranger};
 use crate::objects::written::owner;
 
-/// What a list that holds no board says, where its reader named none to begin after.
+/// What a list that holds no board says, whether or not its reader named one to begin after.
 const NONE: &str = "No board that the caller may read stands here.";
 
 /// Returns the list of the boards of `store` that `caller` is answered under `judging`, where `access` holds the grants, as JSON writes it.
@@ -87,12 +87,13 @@ fn told(id: &str, answer: &Result<Value, Box<Refusal>>) -> Told {
 
 /// A closed board tells whoever holds nothing on it nothing, by a word, a code or a count: a read of it is answered as one of a board that the policy does not state, and the list holds the boards that its reader reads, counts those alone, and says of none that it is left out. Whoever reads no board is listed none, and is not told that there are none.
 ///
-/// Scenario: the policy states the open board `main` and the closed board `vault`. A person whom it does not list is listed the boards, and reads `main`, `vault`, and `nowhere`, which the policy does not state, once for each default role, which they are given alone at the organisation, and once for each default role that is a board's, which they are given alone at `main` and then at `vault`.
+/// Scenario: the policy states the open board `main` and the closed board `vault`. A person whom it does not list is listed the boards, from the first and after `a`, an id that no board has and that stands before both, and reads `main`, `vault`, and `nowhere`, which the policy does not state, once for each default role, which they are given alone at the organisation, and once for each default role that is a board's, which they are given alone at `main` and then at `vault`.
 ///
 /// Expected behavior:
 /// - each is listed the boards that this test's own table says, reads those and no other, and is refused `not_permitted` of each other that they see: a guest of each open board, and of the one at which they are a guest; and whoever holds a role at `vault` of `main`;
 /// - `vault` is `no_object` to each other, in every byte as `nowhere` is, and what they are listed holds neither its id nor its prefix;
-/// - each list counts what it holds and was not cut, and one that holds none says that no board stands there that its reader may read.
+/// - each list counts what it holds and was not cut, and one that holds none says that no board stands there that its reader may read;
+/// - the list after `a` is, in every byte, the one from the first: whoever reads no board is not told by it either that there are 0 in all.
 #[tokio::test]
 async fn a_closed_board_is_answered_as_one_that_is_not_there() {
     use Told::{Absent, Read, Refused};
@@ -125,15 +126,17 @@ async fn a_closed_board_is_answered_as_one_that_is_not_there() {
         let access = Granted::default();
         access.give(*person.actor(), role, (*at).clone());
         let list = listed(&store, &access, &judging, &person).await;
+        let after: Result<Page<Object<BoardSpec>>, _> =
+            page_by(&store, &access, &judging, &person, Some("a"), None).await;
         let mut reads = Vec::new();
         for id in ["main", "vault", "nowhere"] {
             reads.push(read(&store, &access, &judging, &person, id).await);
         }
-        met.push((list, reads));
+        met.push((list, json!(after.unwrap()), reads));
     }
     empty.remove().await.unwrap();
 
-    for ((role, at, boards, open, closed), (list, reads)) in table.iter().zip(&met) {
+    for ((role, at, boards, open, closed), (list, after, reads)) in table.iter().zip(&met) {
         let who = format!("{role} at {at:?}");
         let [of_main, of_vault, of_nowhere] = reads.as_slice() else {
             panic!("three reads: {reads:?}");
@@ -146,6 +149,7 @@ async fn a_closed_board_is_answered_as_one_that_is_not_there() {
         );
         let said = boards.is_empty().then(|| json!(NONE));
         assert_eq!(list.get("guidance"), said.as_ref(), "{who}");
+        assert_eq!(after, list, "{who}");
         assert_eq!(told("main", of_main), *open, "{who}");
         assert_eq!(told("vault", of_vault), *closed, "{who}");
         assert_eq!(told("nowhere", of_nowhere), Absent, "{who}");

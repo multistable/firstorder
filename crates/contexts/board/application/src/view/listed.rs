@@ -85,7 +85,7 @@ pub async fn list_cards<S: Store, A: Grants<S::Unit>>(
     })
 }
 
-/// What a page that lists no card, and that was asked after none, says.
+/// What a page of a list that holds no card says.
 const NONE: &str = "No open card that the caller may see is among those that were asked for.";
 
 /// Which boards of the policy a list is of.
