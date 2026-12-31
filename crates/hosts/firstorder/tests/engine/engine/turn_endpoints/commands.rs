@@ -60,6 +60,33 @@ impl Program {
         self.both.written(self.seconds, &[words]).await;
     }
 
+    /// Sends every command that the board has for the turn that `claim` hands, once Grace said on its card what the turn may cite: in the list's order but for the move, whose arguments are `to` and which comes last. Returns each command, in the list's order, with the code of its refusal, or `ok`.
+    async fn answers_each(
+        &mut self,
+        claim: &HandedClaim,
+        to: Value,
+    ) -> Vec<(&'static str, String)> {
+        self.told_by_grace(claim.attempt_ref().card).await;
+        let others = Command::NAMES.iter().filter(|name| **name != "move");
+        let mut sent: Vec<Sent> = others
+            .map(|name| (*name, format!("{name}-1"), arguments(name)))
+            .collect();
+        sent.push(("move", "move-1".to_owned(), to));
+        let names: Vec<&str> = sent.iter().map(|(name, ..)| *name).collect();
+        let answers = self.sends(claim, &token_of(claim), sent).await;
+        let codes = names
+            .into_iter()
+            .zip(answers)
+            .map(|(name, (status, answer))| {
+                let code = answer["error"]["code"].as_str().unwrap_or("ok").to_owned();
+                assert_eq!(status == 200, code == "ok", "{name}: {answer}");
+                (name, code)
+            });
+        let codes: BTreeMap<&str, String> = codes.collect();
+        let each = Command::NAMES.iter();
+        each.map(|name| (*name, codes[name].clone())).collect()
+    }
+
     /// Returns how many comments `card` holds.
     async fn comments(&self, card: CardId) -> usize {
         self.both.read(card).await.comments.len()
@@ -165,46 +192,57 @@ fn arguments(name: &str) -> Value {
     }
 }
 
-/// Every command that the board has is taken of a turn by its name, and what answers it is access's table of the turn's kind, and then the board's laws, as the golden file says.
+/// Returns each line of the golden file: a command, and what a build's turn and an investigation's are answered to it.
+fn golden() -> Vec<(&'static str, [&'static str; 2])> {
+    let lines = include_str!("sent.txt").lines();
+    let lines = lines.filter(|line| !line.is_empty() && !line.starts_with('#'));
+    lines
+        .map(|line| {
+            let columns: Vec<&str> = line.split(" | ").collect();
+            let [name, build, investigation] = columns[..] else {
+                panic!("a line of the golden file has not three columns: {line}");
+            };
+            (name, [build, investigation])
+        })
+        .collect()
+}
+
+/// Every command that the board has is taken of a build's turn by its name, and what answers it is access's table of what a build declares, and then the board's laws, as the golden file says.
 ///
-/// Scenario: a pool claims a build of the card 1 and an investigation of the card 2, which stands in intake; and Grace, an owner, comments on each from a page. Each turn sends, by its attempt's token, every command that `wire` names, in its list's order but for the move, which comes last: to a card of its own, one that it makes, or what the command before it made there. The build moves its card to need a person, and the investigation moves its own to wait for its start, citing Grace.
+/// Scenario: a pool claims a build of the card 1, and Grace, an owner, comments on the card from a page. The turn sends, by its attempt's token, every command that `wire` names, in its list's order but for the move, which comes last: to a card of its own, one that it makes, or what the command before it made there. The move is of its card, to need a person.
 ///
 /// Expected behavior:
-/// - each command has one line of the golden file, and is answered to each kind as that line says.
+/// - each command has one line of the golden file, and is answered as that line says of a build.
 #[tokio::test]
-async fn each_command_of_a_turn_is_answered_by_its_kind_as_the_golden_file_says() {
-    let (mut program, claims) = of_each_kind().await;
-    let moves = [
-        json!({ "to": "needs_person" }),
-        json!({ "to": "waiting_to_start", "cites": id(1) }),
-    ];
+async fn each_command_of_a_build_is_answered_as_the_golden_file_says() {
+    let (mut program, [claim, _]) = of_each_kind().await;
 
-    let mut answered: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for (claim, r#move) in claims.iter().zip(moves) {
-        program.told_by_grace(claim.attempt_ref().card).await;
-        let others = Command::NAMES.iter().filter(|name| **name != "move");
-        let mut sent: Vec<Sent> = others
-            .map(|name| (*name, format!("{name}-1"), arguments(name)))
-            .collect();
-        sent.push(("move", "move-1".to_owned(), r#move));
-        let names: Vec<&str> = sent.iter().map(|(name, ..)| *name).collect();
-        let answers = program.sends(claim, &token_of(claim), sent).await;
-        for (name, (status, answer)) in names.into_iter().zip(answers) {
-            let code = answer["error"]["code"].as_str().unwrap_or("ok").to_owned();
-            assert_eq!(status == 200, code == "ok", "{name}: {answer}");
-            answered.entry(name).or_default().push(code);
-        }
-    }
+    let to = json!({ "to": "needs_person" });
+    let answered = program.answers_each(&claim, to).await;
     program.both.remove().await;
 
-    let lines = Command::NAMES
-        .iter()
-        .map(|name| format!("{name} | {}", answered[name].join(" | ")));
-    let golden = include_str!("sent.txt").lines();
-    let golden: Vec<&str> = golden
-        .filter(|line| !line.is_empty() && !line.starts_with('#'))
-        .collect();
-    assert_eq!(lines.collect::<Vec<_>>(), golden);
+    let golden = golden().into_iter();
+    let golden = golden.map(|(name, [build, _])| (name, build.to_owned()));
+    assert_eq!(answered, golden.collect::<Vec<_>>());
+}
+
+/// Every command that the board has is taken of an investigation's turn by its name, and what answers it is access's table of what an investigation declares, and then the board's laws, as the golden file says.
+///
+/// Scenario: a pool claims an investigation of the card 2, which stands in intake, and Grace, an owner, comments on the card from a page. The turn sends every command as a build's does in the test before this one. The move is of its card, to wait for its start, and cites Grace.
+///
+/// Expected behavior:
+/// - each command has one line of the golden file, and is answered as that line says of an investigation.
+#[tokio::test]
+async fn each_command_of_an_investigation_is_answered_as_the_golden_file_says() {
+    let (mut program, [_, claim]) = of_each_kind().await;
+
+    let to = json!({ "to": "waiting_to_start", "cites": id(1) });
+    let answered = program.answers_each(&claim, to).await;
+    program.both.remove().await;
+
+    let golden = golden().into_iter();
+    let golden = golden.map(|(name, [_, investigation])| (name, investigation.to_owned()));
+    assert_eq!(answered, golden.collect::<Vec<_>>());
 }
 
 /// A build is told no private word that an investigation wrote on its card, and an investigation is told its own kind's: each kind's turns are an actor of their own.
