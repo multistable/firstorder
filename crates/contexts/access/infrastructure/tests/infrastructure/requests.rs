@@ -76,6 +76,19 @@ async fn an_ended_request_of_another_organisation_stays_as_the_migrations_databa
     empty.remove().await.unwrap();
 }
 
+/// An organisation that keeps a request takes a hundred of its ended ones away at the most.
+///
+/// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists.
+#[tokio::test]
+async fn a_hundred_ended_requests_go_at_the_most_as_the_next_is_kept() {
+    let empty = Empty::create_as(DatabaseRole::Callers).await.unwrap();
+    suite::a_hundred_ended_requests_go_at_the_most_as_the_next_is_kept(&empty).await;
+    empty.remove().await.unwrap();
+}
+
 /// Whoever asks to sign in waits for no return of a request that has ended.
 ///
 /// Scenario: the suite's clause of that name, on an empty database of access's shape, with the store run as the callers' database role.

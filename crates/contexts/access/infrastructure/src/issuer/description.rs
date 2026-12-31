@@ -36,34 +36,40 @@ struct Described {
 }
 
 impl Description {
-    /// Reads `body`, what the well-known address of `issuer` answered; none where it is no description, where it is one of an issuer whose name differs by a character, or where an address that it gives is not [`safe`].
+    /// Reads `body`, what the well-known address of `issuer` answered; none where it is no description, where it is one of an issuer whose name differs by a character, or where an address that it gives is not [`safe_address`].
     pub(super) fn read(body: &[u8], issuer: &sign_in::Issuer) -> Option<Self> {
         let described: Described = serde_json::from_slice(body).ok()?;
         if described.issuer != issuer.as_str() {
             return None;
         }
         Some(Self {
-            sign_in: safe(&described.authorization_endpoint)?,
-            exchange: safe(&described.token_endpoint)?,
-            keys: safe(&described.jwks_uri)?,
+            sign_in: safe_address(&described.authorization_endpoint)?,
+            exchange: safe_address(&described.token_endpoint)?,
+            keys: safe_address(&described.jwks_uri)?,
         })
     }
 }
 
-/// Returns the well-known address of `issuer`: its name, without the `/` that ends it where one does, and the path that each issuer describes itself at; none where that is not [`safe`], and none where the name has a query or a fragment, which an issuer's has not: the path would be a part of either, and what is asked another address.
+/// Returns the well-known address of `issuer`: its name, without the `/` that ends it where one does, and the path that each issuer describes itself at; none where that is not [`safe_address`], and none where the name has a query or a fragment, which an issuer's has not: the path would be a part of either, and what is asked another address.
 pub(super) fn well_known(issuer: &sign_in::Issuer) -> Option<Uri> {
     let name = issuer.as_str();
-    if name.contains(['?', '#']) {
+    if name.contains('?') {
         return None;
     }
-    safe(&format!(
+    safe_address(&format!(
         "{}{WELL_KNOWN}",
         name.strip_suffix('/').unwrap_or(name)
     ))
 }
 
-/// Returns the address `address`, where what is sent to it is read by its server alone: it is of `https`, or of `http` at a loopback address, written as an address, where an issuer that a person tries the program with may stand. None where it is neither, or is no address; and none where it is of `http` at a name, though it be `localhost`, since a resolver may answer a name with another machine's address.
-fn safe(address: &str) -> Option<Uri> {
+/// Returns the address `address`, where what is sent to it is read by its server alone, and so may be a person's code or cookie: it is of `https`, or of `http` at a loopback address, written as an address, where an issuer that a person tries the program with may stand. None where it is neither, or is no address; and none where it is of `http` at a name, though it be `localhost`, since a resolver may answer a name with another machine's address. An address with a fragment is none either, since a fragment is never sent, and the type that an address is read into would drop it and say nothing.
+///
+/// It is the one reader of such an address: of those that an issuer's description gives, and of the program's own, which its caller gives an issuer to send a browser back to.
+#[must_use]
+pub fn safe_address(address: &str) -> Option<Uri> {
+    if address.contains('#') {
+        return None;
+    }
     let address: Uri = address.parse().ok()?;
     let loopback = address
         .host()?

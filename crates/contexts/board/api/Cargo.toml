@@ -18,8 +18,6 @@ axum = { version = "0.8.9", default-features = false, features = ["http1", "toki
 board-application.workspace = true
 # What every endpoint reads of a request, and answers, alike.
 firstorder-http.workspace = true
-# A value of a query that is a text, read from the form that an address writes it in.
-percent-encoding = { version = "2.3.2", default-features = false, features = ["std"] }
 # What the path of an endpoint names.
 serde = { version = "1.0.228", default-features = false, features = ["std"] }
 wire.workspace = true
