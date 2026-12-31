@@ -12,7 +12,7 @@ use super::check::{Hold, check};
 use crate::failure::Failure;
 use crate::pool::{AttemptBearer, renewed};
 
-/// Takes `call`, a report of the attempt that `bearer` is of, as [`TurnCalls::report`](super::TurnCalls::report) says. What it says that the turn does is dropped where it holds a credential, as [`leaks`] tells one: the rest is kept, what an earlier report said that the turn does stands, and the answer is the same, since a turn stops for nothing that it was told of its words.
+/// Takes `call`, a report of the attempt that `bearer` is of, as [`TurnCalls::report`](super::TurnCalls::report) says. What it says that the turn does is dropped where it holds a credential, as [`leaks`] tells one: the rest is kept, what an earlier report said that the turn does stands, and the answer is the same, so that no turn stops for its agent's words.
 ///
 /// # Errors
 ///
