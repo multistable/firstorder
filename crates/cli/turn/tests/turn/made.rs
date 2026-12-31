@@ -150,24 +150,25 @@ impl Outside for InMemory {
     }
 
     fn wait(&self, long: Duration) -> Waited {
-        let calls = self.calls().len();
-        if matches!(self.comes, Some(Comes::AskedInCall(n)) if n == calls) {
-            return Waited::AskedToEnd;
-        }
+        let (calls, wait) = (self.calls().len(), self.waits.borrow().len() + 1);
+        let (asked, set) = match self.comes {
+            Some(Comes::AskedInCall(n)) if n == calls => return Waited::AskedToEnd,
+            Some(Comes::AskedInWait(n)) => (n == wait, None),
+            Some(Comes::ClockAt(n, time)) => (false, (n == wait).then_some(time)),
+            Some(Comes::AskedInCall(_)) | None => (false, None),
+        };
         if long.is_zero() {
             return Waited::Through;
         }
         let seconds = long.as_secs();
         self.waits.borrow_mut().push(seconds);
-        let wait = self.waits.borrow().len();
+        if asked {
+            return Waited::AskedToEnd;
+        }
         let Moment { time, ran } = self.now.get();
-        let time = match self.comes {
-            Some(Comes::AskedInWait(n)) if n == wait => return Waited::AskedToEnd,
-            Some(Comes::ClockAt(n, time)) if n == wait => time,
-            Some(_) | None => time.plus_seconds(u32::try_from(seconds).unwrap()),
-        };
+        let went = || time.plus_seconds(u32::try_from(seconds).unwrap());
         self.now.set(Moment {
-            time,
+            time: set.unwrap_or_else(went),
             ran: ran + long,
         });
         Waited::Through
