@@ -10,11 +10,18 @@ pub(super) const BAD_KEY: &str = "Send the command with a key of its own, of 1 t
 /// The fix of a command that names a thing that is not there, or that its turn does not see.
 const NOT_THERE: &str = "Read the turn's card, name what it holds by the id that it has there, or what the refusal's sentence asks for, and send the command again under a new key.";
 
+/// The fix of `bad_ref`, whose sentence asks, of an `attach`, for a file that no turn can store: nothing stores one yet.
+const BAD_REF: &str = "Send no `attach`: no file can be attached yet, since nothing stores its bytes. Of any other command, read the turn's card, name what the refusal's sentence asks for by the id that it has there, and send the command again under a new key.";
+
 /// The fix of a command that no turn of its kind sends as it stands.
 const NOT_THE_TURNS: &str = "Leave it: the same command from a turn of this kind is refused again. Where the work needs it done, put an ask to a person on the card, once, and go on with what does not wait for it.";
 
 /// The fix of a command that cites words that do not serve.
 const CITED: &str = "Cite a comment of the turn's card that a person wrote who may do this themselves, and send the command again under a new key; where the card holds none, put an ask to a person.";
+
+/// The fix of `not_citable`, which no other words mend: the move takes no citation.
+const NOT_CITABLE: &str =
+    "Send the move with no `cites`, under a new key: no one's words are cited for it.";
 
 /// The fix of a command that changes nothing, or makes a thing anew.
 const THERE_ALREADY: &str = "Send nothing where the card holds what was asked already, as a read of it shows; where the command makes a thing of an id that exists, make a new id for it, and send the command again under a new key.";
@@ -63,8 +70,8 @@ const fn known(code: Code) -> &'static str {
         | Code::NoAsk
         | Code::NoLink
         | Code::NoTag
-        | Code::NoCheck
-        | Code::BadRef => NOT_THERE,
+        | Code::NoCheck => NOT_THERE,
+        Code::BadRef => BAD_REF,
         Code::PersonOnly
         | Code::PersonColumn
         | Code::PlatformColumn
@@ -74,8 +81,8 @@ const fn known(code: Code) -> &'static str {
         | Code::NotPermitted
         | Code::ReopenWindow
         | Code::NeverWaivable => NOT_THE_TURNS,
+        Code::NotCitable => NOT_CITABLE,
         Code::NotOnCard
-        | Code::NotCitable
         | Code::NotAPerson
         | Code::NotTheReporter
         | Code::NotAnEngineer

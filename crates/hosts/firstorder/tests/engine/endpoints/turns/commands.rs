@@ -77,11 +77,16 @@ async fn each_command_of_a_turn_is_handed_on_whole() {
 }
 
 /// A code by which the board refuses a command, for each thing that a turn may do about one, with the status of its answer and how the fix opens.
-const FIXES: [(Code, u16, &str); 17] = [
+const FIXES: [(Code, u16, &str); 19] = [
     (
         Code::NoComment,
         404,
         "Read the turn's card, name what it holds",
+    ),
+    (
+        Code::BadRef,
+        422,
+        "Send no `attach`: no file can be attached yet",
     ),
     (
         Code::NotPermitted,
@@ -97,6 +102,11 @@ const FIXES: [(Code, u16, &str); 17] = [
         Code::NotOnCard,
         422,
         "Cite a comment of the turn's card that a person wrote",
+    ),
+    (
+        Code::NotCitable,
+        422,
+        "Send the move with no `cites`, under a new key",
     ),
     (
         Code::Duplicate,
