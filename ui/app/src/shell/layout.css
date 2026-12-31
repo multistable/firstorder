@@ -8,8 +8,7 @@ body {
   margin: 0;
 }
 
-/* a page's body under the bar, the grid of three that a desk lays it out in, and a head whose two ends
-   stand apart */
+/* a page's body under the bar, and the grid of three that a desk lays it out in */
 .sheet {
   display: flex;
   flex-direction: column;
@@ -27,11 +26,4 @@ body {
 }
 [data-size="phone"] .grid {
   grid-template-columns: minmax(0, 1fr);
-}
-.head {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-12);
-  min-width: 0;
 }

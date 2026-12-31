@@ -42,6 +42,13 @@ export function keysIn(part: ReactNode, name: string): (string | null)[] {
     : [];
 }
 
+/** Returns, for each element of a class that a part draws, whether it is given something to do as it comes, which in the kit is to take the focus. */
+export function focusedIn(part: ReactNode, name: string): boolean[] {
+  return drawn(part)
+    .filter(({ props }) => props["className"] === name)
+    .map(({ props }) => props["ref"] !== undefined);
+}
+
 /** Returns the words on every press of a part, in their order. */
 export function pressesOf(part: ReactNode): string[] {
   return drawn(part)
