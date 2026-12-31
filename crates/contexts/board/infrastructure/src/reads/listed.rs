@@ -12,6 +12,7 @@ use serde_json::{Value, json};
 use uuid::Uuid;
 use wire::board::{ActorId, BoardId, CardFilter, CardId, CardType, Seq, TagId};
 
+use super::reader::{Reader, of_reader};
 use super::snapshot;
 use crate::failures::{of, read};
 use crate::lines::{FoldedCard, number, seq, time};
@@ -115,31 +116,26 @@ pub(super) async fn kept(
     Ok(rows.into_iter().map(|row| (row.id, row)).collect())
 }
 
-/// Asks what `$then` says of `narrowed`, the open cards of `$given` that their reader reads and that its filter leaves, whatever their role, each as a row of `$row`, with `$more` for the parameters past the narrowing's ten. It is the one place that says which cards a list holds: the page's statement and the counts' are both made here, so that neither narrows by a rule that the other lacks. A row whose `since` microseconds count no instant for, which no unit writes and a replay names, is in neither, and fails neither. The boards that a reader reads whole, and their own cards, are each asked for only where they have some: so a list for one who reads its boards whole is answered from an index that holds neither a reporter nor an owner, and one for a guest reads no index for boards that they do not read, where Postgres would take any for what no row meets.
+/// Asks what `$then` says of `narrowed`, the open cards of `$given` that their reader reads, by [`of_reader`], and that its filter leaves, whatever their role, each as a row of `$row`, with `$more` for the parameters past the narrowing's ten. It is the one place that says which cards a list holds: the page's statement and the counts' are both made here, so that neither narrows by a rule that the other lacks. A row whose `since` microseconds count no instant for, which no unit writes and a replay names, is in neither, and fails neither.
 macro_rules! of_narrowed {
     ($row:ident, $then:literal, $given:expr $(, $more:expr)*) => {
-        sqlx::query_as!(
+        of_reader!(
             $row,
             "WITH narrowed AS (
                 SELECT id, board, number, revision, created, title, type, role, since, holder,
                     owner, reporter, engineer, tags
                 FROM cards
-                WHERE org = $1 AND open
+                WHERE ",
+            ["
+                    AND open
                     AND isfinite(since) AND since < timestamptz '294247-01-01 00:00:00+00'
-                    AND ((cardinality($2::text[]) > 0 AND board = ANY($2))
-                        OR (cardinality($3::text[]) > 0 AND board = ANY($3) AND reporter = $5)
-                        OR (cardinality($4::text[]) > 0 AND board = ANY($4) AND owner = $5))
                     AND ($6::text IS NULL OR board = $6)
                     AND ($7::uuid IS NULL OR owner = $7)
                     AND ($8::text IS NULL OR holder = $8)
                     AND ($9::text IS NULL OR $9 = ANY(tags))
                     AND ($10::text IS NULL OR type = $10)
-            )" + $then,
-            $given.org,
-            &$given.whole,
-            &$given.reported,
-            &$given.owned,
-            $given.actor,
+            )", $then],
+            $given.reader,
             $given.board,
             $given.owner,
             $given.holder,
@@ -152,16 +148,8 @@ macro_rules! of_narrowed {
 
 /// What [`of_narrowed`] narrows by, each as a column holds it.
 struct Narrowing<'a> {
-    /// The organisation.
-    org: &'a str,
-    /// The boards that the reader reads whole.
-    whole: Vec<String>,
-    /// The boards of which they read what they reported.
-    reported: Vec<String>,
-    /// The boards of which they read what they own.
-    owned: Vec<String>,
-    /// Who they are.
-    actor: Uuid,
+    /// Whoever the list is for.
+    reader: Reader<'a>,
     /// The one board asked for.
     board: Option<&'a str>,
     /// The owner asked for.
@@ -185,15 +173,10 @@ impl<'a> Narrowing<'a> {
             tag,
             r#type,
         } = filter;
-        let texts = |boards: &[BoardId]| boards.iter().map(BoardId::to_string).collect();
         let holder = holder.as_ref().map(serde_json::to_string);
         let card_type = r#type.as_ref().map(serde_json::to_string);
         Ok(Self {
-            org,
-            whole: texts(&reader.whole),
-            reported: texts(&reader.reported),
-            owned: texts(&reader.owned),
-            actor: reader.actor.as_uuid(),
+            reader: Reader::of(org, reader),
             board: board.as_ref().map(BoardId::as_str),
             owner: owner.map(ActorId::as_uuid),
             holder: holder.transpose().map_err(|_| unwritten())?,

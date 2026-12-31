@@ -9,16 +9,17 @@ use pg::{Bound, Transaction};
 use uuid::Uuid;
 use wire::board::{BoardId, CardId, CardType, Seq};
 
+use super::reader::{Reader, of_reader};
 use super::{fed, last, snapshot};
 use crate::failures::{of, read};
 use crate::lines::{Row, number};
 
-/// Asks what `$then` says of `waiting`, the asks of the list that `$given` names, each as a row of `$row`, with `$more` for the parameters past the narrowing's six: of the open cards of the organisation that their reader reads and that hold an ask that is not settled, those of one card where it is named, and else those that wait for the reader. It is the one place that says which asks a list holds: the total, the boards and the page are all made here, so that none counts what another lacks.
+/// Asks what `$then` says of `waiting`, the asks of the list for `$reader`, each as a row of `$row`, with `$more` for the parameters past the reader's five and `$card`: of the open cards of the organisation that they read, by [`of_reader`], and that hold an ask that is not settled, those of `$card` where it is one, and else those that wait for the reader. It is the one place that says which asks a list holds: the total, the boards and the page are all made here, so that none counts what another lacks.
 ///
 /// The cards are found by the index of those that hold an ask, whose condition is written here as it is there. The time of each ask is looked up by its line's number alone: a plain join would be planned as one over the organisation's whole log, since Postgres takes each card to hold a hundred asks, and a subquery with a limit is asked once of each. An ask whose line has a time that microseconds count no instant for, which no unit writes, is in no list, and fails none.
 macro_rules! of_waiting {
-    ($row:ident, $then:literal, $given:expr $(, $more:expr)*) => {
-        sqlx::query_as!(
+    ($row:ident, $then:literal, $reader:expr, $card:expr $(, $more:expr)*) => {
+        of_reader!(
             $row,
             "WITH waiting AS (
                 SELECT cards.id, cards.board, cards.number, cards.revision, cards.title,
@@ -30,41 +31,18 @@ macro_rules! of_waiting {
                     WHERE events.org = $1 AND events.seq = (ask.kept ->> 'line')::bigint
                     LIMIT 1
                 ) AS put
-                WHERE cards.org = $1 AND cards.open AND cards.asks <> '[]'
-                    AND (cards.board = ANY($2)
-                        OR (cardinality($3::text[]) > 0 AND cards.board = ANY($3)
-                            AND cards.reporter = $5)
-                        OR (cardinality($4::text[]) > 0 AND cards.board = ANY($4)
-                            AND cards.owner = $5))
+                WHERE ",
+            ["
+                    AND cards.open AND cards.asks <> '[]'
                     AND (cards.id = $6
                         OR ($6::uuid IS NULL AND ask.kept -> 'for' ? ($5::uuid)::text))
                     AND isfinite(put.at) AND put.at < timestamptz '294247-01-01 00:00:00+00'
-            )" + $then,
-            $given.org,
-            &$given.whole,
-            &$given.reported,
-            &$given.owned,
-            $given.actor,
-            $given.card
+            )", $then],
+            $reader,
+            $card
             $(, $more)*
         )
     };
-}
-
-/// What [`of_waiting`] narrows by, each as a column holds it.
-struct Narrowing<'a> {
-    /// The organisation.
-    org: &'a str,
-    /// The boards that the reader reads whole.
-    whole: Vec<String>,
-    /// The boards of which they read what they reported.
-    reported: Vec<String>,
-    /// The boards of which they read what they own.
-    owned: Vec<String>,
-    /// Who they are.
-    actor: Uuid,
-    /// The one card asked for.
-    card: Option<Uuid>,
 }
 
 /// How many asks a list holds and the boards that hold them, as its statement answers them.
@@ -105,22 +83,16 @@ pub(crate) async fn asks(
     (after, limit): (Option<Seq>, NonZeroU16),
 ) -> Result<ListedAsks, Failure> {
     let org = database.key().as_str();
-    let texts = |boards: &[BoardId]| boards.iter().map(BoardId::to_string).collect();
-    let given = Narrowing {
-        org,
-        whole: texts(&reader.whole),
-        reported: texts(&reader.reported),
-        owned: texts(&reader.owned),
-        actor: reader.actor.as_uuid(),
-        card: card.map(CardId::as_uuid),
-    };
+    let reader = Reader::of(org, reader);
+    let card = card.map(CardId::as_uuid);
     let mut reading = snapshot(database).await?;
     let whole = of_waiting!(
         Whole,
         r#" SELECT count(*) AS "total!",
                 coalesce(array_agg(DISTINCT board), ARRAY[]::text[]) AS "boards!"
             FROM waiting"#,
-        given
+        reader,
+        card
     )
     .fetch_one(reading.connection())
     .await
@@ -133,7 +105,8 @@ pub(crate) async fn asks(
                 OR (at, line) > ((SELECT events.at FROM events
                     WHERE events.org = $1 AND events.seq = $7), $7)
             ORDER BY at, line LIMIT $8"#,
-        given,
+        reader,
+        card,
         after.map(i64::from),
         i64::from(limit.get())
     )

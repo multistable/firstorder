@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row, what a list tells of the card and which of its asks wait among it (`listed`), and with its links, in `chain`, a run of lines for the check of the log's chain, in `page`, a page of lines, each with its board, in `listed`, a page of a list of cards, and, in `asked`, one of a list of asks, neither of which folds any. Each that folds a card's lines folds them as a unit's lock does, by one function.
+//! The reads that need no unit, each on a connection of its own and in the organisation that the store's database is bound to: a card, by its id or by its board and number, the feed, a replay of the organisation's whole log, which compares each card's fold with its row, what a list tells of the card and which of its asks wait among it (`listed`), and with its links, in `chain`, a run of lines for the check of the log's chain, in `page`, a page of lines, each with its board, in `listed`, a page of a list of cards, and, in `asked`, one of a list of asks, neither of which folds any; and in `reader`, which cards whoever either is for reads. Each that folds a card's lines folds them as a unit's lock does, by one function.
 
 mod asked;
 mod chain;
 mod listed;
 mod page;
+mod reader;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
