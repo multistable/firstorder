@@ -57,7 +57,7 @@ const NO_ENDPOINT: &str = "No endpoint of the board's refuses with this code tod
 pub(crate) const BAD_KEY: &str = "Send the command with a key of its own, of 1 to 255 characters of visible ASCII, and the same key again only with the same command.";
 
 /// The fix of a refusal that only a person's own session may lift, which a browser that they signed in from has and no token is.
-const A_PERSON: &str = "Leave it to a person, in a session of their own: no token that this door reads is one, and a laptop's, the owner's own among them, is an agent's session. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";
+pub(crate) const A_PERSON: &str = "Leave it to a person, who does it signed in from a browser, by an address of their own, where the program knows its public address: no token that this door reads is such a session, and a laptop's, the owner's own among them, is an agent's.";
 
 /// The fix of `no_comment`.
 const NO_COMMENT: &str = "Name a comment that the card holds, by an id that its card view lists under `comments`, and send the command again under a new key.";

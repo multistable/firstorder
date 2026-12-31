@@ -102,7 +102,7 @@ async fn a_persons_own_act_is_done_from_a_page_and_refused_to_their_laptop() {
     );
 }
 
-/// Has `browser` ask `cell` for the cards of `acme`, for its feed and for its settings, and send what would create a card with a body that is no JSON, each in every way that no page of the program's own does; and returns what each is answered.
+/// Has `browser` ask `cell` for the cards of `acme`, for its feed and for its settings, and send what would create a card with a body that is no JSON, each in six ways that no page of the program's own does; and returns what each is answered. The six are the site `cross-site`, and the site `same-site`, each beside the program's own address; another address alone; neither a site nor an address; and the site `same-origin`, and the program's own address, each said twice. The site `none`, which a browser says of an address that its person types, is judged in the crate `http`'s `browser.rs`.
 fn from_elsewhere(browser: &mut Browser, cell: &Cell) -> Vec<Answered> {
     let origin = ("Origin", PUBLIC);
     let cards = cards_of("acme");
