@@ -102,14 +102,14 @@ pub enum Told {
         /// The card.
         card: CardId,
     },
-    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them, or the look there for the offers (of an attempt) that no engine signed did: told each time. The other organisations' portions and looks went on, and the next beat tries again.
+    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them, or the look there for the offers (of an attempt) that no engine signed did: told each time, but a look's where the read of which organisations have work then fails, which is told alone. The other organisations' portions and looks went on, and the next beat tries again.
     NotWorked {
         /// The organisation.
         organisation: OrganisationId,
         /// The failure.
         failure: Failure,
     },
-    /// The beat failed, as given, before any organisation's portion or look, or as it renewed its lease, after which it took up nothing more: told each time, and the next beat tries again.
+    /// The beat failed, as given, before any organisation's portion, or as it renewed its lease, after which it took up nothing more: told each time, and the next beat tries again.
     Failed(Failure),
     /// An effect that the organisation's card owes was not performed: told each time. The card is due as it was.
     NotPerformed {
