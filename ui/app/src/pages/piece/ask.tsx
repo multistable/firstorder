@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 // What waits for the reader of a piece's page: the agent's question, the brief to accept, or a piece
 // that the platform stopped; and the second step of Close.
-import { Button, type ButtonLook, Preview, PreviewActs } from "firstorder-kit/action";
+import { Button, Preview, PreviewActs } from "firstorder-kit/action";
 import { Ask, Asks } from "firstorder-kit/ask";
 import { LabelledLines } from "firstorder-kit/field";
 import type { ReactNode } from "react";
 
 import { RefusedAt, takes, turns, writes } from "../../shell/holding.tsx";
+import type { Answer } from "../../shell/port.ts";
 import { between } from "../../shell/when.ts";
 import { BUTTONS, type Drawn } from "./drawn.ts";
 
@@ -17,13 +18,6 @@ interface Waiting {
   readonly since: string;
   readonly says: string;
   readonly answers: readonly Answer[];
-}
-
-/** An answer: the word on its press, its look and what the press does. The recommended one is drawn as the person's own. */
-interface Answer {
-  readonly word: string;
-  readonly look: ButtonLook;
-  readonly press: () => void;
 }
 
 /** Returns what waits for the reader, or nothing. */
