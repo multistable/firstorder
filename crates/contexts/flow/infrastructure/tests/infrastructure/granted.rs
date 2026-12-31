@@ -4,18 +4,26 @@
 use pg::TestDatabase;
 
 /// What the flow's migrations grant to anyone but the tables' owner, each a database role, a table or a sequence, and a privilege, in their order: what each call of the store needs, and the front's read of the fleet's row, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 49] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 53] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order; `keep_listed`, which finds each attempt; and
-    // `share_attempt` and `work_order`, which read one.
+    // `share_attempt`, `lock_attempt`, `keep_report` and `work_order`, which read one.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
-    // `keep_claim` and `keep_listed`, which keep when a claim was last heard of.
+    // `keep_report`, which keeps what a turn does now, and when it said so.
+    (TestDatabase::ROLES.callers, "attempts.doing", "UPDATE"),
+    (TestDatabase::ROLES.callers, "attempts.doing_at", "UPDATE"),
+    // `keep_claim`, `keep_listed` and `keep_report`, which keep when a claim was last heard
+    // of.
     (TestDatabase::ROLES.callers, "attempts.heard_at", "UPDATE"),
     // `keep_listed`, which keeps that a call listed an attempt.
     (TestDatabase::ROLES.callers, "attempts.listed", "UPDATE"),
     // `keep_claim`, which names the runner that claimed an attempt; and the locks of
-    // `lock_claims`, `lock_offers` and `share_attempt`, which ask one of the three.
+    // `lock_claims`, `lock_offers`, `share_attempt` and `lock_attempt`, which ask one of the
+    // seven.
     (TestDatabase::ROLES.callers, "attempts.runner", "UPDATE"),
+    // `keep_report`, which keeps what an attempt has spent, and when it reported first.
+    (TestDatabase::ROLES.callers, "attempts.spend", "UPDATE"),
+    (TestDatabase::ROLES.callers, "attempts.started_at", "UPDATE"),
     // The front's read of how many of the engine's beats failed, `read` of `PostgresFleet`,
     // which is no call of a port.
     (TestDatabase::ROLES.callers, "fleet.failed_beats", "SELECT"),

@@ -68,7 +68,7 @@ async fn an_attempt_that_stopped_unasked_is_lost_and_its_turn_goes_on_with_the_n
 ///
 /// Expected behavior:
 /// - each claim lapsed;
-/// - the first card's turn ends, completed, at $0.50, and names its card's last line;
+/// - the first card's turn ends, completed, at $0.50, and names the line of its start;
 /// - the second card's attempt is lost, lapsed, with $0.50, and its turn's attempt 2 is offered.
 #[tokio::test]
 async fn an_attempt_whose_claim_lapsed_ends_its_turn_as_it_says_and_is_lost_lapsed_where_it_stopped()
@@ -76,6 +76,7 @@ async fn an_attempt_whose_claim_lapsed_ends_its_turn_as_it_says_and_is_lost_laps
     let mut program = Program::begun().await;
     let (first, second) = (program.waiting().await, program.waiting().await);
     program.advances(first).await;
+    let start = program.both.last_line(1).await;
     program.advances(second).await;
     program.claims(&[]).await;
     program.takes_all().await;
@@ -85,7 +86,6 @@ async fn an_attempt_whose_claim_lapsed_ends_its_turn_as_it_says_and_is_lost_laps
         program.advances(first).await,
         program.advances(second).await,
     ];
-    let last = program.both.last_line(1).await;
     program.both.ends(1, 1, Ending::Completed).await;
     let completed = program.takes(first).await;
     program.both.ends(2, 1, Ending::Stopped).await;
@@ -95,7 +95,7 @@ async fn an_attempt_whose_claim_lapsed_ends_its_turn_as_it_says_and_is_lost_laps
 
     let each = [1, 2].map(|n| Advanced::Turned(Turned::Lapsed(reference(n, 1))));
     assert_eq!(lapsed, each);
-    assert_eq!(completed, [over(1, Ending::Completed, 50, last)]);
+    assert_eq!(completed, [over(1, Ending::Completed, 50, start)]);
     assert_eq!(stopped, [lost(1, Loss::Lapsed)]);
     assert_eq!(next, Advanced::Turned(Turned::Offered(reference(2, 2))));
 }

@@ -68,23 +68,24 @@ pub fn heard_line(turn: &Turn, heard: AttemptStarted) -> Option<AttemptStarted> 
     }
 }
 
-/// Returns the line that `told`, the word of what ran an attempt that it has ended, writes, where `turn` runs that attempt; `kept` is the card's attempt as the store keeps it, where it keeps that one, and `last` is the card's last line (of the log).
+/// Returns the line that `told`, the word of what ran an attempt that it has ended, writes, where `turn` runs that attempt; `kept` is the card's attempt as the store keeps it, where it keeps that one, and `given` is the last line (of the log) that the program gave the attempt.
 ///
-/// A turn whose work is done ends `completed`, stopping or not, and names what its session read, which is never past `last`: a session that had read further would hear no news of the lines between. A stopping turn ends `stopped` in every other way. A going one ends as `told` says, past its limit and in a way that the program does not know too, but in two ways, by which the attempt is lost, and its turn goes on or ends as [`lost_line`] says. One is that it stopped, though its turn was not asked to: an attempt whose claim lapsed was asked to go by that, so it is lost `lapsed`; one that nothing asked is lost `crashed`, which counts, since a turn that ends `stopped` is owed again at once, and one that stops of itself would be begun without end. The other is that it says that it was `lost`, which is the program's word alone, said of a turn's fourth counted loss: it is lost `crashed`, its claim lapsed or not.
+/// What the attempt had spent is the greater of what `told` says and what its last report said, as [`KeptAttempt::grown`] says. A turn whose work is done ends `completed`, stopping or not, and names what its session read, which is never past `given`: a session that had read further would hear no news of the lines between. A stopping turn ends `stopped` in every other way. A going one ends as `told` says, past its limit and in a way that the program does not know too, but in two ways, by which the attempt is lost, and its turn goes on or ends as [`lost_line`] says. One is that it stopped, though its turn was not asked to: an attempt whose claim lapsed was asked to go by that, so it is lost `lapsed`; one that nothing asked is lost `crashed`, which counts, since a turn that ends `stopped` is owed again at once, and one that stops of itself would be begun without end. The other is that it says that it was `lost`, which is the program's word alone, said of a turn's fourth counted loss: it is lost `crashed`, its claim lapsed or not.
 #[must_use]
 pub fn ended_line(
     turn: &Turn,
     told: &EndedArrival,
     kept: Option<&KeptAttempt>,
-    last: Option<Seq>,
+    given: Option<Seq>,
 ) -> Option<GoneLine> {
     let running = runs(turn, told.turn, told.attempt)?;
-    let spend = Some(told.spend.clone());
+    let spend = kept.map_or_else(|| told.spend.clone(), |kept| kept.grown(&told.spend));
+    let spend = Some(spend);
     let loss_of = |how, spend| lost_line(turn, told.turn, told.attempt, Open::Known(how), spend);
     let (how, read_through) = match (&told.how, running.phase) {
         // None where `told` names no line, since none is the least.
         (Open::Known(Ending::Completed), Phase::Going | Phase::Stopping) => {
-            (told.how.clone(), told.read_through.min(last))
+            (told.how.clone(), told.read_through.min(given))
         }
         (Open::Known(Ending::Stopped), Phase::Going) => return loss_of(unasked(kept), spend),
         (Open::Known(Ending::Lost), Phase::Going) => return loss_of(Loss::Crashed, spend),
