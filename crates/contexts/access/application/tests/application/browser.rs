@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! A browser signed in: a request asked, and returned once, whatever the return came to; and the sign-in of whoever was admitted for it, held to the organisation that is asked, and known until it is signed out of or its member is unbound. Each person signs in here through the use cases alone, by the database's clock where a sign-in is looked for, so that no test makes an answer that they did not give.
 
+mod opened;
 mod returning;
 
 use access_domain::sign_in::Request;

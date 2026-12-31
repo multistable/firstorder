@@ -4,12 +4,13 @@
 use std::collections::BTreeSet;
 
 use access_application::{
-    Away, Failure, IssuerRefused, NotAdmitted, NotExchanged, NotProven, NotReturned, NotSignedIn,
-    Untrusted,
+    Away, Failure, IssuerRefused, NotAdmitted, NotExchanged, NotOpened, NotProven, NotReturned,
+    NotSignedIn, Untrusted,
 };
 use serde_json::json;
 
 use crate::ALL;
+use crate::opened::Unopened;
 use crate::told::{Case, Told};
 use crate::why::{NotBack, NotBegun};
 
@@ -24,6 +25,11 @@ fn begun<const N: usize>(why: [NotBegun; N]) -> Vec<Case> {
     why.map(|why| why.case()).to_vec()
 }
 
+/// Returns the cases of `why`, those of whoever showed a code at `up`.
+fn shown<const N: usize>(why: [Unopened; N]) -> Vec<Case> {
+    why.map(|why| why.case()).to_vec()
+}
+
 /// Returns the cases of `why`, those of a browser that came back.
 fn back<const N: usize>(why: [NotBack; N]) -> Vec<Case> {
     why.map(|why| why.case()).to_vec()
@@ -31,12 +37,12 @@ fn back<const N: usize>(why: [NotBack; N]) -> Vec<Case> {
 
 /// A person is told one thing for every case of one kind, so that nobody learns from it which judgement refused them, who is a member or which organisations there are; and the program's log has a word of its own for each case.
 ///
-/// Scenario: what a person is told, and the word of the log, are asked for of each case: the id and the code that read as none; each way in which a return is not a request's own, in which its address does not read, in which the issuer refuses the code, gives a token that is not believed or signs nobody in, and in which a token is not for the request; each way in which nobody is admitted; an issuer that is away, as a request begins and as a code is exchanged, and one that refuses the program; a store that did not answer; and a store, or a system, that failed.
+/// Scenario: what a person is told, and the word of the log, are asked for of each case: the id and the code that read as none; each way in which a return is not a request's own, in which its address does not read, in which the issuer refuses the code, gives a token that is not believed or signs nobody in, and in which a token is not for the request; each way in which nobody is admitted; each way in which what is shown at `up` opens nothing; an issuer that is away, as a request begins and as a code is exchanged, and one that refuses the program; a store that did not answer; and a store, or a system, that failed.
 ///
 /// Expected behavior:
 /// - whoever has to start again, and whoever is no member who may sign in, are told `NotSignedIn`, whichever case it was;
 /// - an issuer that cannot be reached is told as `Away`, one that answers as no issuer does, or refuses the program, as `AwayUntilMended`, a store that did not answer as `Busy`, and any other failure as `Bug`;
-/// - no two cases have one word, but for the store's, the issuer's and the system's, which may each stop a request as it begins and as it comes back.
+/// - no two cases have one word, but for the store's, the issuer's and the system's, which may each stop a request as it begins and as it comes back, and the first and the last whoever shows a code at `up`.
 #[test]
 fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
     let nobody = [
@@ -75,6 +81,8 @@ fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
             NotAdmitted::Code,
             NotAdmitted::CodeEnded,
         ]),
+        shown([Unopened::NoneMade, Unopened::Unread]),
+        shown([NotOpened::Code, NotOpened::Used, NotOpened::Ended].map(Unopened::NotTaken)),
     ]
     .concat();
     let away = begun([NotBegun::Away(Away::Unreachable)]);
@@ -97,6 +105,11 @@ fn a_person_is_told_one_thing_for_every_case_of_one_kind() {
         busy
     );
     assert_eq!(back([NotBack::NotDrawn]), failed[..1]);
+    assert_eq!(
+        shown([Failure::Busy, Failure::Lost].map(Unopened::Store)),
+        busy
+    );
+    assert_eq!(shown([Unopened::NotDrawn]), failed[..1]);
     let mut words = BTreeSet::new();
     for (cases, told) in [
         (nobody, Told::NotSignedIn),
