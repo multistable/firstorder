@@ -415,9 +415,11 @@ const fn sort(event: &Event) -> Sort {
         Event::AskPut(put) if put.private => Sort::Words(Written::Ask(put.ask)),
         Event::AskAnswered(answered) => Sort::Words(Written::Ask(answered.ask)),
         Event::AskWithdrawn(withdrawn) => Sort::Words(Written::Ask(withdrawn.ask)),
-        Event::GrantGiven(_) | Event::GrantRevoked(_) | Event::PolicyChanged(_) => {
-            Sort::Administrators
-        }
+        Event::GrantGiven(_)
+        | Event::GrantRevoked(_)
+        | Event::PolicyChanged(_)
+        | Event::IdentityLinked(_)
+        | Event::IdentityUnlinked(_) => Sort::Administrators,
         Event::OrgCreated(_) => Sort::Members,
         Event::CardCreated(_)
         | Event::CardEdited(_)

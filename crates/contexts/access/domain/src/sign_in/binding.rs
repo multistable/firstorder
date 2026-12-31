@@ -4,9 +4,10 @@
 //! An issuer may give a person's address to someone else, and never their subject. So an address finds a member once, and the identity ever after.
 
 use wire::Time;
+use wire::access::{IdentityLinked, IdentityUnlinked};
 use wire::board::ActorId;
 
-use super::claims::{Identity, Issuer, Proven};
+use super::claims::{Identity, Proven};
 use super::invitation::Invitation;
 use super::request::Returned;
 use crate::Email;
@@ -33,24 +34,6 @@ pub struct Member {
     pub binding: Binding,
 }
 
-/// What the line of the log says that is owed for a member who was bound. It never holds the subject, since the log is kept for good and what names a person leaves with their row.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Linked {
-    /// The member.
-    pub member: ActorId,
-    /// The issuer that knows them by the identity.
-    pub issuer: Issuer,
-}
-
-/// What the line of the log says that is owed for a member who was unbound, which never holds the subject either.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Unlinked {
-    /// The member.
-    pub member: ActorId,
-    /// The issuer that knew them by the identity.
-    pub issuer: Issuer,
-}
-
 /// Who is signed in, and what is to be kept of it.
 ///
 /// Only [`admit`] makes one: no code outside it can build it, so nobody is taken for signed in who was not judged. Of these two, the first compiles, since it gives back the one that it is given, and the second, which forges another from it by filling in its fields, is refused, since every field is private:
@@ -75,7 +58,7 @@ pub struct Admitted {
     /// The member who is signed in.
     member: ActorId,
     /// What is to be kept of a member who signs in for the first time.
-    first: Option<(Binding, Linked)>,
+    first: Option<(Binding, IdentityLinked)>,
 }
 
 impl Admitted {
@@ -85,9 +68,9 @@ impl Admitted {
         self.member
     }
 
-    /// Returns, for a member who signs in for the first time, their binding from now on, to keep in place of the one that they had, and the line that is owed; none for a member who was bound already, of whom nothing changes.
+    /// Returns, for a member who signs in for the first time, their binding from now on, to keep in place of the one that they had, and the payload of the line that is owed; none for a member who was bound already, of whom nothing changes.
     #[must_use]
-    pub const fn first(&self) -> Option<&(Binding, Linked)> {
+    pub const fn first(&self) -> Option<&(Binding, IdentityLinked)> {
         self.first.as_ref()
     }
 }
@@ -149,9 +132,9 @@ pub fn admit(
     if at >= invitation.ends {
         return Err(NotAdmitted::CodeEnded);
     }
-    let owed = Linked {
+    let owed = IdentityLinked {
         member: member.actor,
-        issuer: proven.identity().issuer.clone(),
+        issuer: proven.identity().issuer.as_str().to_owned(),
     };
     Ok(Admitted {
         member: member.actor,
@@ -182,8 +165,8 @@ pub fn admit(
 pub struct Unbound {
     /// Their binding from now on, to keep in place of the one that they had.
     binding: Binding,
-    /// The line that is owed.
-    owed: Unlinked,
+    /// The payload of the line that is owed.
+    owed: IdentityUnlinked,
 }
 
 impl Unbound {
@@ -193,9 +176,9 @@ impl Unbound {
         &self.binding
     }
 
-    /// Returns the line that is owed.
+    /// Returns the payload of the line that is owed.
     #[must_use]
-    pub const fn owed(&self) -> &Unlinked {
+    pub const fn owed(&self) -> &IdentityUnlinked {
         &self.owed
     }
 }
@@ -216,9 +199,9 @@ pub fn unbind(member: &Member, invitation: Invitation) -> Result<Unbound, NotBou
         Binding::Uninvited | Binding::Invited(_) => Err(NotBound),
         Binding::Bound(identity) => Ok(Unbound {
             binding: Binding::Invited(invitation),
-            owed: Unlinked {
+            owed: IdentityUnlinked {
                 member: member.actor,
-                issuer: identity.issuer.clone(),
+                issuer: identity.issuer.as_str().to_owned(),
             },
         }),
     }

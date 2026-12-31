@@ -10,11 +10,11 @@ use access_domain::sign_in::{
 use access_infrastructure::testing::Empty;
 use access_ports::suite::{Stores, address_of, at, bound, identity, invited};
 use firstorder_access_application::{
-    Admitted, Failure, InvitationCode, Linked, NotAdmitted, NotInvited, NotUnbound, SignIns as _,
-    Step, Store as _, Unlinked, admit, invite, unbind,
+    Admitted, Failure, InvitationCode, NotAdmitted, NotInvited, NotUnbound, SignIns as _, Step,
+    Store as _, admit, invite, unbind,
 };
 use wire::Time;
-use wire::access::{Caller, OrganisationId, Role};
+use wire::access::{Caller, IdentityLinked, IdentityUnlinked, OrganisationId, Role};
 use wire::board::ActorId;
 
 use crate::given::{actor, organisation, ours};
@@ -25,7 +25,7 @@ use crate::permitted::asker;
 pub(crate) type Unit = <<Empty as Stores>::Store as access_ports::Store>::Unit;
 
 /// Who is signed in, and, where it is for the first time, the line that is owed.
-type SignedIn = (ActorId, Option<Linked>);
+type SignedIn = (ActorId, Option<IdentityLinked>);
 
 /// What a member who signs in brings: the subject by which the suite's issuer knows them, the member whose address it verified, by their number, and the code that they showed as they asked, where they showed one.
 #[derive(Clone, Copy)]
@@ -111,9 +111,9 @@ fn said(admitted: &Admitted) -> SignedIn {
 
 /// Returns what signs in the member numbered `n` for the first time.
 fn first_time(n: u8) -> SignedIn {
-    let owed = Linked {
+    let owed = IdentityLinked {
         member: actor(n),
-        issuer: issuer(),
+        issuer: issuer().as_str().to_owned(),
     };
     (actor(n), Some(owed))
 }
@@ -141,7 +141,7 @@ pub(crate) async fn unbinds(
     caller: &Caller,
     n: u8,
     random: u8,
-) -> Result<(InvitationCode, Unlinked), NotUnbound> {
+) -> Result<(InvitationCode, IdentityUnlinked), NotUnbound> {
     let (organisation, listed) = (ours(), BTreeMap::new());
     let asker = asker(&organisation, caller, &listed);
     let unit = empty.begin_in(ours(), at(0, 0)).await;
@@ -283,9 +283,9 @@ async fn an_unbound_member_signs_in_only_by_the_new_code() {
 
     assert_eq!(signed_in, Ok(first_time(NOBODY)));
     assert_eq!(new, Invitation::made(&[2; 32], at(0, 0)).1);
-    let unlinked = Unlinked {
+    let unlinked = IdentityUnlinked {
         member: actor(NOBODY),
-        issuer: issuer(),
+        issuer: issuer().as_str().to_owned(),
     };
     assert_eq!(owed, unlinked);
     assert_eq!(
