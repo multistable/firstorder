@@ -30,9 +30,6 @@ export interface Lacking {
   readonly reached: (words: string) => string | undefined;
   /** Finds pieces: no endpoint finds one by its words. */
   readonly search: FramePort["search"];
-  /** No command pauses a card. A pause is no tag, though the tag `paused` says that one was made. */
-  readonly pause: () => Done;
-  readonly resume: () => Done;
   /** No command clears a quarantine. */
   readonly clear: () => Done;
 }
