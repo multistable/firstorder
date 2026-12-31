@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What a door or a context above finds outside any unit: a card by its key, the cards linked to an address, and the organisations whose logs moved.
+//! What a door or a context above finds outside any unit: a card by its key, the cards linked to an address, the organisations whose logs moved, and in `chain` the first line where a log's chain is broken.
+
+mod chain;
 
 use board_ports::suite::Stores;
 use firstorder_board_application::{Read, card, heads, linked};

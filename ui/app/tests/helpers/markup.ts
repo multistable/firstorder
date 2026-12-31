@@ -10,6 +10,8 @@ import { expected } from "firstorder-ui-tools/departures";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
+import type { Fit } from "../../src/shell/fit.ts";
+
 type Element = ReturnType<typeof elements>[number];
 
 /** The signed boards. */
@@ -70,11 +72,11 @@ function parts(all: readonly Element[], name: string): string[][] {
 }
 
 /**
- * Returns every element of a signed board, by its file's name up to its width, and that width: each as a
- * page is to draw it, by the list of departures. The list is asked of a board alone.
+ * Returns every element of a signed board, by its file's name up to its width, that width, and its theme:
+ * each as a page is to draw it, by the list of departures. The list is asked of a board alone.
  */
-function signed(name: string, width: 390 | 1440): readonly Element[] {
-  const text = readFileSync(new URL(`${name}-${String(width)}-light.dc.html`, BOARDS), "utf8");
+function signed(name: string, width: 390 | 1440, theme: Fit["theme"]): readonly Element[] {
+  const text = readFileSync(new URL(`${name}-${String(width)}-${theme}.dc.html`, BOARDS), "utf8");
   const all = elements(parse(text));
   for (const element of all) {
     const page = expected({
@@ -88,14 +90,14 @@ function signed(name: string, width: 390 | 1440): readonly Element[] {
   return all;
 }
 
-/** Returns the outline of a signed board, by its file's name up to its width, and that width. */
-export function boardAt(name: string, width: 390 | 1440): string[] {
-  return root(signed(name, width));
+/** Returns the outline of a signed board, by its file's name up to its width, that width, and its theme, light where none is given. */
+export function boardAt(name: string, width: 390 | 1440, theme: Fit["theme"] = "light"): string[] {
+  return root(signed(name, width, theme));
 }
 
-/** Returns the outline of each part of a class that a signed board draws, in their order. */
+/** Returns the outline of each part of a class that a signed board draws in light, in their order. */
 export function partsAt(name: string, width: 390 | 1440, part: string): string[][] {
-  return parts(signed(name, width), part);
+  return parts(signed(name, width, "light"), part);
 }
 
 /** Returns the outline of a page as React writes it, which no departure excuses. */
