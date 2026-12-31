@@ -14,7 +14,9 @@ use wire::object::Id;
 
 use crate::Failure;
 
-pub use attempt_token::{ATTEMPT_TOKEN_SECONDS, AttemptBearer, NoAttempt, attempt_of};
+pub use attempt_token::{
+    ATTEMPT_TOKEN_SECONDS, AttemptBearer, NoAttempt, SignedAttempt, attempt_of,
+};
 pub use bearer::pool_token_at;
 pub use calls::{LONGEST_WAIT_SECONDS, Means, PoolCalls, PoolParts, Waited};
 pub use making::{MakingAsked, PoolMaker, laptop_token_at};

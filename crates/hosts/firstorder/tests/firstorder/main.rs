@@ -6,6 +6,9 @@ mod asked;
 #[cfg(test)]
 mod attempts;
 #[cfg(test)]
+#[path = "../shared/by_hand.rs"]
+mod by_hand;
+#[cfg(test)]
 mod calls;
 #[cfg(test)]
 #[path = "../../../../utils/pg/tests/shared/captured.rs"]

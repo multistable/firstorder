@@ -23,6 +23,7 @@ const CODES: &[(Code, &str, &str)] = &[
     (Code::NoTag, "no_tag", "not_found"),
     (Code::NoOrganisation, "no_organisation", "not_found"),
     (Code::NoPool, "no_pool", "not_found"),
+    (Code::NoTurn, "no_turn", "not_found"),
     (Code::NoObject, "no_object", "not_found"),
     (Code::TagConflict, "tag_conflict", "conflict"),
     (Code::Held, "held", "conflict"),
@@ -445,6 +446,7 @@ fn each_contract_refers_to_the_one_refusal() {
             "contracts/tags.json",
             "contracts/pools.json",
             "contracts/pool-runner.json",
+            "contracts/turn-host.json",
         ]
     );
 }

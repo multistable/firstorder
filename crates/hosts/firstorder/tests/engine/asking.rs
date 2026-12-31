@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's endpoints served in a test's own process, at a free port of this machine, and asked over HTTP. The built program serves them too, whose tests are in `firstorder`, in `endpoints/runners.rs`.
+//! The flow's endpoints served in a test's own process, at a free port of this machine, and asked over HTTP, with the keys that know the attempt tokens of a test. The built program serves them too, whose tests are in `firstorder`, in `endpoints/runners.rs` and `endpoints/every.rs`.
 
+use std::future::{Future, ready};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
@@ -10,9 +11,38 @@ use axum::Router;
 use firstorder_http::testing::of_http_alone;
 use serde_json::Value;
 use tokio::net::TcpListener;
+use wire::access::{KeyId, Signature, Signatures, Unsigned};
 
 /// The longest that a test waits for what it asked: past it the test fails by its own words, since the runner ends it only a second later.
 pub(crate) const WAIT: Duration = Duration::from_secs(3);
+
+/// The id of the key that signs the tests' attempt tokens.
+pub(crate) const KEY: &str = "key-of-the-tests-of-a-claim-0123456789_ABCD";
+
+/// Keys that sign nothing, and take a signature by [`KEY`] whose bytes are each 1, which is the first that a test's claim is given, whatever it signs.
+#[derive(Clone)]
+pub(crate) struct Known(KeyId);
+
+impl Known {
+    /// Returns the keys.
+    pub(crate) fn new() -> Self {
+        Self(KeyId::read(KEY).unwrap())
+    }
+}
+
+impl Signatures for Known {
+    fn signing_key(&self) -> &KeyId {
+        &self.0
+    }
+
+    fn sign(&self, _: &[u8]) -> impl Future<Output = Result<Signature, Unsigned>> + Send {
+        ready(Err(Unsigned))
+    }
+
+    fn holds(&self, key: &KeyId, _: &[u8], signature: &Signature) -> bool {
+        *key == self.0 && *signature.bytes() == [1; 64]
+    }
+}
 
 /// Serves `endpoints` while `asking` asks them at the address that it is handed, and returns what it returns.
 pub(crate) async fn served<T: Send + 'static>(
@@ -51,6 +81,11 @@ fn begun(listen: SocketAddr, asks: &str, shown: Option<&str>, more: &str, body: 
     );
     stream.write_all(request.as_bytes()).unwrap();
     stream
+}
+
+/// Asks for `path` at `listen`, showing `shown`, with no body, and returns the status and the JSON that it answers.
+pub(crate) fn get(listen: SocketAddr, path: &str, shown: Option<&str>) -> (u16, Value) {
+    answered(begun(listen, &format!("GET {path}"), shown, "", ""))
 }
 
 /// Sends `body` to `path` at `listen`, showing `shown`, and returns the connection, on which the answer comes.
