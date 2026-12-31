@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's endpoints served in a test's own process, at a free port of this machine, and asked over HTTP, with the keys that know the attempt tokens of a test. The built program serves them too, whose tests are in `firstorder`, in `endpoints/runners.rs` and `endpoints/every.rs`.
+//! The flow's endpoints, and the board's, served in a test's own process, at a free port of this machine, and asked over HTTP, with the keys that know the attempt tokens of a test. The built program serves them too, whose tests are in `firstorder`, in `endpoints/runners.rs` and `endpoints/every.rs`.
 
 use std::future::{Future, ready};
 use std::io::{BufRead as _, BufReader, Read as _, Write as _};
@@ -119,6 +119,20 @@ pub(crate) fn post(
     body: &str,
 ) -> (u16, Value) {
     answered(sent(listen, path, shown, body))
+}
+
+/// Sends `body` to `path` at `listen` by the token `shown`, under the key `key` of the command that it asks, and returns the status and the JSON that it answers.
+pub(crate) fn post_under(
+    listen: SocketAddr,
+    path: &str,
+    shown: &str,
+    key: &str,
+    body: &str,
+) -> (u16, Value) {
+    let length = body.len();
+    let more = format!("Idempotency-Key: {key}\r\nContent-Length: {length}\r\n");
+    let asks = format!("POST {path}");
+    answered(begun(listen, &asks, Some(shown), &more, body))
 }
 
 /// The line by which the head of a request says that it makes an object.
