@@ -43,6 +43,15 @@ pub enum Call<'a> {
         /// The most cards that the page holds.
         limit: usize,
     },
+    /// Reads a page of the list of the asks that wait.
+    Asks {
+        /// The card whose asks alone are listed, whomever they wait for, by its id, which is all that the endpoint takes; those that wait for the caller, on every card, where it is absent.
+        card: Option<CardId>,
+        /// The ask after which the page begins, by the number of the line that put it; the one put first where it is absent.
+        after: Option<Seq>,
+        /// The most asks that the page holds.
+        limit: usize,
+    },
     /// Reads a page of the feed.
     Feed {
         /// The line after which the page begins, by its number; the log's first where it is absent.
@@ -92,6 +101,11 @@ impl Call<'_> {
                 after: _,
                 limit: _,
             } => "List the cards again once the server answers.".to_owned(),
+            Self::Asks {
+                card: _,
+                after: _,
+                limit: _,
+            } => "List the asks again once the server answers.".to_owned(),
             Self::Feed { after: _, card: _ } => {
                 "Read the feed again once the server answers.".to_owned()
             }

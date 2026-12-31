@@ -22,17 +22,17 @@ const GRANTED: [(&str, &str, &str); 51] = [
     (CALLERS, "boards", "UPDATE"),
     // `append`, which keeps a card that a line creates.
     (CALLERS, "cards", "INSERT"),
-    // `lock`, `read_card`, `read_numbered`, `listed`, `facts`, which counts a board's cards, and `append`, which reads a card's revision.
+    // `lock`, `read_card`, `read_numbered`, `listed`, `asks`, `facts`, which counts a board's cards, and `append`, which reads a card's revision.
     (CALLERS, "cards", "SELECT"),
     // `lock`, which locks the row, and `append`, which moves its revision on and writes what a list tells of the card.
     (CALLERS, "cards", "UPDATE"),
     // `append`, of the kinds of the board's own commands, a grant's two, the two of a member's binding and a policy's change, alone.
     (CALLERS, "events", "INSERT"),
-    // `lock`, `lines`, `facts`, `read_card`, `follow`, `page`, and `append`, which reads the digest of the line before its own.
+    // `lock`, `lines`, `facts`, `read_card`, `asks`, `follow`, `page`, and `append`, which reads the digest of the line before its own.
     (CALLERS, "events", "SELECT"),
     // `append`, which makes an organisation's head with its first line.
     (CALLERS, "head", "INSERT"),
-    // `append` and `follow`.
+    // `append`, `follow` and `asks`.
     (CALLERS, "head", "SELECT"),
     // `append`, which moves the head on.
     (CALLERS, "head", "UPDATE"),
