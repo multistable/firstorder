@@ -9,8 +9,8 @@ use k8s_openapi::api::batch::v1::{
     Job, JobSpec, PodFailurePolicy, PodFailurePolicyOnPodConditionsPattern, PodFailurePolicyRule,
 };
 use k8s_openapi::api::core::v1::{
-    Capabilities, Container, PodSecurityContext, PodSpec, PodTemplateSpec, SeccompProfile, Secret,
-    SecretVolumeSource, SecurityContext, Volume, VolumeMount,
+    Capabilities, Container, Pod, PodSecurityContext, PodSpec, PodTemplateSpec, SeccompProfile,
+    Secret, SecretVolumeSource, SecurityContext, Volume, VolumeMount,
 };
 use k8s_openapi::apimachinery::pkg::apis::meta::v1::{ObjectMeta, OwnerReference};
 use sha2::{Digest as _, Sha256};
@@ -145,20 +145,30 @@ impl ClusterPool {
         format!("{ORGANISATION}={},{POOL}={}", self.organisation, self.pool)
     }
 
-    /// Returns the attempt of this pool that `job` is of: the one that its labels say, where they are all that such an attempt's Job has, and its name is the one that they give. None where it is no attempt's.
+    /// Returns the attempt of this pool that `job` is of: the one that its labels say, where its name is the one that they give. None where it is no attempt's.
     pub(super) fn attempt(&self, job: &Job) -> Option<AttemptRef> {
-        let labels = job.metadata.labels.as_ref()?;
+        let attempt = self.labelled(&job.metadata)?;
+        (job.metadata.name == Some(self.name(attempt))).then_some(attempt)
+    }
+
+    /// Returns the attempt of this pool that `pod` is of: the one that its labels say, which its Job gave it. None where it is no attempt's.
+    pub(super) fn attempt_of_pod(&self, pod: &Pod) -> Option<AttemptRef> {
+        self.labelled(&pod.metadata)
+    }
+
+    /// Returns the attempt of this pool that the labels of `metadata` say, where they are all that such an attempt's Job and pod have.
+    fn labelled(&self, metadata: &ObjectMeta) -> Option<AttemptRef> {
+        let labels = metadata.labels.as_ref()?;
         let attempt = AttemptRef {
             card: labels.get(CARD)?.parse().ok()?,
             turn: TurnNumber::new(labels.get(TURN)?.parse().ok()?),
             attempt: AttemptNumber::new(labels.get(ATTEMPT)?.parse().ok()?),
         };
-        let its_own = job.metadata.name == Some(self.name(attempt))
-            && self
-                .labels(attempt)
-                .iter()
-                .all(|(label, value)| labels.get(label) == Some(value));
-        its_own.then_some(attempt)
+        let its_own = self.labels(attempt);
+        its_own
+            .iter()
+            .all(|(label, value)| labels.get(label) == Some(value))
+            .then_some(attempt)
     }
 
     /// Returns the attempt that `job` is of, as [`attempt`](Self::attempt) does, and none where its name is not of the form of an attempt's.

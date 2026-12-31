@@ -6,10 +6,10 @@ use firstorder_runner::testing::ClusterInMemory;
 use serde_json::{Value, json};
 use wire::flow::ReturnedLoss;
 
-use super::{made, noon, pool};
+use super::{made, pool};
 use crate::made::attempt;
 
-/// When a session began, an hour before noon.
+/// When a session began, or a pod got its node.
 const BEGAN: &str = "2026-12-19T11:00:00Z";
 
 /// Returns the status of a pod in `phase`, whose session is as `state` says, and of which each of `conditions` holds since the time beside it.
@@ -50,13 +50,13 @@ fn active() -> Value {
     json!({"active": 1})
 }
 
-/// Returns how card 1's attempt stands at noon, where the cluster shows its Job with the status `job`, and a pod of its for each status in `pods`.
+/// Returns how card 1's attempt stands, where the cluster shows its Job with the status `job`, and a pod of its for each status in `pods`.
 async fn standing(job: Value, pods: Vec<Value>) -> Standing {
     let cluster = ClusterInMemory::default();
     let asked_by = cluster.asked_by(pool());
     made(&asked_by, 1).await;
     cluster.show(attempt(1), job, pods);
-    let held = asked_by.held(noon()).await.unwrap();
+    let held = asked_by.held().await.unwrap();
     assert_eq!(held.len(), 1);
     assert_eq!(held[0].attempt, attempt(1));
     held[0].standing
@@ -69,7 +69,7 @@ async fn assert_each_stands(expected: Standing, rows: Vec<(&str, Value, Vec<Valu
     }
 }
 
-/// An attempt runs until the cluster says what became of it, and whatever the cluster says that is not known here is no end.
+/// An attempt runs until the cluster says what became of it: a pod that is not over may still begin, whatever time has passed, and whatever the cluster says that is not known here is no end.
 ///
 /// Scenario: a cluster shows an attempt's Job as each row says.
 ///
@@ -77,7 +77,7 @@ async fn assert_each_stands(expected: Standing, rows: Vec<(&str, Value, Vec<Valu
 /// - each time, the attempt runs.
 #[tokio::test]
 async fn an_attempt_runs_until_the_cluster_says_what_became_of_it() {
-    let got_a_node = |since| [("PodScheduled", since)];
+    let got_a_node = [("PodScheduled", BEGAN)];
     let taken_back = [("DisruptionTarget", "2026-12-19T11:59:00Z")];
     let no_node = json!({
         "phase": "Pending",
@@ -94,41 +94,44 @@ async fn an_attempt_runs_until_the_cluster_says_what_became_of_it() {
         ("a pod that has said nothing", active(), vec![json!({})]),
         ("a pod that no node takes", active(), vec![no_node]),
         (
-            "an image that is not pulled, a second before its ten minutes",
+            "a pod that got its node long ago, and says nothing of its session",
             active(),
-            vec![pod(
-                "Pending",
-                &waiting("ImagePullBackOff"),
-                &got_a_node("2026-12-19T11:50:01Z"),
-            )],
+            vec![pod("Pending", &json!({}), &got_a_node)],
         ),
         (
-            "a mount that waits for its Secret",
+            "an image that is not pulled, long after its pod got a node",
             active(),
-            vec![pod(
-                "Pending",
-                &waiting("ContainerCreating"),
-                &got_a_node("2026-12-19T11:59:00Z"),
-            )],
+            vec![pod("Pending", &waiting("ImagePullBackOff"), &got_a_node)],
+        ),
+        (
+            "a Secret that is not there, long after its pod got a node",
+            active(),
+            vec![pod("Pending", &waiting("ContainerCreating"), &got_a_node)],
         ),
         (
             "a session that runs",
             active(),
-            vec![pod("Running", &running(), &got_a_node(BEGAN))],
+            vec![pod("Running", &running(), &got_a_node)],
+        ),
+        (
+            "a pod that runs, and says nothing of its session",
+            active(),
+            vec![pod("Running", &json!({}), &got_a_node)],
+        ),
+        (
+            "a session that ended with 1, whose pod has not said so yet",
+            active(),
+            vec![pod("Running", &exited(1), &got_a_node)],
         ),
         (
             "a node of which nothing is heard",
             active(),
-            vec![pod(
-                "Unknown",
-                &waiting("ContainerCreating"),
-                &got_a_node(BEGAN),
-            )],
+            vec![pod("Unknown", &waiting("ContainerCreating"), &got_a_node)],
         ),
         (
             "a phase that is not known here",
             active(),
-            vec![pod("Paused", &json!({}), &[])],
+            vec![pod("Paused", &json!({}), &got_a_node)],
         ),
         (
             "a pod that is taken back, and still runs",
@@ -144,6 +147,11 @@ async fn an_attempt_runs_until_the_cluster_says_what_became_of_it() {
             "a Job that is past its deadline, whose session has its grace",
             over("Failed", "DeadlineExceeded"),
             vec![pod("Running", &running(), &[])],
+        ),
+        (
+            "a Job that is past its deadline, whose pod waits for a node still",
+            over("Failed", "DeadlineExceeded"),
+            vec![json!({"phase": "Pending"})],
         ),
     ];
     assert_each_stands(Standing::Runs, rows).await;
@@ -195,16 +203,13 @@ async fn an_attempt_whose_session_failed_crashed() {
     evicted["reason"] = json!("Evicted");
     let mut not_taken_back = pod("Failed", &exited(1), &[]);
     not_taken_back["conditions"] = json!([{"type": "DisruptionTarget", "status": "False"}]);
+    let mut past_its_deadline = over("Failed", "DeadlineExceeded");
+    past_its_deadline["failed"] = json!(1);
     let rows = vec![
         (
             "a session that ended with 1",
             active(),
             vec![pod("Failed", &exited(1), &[])],
-        ),
-        (
-            "a session that ended with 1, whose pod has not said so yet",
-            active(),
-            vec![pod("Running", &exited(1), &[])],
         ),
         (
             "a session that a signal ended",
@@ -228,7 +233,7 @@ async fn an_attempt_whose_session_failed_crashed() {
         ),
         (
             "a Job past its deadline, whose pod is gone",
-            over("Failed", "DeadlineExceeded"),
+            past_its_deadline,
             vec![],
         ),
         (
@@ -240,7 +245,7 @@ async fn an_attempt_whose_session_failed_crashed() {
     assert_each_stands(Standing::Lost(ReturnedLoss::Crashed), rows).await;
 }
 
-/// An attempt whose session never began never started, once it is over, or ten minutes after its pod got a node.
+/// An attempt whose session never began never started, once its pod is over, or its Job with no pod made.
 ///
 /// Scenario: a cluster shows an attempt's Job as each row says.
 ///
@@ -248,19 +253,8 @@ async fn an_attempt_whose_session_failed_crashed() {
 /// - each time, the attempt was lost, never started.
 #[tokio::test]
 async fn an_attempt_whose_session_never_began_never_started() {
-    let taken_back = [("DisruptionTarget", "2026-12-19T11:59:00Z")];
-    let ten_minutes = [("PodScheduled", "2026-12-19T11:50:00Z")];
+    let no_time = "1970-01-01T00:00:00Z";
     let rows = vec![
-        (
-            "an image that is not pulled after ten minutes",
-            active(),
-            vec![pod("Pending", &waiting("ImagePullBackOff"), &ten_minutes)],
-        ),
-        (
-            "a Secret that is not there after ten minutes",
-            active(),
-            vec![pod("Pending", &waiting("ContainerCreating"), &ten_minutes)],
-        ),
         (
             "a pod that its node refused",
             active(),
@@ -272,11 +266,6 @@ async fn an_attempt_whose_session_never_began_never_started() {
             vec![json!({"phase": "Succeeded"})],
         ),
         (
-            "a pod that was taken back before its session began",
-            over("Failed", "PodFailurePolicy"),
-            vec![pod("Failed", &waiting("ContainerCreating"), &taken_back)],
-        ),
-        (
             "a session of which only an end is known",
             active(),
             vec![pod(
@@ -286,15 +275,24 @@ async fn an_attempt_whose_session_never_began_never_started() {
             )],
         ),
         (
-            "a Job past its deadline, whose pod waits for a node still",
+            "a session that could not start, whose start is said to be the first second of 1970",
+            active(),
+            vec![pod(
+                "Failed",
+                &json!({"terminated": {"exitCode": 128, "startedAt": no_time}}),
+                &[],
+            )],
+        ),
+        (
+            "a Job past its deadline that made no pod",
             over("Failed", "DeadlineExceeded"),
-            vec![json!({"phase": "Pending"})],
+            vec![],
         ),
     ];
     assert_each_stands(Standing::Lost(ReturnedLoss::NeverStarted), rows).await;
 }
 
-/// An attempt whose pod the cluster took back was preempted, and did not crash: evicted to make room, drained with its node, or gone with it.
+/// An attempt whose pod the cluster took back was preempted, whether its session began or not, and did not crash: evicted to make room, drained with its node, or gone with it.
 ///
 /// Scenario: a cluster shows an attempt's Job as each row says.
 ///
@@ -313,6 +311,20 @@ async fn an_attempt_whose_pod_was_taken_back_was_preempted() {
             "a pod whose node is gone, and whose session was last seen as it ran",
             active(),
             vec![pod("Failed", &running(), &taken_back)],
+        ),
+        (
+            "a pod that was taken back before its session began",
+            over("Failed", "PodFailurePolicy"),
+            vec![pod("Failed", &waiting("ContainerCreating"), &taken_back)],
+        ),
+        (
+            "a pod that was taken back, of whose session only an end is known",
+            active(),
+            vec![pod(
+                "Failed",
+                &json!({"terminated": {"exitCode": 137}}),
+                &taken_back,
+            )],
         ),
         (
             "a Job that failed since its pod was taken back, whose pod is gone",

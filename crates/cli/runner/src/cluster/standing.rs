@@ -1,32 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 //! How an attempt stands, read from what a cluster shows of its Job and of its pod.
 //!
-//! A container *began* where its status says when it started. What the cluster shows and this does not know of is read as an attempt that runs, since one that is said to have ended is handed back, and its turn may go on with another.
+//! A container *began* where its status says when it started. A pod is *over* where its phase says that it failed or succeeded: until then its session may still run, or begin, however long it takes, so no time that passes ends an attempt here, and what bounds one that never begins is the deadline that its Job and its pod have. What the cluster shows and this does not know of is read as an attempt that runs too, since one that is said to have ended is handed back, and its turn may go on with another.
 
 use k8s_openapi::api::batch::v1::Job;
-use k8s_openapi::api::core::v1::{ContainerState, Pod, PodCondition, PodStatus};
+use k8s_openapi::api::core::v1::{ContainerState, Pod, PodStatus};
+use k8s_openapi::apimachinery::pkg::apis::meta::v1::Time;
 use wire::flow::ReturnedLoss;
 
 use super::job::{SESSION, TAKEN_BACK};
 use crate::Standing;
 
-/// How long a pod that has a node may take until its container begins, in seconds: an image that cannot be pulled and a Secret that is not there are each waited for by the cluster without end.
-const LONGEST_BEGINNING_SECONDS: i64 = 600;
-
-/// Returns how the attempt of `job` stands at `now`, in seconds since 1970, where `pods` holds every pod of its pool. A cluster makes one pod for a Job, and in a rare case a second: then the attempt runs while either does.
-pub(super) fn of(job: &Job, pods: &[Pod], now: i64) -> Standing {
-    let over = over(job);
+/// Returns how the attempt of `job` stands, where `pods` holds every pod of its pool: by its pod, and by the Job alone once that is gone. A cluster makes one pod for a Job, and in a rare case a second: then the attempt runs while either does.
+pub(super) fn of(job: &Job, pods: &[Pod]) -> Standing {
     let read: Vec<_> = pods
         .iter()
         .filter(|pod| is_of(pod, job))
-        .map(|pod| of_pod(pod, over, now))
+        .map(of_pod)
         .collect();
     [Standing::Runs, Standing::Ended]
         .into_iter()
         .find(|standing| read.contains(standing))
         .or_else(|| read.first().copied())
-        .or(over)
+        .or_else(|| of_job(job))
         .unwrap_or(Standing::Runs)
+}
+
+/// Whether `pod` is not over and is of none of `jobs`, as where somebody removed its Job and left it: whatever it runs, it runs still.
+pub(super) fn outlives_its_job(pod: &Pod, jobs: &[Job]) -> bool {
+    !pod.status.as_ref().is_some_and(is_over) && !jobs.iter().any(|job| is_of(pod, job))
 }
 
 /// Whether `job` made `pod`.
@@ -36,9 +38,10 @@ fn is_of(pod: &Pod, job: &Job) -> bool {
     owners.into_iter().any(|owner| Some(&owner.uid) == uid)
 }
 
-/// Returns how the attempt of `job` stands by the Job alone, as it does once its pod is gone, or none where the Job is not over.
-fn over(job: &Job) -> Option<Standing> {
-    let conditions = job.status.as_ref()?.conditions.as_ref()?;
+/// Returns how the attempt of `job` stands by the Job alone, or none where the Job is not over.
+fn of_job(job: &Job) -> Option<Standing> {
+    let status = job.status.as_ref()?;
+    let conditions = status.conditions.as_ref()?;
     let holds = |name: &str| {
         conditions
             .iter()
@@ -47,42 +50,31 @@ fn over(job: &Job) -> Option<Standing> {
     if holds("Complete").is_some() {
         return Some(Standing::Ended);
     }
-    // The one policy that an attempt's Job has is for a pod that its cluster takes back.
     let loss = match holds("Failed")?.reason.as_deref() {
+        // The one policy that an attempt's Job has is for a pod that its cluster takes back.
         Some("PodFailurePolicy") => ReturnedLoss::Preempted,
+        // It counts each pod of its that failed, one that its own end took among them.
+        Some("DeadlineExceeded") if status.failed.unwrap_or_default() == 0 => {
+            ReturnedLoss::NeverStarted
+        }
         _ => ReturnedLoss::Crashed,
     };
     Some(Standing::Lost(loss))
 }
 
-/// Returns how an attempt stands at `now` by its pod `pod`, where `job` is how it stands by its Job alone, none while that is not over.
-fn of_pod(pod: &Pod, job: Option<Standing>, now: i64) -> Standing {
+/// Returns how an attempt stands by its pod `pod`.
+fn of_pod(pod: &Pod) -> Standing {
     let nothing = PodStatus::default();
     let status = pod.status.as_ref().unwrap_or(&nothing);
-    let phase = status.phase.as_deref();
-    let over = matches!(phase, Some("Failed" | "Succeeded"));
     match Session::of(status) {
         // Read first: a session that did its work ended well, whatever then became of its pod.
         Session::Exited(0) => Standing::Ended,
-        Session::NotBegun if over || job.is_some() => Standing::Lost(ReturnedLoss::NeverStarted),
-        _ if condition(status, TAKEN_BACK).is_some() => {
-            if over {
-                Standing::Lost(ReturnedLoss::Preempted)
-            } else {
-                Standing::Runs
-            }
-        }
-        Session::Exited(_) => Standing::Lost(ReturnedLoss::Crashed),
-        Session::Runs if over => Standing::Lost(ReturnedLoss::Crashed),
-        Session::Runs => Standing::Runs,
-        // Nothing is heard of the pod's node, so what it does is not known.
-        Session::NotBegun if phase == Some("Unknown") => Standing::Runs,
-        Session::NotBegun => match condition(status, "PodScheduled").and_then(since) {
-            Some(got_a_node) if now - got_a_node >= LONGEST_BEGINNING_SECONDS => {
-                Standing::Lost(ReturnedLoss::NeverStarted)
-            }
-            _ => Standing::Runs,
-        },
+        // One that ended in another way among them: that the cluster took the pod back may be said
+        // only once the pod is over.
+        _ if !is_over(status) => Standing::Runs,
+        _ if is_taken_back(status) => Standing::Lost(ReturnedLoss::Preempted),
+        Session::NotBegun => Standing::Lost(ReturnedLoss::NeverStarted),
+        Session::Runs | Session::Exited(_) => Standing::Lost(ReturnedLoss::Crashed),
     }
 }
 
@@ -108,24 +100,28 @@ impl Session {
             Some(ContainerState {
                 terminated: Some(ended),
                 ..
-            }) if ended.started_at.is_some() => Self::Exited(ended.exit_code),
+            }) if began(ended.started_at.as_ref()) => Self::Exited(ended.exit_code),
             Some(ContainerState {
                 running: Some(running),
                 ..
-            }) if running.started_at.is_some() => Self::Runs,
+            }) if began(running.started_at.as_ref()) => Self::Runs,
             _ => Self::NotBegun,
         }
     }
 }
 
-/// Returns the condition `name` of a pod where `status` says that it holds.
-fn condition<'a>(status: &'a PodStatus, name: &str) -> Option<&'a PodCondition> {
-    let mut conditions = status.conditions.iter().flatten();
-    conditions.find(|condition| condition.type_ == name && condition.status == "True")
+/// Whether a container that is said to have started at `at` began: one that could not start is given the first second of 1970 by some runtimes, which is their word for no time.
+fn began(at: Option<&Time>) -> bool {
+    at.is_some_and(|at| at.0.as_second() != 0)
 }
 
-/// Returns since when `condition` is as it is, in seconds since 1970, where the cluster says.
-fn since(condition: &PodCondition) -> Option<i64> {
-    let since = condition.last_transition_time.as_ref()?;
-    Some(since.0.as_second())
+/// Whether a pod whose status is `status` is over: nothing of it runs any more, or will.
+fn is_over(status: &PodStatus) -> bool {
+    matches!(status.phase.as_deref(), Some("Failed" | "Succeeded"))
+}
+
+/// Whether `status` says that the cluster takes its pod back.
+fn is_taken_back(status: &PodStatus) -> bool {
+    let mut conditions = status.conditions.iter().flatten();
+    conditions.any(|condition| condition.type_ == TAKEN_BACK && condition.status == "True")
 }

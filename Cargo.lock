@@ -1652,7 +1652,6 @@ dependencies = [
  "hex",
  "http",
  "http-body-util",
- "jiff 1.1.0",
  "k8s-openapi",
  "kube",
  "nix 0.32.0",

@@ -12,7 +12,6 @@ use firstorder_runner::{
     SecretFiles, Standing,
 };
 use serde_json::{Value, json};
-use wire::Time;
 use wire::board::Seconds;
 
 use crate::made::attempt;
@@ -22,6 +21,9 @@ const NAME: &str = "fo-3cad5b00d15bfc79f97c3a4283e0e9c4";
 
 /// The path of the pool's Jobs.
 const JOBS: &str = "/apis/batch/v1/namespaces/sessions/jobs";
+
+/// The path of the pool's pods.
+const PODS: &str = "/api/v1/namespaces/sessions/pods";
 
 /// The path of the pool's Secrets.
 const SECRETS: &str = "/api/v1/namespaces/sessions/secrets";
@@ -56,11 +58,6 @@ fn files() -> SecretFiles {
     )
 }
 
-/// Returns noon of 19 December 2026.
-fn noon() -> Time {
-    serde_json::from_value(json!("2026-12-19T12:00:00Z")).unwrap()
-}
-
 /// Makes the Job of `card`'s attempt in `cluster`, and returns its uid.
 async fn made(cluster: &Cluster, card: u128) -> JobUid {
     match cluster.make_job(attempt(card), &session()).await {
@@ -69,15 +66,29 @@ async fn made(cluster: &Cluster, card: u128) -> JobUid {
     }
 }
 
-/// Returns the labels of card 1's attempt.
-fn labels() -> Value {
+/// Returns the labels of `card`'s attempt.
+fn labels(card: u128) -> Value {
     json!({
         "firstorder-organisation": "acme",
         "firstorder-pool": "main",
-        "firstorder-card": "00000000-0000-0000-0000-000000000001",
+        "firstorder-card": format!("00000000-0000-0000-0000-{card:012}"),
         "firstorder-turn": "1",
         "firstorder-attempt": "1",
     })
+}
+
+/// Returns the status of a pod whose session runs.
+fn running() -> Value {
+    json!({"phase": "Running", "containerStatuses": [
+        {"name": "session", "state": {"running": {"startedAt": "2026-12-19T11:00:00Z"}}},
+    ]})
+}
+
+/// Returns the status of a pod whose session ended with 1.
+fn crashed() -> Value {
+    json!({"phase": "Failed", "containerStatuses": [
+        {"name": "session", "state": {"terminated": {"exitCode": 1, "startedAt": "2026-12-19T11:00:00Z"}}},
+    ]})
 }
 
 /// An attempt's Job runs its session once, as nobody, with no right in the cluster, and is never started again; it is named for its attempt, says which that is by its labels, and waits for the attempt's Secret.
@@ -104,7 +115,7 @@ async fn an_attempts_job_runs_its_session_once() {
         json!({
             "apiVersion": "batch/v1",
             "kind": "Job",
-            "metadata": {"name": NAME, "namespace": "sessions", "labels": labels()},
+            "metadata": {"name": NAME, "namespace": "sessions", "labels": labels(1)},
             "spec": {
                 "backoffLimit": 0,
                 "parallelism": 1,
@@ -116,7 +127,7 @@ async fn an_attempts_job_runs_its_session_once() {
                     "onPodConditions": [{"type": "DisruptionTarget", "status": "True"}],
                 }]},
                 "template": {
-                    "metadata": {"labels": labels()},
+                    "metadata": {"labels": labels(1)},
                     "spec": {
                         "automountServiceAccountToken": false,
                         "enableServiceLinks": false,
@@ -243,7 +254,7 @@ async fn a_job_is_an_attempts_own_only_by_its_labels() {
     let leaving = asked_by.job(attempt(1)).await;
 
     let but = |label: &str, value: &str| {
-        let mut labels = labels();
+        let mut labels = labels(1);
         labels[label] = json!(value);
         labels
     };
@@ -305,29 +316,23 @@ async fn a_job_is_removed_by_its_uid_and_after_its_pod() {
     assert_eq!(there, Ok(JobSeen::There(anew)));
 }
 
-/// The list of a pool's attempts is each that has a Job, with how it stands by its own pod, one that is being removed among them; and nothing of another pool or of nobody's is in it.
+/// The list of a pool's attempts has each that has a Job, with how it stands by its own pod, one that is being removed among them; and nothing of another pool or of nobody's is in it.
 ///
 /// Scenario: a cluster is asked for the attempts where there are none; then card 1's runs, card 2's crashed and card 3's is being removed, while its pod runs; and beside them there are a Job of the same namespace whose name is of another form, with the pool's labels, and one of another pool.
 ///
 /// Expected behavior:
-/// - the first list is empty, and asked for no pods;
-/// - it asked for the Jobs of the pool by its two labels, and for 500 at the most;
+/// - the first list is empty;
+/// - it asked for the pool's Jobs, and then for its pods, since one may be there with no Job: each by the pool's two labels, and for 500 at the most;
 /// - the second holds the three attempts, and no other.
 #[tokio::test]
 async fn the_list_is_every_attempt_that_has_a_job() {
     let cluster = ClusterInMemory::default();
     let asked_by = cluster.asked_by(pool());
-    let none = asked_by.held(noon()).await;
+    let none = asked_by.held().await;
     let asked = cluster.asked();
-    let running = json!({"phase": "Running", "containerStatuses": [
-        {"name": "session", "state": {"running": {"startedAt": "2026-12-19T11:00:00Z"}}},
-    ]});
-    let crashed = json!({"phase": "Failed", "containerStatuses": [
-        {"name": "session", "state": {"terminated": {"exitCode": 1, "startedAt": "2026-12-19T11:00:00Z"}}},
-    ]});
-    for (card, pod) in [(1, &running), (2, &crashed), (3, &running)] {
+    for (card, pod) in [(1, running()), (2, crashed()), (3, running())] {
         let uid = made(&asked_by, card).await;
-        cluster.show(attempt(card), json!({}), vec![pod.clone()]);
+        cluster.show(attempt(card), json!({}), vec![pod]);
         if card == 3 {
             asked_by.remove_job(attempt(3), &uid).await.unwrap();
         }
@@ -342,25 +347,32 @@ async fn the_list_is_every_attempt_that_has_a_job() {
         cluster.put(&format!("{JOBS}/{name}"), job);
     }
 
-    let mut held = asked_by.held(noon()).await.unwrap();
+    let mut held = asked_by.held().await.unwrap();
 
     held.sort_by_key(|held| held.attempt.card);
     assert_eq!(none, Ok(Vec::new()));
-    assert_eq!(asked.len(), 1);
-    assert_eq!((&*asked[0].method, &*asked[0].path), ("GET", JOBS));
-    let mut query: Vec<_> = asked[0]
-        .query
-        .split('&')
-        .filter(|part| !part.is_empty())
+    let calls: Vec<_> = asked
+        .iter()
+        .map(|asked| (&*asked.method, &*asked.path))
         .collect();
-    query.sort_unstable();
-    assert_eq!(
-        query,
-        [
-            "labelSelector=firstorder-organisation%3Dacme%2Cfirstorder-pool%3Dmain",
-            "limit=500",
-        ]
-    );
+    assert_eq!(calls, [("GET", JOBS), ("GET", PODS)]);
+    for asked in &asked {
+        let mut query: Vec<_> = asked
+            .query
+            .split('&')
+            .filter(|part| !part.is_empty())
+            .collect();
+        query.sort_unstable();
+        assert_eq!(
+            query,
+            [
+                "labelSelector=firstorder-organisation%3Dacme%2Cfirstorder-pool%3Dmain",
+                "limit=500",
+            ],
+            "{}",
+            asked.path
+        );
+    }
     let crashed = Standing::Lost(wire::flow::ReturnedLoss::Crashed);
     assert_eq!(
         held,
@@ -369,6 +381,51 @@ async fn the_list_is_every_attempt_that_has_a_job() {
             standing,
         })
     );
+}
+
+/// An attempt whose Job is gone runs still where a pod of its is not over, as where a person removed the Job and left the pod; and the list has it, named by the pod's labels, since an attempt that is left out would be taken for gone.
+///
+/// Scenario: a cluster has no Job, and the pod of card 1's attempt, which runs, and whose Job is gone; and then beside it the pod of card 2's, which crashed; that of card 3's, which waits, and of which no Job is said to be the owner any more; card 4's Job, made anew, whose own pod crashed, and the pod of its Job before, which runs; and a pod that runs and has the pool's two labels and no attempt's.
+///
+/// Expected behavior:
+/// - card 1's attempt runs, by the first list, though its Job is not there, and there is none to remove;
+/// - by the second, those of cards 1, 3 and 4 run, each named once, and there is no other.
+#[tokio::test]
+async fn a_pod_that_outlives_its_job_is_an_attempt_that_runs() {
+    let cluster = ClusterInMemory::default();
+    let asked_by = cluster.asked_by(pool());
+    let left = |name: &str, labels: Value, owner: Option<&str>, status: Value| {
+        let owners = owner
+            .map(|uid| json!([{"apiVersion": "batch/v1", "kind": "Job", "name": "", "uid": uid}]));
+        let pod = json!({
+            "metadata": {"name": name, "labels": labels, "ownerReferences": owners},
+            "status": status,
+        });
+        cluster.put(&format!("{PODS}/{name}"), pod);
+    };
+    left("left-1", labels(1), Some("gone"), running());
+    let alone = asked_by.held().await;
+    let job = asked_by.job(attempt(1)).await;
+
+    let uid = made(&asked_by, 4).await;
+    let removal = asked_by.remove_job(attempt(1), &uid).await;
+    cluster.show(attempt(4), json!({}), vec![crashed()]);
+    left("left-2", labels(2), Some("gone"), crashed());
+    left("left-3", labels(3), None, json!({"phase": "Pending"}));
+    left("left-4", labels(4), Some("gone"), running());
+    let of_the_pool = json!({"firstorder-organisation": "acme", "firstorder-pool": "main"});
+    left("another", of_the_pool, None, running());
+    let mut beside = asked_by.held().await.unwrap();
+
+    beside.sort_by_key(|held| held.attempt.card);
+    let runs = |card| Held {
+        attempt: attempt(card),
+        standing: Standing::Runs,
+    };
+    assert_eq!(alone, Ok(vec![runs(1)]));
+    assert_eq!(job, Ok(JobSeen::NotThere));
+    assert_eq!(removal, Ok(Removal::NotThere));
+    assert_eq!(beside, [1, 3, 4].map(runs));
 }
 
 /// A list that is not whole is a failure, and never the part that came: an attempt that is left out would be taken for gone.
@@ -387,12 +444,7 @@ async fn a_list_that_is_not_whole_is_a_failure() {
         }})
     };
     let mut lists = Vec::new();
-    for (path, others) in [
-        (JOBS, 499),
-        (JOBS, 500),
-        ("/api/v1/namespaces/sessions/pods", 500),
-        ("/api/v1/namespaces/sessions/pods", 501),
-    ] {
+    for (path, others) in [(JOBS, 499), (JOBS, 500), (PODS, 500), (PODS, 501)] {
         let cluster = ClusterInMemory::default();
         let asked_by = cluster.asked_by(pool());
         made(&asked_by, 1).await;
@@ -402,7 +454,7 @@ async fn a_list_that_is_not_whole_is_a_failure() {
                 labelled(format!("other-{which}")),
             );
         }
-        lists.push(asked_by.held(noon()).await);
+        lists.push(asked_by.held().await);
     }
 
     let whole = Ok(vec![Held {
@@ -432,7 +484,7 @@ async fn a_strange_job_under_an_attempts_name_fails_the_list() {
         }}),
     );
 
-    let held = asked_by.held(noon()).await;
+    let held = asked_by.held().await;
 
     assert_eq!(held, Err(ClusterFailure::Strange(NAME.to_owned())));
 }

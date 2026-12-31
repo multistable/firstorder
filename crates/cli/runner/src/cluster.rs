@@ -11,18 +11,17 @@ mod standing;
 
 use std::time::Duration;
 
-use jiff::Timestamp;
 use k8s_openapi::NamespaceResourceScope;
 use k8s_openapi::api::batch::v1::Job;
 use k8s_openapi::api::core::v1::{Pod, Secret};
-use k8s_openapi::serde::de::{DeserializeOwned, IgnoredAny};
+use k8s_openapi::serde::de::DeserializeOwned;
 use kube::api::{Api, DeleteParams, ListParams, PostParams, Preconditions};
 use kube::core::Request;
 use kube::{Client, Config, Resource};
-use wire::Time;
+use serde_json::Value;
 use wire::flow::AttemptRef;
 
-use crate::Held;
+use crate::{Held, Standing};
 
 pub use failure::ClusterFailure;
 #[cfg(feature = "testing")]
@@ -49,7 +48,7 @@ pub enum Making<T> {
 /// What stands in a cluster under the name of an attempt's Job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum JobSeen {
-    /// Nothing does.
+    /// Nothing does. A pod of the attempt may still run all the same, where somebody removed the Job by another way than [`Cluster::remove_job`]'s: [`Cluster::held`] has it.
     NotThere,
     /// The attempt's own Job.
     There(JobUid),
@@ -64,7 +63,7 @@ pub enum JobSeen {
 pub enum Removal {
     /// The Job is being removed, and its pod before it: it is there until nothing of it runs.
     Underway,
-    /// No Job has the name.
+    /// No Job has the name, so nothing was removed. A pod of the attempt may still run, as [`JobSeen::NotThere`] says.
     NotThere,
 }
 
@@ -145,18 +144,26 @@ impl Cluster {
         let secret = self.pool.secret(attempt, owner, files);
         let url = Secret::url_path(&(), Some(&self.pool.namespace));
         // Asked for as text: where an answer does not read as a Secret, the library writes the
-        // whole of it to a log line, with the attempt's token.
+        // whole of it to a log line, with the attempt's token. It is read as any JSON is, since
+        // what is wrong with that is said by its place, and never by a word of the answer.
         let made = answered(async {
             let secret = serde_json::to_vec(&secret).map_err(kube::Error::SerdeError)?;
             let request = Request::new(url)
                 .create(&PostParams::default(), secret)
                 .map_err(kube::Error::BuildRequest)?;
             let text = self.client.request_text(request).await?;
-            serde_json::from_str::<IgnoredAny>(&text).map_err(kube::Error::SerdeError)
+            serde_json::from_str::<Value>(&text).map_err(kube::Error::SerdeError)
         })
         .await;
         match made {
-            Ok(IgnoredAny) => Ok(Making::Made(())),
+            Ok(secret)
+                if secret
+                    .pointer("/metadata/uid")
+                    .is_some_and(Value::is_string) =>
+            {
+                Ok(Making::Made(()))
+            }
+            Ok(_) => Err(ClusterFailure::lacks("uid")),
             Err(failure) if failure.is_a_name_taken() => Ok(Making::Taken),
             Err(failure) => Err(failure.untold()),
         }
@@ -169,9 +176,14 @@ impl Cluster {
     /// Returns why the cluster did not say.
     pub async fn job(&self, attempt: AttemptRef) -> Result<JobSeen, ClusterFailure> {
         let name = self.pool.name(attempt);
-        let Some(job) = answered(self.api::<Job>().get_opt(&name)).await? else {
-            return Ok(JobSeen::NotThere);
+        let job = match answered(self.api::<Job>().get(&name)).await {
+            Ok(job) => job,
+            Err(failure) if failure.is_nothing_there() => return Ok(JobSeen::NotThere),
+            Err(failure) => return Err(failure),
         };
+        if job.metadata.name.is_none() {
+            return Err(ClusterFailure::lacks("name"));
+        }
         if self.pool.attempt(&job) != Some(attempt) {
             return Ok(JobSeen::Strange);
         }
@@ -182,28 +194,37 @@ impl Cluster {
         })
     }
 
-    /// Returns every attempt of the pool that has a Job in the cluster, one that is being removed among them, and how each stands at `now` by what the cluster shows of its Job and its pod. A Job whose name is of another form than an attempt's is no attempt, and is left alone.
+    /// Returns every attempt of the pool that the cluster has, and how each stands by what it shows: each that has a Job, one that is being removed among them; and each that has no Job any more and a pod that is not over, which runs, since whoever removed the Job left it. A Job whose name is of another form than an attempt's is no attempt, nor is a pod whose labels name none, and both are left alone.
     ///
     /// # Errors
     ///
     /// Returns why they could not all be read: a list did not come, or came in part; or a Job that has an attempt's name is not that attempt's by its labels. Those that could be read are never returned alone.
-    pub async fn held(&self, now: Time) -> Result<Vec<Held>, ClusterFailure> {
-        let mut attempts = Vec::new();
-        for job in self.listed::<Job>().await? {
-            if let Some(attempt) = self.pool.attempt_named(&job)? {
-                attempts.push((attempt, job));
+    pub async fn held(&self) -> Result<Vec<Held>, ClusterFailure> {
+        // The Jobs first: one that is made after they were listed is held by its pod.
+        let jobs = self.listed::<Job>().await?;
+        let pods = self.listed::<Pod>().await?;
+        let mut held = Vec::new();
+        for job in &jobs {
+            if let Some(attempt) = self.pool.attempt_named(job)? {
+                let standing = standing::of(job, &pods);
+                held.push(Held { attempt, standing });
             }
         }
-        if attempts.is_empty() {
-            return Ok(Vec::new());
+        for pod in &pods {
+            if !standing::outlives_its_job(pod, &jobs) {
+                continue;
+            }
+            let Some(attempt) = self.pool.attempt_of_pod(pod) else {
+                continue;
+            };
+            let standing = Standing::Runs;
+            // Its Job may have been made anew, beside a pod of the one before.
+            match held.iter_mut().find(|held| held.attempt == attempt) {
+                Some(held) => held.standing = standing,
+                None => held.push(Held { attempt, standing }),
+            }
         }
-        let pods = self.listed::<Pod>().await?;
-        let now = Timestamp::from(now).as_second();
-        let held = attempts.into_iter().map(|(attempt, job)| Held {
-            attempt,
-            standing: standing::of(&job, &pods, now),
-        });
-        Ok(held.collect())
+        Ok(held)
     }
 
     /// Removes the Job of `attempt` whose uid is `uid`, and no other that has its name. It removes the Job's pod first, and the Job stays in the cluster until that pod is gone, so that the Job is no longer there only once nothing of it runs.
@@ -221,8 +242,11 @@ impl Cluster {
             uid: Some(uid.as_str().to_owned()),
             resource_version: None,
         });
-        let removed = answered(self.api::<Job>().delete_opt(&name, &how)).await?;
-        Ok(removed.map_or(Removal::NotThere, |_| Removal::Underway))
+        match answered(self.api::<Job>().delete(&name, &how)).await {
+            Ok(_) => Ok(Removal::Underway),
+            Err(failure) if failure.is_nothing_there() => Ok(Removal::NotThere),
+            Err(failure) => Err(failure),
+        }
     }
 
     /// Returns every object of one kind that the pool's labels name, or a failure where the cluster listed a part of them.

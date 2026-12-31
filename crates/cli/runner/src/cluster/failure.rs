@@ -5,19 +5,22 @@ use std::error::Error;
 use std::fmt::{self, Display, Formatter};
 use std::time::Duration;
 
+/// The cluster's own word for a name that nothing has.
+const NOT_FOUND: &str = "NotFound";
+
 /// Why a cluster did not do what it was asked, or did not say what it holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ClusterFailure {
-    /// The cluster refused the call, and nothing of it took effect: the same call meets the same refusal until somebody changes something.
+    /// The cluster refused the call, and nothing of it took effect.
     Refused {
-        /// The status of its answer, one of the 4xx but 408 and 429.
+        /// The status of its answer: one of the 4xx but 408 and 429, and 404 only where the cluster itself says that nothing has the name.
         code: u16,
-        /// Why, in one word of the cluster's, as `Forbidden`.
+        /// Why, in one word of the cluster's, as `Forbidden`. Where the answer is a page, and no refusal as a cluster writes one, it is the library's own `Failed to parse error data`.
         reason: String,
-        /// Why, in a sentence of the cluster's. None for a call that makes a Secret, since the sentence may repeat what the call held.
+        /// Why, in a sentence of the cluster's, or the whole of such a page. None for a call that makes a Secret, since the sentence may repeat what the call held.
         sentence: Option<String>,
     },
-    /// The cluster is away: no whole answer came, or one that says that the cluster could not answer now, at 408, 429 or a 5xx. It is not known whether the call took effect. It holds why, as a person would say it after a colon.
+    /// The cluster is away: no whole answer came; or one that says that the cluster could not answer now, at 408, 429 or a 5xx; or one that no cluster gives, as a page at 404, or a yes that names nothing. It is not known whether the call took effect. It holds why, as a person would say it after a colon.
     Away(String),
     /// The cluster listed a part of what the pool has there, since it is more than one list asks for.
     NotWhole,
@@ -48,12 +51,22 @@ impl ClusterFailure {
 
     /// Whether the cluster refused to make something since its name is taken. Another conflict says something else, as where two calls count against one quota at once.
     pub(super) fn is_a_name_taken(&self) -> bool {
+        self.is_refused_as(409, "AlreadyExists")
+    }
+
+    /// Whether the cluster itself says that nothing has the name that the call gave.
+    pub(super) fn is_nothing_there(&self) -> bool {
+        self.is_refused_as(404, NOT_FOUND)
+    }
+
+    /// Whether the cluster refused the call with `code` and its own word `reason`: a page of what stands before it has the first alone.
+    fn is_refused_as(&self, code: u16, reason: &str) -> bool {
         match self {
             Self::Refused {
-                code,
-                reason,
+                code: refused,
+                reason: word,
                 sentence: _,
-            } => *code == 409 && reason == "AlreadyExists",
+            } => *refused == code && word == reason,
             Self::Away(_) | Self::NotWhole | Self::Strange(_) | Self::Outside(_) => false,
         }
     }
@@ -82,7 +95,9 @@ impl From<kube::Error> for ClusterFailure {
             return Self::Away(root(&error));
         };
         match status.code {
-            408 | 429 => Self::Away(format!("it answered {}", status.code)),
+            code @ (408 | 429) => Self::Away(format!("it answered {code}")),
+            // A page of what stands before the cluster, which says itself what it does not have.
+            404 if status.reason != NOT_FOUND => Self::Away("it answered 404".to_owned()),
             code @ 400..=499 => Self::Refused {
                 code,
                 reason: status.reason,
