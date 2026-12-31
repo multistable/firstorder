@@ -7,7 +7,7 @@ use firstorder_board_domain::{Attempt, Card, Check, Paused};
 use wire::access::{Caller, Kind};
 use wire::board::{
     Bytes, CheckSet, CheckState, CheckWaived, FileAttached, LinkAdded, LinkKind, LinkRemoved,
-    ProofGiven, Stage, Subject, TagAdded, TagRemoved, Target,
+    ProofGiven, Stage, Subject, TagAdded, TagRemoved, Target, Via,
 };
 use wire::log::Event;
 use wire::{Open, Sample};
@@ -114,17 +114,20 @@ fn tag_removed_takes_the_tag_off_the_card() {
     );
 }
 
-/// A card is paused by the line that puts the tag `paused` on it in effect, by its actor and at its time, until the tag is taken off; one put on plain pauses nothing.
+/// A card is paused by the line that puts the tag `paused` on it in effect, by its actor, through its door and at its time, until the tag is taken off; one put on plain pauses nothing.
 ///
 /// Scenario: an engineer adds `paused` to a card in effect, and to another plain; and removes it from a card that ada paused.
 ///
 /// Expected behavior:
-/// - the first card carries the tag and says that the engineer paused it, at the line's time; the second carries it, plain, and says that nobody paused it; and the third carries it no more and says so too; each at revision 2.
+/// - the first card carries the tag and says that the engineer paused it, from a page and at the line's time; the second carries it, plain, and says that nobody paused it; and the third carries it no more and says so too; each at revision 2.
 #[test]
 fn a_card_is_paused_by_the_line_that_puts_the_tag_in_effect() {
-    let paused = Paused {
-        by: ada(),
-        at: later(),
+    let paused = || {
+        Some(Paused {
+            by: ada(),
+            via: Open::Known(Via::Page),
+            at: later(),
+        })
     };
     let carrying = |tag, paused| Card {
         tags: BTreeMap::from([tag]),
@@ -139,14 +142,14 @@ fn a_card_is_paused_by_the_line_that_puts_the_tag_in_effect() {
         (
             card(),
             Event::TagAdded(tag("paused").1),
-            carrying(tag("paused"), Some(paused)),
+            carrying(tag("paused"), paused()),
         ),
         (
             card(),
             Event::TagAdded(plain("paused").1),
             carrying(plain("paused"), None),
         ),
-        (carrying(tag("paused"), Some(paused)), removed, card()),
+        (carrying(tag("paused"), paused()), removed, card()),
     ];
 
     for (start, event, then) in folds {

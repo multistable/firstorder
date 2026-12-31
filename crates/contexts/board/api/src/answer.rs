@@ -91,10 +91,13 @@ const ALREADY_SETTLED: &str =
     "Send nothing: the ask is settled, as its card view shows under `asks`.";
 
 /// The fix of `already_paused`, and of `not_paused`.
-const AS_ASKED: &str = "Send nothing: the card stands as the command would leave it. Where it is paused, since when, by whom and why stand in the refusal's `details` and on the card itself, and its work goes on once a person sends `resume`.";
+const AS_ASKED: &str = "Send nothing: the card stands as the command would leave it. Where it is paused, since when, by whom and why stand in the refusal's `details` and on the card itself, and its work goes on once it is resumed.";
+
+/// The fix of `held`, which a split of a paused card meets.
+const HELD: &str = "Read the card, whose card view says under `paused` who paused it, and once it is resumed, send the command again under a new key.";
 
 /// The fix of `reserved_tag`.
-const RESERVED_TAG: &str = "Leave the tag out. Whoever may pause a card sends `pause` or `resume` to it, in a session of their own; a laptop's token does neither. To halt a card's work now, an agent on an engineer's laptop sends `take` to that card.";
+const RESERVED_TAG: &str = "Leave the tag out. An engineer, or an agent on their laptop, sends `pause` to a card to put it there and `resume` to take it off.";
 
 /// The fix of `duplicate`.
 const DUPLICATE: &str = "Send nothing where the card holds what was asked already, as its card view shows; where the command makes a thing of an id that exists, make a new id of your own for it, and where it names one thing twice, name it once, and send it again under a new key.";
@@ -166,7 +169,7 @@ const BUSY: (&str, &str) = (
 /// The fix of `newer_card`.
 const NEWER_CARD: &str = "Read and act on the card with a newer program.";
 
-/// Returns what to do about a refusal of `code` that an endpoint of `method` answers, but where the endpoint gives a fix of its own, as the read of the whole policy does for `not_permitted` and a pause does for `person_only`: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session, an automation or a person at a page, and whoever is not may hold a pool's token. A request that shows a browser's sign-in which signs nobody in there, or that shows nothing, is refused as it is read, with a fix that says what a person at a page does, so `not_signed_in` and `no_organisation` have here what is true of a token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
+/// Returns what to do about a refusal of `code` that an endpoint of `method` answers, but where the endpoint gives a fix of its own, as the read of the whole policy does for `not_permitted` and a resume does for `person_only`: each code's own fix, true for every caller that can meet it over this door, where whoever is signed in is a laptop's session, an automation or a person at a page, and whoever is not may hold a pool's token. A request that shows a browser's sign-in which signs nobody in there, or that shows nothing, is refused as it is read, with a fix that says what a person at a page does, so `not_signed_in` and `no_organisation` have here what is true of a token. What it says differs by what a request of that method does alone, since a command takes a key and a read takes none. A code that this program does not know is a newer program's, and is reported.
 #[must_use]
 pub const fn fix(code: &Open<Code>, method: Method) -> &'static str {
     match code {
@@ -200,6 +203,7 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         Code::AlreadySettled => ALREADY_SETTLED,
         Code::AlreadyPaused | Code::NotPaused => AS_ASKED,
         Code::ReservedTag => RESERVED_TAG,
+        Code::Held => HELD,
         Code::Duplicate => DUPLICATE,
         Code::PersonOnly => A_PERSON,
         Code::BeforeAcceptance => BEFORE_ACCEPTANCE,
@@ -234,7 +238,6 @@ const fn known(code: Code, doing: Doing) -> &'static str {
         | Code::NoTurn
         | Code::HoldsNul
         | Code::Away
-        | Code::Held
         | Code::NotLive
         | Code::PersonAcceptance
         | Code::TooLong

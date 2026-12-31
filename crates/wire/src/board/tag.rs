@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's tags: the events and commands that add one and take one away, and the commands of a card's pause, which is the tag `paused`.
+//! A card's tags: the events and commands that add one and take one away, and a card's pause, which is the tag `paused`: its commands, and who paused the card, as the card's view tells it.
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
-use crate::board::TagId;
+use crate::board::{ActorId, TagId, Via};
 use crate::policy::PAUSED;
 use crate::sample::Sample;
+use crate::{Open, Time};
 
 /// The payload of `tag.added`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -60,6 +61,17 @@ pub struct Resume {
     /// Why the card is resumed. Absent where the person says nothing of it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+}
+
+/// Who paused a card, and when. Why, where they said it, is the `reason` of the card's tag `paused`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+pub struct PausedView {
+    /// Who paused it: the person, where an agent on their laptop did. An agent on a laptop resumes the card where this is its own person, and is refused where it is anybody else.
+    pub by: ActorId,
+    /// The door that they came through: `engine` where the program paused the card by itself.
+    pub via: Open<Via>,
+    /// When.
+    pub at: Time,
 }
 
 impl Sample for TagAdded {
@@ -117,6 +129,17 @@ impl Sample for Resume {
             },
             Self { reason: None },
         ]
+    }
+}
+
+impl Sample for PausedView {
+    /// Returns a card's pause by an agent on a person's laptop.
+    fn samples() -> Vec<Self> {
+        vec![Self {
+            by: ActorId::numbered(4),
+            via: Via::Laptop.into(),
+            at: Time::sample(),
+        }]
     }
 }
 

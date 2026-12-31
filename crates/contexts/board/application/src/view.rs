@@ -227,6 +227,11 @@ fn viewed(card: Card, judging: &Judging, reader: Reader) -> Result<CardView, Box
         }),
         pieces: card.pieces,
         tags: card.tags.into_values().collect(),
+        paused: card.paused.map(|paused| published::PausedView {
+            by: paused.by,
+            via: paused.via,
+            at: paused.at,
+        }),
         links: card.links.into_values().collect(),
         comments,
         files: card.files.into_values().collect(),

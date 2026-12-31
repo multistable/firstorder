@@ -365,7 +365,6 @@ impl Permission {
             | Self::CardWaive
             | Self::CardRaise
             | Self::CardStop
-            | Self::CardPause
             | Self::CardRedact
             | Self::CardTagGuarded
             | Self::CardQuarantine
@@ -409,6 +408,7 @@ impl Permission {
             | Self::CardCheck
             | Self::CardProof
             | Self::CardRestart
+            | Self::CardPause
             | Self::PlanBrief
             | Self::PrivateRead
             | Self::TranscriptRead

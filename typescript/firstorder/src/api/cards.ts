@@ -125,7 +125,7 @@ export function reopen(
   return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
-/** Splits a card's work among new cards. It asks the permission `card.split`. */
+/** Splits a card's work among new cards. A paused card is refused `held`: it is split once it is resumed. It asks the permission `card.split`. */
 export function split(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -235,7 +235,7 @@ export function untag(
   return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
-/** Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card. Only a person sends it, never a laptop's token or a turn's. It asks the permission `card.pause`. */
+/** Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card. An engineer sends it, or an agent on their laptop, and never a turn. It asks the permission `card.pause`. */
 export function pause(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,
@@ -245,7 +245,7 @@ export function pause(
   return send(credentials, { method: "POST", path, ...atOrgCardKeyExpect(at), body });
 }
 
-/** Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card. Only a person sends it, never a laptop's token or a turn's. It asks the permission `card.pause`. */
+/** Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card. An engineer sends it, whoever paused the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer paused it, or the program; and never a turn. It asks the permission `card.pause`. */
 export function resume(
   credentials: Credentials,
   at: parameters.Org & parameters.Card & parameters.Key & parameters.Expect,

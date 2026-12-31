@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What whoever pauses a card is told to do where the pause would stop nothing. No request could show it: an endpoint takes no person's own act yet, and a policy whose `paused` holds no turns is one that an earlier program kept.
+//! What whoever pauses a card is told to do where the pause would stop nothing. No request could show it: a policy whose `paused` holds no turns is one that an earlier program kept.
 
 use wire::board::{Command, Move, Pause, Role};
 use wire::endpoints::Method;

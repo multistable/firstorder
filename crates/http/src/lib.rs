@@ -29,8 +29,8 @@ mod read;
 pub mod testing;
 
 pub use answer::{
-    A_PERSONS_PAUSE, Asked, ELSEWHERE, REPORT, Stop, answered, bug, lines, not_looked_up, nowhere,
-    refused, signed_in_as_nobody, unended, unread, unstored,
+    Asked, ELSEWHERE, REPORT, Stop, answered, bug, lines, not_looked_up, nowhere, refused,
+    signed_in_as_nobody, unended, unread, unstored,
 };
 pub use browser::{Cookie, PublicAddress, from_our_page};
 pub use credential::{Browser, Shown, shown, shows_nothing};

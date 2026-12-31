@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A card's pause and its resume: what each writes, what a second pause is told of the first, what a split of a paused card puts on its pieces, and that no other command names the tag `paused`.
+//! A card's pause and its resume: what each writes, what a second pause is told of the first, which pause an agent on a laptop resumes, that a paused card is not split, and that no other command names the tag `paused`.
 
 use firstorder_board_domain::{Attempt, Card, Declared, Given, Setter, decide, evolve};
 use serde_json::{Value, json};
 use wire::Code;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{
-    Close, Closing, Command, Create, Pause, Piece, Resume, Role, Split, Tag, TagAdded, TagRemoved,
-    Untag,
+    ActorId, Close, Closing, Command, Create, Pause, Piece, Resume, Role, Split, Tag, TagAdded,
+    TagRemoved, Untag,
 };
 use wire::log::Event;
 use wire::policy::{Hold, Stops};
@@ -59,8 +59,21 @@ fn removed(reason: Option<&str>) -> Event {
 
 /// Returns the bug once ada wrote `event` on it, an hour ago, at eleven.
 fn after(event: &Event) -> Card {
-    let line = entry(9, &engineer(), at("2026-12-19T11:00:00Z"), event);
+    written_by(&engineer(), event)
+}
+
+/// Returns the bug once `caller` wrote `event` on it, an hour ago, at eleven.
+fn written_by(caller: &Caller, event: &Event) -> Card {
+    let line = entry(9, caller, at("2026-12-19T11:00:00Z"), event);
     evolve(Some(bug().0), &line).unwrap()
+}
+
+/// Returns an agent's session on the laptop of the engineer `actor`.
+fn laptop(actor: ActorId) -> Caller {
+    Caller::Laptop {
+        actor,
+        role: PersonRole::Engineer,
+    }
 }
 
 /// Returns what `command` by `caller` writes on `card`, by the facts `given`, or the code of its refusal.
@@ -135,49 +148,88 @@ fn a_second_pause_writes_nothing_and_is_told_of_the_first() {
     );
 }
 
-/// A piece of a paused card carries the tag in effect, put there by whoever split the card, and with no reason, since the words of the card's pause are another person's, about another card; and a second pause of the piece is told just that.
+/// An agent on an engineer's laptop pauses a card, and lets go on what its own person paused, by an act of theirs or by an agent of theirs, and nothing else: what somebody else paused, or the program by itself, a person resumes by their own act, whoever they are.
 ///
-/// Scenario: ada paused the bug, which is working, at eleven, for "The brief is wrong.". At noon grace, an engineer, splits it into the piece 101, and so do her laptop and a build's turn, each from the bug as ada left it; and ada pauses each piece.
+/// Scenario: ada's laptop pauses the bug. Then ada's laptop, and ada by an act of her own, each resume the bug as ada paused it, as her laptop did, as grace did, as grace's laptop did, and as the program did by itself.
 ///
 /// Expected behavior:
-/// - each split writes about the piece, after its `card.created`, one line: a `tag.added` of `paused`, not plain, with no reason;
-/// - ada's pause of the piece is refused `already_paused`, whose `details` give noon as `since`, and as `by` grace, where she or her laptop split the card, or the turn's actor; and they give no `reason`.
+/// - the laptop's pause writes one `tag.added` of `paused`, not plain;
+/// - the laptop's resume of what ada or her laptop paused writes one `tag.removed` of `paused`;
+/// - its resume of the others is refused `person_only`, by a sentence that says that the pause is somebody else's, of grace's two, and the program's, of the last;
+/// - ada's own resume of each of the five writes the `tag.removed`.
 #[test]
-fn a_piece_of_a_paused_card_is_paused_by_whoever_split_it_and_for_no_reason() {
-    let bug = in_role(&after(&added(Some("The brief is wrong."))), Role::Working);
+fn an_agent_resumes_what_its_own_person_paused_and_a_person_resumes_every_pause() {
+    let pausers = [
+        engineer(),
+        laptop(ada()),
+        person(grace(), PersonRole::Engineer),
+        laptop(grace()),
+        Caller::Platform { actor: id(70) },
+    ];
+    let resumed_by = |caller: &Caller| {
+        pausers.each_ref().map(|pauser| {
+            let card = written_by(pauser, &added(None));
+            decide(Some(&card), &resume(None), caller, &pausable(), now())
+                .map(|lines| lines[0].event.clone())
+                .map_err(|refused| (code_of(&refused), refused.to_string()))
+        })
+    };
+
+    let to_pause = met(&bug().0, &pause(None), &laptop(ada()), &pausable());
+    let by_the_laptop = resumed_by(&laptop(ada()));
+    let by_ada = resumed_by(&engineer());
+
+    let lifted = || Ok(removed(None));
+    let left = |whose: &str| {
+        let sentence = format!(
+            "The pause is {whose}, and an agent lets a card's work go on only where its own person stopped it."
+        );
+        Err((Code::PersonOnly, sentence))
+    };
+    assert_eq!(to_pause, Ok(vec![added(None)]));
+    assert_eq!(
+        by_the_laptop,
+        [
+            lifted(),
+            lifted(),
+            left("somebody else's"),
+            left("somebody else's"),
+            left("the program's"),
+        ]
+    );
+    assert_eq!(by_ada, [(); 5].map(|()| lifted()));
+}
+
+/// A card that stands paused is not split, whoever asks, since a piece of it would carry the pause as the splitter's own, which an agent of theirs could let go on; once it is resumed it is split, and its piece is born with no pause.
+///
+/// Scenario: ada paused the bug, which is working; an engineer, an engineer's laptop and a build's turn each split it into the piece 101, and each again once it is resumed.
+///
+/// Expected behavior:
+/// - each split of the paused bug is refused `held`, and writes nothing;
+/// - each split of the resumed one writes about the piece its `card.created` alone.
+#[test]
+fn a_paused_card_is_not_split_until_it_is_resumed() {
+    let paused = in_role(&after(&added(None)), Role::Working);
+    let line = entry(10, &engineer(), now(), &removed(None));
+    let resumed = evolve(Some(paused.clone()), &line).unwrap();
     let split = Command::Split(Split {
         pieces: vec![Piece {
             card: id(101),
             title: "Read the export".to_owned(),
         }],
     });
-    let laptop = Caller::Laptop {
-        actor: grace(),
-        role: PersonRole::Engineer,
-    };
-    let splitters = [
-        (person(grace(), PersonRole::Engineer), grace()),
-        (laptop, grace()),
-        (turn(Kind::Build, Attempt::Live), id(50)),
-    ];
+    let build = turn(Kind::Build, Attempt::Live);
 
-    for (splitter, by) in splitters {
-        let written = decide(Some(&bug), &split, &splitter, &pausable(), now()).unwrap();
+    for splitter in [&engineer(), &laptop(grace()), &build] {
+        let held = met(&paused, &split, splitter, &pausable());
+        let written = decide(Some(&resumed), &split, splitter, &pausable(), now()).unwrap();
+
+        assert_eq!(held, Err(Code::Held), "{splitter:?}");
         let of_the_piece = written.iter().filter(|line| line.card == id(101));
         let lines: Vec<&Event> = of_the_piece.map(|line| &line.event).collect();
-        let piece = lines.iter().zip(1..).fold(None, |piece, (event, seq)| {
-            evolve(piece, &entry(seq, &splitter, now(), event))
-        });
-
-        let after_its_making: Vec<&Event> = lines.into_iter().skip(1).collect();
-        assert_eq!(after_its_making, [&added(None)], "{splitter:?}");
-        assert_eq!(
-            paused_again(&piece.unwrap(), &engineer()),
-            Err((
-                Code::AlreadyPaused,
-                json!({ "since": "2026-12-19T12:00:00Z", "by": by })
-            )),
-            "{splitter:?}"
+        assert!(
+            matches!(lines.as_slice(), [Event::CardCreated(_)]),
+            "{splitter:?}: {lines:?}"
         );
     }
 }
@@ -210,11 +262,11 @@ fn a_closed_card_is_paused_and_resumed_as_an_open_one_is() {
 
 /// No command that names a tag puts `paused` on a card or takes it off, whoever sends it and whatever the policy says of the tag; so an actor whom the tag's `set_by` names gains nothing by it.
 ///
-/// Scenario: the policy declares `paused`, which an extension and builds set, and then declares it not at all. An engineer, their laptop, a build's turn and that extension each tag the bug `paused`, untag it from the bug that carries it, and create a card with it, but for the build, which creates none. The extension and the laptop pause the bug, and resume the paused one.
+/// Scenario: the policy declares `paused`, which an extension and builds set, and then declares it not at all. An engineer, their laptop, a build's turn and that extension each tag the bug `paused`, untag it from the bug that carries it, and create a card with it, but for the build, which creates none. The extension and the build's turn pause the bug, and resume the paused one.
 ///
 /// Expected behavior:
 /// - each tag, untag and create is refused `reserved_tag`, under both policies;
-/// - the extension's pause and resume are refused `not_yours`, and the laptop's `person_only`.
+/// - each pause and each resume is refused `not_yours`.
 #[test]
 fn paused_is_put_on_and_taken_off_by_no_other_command() {
     let mut declaring = pausable();
@@ -222,13 +274,8 @@ fn paused_is_put_on_and_taken_off_by_no_other_command() {
     for paused in declaring.tags.values_mut() {
         paused.setters.clone_from(&setters);
     }
-    let (extension, laptop) = (
-        Caller::Extension { actor: id(60) },
-        Caller::Laptop {
-            actor: ada(),
-            role: PersonRole::Engineer,
-        },
-    );
+    let (extension, laptop) = (Caller::Extension { actor: id(60) }, laptop(ada()));
+    let build = turn(Kind::Build, Attempt::Live);
     let (bug, paused) = (bug().0, after(&added(None)));
     let tag = || "paused".parse().unwrap();
     let create = Command::Create(Create {
@@ -237,7 +284,6 @@ fn paused_is_put_on_and_taken_off_by_no_other_command() {
     });
 
     for given in [&declaring, &given()] {
-        let build = turn(Kind::Build, Attempt::Live);
         for caller in [&engineer(), &laptop, &build, &extension] {
             let marks = [
                 met(&bug, &Command::Tag(Tag { tag: tag() }), caller, given),
@@ -256,20 +302,21 @@ fn paused_is_put_on_and_taken_off_by_no_other_command() {
             assert_eq!(code_of(&created), Code::ReservedTag, "{caller:?}");
         }
     }
-    for (caller, code) in [(&extension, Code::NotYours), (&laptop, Code::PersonOnly)] {
+    for caller in [&extension, &build] {
         let to_pause = met(&bug, &pause(None), caller, &declaring);
         let to_resume = met(&paused, &resume(None), caller, &declaring);
-        assert_eq!([to_pause, to_resume], [Err(code), Err(code)], "{caller:?}");
+        let not_yours = Err(Code::NotYours);
+        assert_eq!([to_pause, to_resume], [not_yours.clone(), not_yours]);
     }
 }
 
 /// A resume lifts the tag whoever put it on the card and however, and a pause gives effect to a tag that was put on plain, which holds nothing.
 ///
-/// Scenario: the bug carries `paused` as a `tag` of an engineer's put it there, in effect, and as one put it there plain, while no policy declared it; an engineer pauses and resumes each, and the bug that carries no such tag.
+/// Scenario: the bug carries `paused` as a `tag` of an engineer's put it there, in effect, and as one put it there plain, while no policy declared it; an engineer pauses and resumes each, and the bug that carries no such tag. The laptop of another engineer resumes the plain one.
 ///
 /// Expected behavior:
 /// - the one in effect is refused a second pause, `already_paused`, and a resume removes the tag;
-/// - the plain one is paused, by a `tag.added` that is not plain, and a resume removes the tag;
+/// - the plain one is paused, by a `tag.added` that is not plain, and a resume removes the tag, the laptop's too, since it stops nothing;
 /// - a resume of the bug that carries none is refused `not_paused`.
 #[test]
 fn a_resume_lifts_a_tag_put_on_by_hand_and_a_pause_gives_a_plain_one_effect() {
@@ -284,6 +331,13 @@ fn a_resume_lifts_a_tag_put_on_by_hand_and_a_pause_gives_a_plain_one_effect() {
         [Err(Code::AlreadyPaused), lifted()]
     );
     assert_eq!(both(&after(&added_plain())), [paused(), lifted()]);
+    let graces = met(
+        &after(&added_plain()),
+        &resume(None),
+        &laptop(grace()),
+        &pausable(),
+    );
+    assert_eq!(graces, lifted());
     assert_eq!(both(&bug().0), [paused(), Err(Code::NotPaused)]);
 }
 

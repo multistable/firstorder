@@ -38,7 +38,7 @@ pub enum Code {
     Held,
     /// The ask is settled already: answered, withdrawn or defaulted.
     AlreadySettled,
-    /// It is paused already, so a pause writes nothing; `details` says since when, `since`, who put the tag `paused` on this card, `by`, by a pause or by a split of a card that carried it, and why, `reason`, where a pause of this card said it.
+    /// It is paused already, so a pause writes nothing; `details` says since when, `since`, by whom, `by`, and why, `reason`, where the pause said it.
     AlreadyPaused,
     /// It is not paused, so there is nothing to resume.
     NotPaused,

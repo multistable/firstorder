@@ -1,86 +1,81 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Who pauses a card and resumes it, as the check says it and the store keeps it: a person whose role holds `card.pause`, by a session of their own, and no agent, whatever its person holds.
+//! Who pauses a card and resumes it, as the check and then the board say it and the store keeps it: whoever's role holds `card.pause`, by a page or by an agent on their laptop, which resumes what its own person paused alone; and no turn and no automation.
 
 use board_domain::Setter;
-use firstorder_board_application::Declared;
 use serde_json::json;
 use wire::Code;
 use wire::access::{Caller, Kind, Role};
 use wire::board::ActorId;
-use wire::policy::{Hold, Stops};
 
-use super::{Door, command, reporter, turn, written};
-use crate::given::{caller, card, head, kept, person, untaken};
+use super::{Door, command, on_page, reporter, turn, written};
+use crate::given::{caller, card, head, kept, paused_tag, person, untaken};
 
-/// Returns what the policy declares of the tag `paused`: a hold of turns, and that the actor `setter` sets it.
-fn holding(setter: ActorId) -> Declared {
-    Declared {
-        group: None,
-        setters: vec![Setter::Actor(setter)],
-        route: None,
-        card_type: None,
-        acceptance: None,
-        hold: Some(Hold { what: Stops::Turns }),
-        runner: None,
-        requires: Vec::new(),
-    }
-}
-
-/// An engineer pauses a card and resumes it by a session of their own, and by nothing else: their laptop's token does neither, nor does whoever's role holds no `card.pause`, nor a turn, nor an automation, though the policy names it among those who set the tag; and what is refused writes nothing.
+/// An engineer pauses a card and resumes it, by a page or by their laptop, and their laptop is refused the resume of what another engineer paused, who resumes it at their page; whoever's role holds no `card.pause` does neither, by a page or a laptop, nor does a turn, nor an automation, though the policy names it among those who set the tag; and what is refused writes nothing.
 ///
-/// Scenario: an engineer creates the card 1, under a policy whose `paused` holds turns and is set by an automation; their laptop, a reporter, a build's turn on the card and that automation each pause it; the engineer pauses it, with a reason, and again under another key; the first four each resume it; and the engineer resumes it, and again under another key.
+/// Scenario: an engineer creates the card 1, under a policy whose `paused` holds turns and is set by an automation. A reporter, their laptop, a build's turn on the card and that automation each pause it; the engineer's laptop pauses it, with a reason, and again under another key; the first four each resume it; and the laptop resumes it, and again under another key. Then another engineer pauses it at their page, the first one's laptop resumes it, and then the first one, at a page of their own.
 ///
 /// Expected behavior:
-/// - the laptop is refused `person_only` for the permission `card.pause`, and to resume too; the reporter, the turn and the automation `not_permitted`, each time;
-/// - the engineer's first pause and first resume commit; the second pause is refused `already_paused`, and the second resume `not_paused`;
-/// - the log holds two lines more than before the first pause.
+/// - the reporter, their laptop, the turn and the automation are refused `not_permitted`, each time;
+/// - the laptop's first pause and first resume commit; its second pause is refused `already_paused`, and its second resume `not_paused`;
+/// - the other engineer's pause commits; the laptop's resume of it is refused `person_only`, by the board's sentence that it is somebody else's; and its person's own resume commits;
+/// - the log holds four lines more than before the first pause.
 #[tokio::test]
-async fn an_engineer_pauses_and_resumes_a_card_and_no_agent_does() {
+async fn an_engineers_laptop_resumes_what_its_engineer_paused_and_nothing_else() {
     let empty = kept(&["main"]).await;
     let mut door = Door::on(empty.store(), &["main"]);
     let automation = ActorId::numbered(0xf002);
-    door.judging.tags = [("paused".parse().unwrap(), holding(automation))].into();
+    let (tag, mut declared) = paused_tag();
+    declared.setters = vec![Setter::Actor(automation)];
+    door.judging.tags = [(tag, declared)].into();
+    let grace = on_page(0xe015, Role::Engineer);
+    door.judging.listed.insert(*grace.actor(), Role::Engineer);
     door.each(&caller(), "created", &[untaken(1)]).await;
-    let laptop = Caller::Laptop {
-        actor: person(),
-        role: Role::Engineer,
-    };
+    let laptop = |actor, role| Caller::Laptop { actor, role };
+    let engineers = laptop(person(), Role::Engineer);
     let others = [
         reporter(),
+        laptop(*reporter().actor(), Role::Reporter),
         Caller::Turn(turn(Kind::Build, 1)),
         Caller::Automation { actor: automation },
     ];
     let before = head(&door.store).await.unwrap().get().get();
 
-    let (mut laptops, mut refused, mut engineers) = (Vec::new(), Vec::new(), Vec::new());
-    for (act, args) in [
-        ("pause", json!({ "reason": "The brief is wrong." })),
-        ("resume", json!({})),
-    ] {
-        let sent = command(act, &args);
-        let key = format!("{act}-laptop");
-        let answer = written(door.commits(&laptop, card(1), &sent, &key, None).await);
-        laptops.push([
-            answer["code"].clone(),
-            answer["details"]["permission"].clone(),
-        ]);
-        let twice = [sent.clone(), sent];
+    let (pause, resume) = (
+        command("pause", &json!({ "reason": "The brief is wrong." })),
+        command("resume", &json!({})),
+    );
+    let (mut refused, mut met) = (Vec::new(), Vec::new());
+    for (act, sent) in [("pause", &pause), ("resume", &resume)] {
         for (at, other) in others.iter().enumerate() {
-            let key = format!("{act}-{at}");
-            refused.extend(door.each(other, &key, &twice[..1]).await);
+            let once = std::slice::from_ref(sent);
+            refused.extend(door.each(other, &format!("{act}-{at}"), once).await);
         }
-        let key = format!("{act}-engineer");
-        engineers.extend(door.each(&caller(), &key, &twice).await);
+        let twice = [sent.clone(), sent.clone()];
+        met.extend(door.each(&engineers, act, &twice).await);
     }
+    let by_grace = door.each(&grace, "graces", &[pause]).await;
+    let left = door
+        .commits(&engineers, card(1), &resume, "graces-by-laptop", None)
+        .await;
+    let left = written(left);
+    let own = door.each(&caller(), "own", &[resume]).await;
     let after = head(&door.store).await.unwrap().get().get();
     empty.remove().await.unwrap();
 
-    let own = [json!("person_only"), json!("card.pause")];
-    assert_eq!(laptops, [own.clone(), own]);
-    assert_eq!(refused, [Some(Code::NotPermitted); 6]);
+    assert_eq!(refused, [Some(Code::NotPermitted); 8]);
     assert_eq!(
-        engineers,
+        met,
         [None, Some(Code::AlreadyPaused), None, Some(Code::NotPaused)]
     );
-    assert_eq!(after, before + 2);
+    assert_eq!((by_grace, own), (vec![None], vec![None]));
+    assert_eq!(
+        (&left["code"], &left["message"]),
+        (
+            &json!("person_only"),
+            &json!(
+                "The pause is somebody else's, and an agent lets a card's work go on only where its own person stopped it."
+            )
+        )
+    );
+    assert_eq!(after, before + 4);
 }

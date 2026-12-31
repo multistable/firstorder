@@ -180,7 +180,7 @@ fn priority(given: Option<Priority>) -> Result<Priority, Refused> {
     }
 }
 
-/// Decides a split's own event, `card.split`, of an open card past the gate alone: a card in a role that waits for a yes is refused, whatever was decided, by a sentence that names its role. Its pieces' events are [`pieces`].
+/// Decides a split's own event, `card.split`, of an open card past the gate alone, that no pause holds: a card in a role that waits for a yes is refused, whatever was decided, by a sentence that names its role; and a paused one is, since its pieces would be paused by whoever split it, who may then resume what somebody else paused. Its pieces' events are [`pieces`].
 pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec<Event>, Refused> {
     may(
         Who::of(caller),
@@ -200,6 +200,12 @@ pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec
                 "A card in {} is not split: only a card past the gate is.",
                 said(role)
             ),
+        ));
+    }
+    if card.paused.is_some() {
+        return Err(refuse(
+            Code::Held,
+            "The card is paused, and a paused card is not split: it is split once it is resumed.",
         ));
     }
     if command.pieces.is_empty() {
@@ -226,12 +232,8 @@ pub(super) fn split(card: &Card, command: &Split, caller: &Caller) -> Result<Vec
     })])
 }
 
-/// Returns the events of each piece of a split, each about the piece: its `card.created`, numbered from the given number in their order, with the card's board, channel, type, priority, reporter, owner, engineer, holder and role; then a `tag.added` of each of the card's tags, in effect or plain as the card carries it, so that what a tag carries stands on every piece, and with no reason, since the words that a pause of the card gave are another person's, about another card. A tag's cap for the day refuses none, since a piece is no new request; and a piece takes no decision of its own.
+/// Returns the events of each piece of a split, each about the piece: its `card.created`, numbered from the given number in their order, with the card's board, channel, type, priority, reporter, owner, engineer, holder and role; then a `tag.added` of each of the card's tags, as the card carries it, so that what a tag carries stands on every piece. A tag's cap for the day refuses none, since a piece is no new request; and a piece takes no decision of its own.
 pub(super) fn pieces(card: &Card, command: &Split, given: &Given) -> Vec<Written> {
-    let tags = card.tags.values().map(|added| TagAdded {
-        reason: None,
-        ..added.clone()
-    });
     (0_u32..)
         .zip(&command.pieces)
         .flat_map(|(offset, piece)| {
@@ -252,7 +254,7 @@ pub(super) fn pieces(card: &Card, command: &Split, given: &Given) -> Vec<Written
                 owner: Some(card.owner),
             });
             std::iter::once(created)
-                .chain(tags.clone().map(Event::TagAdded))
+                .chain(card.tags.values().cloned().map(Event::TagAdded))
                 .map(|event| Written {
                     card: piece.card,
                     event,

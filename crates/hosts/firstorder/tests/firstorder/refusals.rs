@@ -18,7 +18,10 @@ use crate::schema::admitted;
 use crate::serve::fresh;
 
 /// The fix of `reserved_tag`.
-pub(crate) const RESERVED_TAG: &str = "Leave the tag out. Whoever may pause a card sends `pause` or `resume` to it, in a session of their own; a laptop's token does neither. To halt a card's work now, an agent on an engineer's laptop sends `take` to that card.";
+pub(crate) const RESERVED_TAG: &str = "Leave the tag out. An engineer, or an agent on their laptop, sends `pause` to a card to put it there and `resume` to take it off.";
+
+/// The fix of `already_paused` and of `not_paused`.
+pub(crate) const AS_ASKED: &str = "Send nothing: the card stands as the command would leave it. Where it is paused, since when, by whom and why stand in the refusal's `details` and on the card itself, and its work goes on once it is resumed.";
 
 /// The fix of `person_only`, whichever act of a person's own meets it: it leaves the act to a person, and says which ask a laptop answers.
 pub(crate) const A_PERSON: &str = "Leave it to a person, in a session of their own: no token that this door reads is one, and a laptop's, the owner's own among them, is an agent's session. Of the asks on a card, such a session answers a `question` alone, where its person may: an acceptance, a sign-off and a trial's verdict are each a person's own act.";

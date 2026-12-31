@@ -97,11 +97,11 @@ const TABLE: &[(&str, &str)] = &[
     ),
     (
         "pause",
-        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
     ),
     (
         "resume",
-        "ok ok not_yours not_yours person_only person_only person_only person_only not_yours not_yours ok",
+        "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok",
     ),
     (
         "link",
@@ -403,6 +403,15 @@ pub(crate) fn given_for(name: &str) -> Given {
     }
 }
 
+/// Returns what `command` meets on `card` from each sort of caller of [`callers`], by the facts `given`, as a row of [`TABLE`] writes it.
+fn met_by_each(card: Option<&Card>, command: &Command, given: &Given) -> String {
+    let met = |caller| match decide(card, command, caller, given, now()) {
+        Ok(_) => "ok".to_owned(),
+        Err(refusal) => json!(refusal.code()).as_str().unwrap().to_owned(),
+    };
+    callers().each_ref().map(met).join(" ")
+}
+
 /// Each command is sent by the callers that its row of the command table names, and by no other.
 ///
 /// Scenario: the bug in intake carries ada's comment and the reporter's, a plain tag, a link, ada's ask to everyone and a check that a build's turn set. Each sort of caller sends each of the 30 commands to it, to no card for a create, to the bug closed for a reopen, to the bug that grace holds for a hand back, to the bug in working for a split and to the bug paused for a resume, each citing the words that its act needs.
@@ -417,17 +426,9 @@ fn the_command_table_gives_each_command_to_its_callers() {
         let card = card_for(name);
         let given = given_for(name);
 
-        let met: Vec<String> = callers()
-            .iter()
-            .map(
-                |caller| match decide(card.as_ref(), &command, caller, &given, now()) {
-                    Ok(_) => "ok".to_owned(),
-                    Err(refusal) => json!(refusal.code()).as_str().unwrap().to_owned(),
-                },
-            )
-            .collect();
+        let met = met_by_each(card.as_ref(), &command, &given);
 
-        assert_eq!(met.join(" "), *expected, "{name}");
+        assert_eq!(met, *expected, "{name}");
     }
 }
 
@@ -451,18 +452,10 @@ fn an_ask_for_the_reporters_of_duplicates_is_an_engineers_to_answer() {
         words: None,
     });
 
-    let met: Vec<String> = callers()
-        .iter()
-        .map(
-            |caller| match decide(Some(&card), &answer, caller, &given(), now()) {
-                Ok(_) => "ok".to_owned(),
-                Err(refusal) => json!(refusal.code()).as_str().unwrap().to_owned(),
-            },
-        )
-        .collect();
+    let met = met_by_each(Some(&card), &answer, &given());
 
     assert_eq!(
-        met.join(" "),
+        met,
         "ok ok not_yours not_yours ok not_yours not_yours not_yours not_yours not_yours ok"
     );
 }

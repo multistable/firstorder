@@ -42,7 +42,7 @@ investigation | card.create+card.tag_guarded | not_yours | not_permitted | anoth
 [create, with the tag `paused`] on=board owner=nobody addressed=nobody cited=nobody
 engineer owner engineers_laptop investigation connector | card.create+card.tag | reserved_tag | ok | the check allows, the board refuses
 reporter guest reporters_laptop extension platform | card.create+card.tag | reserved_tag | not_permitted | another code
-build | card.create+card.tag | not_yours | not_permitted | another code
+build automation | card.create+card.tag | not_yours | not_permitted | another code
 
 [create, on another board than its card's] on=another_board owner=nobody addressed=nobody cited=nobody
 # The board is hidden from whoever holds nothing there, and from a turn whose card is on another: it is refused as one that the policy does not state.
@@ -700,6 +700,7 @@ extension | card.tag | ok | not_permitted | the check refuses, the board allows
 engineer owner engineers_laptop build investigation connector | card.tag | reserved_tag | ok | the check allows, the board refuses
 reporter reporters_laptop extension platform | card.tag | reserved_tag | not_permitted | another code
 guest | card.tag | reserved_tag | no_card | another code
+automation | card.tag | not_yours | not_permitted | another code
 
 [untag] on=card owner=reporter addressed=nobody cited=nobody
 engineer owner engineers_laptop build investigation connector | card.tag | ok | ok | -
@@ -743,20 +744,17 @@ extension | card.tag | ok | not_permitted | the check refuses, the board allows
 engineer owner engineers_laptop build investigation connector | card.tag | reserved_tag | ok | the check allows, the board refuses
 reporter reporters_laptop extension platform | card.tag | reserved_tag | not_permitted | another code
 guest | card.tag | reserved_tag | no_card | another code
+automation | card.tag | not_yours | not_permitted | another code
 
 [pause] on=card owner=reporter addressed=nobody cited=nobody
-engineer owner connector | card.pause | ok | ok | -
-reporter extension platform | card.pause | not_yours | not_permitted | another code
+engineer owner engineers_laptop connector | card.pause | ok | ok | -
+reporter reporters_laptop build investigation extension platform | card.pause | not_yours | not_permitted | another code
 guest | card.pause | not_yours | no_card | another code
-engineers_laptop reporters_laptop | card.pause | person_only | person_only | -
-build investigation | card.pause | person_only | not_permitted | another code
 
 [resume] on=card owner=reporter addressed=nobody cited=nobody
-engineer owner connector | card.pause | ok | ok | -
-reporter extension platform | card.pause | not_yours | not_permitted | another code
+engineer owner engineers_laptop connector | card.pause | ok | ok | -
+reporter reporters_laptop build investigation extension platform | card.pause | not_yours | not_permitted | another code
 guest | card.pause | not_yours | no_card | another code
-engineers_laptop reporters_laptop | card.pause | person_only | person_only | -
-build investigation | card.pause | person_only | not_permitted | another code
 
 [link] on=card owner=reporter addressed=nobody cited=nobody
 engineer owner engineers_laptop build investigation connector | card.link | ok | ok | -

@@ -33,7 +33,7 @@ pub(super) fn problem_of(id: &str, steps: &[&str], message: &str) -> Problem {
 pub(super) const UNDECLARED: &str = "`tags.toml` declares no tag `paused`, and every policy declares it, so that a person can stop a card's turns: add `[tag.paused]`, with its `means` and `hold = { what = \"turns\" }`.";
 
 /// What the board says of a tag `paused` that a kind of session sets.
-const SET_BY_A_KIND: &str = "A kind of session may set the tag `paused`, and no agent lifts it: take each `kind:` out of `set_by` under `[tag.paused]` in `tags.toml`.";
+const SET_BY_A_KIND: &str = "A kind of session may set the tag `paused`, and no turn pauses a card or resumes one: take each `kind:` out of `set_by` under `[tag.paused]` in `tags.toml`.";
 
 /// What the board says of a tag `paused` whose hold is of writes or of landing, or none.
 const NOT_TURNS: &str = "The tag `paused` does not hold turns, and it is what stops a card's turns: write `hold = { what = \"turns\" }` under `[tag.paused]` in `tags.toml`.";

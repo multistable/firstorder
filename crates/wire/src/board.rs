@@ -99,7 +99,7 @@ pub use proof::{Ended, EntryGiven, NotRun, PROOF, Proof, ProofEntry, ProofGiven,
 pub use receipt::{Committed, Receipt};
 pub use replay::{DriftedCard, ReplayFound, Replayed, UnreadLine};
 pub use role::Role;
-pub use tag::{Pause, Resume, Tag, TagAdded, TagRemoved, Untag};
+pub use tag::{Pause, PausedView, Resume, Tag, TagAdded, TagRemoved, Untag};
 pub use view::{
     AskView, AskedCard, AsksPage, BriefView, CardFilter, CardView, CardsPage, CheckView,
     ClosedView, ColumnCount, CommentView, Gate, ListedAsk, ListedCard, OnCard, Part, Settling,

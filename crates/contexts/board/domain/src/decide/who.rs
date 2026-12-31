@@ -5,8 +5,8 @@
 
 use serde_json::{Map, Value};
 use wire::access::{Caller, Kind, Turn};
-use wire::board::ActorId;
-use wire::{Code, Refusal};
+use wire::board::{ActorId, Via};
+use wire::{Code, Open, Refusal};
 
 use crate::card::Card;
 use crate::given::counts_as_engineer;
@@ -120,6 +120,58 @@ pub(crate) fn may(who: Who, may: &[Who], command: &str) -> Result<(), Refused> {
             "This caller may not {command}: the command table of docs/spec/board.md gives it to others."
         ),
     ))
+}
+
+/// Who stopped a card's work, as the line that stopped it says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StoppedBy {
+    /// The program, by itself.
+    Program,
+    /// Any other actor: a person, by an act of their own or by an agent on their laptop, or whoever else could.
+    Actor(ActorId),
+}
+
+impl StoppedBy {
+    /// Returns who wrote a line by `actor` that came through `via`.
+    pub(super) const fn of(actor: ActorId, via: &Open<Via>) -> Self {
+        match via {
+            Open::Known(Via::Engine) => Self::Program,
+            Open::Known(
+                Via::Page
+                | Via::Cli
+                | Via::Laptop
+                | Via::Turn
+                | Via::Linear
+                | Via::Slack
+                | Via::Extension
+                | Via::Automation,
+            )
+            | Open::Unknown(_) => Self::Actor(actor),
+        }
+    }
+}
+
+/// Judges whether `caller` lets a card's work go on that `by` stopped, whatever stopped it, which `stop` names for the refusal's sentence. A person who acts by themselves does, whoever stopped it. An agent does where its own person stopped it, by an act of theirs or by an agent of theirs, and nowhere else, since an agent works and stops things, and a person says yes.
+///
+/// # Errors
+///
+/// Returns `person_only` where an agent would let go on what somebody else stopped, or the program, by a sentence that says which.
+pub(super) fn lets_go_on(by: StoppedBy, caller: &Caller, stop: &str) -> Result<(), Refused> {
+    let whose = match by {
+        StoppedBy::Actor(by) if by == actor(caller) => return Ok(()),
+        StoppedBy::Actor(_) => "somebody else's",
+        StoppedBy::Program => "the program's",
+    };
+    if Who::of(caller).agent() {
+        Err(refuse(
+            Code::PersonOnly,
+            &format!(
+                "The {stop} is {whose}, and an agent lets a card's work go on only where its own person stopped it."
+            ),
+        ))
+    } else {
+        Ok(())
+    }
 }
 
 /// Refuses an automation, whatever it sends to a card: no row of the command table of `docs/spec/board.md` is an automation's, whatever the row says of every caller, as a comment's does, or of anyone, as a create's does. Every other caller passes, and is judged by its command's row.

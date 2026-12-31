@@ -75,7 +75,7 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "split",
         Permission::CardSplit,
-        "Splits a card's work among new cards.",
+        "Splits a card's work among new cards. A paused card is refused `held`: it is split once it is resumed.",
     ),
     asking(
         "take",
@@ -126,12 +126,12 @@ pub(super) const CARDS: &[Endpoint] = &[
     asking(
         "pause",
         Permission::CardPause,
-        "Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card. Only a person sends it, never a laptop's token or a turn's.",
+        "Pauses a card, so that none of its turns runs until it is resumed. It puts the tag `paused` on the card. An engineer sends it, or an agent on their laptop, and never a turn.",
     ),
     asking(
         "resume",
         Permission::CardPause,
-        "Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card. Only a person sends it, never a laptop's token or a turn's.",
+        "Resumes a paused card, whose work goes on where it stood. It takes the tag `paused` off the card. An engineer sends it, whoever paused the card; an agent on their laptop is refused it, `person_only`, where anybody but that engineer paused it, or the program; and never a turn.",
     ),
     asking(
         "link",

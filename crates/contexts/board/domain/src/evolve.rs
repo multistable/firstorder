@@ -160,6 +160,7 @@ fn fold_tag(card: &mut Card, tag: &TagAdded, entry: &Entry) {
     if tag.tag.as_str() == PAUSED {
         let paused = Paused {
             by: entry.actor,
+            via: entry.via.clone(),
             at: entry.at,
         };
         card.paused = (!tag.plain).then_some(paused);

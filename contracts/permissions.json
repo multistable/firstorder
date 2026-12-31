@@ -282,7 +282,7 @@
       "by_relation": false
     },
     "card.pause": {
-      "personal": true,
+      "personal": false,
       "configuration": false,
       "by_relation": false
     },

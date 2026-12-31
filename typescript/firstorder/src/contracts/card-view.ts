@@ -128,6 +128,10 @@ export interface CardView {
    */
   tags: TagAdded[];
   /**
+   * Who paused it, and when, for as long as it stands paused. Absent where it does not, and from the answer of an earlier program, which did not say.
+   */
+  paused?: PausedView;
+  /**
    * Its links, in the order of their ids.
    */
   links: LinkAdded[];
@@ -313,6 +317,49 @@ export interface TagAdded {
 export type TagId = string;
 
 /**
+ * Who paused a card, and when. Why, where they said it, is the `reason` of the card's tag `paused`.
+ */
+export interface PausedView {
+  /**
+   * Who paused it: the person, where an agent on their laptop did. An agent on a laptop resumes the card where this is its own person, and is refused where it is anybody else.
+   */
+  by: ActorId;
+  /**
+   * The door that they came through: `engine` where the program paused the card by itself.
+   */
+  via: Via;
+  /**
+   * When.
+   */
+  at: Time;
+}
+
+/**
+ * The door through which an act came, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `page`: The web page. `cli`: A person's command line. `laptop`: An agent on a person's own machine. `turn`: An agent that the program started, in a pod of its own. `linear`: The connector to Linear, for the person it heard. `slack`: The connector to Slack, for the person it heard. `extension`: An extension. `automation`: An automation: a program of the organisation's own, such as its CI. `engine`: The program itself, on its own account.
+ */
+export type Via = string;
+
+/**
+ * Each value of `Via` that its contract knows.
+ */
+export const VIA_VALUES = [
+  "page",
+  "cli",
+  "laptop",
+  "turn",
+  "linear",
+  "slack",
+  "extension",
+  "automation",
+  "engine",
+] as const;
+
+/**
+ * A value of `Via` that its contract knows.
+ */
+export type KnownVia = (typeof VIA_VALUES)[number];
+
+/**
  * The payload of `link.added`.
  */
 export interface LinkAdded {
@@ -421,31 +468,6 @@ export interface CommentView {
  * A comment's id.
  */
 export type CommentId = string;
-
-/**
- * The door through which an act came, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `page`: The web page. `cli`: A person's command line. `laptop`: An agent on a person's own machine. `turn`: An agent that the program started, in a pod of its own. `linear`: The connector to Linear, for the person it heard. `slack`: The connector to Slack, for the person it heard. `extension`: An extension. `automation`: An automation: a program of the organisation's own, such as its CI. `engine`: The program itself, on its own account.
- */
-export type Via = string;
-
-/**
- * Each value of `Via` that its contract knows.
- */
-export const VIA_VALUES = [
-  "page",
-  "cli",
-  "laptop",
-  "turn",
-  "linear",
-  "slack",
-  "extension",
-  "automation",
-  "engine",
-] as const;
-
-/**
- * A value of `Via` that its contract knows.
- */
-export type KnownVia = (typeof VIA_VALUES)[number];
 
 /**
  * Whom words or an ask are for: who, never where, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.
