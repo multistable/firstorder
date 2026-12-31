@@ -13,7 +13,7 @@ import type { RefusalDrawn } from "firstorder-kit/refusal";
 
 import type { Done, Option } from "./port.ts";
 
-/** What a reading gives: the page's port, the refusal of a call, or that what was read stands in a way that no signed board draws. */
+/** What a reading gives: the page's port, the refusal of a call, or that what was read stands in a way that no signed board draws, or that boards draw and no endpoint answers whole yet. */
 export type Reading<Port> =
   | { readonly kind: "drawn"; readonly port: Port }
   | { readonly kind: "refused"; readonly refused: RefusalDrawn }
