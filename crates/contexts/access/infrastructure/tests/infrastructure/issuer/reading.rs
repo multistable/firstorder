@@ -6,13 +6,14 @@ use std::future::pending;
 use access_ports::suite::asked;
 use access_ports::{Away, Issuer as _, Untrusted};
 use firstorder_access_infrastructure::OpenIdIssuer;
+use firstorder_access_infrastructure::testing::issuer::{
+    self as stand_in, DESCRIPTION, KEYS, Signer, StandIn, part,
+};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 use wiremock::ResponseTemplate;
 
-use super::stand_in::{
-    self, DESCRIPTION, Gate, KEYS, Question, Signer, StandIn, exchange, later, part,
-};
+use super::gate::{Gate, Question, exchange, later};
 
 /// A key that the issuer has published since its keys were read is found by one more read, whose keys stand in the place of those that were held; and the description is never read again.
 ///
@@ -142,7 +143,7 @@ async fn an_issuer_that_names_no_key_may_change_its_method() {
     let other = json!({"kty": "RSA", "e": "AQAB", "n": part([0x80; 256])});
     let stand_in = StandIn::publishing(&[other]).await;
     let gate = Gate::before(&stand_in).await;
-    stand_in.describes(&gate, &["jwks_uri"]);
+    stand_in.describes(&gate.address(), &["jwks_uri"]);
     let (key, token) = unnamed(&stand_in, &Signer::new("one"));
     stand_in.gives(&token);
     let issuer = stand_in.issuer();
@@ -254,7 +255,7 @@ async fn an_answer_that_is_no_set_of_keys_takes_no_key_away() {
 async fn holding(signer: &Signer) -> (StandIn, Gate, OpenIdIssuer) {
     let stand_in = StandIn::publishing(&[signer.published()]).await;
     let gate = Gate::before(&stand_in).await;
-    stand_in.describes(&gate, &["token_endpoint", "jwks_uri"]);
+    stand_in.describes(&gate.address(), &["token_endpoint", "jwks_uri"]);
     stand_in.gives(&signer.token(&stand_in.claims()));
     let issuer = stand_in.issuer();
     gate.open(exchange(&issuer)).await.unwrap();
@@ -336,7 +337,7 @@ async fn whoever_waits_for_a_reading_waits_ten_seconds_in_all() {
 async fn all_who_wait_for_a_reading_are_told_by_its_end() {
     let stand_in = StandIn::publishing(&[]).await;
     let gate = Gate::before(&stand_in).await;
-    stand_in.describes(&gate, &["issuer"]);
+    stand_in.describes(&gate.address(), &["issuer"]);
     let issuer = stand_in::issuer(&gate.address());
     let asked = asked();
     let began = Instant::now();

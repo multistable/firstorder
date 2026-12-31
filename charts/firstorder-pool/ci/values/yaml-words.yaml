@@ -16,10 +16,30 @@ orderKey:
 runner:
   resources:
     cpu: "1"
+  tolerations:
+    - key: "null"
+      value: "true"
+  nodeSelector:
+    "yes": "no"
 sessions:
   namespace: "null"
   quota:
     cpu: "2"
+  tolerations:
+    - key: "on"
+      value: "1"
+  nodeSelector:
+    "off": "2"
+  runtimeClassName: "true"
+  annotations:
+    "no": "null"
+  kinds:
+    build:
+      resources:
+        cpu: "1"
+      secrets:
+        - "on"
+        - "1"
 network:
   resolver:
     namespace:

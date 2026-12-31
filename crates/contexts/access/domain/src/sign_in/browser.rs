@@ -49,7 +49,7 @@ pub struct SignIn {
 }
 
 impl SignIn {
-    /// How many seconds a sign-in lasts from its last use: 12 hours.
+    /// How many seconds a sign-in lasts from the last use that is kept of it: 12 hours. A use is kept once [`SignIn::RENEWED_AFTER`] seconds have passed since the one before, so one may end that much before 12 hours have passed since it was used, and never after.
     pub const LASTS_UNUSED: u32 = 12 * 60 * 60;
 
     /// How many seconds a sign-in lasts from when it was made, however it is used: 30 days.

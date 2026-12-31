@@ -6,15 +6,17 @@ use std::sync::{Arc, Mutex};
 
 use access_ports::suite::{asked, code};
 use access_ports::{Away, Issuer as _, NotExchanged, Refused, Untrusted};
+use firstorder_access_infrastructure::testing::issuer::{
+    DESCRIPTION, EXCHANGE, KEYS, Signer, StandIn, answer, issuer, part,
+};
 use serde_json::{Value, json};
 use tracing::subscriber::{DefaultGuard, set_default};
 use tracing::{Instrument as _, Level, debug_span};
 use tracing_subscriber::fmt::format::FmtSpan;
 use wiremock::ResponseTemplate;
 
-use super::stand_in::{
-    DESCRIPTION, EXCHANGE, Gate, KEYS, Signer, StandIn, answer, exchange, issuer, part,
-};
+use super::gate::{Gate, exchange};
+use super::long;
 
 /// The adapter's own target: its spans, and no dependency's.
 const OURS: &str = "firstorder_access_infrastructure::issuer";
@@ -84,12 +86,12 @@ fn called(method: &str, port: u16, at: &str, more: &Value) -> Value {
 
 /// Each question to an issuer is one span, which says what was asked and what came of it, and holds no address whole.
 ///
-/// Scenario: a stand-in is asked to exchange a code, which it does; then it refuses one by 400; then one is asked for where nothing listens.
+/// Scenario: a stand-in is asked to exchange a code, which it does; then it refuses one by 400, and answers one by 503 and one by 404, each with a page longer than what is read; then one is asked for where nothing listens.
 ///
 /// Expected behavior:
 /// - the first opens three spans at `debug`, of the description, of the exchange and of the keys, each named by its method, with the server's name and port, the path and the status 200;
-/// - the second opens one, with the status 400, and `400` as the failure's type;
-/// - the third opens one, with no status, and `unreachable` as the failure's type.
+/// - each of the three refused opens one, with its status, which is the failure's type too, whatever the page beside it;
+/// - the last opens one, with no status, and `unreachable` as the failure's type.
 #[tokio::test]
 async fn each_question_to_an_issuer_is_one_span_named_by_the_conventions() {
     let (lines, _guard) = loudest();
@@ -100,21 +102,38 @@ async fn each_question_to_an_issuer_is_one_span_named_by_the_conventions() {
 
     exchange(&asked).await.unwrap();
     stand_in.answers(EXCHANGE, answer(400, &json!({"error": "invalid_grant"})));
-    let refused = exchange(&asked).await;
-    let silent = exchange(&issuer("http://127.0.0.1:1")).await;
+    let mut told = vec![exchange(&asked).await];
+    for status in [503, 404] {
+        stand_in.answers(EXCHANGE, long(status));
+        told.push(exchange(&asked).await);
+    }
+    told.push(exchange(&issuer("http://127.0.0.1:1")).await);
 
-    assert_eq!(refused, Err(NotExchanged::Refused(Refused::Code)));
-    assert_eq!(silent, Err(NotExchanged::Away(Away::Unreachable)));
+    let away = |why| Err(NotExchanged::Away(why));
+    assert_eq!(
+        told,
+        [
+            Err(NotExchanged::Refused(Refused::Code)),
+            away(Away::Unreachable),
+            away(Away::Unreadable),
+            away(Away::Unreachable),
+        ]
+    );
     let port = stand_in.port();
     let whole = json!({"http.response.status_code": 200});
-    let failed = json!({"http.response.status_code": 400, "error.type": "400"});
+    let failed = |status: u16| {
+        let fields = json!({"http.response.status_code": status, "error.type": status.to_string()});
+        called("POST", port, EXCHANGE, &fields)
+    };
     assert_eq!(
         lines.spans(),
         [
             called("GET", port, DESCRIPTION, &whole),
             called("POST", port, EXCHANGE, &whole),
             called("GET", port, KEYS, &whole),
-            called("POST", port, EXCHANGE, &failed),
+            failed(400),
+            failed(503),
+            failed(404),
             called("GET", 1, DESCRIPTION, &json!({"error.type": "unreachable"})),
         ]
     );
@@ -132,7 +151,7 @@ async fn a_reading_keeps_no_askers_span_open() {
     let signer = Signer::new("one");
     let stand_in = StandIn::publishing(&[signer.published()]).await;
     let gate = Gate::before(&stand_in).await;
-    stand_in.describes(&gate, &["jwks_uri"]);
+    stand_in.describes(&gate.address(), &["jwks_uri"]);
     stand_in.gives(&signer.token(&stand_in.claims()));
     let issuer = stand_in.issuer();
 

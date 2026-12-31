@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# Scratch space with no size.
+# The cluster says: The Job has scratch space with no size, or with more than its kind is given
+spec:
+  template:
+    spec:
+      volumes:
+        - name: more
+          emptyDir: {}

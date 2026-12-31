@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A comparison of a taint that is not taken.
+# Helm says: at '/sessions/tolerations/0/operator': value must be one of 'Equal', 'Exists'
+sessions:
+  tolerations:
+    - key: example.com/sessions
+      operator: Lt
+      value: "1"

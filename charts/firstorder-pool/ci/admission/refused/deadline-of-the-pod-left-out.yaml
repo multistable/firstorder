@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A pod with no deadline of its own, which runs on once its Job is removed and it is not.
+# The cluster says: The Job may run for longer than a turn may
+spec:
+  template:
+    spec:
+      activeDeadlineSeconds: null

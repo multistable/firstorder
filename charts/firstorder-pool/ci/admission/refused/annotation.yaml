@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# An annotation of the pod that the chart does not list, by which something of a cluster may add to it.
+# The cluster says: The Job or its pod carries an annotation that the chart does not list
+spec:
+  template:
+    metadata:
+      annotations:
+        example.com/inject: "true"

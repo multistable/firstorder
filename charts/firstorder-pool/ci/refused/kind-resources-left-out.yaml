@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# A kind of session with no share of a node.
+# Helm says: at '/sessions/kinds/build': missing property 'resources'
+sessions:
+  kinds:
+    build:
+      resources: null

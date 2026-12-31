@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A kind's share of the processor as a number.
+# Helm says: at '/sessions/kinds/build/resources/cpu': got number, want string
+sessions:
+  kinds:
+    build:
+      resources:
+        cpu: 2

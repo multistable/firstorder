@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A kind's image with no digest.
+# Helm says: at '/sessions/kinds/investigate/image': missing property 'digest'
+sessions:
+  kinds:
+    investigate:
+      image:
+        digest: null

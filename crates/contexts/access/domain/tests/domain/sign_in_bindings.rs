@@ -275,8 +275,9 @@ fn whoever_differs_in_one_thing_is_refused_for_it() {
     ];
 
     assert!(admitted_as(verified(), Some(COUNTED), &[hers(invited())], 60).is_ok());
-    for (claims, shown, member, seconds, refused) in cases {
-        let case = format!("{claims:?}, {shown:?}, {member:?}, {seconds}");
+    // The number tells apart the cases of which no `Debug` writes what differs.
+    for (row, (claims, shown, member, seconds, refused)) in (1..).zip(cases) {
+        let case = format!("case {row}: {claims:?}, {shown:?}, {member:?}, {seconds}");
         assert_eq!(
             admitted_as(claims, shown, &[member], seconds),
             Err(refused),

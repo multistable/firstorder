@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The commands of organisations, as the built program runs them on the database that `FIRSTORDER_DATABASE` names: the tables that it brings there, what it writes of an organisation, which is all kept or none, the code by which a member of it first signs in, and its automations, each with its token.
+//! The commands of organisations, as the built program runs them on the database that `FIRSTORDER_DATABASE` names: the tables that it brings there, what it writes of an organisation, which is all kept or none, the code by which a member of it first signs in, what is kept of them once they do, and its automations, each with its token.
 
 mod automation;
 mod first_admin;
@@ -7,6 +7,7 @@ mod first_token;
 mod invited;
 mod local;
 mod policies;
+mod signed_in;
 mod tables;
 
 use std::fs;

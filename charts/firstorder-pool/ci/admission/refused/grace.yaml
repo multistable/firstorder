@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# An hour between the word to stop and the end.
+# The cluster says: The Job's pod may run on for longer than a stop gives it
+spec:
+  template:
+    spec:
+      terminationGracePeriodSeconds: 3600

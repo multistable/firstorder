@@ -94,6 +94,9 @@ wire.workspace = true
 # the code that `org invite` wrote, with the claims of an issuer that they make up.
 access-domain.workspace = true
 access-ports = { workspace = true, features = ["suite"] }
+# The tests sign a member in from a browser by a stand-in for their issuer, which access's
+# adapters give under `testing`.
+access-infrastructure = { workspace = true, features = ["testing"] }
 # The tests hand `up`'s credential's step and those of the commands of organisations that
 # write a new file a board's store whose unit ends as they choose, and the engine a board's store whose lock reads a newer
 # program's line, as the suite twists one.

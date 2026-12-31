@@ -76,9 +76,11 @@ pub use platform::{
 };
 pub use requests::{
     a_request_is_not_found_under_another_organisation,
-    a_return_without_the_browsers_secret_leaves_the_request_unused, asking,
+    a_return_without_the_browsers_secret_leaves_the_request_unused,
+    an_ended_request_goes_as_its_organisation_keeps_the_next, asking,
     no_request_is_kept_for_an_organisation_that_was_removed_or_never_was,
     of_two_returns_at_once_one_takes_the_request, requested,
+    whoever_asks_waits_for_no_return_of_an_ended_request,
 };
 pub use sign_in::{
     a_binding_is_not_found_under_another_organisation,
