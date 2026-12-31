@@ -19,6 +19,9 @@ front:
 engine:
   resources:
     cpu: "0.5"
+  orderSigningKey:
+    secret: "yes"
+    key: "null"
   clientSecret:
     secret: "off"
     key: "2"

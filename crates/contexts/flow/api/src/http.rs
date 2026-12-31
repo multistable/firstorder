@@ -146,10 +146,13 @@ pub(crate) fn failed(failure: &Failure) -> Stop {
     bug(failure.code())
 }
 
-/// The refusal of a request whose token was not looked up, since that failed as `failure`: [`not_looked_up`] for a failure that may pass, and `bug` for any other, by its code alone.
-pub(crate) fn unlooked(failure: &Failure) -> Stop {
+/// What a store that did not answer had to say of a token.
+pub(crate) const WHOSE_TOKEN: &str = "whose the request's token is";
+
+/// The refusal of a request whose credential was not looked up, since that failed as `failure`: [`not_looked_up`] for a failure that may pass, of `unsaid`, what the store did not say, and `bug` for any other, by its code alone.
+pub(crate) fn unlooked(failure: &Failure, unsaid: &str) -> Stop {
     if failure.may_pass() {
-        not_looked_up()
+        not_looked_up(unsaid)
     } else {
         bug(failure.code())
     }

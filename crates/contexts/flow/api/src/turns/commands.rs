@@ -9,7 +9,7 @@ use axum::Router;
 use axum::extract::Request;
 use axum::http::HeaderMap;
 use axum::response::Response;
-use firstorder_http::{Asked, Named, Stop, answered, body, endpoint, whole};
+use firstorder_http::{Asked, Named, PublicAddress, Stop, answered, body, endpoint, whole};
 use flow_application::{Acting, TurnCalls};
 use wire::Code;
 use wire::access::{OrganisationId, Signatures};
@@ -22,8 +22,8 @@ use super::{entered, undone, unread, untold};
 /// The texts by which a path names an organisation, a card of its, a turn of that card, and the command that the turn sends.
 type OfCommand = (String, String, String, String);
 
-/// Returns the endpoint alone, on what `signatures` and `hosts` are to [`turn_endpoints`](super::turn_endpoints).
-pub(super) fn commands<C, M, S>(signatures: S, hosts: M) -> Router
+/// Returns the endpoint alone, on what `signatures`, `hosts` and `public` are to [`turn_endpoints`](super::turn_endpoints).
+pub(super) fn commands<C, M, S>(signatures: S, hosts: M, public: Option<PublicAddress>) -> Router
 where
     C: TurnCalls + 'static,
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
@@ -36,22 +36,25 @@ where
         move |asked, named, request| {
             whole(
                 asked.clone(),
-                sent(asked, named, request, signatures, hosts),
+                sent(asked, named, request, signatures, hosts, public),
             )
         },
     )
 }
 
-/// Sends the command that was `asked`, with the arguments that are the body of `request`, for an attempt of the turn that the path names, on what `hosts` gives for the organisation of its token, which `signatures` knows, and returns the answer.
+/// Sends the command that was `asked`, with the arguments that are the body of `request`, for an attempt of the turn that the path names, on what `hosts` gives for the organisation of its token, which `signatures` knows, and returns the answer. `public` is as [`turn_endpoints`](super::turn_endpoints) says.
 async fn sent<C: TurnCalls>(
     asked: Asked,
     (org, card, turn, _): OfCommand,
     request: Request,
     signatures: impl Signatures,
     hosts: impl Fn(&OrganisationId) -> C,
+    public: Option<PublicAddress>,
 ) -> Result<Response, Stop> {
     let (head, args) = request.into_parts();
-    let (hosts, bearer) = entered(&(org, card, turn), &head.headers, &signatures, hosts).await?;
+    let named = (org, card, turn);
+    let entered = entered(&named, &head.headers, &signatures, hosts, public.as_ref());
+    let (hosts, bearer) = entered.await?;
     let name = asked.command();
     if !Command::NAMES.contains(&name) {
         return Err(unknown(name));

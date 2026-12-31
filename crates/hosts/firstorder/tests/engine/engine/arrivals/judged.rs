@@ -29,6 +29,7 @@ use super::kinds::loss;
 use super::{attempt, claim, claim_told, reference, started, taken};
 use crate::engine::advance::{accepted, elsewhere, platform, unheld};
 use crate::engine::claims::begun;
+use crate::engine::offers::EngineKey;
 use crate::engine::{Both, card, creation, fo, line, micros, offered, order};
 use crate::policy::policy;
 
@@ -308,6 +309,7 @@ async fn a_taking_needs_one_connection_of_the_store_and_no_second() {
         effects: PostgresEffects::new(bound.clone()),
         access: AccessStore::new(bound),
         landing: Landing::new(forge).into(),
+        signatures: EngineKey::held(),
         organisation: "local".parse().unwrap(),
         actor: platform(),
     };

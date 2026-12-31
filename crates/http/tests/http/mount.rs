@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! How an endpoint is mounted, asked of the router that it makes, with no network: what its work is handed, what a path that is no text is answered, and how each of the two endings answers, and what becomes of its work once its caller goes.
+//! How an endpoint is mounted, asked of the router that it makes, with no network: what its work is handed, what a path that is no text is answered, which answers are never stored, and how each of the two endings answers, and what becomes of its work once its caller goes.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -11,7 +11,7 @@ use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Request;
 use axum::handler::Handler as _;
-use axum::http::{Method, StatusCode, Uri};
+use axum::http::{HeaderValue, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::any_service;
 use firstorder_http::{Asked, Stop, answered, ended, endpoint, whole};
@@ -104,6 +104,47 @@ async fn a_path_that_is_no_text_is_answered_as_the_endpoints_context_says() {
 
     let said = "the test's own answer to POST /v1/orgs/acme/things/%FF?twice=1";
     assert_eq!(answer, (418, said.to_owned()));
+}
+
+/// The answer to a request that shows a cookie is never stored, whatever it is and whichever cookie it was, so that nobody who opens the browser later is shown it; and an answer to any other says nothing of it, as before a browser called.
+///
+/// Scenario: an endpoint is asked for `paint`, and at an address whose last part is a byte that is no text, each with the cookie of a sign-in, with one that is none of the program's, and with none.
+///
+/// Expected behavior:
+/// - each of the four that show a cookie is answered with `Cache-Control: no-store`, and with nothing else of it;
+/// - neither of the two others is answered with that header.
+#[tokio::test]
+async fn an_answer_to_a_request_that_shows_a_cookie_is_never_stored() {
+    let router = endpoint(
+        THINGS,
+        |named: &(String, String)| &named.1,
+        unread,
+        |asked, _, _| {
+            let answer = answered(&asked, json!({}));
+            whole(asked, async move { answer })
+        },
+    );
+    let kept = async |act: &str, cookie: Option<&str>| -> (u16, Vec<HeaderValue>) {
+        let mut request = Request::post(format!("/v1/orgs/acme/things/{act}"));
+        if let Some(cookie) = cookie {
+            request = request.header(header::COOKIE, cookie);
+        }
+        let request = request.body(Body::empty()).unwrap();
+        let response = any_service(router.clone()).call(request, ()).await;
+        let said = response.headers().get_all(header::CACHE_CONTROL).iter();
+        (response.status().as_u16(), said.cloned().collect())
+    };
+
+    let unstored = HeaderValue::from_static("no-store");
+    for (act, status) in [("paint", 200), ("%FF", 418)] {
+        for (cookie, says) in [
+            (Some("__Host-firstorder=acme_one"), vec![unstored.clone()]),
+            (Some("last=1"), vec![unstored.clone()]),
+            (None, vec![]),
+        ] {
+            assert_eq!(kept(act, cookie).await, (status, says), "{act} {cookie:?}");
+        }
+    }
 }
 
 /// Returns the status of `response` and the code of the refusal that it holds, none where it holds none.

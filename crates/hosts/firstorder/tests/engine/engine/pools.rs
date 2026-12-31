@@ -11,10 +11,10 @@ use flow_application::{
     Slots, pause, register, resume, retire,
 };
 use flow_infrastructure::PostgresPools;
-use flow_ports::Failure;
+use flow_ports::{ClaimedOrder, Failure};
 use wire::Time;
 use wire::board::ActorId;
-use wire::flow::{AttemptRef, HandedOrder, RunnerId};
+use wire::flow::{AttemptRef, RunnerId};
 use wire::object::Id;
 
 pub(super) use crate::by_hand::pool;
@@ -119,7 +119,7 @@ impl Pools for Noted {
         attempt: AttemptRef,
         runner: &RunnerId,
         at: Time,
-    ) -> Result<(Unit, HandedOrder), Failure> {
+    ) -> Result<(Unit, ClaimedOrder), Failure> {
         self.real.keep_claim(unit, id, attempt, runner, at).await
     }
 

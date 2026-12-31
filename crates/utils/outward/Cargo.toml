@@ -1,0 +1,60 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-outward"
+description = "A call to an outside system over HTTP: one question and its answer, within a longest wait and a greatest answer that every caller gives."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# The tests' stand-in for every outside system, over a pipe in memory: `io-util`, the pipe; and
+# `sync`, how it tells a test what it heard. Only tests turn it on.
+test-server = ["dep:tokio-rustls", "dep:tower-service", "tokio/io-util", "tokio/sync"]
+
+[dependencies]
+# A question's body and an answer's.
+bytes = { version = "1.12.2", default-features = false, features = ["std"] }
+# A question's method, address and headers, and an answer's status and headers.
+http = { version = "1.4.0", default-features = false, features = ["std"] }
+# The parts of an answer's body, counted as they come.
+http-body-util = { version = "0.1.3", default-features = false }
+# HTTPS by rustls over `ring`, with the machine's own roots of trust: `ring`, the build's one
+# crypto library; `native-tokio`, the machine's roots on the program's runtime; `http1`, the one
+# version that a question is asked by; and `tls12`, for a system that speaks no later one. Left
+# out: `aws-lc-rs` and `fips`, a second crypto library, whose build compiles C; `http2`;
+# `logging`, lines of the library's own; and `webpki-tokio`, a list of roots built into the
+# program. Only the crates that its line of `deny.toml` lists may name it.
+hyper-rustls = { version = "0.27.11", default-features = false, features = ["http1", "native-tokio", "ring", "tls12"] }
+# The client of HTTP, which follows no redirect, keeps no cookie and reads no proxy's address of
+# the environment: `client-legacy`, the client; `http1`; and `tokio`, the program's runtime.
+hyper-util = { version = "0.1.22", default-features = false, features = ["client-legacy", "http1", "tokio"] }
+# The crypto library that `hyper-rustls` is handed, so that none is the process's, and the
+# failure that says that a certificate was refused.
+rustls = { version = "0.23.49", default-features = false, features = ["ring", "std"] }
+# `time`: the longest wait.
+tokio = { workspace = true, features = ["time"] }
+# TLS as the stand-in speaks it, for the feature `test-server` alone.
+tokio-rustls = { version = "0.26.6", default-features = false, features = ["ring"], optional = true }
+# What the client of HTTP takes its connections from, for the feature `test-server` alone.
+tower-service = { version = "0.3.3", default-features = false, optional = true }
+# The span of each call.
+tracing.workspace = true
+
+[dev-dependencies]
+# The crate itself, with the feature `test-server` for its own tests, under its own name: cargo
+# links a crate's dependency on itself by that name alone.
+firstorder-outward = { path = ".", features = ["test-server"] }
+# Tests only: an authority's certificate and a server's, made as a test runs, so that no key is
+# a file of the repository, with their keys over `ring`, the build's one crypto library.
+rcgen = { version = "0.14.12", default-features = false, features = ["ring"] }
+# Tests only: a clock that moves by itself where every task waits, so that none waits out a
+# longest wait.
+tokio = { workspace = true, features = ["test-util"] }
+# Tests only: a layer that keeps the span of a test's call.
+tracing-subscriber.workspace = true

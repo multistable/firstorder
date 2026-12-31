@@ -17,7 +17,7 @@ use crate::board::{
 };
 use crate::landing::{DeliveryArrival, ForgeAnswers};
 use crate::log::{Entry, FeedAnswer, FeedPage};
-use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
+use crate::open::{FIELD_KEPT, KNOWN, by_case, open_inside, open_tagged, open_within};
 use crate::policy::{Checked, PolicyWhole};
 use crate::{
     CaseAnswers, Description, Envelope, Listing, Page, Problems, Readiness, Saying, Served, Up,
@@ -161,11 +161,17 @@ fn entries() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the definitions of the commands' arguments, each named for its command. No union of them is published, since a request's body holds the arguments alone, and its endpoint says which command they are of.
+/// Returns the definitions of the commands' arguments, each named for its command. No union of them is published, since a request's body holds the arguments alone, and its endpoint says which command they are of. What an entry of a proof says is the one sum of theirs written as one field named for its case, and one that the program does not know is refused as any other value is.
 fn commands() -> Map<String, Value> {
     let mut root = schema::<Command>();
     by_case(&mut root, "command", "args");
     open_within(&mut root, "Target", "form", "locator");
+    if let Some(Value::String(says)) = root
+        .get_mut("$defs")
+        .and_then(|definitions| definitions.pointer_mut("/ProofSaid/description"))
+    {
+        *says = says.replace(FIELD_KEPT, REFUSED);
+    }
     root.values_mut().for_each(bounded);
     said(root, REFUSED)
 }
@@ -277,7 +283,7 @@ fn checked() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what `dev replay` answers, with the `details` of its refusal `drifted`, and of the `bug` that names the lines that do not read, stated as `ReplayFound`, which a `drifted` owes its cards, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Another `bug` of the command's names no line, and its `details` are not stated.
+/// Returns the schema of what `dev replay` answers, with the `details` of its refusal `drifted`, and of the `bug` that names the lines that do not read, stated as `ReplayFound`, which a `drifted` owes its cards or its logs, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Another `bug` of the command's names no line, and its `details` are not stated.
 fn replayed() -> Map<String, Value> {
     let mut root = schema::<Envelope<Replayed>>();
     let unread =
@@ -288,9 +294,10 @@ fn replayed() -> Map<String, Value> {
         .get_mut("$defs")
         .and_then(|definitions| definitions.pointer_mut("/Refusal/then"))
     {
-        let cards = json!({"properties": {"details": {"required": ["drifted"]}}});
+        let either = json!([{"required": ["drifted"]}, {"required": ["broken"]}]);
+        let named = json!({"properties": {"details": {"anyOf": either}}});
         then.insert("if".to_owned(), coded("drifted"));
-        then.insert("then".to_owned(), cards);
+        then.insert("then".to_owned(), named);
     }
     own_bounded(&mut root);
     said(root, KEPT)

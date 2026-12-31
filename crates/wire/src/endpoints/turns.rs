@@ -6,7 +6,7 @@
 use std::sync::LazyLock;
 
 use super::cards::CARDS;
-use super::table::{Address, Answers, Asks, Endpoint, Method, Shape, Takes};
+use super::table::{Address, Answers, Asks, Credential, Endpoint, Method, Shape, Takes};
 
 /// The contract that publishes what a turn host says, and what it is answered.
 const CONTRACT: &str = "turn-host.json";
@@ -35,6 +35,9 @@ pub const END_AT: Address = Address {
     path: "/v1/orgs/{org}/turns/{card}/{turn}/end",
 };
 
+/// What opens an endpoint of a turn host: the token of the attempt that it runs, and no other.
+const AN_ATTEMPT: &[Credential] = &[Credential::Attempt];
+
 /// The rows of the commands that a turn sends: one for each command that the cards' rows hold, in their order, which takes and answers what that one does, so that a command that is added is a turn's to send too. Which of them a turn may send is no row's to say: whoever judges a person's judges a turn's.
 static SENT: LazyLock<Vec<Endpoint>> = LazyLock::new(|| {
     let of_a_card = CARDS.iter().copied();
@@ -47,6 +50,7 @@ static SENT: LazyLock<Vec<Endpoint>> = LazyLock::new(|| {
             collection: "turns",
             address: TURN_COMMAND_AT,
             asks: Asks::Attempt,
+            opened_by: AN_ATTEMPT,
             ..row
         })
         .collect()
@@ -103,6 +107,7 @@ const fn asked(
         act,
         address,
         asks: Asks::Attempt,
+        opened_by: AN_ATTEMPT,
         query: &[],
         takes,
         answers: Answers::Envelope(Shape {

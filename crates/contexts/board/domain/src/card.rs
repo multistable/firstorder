@@ -9,8 +9,8 @@ use std::num::NonZeroU32;
 use wire::access::Caller;
 use wire::board::{
     ActorId, Addressee, AskId, AskPut, BoardId, CardId, CardType, ChannelId, CheckSet, Closing,
-    CommentId, FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, Role, Seq,
-    TagAdded, TagId, Via,
+    CommentId, FileAttached, FileId, Holder, LinkAdded, LinkId, OptionKey, Priority, ProofGiven,
+    Role, Seq, TagAdded, TagId, Via,
 };
 use wire::flow::TurnNumber;
 use wire::{Open, Time};
@@ -71,6 +71,8 @@ pub struct Card {
     pub asks: BTreeMap<AskId, Ask>,
     /// Its checks, each named by its subject and its name.
     pub checks: Vec<Check>,
+    /// Its proof, as it was last given, whole. Absent until one is given.
+    pub proof: Option<ProofGiven>,
     /// Its latest brief. No event sets it until `brief.given`, which arrives with the command `brief`.
     pub brief: Option<Brief>,
     /// The line (of the log) that each of its turns began by, its `turn.started`, by the turn's number.

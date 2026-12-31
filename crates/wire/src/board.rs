@@ -19,11 +19,22 @@ mod receipt;
 mod role;
 mod tag;
 
-/// What `dev replay` answers, and its refusal. Its file stands in `src/board/replay/`, for the reason that the views' do.
+/// What `dev replay` answers, and its refusal. Its files stand in `src/board/replay/`, for the reason that the views' do.
 mod replay {
+    mod broken;
     mod replayed;
 
+    pub use broken::{BrokenChain, HowBroken};
     pub use replayed::{DriftedCard, ReplayFound, Replayed, UnreadLine};
+}
+
+/// A card's proof: its entries, and the event and the command that give one. Its file stands in `src/board/proof/`, for the reason that the views' do.
+mod proof {
+    mod given;
+
+    pub use given::{
+        Ended, EntryGiven, NotRun, PROOF, Proof, ProofEntry, ProofGiven, ProofSaid, Ran,
+    };
 }
 
 /// The plan: a project's brief, its criteria, pieces, milestones and decisions (of a plan), and how it is read. Its files stand in `src/board/plan/`, for the reason that the views' do. Its types are named under its own path, since a plan's piece is a piece in the widened sense, and `wire::board::Piece` is a split's.
@@ -86,8 +97,9 @@ pub use key::{CardKey, Prefix};
 pub use line::{GREATEST_EXACT, PolicyNumber, Seq, Spot, Via};
 pub use link::{Link, LinkAdded, LinkRemoved, Target, Unlink};
 pub use moves::{Accept, CardAccepted, CardDeclined, CardMoved, Decline, Grounds, Move, Why};
+pub use proof::{Ended, EntryGiven, NotRun, PROOF, Proof, ProofEntry, ProofGiven, ProofSaid, Ran};
 pub use receipt::{Committed, Receipt};
-pub use replay::{DriftedCard, ReplayFound, Replayed, UnreadLine};
+pub use replay::{BrokenChain, DriftedCard, HowBroken, ReplayFound, Replayed, UnreadLine};
 pub use role::Role;
 pub use tag::{Tag, TagAdded, TagRemoved, Untag};
 pub use view::{

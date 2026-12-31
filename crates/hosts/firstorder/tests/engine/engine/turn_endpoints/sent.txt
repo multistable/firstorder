@@ -33,3 +33,4 @@ withdraw-ask | ok | ok
 confirm-shown | not_yours | not_yours
 check | ok | not_permitted
 waive | ok | not_permitted
+proof | ok | not_permitted

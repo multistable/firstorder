@@ -4,15 +4,14 @@
 use std::future::Future;
 
 use access_application::{
-    Asker, Bearer, NoBearer, Resource, Store as Access, Target, Token, TokenType, actor_of,
-    permitted, token_at,
+    Asker, Bearer, NoBearer, NoSignIn, Resource, SignInSecret, SignIns, Store as Access, Target,
+    Token, TokenType, actor_of, permitted, signed_in_as, token_at,
 };
 use board_application::{Busy, Judging, SignedIn, Store, caller, etag, finish, unpermitted};
 use flow_domain::{Pool, Proof, Slots};
 use flow_ports::Pools;
 use wire::Refusal;
 use wire::access::{Caller, Permission, Signatures};
-use wire::board::ActorId;
 use wire::object::{Generation, Id, Object, PoolSlots, PoolSpec, PoolToken, Written};
 
 use super::{Making, Means, PoolParts, make_pool};
@@ -30,9 +29,9 @@ pub enum MakingAsked {
     NotPermitted(Box<Refusal>),
 }
 
-/// The making of one organisation's pools, and whose token a request for one shows, as one value that holds what they run on: an endpoint calls it, and knows no store.
+/// The making of one organisation's pools, and whose the token or the browser is that a request for one shows, as one value that holds what they run on: an endpoint calls it, and knows no store.
 pub trait PoolMaker: Send + Sync {
-    /// Returns the actor whose live laptop's token `token` is, or why it signs nobody in. It opens no unit and writes nothing.
+    /// Returns the person whose live laptop's token `token` is, as the session of their laptop, or why it signs nobody in. It opens no unit and writes nothing.
     ///
     /// # Errors
     ///
@@ -40,16 +39,26 @@ pub trait PoolMaker: Send + Sync {
     fn maker_of(
         &self,
         token: &Token,
-    ) -> impl Future<Output = Result<Result<ActorId, NoBearer>, Failure>> + Send;
+    ) -> impl Future<Output = Result<Result<SignedIn, NoBearer>, Failure>> + Send;
 
-    /// Makes the pool `id` as `spec` writes it, for the person `maker`, through their laptop's token, as [`PoolParts::make_as`] does.
+    /// Returns the person whom the browser that shows `secret` is signed in as, at a page, or why it is signed in as nobody. To find the sign-in is to use it, as access's `signed_in_as` says, which is all that it writes.
+    ///
+    /// # Errors
+    ///
+    /// [`Failure::Access`] where access's store fails.
+    fn maker_at_a_page(
+        &self,
+        secret: &SignInSecret,
+    ) -> impl Future<Output = Result<Result<SignedIn, NoSignIn>, Failure>> + Send;
+
+    /// Makes the pool `id` as `spec` writes it, for `maker`, whom one of the two above found, as [`PoolParts::make_as`] does.
     ///
     /// # Errors
     ///
     /// As [`PoolParts::make_as`] fails.
     fn make(
         &self,
-        maker: ActorId,
+        maker: SignedIn,
         id: &Id,
         spec: PoolSpec,
     ) -> impl Future<Output = Result<MakingAsked, Failure>> + Send;
@@ -66,18 +75,28 @@ pub fn laptop_token_at(org: &str, shown: Option<&str>) -> Result<Token, NoBearer
 
 impl<A, B, P, M, S> PoolMaker for PoolParts<A, B, P, M, S>
 where
-    A: Access<Unit = B::Unit>,
+    A: SignIns<Unit = B::Unit>,
     B: Store,
     P: Pools<Unit = B::Unit>,
     M: Means,
     S: Signatures,
 {
-    async fn maker_of(&self, token: &Token) -> Result<Result<ActorId, NoBearer>, Failure> {
-        actor_of(&self.access, token).await.map_err(Failure::Access)
+    async fn maker_of(&self, token: &Token) -> Result<Result<SignedIn, NoBearer>, Failure> {
+        let found = actor_of(&self.access, token).await;
+        Ok(found.map_err(Failure::Access)?.map(SignedIn::Laptop))
     }
 
-    async fn make(&self, maker: ActorId, id: &Id, spec: PoolSpec) -> Result<MakingAsked, Failure> {
-        self.make_as(|judging| caller(SignedIn::Laptop(maker), judging), id, spec)
+    async fn maker_at_a_page(
+        &self,
+        secret: &SignInSecret,
+    ) -> Result<Result<SignedIn, NoSignIn>, Failure> {
+        let found = signed_in_as(&self.access, secret).await;
+        let member = found.map_err(Failure::Access)?;
+        Ok(member.map(SignedIn::Page).ok_or(NoSignIn::Gone))
+    }
+
+    async fn make(&self, maker: SignedIn, id: &Id, spec: PoolSpec) -> Result<MakingAsked, Failure> {
+        self.make_as(|judging| caller(maker, judging), id, spec)
             .await
     }
 }

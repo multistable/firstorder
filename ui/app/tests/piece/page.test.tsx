@@ -17,6 +17,7 @@ import {
 } from "../../src/pages/piece/invented.ts";
 import type { Piece, PiecePort } from "../../src/pages/piece/port.ts";
 import { boardAt, pageAs, partsAs, partsAt, wordsOf } from "../helpers/markup.ts";
+import { DARK } from "../helpers/page.tsx";
 import { framed, still } from "../helpers/piece.tsx";
 import { keysIn } from "../helpers/presses.ts";
 
@@ -47,7 +48,7 @@ const STATES = [
  * Each state of a piece's page is drawn as its signed board draws it, at both widths.
  *
  * Scenario: each of the eight states that were signed at a desk and on a phone is drawn from the data of
- * its board, at both widths.
+ * its board, at both widths, in light.
  *
  * Expected behavior:
  * - the page has every element and every text of the board, in its order, and no other.
@@ -55,6 +56,26 @@ const STATES = [
 test.for(STATES)("%s is drawn as its signed board draws it", ([board, port]) => {
   expect(anyHeight(pageAs(framed(port, "desk")))).toEqual(anyHeight(boardAt(board, 1440)));
   expect(anyHeight(pageAs(framed(port, "phone")))).toEqual(anyHeight(boardAt(board, 390)));
+});
+
+/**
+ * The state that was signed in dark too is drawn in dark as its boards there draw it.
+ *
+ * Scenario: the piece whose agent is at work is drawn in dark, at both widths.
+ *
+ * Expected behavior:
+ * - the page has every element and every text of the dark board, in its order, and no other, its theme
+ *   among them.
+ */
+test("a piece at work is drawn in dark as its signed boards draw it", () => {
+  const board = "piece-10-at-work";
+
+  const desk = pageAs(framed(atWork, "desk", still(), DARK));
+  const phone = pageAs(framed(atWork, "phone", still(), DARK));
+
+  expect(anyHeight(desk)).toEqual(anyHeight(boardAt(board, 1440, "dark")));
+  expect(anyHeight(phone)).toEqual(anyHeight(boardAt(board, 390, "dark")));
+  expect(desk[0]).toContain("data-theme=dark");
 });
 
 /**

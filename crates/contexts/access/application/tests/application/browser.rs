@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A browser signed in: a request asked, and returned once, whatever the return came to; and the sign-in of whoever was admitted for it, known until it is signed out of or its member is unbound. Each person signs in here through the use cases alone, by the database's clock where a sign-in is looked for, so that no test makes an answer that they did not give.
+//! A browser signed in: a request asked, and returned once, whatever the return came to; and the sign-in of whoever was admitted for it, held to the organisation that is asked, and known until it is signed out of or its member is unbound. Each person signs in here through the use cases alone, by the database's clock where a sign-in is looked for, so that no test makes an answer that they did not give.
 
 mod returning;
 
@@ -7,8 +7,8 @@ use access_domain::sign_in::Request;
 use access_infrastructure::testing::Empty;
 use access_ports::suite::{Stores, at, bound, identity};
 use firstorder_access_application::{
-    Asked, Browsers as _, Draws, Failure, NotReturned, RequestState, Return, Secret, SignInSecret,
-    SignIns as _, ask, returned, signed_in_as,
+    Asked, Browsers as _, Draws, Failure, NoSignIn, NotReturned, RequestState, Return, Secret,
+    SignInSecret, SignIns as _, ask, returned, sign_in_at, signed_in_as,
 };
 use wire::Time;
 use wire::board::ActorId;
@@ -233,6 +233,35 @@ async fn whoever_was_admitted_is_known_by_their_browser_until_it_is_signed_out()
     let member = Some(actor(NOBODY));
     assert_eq!(before, [member, member, None]);
     assert_eq!(after, [None, member, None]);
+}
+
+/// What a browser shows is held to the organisation that the address names before any store is asked: one of ours is of that organisation or of another, whatever the address says, and what is none of ours is gone wherever it is shown.
+///
+/// Scenario: a sign-in of `acme`, as a browser holds it, is read at the address of `acme`, at that of `beta`, and at one whose name is no organisation's id; and at the address of `acme`, the same without its organisation, with a character fewer, and an empty text.
+///
+/// Expected behavior:
+/// - the first is the organisation `acme` with the sign-in's secret;
+/// - the two after it are `Elsewhere`, and the last three `Gone`.
+#[test]
+fn what_a_browser_shows_is_held_to_the_organisation_that_is_asked() {
+    let secret = "s".repeat(43);
+    let held = format!("acme_{secret}");
+    let fewer = held.strip_suffix('s').unwrap();
+
+    let (organisation, read) = sign_in_at("acme", &held).unwrap();
+    let refused = [
+        ("beta", held.as_str()),
+        ("No Id", &held),
+        ("acme", &secret),
+        ("acme", fewer),
+        ("acme", ""),
+    ]
+    .map(|(org, held)| sign_in_at(org, held).unwrap_err());
+
+    assert_eq!(organisation, crate::given::organisation("acme"));
+    assert_eq!(read.written(), secret);
+    let (gone, elsewhere) = (NoSignIn::Gone, NoSignIn::Elsewhere);
+    assert_eq!(refused, [elsewhere, elsewhere, gone, gone, gone]);
 }
 
 /// An unbinding ends each of the member's sign-ins, in the unit that unbinds them, so that whoever had their identity is signed in no more; and it ends nobody else's, and none where it is refused.

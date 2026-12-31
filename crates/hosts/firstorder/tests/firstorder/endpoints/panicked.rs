@@ -28,7 +28,7 @@ use crate::serve::{LOCAL, LOOPBACK};
 const WORDS: &str = "Tapirwords";
 
 /// The word by which each endpoint of the table names itself in its answers, beside the endpoint's name. It is written by hand, from no row and no answer, so that an endpoint that is added fails the walk until its word stands here.
-const NAMED: [(&str, &str); 72] = [
+const NAMED: [(&str, &str); 74] = [
     ("cards.list", "cards"),
     ("cards.create", "create"),
     ("cards.edit", "edit"),
@@ -57,6 +57,7 @@ const NAMED: [(&str, &str); 72] = [
     ("cards.confirm-shown", "confirm-shown"),
     ("cards.check", "check"),
     ("cards.waive", "waive"),
+    ("cards.proof", "proof"),
     ("cards.read", "card"),
     ("asks.list", "asks"),
     ("feed.read", "feed"),
@@ -101,6 +102,7 @@ const NAMED: [(&str, &str); 72] = [
     ("turns.confirm-shown", "confirm-shown"),
     ("turns.check", "check"),
     ("turns.waive", "waive"),
+    ("turns.proof", "proof"),
 ];
 
 /// What a pool's calls take of a program, and its keys, of which there is none, since no call is ever made.
@@ -166,10 +168,10 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
         Unmade,
         Unmade,
     > { made() };
-    board_api::endpoints(stores)
-        .merge(flow_api::making(parts.clone()))
-        .merge(flow_api::endpoints(parts))
-        .merge(flow_api::turn_endpoints(Credulous, hosts))
+    board_api::endpoints(stores, None)
+        .merge(flow_api::making(parts.clone(), None))
+        .merge(flow_api::endpoints(parts, None))
+        .merge(flow_api::turn_endpoints(Credulous, hosts, None))
 }
 
 /// Sends `request` at `listen`, by a token of `local` of the type that its endpoint takes, which none keeps, and returns the whole of what it answers, its head too.

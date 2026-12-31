@@ -478,3 +478,19 @@ export function waive(
     body,
   });
 }
+
+/** Gives a card's proof: what whoever gives it says ran on the card's change, one entry for each repository that it names. The attempt's turn host alone calls it, with the attempt's token, and the turn sends the command: on its own card, which the path names, or, where the command makes a card, on that card's board. It is judged as the same command to a card is, by the permission that one asks and by who may act on the card. */
+export function proof(
+  credentials: Credentials,
+  at: parameters.Org & parameters.Card & parameters.Turn & parameters.Key & parameters.Expect,
+  body: commands.Proof,
+): Promise<committed.Answered | committed.Refused> {
+  return send(credentials, {
+    method: "POST",
+    path: "/v1/orgs/{org}/turns/{card}/{turn}/commands/proof",
+    parts: { org: at.org, card: at.card, turn: at.turn },
+    headers: { "idempotency-key": at.key },
+    query: { expect: at.expect },
+    body,
+  });
+}

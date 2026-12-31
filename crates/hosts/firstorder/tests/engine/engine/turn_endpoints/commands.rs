@@ -154,6 +154,11 @@ fn arguments(name: &str) -> Value {
         "waive" => json!({
             "check": "acceptance/1", "subject": "card", "reason": "She said so.", "cites": id(1),
         }),
+        "proof" => {
+            let ran =
+                json!({ "commit": "a".repeat(40), "command": "just test", "ended": "passed" });
+            json!({ "entries": [{ "repository": "acme/app", "said": { "ran": ran } }] })
+        }
         other => panic!(
             "`{other}`: write here what a turn sends of it, and in `sent.txt` what a turn of each kind is answered to it"
         ),

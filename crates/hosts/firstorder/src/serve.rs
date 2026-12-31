@@ -25,6 +25,7 @@ use axum::response::Response;
 use axum::routing::get;
 use board_infrastructure::PostgresStore;
 use cli::{ListenFlag, Part, Refused, Serve, Serving};
+use firstorder_http::PublicAddress;
 use flow_infrastructure::PostgresFleet;
 use landing_application::Landing;
 use pg::{Address, Bound, Database, Reading};
@@ -42,7 +43,7 @@ use crate::refusals::{OpenedBy, unasked, unserved};
 use crate::tables;
 
 use looped::{beside, looped};
-use signing::Keys;
+use signing::{Keys, Signer};
 
 /// The path at which the server answers that it runs, which the chart's probes of a start and of a life ask, as a test of the charts' checks holds.
 const HEALTH: &str = "/healthz";
@@ -94,7 +95,7 @@ impl Serve for Server<'_> {
 
 /// Listens where `serving` says, where its part listens, and at the address of its metrics too, where the line gives one, opens the part's database, by `opener`, reads by [`standing`] whether the part may run on it, and then runs the part, by [`part::front`] or [`part::engine`], until what `stops` gives ends, and answers where it listened, where it did. It writes nothing before it serves: it runs no migration and makes no organisation, so that a database that is not of the program's tables is refused and left as it was, and one that holds no organisation is served, with none.
 ///
-/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by, and the issuer that its line names. It listens before it connects, so that an address that it cannot take is refused before anything connects, by the flag that gave it.
+/// It calls `landing`, which builds the forge and so judges its token, only where it runs the engine, and before it listens or connects, so that a token that is refused is refused first; and it reads there the files of the keys that its front signs with and checks by, and the issuer that its line names, or the file of the key that its engine signs with. It listens before it connects, so that an address that it cannot take is refused before anything connects, by the flag that gave it.
 async fn served<S, F>(
     serving: Serving,
     opener: &Opener,
@@ -140,10 +141,11 @@ where
             part::front(&line, answers, stops, saying).await?;
             Some(listened)
         }
-        Part::Engine => {
+        Part::Engine { order_signing_key } => {
             let landing = landing()?;
+            let keys = Keys::read_engines(&order_signing_key)?;
             let database = opening(ENGINE).await?;
-            let engine = engine::engine(&database, landing);
+            let engine = engine::engine(&database, landing, keys);
             part::engine(engine, settings.stop, stops, saying).await?;
             None
         }
@@ -232,7 +234,7 @@ pub(crate) struct Ready {
     pub(crate) settings: Settings,
 }
 
-/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], so that one machine needs none, and is told of no issuer. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once, and sooner where work waits; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
+/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], and its engine by another, so that one machine needs none; and its front is told of no issuer. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once, and sooner where work waits; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
 ///
 /// It calls `stops` only once it serves. For `up` on a database that is named, as for a part that `serve` runs alone, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
 ///
@@ -256,8 +258,8 @@ where
         landing,
         settings,
     } = ready;
-    let engine = engine::engine(&engine, landing);
-    let keys = Keys::drawn()?;
+    let engine = engine::engine(&engine, landing, Keys::drawn(Signer::Engine)?);
+    let keys = Keys::drawn(Signer::Front)?;
     let stop = stops()?;
     listens(&line, saying)?;
     beside(
@@ -283,7 +285,7 @@ fn listens(line: &Saying, saying: &mut dyn FnMut(&Saying) -> bool) -> Result<(),
     ))
 }
 
-/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`] and [`turns::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and its people signed in by `people`, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
+/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`] and [`turns::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and its people signed in from a browser by `people`, whose public address each endpoint is told, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
 ///
 /// # Errors
 ///
@@ -300,8 +302,10 @@ async fn answering(
     let bind = binding(database.clone());
     let calls = pools::each(bind.clone(), keys.clone(), waits);
     let hosts = turns::each(bind.clone(), keys.clone());
+    let public = people.as_ref().map(|people| people.public.clone());
     let signing_in = sign_in::addresses(people, bind.clone());
-    let endpoints = router(stores(bind), calls, keys, hosts, signing_in).with_state(database);
+    let endpoints = router(stores(bind), calls, keys, hosts, signing_in, public);
+    let endpoints = endpoints.with_state(database);
     let (stopping, begun) = oneshot::channel();
     let server = axum::serve(socket, endpoints).with_graceful_shutdown(async move {
         stop.await;
@@ -328,7 +332,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; those of a turn host, which know a token by `keys` and ask `hosts`; the addresses of `signing_in`, at which a person signs in from a browser; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; those of a turn host, which know a token by `keys` and ask `hosts`; the addresses of `signing_in`, at which a person signs in from a browser, and whose sign-in the endpoints take where `public` is the address at which browsers reach the program; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -341,14 +345,16 @@ fn router(
     keys: Keys,
     hosts: impl Fn(&OrganisationId) -> turns::Hosts + Clone + Send + Sync + 'static,
     signing_in: Router,
+    public: Option<PublicAddress>,
 ) -> Router<Database> {
+    let [cards, pool, runner] = std::array::from_fn(|_| public.clone());
     Router::new()
         .route(HEALTH, get(healthz))
         .route(READY, get(readyz))
-        .merge(board_api::endpoints(stores).with_state::<Database>(()))
-        .merge(flow_api::making(calls.clone()).with_state::<Database>(()))
-        .merge(flow_api::endpoints(calls).with_state::<Database>(()))
-        .merge(flow_api::turn_endpoints(keys, hosts).with_state::<Database>(()))
+        .merge(board_api::endpoints(stores, cards).with_state::<Database>(()))
+        .merge(flow_api::making(calls.clone(), pool).with_state::<Database>(()))
+        .merge(flow_api::endpoints(calls, runner).with_state::<Database>(()))
+        .merge(flow_api::turn_endpoints(keys, hosts, public).with_state::<Database>(()))
         .merge(signing_in.with_state::<Database>(()))
         .merge(pages::pages())
         .fallback(nowhere::nowhere)

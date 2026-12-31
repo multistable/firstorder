@@ -3,7 +3,9 @@
 #
 # A case opens with its name and its facts: whether it is asked on a card, on the board where the callers hold what they hold, or on `another_board`, where only the owner holds anything and no turn's card is; who owns the card, to whom the ask that it is about is put, and whose words it cites. The reporter reported every card, and the engineer is the engineer of the card that a sign-off is about. A line that opens with `#` says why the check refuses what the board allows, or refuses it by another code where that is not plain. Under it, each line is the callers whom it answers alike; what is asked of them; the board's answer, `ok` or the code of its refusal; the check's; and how the two differ, or `-`.
 #
-# The callers hold at the card's board the role of their name, the owner `admin` at the organisation, the connector's person an engineer's role and the extension a reporter's; a laptop is its person's; a turn declares what its kind does, and the extension a create and a comment. The program hands the check neither a grant nor a declaration of an extension's yet, so that it refuses an extension every command: the lines say what the check answers one that holds and declares these. A turn alone is judged as the person whom it cites, for an acceptance, a waiver or a withdrawal.
+# The callers hold at the card's board the role of their name, the owner `admin` at the organisation, and the automation too, the connector's person an engineer's role and the extension a reporter's; the four people are at their command line, and `engineer_at_a_page` is the engineer again, at the program's page; a laptop is its person's; a turn declares what its kind does, and the extension a create and a comment. The program hands the check neither a grant nor a declaration of an extension's yet, so that it refuses an extension every command: the lines say what the check answers one that holds and declares these. A turn alone is judged as the person whom it cites, for an acceptance, a waiver or a withdrawal.
+#
+# Two callers are named only in the cases where they are asked or answered otherwise than another: `engineer_at_a_page`, who in every other case is as the engineer, and so in each today; and `automation`, which is as the platform.
 #
 # How they differ: `the check allows, the board refuses` is a rule that the board keeps for itself, with its own code, and no fault of the check; `the check refuses, the board allows` is a right that the board's tables would give and the check does not, so that the command is refused, unless the reason above the line says of the caller that their act comes in by a door of its own; `another code` is a refusal by both. `a connector alone` asks no permission, by a door of its own. An answer to an ask of a sort that the program does not know asks what it cannot say, so whoever sends it is refused `newer_card`, or `no_card` where the card is hidden from them. A turn on a card that a person holds is refused `taken` by its guard, which comes before the check.
 #
@@ -12,7 +14,7 @@
 [create] on=board owner=nobody addressed=nobody cited=nobody
 # The platform's own acts come in by a door of their own, and not by the check.
 engineer owner reporter guest engineers_laptop reporters_laptop investigation extension connector | card.create | ok | ok | -
-build | card.create | not_yours | not_permitted | another code
+build automation | card.create | not_yours | not_permitted | another code
 platform | card.create | ok | not_permitted | the check refuses, the board allows
 
 [create, taking it] on=board owner=nobody addressed=nobody cited=nobody
@@ -43,6 +45,7 @@ owner | card.create | ok | ok | -
 engineer reporter guest engineers_laptop reporters_laptop investigation extension connector | card.create | ok | bad_ref | the check refuses, the board allows
 build | card.create | not_yours | bad_ref | another code
 platform | card.create | ok | not_permitted | the check refuses, the board allows
+automation | card.create | not_yours | not_permitted | another code
 
 [edit] on=card owner=reporter addressed=nobody cited=nobody
 engineer owner engineers_laptop connector | card.edit | ok | ok | -
@@ -618,6 +621,7 @@ guest | card.assign | not_yours | no_card | another code
 engineer owner reporter engineers_laptop reporters_laptop build investigation extension connector | card.comment | ok | ok | -
 guest | card.comment | ok | no_card | the check refuses, the board allows
 platform | card.comment | ok | not_permitted | the check refuses, the board allows
+automation | card.comment | not_yours | not_permitted | another code
 
 [edit_comment] on=card owner=reporter addressed=nobody cited=nobody
 engineer engineers_laptop | card.comment | ok | ok | -
@@ -817,13 +821,13 @@ extension platform | card.ask | not_yours | not_permitted | another code
 build investigation | card.ask | not_yours | ok | the check allows, the board refuses
 
 [confirm_shown] on=card owner=reporter addressed=nobody cited=nobody
-engineer owner reporter guest engineers_laptop reporters_laptop build investigation extension | a connector alone | not_yours | - | a door of its own
+engineer owner reporter guest engineers_laptop reporters_laptop build investigation extension automation | a connector alone | not_yours | - | a door of its own
 platform connector | a connector alone | ok | - | a door of its own
 
 [check] on=card owner=reporter addressed=nobody cited=nobody
 # The platform's own acts come in by a door of their own, and not by the check.
 engineer owner engineers_laptop build connector | card.check | ok | ok | -
-reporter reporters_laptop investigation extension | card.check | not_yours | not_permitted | another code
+reporter reporters_laptop investigation extension automation | card.check | not_yours | not_permitted | another code
 guest | card.check | not_yours | no_card | another code
 platform | card.check | ok | not_permitted | the check refuses, the board allows
 
@@ -839,7 +843,7 @@ investigation | card.signoff | not_yours | not_permitted | another code
 [check, `ci`] on=card owner=reporter addressed=nobody cited=nobody
 # The platform's own acts come in by a door of their own, and not by the check.
 engineer owner connector | card.check | ok | ok | -
-reporter reporters_laptop investigation extension | card.check | not_yours | not_permitted | another code
+reporter reporters_laptop investigation extension automation | card.check | not_yours | not_permitted | another code
 guest | card.check | not_yours | no_card | another code
 engineers_laptop build | card.check | person_only | ok | the check allows, the board refuses
 platform | card.check | ok | not_permitted | the check refuses, the board allows
@@ -858,3 +862,9 @@ reporter extension platform | card.waive | not_yours | not_permitted | another c
 guest | card.waive | not_yours | no_card | another code
 engineers_laptop reporters_laptop build | card.waive | person_only | person_only | -
 investigation | card.waive | person_only | not_permitted | another code
+
+[proof] on=card owner=reporter addressed=nobody cited=nobody
+engineer owner connector | card.proof | not_yours | ok | the check allows, the board refuses
+reporter reporters_laptop investigation extension platform | card.proof | not_yours | not_permitted | another code
+guest | card.proof | not_yours | no_card | another code
+engineers_laptop build | card.proof | ok | ok | -
