@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, one whose claim lapsed stands with no stop, and a second unit waits for the lock of a card's attempts, and holds those that it then reads; and where an offer goes. Those of one attempt that a turn host's request shares stand in `shared`, those of what a turn host reports in `reported`, and those of what is read of a card for whoever asks why it waits in `unlogged`.
+//! The clauses of the attempts of a card's turns: a turn has one at a time, an offer (of an attempt) is removed whole, a claimed attempt that is stopped stands and says since when, one whose claim lapsed stands with no stop, and a second unit waits for the lock of a card's attempts, and holds those that it then reads; and where an offer goes. Those of the signature beside an attempt's work order are in `signed`, those of one attempt that a turn host's request shares in `shared`, those of what a turn host reports in `reported`, and those of what is read of a card for whoever asks why it waits in `unlogged`.
 
 pub(super) mod reported;
 pub(super) mod shared;
+mod signed;
 pub(super) mod unlogged;
 
 use flow_domain::{Attempt, KeptAttempt};
@@ -15,6 +16,11 @@ use crate::suite::given::{
     organisation, pool_id, ready, sure, turn,
 };
 use crate::{Attempts, OfferTo, Store};
+
+pub use signed::{
+    an_offer_is_found_once_its_engine_signed_it, an_order_written_anew_has_no_signature,
+    the_cards_of_the_offers_that_no_engine_signed_are_read_once_by_their_ids,
+};
 
 /// Returns the attempt that `order(card, turn, attempt)` names, which is as `is` says, stopped since `stopped`, and heard of at 1 s, the time of its offer, where a pool claimed it.
 fn kept(names: (u8, u32, u32), is: Attempt, stopped: Option<Time>) -> KeptAttempt {

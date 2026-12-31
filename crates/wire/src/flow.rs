@@ -26,12 +26,12 @@ pub use hand::CardHandedOn;
 pub use numbers::{AttemptNumber, SessionNumber, TurnNumber};
 pub use order::{
     ConversationStart, EarlierAttempt, OrderLimits, OrderRepository, OrderSession, OrderVersion,
-    TagRunner, WorkOrder,
+    SignedOrder, TagRunner, WorkOrder,
 };
 pub use pool::{
     Acknowledged, AttemptRef, AttemptToken, ClaimAnswer, ClaimCall, Claims, HandedClaim,
     HandedOrder, NotActive, RegisterCall, RetireCall, ReturnAnswer, ReturnCall, ReturnedLoss,
-    RunnerBuild, RunnerVersion,
+    RunnerBuild, RunnerVersion, WhyNeverStarted,
 };
 pub use pull::{PullClosed, PullMerged, PullOpened};
 pub use report::{Doing, EndCall, ReportAnswer, ReportCall, ToldEnding};

@@ -11,6 +11,7 @@ mod effects;
 mod failures;
 mod fleet;
 mod history;
+mod offers;
 mod places;
 mod pools;
 mod runs;

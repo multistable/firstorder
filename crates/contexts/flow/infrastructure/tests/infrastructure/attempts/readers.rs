@@ -181,7 +181,7 @@ async fn a_run_that_grants_the_callers_since_when_a_card_fails_untold_is_refused
     })));
     assert_eq!(
         versions,
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17]
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
     );
     let first = "00000000-0000-0000-0000-000000000001".to_owned();
     assert_eq!(failing, [("acme".to_owned(), first)]);
@@ -212,10 +212,12 @@ async fn the_migration_of_since_when_a_card_fails_runs_before_or_after_one_numbe
     assert_eq!((first, second), (Ok(()), Ok(())));
     assert_eq!(
         before,
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 19]
+        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 19]
     );
     assert_eq!(
         after,
-        [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17, 19]
+        [
+            1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 19
+        ]
     );
 }

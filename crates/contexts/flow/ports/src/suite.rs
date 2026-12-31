@@ -45,6 +45,8 @@ pub use attempts::{
     a_stopped_attempt_stands_and_says_since_when, a_turn_has_one_attempt_at_a_time,
     an_attempt_whose_claim_lapsed_stands_and_is_stopped_at_no_time,
     an_offer_goes_to_the_first_pool_made_unless_the_organisation_is_paused,
+    an_offer_is_found_once_its_engine_signed_it, an_order_written_anew_has_no_signature,
+    the_cards_of_the_offers_that_no_engine_signed_are_read_once_by_their_ids,
 };
 pub use attempts_apart::{
     a_call_of_the_attempts_out_of_order_is_misused,
@@ -76,7 +78,7 @@ pub use failing::{
     a_card_keeps_since_when_it_failed_beside_when_it_is_due,
     a_due_time_kept_clears_since_when_the_card_failed,
 };
-pub use given::{ORGANISATION, at, by_token, card, lease, runner};
+pub use given::{ORGANISATION, at, by_token, card, lease, runner, signed};
 pub use lease::{
     a_lease_given_back_is_claimed_at_once_under_a_greater_number,
     a_lease_is_claimed_only_once_the_last_has_run_out_and_renewed_only_before,

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# The key that the engine signs its work orders with given as a text, where the key itself might be
+# written: a value names a Secret of the cluster and its key, and never what they hold.
+# Helm says: at '/engine/orderSigningKey': got string, want object
+engine:
+  orderSigningKey: the-key-itself

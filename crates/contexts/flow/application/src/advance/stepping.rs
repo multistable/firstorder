@@ -17,9 +17,9 @@ use super::{Advanced, Turned, Unable, unwritten};
 use crate::{AfterStop, EngineParts, Failure, Offering, offer, stop};
 
 /// A card whose step the engine takes, as its unit locked it and read it: `card` as the unit's last act left it, its `run`, and the attempts of it that the store keeps, `kept`; at the unit's time, `at`, under the policy of `judging`.
-pub(super) struct Stepping<'a, B, F, T, E, A> {
+pub(super) struct Stepping<'a, B, F, T, E, A, S> {
     /// The engine's parts in the card's organisation.
-    pub(super) parts: &'a EngineParts<B, F, T, E, A>,
+    pub(super) parts: &'a EngineParts<B, F, T, E, A, S>,
     /// The policy in force.
     pub(super) judging: &'a Judging,
     /// The card.
@@ -50,6 +50,13 @@ impl Due {
         }
     }
 
+    /// Returns the time at which this makes a card due again, whatever becomes of a pool: no time where none.
+    pub(super) const fn time(self) -> Option<Time> {
+        match self {
+            Self::At(due) | Self::WithPool(due) => due,
+        }
+    }
+
     /// Keeps in `unit`, at its time `at`, that this makes `card` due again, in the place of what did.
     ///
     /// # Errors
@@ -69,7 +76,7 @@ impl Due {
     }
 }
 
-impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A> {
+impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A, S> Stepping<'_, B, F, T, E, A, S> {
     /// Takes `step` in `unit`, and returns the unit, what makes the card due again and what was done.
     ///
     /// The step is judged first by the attempts of the card that the store keeps, as [`judge_step`] says.
@@ -187,6 +194,7 @@ impl<B: Store, F, T: Attempts<Unit = B::Unit>, E, A> Stepping<'_, B, F, T, E, A>
             landing: _,
             organisation,
             actor: _,
+            signatures: _,
         } = self.parts;
         let to = attempts.offer_to(unit).await;
         let (unit, to) = to.map_err(Failure::Flow)?;

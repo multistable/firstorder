@@ -9,7 +9,7 @@ use firstorder_flow_infrastructure::{
     HISTORY, PostgresAttempts, PostgresCell, PostgresEffects, PostgresPools, PostgresStore, migrate,
 };
 use flow_domain::{LEASE_SECONDS, LeaseNumber, Pause, Pool};
-use flow_ports::suite::{ORGANISATION, Stores};
+use flow_ports::suite::{ORGANISATION, Stores, signed};
 use flow_ports::{Failure, Pools};
 use jiff::Timestamp;
 pub(crate) use pg::DatabaseRole;
@@ -84,11 +84,21 @@ impl Empty {
 
     /// Runs the flow's migrations below `first` on the database, under their history, told its two database roles, as a release before `first` did.
     pub(crate) async fn migrated_below(&self, first: i64) -> Result<(), Unmigrated> {
+        self.migrated_by(|version| version < first).await
+    }
+
+    /// Runs the flow's migrations but the one numbered `left_out` on the database, under their history, told its two database roles, as a release that had those after it and not that one did.
+    pub(crate) async fn migrated_without(&self, left_out: i64) -> Result<(), Unmigrated> {
+        self.migrated_by(|version| version != left_out).await
+    }
+
+    /// Runs, on the database, each of the flow's migrations of whose version `holds` answers so, under their history, told its two database roles.
+    async fn migrated_by(&self, holds: impl Fn(i64) -> bool) -> Result<(), Unmigrated> {
         let every = sqlx::migrate!();
-        let before = every.iter().filter(|one| one.version < first).cloned();
-        let before = Migrator::with_migrations(before.collect());
+        let some = every.iter().filter(|one| holds(one.version)).cloned();
+        let some = Migrator::with_migrations(some.collect());
         let told = TestDatabase::ROLES.told();
-        pg::migrate(self.database(), HISTORY, before, &told).await
+        pg::migrate(self.database(), HISTORY, some, &told).await
     }
 
     /// Returns the database as the migrations' database role takes it, which owns the tables, for what only Postgres shows.
@@ -285,14 +295,15 @@ impl Stores for Empty {
         kept.finish().await.unwrap();
     }
 
-    /// Offers the attempt as the platform's database role, in a transaction bound to the order's organisation: what the attempts' side writes of an offer.
+    /// Offers the attempt as the platform's database role, in a transaction bound to the order's organisation: what the attempts' side writes of an offer, and then of its signature.
     async fn make_offer(&self, order: &WorkOrder, at: Time) {
         let platform = self.database.as_role(DatabaseRole::Platform);
         let mut writing = bound(&platform, &order.org).begin().await.unwrap();
         let kind = serde_json::to_value(&order.kind).unwrap();
+        let signed = signed(order);
         sqlx::query(
-            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7::text::json, timestamptz 'epoch' + $8 * interval '1 microsecond')",
+            "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, signed_by, signature)
+            VALUES ($1, $2, $3, $4, $5, $6, $7::text::json, timestamptz 'epoch' + $8 * interval '1 microsecond', $9, $10)",
         )
         .bind(order.org.as_str())
         .bind(order.card.as_uuid())
@@ -300,8 +311,10 @@ impl Stores for Empty {
         .bind(i64::from(order.attempt.get().get()))
         .bind(kind.as_str().unwrap())
         .bind(order.pool.as_str())
-        .bind(serde_json::to_string(order).unwrap())
+        .bind(signed.text)
         .bind(Timestamp::from(at).as_microsecond())
+        .bind(signed.key)
+        .bind(signed.signature)
         .execute(writing.connection())
         .await
         .unwrap();

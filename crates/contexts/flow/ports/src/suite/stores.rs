@@ -107,7 +107,7 @@ pub trait Stores {
     /// Keeps `pause` as the pause that stands in the organisation `id`, or none, in a unit of the pools' side of its own, since the database role that offers an attempt may pause nothing, and returns once it is kept. It fails the clause where it is not kept.
     fn make_pause(&self, id: &OrganisationId, pause: Option<&Pause>) -> impl Future<Output = ()>;
 
-    /// Keeps `order`'s attempt as offered at `at` in the organisation that it names, by a transaction of the test's own outside every unit of the store, since the database role that claims an attempt may offer none, and returns once it is kept. It fails the clause where it is not kept.
+    /// Keeps `order`'s attempt as offered at `at` in the organisation that it names, and as [`signed`](crate::suite::signed) signs it, by a transaction of the test's own outside every unit of the store, since the database role that claims an attempt may offer none, and returns once it is kept. It fails the clause where it is not kept.
     fn make_offer(&self, order: &WorkOrder, at: Time) -> impl Future<Output = ()>;
 
     /// Claims the attempt of `turn` of `card` that the organisation `id` keeps as offered, for a runner (of a pool) of its pool's, by a transaction of the test's own outside every unit of the store, since the database role that offers an attempt may claim none, and returns once it is kept. It fails the clause where there is none, or where it is not kept.
