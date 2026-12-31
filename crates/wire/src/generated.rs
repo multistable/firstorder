@@ -12,7 +12,7 @@ use crate::access::{
     PublishedPermission,
 };
 use crate::board::plan::Plan;
-use crate::board::{CardView, CardsPage, Command, Committed, Drifted, Receipt, Replayed};
+use crate::board::{CardView, CardsPage, Command, Committed, Receipt, ReplayFound, Replayed};
 use crate::landing::{DeliveryAnswer, DeliveryArrival, ForgeAnswers};
 use crate::log::{Entry, FeedAnswer, FeedPage};
 use crate::open::{KNOWN, by_case, open_inside, open_tagged, open_within};
@@ -270,7 +270,8 @@ fn deliveries() -> Map<String, Value> {
 /// Returns the schema of what `policy check` answers, with the `details` of its refusal `bad_policy` stated as `Problems`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
 fn checked() -> Map<String, Value> {
     let mut root = schema::<Envelope<Checked>>();
-    detailed(&mut root, "bad_policy", "Problems", schema::<Problems>());
+    let bad = coded("bad_policy");
+    detailed(&mut root, &bad, "Problems", schema::<Problems>());
     let own = root
         .get("$defs")
         .and_then(|definitions| definitions.get("Problem"))
@@ -287,18 +288,34 @@ fn checked() -> Map<String, Value> {
     said(root, KEPT)
 }
 
-/// Returns the schema of what `dev replay` answers, with the `details` of its refusal `drifted` stated as `Drifted`, and every definition bounded but the envelope's scalar, as [`own_bounded`] says.
+/// Returns the schema of what `dev replay` answers, with the `details` of its refusal `drifted`, and of the `bug` that names the lines that do not read, stated as `ReplayFound`, which a `drifted` owes its cards, and every definition bounded but the envelope's scalar, as [`own_bounded`] says. Another `bug` of the command's names no line, and its `details` are not stated.
 fn replayed() -> Map<String, Value> {
     let mut root = schema::<Envelope<Replayed>>();
-    detailed(&mut root, "drifted", "Drifted", schema::<Drifted>());
+    let unread =
+        json!({"properties": {"details": {"required": ["unread"]}}, "required": ["details"]});
+    let found = json!({"anyOf": [coded("drifted"), unread]});
+    detailed(&mut root, &found, "ReplayFound", schema::<ReplayFound>());
+    if let Some(Value::Object(then)) = root
+        .get_mut("$defs")
+        .and_then(|definitions| definitions.pointer_mut("/Refusal/then"))
+    {
+        let cards = json!({"properties": {"details": {"required": ["drifted"]}}});
+        then.insert("if".to_owned(), coded("drifted"));
+        then.insert("then".to_owned(), cards);
+    }
     own_bounded(&mut root);
     said(root, KEPT)
 }
 
-/// States in `root`, the schema of an envelope, the `details` of its refusal of `code` as `details`, a definition of its own named `name`, and gives `root` the definitions that `details` refers to.
+/// Returns the schema that a refusal of `code` meets, and none of another code.
+fn coded(code: &str) -> Value {
+    json!({"properties": {"code": {"const": code}}, "required": ["code"]})
+}
+
+/// States in `root`, the schema of an envelope, the `details` of each refusal that meets the schema `which` as `details`, a definition of its own named `name`, and gives `root` the definitions that `details` refers to.
 fn detailed(
     root: &mut Map<String, Value>,
-    code: &str,
+    which: &Value,
     name: &str,
     mut details: Map<String, Value>,
 ) {
@@ -311,10 +328,7 @@ fn detailed(
         }
         definitions.insert(name.to_owned(), Value::Object(details));
         if let Some(Value::Object(refusal)) = definitions.get_mut("Refusal") {
-            refusal.insert(
-                "if".to_owned(),
-                json!({"properties": {"code": {"const": code}}, "required": ["code"]}),
-            );
+            refusal.insert("if".to_owned(), which.clone());
             refusal.insert(
                 "then".to_owned(),
                 json!({"properties": {"details": {"$ref": format!("#/$defs/{name}")}}, "required": ["details"]}),

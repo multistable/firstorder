@@ -6,14 +6,19 @@ use std::process::Command;
 use board_infrastructure::PostgresStore;
 use board_infrastructure::testing::{Empty, keep_main};
 use board_ports::suite::{ByHand, board, card, created_on};
+use pg::TestDatabase;
 use serde_json::json;
+use wire::access::OrganisationId;
 
 use crate::running::{ended, program};
 use crate::schema::admitted;
-use crate::serve::{LOCAL, VARIABLE};
+use crate::serve::VARIABLE;
 
 /// The schema of `dev replay`, as the repository holds it.
 const SCHEMA: &str = include_str!("../../../../../contracts/dev-replay.json");
+
+/// The id of the one card of each organisation of [`of_two`], as an answer writes it.
+const CARD: &str = "00000000-0000-0000-0000-000000000001";
 
 /// Returns `dev replay` of the built program on the database of `empty`, named by `FIRSTORDER_DATABASE`, its output and its errors kept.
 fn replay(empty: &Empty) -> Command {
@@ -22,42 +27,103 @@ fn replay(empty: &Empty) -> Command {
     command
 }
 
+/// Returns the ids of the two organisations of [`of_two`].
+fn acme_and_beta() -> [OrganisationId; 2] {
+    ["acme", "beta"].map(|id| id.parse().unwrap())
+}
+
+/// Makes a database of the tables that a replay reads, which keeps the organisations `acme` and `beta`, each with the board `main` and the card 1 on it, of one line.
+async fn of_two() -> Empty {
+    let empty = Empty::create().await.unwrap();
+    access_infrastructure::migrate(empty.database(), TestDatabase::ROLES)
+        .await
+        .unwrap();
+    empty
+        .kept("INSERT INTO organisations (id, made) VALUES ('acme', now()), ('beta', now())")
+        .await
+        .unwrap();
+    for organisation in &acme_and_beta() {
+        let bound = access_infrastructure::bound(empty.database().clone(), organisation);
+        let store = PostgresStore::new(bound);
+        keep_main(&store).await.unwrap();
+        created_on(&store, &board("main"), card(1), 1, &[]).await;
+    }
+    empty
+}
+
 /// The program exits 0 where every card folds as kept, and 6 once one does not, so that a caller branches on the status alone; each line is one that the contract admits.
 ///
-/// Scenario: one card is created on a database of the board's shape, and the program replays it; then the revision that the store keeps of the card is set by hand to 5, and the program replays it again.
+/// Scenario: two organisations hold one card each, of one line, and the program replays their database; then the revision that the store keeps of the first one's card is set by hand to 5, and the program replays it again.
 ///
 /// Expected behavior:
-/// - the first run exits 0, answering 1 card, 1 line and none newer;
-/// - the second exits 6, refused `drifted`, which names the card by its id beside the same counts;
+/// - the first run exits 0, answering 2 organisations, 2 cards, 2 lines and none newer;
+/// - the second exits 6, refused `drifted`, which names the card by its organisation and its id beside the same counts;
 /// - each prints one line, with nothing on standard error, which the committed schema admits.
 #[tokio::test]
 async fn the_program_exits_0_where_every_card_folds_as_kept_and_6_where_one_drifted() {
-    let empty = Empty::create().await.unwrap();
-    let local = LOCAL.parse().unwrap();
-    let store = PostgresStore::new(access_infrastructure::bound(
-        empty.database().clone(),
-        &local,
-    ));
-    keep_main(&store).await.unwrap();
-    created_on(&store, &board("main"), card(1), 1, &[]).await;
+    let empty = of_two().await;
+    let [acme, _] = acme_and_beta();
 
     let (clean_exit, clean) = ended(&mut replay(&empty));
-    empty
-        .write_in(&local, ByHand::Revision(card(1), 5))
-        .await
-        .unwrap();
+    let moved = ByHand::Revision(card(1), 5);
+    empty.write_in(&acme, moved).await.unwrap();
     let (drifted_exit, drifted) = ended(&mut replay(&empty));
     empty.remove().await.unwrap();
 
     assert_eq!(clean_exit, Some(0), "{clean}");
-    assert_eq!(clean["result"], json!({"cards": 1, "lines": 1, "newer": 0}));
+    assert_eq!(
+        clean["result"],
+        json!({"organisations": 2, "cards": 2, "lines": 2, "newer": 0})
+    );
     assert_eq!(drifted_exit, Some(6), "{drifted}");
     assert_eq!(drifted["error"]["code"], json!("drifted"));
     assert_eq!(
         drifted["error"]["details"],
-        json!({"cards": 1, "lines": 1, "newer": 0, "drifted": ["00000000-0000-0000-0000-000000000001"]})
+        json!({
+            "organisations": 2,
+            "cards": 2,
+            "lines": 2,
+            "newer": 0,
+            "drifted": [{"organisation": "acme", "card": CARD}],
+        })
     );
     for answer in [&clean, &drifted] {
         assert!(admitted(SCHEMA, answer), "{answer}");
     }
+}
+
+/// The program exits 1 where a line does not read, and names it, and each card that drifted beside it, in one refusal that holds none of the line's words.
+///
+/// Scenario: two organisations hold one card each, of one line; the first one's line is spoilt by hand, to a word; the revision that the store keeps of the second one's card is set by hand to 5; and the program replays their database.
+///
+/// Expected behavior:
+/// - it exits 1, refused `bug`, whose details name the line by its organisation, its number, its card and its kind, and the second one's card as drifted, beside the counts, which count that card alone as folded;
+/// - its one line does not hold the word, and the committed schema admits it.
+#[tokio::test]
+async fn the_program_exits_1_where_a_line_does_not_read_and_says_none_of_its_words() {
+    let empty = of_two().await;
+    let [acme, beta] = acme_and_beta();
+    let spoilt = ByHand::Payload(1, "swordfish".to_owned());
+    empty.write_in(&acme, spoilt).await.unwrap();
+    let moved = ByHand::Revision(card(1), 5);
+    empty.write_in(&beta, moved).await.unwrap();
+
+    let (exit, answer) = ended(&mut replay(&empty));
+    empty.remove().await.unwrap();
+
+    assert_eq!(exit, Some(1), "{answer}");
+    assert_eq!(answer["error"]["code"], json!("bug"));
+    assert_eq!(
+        answer["error"]["details"],
+        json!({
+            "organisations": 2,
+            "cards": 1,
+            "lines": 2,
+            "newer": 0,
+            "drifted": [{"organisation": "beta", "card": CARD}],
+            "unread": [{"organisation": "acme", "seq": 1, "card": CARD, "kind": "card.created"}],
+        })
+    );
+    assert!(!answer.to_string().contains("swordfish"), "{answer}");
+    assert!(admitted(SCHEMA, &answer), "{answer}");
 }

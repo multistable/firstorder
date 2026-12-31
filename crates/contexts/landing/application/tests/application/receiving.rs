@@ -2,7 +2,7 @@
 //! Why a delivery was not taken in where a store failed, held here since no test makes each store fail in each way. What becomes of a delivery is held over the program's own stores, in the host's tests, in `tests/engine/engine/arrivals/received.rs`.
 
 use access_application::Failure as Access;
-use board_application::{Busy, Failure as Board};
+use board_application::{Busy, Failure as Board, Unread};
 use firstorder_landing_application::Failure;
 
 /// The forge is asked to send a delivery again after a store was busy or lost, and after no other failure; and each failure's code names the store that failed.
@@ -41,7 +41,10 @@ fn a_store_that_was_busy_or_lost_alone_may_pass() {
             false,
         ),
         (
-            Failure::Board(Board::Unread(unread())),
+            Failure::Board(Board::Unread(Unread {
+                board: "product".parse().ok(),
+                sentence: unread(),
+            })),
             "board_corrupt",
             false,
         ),

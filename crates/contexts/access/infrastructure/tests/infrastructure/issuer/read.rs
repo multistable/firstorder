@@ -6,14 +6,14 @@ use std::collections::BTreeSet;
 use access_domain::sign_in::{ClaimedAddress, Client};
 use access_ports::suite::{asked, email};
 use access_ports::{Away, Issuer as _, NotExchanged, Untrusted};
+use firstorder_access_infrastructure::testing::issuer::{
+    CLIENT, DESCRIPTION, KEYS, Signer, StandIn, answer, part,
+};
 use ring::hmac;
 use serde_json::{Value, json};
 use wiremock::ResponseTemplate;
 
-use super::stand_in::{CLIENT, DESCRIPTION, KEYS, Signer, StandIn, answer, exchange, part};
-
-/// How many bytes of an answer the adapter reads.
-const MOST: usize = 256 * 1024;
+use super::{MOST, gate::exchange};
 
 /// The key of the examples of `OpenID` Connect Core 1.0, appendix A.7, <https://openid.net/specs/openid-connect-core-1_0.html#ExampleRSAKey>: its modulus.
 const PUBLISHED: &str = "w7Zdfmece8iaB0kiTY8pCtiBtzbptJmP28nSWwtdjRu0f2GFpajvWE4VhfJAjEsOcwYzay7XGN0b-X84BfC8hmCTOj2b2eHT7NsZegFPKRUQzJ9wW8ipn_aDJWMGDuB1XyqT1E7DYqjUCEOD1b4FLpy_xPn6oV_TYOfQ9fZdbE5HGxJUzekuGcOKqOQ8M7wfYHhHHLxGpQVgL0apWuP2gDDOdTtpuld4D2LK1MZK99s9gaSjRHE8JDb1Z4IGhEcEyzkxswVdPndUWzfvWBBWXWxtSUvQGBRkuy1BHOa4sP6FKjWEeeF7gm7UMs2Nm2QUgNZw6xvEDGaLk4KASdIxRQ";

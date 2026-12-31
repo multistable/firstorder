@@ -50,9 +50,12 @@ impl Description {
     }
 }
 
-/// Returns the well-known address of `issuer`: its name, without the `/` that ends it where one does, and the path that each issuer describes itself at; none where that is not [`safe`].
+/// Returns the well-known address of `issuer`: its name, without the `/` that ends it where one does, and the path that each issuer describes itself at; none where that is not [`safe`], and none where the name has a query or a fragment, which an issuer's has not: the path would be a part of either, and what is asked another address.
 pub(super) fn well_known(issuer: &sign_in::Issuer) -> Option<Uri> {
     let name = issuer.as_str();
+    if name.contains(['?', '#']) {
+        return None;
+    }
     safe(&format!(
         "{}{WELL_KNOWN}",
         name.strip_suffix('/').unwrap_or(name)

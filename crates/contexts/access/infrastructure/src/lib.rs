@@ -5,7 +5,7 @@
 //!
 //! [`OpenIdIssuer`] meets the port `Issuer`, and stands apart from the store: it is asked over HTTPS, and keeps nothing but what the issuer says of itself, in memory.
 //!
-//! Under the feature `testing`, which only tests turn on, the module `testing` gives the store's own tests and those of access's application an empty database of access's shape, held to the port's suite, and its units.
+//! Under the feature `testing`, which only tests turn on, the module `testing` gives the adapters' own tests and those of the parts above them a stand-in for an issuer, and an empty database of access's shape, held to the port's suite, and its units.
 
 mod automations;
 mod browsers;
@@ -24,6 +24,6 @@ mod tokens;
 
 pub use cell::organisations;
 pub use history::{HISTORY, LOCAL, fits, migrate};
-pub use issuer::{OpenIdIssuer, Program, Unbuilt};
+pub use issuer::{OpenIdIssuer, Unbuilt};
 pub use routes::PostgresRoutes;
 pub use store::{PostgresStore, begin, bound};

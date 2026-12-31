@@ -41,9 +41,13 @@ export interface Answered {
 }
 
 /**
- * What `dev replay` answers of a log whose every card folds as kept: how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is.
+ * What `dev replay` answers of a database whose every card folds as kept: how many organisations it read, and, over all of them, how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is.
  */
 export interface Replayed {
+  /**
+   * How many organisations it read: each that access lists, those removed among them, and each other whose head says that its log holds a line.
+   */
+  organisations: number;
   /**
    * How many cards it folded.
    */
@@ -137,14 +141,64 @@ export interface Refused {
 export type Refusal = refusal.Refusal;
 
 /**
+ * A card as kept that differs from the fold of its lines, as a replay names it.
+ */
+export interface DriftedCard {
+  /**
+   * Its organisation.
+   */
+  organisation: OrganisationId;
+  /**
+   * Its id.
+   */
+  card: CardId;
+}
+
+/**
+ * An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it.
+ */
+export type OrganisationId = string;
+
+/**
  * A card's id.
  */
 export type CardId = string;
 
 /**
- * The `details` of the refusal `drifted`: the replay's counts, under the answer's names, and each card as kept that differs from the fold of its lines, by id.
+ * A line that does not read, as a replay names it: which it is, and nothing else that its row holds.
  */
-export interface Drifted {
+export interface UnreadLine {
+  /**
+   * The organisation whose log holds it.
+   */
+  organisation: OrganisationId;
+  /**
+   * Its number in that log. Absent where its row holds none that a line has.
+   */
+  seq?: Seq;
+  /**
+   * The card that it is about. Absent from a line about the organisation.
+   */
+  card?: CardId;
+  /**
+   * Its kind, as `events.json` lists the kinds, which may grow.
+   */
+  kind: string;
+}
+
+/**
+ * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
+ */
+export type Seq = number;
+
+/**
+ * What a replay found: its counts, each card as kept that differs from the fold of its lines, and each line that does not read. Where it found a card or a line, it is the `details` of the refusal: `drifted` where every line reads, and `bug` where one does not.
+ */
+export interface ReplayFound {
+  /**
+   * How many organisations it read: each that access lists, those removed among them, and each other whose head says that its log holds a line.
+   */
+  organisations: number;
   /**
    * How many cards it folded.
    */
@@ -158,9 +212,15 @@ export interface Drifted {
    */
   newer: number;
   /**
-   * Each card as kept that differs from the fold of its lines, by id, in the order of their ids. Never empty.
+   * Each card as kept that differs from the fold of its lines, in the order of their organisations' ids and then of their own. Absent where none does.
    *
    * @minItems 1
    */
-  drifted: [CardId, ...CardId[]];
+  drifted?: [DriftedCard, ...DriftedCard[]];
+  /**
+   * Each line that does not read, in the order of their organisations' ids and then of their numbers, as the rows hold them. The card of one is left unfolded, and is not among the cards folded. Absent where every line reads.
+   *
+   * @minItems 1
+   */
+  unread?: [UnreadLine, ...UnreadLine[]];
 }

@@ -4,7 +4,7 @@
 use pg::TestDatabase;
 
 /// What access's migrations grant to anyone but the tables' owner, each a database role, a table and a privilege, in their order: what each store call of a database role needs, and nothing else.
-pub(crate) const GRANTED: [(&str, &str, &str); 31] = [
+pub(crate) const GRANTED: [(&str, &str, &str); 32] = [
     // The program's start, which reads whether the tables fit its migrations.
     (TestDatabase::ROLES.callers, "access_migrations", "SELECT"),
     // `actor`, as the first token keeps its person's actor.
@@ -58,11 +58,15 @@ pub(crate) const GRANTED: [(&str, &str, &str); 31] = [
     (TestDatabase::ROLES.callers, "revocations", "SELECT"),
     // `route`, as what an outside service sends is read for whose it is.
     (TestDatabase::ROLES.callers, "routes", "SELECT"),
+    // `keep_request`, which takes away its organisation's requests that have ended.
+    (TestDatabase::ROLES.callers, "sign_in_requests", "DELETE"),
     // `keep_request`, as a person asks to sign in.
     (TestDatabase::ROLES.callers, "sign_in_requests", "INSERT"),
-    // `take_request`, which reads the request that a return is of.
+    // `take_request`, which reads the request that a return is of, and `keep_request`, which
+    // finds those that have ended.
     (TestDatabase::ROLES.callers, "sign_in_requests", "SELECT"),
-    // `take_request`, which counts the return, and changes nothing else of the request.
+    // `take_request`, which counts the return, and changes nothing else of the request; and
+    // `keep_request`, which locks an ended request before it takes it away.
     (
         TestDatabase::ROLES.callers,
         "sign_in_requests.returns",

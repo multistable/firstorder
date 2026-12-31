@@ -134,6 +134,7 @@ impl SignIns for PostgresStore {
                 "`keep_request` came with a request to sign in to another organisation than the store's.",
             ));
         }
+        requests::take_ended(&mut unit, &key).await?;
         let kept = requests::keep(&mut unit, &key, request).await?;
         Ok((unit, kept))
     }

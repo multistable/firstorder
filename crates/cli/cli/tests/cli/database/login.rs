@@ -14,7 +14,7 @@ use wire::Saying;
 use wire::access::{
     AutomationMade, Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations,
 };
-use wire::board::{CardId, Replayed};
+use wire::board::ReplayFound;
 use wire::{Code, Served};
 
 /// The address that the variable names each database by.
@@ -59,7 +59,7 @@ impl Serve for Notes {
 }
 
 impl DevReplay for Notes {
-    fn replay(&self, database: &DatabaseGiven) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
+    fn replay(&self, database: &DatabaseGiven) -> Result<ReplayFound, Box<Refused>> {
         Err(self.noted(database))
     }
 }
