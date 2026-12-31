@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# The pool's runner on a node of any taint.
+# Helm says: at '/runner/tolerations/0': missing property 'key'
+runner:
+  tolerations:
+    - operator: Exists

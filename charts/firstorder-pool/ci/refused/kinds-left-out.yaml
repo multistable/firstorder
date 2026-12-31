@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# No kind of session.
+# Helm says: at '/sessions': missing property 'kinds'
+sessions:
+  kinds: null

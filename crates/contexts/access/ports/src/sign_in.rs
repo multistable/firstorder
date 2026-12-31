@@ -64,6 +64,8 @@ pub trait SignIns: Store {
 
     /// Keeps `request`, as it was asked, and returns whether it did: for an organisation that the store does not keep, and for one that was removed, it keeps none, and says no more of which of the two it is.
     ///
+    /// It takes away, in the same unit, each request of the organisation that has ended by the unit's time, [`Request::LASTS`] seconds after it was asked, whether or not a return used it, but one that another unit holds, which it does not wait for: so what is kept of whoever asked and never came back goes as somebody else asks.
+    ///
     /// # Errors
     ///
     /// [`Failure::Misused`] where `unit` is bound to no organisation, or to another, or `request` is to sign in to another than the store's; [`Failure::Corrupt`] where the store keeps a request of its state already; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
@@ -75,7 +77,7 @@ pub trait SignIns: Store {
 
     /// Takes the request whose state has the digest `state`, by a return that brings a secret of the digest `secret`, or none, and returns the request as it was kept, with whether a return used it before; none where the store keeps no request of that state. A return that brings the request's own secret uses it, in the one statement that reads it: of two that come at once, the second waits until the first's unit ends, and then finds it used.
     ///
-    /// A return that brings no secret, or another's, uses nothing. What is said of the use is then of no account, since the domain refuses such a return for its browser before it asks of the use. A request that has ended is returned as any other is: whether it has is the domain's to judge.
+    /// A return that brings no secret, or another's, uses nothing. What is said of the use is then of no account, since the domain refuses such a return for its browser before it asks of the use. A request that has ended is returned as any other is, while the store keeps it: whether it has is the domain's to judge.
     ///
     /// # Errors
     ///
@@ -98,7 +100,7 @@ pub trait SignIns: Store {
         sign_in: &SignIn,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
 
-    /// Returns the member whose is the browser's sign-in whose secret has the digest `secret`, outside any unit, in the store's organisation, by the database's clock; none where the store keeps no such sign-in, where [`SignIn::LASTS_UNUSED`] seconds have passed since its last use or [`SignIn::LASTS`] since it was made, and where the organisation was removed, and nothing says which. It reads only what a unit kept.
+    /// Returns the member whose is the browser's sign-in whose secret has the digest `secret`, outside any unit, in the store's organisation, by the database's clock; none where the store keeps no such sign-in, where [`SignIn::LASTS_UNUSED`] seconds have passed since the last use that is kept of it or [`SignIn::LASTS`] since it was made, and where the organisation was removed, and nothing says which. It reads only what a unit kept.
     ///
     /// To find a sign-in is to use it: the use is kept, by the same clock, once [`SignIn::RENEWED_AFTER`] seconds have passed since the last one that is; none is kept of a sign-in that has ended, so that no read brings one back.
     ///

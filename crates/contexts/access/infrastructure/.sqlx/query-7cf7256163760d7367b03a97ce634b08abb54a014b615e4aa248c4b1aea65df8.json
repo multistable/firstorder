@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM sign_in_requests WHERE org = $1::text AND state IN (\n            SELECT state FROM sign_in_requests\n            WHERE org = $1::text AND asked <= timestamptz 'epoch'\n                + $2::bigint * interval '1 microsecond' - $3::bigint * interval '1 second'\n            FOR UPDATE SKIP LOCKED\n        )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7cf7256163760d7367b03a97ce634b08abb54a014b615e4aa248c4b1aea65df8"
+}

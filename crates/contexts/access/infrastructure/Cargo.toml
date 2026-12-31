@@ -21,9 +21,10 @@ workspace = true
 told = ["callers", "platform"]
 
 [features]
-# An empty database of access's shape, held to the port's suite, and its units, for
-# the store's own tests and those of access's application. Only tests turn it on.
-testing = ["access-ports/suite"]
+# A stand-in for an issuer, and an empty database of access's shape, held to the port's
+# suite, and its units, for the adapters' own tests and those of the parts above them.
+# Only tests turn it on.
+testing = ["access-ports/suite", "dep:wiremock"]
 
 [dependencies]
 access-domain.workspace = true
@@ -65,6 +66,8 @@ tokio = { workspace = true, features = ["sync", "time"] }
 tracing.workspace = true
 # The ids of actors, as the columns of their type hold them.
 uuid = { version = "1.29.3", default-features = false }
+# The server of the stand-in for an issuer, for the feature `testing` alone.
+wiremock = { version = "0.6.5", default-features = false, optional = true }
 wire.workspace = true
 
 [dev-dependencies]
@@ -77,5 +80,5 @@ access-ports = { workspace = true, features = ["suite"] }
 tokio = { workspace = true, features = ["io-util", "net", "test-util"] }
 # A layer that keeps the spans and the lines that a test's calls write.
 tracing-subscriber.workspace = true
-# A stand-in for an issuer, which signs with keys that a test makes.
+# What a test has the stand-in for an issuer answer.
 wiremock = { version = "0.6.5", default-features = false }

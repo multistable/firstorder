@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A member invited, signed in and unbound: each judged on the members as the store reads them under the tokens' lock, and kept in the same unit, so that of two at once the second is judged on what the first kept. The line of the log that access owes is returned, and never appended.
+//! A member invited to sign in, and one unbound from the identity that signs them in: each judged on the member as the store reads them under the tokens' lock, and kept in the same unit, so that of two at once the second is judged on what the first kept. The line of the log that access owes is returned, and never appended.
 
 use access_domain::check::{Resource, Target};
-use access_domain::sign_in::{
-    self, Admitted, Binding, Invitation, InvitationCode, Member, NotAdmitted, NotBound, Proven,
-    Returned,
-};
+use access_domain::sign_in::{self, Binding, Invitation, InvitationCode, Member, NotBound};
 use access_ports::{Failure, SignIns};
 use wire::Time;
 use wire::access::{IdentityUnlinked, Permission};
@@ -62,40 +59,6 @@ pub async fn invite<S: SignIns>(
     let invited = Binding::Invited(invitation);
     let unit = store.keep_binding(unit, member, &invited).await?;
     Ok(Ok((unit, code)))
-}
-
-/// Returns who is signed in by what `proven` holds of them, for the request that `returned` holds, in `unit`, a unit of the board's store that its caller began, as the domain's judgement says, at the unit's time; and keeps the binding of a member who signs in for the first time, in place of their invitation. For such a member the answer holds the payload of the line of the log that is owed, `identity.linked`. The members are read under the tokens' lock, so that of two who first sign in as one member at once the second is judged on what the first kept.
-///
-/// Whoever is not signed in is told one thing for every case of [`NotAdmitted`], which its caller sees to.
-///
-/// # Errors
-///
-/// [`Failure::Misused`] where the request names another organisation than the store's; and the store's failure, as each of its calls says. The unit is then dropped, as where nobody is signed in, and keeps nothing.
-pub async fn admit<S: SignIns>(
-    store: &S,
-    unit: S::Unit,
-    proven: &Proven,
-    returned: &Returned,
-) -> Result<Result<(S::Unit, Admitted), NotAdmitted>, Failure> {
-    if !store.is_of(&returned.request().organisation) {
-        return Err(Failure::Misused(
-            "The request to sign in names another organisation than the store's: a person signs in to the organisation that they asked to sign in to.",
-        ));
-    }
-    let unit = store.lock_tokens(unit).await?;
-    let (unit, now) = store.now(unit).await?;
-    let (unit, members) = store
-        .signing_in(unit, proven.identity(), proven.verified())
-        .await?;
-    let admitted = match sign_in::admit(proven, returned, &members, now) {
-        Ok(admitted) => admitted,
-        Err(refused) => return Ok(Err(refused)),
-    };
-    let unit = match admitted.first() {
-        Some((bound, _)) => store.keep_binding(unit, admitted.member(), bound).await?,
-        None => unit,
-    };
-    Ok(Ok((unit, admitted)))
 }
 
 /// Unbinds `member`, by `asker`, in `unit`, as [`invite`] invites one: keeps an invitation in place of their binding, so that the identity that they were bound to signs them in no more, and ends every browser's sign-in of theirs, so that whoever was signed in by it is signed in no more; and returns the code of the invitation, answered this once, and the payload of the line of the log that is owed for it, `identity.unlinked`. Whoever asks must be permitted `member.manage` at the organisation.

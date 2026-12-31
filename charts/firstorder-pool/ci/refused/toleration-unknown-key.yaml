@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+# How long a taint is tolerated: a number, which the rule of admission does not compare beside texts.
+# Helm says: at '/sessions/tolerations/0': additional properties 'tolerationSeconds' not allowed
+sessions:
+  tolerations:
+    - key: example.com/sessions
+      operator: Exists
+      effect: NoExecute
+      tolerationSeconds: 60

@@ -84,6 +84,32 @@ would then be in one namespace with them. */ -}}
 {{- .Values.sessions.namespace -}}
 {{- end -}}
 
+{{- /* The name of the policy that judges the `.part` of the sessions' namespace, and of its binding.
+Both belong to the whole cluster, where a release's name alone may be another's too, in another
+namespace: a cluster has one namespace of the sessions' name. */ -}}
+{{- define "firstorder-pool.admission" -}}
+{{- printf "%s.%s" (include "firstorder-pool.name" .) (include "firstorder-pool.sessions.namespace" .root) -}}
+{{- end -}}
+
+{{- /* The binding of that policy: it refuses, and does not only warn, in the sessions' namespace and
+in no other. The cluster itself keeps that label on each namespace, with the namespace's name. */ -}}
+{{- define "firstorder-pool.admission.binding" -}}
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ include "firstorder-pool.admission" . | quote }}
+  labels:
+    {{- include "firstorder-pool.labels" . | nindent 4 }}
+spec:
+  policyName: {{ include "firstorder-pool.admission" . | quote }}
+  validationActions:
+    - Deny
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: {{ include "firstorder-pool.sessions.namespace" .root | quote }}
+{{- end -}}
+
 {{- /* The port of the control plane's address: 443, where the address names none. */ -}}
 {{- define "firstorder-pool.control-plane.port" -}}
 {{- regexFind ":[0-9]+$" .Values.controlPlane | trimPrefix ":" | default "443" -}}
