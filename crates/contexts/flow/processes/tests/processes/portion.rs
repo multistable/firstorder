@@ -57,6 +57,8 @@ async fn a_beat_is_divided_in_equal_parts_among_the_organisations_that_have_work
                 Call::Follow(_, _) | Call::Due(_) => true,
                 Call::Hold(_)
                 | Call::Renew(_)
+                | Call::Places
+                | Call::Look(_)
                 | Call::Working
                 | Call::Take(_)
                 | Call::Untaken(_)

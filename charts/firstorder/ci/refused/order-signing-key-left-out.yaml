@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+# An engine with no key to sign its work orders by, without which it does not start: helm drops a
+# key that a file of values sets to null, and then judges the values that it merged.
+# Helm says: at '/engine': missing property 'orderSigningKey'
+engine:
+  orderSigningKey: null

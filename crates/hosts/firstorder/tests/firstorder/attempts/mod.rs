@@ -158,6 +158,7 @@ fn tell(program: &ProgramOfAPool, told: Told) -> Option<Asks> {
         Told::Return => {
             let call = ReturnCall {
                 how: ReturnedLoss::Crashed,
+                why: None,
                 ..ReturnCall::samples()[0].clone()
             };
             program.hand_back(&call).unwrap();

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // What happened to a piece, from the lines of the feed about its card.
+import type { KnownEnding } from "firstorder/contracts/events";
 import type { FeedItem } from "firstorder/contracts/feed";
 
 import type { Lacking } from "./lacking.ts";
@@ -102,6 +103,17 @@ function comment({ read: { card }, lacking }: From, told: Told): Entry | undefin
       };
 }
 
+/** Returns the entry of an agent's note, with whose agent it was where it ran on a person's laptop. */
+function note({ lacking }: From, told: Told): Entry {
+  const by = authorOf(told, lacking);
+  return {
+    kind: "note",
+    at: told.at,
+    says: textOf(told.line, "text") ?? "",
+    ...(by?.kind === "agent" && by.of !== undefined ? { of: by.of } : {}),
+  };
+}
+
 /** Returns the entry of a line, or nothing for one that no signed board draws. */
 function entry(from: From, line: FeedItem): Entry | undefined {
   const { at, actor } = line;
@@ -114,7 +126,7 @@ function entry(from: From, line: FeedItem): Entry | undefined {
     case "card.created":
       return { kind: "created", at, by: name(from.read.card.reporter) };
     case "note.added":
-      return { kind: "note", at, says: textOf(line, "text") ?? "" };
+      return note(from, told);
     case "card.taken":
       return { kind: "taken-over", at, by: name(actor) };
     case "tag.added":
@@ -133,12 +145,21 @@ function entry(from: From, line: FeedItem): Entry | undefined {
   }
 }
 
-/** The kinds of line that say that an agent worked: its turn began, an attempt of it ran, or it noted a step. */
-const WORK = new Set(["turn.started", "attempt.started", "note.added"]);
+/**
+ * The kinds of line that say that an agent worked: an attempt at its turn was heard to run, or it noted a
+ * step. That its turn started, `turn.started`, is none of them: the line is written as the turn is offered,
+ * before any pool took it.
+ */
+const WORK = new Set(["attempt.started", "note.added"]);
 
-/** Returns whether a line says that an agent worked on the piece: by its kind, or by the turn that it came through. */
+/** Returns whether a line says that a turn did its work, and ended by itself: an agent worked, though no report may have come of a turn so short. An end alone says no such thing, since a turn may be stopped, or lost, before any agent ran. */
+function completed(line: FeedItem): boolean {
+  return line.kind === "turn.ended" && textOf(line, "how") === ("completed" satisfies KnownEnding);
+}
+
+/** Returns whether a line says that an agent worked on the piece: by its kind, by the turn that it came through, or by how a turn ended. */
 function worked(lines: readonly FeedItem[]): boolean {
-  return lines.some(({ kind, via }) => WORK.has(kind) || via === "turn");
+  return lines.some((line) => WORK.has(line.kind) || line.via === "turn" || completed(line));
 }
 
 /** Returns what stands after the last line where a piece stands so: nothing, that no agent has started it, or where the agent's work is saved. */
@@ -149,6 +170,7 @@ function after({ read, standing, lacking }: From): Entry[] {
       return worked(read.lines) ? [] : [{ kind: "unstarted" }];
     case "taken-over":
       return worked(read.lines) ? [{ kind: "saved", branch: lacking.saved }] : [];
+    case "working":
     case "question":
     case "paused":
     case "quarantined":

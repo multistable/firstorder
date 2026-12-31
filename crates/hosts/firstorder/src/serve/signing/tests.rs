@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The keys that a front signs with and checks by: the values that RFC 6979 publishes, a key replaced by another, and what is said of a key. What flow's check makes of a token that they signed is in `attempts`; the files that a key is read from, and those that it is not, are in the tests of `files`.
+//! The keys that a front signs with and checks by, and that an engine signs with: the values that RFC 6979 publishes, a key replaced by another, and what is said of a key. What flow's check makes of a token that they signed is in `attempts`; the files that a key is read from, and those that it is not, are in the tests of `files`.
 
 mod attempts;
 
@@ -15,7 +15,7 @@ use ring::signature::{ECDSA_P256_SHA256_FIXED_SIGNING, EcdsaKeyPair, KeyPair};
 use serde_json::{Value, json};
 use wire::access::{KeyId, Signature, Signatures};
 
-use super::{Keys, PUBLIC_HALF};
+use super::{Keys, PUBLIC_HALF, Signer};
 use crate::captured::Captured;
 use crate::logged::logged;
 use crate::logging::{filter, subscriber};
@@ -188,28 +188,34 @@ fn keys_are_printed_by_their_ids_alone() {
     );
 }
 
-/// A front that no line names a key for signs by one that it draws, another each time, and says on its log that it did, with nothing of the key.
+/// A part that no line names a key for signs by one that it draws, another each time, and says on its log that it did, with nothing of the key.
 ///
-/// Scenario: the keys are drawn twice, while the program's log lines are kept at every level.
+/// Scenario: the keys of a front are drawn twice, and those of an engine once, while the program's log lines are kept at every level.
 ///
 /// Expected behavior:
-/// - each draw is one log line at `info`, which says that a key was drawn, and nothing else;
-/// - what the first signs, the first holds and the second does not.
+/// - each draw is one log line at `info`, which says that a key was drawn and for which part, and nothing else;
+/// - what the first signs, the first holds, and neither the second of the same part nor the other part's does.
 #[tokio::test]
 async fn a_key_is_drawn_anew_each_time_and_told_by_one_log_line() {
     let captured = Captured::by(|kept| subscriber(filter(Some(OsString::from("trace"))).0, kept));
 
-    let [first, second] = [Keys::drawn(), Keys::drawn()].map(Result::unwrap);
+    let drawn = [Signer::Front, Signer::Front, Signer::Engine];
+    let drawn = drawn.map(|of| Keys::drawn(of).unwrap());
+    let [first, ..] = &drawn;
     let signature = first.sign(b"said").await.unwrap();
-    let held = [&first, &second].map(|keys| keys.holds(first.signing_key(), b"said", &signature));
+    let holds = |keys: &Keys| keys.holds(first.signing_key(), b"said", &signature);
+    let held = drawn.each_ref().map(holds);
     let lines: Vec<Value> = captured.lines().iter().map(|line| logged(line)).collect();
 
-    let drawn = json!({
-        "level": "INFO",
-        "event": "serve.signing_key",
-        "outcome": "drawn",
-        "target": "firstorder::serve::signing",
+    let told = ["front", "front", "engine"].map(|part| {
+        json!({
+            "level": "INFO",
+            "event": "serve.signing_key",
+            "outcome": "drawn",
+            "part": part,
+            "target": "firstorder::serve::signing",
+        })
     });
-    assert_eq!(lines, [drawn.clone(), drawn]);
-    assert_eq!(held, [true, false]);
+    assert_eq!(lines, told);
+    assert_eq!(held, [true, false, false]);
 }

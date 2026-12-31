@@ -11,7 +11,7 @@ use flow_infrastructure::PostgresPools;
 use pg::{Bound, Transaction};
 use serde_json::Value;
 use wire::Open;
-use wire::flow::WorkOrder;
+use wire::flow::{SignedOrder, WorkOrder};
 
 /// Returns the pool `id`, with `build` slots of a build and one of an investigation, which a pool token proves.
 pub(crate) fn pool(id: &str, build: u16) -> Pool {
@@ -39,13 +39,14 @@ pub(crate) async fn made(bound: &Bound, pool: &Pool) -> Option<KeptPool> {
     }
 }
 
-/// Offers `order`'s attempt in the organisation that `bound` is bound to, by the store `attempts`, in a unit fenced for the lease numbered `lease`, as the engine does, and returns whether it was offered; it is not where an attempt of its turn stands.
+/// Offers `order`'s attempt in the organisation that `bound` is bound to, by the store `attempts`, in a unit fenced for the lease numbered `lease`, as the engine does, and keeps in the same unit what `signs` makes of the text that the store keeps of the order, without which no claim finds the offer. Returns the order as it was signed; none where an attempt of its turn stands, since nothing is offered then.
 pub(crate) async fn offered(
     bound: &Bound,
     attempts: &impl Attempts<Unit = Transaction>,
     lease: LeaseNumber,
     order: &WorkOrder,
-) -> bool {
+    signs: impl AsyncFnOnce(String) -> SignedOrder,
+) -> Option<SignedOrder> {
     let board = PostgresStore::new(bound.clone());
     let flow = flow_infrastructure::PostgresStore::new(bound.clone());
     let unit = board.begin().await.unwrap();
@@ -54,10 +55,13 @@ pub(crate) async fn offered(
     let unit = flow.fence(unit, lease).await.unwrap();
     match offer(&board, attempts, unit, order).await.unwrap() {
         Offering::Offered(unit) => {
-            board.finish(unit).await.unwrap();
-            true
+            let (unit, kept) = attempts.offer_of(unit, order.card).await.unwrap();
+            let signed = signs(kept.unwrap().text).await;
+            let unit = attempts.keep_signature(unit, order.attempt_ref(), &signed);
+            board.finish(unit.await.unwrap()).await.unwrap();
+            Some(signed)
         }
-        Offering::Stands => false,
+        Offering::Stands => None,
     }
 }
 

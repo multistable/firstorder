@@ -14,8 +14,8 @@ use board_ports::ArrivalKind;
 use client::Server;
 use runner::suite::{attempt, claim};
 use runner::{
-    Ending, Finished, Launcher as _, MachineLauncher, Process, Program, ProgramOverHttp, Runner,
-    Standing, Waits, Word,
+    Ending, Finished, Launcher as _, MachineLauncher, Orders, Process, Program, ProgramOverHttp,
+    Runner, Standing, Waits, Word,
 };
 use serde_json::{Value, json};
 use tokio::net::TcpListener;
@@ -163,7 +163,7 @@ fn how(asked: &Asked) -> &Value {
 
 /// A pool plays a turn to its end by a script: its runner claims the attempt, the built program is started from it as a scripted turn, and the program that serves is told that the attempt ran and that its turn completed, having spent nothing.
 ///
-/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine runs beside it; there are a pool `main` and its live token, both kept by hand, and an attempt is offered to that pool, of a card that the board does not hold, so that the engine takes nothing of what arrives for it. A runner runs over a launcher for a machine that starts the built program as a scripted turn, until its pool holds nothing again, and is then had to retire.
+/// Scenario: the program's front serves the organisation `local`, made on an empty test database, and its engine runs beside it; there are a pool `main` and its live token, both kept by hand, and an attempt is offered to that pool, of a card that the board does not hold, so that the engine takes nothing of what arrives for it. A runner that was given no key to check its work orders by runs over a launcher for a machine that starts the built program as a scripted turn, until its pool holds nothing again, and is then had to retire.
 ///
 /// Expected behavior:
 /// - the runner ends as retired;
@@ -192,6 +192,7 @@ async fn a_pool_plays_a_scripted_turn_to_its_end() {
         org: LOCAL.parse().unwrap(),
         pool: POOL.parse().unwrap(),
         waits: Seconds::new(NonZeroU32::MIN),
+        orders: Orders::Unchecked,
     };
     let mut registered = false;
 

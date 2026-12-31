@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The four calls of a pool against `contracts/pool-runner.json`: what each takes and answers goes through its definition and back as it was; an order that cannot be read costs its own claim alone; every message about an attempt names its card, its turn and its attempt; and each type reads only what its definition admits.
+//! The four calls of a pool against `contracts/pool-runner.json`: what each takes and answers goes through its definition and back as it was; an order that cannot be read, or whose signature cannot, costs its own claim alone; every message about an attempt names its card, its turn and its attempt; and each type reads only what its definition admits.
 
 use std::fmt::Debug;
 
 use firstorder_wire::board::CardId;
 use firstorder_wire::flow::{
     Acknowledged, AttemptNumber, AttemptRef, AttemptToken, ClaimAnswer, ClaimCall, Claims,
-    RegisterCall, RetireCall, ReturnAnswer, ReturnCall, TurnNumber, WorkOrder,
+    RegisterCall, RetireCall, ReturnAnswer, ReturnCall, TurnNumber, WhyNeverStarted, WorkOrder,
 };
-use firstorder_wire::{Code, Envelope, Refusal, Sample};
+use firstorder_wire::{Code, Envelope, Open, Refusal, Sample};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -218,6 +218,64 @@ fn an_order_that_cannot_be_read_costs_its_own_claim_alone() {
         );
         assert_eq!(claims.stopped, [first_of(2)], "{named}");
         assert_eq!(claims.lapsed, [first_of(3)], "{named}");
+    }
+}
+
+/// A signed order whose signature is written as none is costs its own claim alone, and a claim that comes with no signed order is one of an order that nobody signed.
+///
+/// Scenario: the answer that hands two claims, the first signed and the second not, is read twice: with a signature that is no signature, and with an empty key's id.
+///
+/// Expected behavior:
+/// - each time, the definition admits the answer, and it reads; the first claim's signed order names no key and no signature, and holds its text;
+/// - the second claim has no signed order, its work order reads, and it is written with none.
+#[test]
+fn a_signature_that_cannot_be_read_costs_its_own_claim_alone() {
+    let defined = definition(&schema(POOL_RUNNER), "ClaimAnswer");
+
+    for (field, odd) in [("signature", "none of ours"), ("key", "")] {
+        let mut value = serde_json::to_value(&ClaimAnswer::samples()[0]).unwrap();
+        value["claims"][0]["signed_order"][field] = json!(odd);
+        assert!(admits(&defined, &value), "{field}");
+        assert_eq!(value["claims"][1].get("signed_order"), None, "{field}");
+
+        let claims = handed(value).claims;
+
+        let signed = claims[0].signed_order.as_ref().unwrap();
+        assert_eq!(signed.signed_by(), None, "{field}");
+        assert_eq!(
+            serde_json::from_str::<WorkOrder>(&signed.text).unwrap(),
+            WorkOrder::samples()[0],
+            "{field}"
+        );
+        assert_eq!(claims[1].signed_order, None, "{field}");
+        assert!(claims[1].work_order.read().is_ok(), "{field}");
+    }
+}
+
+/// A return says why its attempt never started by a code, one that a newer runner (of a pool) says is kept as it came, and one that says none is read all the same.
+///
+/// Scenario: the return of an attempt that never started, whose last time had passed, is written; its reason is changed to one that no reader knows, and then is left out.
+///
+/// Expected behavior:
+/// - the reason is written `too_late`;
+/// - the definition admits each, and they read as that reason, as the unknown one, kept, and as none.
+#[test]
+fn a_return_says_why_its_attempt_never_started() {
+    let defined = definition(&schema(POOL_RUNNER), "ReturnCall");
+    let known = serde_json::to_value(&ReturnCall::samples()[0]).unwrap();
+    let (mut newer, mut none) = (known.clone(), known.clone());
+    newer["why"] = json!("no_room");
+    none.as_object_mut().unwrap().remove("why");
+
+    assert_eq!(known["why"], json!("too_late"));
+    for (value, why) in [
+        (known, Some(Open::Known(WhyNeverStarted::TooLate))),
+        (newer, Some(Open::Unknown(json!("no_room")))),
+        (none, None),
+    ] {
+        assert!(admits(&defined, &value), "{value}");
+        let read: ReturnCall = serde_json::from_value(value).unwrap();
+        assert_eq!(read.why, why);
     }
 }
 

@@ -14,7 +14,7 @@ use wire::flow::{AttemptToken, WorkOrder};
 const ORDER: &str = "order";
 /// The file of the attempt token.
 const TOKEN: &str = "token";
-/// The file that says when the attempt's claim was handed out. A launcher of an older release leaves none.
+/// The file that says when the attempt's claim was handed out. A launcher leaves none where the claim that it was handed does not say it, as that of a runner that checks its orders does not; nor does one of an older release.
 const CLAIMED: &str = "claimed";
 /// A renewed token, before it is whole.
 const RENEWED: &str = "token.new";
