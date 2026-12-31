@@ -90,6 +90,15 @@ impl Pools for PostgresPools {
         if made.rows_affected() == 0 {
             return Ok(None);
         }
+        // This row makes due, once the unit is kept, each card that waits for a pool. The conflict
+        // names no column, since the callers' role, which may not read the table, may name none.
+        sqlx::query!(
+            "INSERT INTO pooled (org) VALUES ($1) ON CONFLICT DO NOTHING",
+            org
+        )
+        .execute(unit.connection())
+        .await
+        .map_err(|error| of(&error))?;
         lock_row(&mut unit, org).await?;
         Ok(Some(unit))
     }

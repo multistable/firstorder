@@ -47,7 +47,7 @@ pub trait Cell: Send + Sync {
     /// [`Failure::Corrupt`] where a place is no line's number or no arrival's, or an organisation's id is none; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn places(&self) -> impl Future<Output = Result<Vec<(OrganisationId, Place)>, Failure>> + Send;
 
-    /// Returns each organisation that holds, by the call's time, a card that is due or an effect whose next try may begin, as [`Effects::due_effects`](crate::Effects::due_effects) reads one, once, by ascending id. Where the forge rests until `rest`, and that is after the call's time, an effect counts for none, since every effect asks it.
+    /// Returns each organisation that holds, by the call's time, a card that is due, one that waited for the pool that the organisation has now among them, or an effect whose next try may begin, as [`Effects::due_effects`](crate::Effects::due_effects) reads one, once, by ascending id. Where the forge rests until `rest`, and that is after the call's time, an effect counts for none, since every effect asks it.
     ///
     /// # Errors
     ///

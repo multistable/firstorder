@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, the cards due by a time are read in their order, and a due time is kept to the microsecond. Those of the effects (acts owed outside), which are due as a card is, stand in `effects`.
+//! The clauses of the cards' due times and the engine's place: a card made due keeps its earliest due time, the place moves in the same unit, a unit dropped keeps neither, the cards due by a time are read in their order, and a due time is kept to the microsecond. Those of the effects (acts owed outside), which are due as a card is, stand in `effects`, and that of the cards that wait for a pool in `pool`.
 
 mod effects;
+mod pool;
 
 use std::num::NonZeroU16;
 
@@ -21,6 +22,7 @@ pub use effects::{
     the_cells_side_finds_an_organisation_that_owes_an_effect_alone,
     the_effects_due_by_a_time_are_read_as_their_next_try_may_begin,
 };
+pub use pool::a_card_that_found_no_pool_is_due_once_its_organisation_has_one;
 
 /// A card made due keeps its earliest due time, so that one due later is made due earlier, a due time kept replaces it whatever it was, and the engine's place moves on in the same unit, or stays where cards are made due through no line; a unit dropped keeps neither.
 ///

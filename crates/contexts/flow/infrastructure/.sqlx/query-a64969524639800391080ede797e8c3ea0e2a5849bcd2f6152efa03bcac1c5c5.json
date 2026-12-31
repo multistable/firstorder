@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT DISTINCT org FROM runs\n        WHERE due_at <= timestamptz 'epoch' + $1::bigint * interval '1 second' + $2::bigint * interval '1 microsecond'\n        ORDER BY org",
+  "query": "SELECT DISTINCT org FROM runs\n        WHERE due_at <= timestamptz 'epoch' + $1::bigint * interval '1 second' + $2::bigint * interval '1 microsecond'\n        OR (no_pool_at IS NOT NULL AND org IN (SELECT org FROM pooled))\n        ORDER BY org",
   "describe": {
     "columns": [
       {
@@ -25,5 +25,5 @@
       false
     ]
   },
-  "hash": "b740fa09e93b321dd31f9dfc838d185e20ae438340d81d59f5173634a6b28590"
+  "hash": "a64969524639800391080ede797e8c3ea0e2a5849bcd2f6152efa03bcac1c5c5"
 }

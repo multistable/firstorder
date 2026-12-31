@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: Apache-2.0
+//! The cards that wait for a pool on Postgres, held to their clause, on a fresh database of the flow's shape; and what only Postgres shows of them: what the migration that keeps them makes of the rows that a release before it kept, and a run of it untold.
+
+use firstorder_flow_infrastructure::{HISTORY, migrate};
+use flow_ports::suite;
+use pg::{Failure as Postgres, TestDatabase, Unmigrated};
+use sqlx::migrate::Migrator;
+
+use crate::empty::{DatabaseRole, Empty, texts};
+
+/// A card whose offer found no pool is due once its organisation has one, and no other card is, by the row rule, and by the store's own filters where none binds.
+///
+/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the store run as the platform's database role; and again on another, as the migrations' database role, which no row rule binds.
+///
+/// Expected behavior:
+/// - each outcome that the clause's doc lists, on both.
+#[tokio::test]
+async fn a_card_that_found_no_pool_is_due_once_its_organisation_has_one() {
+    for role in [DatabaseRole::Platform, DatabaseRole::Migrations] {
+        let empty = Empty::create_as(role).await.unwrap();
+        suite::a_card_that_found_no_pool_is_due_once_its_organisation_has_one(&empty).await;
+        empty.remove().await.unwrap();
+    }
+}
+
+/// The migration that keeps which organisations have a pool is refused, as the one that first granted is, on a database that ran those before it, where its run is not told both of the flow's database roles' names; and it keeps nothing, so that a later run told them keeps each organisation that has a pool, and makes due each card that was due at no time where there is none.
+///
+/// Scenario: an empty database runs the flow's migrations before the seventeenth, told both names. By hand, as a release before kept them, `acme` has two pools and its card 1 is due at no time; `beta` has none, and its card 1 is due at no time and its card 2 in the year 2100. Every migration is then run, told only the callers' name, and told only the platform's; and then told both.
+///
+/// Expected behavior:
+/// - the second run and the third are refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds no seventeenth;
+/// - the fourth runs, and keeps that `acme` alone has a pool; `beta`'s card 1 alone is due by now.
+#[tokio::test]
+async fn a_run_that_keeps_which_organisations_have_a_pool_untold_is_refused_and_keeps_nothing() {
+    let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
+    empty.migrated_below(17).await.unwrap();
+    empty
+        .kept(
+            "INSERT INTO pools (org, id, slots) VALUES ('acme', 'main', '{}'), ('acme', 'spare', '{}');
+            INSERT INTO runs (org, card, due_at) VALUES
+            ('acme', '00000000-0000-0000-0000-000000000001', NULL),
+            ('beta', '00000000-0000-0000-0000-000000000001', NULL),
+            ('beta', '00000000-0000-0000-0000-000000000002', timestamptz '2100-01-01 00:00:00+00')",
+        )
+        .await
+        .unwrap();
+    let told = TestDatabase::ROLES.told();
+    let every: fn() -> Migrator = || sqlx::migrate!();
+    let callers_alone = pg::migrate(empty.database(), HISTORY, every(), &told[..1]).await;
+    let platform_alone = pg::migrate(empty.database(), HISTORY, every(), &told[1..]).await;
+    let versions = empty.versions().await.unwrap();
+    migrate(empty.database(), TestDatabase::ROLES)
+        .await
+        .unwrap();
+    let pooled = texts(&empty, "SELECT org FROM pooled").await;
+    let due = "SELECT org || ' ' || right(card::text, 1) FROM runs WHERE due_at <= now()";
+    let due = texts(&empty, due).await;
+    empty.remove().await.unwrap();
+
+    let refused = Err(Unmigrated::Failed(Postgres::Reported {
+        code: Some("P0001".to_owned()),
+        words: "The flow's migrations put a row rule on the table of the organisations that have a pool for the callers' database role and for the platform's, and grant to each, and were not told both names: tell the run each, as the settings `firstorder.callers` and `firstorder.platform`, which the flow's `migrate` sets from its `DatabaseRoles`.".to_owned(),
+    }));
+    assert_eq!([callers_alone, platform_alone], [refused.clone(), refused]);
+    assert!(!versions.contains(&17), "a refused run kept {versions:?}");
+    assert_eq!(pooled, ["acme"]);
+    assert_eq!(due, ["beta 1"]);
+}

@@ -24,7 +24,7 @@ pub trait Pools: Send + Sync {
     /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
     type Unit: Send;
 
-    /// Keeps `pool`, with no active runner (of a pool), and makes the organisation's row where there is none, so that whoever locks that row finds it once a pool is kept. It takes both locks. The unit, or none where the store keeps a pool of that id already, which stays as it was: the unit then wrote nothing, and is dropped. Of two units that make a pool of one id at once, the second waits for the first.
+    /// Keeps `pool`, with no active runner (of a pool), and makes the organisation's row where there is none, so that whoever locks that row finds it once a pool is kept. Once the unit is kept, the organisation's cards that wait for a pool, as [`Store::await_pool`](crate::Store::await_pool) keeps them, are due. It takes both locks. The unit, or none where the store keeps a pool of that id already, which stays as it was: the unit then wrote nothing, and is dropped. Of two units that make a pool of one id at once, the second waits for the first.
     ///
     /// # Errors
     ///
