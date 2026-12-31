@@ -92,8 +92,8 @@ async fn signs_in(
     };
     let secret = [u8::from(shown.is_none()); 32];
     let judged = admitted(&access, unit, claims, &expected, &returned, &secret).await;
-    let (unit, kept) = judged.unwrap()?;
-    board.finish(unit).await.unwrap();
+    let (unit, unkept) = judged.unwrap()?;
+    let kept = unkept.keep(&access, unit).await.unwrap();
     Ok(kept.member())
 }
 

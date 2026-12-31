@@ -10,7 +10,7 @@ use access_infrastructure::OpenIdIssuer;
 use access_infrastructure::bound;
 use access_infrastructure::testing::issuer::{Signer, StandIn};
 use access_ports::suite;
-use board_application::BrowserParts;
+use board_application::{BrowserParts, keep_policy_files};
 use board_infrastructure::PostgresStore;
 use board_ports::Busy;
 use board_ports::suite::{Twist, Twisted};
@@ -22,7 +22,8 @@ use wire::board::{ActorId, Via};
 use wire::log::Event;
 
 use super::invited::{code, created, invites, standing};
-use super::{acme, log};
+use super::{acme, files, log};
+use crate::policy::folder;
 
 /// Returns the two stores of `acme` on `test`, as the callers' database role runs them.
 fn parts(test: &TestDatabase) -> BrowserParts<PostgresStore, access_infrastructure::PostgresStore> {
@@ -115,16 +116,18 @@ async fn nothing_is_kept(test: &TestDatabase, admin: ActorId) {
 
 /// A member's first sign-in keeps their binding, their browser's sign-in and the line that says that they are bound, at once; a later one, from another browser, keeps its sign-in and no line; and a sign-out ends the one that it is of.
 ///
-/// Scenario: Grace, the first admin, was invited; she asks to sign in with her code and comes back from her issuer; then she signs in from a second browser with no code; and then the first is signed out.
+/// Scenario: Grace, the first admin, was invited, and a second policy was kept since; she asks to sign in with her code and comes back from her issuer; then she signs in from a second browser with no code; and then the first is signed out.
 ///
 /// Expected behavior:
 /// - both are signed in as the first admin, who is bound to the identity that the issuer gave her;
-/// - the log holds one line more than it did as the organisation was made, `identity.linked`, of her actor and of the issuer's name, by herself through the page, judged under the policy 1, with no card and no cause;
+/// - the log holds one line more than it did as the organisation was made, `identity.linked`, of her actor and of the issuer's name, by herself through the page, under the policy that was kept last, 2, with no card and no cause;
 /// - each browser is known as her by its secret, until the first is signed out, and then the second alone.
 #[tokio::test]
 async fn a_members_first_sign_in_is_kept_with_its_line() {
     let (test, admin, code) = invited("signed in whole").await;
     let (parts, issuer) = (parts(&test), HerIssuer::new().await);
+    let later = files(&folder("signed in later", "OPS", "grace@example.com"));
+    let last = keep_policy_files(&parts.board, &later).await;
 
     let first = issuer.signs_her_in(&parts, Some(&code), 1).await;
     let second = issuer.signs_her_in(&parts, None, 11).await;
@@ -157,10 +160,9 @@ async fn a_members_first_sign_in_is_kept_with_its_line() {
         member: admin,
         issuer: issuer.stand_in.address(),
     };
-    assert_eq!((first.owed(), second.owed()), (Some(&owed), None));
     assert_eq!(line.event, Event::IdentityLinked(owed));
     assert_eq!((line.actor, &line.via), (admin, &Via::Page.into()));
-    assert_eq!(line.policy.get().get(), 1);
+    assert_eq!((line.policy.get().get(), last), (2, Ok(line.policy)));
     assert_eq!((line.spot, line.cause), (None, None));
 }
 
@@ -190,7 +192,7 @@ async fn whoever_is_refused_leaves_no_binding_no_sign_in_and_no_line() {
 /// Expected behavior:
 /// - the first time the failure is the store's, `Busy`;
 /// - then she is invited still, no browser is signed in, and the log holds no line more;
-/// - the second time she is signed in, for the first time.
+/// - the second time she is signed in, and her line is the log's third.
 #[tokio::test]
 async fn a_first_sign_in_whose_line_is_not_appended_is_not_kept() {
     let (test, admin, code) = invited("signed in busy").await;
@@ -205,8 +207,43 @@ async fn a_first_sign_in_whose_line_is_not_appended_is_not_kept() {
     assert_eq!(failed, Err(Failure::Busy));
     nothing_is_kept(&test, admin).await;
     let anew = issuer.signs_her_in(&whole, Some(&code), 11).await;
+    let lines = log(&test, &acme()).await;
     test.remove().await.unwrap();
 
-    let anew = anew.unwrap().unwrap();
-    assert_eq!((anew.member(), anew.owed().is_some()), (admin, true));
+    assert_eq!((anew.unwrap().unwrap().member(), lines.len()), (admin, 3));
+}
+
+/// Refuses each browser's sign-in as its unit is finished, once every statement of the unit has run.
+const REFUSE: &str = "CREATE FUNCTION refused() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN
+        RAISE EXCEPTION 'refused';
+    END $$;
+    CREATE CONSTRAINT TRIGGER refused AFTER INSERT ON sign_ins
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION refused()";
+
+/// Refuses none from now on.
+const ALLOW: &str = "DROP TRIGGER refused ON sign_ins";
+
+/// Nobody is told that they are signed in where the unit fails as it is finished, though all that it keeps was written in it by then: the answer that somebody is signed in is made by the unit's end alone, and the member signs in with the same code once the store keeps what it is given.
+///
+/// Scenario: Grace, the first admin, was invited, and comes back from her issuer to a database that refuses the unit of her sign-in as it is finished; and then she asks anew, of the database as it was.
+///
+/// Expected behavior:
+/// - the first time the failure is the store's, `Corrupt`, in the place of a sign-in;
+/// - then she is invited still, no browser is signed in, and the log holds no line more;
+/// - the second time she is signed in, and her line is the log's third.
+#[tokio::test]
+async fn a_first_sign_in_whose_unit_fails_as_it_is_finished_signs_nobody_in() {
+    let (test, admin, code) = invited("signed in unfinished").await;
+    let (parts, issuer) = (parts(&test), HerIssuer::new().await);
+
+    test.kept(REFUSE).await.unwrap();
+    let failed = issuer.signs_her_in(&parts, Some(&code), 1).await;
+    assert!(matches!(failed, Err(Failure::Corrupt(_))), "{failed:?}");
+    nothing_is_kept(&test, admin).await;
+    test.kept(ALLOW).await.unwrap();
+    let anew = issuer.signs_her_in(&parts, Some(&code), 11).await;
+    let lines = log(&test, &acme()).await;
+    test.remove().await.unwrap();
+
+    assert_eq!((anew.unwrap().unwrap().member(), lines.len()), (admin, 3));
 }

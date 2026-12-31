@@ -19,9 +19,9 @@ use wire::access::OrganisationId;
 use super::{begun, clock, draws, known, own};
 use crate::given::{actor, ours};
 use crate::people::{NOBODY, people};
-use crate::sign_in::{claims, expected, first_time, standing};
+use crate::sign_in::{claims, expected, standing};
 
-/// The browsers of the tests' organisation: each call in a unit of its own, by the database's clock. No log stands beside access's rows here, so the line that is owed is left with whoever asked.
+/// The browsers of the tests' organisation: each call in a unit of its own, by the database's clock. No log stands beside access's rows here, so nobody appends the line that is owed.
 pub(super) struct Here<'a>(pub(super) &'a Empty);
 
 impl Browsers for Here<'_> {
@@ -53,12 +53,11 @@ impl Browsers for Here<'_> {
     ) -> Result<Result<KeptSignIn, NotSignedIn>, Failure> {
         let (store, unit) = (self.0.store_of(&ours()), begun(self.0).await);
         let judged = admitted(&store, unit, claims, expected, returned, random).await?;
-        let (unit, kept) = match judged {
-            Ok(kept) => kept,
+        let (unit, unkept) = match judged {
+            Ok(written) => written,
             Err(refused) => return Ok(Err(refused)),
         };
-        store.finish(unit).await?;
-        Ok(Ok(kept))
+        unkept.keep(&store, unit).await.map(Ok)
     }
 
     async fn sign_out(&self, secret: &SignInSecret) -> Result<(), Failure> {
@@ -168,7 +167,7 @@ async fn asks_now(empty: &Empty, n: u8, shown: Option<&InvitationCode>) -> Asked
 /// Scenario: an invited member asks to sign in with their code, and comes back; while the issuer is asked for what their code is worth, the same return comes again; and once they are signed in, it comes a third time.
 ///
 /// Expected behavior:
-/// - the first is signed in as the member for the first time, with the line that is owed, and is bound;
+/// - the first is signed in as the member, who is bound;
 /// - their browser is known as the member by the secret that they were answered;
 /// - the second is refused as used, while the issuer is still asked, and so is the third;
 /// - the issuer was asked once, with the code and the verifier of the request.
@@ -188,7 +187,7 @@ async fn whoever_comes_back_from_their_issuer_is_admitted_once() {
     let exchanged = issuer.exchanged();
     empty.remove().await.unwrap();
 
-    assert_eq!((kept.member(), kept.owed().cloned()), first_time(NOBODY));
+    assert_eq!(kept.member(), actor(NOBODY));
     assert_eq!(stands, Binding::Bound(identity("nobody")));
     assert_eq!(known, [Some(actor(NOBODY))]);
     assert_eq!(third, Err(NotReturned::Used.into()));

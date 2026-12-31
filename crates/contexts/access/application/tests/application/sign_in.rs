@@ -11,8 +11,8 @@ use access_domain::sign_in::{
 use access_infrastructure::testing::Empty;
 use access_ports::suite::{Stores, address_of, at, bound, identity, invited};
 use firstorder_access_application::{
-    Failure, InvitationCode, KeptSignIn, NotAdmitted, NotInvited, NotSignedIn, NotUnbound,
-    SignIns as _, Step, Store as _, admitted, invite, unbind,
+    Failure, InvitationCode, NotAdmitted, NotInvited, NotSignedIn, NotUnbound, SignIns as _, Step,
+    Store as _, UnkeptSignIn, admitted, invite, unbind,
 };
 use wire::Time;
 use wire::access::{Caller, IdentityLinked, IdentityUnlinked, OrganisationId, Role};
@@ -25,8 +25,8 @@ use crate::permitted::asker;
 /// A unit of the store.
 pub(crate) type Unit = <<Empty as Stores>::Store as access_ports::Store>::Unit;
 
-/// Who is signed in, and, where it is for the first time, the line that is owed.
-pub(crate) type SignedIn = (ActorId, Option<IdentityLinked>);
+/// Who is signed in, and, where it is for the first time, the line that was owed.
+type SignedIn = (ActorId, Option<IdentityLinked>);
 
 /// What a member who signs in brings: the subject by which the suite's issuer knows them, the member whose address it verified, by their number, and the code that they showed as they asked, where they showed one.
 #[derive(Clone, Copy)]
@@ -82,7 +82,7 @@ async fn admitted_to(
     unit: Unit,
     brings: Brings<'_>,
     seconds: i64,
-) -> Result<Result<(Unit, KeptSignIn), NotSignedIn>, Failure> {
+) -> Result<Result<(Unit, UnkeptSignIn), NotSignedIn>, Failure> {
     let draws = Draws {
         state: [1; 32],
         secret: [2; 32],
@@ -109,14 +109,15 @@ async fn signs_in(
 ) -> Result<SignedIn, NotSignedIn> {
     let unit = empty.begin_in(ours(), at(seconds, 0)).await;
     let judged = admitted_to(empty, &ours(), unit, brings, seconds).await;
-    let (unit, kept) = judged.unwrap()?;
-    empty.finish(unit).await;
-    Ok(said(&kept))
+    let (unit, unkept) = judged.unwrap()?;
+    Ok(kept(empty, unit, unkept).await)
 }
 
-/// Returns what `kept` says of who is signed in.
-fn said(kept: &KeptSignIn) -> SignedIn {
-    (kept.member(), kept.owed().cloned())
+/// Keeps `unkept`, which is written in `unit`, and returns who is signed in by it.
+async fn kept(empty: &Empty, unit: Unit, unkept: UnkeptSignIn) -> SignedIn {
+    let owed = unkept.owed().cloned();
+    let kept = unkept.keep(&empty.store_of(&ours()), unit).await.unwrap();
+    (kept.member(), owed)
 }
 
 /// Returns what is answered to whoever is signed in as no member, for `why`.
@@ -125,7 +126,7 @@ fn refused(why: NotAdmitted) -> Result<SignedIn, NotSignedIn> {
 }
 
 /// Returns what signs in the member numbered `n` for the first time.
-pub(crate) fn first_time(n: u8) -> SignedIn {
+fn first_time(n: u8) -> SignedIn {
     let owed = IdentityLinked {
         member: actor(n),
         issuer: issuer().as_str().to_owned(),
@@ -423,17 +424,17 @@ async fn at_once(first: &str, second: &str) -> ([Result<SignedIn, NotSignedIn>; 
     };
     let unit = empty.begin_in(ours(), at(60, 0)).await;
     let judged = admitted_to(&empty, &ours(), unit, brings(first), 60).await;
-    let (holding, kept) = judged.unwrap().unwrap();
+    let (holding, unkept) = judged.unwrap().unwrap();
 
-    let (waited, ()) = empty
+    let (waited, held) = empty
         .both(signs_in(&empty, brings(second), 60), async {
             empty.waiting().await;
-            empty.finish(holding).await;
+            kept(&empty, holding, unkept).await
         })
         .await;
     let stands = standing(&empty, NOBODY).await;
     empty.remove().await.unwrap();
-    ([Ok(said(&kept)), waited], stands)
+    ([Ok(held), waited], stands)
 }
 
 /// Of two who first sign in as one member at once, under two identities, one is bound and the other refused: the second waits for the first, and is judged on what it kept.

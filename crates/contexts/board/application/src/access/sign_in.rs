@@ -13,7 +13,7 @@ use wire::log::Event;
 
 use crate::policy::none_kept;
 
-/// The two stores of one organisation that signing in from a browser writes in, the board's, which begins each unit and finishes it, and access's, which shares it: what access's use cases of signing in take as their [`Browsers`].
+/// The two stores of one organisation that signing in from a browser writes in, the board's, which begins each unit, and access's, which shares it: what access's use cases of signing in take as their [`Browsers`].
 #[derive(Clone, Debug)]
 pub struct BrowserParts<S, A> {
     /// The board's store.
@@ -51,6 +51,7 @@ where
         returned(&self.access, unit, back).await
     }
 
+    /// Access's sign-in finishes the unit itself, once the line that it owes is appended, since only that makes it one that is kept.
     async fn admitted(
         &self,
         claims: Claims,
@@ -60,18 +61,17 @@ where
     ) -> Result<Result<KeptSignIn, NotSignedIn>, access_application::Failure> {
         let unit = self.board.begin().await.map_err(board_failed)?;
         let judged = admitted(&self.access, unit, claims, expected, returned, random).await?;
-        let (unit, kept) = match judged {
-            Ok(kept) => kept,
+        let (unit, unkept) = match judged {
+            Ok(written) => written,
             Err(refused) => return Ok(Err(refused)),
         };
-        let unit = match kept.owed() {
+        let unit = match unkept.owed() {
             Some(owed) => append(&self.board, unit, owed)
                 .await
                 .map_err(board_failed)?,
             None => unit,
         };
-        self.board.finish(unit).await.map_err(board_failed)?;
-        Ok(Ok(kept))
+        unkept.keep(&self.access, unit).await.map(Ok)
     }
 
     async fn sign_out(&self, secret: &SignInSecret) -> Result<(), access_application::Failure> {
