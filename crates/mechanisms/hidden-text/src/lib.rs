@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! Text that a reader does not see: the characters that change what a text says without showing themselves, which a person reading it on a screen would not see.
 //!
-//! It knows text alone, and nothing of what the text is part of, so that whatever else needs to find such text uses this one list.
+//! It knows text alone, and nothing of what the text is part of, so that whatever else needs to find such text, or to leave it out, uses this one list.
 
 use std::ops::RangeInclusive;
 
@@ -21,6 +21,16 @@ pub const HIDDEN: &[RangeInclusive<char>] = &[
 /// Returns whether `text` holds a character of [`HIDDEN`].
 #[must_use]
 pub fn hides(text: &str) -> bool {
-    text.chars()
-        .any(|letter| HIDDEN.iter().any(|range| range.contains(&letter)))
+    text.chars().any(hidden)
+}
+
+/// Returns `text` without each character of [`HIDDEN`] that it holds, and with every other as it stands: nothing, where it holds no other.
+#[must_use]
+pub fn without(text: &str) -> String {
+    text.chars().filter(|letter| !hidden(*letter)).collect()
+}
+
+/// Returns whether `letter` is one of [`HIDDEN`].
+fn hidden(letter: char) -> bool {
+    HIDDEN.iter().any(|range| range.contains(&letter))
 }

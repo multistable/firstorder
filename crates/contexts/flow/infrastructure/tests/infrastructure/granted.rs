@@ -7,7 +7,7 @@ use pg::TestDatabase;
 pub(crate) const GRANTED: [(&str, &str, &str); 57] = [
     // `lock_claims` and `lock_offers`, which read what a pool claimed and what waits for it;
     // `keep_claim`, which reads the work order; `keep_listed`, which finds each attempt; and
-    // `share_attempt`, `lock_attempt`, `keep_report` and `work_order`, which read one.
+    // `share_attempt`, `lock_attempt` and `keep_report`, which read one.
     (TestDatabase::ROLES.callers, "attempts", "SELECT"),
     // `keep_report`, which keeps what a turn does now, and when it said so.
     (TestDatabase::ROLES.callers, "attempts.doing", "UPDATE"),
