@@ -385,7 +385,7 @@ async fn a_store_that_fails_keeps_nothing_and_the_delivery_may_be_sent_again() {
 /// Scenario: `acme` and `beta` each have a card linked to pull 1, which was read at 10 s, open. A delivery that says that pull 1 was commented on is sent for `acme`'s installation, and the engine takes at 20 s in `acme`, and then in `beta`.
 ///
 /// Expected behavior:
-/// - the engine takes the arrival 1 in `acme`, whose card's reading is due at 20 s;
+/// - the engine takes the arrival 1 in `acme`, whose card's reading is due at 80 s;
 /// - it finds nothing in `beta`, whose card's reading is due at 910 s, as it was.
 #[tokio::test]
 async fn a_delivery_brings_due_the_reading_of_its_installations_organisation_alone() {
@@ -411,5 +411,5 @@ async fn a_delivery_brings_due_the_reading_of_its_installations_organisation_alo
     assert_eq!(answers, [(200, json!("kept"))]);
     let due = |seconds| vec![(card(1), at(seconds))];
     let nothing = flow_application::Taking::Nothing;
-    assert_eq!(seen, [(Ok(taken(1)), due(20)), (Ok(nothing), due(910))]);
+    assert_eq!(seen, [(Ok(taken(1)), due(80)), (Ok(nothing), due(910))]);
 }
