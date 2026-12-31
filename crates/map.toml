@@ -108,7 +108,7 @@ reaches = ["application"]
 
 [layer.infrastructure]
 says = "The adapters: they implement the ports, and speak to outside systems."
-may_import = ["ports", "domain", "wire", "mechanisms/webhooks", "utils/objects", "utils/pg", "utils/sandbox"]
+may_import = ["ports", "domain", "wire", "mechanisms/webhooks", "utils/objects", "utils/outward", "utils/pg", "utils/sandbox"]
 reaches = []
 
 [layer.ports]
