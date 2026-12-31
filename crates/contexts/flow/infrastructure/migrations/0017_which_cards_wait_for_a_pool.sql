@@ -13,15 +13,20 @@ ALTER TABLE runs ADD COLUMN no_pool_at timestamptz;
 -- The cards that wait for a pool, which the engine looks for at each beat.
 CREATE INDEX runs_with_no_pool ON runs (org, card) WHERE no_pool_at IS NOT NULL;
 
--- Each organisation that has a pool, which the unit that makes its first says. The table of
--- the pools holds words, so it is not read across organisations, and this one is. Nothing
--- removes a pool yet, so nothing removes a row: what comes to remove an organisation's last
--- pool is to remove its row here too.
+-- Each organisation that has a pool, and when its first was made, both said by the unit that
+-- made that one. A card that waited for it is due from then at the earliest, so that what is
+-- told of how late the engine is holds nothing of the wait for a pool. The table of the pools
+-- holds words, so it is not read across organisations, and this one is. Nothing removes a pool
+-- yet, so nothing removes a row: what comes to remove an organisation's last pool is to remove
+-- its row here too.
 CREATE TABLE pooled (
-    org text PRIMARY KEY
+    org text PRIMARY KEY,
+    made_at timestamptz NOT NULL
 );
 
-INSERT INTO pooled (org) SELECT DISTINCT org FROM pools;
+-- No row of a pool says when it was made. So a pool that is there already counts from this run,
+-- as the marks below do, which are no older.
+INSERT INTO pooled (org, made_at) SELECT DISTINCT org, now() FROM pools;
 
 -- The row of a card that a release before this one kept does not say whether it waits for a
 -- pool. So each card that is due at no time is marked as if it did, and so is each card of an

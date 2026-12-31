@@ -70,7 +70,7 @@ pub(crate) const GRANTED: [(&str, &str, &str); 57] = [
     // does not show by itself that what a call told was acted on.
     (TestDatabase::ROLES.callers, "places.org", "SELECT"),
     (TestDatabase::ROLES.callers, "places.taken", "SELECT"),
-    // `keep_pool`, which says that the organisation has a pool.
+    // `keep_pool`, which says that the organisation has a pool, and when its first was made.
     (TestDatabase::ROLES.callers, "pooled", "INSERT"),
     // `keep_pool`, which makes a pool.
     (TestDatabase::ROLES.callers, "pools", "INSERT"),
@@ -157,7 +157,8 @@ pub(crate) const GRANTED: [(&str, &str, &str); 57] = [
     // asks it.
     (TestDatabase::ROLES.platform, "places", "UPDATE"),
     // `due`, which reads whether the organisation has a pool; and the cell's
-    // `organisations_due`, which reads which organisations have one.
+    // `organisations_due` and `renew`, which read which organisations have one, and the
+    // last of the two when each one's first was made.
     (TestDatabase::ROLES.platform, "pooled", "SELECT"),
     // `offer_to`, which reads the organisation's first pool made.
     (TestDatabase::ROLES.platform, "pools.id", "SELECT"),

@@ -32,7 +32,7 @@ async fn a_card_that_found_no_pool_is_due_once_its_organisation_has_one() {
 ///
 /// Expected behavior:
 /// - the second run and the third are refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds no seventeenth;
-/// - the fourth runs, and keeps that `acme` alone has a pool; `acme`'s card 1 and `beta`'s two cards alone wait for one, and still do last;
+/// - the fourth runs, and keeps that `acme` alone has a pool, and as when its first was made the one time at which it marks the cards that wait, since no pool says its own; `acme`'s card 1 and `beta`'s two cards alone wait for one, and still do last;
 /// - no card has a due time that has come, as the release before reads what is due, and by the store `acme` alone is due, by its card 1 alone.
 #[tokio::test]
 async fn a_run_that_keeps_which_organisations_have_a_pool_untold_is_refused_and_keeps_nothing() {
@@ -57,7 +57,8 @@ async fn a_run_that_keeps_which_organisations_have_a_pool_untold_is_refused_and_
     migrate(empty.database(), TestDatabase::ROLES)
         .await
         .unwrap();
-    let pooled = texts(&empty, "SELECT org FROM pooled").await;
+    let since = "SELECT org || ' ' || (made_at = (SELECT DISTINCT no_pool_at FROM runs WHERE no_pool_at IS NOT NULL))::text FROM pooled";
+    let pooled = texts(&empty, since).await;
     empty
         .kept(
             "INSERT INTO runs (org, card, due_at) VALUES ('beta', '00000000-0000-0000-0000-000000000002', NULL)
@@ -79,7 +80,7 @@ async fn a_run_that_keeps_which_organisations_have_a_pool_untold_is_refused_and_
     }));
     assert_eq!([callers_alone, platform_alone], [refused.clone(), refused]);
     assert!(!versions.contains(&17), "a refused run kept {versions:?}");
-    assert_eq!(pooled, ["acme"]);
+    assert_eq!(pooled, ["acme true"]);
     assert_eq!(waiting, ["acme 1", "beta 1", "beta 2"]);
     assert_eq!(before, Vec::<String>::new());
     assert_eq!(organisations, Ok(vec![ORGANISATION.parse().unwrap()]));

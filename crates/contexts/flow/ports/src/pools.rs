@@ -19,16 +19,16 @@ pub const NOT_THE_POOLS_ORGANISATIONS: &str = "A unit came that is not bound to 
 ///
 /// A unit takes its locks in the order that the board's store states: a pool's row, each by ascending id; the attempts that a pool claimed and the offers (of an attempt) that wait for it; and then the organisation's row, all before the fleet's lock and the board's time. A call out of that order fails with [`Failure::Misused`]. No call here needs the fence, since none acts for the engine.
 ///
-/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and no call reads the unit's own time. One call alone, [`Pools::could_claim`], takes no unit.
+/// Each call of a unit takes it and gives it back only where it succeeds, so that a unit that met a failure is dropped and never finished. A time is kept as [`Store`](crate::Store) keeps one, and no call but [`Pools::keep_pool`] reads the unit's own time. One call alone, [`Pools::could_claim`], takes no unit.
 pub trait Pools: Send + Sync {
     /// A unit of the store, which is the board's store's own: dropped before it is finished, it writes nothing.
     type Unit: Send;
 
-    /// Keeps `pool`, with no active runner (of a pool), and makes the organisation's row where there is none, so that whoever locks that row finds it once a pool is kept. Once the unit is kept, the organisation's cards that wait for a pool, as [`Store::await_pool`](crate::Store::await_pool) keeps them, are due. It takes both locks. The unit, or none where the store keeps a pool of that id already, which stays as it was: the unit then wrote nothing, and is dropped. Of two units that make a pool of one id at once, the second waits for the first.
+    /// Keeps `pool`, with no active runner (of a pool), and makes the organisation's row where there is none, so that whoever locks that row finds it once a pool is kept. Once the unit is kept, the organisation's cards that wait for a pool, as [`Store::await_pool`](crate::Store::await_pool) keeps them, are due. Where the pool is the organisation's first, it keeps the unit's time as when that one was made, since when those cards are due at the earliest, as [`Cell::renew`](crate::Cell::renew) says. It takes both locks, and reads that time after them. The unit, or none where the store keeps a pool of that id already, which stays as it was: the unit then wrote nothing, and is dropped. Of two units that make a pool of one id at once, the second waits for the first.
     ///
     /// # Errors
     ///
-    /// [`Failure::Misused`] after the lock of a pool of a greater id, or after any lock or time that comes after the pools'; [`Failure::Corrupt`] where the organisation's row does not read; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
+    /// [`Failure::Misused`] after the lock of a pool of a greater id, or after any lock or time that comes after the pools', or where the unit's time is before the least that the store keeps; [`Failure::Corrupt`] where the organisation's row does not read, or the clock reads past what a time holds; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
     fn keep_pool(
         &self,
         unit: Self::Unit,
