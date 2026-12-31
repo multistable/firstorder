@@ -179,7 +179,7 @@ impl Worked {
     }
 
     /// Returns whether the engine found its lease another's: at a taking or the follow, at the last advance, or as it kept the last failure.
-    fn superseded(&self) -> bool {
+    pub(crate) fn superseded(&self) -> bool {
         let last = self.advanced.last();
         self.followed == Following::Superseded
             || last.is_some_and(|(_, answer)| match answer {
