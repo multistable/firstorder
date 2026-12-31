@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: Apache-2.0
+# The cluster's own runtime, where the chart was given another.
+# The cluster says: The Job's runtime class is not the one that the chart was given
+spec:
+  template:
+    spec:
+      runtimeClassName: null

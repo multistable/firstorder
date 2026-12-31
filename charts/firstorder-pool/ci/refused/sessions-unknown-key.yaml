@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-# An image for the sessions, which nothing of the chart runs yet.
+# One image for every session, where each kind has its own, under `kinds`.
 # Helm says: at '/sessions': additional properties 'image' not allowed
 sessions:
   image: registry.example/session

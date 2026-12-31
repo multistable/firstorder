@@ -2,16 +2,17 @@
 //! A member invited, signed in and unbound: by whom, what each is refused for, and that of two who first sign in at once one binding is kept. Each person signs in here by the claims of an identity token that are judged for a request of their own, so that no test makes an answer that the judgements did not give.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use access_domain::sign_in::{
-    Binding, ClaimedAddress, Claims, Client, Draws, Expected, Invitation, Issuer, Proven, Return,
-    Returned, Subject, Use, ask, judge,
+    Binding, ClaimedAddress, Claims, Client, Draws, Expected, Invitation, Issuer, Nonce, Return,
+    Subject, Use, ask,
 };
 use access_infrastructure::testing::Empty;
 use access_ports::suite::{Stores, address_of, at, bound, identity, invited};
 use firstorder_access_application::{
-    Admitted, Failure, InvitationCode, NotAdmitted, NotInvited, NotUnbound, SignIns as _, Step,
-    Store as _, admit, invite, unbind,
+    Failure, InvitationCode, KeptSignIn, NotAdmitted, NotInvited, NotSignedIn, NotUnbound,
+    SignIns as _, Step, Store as _, admitted, invite, unbind,
 };
 use wire::Time;
 use wire::access::{Caller, IdentityLinked, IdentityUnlinked, OrganisationId, Role};
@@ -25,7 +26,7 @@ use crate::permitted::asker;
 pub(crate) type Unit = <<Empty as Stores>::Store as access_ports::Store>::Unit;
 
 /// Who is signed in, and, where it is for the first time, the line that is owed.
-type SignedIn = (ActorId, Option<IdentityLinked>);
+pub(crate) type SignedIn = (ActorId, Option<IdentityLinked>);
 
 /// What a member who signs in brings: the subject by which the suite's issuer knows them, the member whose address it verified, by their number, and the code that they showed as they asked, where they showed one.
 #[derive(Clone, Copy)]
@@ -43,26 +44,35 @@ fn issuer() -> Issuer {
     identity("any").issuer
 }
 
-/// Returns what an identity token of the suite's issuer proves at `now`, for the request that `returned` holds, of its subject `subject`, whose verified address is that of the member numbered `address`.
-pub(crate) fn proved(returned: &Returned, subject: &str, address: u8, now: Time) -> Proven {
-    let client = Client::read("program").unwrap();
-    let claims = Claims {
-        issuer: issuer(),
+/// Returns what an identity token of the suite's issuer claims at `now`, in answer to the request whose nonce is `nonce`, of its subject `subject`, whose verified address is that of the member numbered `address`.
+pub(crate) fn claims(nonce: &Nonce, subject: &str, address: u8, now: Time) -> Claims {
+    let expected = expected();
+    Claims {
+        issuer: expected.issuer,
         subject: Subject::read(subject).unwrap(),
-        audiences: BTreeSet::from([client.clone()]),
+        audiences: BTreeSet::from([expected.client]),
         authorised_party: None,
         issued: now,
         ends: now.plus_seconds(300),
-        nonce: Some(returned.request().nonce.clone()),
+        nonce: Some(nonce.clone()),
         address: ClaimedAddress::Verified(address_of(actor(address))),
         stated: BTreeMap::new(),
-    };
-    let expected = Expected {
+    }
+}
+
+/// Returns what the tests expect of a token: that it is of the suite's issuer, for the client `program`.
+pub(crate) fn expected() -> Expected {
+    Expected {
         issuer: issuer(),
-        client,
+        client: Client::read("program").unwrap(),
         required: Vec::new(),
-    };
-    judge(claims, &expected, returned, now).unwrap()
+    }
+}
+
+/// Returns 32 bytes that no other call here returns, from which a sign-in's secret is written: an organisation keeps each once.
+fn drawn() -> [u8; 32] {
+    static DRAWN: AtomicU8 = AtomicU8::new(0);
+    [DRAWN.fetch_add(1, Ordering::Relaxed); 32]
 }
 
 /// Asks who signs in to `organisation`, in `unit`, by what `brings` says, all of it `seconds` after the suite's first instant.
@@ -72,7 +82,7 @@ async fn admitted_to(
     unit: Unit,
     brings: Brings<'_>,
     seconds: i64,
-) -> Result<Result<(Unit, Admitted), NotAdmitted>, Failure> {
+) -> Result<Result<(Unit, KeptSignIn), NotSignedIn>, Failure> {
     let draws = Draws {
         state: [1; 32],
         secret: [2; 32],
@@ -86,8 +96,9 @@ async fn admitted_to(
         secret: Some(asked.secret),
     };
     let returned = asked.request.returned(Use::Unused, &back, now).unwrap();
-    let proven = proved(&returned, brings.subject, brings.address, now);
-    admit(&empty.store_of(&ours()), unit, &proven, &returned).await
+    let claims = claims(&asked.nonce, brings.subject, brings.address, now);
+    let store = empty.store_of(&ours());
+    admitted(&store, unit, claims, &expected(), &returned, &drawn()).await
 }
 
 /// Signs in whoever brings `brings`, `seconds` after the suite's first instant, in a unit of its own, which is kept where they are signed in.
@@ -95,22 +106,26 @@ async fn signs_in(
     empty: &Empty,
     brings: Brings<'_>,
     seconds: i64,
-) -> Result<SignedIn, NotAdmitted> {
+) -> Result<SignedIn, NotSignedIn> {
     let unit = empty.begin_in(ours(), at(seconds, 0)).await;
     let judged = admitted_to(empty, &ours(), unit, brings, seconds).await;
-    let (unit, admitted) = judged.unwrap()?;
+    let (unit, kept) = judged.unwrap()?;
     empty.finish(unit).await;
-    Ok(said(&admitted))
+    Ok(said(&kept))
 }
 
-/// Returns what `admitted` says of who is signed in.
-fn said(admitted: &Admitted) -> SignedIn {
-    let first = admitted.first().map(|(_, owed)| owed.clone());
-    (admitted.member(), first)
+/// Returns what `kept` says of who is signed in.
+fn said(kept: &KeptSignIn) -> SignedIn {
+    (kept.member(), kept.owed().cloned())
+}
+
+/// Returns what is answered to whoever is signed in as no member, for `why`.
+fn refused(why: NotAdmitted) -> Result<SignedIn, NotSignedIn> {
+    Err(why.into())
 }
 
 /// Returns what signs in the member numbered `n` for the first time.
-fn first_time(n: u8) -> SignedIn {
+pub(crate) fn first_time(n: u8) -> SignedIn {
     let owed = IdentityLinked {
         member: actor(n),
         issuer: issuer().as_str().to_owned(),
@@ -203,12 +218,12 @@ async fn an_invited_member_is_bound_by_their_address_and_their_code() {
     assert_eq!(
         met,
         [
-            Err(NotAdmitted::Code),
-            Err(NotAdmitted::Code),
-            Err(NotAdmitted::Code),
+            refused(NotAdmitted::Code),
+            refused(NotAdmitted::Code),
+            refused(NotAdmitted::Code),
             Ok(first_time(NOBODY)),
             Ok((actor(NOBODY), None)),
-            Err(NotAdmitted::CodeEnded),
+            refused(NotAdmitted::CodeEnded),
         ]
     );
 }
@@ -241,7 +256,7 @@ async fn an_address_under_another_subject_is_refused() {
         met,
         [
             Ok(first_time(NOBODY)),
-            Err(NotAdmitted::BoundToAnother),
+            refused(NotAdmitted::BoundToAnother),
             Ok((actor(NOBODY), None)),
         ]
     );
@@ -291,10 +306,10 @@ async fn an_unbound_member_signs_in_only_by_the_new_code() {
     assert_eq!(
         met,
         [
-            Err(NotAdmitted::Code),
-            Err(NotAdmitted::Code),
+            refused(NotAdmitted::Code),
+            refused(NotAdmitted::Code),
             Ok(first_time(NOBODY)),
-            Err(NotAdmitted::BoundToAnother),
+            refused(NotAdmitted::BoundToAnother),
         ]
     );
 }
@@ -398,7 +413,7 @@ async fn a_bound_member_and_whoever_is_no_member_are_not_invited() {
 }
 
 /// Signs the member who holds no grant in for the first time, invited and with their address and code, under the subject `first`, in a unit that is kept only once another, under the subject `second`, waits for it; and returns what each is answered, and where the binding stands after both.
-async fn at_once(first: &str, second: &str) -> ([Result<SignedIn, NotAdmitted>; 2], Binding) {
+async fn at_once(first: &str, second: &str) -> ([Result<SignedIn, NotSignedIn>; 2], Binding) {
     let empty = people().await;
     let code = invites(&empty, &person(ADMIN), NOBODY, 1).await.unwrap();
     let brings = |subject| Brings {
@@ -408,7 +423,7 @@ async fn at_once(first: &str, second: &str) -> ([Result<SignedIn, NotAdmitted>; 
     };
     let unit = empty.begin_in(ours(), at(60, 0)).await;
     let judged = admitted_to(&empty, &ours(), unit, brings(first), 60).await;
-    let (holding, admitted) = judged.unwrap().unwrap();
+    let (holding, kept) = judged.unwrap().unwrap();
 
     let (waited, ()) = empty
         .both(signs_in(&empty, brings(second), 60), async {
@@ -418,7 +433,7 @@ async fn at_once(first: &str, second: &str) -> ([Result<SignedIn, NotAdmitted>; 
         .await;
     let stands = standing(&empty, NOBODY).await;
     empty.remove().await.unwrap();
-    ([Ok(said(&admitted)), waited], stands)
+    ([Ok(said(&kept)), waited], stands)
 }
 
 /// Of two who first sign in as one member at once, under two identities, one is bound and the other refused: the second waits for the first, and is judged on what it kept.
@@ -435,7 +450,7 @@ async fn of_two_identities_that_first_sign_in_at_once_one_is_bound_and_the_other
 
     assert_eq!(
         met,
-        [Ok(first_time(NOBODY)), Err(NotAdmitted::BoundToAnother)]
+        [Ok(first_time(NOBODY)), refused(NotAdmitted::BoundToAnother)]
     );
     assert_eq!(stands, Binding::Bound(identity("first")));
 }

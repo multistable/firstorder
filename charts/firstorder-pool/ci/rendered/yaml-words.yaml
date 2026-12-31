@@ -340,6 +340,11 @@ spec:
         runAsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
+      tolerations:
+        - key: "null"
+          value: "true"
+      nodeSelector:
+        "yes": "no"
       containers:
         - name: runner
           image: ghcr.io/multistable/firstorder@sha256:0000000000000000000000000000000000000000000000000000000000000000
@@ -392,3 +397,388 @@ spec:
             items:
               - key: "true"
                 path: order-key
+
+---
+# Source: firstorder-pool/templates/admission-jobs.yaml
+# SPDX-License-Identifier: Apache-2.0
+# What a Job of the sessions' namespace may be. The cluster itself judges each Job as it is made, by
+# the expressions below, and refuses it with the message of the first that does not hold. One that
+# the cluster cannot judge is refused as well, by `failurePolicy`.
+#
+# Each expression asks for a value that is dangerous, or for the one that the chart was given, and
+# never whether a field is there, but for a probe and a lifecycle hook, which the cluster fills in for
+# nobody: it fills in others, such as a pod's empty `securityContext`. Each field that one names is in
+# the schema of a Job at every version of Kubernetes that the repository keeps, but
+# `restartPolicyRules`, which is not in that of 1.33: there it reads as left out. A map or a list below
+# holds values of one type, since the cluster refuses an expression that mixes them.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: "firstorder-pool-jobs.null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: jobs
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - batch
+        apiVersions:
+          - v1
+        resources:
+          - jobs
+        operations:
+          - CREATE
+  variables:
+    - name: pod
+      expression: object.spec.template.spec
+    # Side containers are among the `initContainers`.
+    - name: containers
+      expression: variables.pod.containers + variables.pod.?initContainers.orValue([])
+    - name: volumes
+      expression: variables.pod.?volumes.orValue([])
+    # The Job's kind is told by its service account, and by nothing else. What the chart gives each
+    # kind follows, by the name of that account.
+    - name: account
+      expression: variables.pod.?serviceAccountName.orValue('')
+    - name: images
+      expression: >-
+        {"firstorder-pool-build":"sessions.invalid/build@sha256:0000000000000000000000000000000000000000000000000000000000000000","firstorder-pool-investigate":"sessions.invalid/investigate@sha256:0000000000000000000000000000000000000000000000000000000000000000"}
+    - name: resources
+      expression: >-
+        {"firstorder-pool-build":{"cpu":"1","ephemeral-storage":"10Gi","memory":"4Gi"},"firstorder-pool-investigate":{"cpu":"2","ephemeral-storage":"10Gi","memory":"4Gi"}}[?variables.account].orValue({})
+    # The Secrets that the Job may name: the attempt's own, which has the Job's name, and its kind's.
+    - name: secrets
+      expression: >-
+        [object.metadata.name] +
+        {"firstorder-pool-build":["on","1"],"firstorder-pool-investigate":[]}[?variables.account].orValue([])
+    - name: annotations
+      expression: >-
+        {"no":"null"}
+  validations:
+    - expression: >-
+        request.userInfo.username ==
+        'system:serviceaccount:namespace-of-the-release:firstorder-pool-runner'
+      message: >-
+        The Job is not made by the pool's runner, which alone makes one here: let it start the
+        attempt
+    # No other Secret there has a name of this form, and the values take none for a kind. Without it, a
+    # Job named as a Secret of the other kind could mount that Secret as its attempt's own.
+    - expression: object.metadata.name.matches('^fo-[0-9a-f]{32}$')
+      message: >-
+        The Job is not named as an attempt's Job is: name it `fo-` and 32 hexadecimal digits in
+        lower case
+    - expression: variables.account in variables.images
+      message: >-
+        The Job runs as a service account that is no kind of session's: set `serviceAccountName` to
+        that of its kind
+    - expression: variables.pod.?automountServiceAccountToken.orValue(true) == false
+      message: >-
+        The Job's pod is given a token of the cluster's API: set `automountServiceAccountToken` to
+        false in the pod's own spec
+    # A closed list, since the volumes that reach the node, a token or another system are many, and
+    # a later version adds to them.
+    - expression: variables.volumes.all(v, has(v.emptyDir) || has(v.secret))
+      message: >-
+        The Job mounts a volume that is neither scratch space nor a Secret, such as a path of the
+        node or a projected token: take it out
+    - expression: >-
+        variables.containers.all(c,
+        c.image == variables.images[?variables.account].orValue(''))
+      message: >-
+        The Job runs an image that the chart does not give its kind: name the image of the kind, by
+        its digest, in every container
+    - expression: >-
+        variables.volumes.all(v, !has(v.secret) ||
+        v.secret.?secretName.orValue('') in variables.secrets)
+      message: >-
+        The Job mounts a Secret that is neither its attempt's own nor its kind's: take it out, or
+        list it for the kind in the chart's values
+    - expression: >-
+        variables.containers.all(c,
+        c.?env.orValue([]).all(e, !has(e.valueFrom) || !has(e.valueFrom.secretKeyRef) ||
+        e.valueFrom.secretKeyRef.?name.orValue('') in variables.secrets) &&
+        c.?envFrom.orValue([]).all(e, !has(e.secretRef) ||
+        e.secretRef.?name.orValue('') in variables.secrets))
+      message: >-
+        The Job gives a container a variable from a Secret that is neither its attempt's own nor its
+        kind's: take it out, or list it for the kind in the chart's values
+    - expression: variables.pod.?imagePullSecrets.orValue([]).size() == 0
+      message: >-
+        The Job names a Secret to pull its image with, and the chart gives none: take
+        `imagePullSecrets` out
+    - expression: >-
+        !variables.pod.?hostNetwork.orValue(false) &&
+        !variables.pod.?hostPID.orValue(false) &&
+        !variables.pod.?hostIPC.orValue(false)
+      message: >-
+        The Job's pod shares its node's network, processes or IPC: take `hostNetwork`, `hostPID` and
+        `hostIPC` out
+    - expression: >-
+        variables.containers.all(c,
+        !c.?securityContext.?privileged.orValue(false) &&
+        c.?securityContext.?capabilities.?add.orValue([]).size() == 0)
+      message: >-
+        The Job runs a container that is privileged, or that is given a capability: take `privileged`
+        and `capabilities.add` out
+    - expression: >-
+        variables.containers.all(c,
+        c.?securityContext.?readOnlyRootFilesystem.orValue(false) == true)
+      message: >-
+        The Job runs a container that can write its root: set `readOnlyRootFilesystem` to true in
+        each
+    # A probe or a hook may name a host, which the node then asks from its own network, past the
+    # network policy of the sessions.
+    - expression: >-
+        variables.containers.all(c,
+        !has(c.livenessProbe) && !has(c.readinessProbe) && !has(c.startupProbe) &&
+        !has(c.lifecycle))
+      message: >-
+        The Job gives a container a probe or a lifecycle hook, by which its node can be made to call
+        any host: take it out
+    - expression: >-
+        variables.pod.?tolerations.orValue([]) == [{"key":"on","value":"1"}] &&
+        variables.pod.?nodeSelector.orValue({}) == {"off":"2"}
+      message: >-
+        The Job's tolerations or its node selector are not those that the chart was given for
+        sessions: give the same, in the same order
+    - expression: >-
+        variables.pod.?nodeName.orValue('') == '' &&
+        variables.pod.?affinity.orValue({}) == {}
+      message: >-
+        The Job chooses its node by `nodeName` or by an affinity, which the chart gives none of: take
+        it out
+    - expression: variables.pod.?runtimeClassName.orValue('') == "true"
+      message: >-
+        The Job's runtime class is not the one that the chart was given for sessions: name that one,
+        or none where the chart gives none
+    - expression: variables.pod.?priorityClassName.orValue('') == ''
+      message: >-
+        The Job names a priority class, and the chart gives none: take `priorityClassName` out
+    - expression: >-
+        variables.containers.all(c,
+        c.?resources.?limits.orValue({}).size() == variables.resources.size() &&
+        variables.resources.all(r, r in c.resources.limits &&
+        quantity(c.resources.limits[r]).compareTo(quantity(variables.resources[r])) == 0))
+      message: >-
+        The Job runs a container whose limits are not those of its kind: give each the kind's `cpu`,
+        `memory` and `ephemeral-storage`, and no other
+    # A request that is left out is its limit, as the cluster reads it.
+    - expression: >-
+        variables.containers.all(c,
+        c.?resources.?requests.orValue({}).all(r, r in c.resources.limits &&
+        quantity(c.resources.requests[r]).compareTo(quantity(c.resources.limits[r])) == 0))
+      message: >-
+        The Job runs a container that asks for something else than its limit: give each request as
+        its limit, or give limits alone
+    - expression: >-
+        variables.pod.?resourceClaims.orValue([]).size() == 0 &&
+        variables.pod.?resources.orValue({}) == {}
+      message: >-
+        The Job asks for a device, or for resources of its pod as a whole: give the resources of its
+        containers alone
+    # A `sizeLimit` of 0 is no limit.
+    - expression: >-
+        variables.volumes.all(v, !has(v.emptyDir) || (has(v.emptyDir.sizeLimit) &&
+        quantity(v.emptyDir.sizeLimit).compareTo(quantity('0')) > 0 &&
+        quantity(v.emptyDir.sizeLimit).compareTo(
+        quantity(variables.resources[?'ephemeral-storage'].orValue('0'))) <= 0))
+      message: >-
+        The Job has scratch space with no size, or with more than its kind is given: set a `sizeLimit`
+        in each `emptyDir`, the kind's `scratch` at the most
+    # A pod that fails is counted by `backoffLimit`, but where a rule says `Ignore`.
+    - expression: >-
+        object.spec.?backoffLimit.orValue(6) == 0 &&
+        object.spec.?parallelism.orValue(1) == 1 &&
+        object.spec.?completions.orValue(1) == 1 &&
+        object.spec.?podFailurePolicy.?rules.orValue([]).all(r, r.action != 'Ignore')
+      message: >-
+        The Job may make a second pod: set `backoffLimit` to 0, `parallelism` and `completions` to 1,
+        and no failure policy that ignores a failure
+    # A container's own rules for a restart, where a version has them, can start its whole pod again,
+    # those of a side container too.
+    - expression: >-
+        variables.pod.?restartPolicy.orValue('Always') == 'Never' &&
+        variables.pod.containers.all(c, c.?restartPolicy.orValue('') == '') &&
+        variables.pod.?initContainers.orValue([]).all(c,
+        c.?restartPolicy.orValue('') in ['', 'Always']) &&
+        variables.containers.all(c, c.?restartPolicyRules.orValue([]).size() == 0)
+      message: >-
+        The Job may start a container again in its pod: set `restartPolicy` to Never for the pod, to
+        none for a container and to Always for a side container alone, and give no
+        `restartPolicyRules`
+    # 14400 seconds is the longest turn, the program's own `TURN_MINUTES`, to which a test holds it. The
+    # pod has the deadline too, since the Job's ends no pod that outlives its Job.
+    - expression: >-
+        has(object.spec.activeDeadlineSeconds) &&
+        object.spec.activeDeadlineSeconds <= 14400 &&
+        has(variables.pod.activeDeadlineSeconds) &&
+        variables.pod.activeDeadlineSeconds <= 14400
+      message: >-
+        The Job may run for longer than a turn may: set `activeDeadlineSeconds` to 14400 at the most,
+        on the Job and on its pod
+    # A Job that is suspended, or that another controller keeps, is ended by no deadline; and an object
+    # with a finalizer is not removed until something takes it off, which the pool's runner may not do.
+    - expression: >-
+        !object.spec.?suspend.orValue(false) &&
+        object.spec.?managedBy.orValue('kubernetes.io/job-controller') ==
+        'kubernetes.io/job-controller' &&
+        object.metadata.?finalizers.orValue([]).size() == 0 &&
+        object.spec.template.?metadata.?finalizers.orValue([]).size() == 0
+      message: >-
+        The Job would stay past its deadline or its removal: take `suspend`, `managedBy` and
+        `finalizers` out
+    - expression: variables.pod.?terminationGracePeriodSeconds.orValue(30) <= 180
+      message: >-
+        The Job's pod may run on for longer than a stop gives it: set `terminationGracePeriodSeconds`
+        to 180 at the most
+    - expression: >-
+        [object.metadata.?annotations.orValue({}),
+        object.spec.template.?metadata.?annotations.orValue({})].all(given,
+        given.all(name, name in variables.annotations &&
+        given[name] == variables.annotations[name]))
+      message: >-
+        The Job or its pod carries an annotation that the chart does not list for sessions, or lists
+        with another value: take it out, or list it in the chart's values
+
+---
+# Source: firstorder-pool/templates/admission-pods.yaml
+# SPDX-License-Identifier: Apache-2.0
+# Who makes a pod of the sessions' namespace: the cluster's own controller of Jobs, and nothing else,
+# so that each pod there comes of a Job that `admission-jobs.yaml` let in. It is told by who asks: a
+# pod's owner is a field that whoever makes the pod sets. Nothing here judges what the pod is, since
+# the cluster's own webhooks may have added to it, as one does to hand it a cloud role.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: "firstorder-pool-pods.null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: pods
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - ""
+        apiVersions:
+          - v1
+        resources:
+          - pods
+        operations:
+          - CREATE
+  validations:
+    - expression: request.userInfo.username == 'system:serviceaccount:kube-system:job-controller'
+      message: >-
+        The pod is not made by the cluster's controller of Jobs, which alone makes one here: have the
+        pool's runner make a Job
+
+---
+# Source: firstorder-pool/templates/admission-secrets.yaml
+# SPDX-License-Identifier: Apache-2.0
+# What a Secret of the sessions' namespace may not be, whoever makes it: one that the cluster fills
+# with a token of a service account, which does not end; nor one that stays once it is removed. The
+# pool's runner makes Secrets there, and would have such a token of a kind's service account by making
+# one more.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: "firstorder-pool-secrets.null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: secrets
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - ""
+        apiVersions:
+          - v1
+        resources:
+          - secrets
+        operations:
+          - CREATE
+  validations:
+    - expression: object.?type.orValue('') != 'kubernetes.io/service-account-token'
+      message: >-
+        The Secret is of the type that the cluster fills with a service account's token, which no
+        session is given: make it of another type
+    # A Secret with a finalizer is not removed until something takes it off, which the pool's runner may
+    # not do.
+    - expression: object.metadata.?finalizers.orValue([]).size() == 0
+      message: >-
+        The Secret would stay past its removal: take `finalizers` out
+
+---
+# Source: firstorder-pool/templates/admission-jobs.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: "firstorder-pool-jobs.null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: jobs
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+spec:
+  policyName: "firstorder-pool-jobs.null"
+  validationActions:
+    - Deny
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: "null"
+
+---
+# Source: firstorder-pool/templates/admission-pods.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: "firstorder-pool-pods.null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: pods
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+spec:
+  policyName: "firstorder-pool-pods.null"
+  validationActions:
+    - Deny
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: "null"
+
+---
+# Source: firstorder-pool/templates/admission-secrets.yaml
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: "firstorder-pool-secrets.null"
+  labels:
+    app.kubernetes.io/name: firstorder-pool
+    app.kubernetes.io/instance: firstorder-pool
+    app.kubernetes.io/component: secrets
+    app.kubernetes.io/managed-by: Helm
+    helm.sh/chart: firstorder-pool-0.0.0
+spec:
+  policyName: "firstorder-pool-secrets.null"
+  validationActions:
+    - Deny
+  matchResources:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: "null"

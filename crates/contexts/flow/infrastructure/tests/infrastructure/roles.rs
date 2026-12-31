@@ -94,7 +94,7 @@ async fn the_tables_keep_each_organisations_rows_apart() {
     assert_eq!(gaps, Ok(vec![]));
 }
 
-/// The flow's migrations grant each database role what its calls need, the platform's those of the store, of the attempts' side, of the effects' side and of the cell's side and the callers' those of the pools' side and the front's read of when the lease runs out, how many beats failed and since when the oldest card and the oldest effect are due, and nothing else: no other privilege, no other table or sequence and no column, and nothing to any other role or to every role.
+/// The flow's migrations grant each database role what its calls need, the platform's those of the store, of the attempts' side, of the effects' side and of the cell's side and the callers' those of the pools' side, of the turn hosts' side and the front's read of when the lease runs out, how many beats failed and since when the oldest card and the oldest effect are due, and nothing else: no other privilege, no other table or sequence and no column, and nothing to any other role or to every role.
 ///
 /// Scenario: on an empty database of the flow's shape, every grant on a table or a sequence of its schema, or on a column, to anyone but its owner is read from the catalogue.
 ///

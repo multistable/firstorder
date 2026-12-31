@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A kind's memory in a unit that is not taken.
+# Helm says: at '/sessions/kinds/build/resources/memory': '4G' does not match pattern
+sessions:
+  kinds:
+    build:
+      resources:
+        memory: 4G

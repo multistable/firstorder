@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A second pod, where the first fails.
+# The cluster says: The Job may make a second pod
+spec:
+  backoffLimit: 1

@@ -1,0 +1,5 @@
+# SPDX-License-Identifier: Apache-2.0
+# A Job that is suspended, whose deadline counts nothing.
+# The cluster says: The Job would stay past its deadline or its removal
+spec:
+  suspend: true

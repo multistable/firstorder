@@ -8,6 +8,7 @@ use axum::Router;
 use pg::Database;
 
 use super::mounts::{addresses, mounted, unasked};
+use crate::serve::signing::Keys;
 use crate::serve::{HEALTH, READY, router};
 
 /// The app's own table of its addresses, whose rows each open with a pattern.
@@ -15,7 +16,12 @@ const TABLE: &str = include_str!("../../../../../../ui/app/src/shell/addresses.t
 
 /// Returns the router that `serve` serves, whose stores and calls panic where they are asked for, since nothing here sends a request.
 fn whole() -> Router<Database> {
-    router(unasked, |_| panic!("a router is made without its calls"))
+    router(
+        unasked,
+        |_| panic!("a router is made without its calls"),
+        Keys::drawn().ok().unwrap(),
+        |_| panic!("a router is made without what its turn hosts ask"),
+    )
 }
 
 /// Returns the address of each row of `table`, a table of the app's addresses, as the router reads a pattern: `/plans/{plan}` for the app's `/plans/:plan`.

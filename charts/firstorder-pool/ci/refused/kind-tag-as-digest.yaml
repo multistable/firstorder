@@ -1,0 +1,8 @@
+# SPDX-License-Identifier: Apache-2.0
+# A tag in the place of the digest of a kind's image.
+# Helm says: at '/sessions/kinds/build/image/digest': 'latest' does not match pattern
+sessions:
+  kinds:
+    build:
+      image:
+        digest: latest

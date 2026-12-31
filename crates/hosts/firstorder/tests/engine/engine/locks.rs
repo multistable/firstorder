@@ -7,16 +7,16 @@ use access_domain::{Bearer, Token, TokenType};
 use access_infrastructure::PostgresStore as AccessStore;
 use access_ports::Store as _;
 use board_infrastructure::PostgresStore as BoardStore;
-use board_ports::{Arrival, ArrivalKind, ArrivalNumber, Inbox as _, Store as _};
+use board_ports::{Arrival, ArrivalNumber, Inbox as _, Store as _};
 use flow_domain::EffectKind;
 use flow_infrastructure::{
     PostgresAttempts, PostgresEffects, PostgresPools, PostgresStore as FlowStore,
 };
-use flow_ports::{Attempts as _, Effects as _, Pools as _, Store as _};
+use flow_ports::{Attempts as _, Effects as _, Pools as _, Store as _, TurnHosts as _};
 use pg::Transaction;
 use wire::Sample;
 use wire::board::{ActorId, Command, CommandKey, Receipt};
-use wire::flow::{AttemptNumber, AttemptRef, TurnNumber};
+use wire::flow::{AttemptArrival, AttemptNumber, AttemptRef, StartedArrival, TurnNumber};
 
 use super::{Both, LeaseNumber, card, creation, fo};
 
@@ -45,6 +45,8 @@ enum Call {
     LockClaims,
     /// The flow's: locks a card's attempts.
     LockAttempts,
+    /// The flow's: locks one of a card's attempts, shared.
+    ShareAttempt,
     /// The flow's: locks the organisation's row.
     LockOrganisation,
     /// The flow's: locks the organisation's row, shared.
@@ -79,7 +81,7 @@ const fn step(call: Call, name: &'static str, needs: &'static [Call]) -> Step {
 }
 
 /// One call for each step, in the order that the board's port states. Three steps have another call: a card's, the board's `lock_if_free`, which the board's suite holds; the tokens', access's [`LIVE`], which the test below holds to the same place; and that of what a pool claimed, the flow's `lock_offers`, which the flow's suite holds.
-const ORDER: [Step; 18] = [
+const ORDER: [Step; 19] = [
     step(Call::LockPolicy, "lock_policy", &[]),
     step(Call::Receipt, "receipt", &[]),
     step(Call::LockBoard, "lock_board", &[]),
@@ -90,6 +92,7 @@ const ORDER: [Step; 18] = [
     step(Call::LockPool, "lock_pool", &[]),
     step(Call::LockClaims, "lock_claims", &[Call::LockPool]),
     step(Call::LockAttempts, "lock_attempts", &[]),
+    step(Call::ShareAttempt, "share_attempt", &[]),
     step(Call::LockOrganisation, "lock_organisation", &[]),
     step(Call::ShareOrganisation, "share_organisation", &[]),
     step(Call::Fence, "fence", &[]),
@@ -166,7 +169,7 @@ struct Stores {
     flow: FlowStore,
     /// The flow's, of the pools.
     pools: PostgresPools,
-    /// The flow's, of the attempts.
+    /// The flow's, of the attempts, and of one that a turn host runs.
     attempts: PostgresAttempts,
     /// The flow's, of the effects.
     effects: PostgresEffects,
@@ -222,6 +225,14 @@ impl Stores {
                     .0
             }
             Call::LockAttempts => self.attempts.lock_attempts(unit, card(1)).await?.0,
+            Call::ShareAttempt => {
+                let first = AttemptRef {
+                    card: card(1),
+                    turn: TurnNumber::FIRST,
+                    attempt: AttemptNumber::FIRST,
+                };
+                self.attempts.share_attempt(unit, first).await?.0
+            }
             Call::LockOrganisation => self.pools.lock_organisation(unit).await?.0,
             Call::ShareOrganisation => self.pools.share_organisation(unit).await?.0,
             Call::Fence => self.flow.fence(unit, self.lease).await?,
@@ -276,19 +287,19 @@ impl Stores {
     }
 }
 
-/// Returns the arrival that every unit here keeps, that the first attempt of the card 1 was claimed: only the first unit's is kept, and any other is told again.
+/// Returns the arrival that every unit here keeps, that the first attempt of the card 1 was heard to run: only the first unit's is kept, and any other is told again.
 fn arrival() -> Arrival {
-    let attempt = AttemptRef {
+    let told = AttemptArrival::Started(StartedArrival {
         card: card(1),
         turn: TurnNumber::FIRST,
         attempt: AttemptNumber::FIRST,
-    };
-    Arrival::of_attempt(ArrivalKind::Claimed, attempt, "{}".to_owned(), None)
+    });
+    Arrival::of_attempt(told, None)
 }
 
 /// The three stores take a unit's locks and its other steps in one order: of two calls that stand side by side in it, the earlier is `Misused` after the later, and a unit that makes every call in it is kept. A fault names two calls.
 ///
-/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Another unit locks the card 1's effect, which comes after the tokens, and then asks whether an owner holds a live token. Last, one unit locks the policy, a command's key, the board, the card 1, the grants, the tokens, the card's effect, a pool, what the pool claimed, the card's attempts and the organisation's row, alone and then shared, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
+/// Scenario: a policy names the board `fo`, a lease is claimed and an arrival is kept. For each two calls side by side in the order, a unit makes the calls that either needs, then the later of the two, then the earlier. Another unit locks the card 1's effect, which comes after the tokens, and then asks whether an owner holds a live token. Last, one unit locks the policy, a command's key, the board, the card 1, the grants, the tokens, the card's effect, a pool, what the pool claimed, the card's attempts, the first of them again, shared, and the organisation's row, alone and then shared, is fenced for the lease under the fleet's lock, reads the time, keeps the arrival again, takes it, creates the card under the head's, and keeps the key's receipt.
 ///
 /// Expected behavior:
 /// - each earlier call made after the later is `Misused`, and no call before the two is;

@@ -12,7 +12,7 @@ use std::fmt::{self, Display, Formatter};
 use std::sync::Arc;
 use std::time::Duration;
 
-use access_domain::sign_in::{self, Asked, Claims, Verifier};
+use access_domain::sign_in::{self, Asked, Claims, Expected, Verifier};
 use access_ports::{Away, Issuer, IssuerCode, NotExchanged, Refused, SignInAddress};
 use form_urlencoded::Serializer;
 use http::header::{ACCEPT, CONTENT_TYPE};
@@ -20,7 +20,7 @@ use http::uri::Scheme;
 use http::{HeaderValue, Method, Request, StatusCode, Uri};
 use http_body_util::{BodyExt as _, LengthLimitError, Limited};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
-use hyper_util::client::legacy::Client;
+use hyper_util::client::legacy;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
 use rustls::crypto::CryptoProvider;
@@ -42,22 +42,15 @@ const MOST: usize = 256 * 1024;
 /// What a sign-in asks the issuer to say: who the person is, and their address.
 const SCOPE: &str = "openid email";
 
-/// This program, as an issuer knows it: a client with no secret, which proves by a verifier that it began what it ends.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Program {
-    /// Its id at the issuer.
-    pub client: String,
-    /// The address that the issuer sends a browser back to, character by character as the issuer was given it.
-    pub back: String,
-}
-
-/// An issuer that speaks `OpenID` Connect.
+/// An issuer that speaks `OpenID` Connect, which knows this program as a client with no secret, one that proves by a verifier that it began what it ends.
 #[derive(Debug)]
 pub struct OpenIdIssuer {
     /// Its name, which its description must give, character by character.
     name: sign_in::Issuer,
-    /// This program, as it knows it.
-    program: Program,
+    /// This program, by the id that it knows it by.
+    client: sign_in::Client,
+    /// The address that it sends a browser back to, character by character as it was given it.
+    back: String,
     /// The address at which it describes itself.
     well_known: Uri,
     /// What asks it.
@@ -70,12 +63,12 @@ pub struct OpenIdIssuer {
 
 /// What asks an issuer over HTTP: a client that follows no redirect, keeps no connection and asks nothing a second time. A clone is another handle on the same one.
 #[derive(Clone, Debug)]
-struct Asker(Client<HttpsConnector<HttpConnector>, String>);
+struct Asker(legacy::Client<HttpsConnector<HttpConnector>, String>);
 
 /// Why an issuer cannot be asked at all, as the program is set up.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Unbuilt {
-    /// The issuer's name is no address of `https`, or of `http` at a loopback address, written as an address, so that what is sent there could be read or changed on the way.
+    /// The issuer's name is no address of `https`, or of `http` at a loopback address, written as an address, so that what is sent there could be read or changed on the way; or it has a query or a fragment, which no issuer's name has, so that what is asked would not be the address that it describes itself at.
     Address,
     /// The machine has no roots of trust that can be read, as the sentence of the library's error says.
     Roots(String),
@@ -85,7 +78,7 @@ impl Display for Unbuilt {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
             Self::Address => formatter.write_str(
-                "The issuer's name is no address of https, nor of http at a loopback address, written as an address",
+                "The issuer's name is no address of https, nor of http at a loopback address, written as an address, or it has a query or a fragment",
             ),
             Self::Roots(said) => {
                 write!(
@@ -101,33 +94,34 @@ impl Display for Unbuilt {
 struct Answer {
     /// The status.
     status: StatusCode,
-    /// The body, whole.
-    body: Vec<u8>,
+    /// The body, whole; or why the issuer is away though it answered, where its status says that it cannot answer now, or its body did not come whole or is past what is read.
+    body: Result<Vec<u8>, Away>,
 }
 
 impl OpenIdIssuer {
-    /// Returns the issuer whose name is `name`, asked as `program`. It is asked nothing yet.
+    /// Returns the issuer that `expected` names, asked as the client that `expected` names, which sends a browser back to `back`. It is asked nothing yet. Its tokens are judged by `expected` too, so that whom the program asks, and as whom, is what it then takes a token from and for.
     ///
     /// # Errors
     ///
     /// The case of [`Unbuilt`] that holds.
-    pub fn new(name: sign_in::Issuer, program: Program) -> Result<Self, Unbuilt> {
-        let well_known = well_known(&name).ok_or(Unbuilt::Address)?;
+    pub fn new(expected: &Expected, back: String) -> Result<Self, Unbuilt> {
+        let well_known = well_known(&expected.issuer).ok_or(Unbuilt::Address)?;
         let connector = HttpsConnectorBuilder::new()
             .with_provider_and_native_roots(crypto())
             .map_err(|error| Unbuilt::Roots(error.to_string()))?
             .https_or_http()
             .enable_http1()
             .build();
-        let client = Client::builder(TokioExecutor::new())
+        let asking = legacy::Client::builder(TokioExecutor::new())
             .retry_canceled_requests(false)
             .pool_max_idle_per_host(0)
             .build(connector);
         Ok(Self {
-            name,
-            program,
+            name: expected.issuer.clone(),
+            client: expected.client.clone(),
+            back,
             well_known,
-            asker: Asker(client),
+            asker: Asker(asking),
             description: Kept::nothing(),
             keys: Kept::nothing(),
         })
@@ -159,8 +153,8 @@ impl OpenIdIssuer {
             .extend_pairs([
                 ("grant_type", "authorization_code"),
                 ("code", code.written()),
-                ("redirect_uri", &self.program.back),
-                ("client_id", &self.program.client),
+                ("redirect_uri", &self.back),
+                ("client_id", self.client.as_str()),
                 ("code_verifier", verifier.written()),
             ])
             .finish();
@@ -172,10 +166,11 @@ impl OpenIdIssuer {
             HeaderValue::from_static("application/x-www-form-urlencoded"),
         );
         let answer = self.asker.asked(request, by).await?;
+        let body = answer.body?;
         if !answer.status.is_success() {
-            return Err(refused(&answer.body));
+            return Err(refused(&body));
         }
-        let given: Given = serde_json::from_slice(&answer.body).map_err(|_| Away::Unreadable)?;
+        let given: Given = serde_json::from_slice(&body).map_err(|_| Away::Unreadable)?;
         Ok(given.id_token)
     }
 
@@ -221,16 +216,15 @@ impl Asker {
         let mut request = Request::new(String::new());
         *request.uri_mut() = address.clone();
         let answer = self.asked(request, by).await?;
+        let body = answer.body?;
         if answer.status.is_success() {
-            Ok(answer.body)
+            Ok(body)
         } else {
             Err(Away::Unreadable)
         }
     }
 
-    /// Returns the issuer's answer to `request`, asked once and in a span of its own, and records on the span the type of the failure where the request failed: the status where it is no success, and `unreachable` where no whole answer came by `by`. An answer whose body the adapter cannot read is no failure of the request, so the span records none for it, as OpenTelemetry's semantic conventions ask.
-    ///
-    /// An issuer that says that it cannot answer now, by a status of 500 or above, 408 or 429, is as unreachable as one that says nothing.
+    /// Returns the issuer's answer to `request`, asked once and in a span of its own, and records on the span the type of the failure where the request failed: the status where it is no success, whatever its body, and `unreachable` where no whole answer came by `by`. An answer whose body the adapter cannot read is no failure of the request, so the span records none for it, as OpenTelemetry's semantic conventions ask.
     async fn asked(&self, mut request: Request<String>, by: Instant) -> Result<Answer, Away> {
         request
             .headers_mut()
@@ -239,28 +233,19 @@ impl Asker {
         let answer = within(by, self.answer(request))
             .instrument(span.clone())
             .await;
-        match &answer {
-            Ok(answer) if !answer.status.is_success() => {
-                span.record("error.type", answer.status.as_str());
-            }
-            Err(Away::Unreachable) => {
-                span.record("error.type", "unreachable");
-            }
-            Ok(_) | Err(Away::Unreadable) => {}
+        let failed = match &answer {
+            Ok(answer) if !answer.status.is_success() => Some(answer.status.as_str()),
+            Ok(answer) if answer.body == Err(Away::Unreachable) => Some("unreachable"),
+            Err(Away::Unreachable) => Some("unreachable"),
+            Ok(_) | Err(Away::Unreadable) => None,
+        };
+        if let Some(failed) = failed {
+            span.record("error.type", failed);
         }
-        answer.and_then(|answer| {
-            let not_now = answer.status.is_server_error()
-                || answer.status == StatusCode::REQUEST_TIMEOUT
-                || answer.status == StatusCode::TOO_MANY_REQUESTS;
-            if not_now {
-                Err(Away::Unreachable)
-            } else {
-                Ok(answer)
-            }
-        })
+        answer
     }
 
-    /// Returns the issuer's answer to `request`, its body read whole up to [`MOST`] bytes, and records its status on the span that the asking is in.
+    /// Returns the issuer's answer to `request`, and records its status on the span that the asking is in. The status is judged before the body: an issuer that says that it cannot answer now, by one of 500 or above, 408 or 429, is as unreachable as one that says nothing, and no byte of what it sends beside is read, whatever it is; of any other, the body is read whole, up to [`MOST`] bytes.
     async fn answer(&self, request: Request<String>) -> Result<Answer, Away> {
         let answer = self
             .0
@@ -268,18 +253,24 @@ impl Asker {
             .await
             .map_err(|_| Away::Unreachable)?;
         let (parts, body) = answer.into_parts();
-        Span::current().record("http.response.status_code", parts.status.as_u16());
-        let body = Limited::new(body, MOST).collect().await.map_err(|cut| {
-            if cut.is::<LengthLimitError>() {
-                Away::Unreadable
-            } else {
-                Away::Unreachable
-            }
-        })?;
-        Ok(Answer {
-            status: parts.status,
-            body: body.to_bytes().to_vec(),
-        })
+        let status = parts.status;
+        Span::current().record("http.response.status_code", status.as_u16());
+        let not_now = status.is_server_error()
+            || status == StatusCode::REQUEST_TIMEOUT
+            || status == StatusCode::TOO_MANY_REQUESTS;
+        let body = if not_now {
+            Err(Away::Unreachable)
+        } else {
+            let read = Limited::new(body, MOST).collect().await;
+            read.map(|body| body.to_bytes().to_vec()).map_err(|cut| {
+                if cut.is::<LengthLimitError>() {
+                    Away::Unreadable
+                } else {
+                    Away::Unreachable
+                }
+            })
+        };
+        Ok(Answer { status, body })
     }
 }
 
@@ -290,8 +281,8 @@ impl Issuer for OpenIdIssuer {
         let query = Serializer::new(String::new())
             .extend_pairs([
                 ("response_type", "code"),
-                ("client_id", &self.program.client),
-                ("redirect_uri", &self.program.back),
+                ("client_id", self.client.as_str()),
+                ("redirect_uri", &self.back),
                 ("scope", SCOPE),
                 ("state", asked.state.written()),
                 ("nonce", asked.nonce.written()),

@@ -13,7 +13,7 @@ use wire::access::OrganisationId;
 use wire::endpoints::{LIMIT, POOL_AT};
 use wire::object::{Id, PoolSpec};
 
-use crate::http::{json, unlooked};
+use crate::http::{json, unlooked, unread};
 use crate::{Named, endpoint};
 
 /// The endpoint's name, which its answer's envelope says.
@@ -28,7 +28,7 @@ where
     C: PoolMaker + 'static,
     M: Fn(&OrganisationId) -> C + Clone + Send + Sync + 'static,
 {
-    endpoint(POOL_AT, MAKE, move |named, request| {
+    endpoint(POOL_AT, MAKE, unread, move |named, request| {
         made(named, request, makers)
     })
 }

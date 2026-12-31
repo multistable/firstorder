@@ -62,7 +62,7 @@ fn published(document: &Value) -> Vec<(String, String)> {
 /// - `cards.edit` is what this test writes out: its sentence, its permission under the one scheme, its organisation, its card, its key and its query, its body's definition, and its answer and its refusal, by the contract that holds each;
 /// - `cards.read` takes no key, no query and no body, and answers the card's view;
 /// - `cards.confirm-shown` lists no permission, and says who alone calls it;
-/// - the two schemes are each a bearer's token, a laptop's or an automation's, and a pool's, and the first says that an endpoint that takes a laptop's alone says so, that each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line.
+/// - the three schemes are each a bearer's token, a laptop's or an automation's, a pool's, and an attempt's, and the first says that an endpoint that takes a laptop's alone says so, that each command is judged by its permission, and so is the making of a pool, and each read, the feed's line by line.
 #[test]
 fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     let api = schema(API);
@@ -129,9 +129,9 @@ fn the_contract_holds_each_endpoint_as_the_table_declares_it() {
     );
     assert_eq!(
         schemes.as_object().unwrap().keys().collect::<Vec<_>>(),
-        ["token", "pool"]
+        ["token", "pool", "attempt"]
     );
-    for scheme in [&schemes["token"], &schemes["pool"]] {
+    for scheme in [&schemes["token"], &schemes["pool"], &schemes["attempt"]] {
         assert_eq!(
             (&scheme["type"], &scheme["scheme"]),
             (&json!("http"), &json!("bearer")),

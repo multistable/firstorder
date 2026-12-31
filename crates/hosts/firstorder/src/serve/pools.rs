@@ -44,6 +44,15 @@ impl Means for Running {
     }
 }
 
+/// Returns what makes the calls of an organisation's pools, as [`calls`] does, on the database that `bind` binds to that organisation, as the endpoints ask it for each request.
+pub(super) fn each(
+    bind: impl Fn(&OrganisationId) -> Bound + Clone + Send + Sync + 'static,
+    keys: Keys,
+    stop: watch::Receiver<()>,
+) -> impl Fn(&OrganisationId) -> Calls + Clone + Send + Sync + 'static {
+    move |organisation| calls(organisation, bind(organisation), keys.clone(), stop.clone())
+}
+
 /// Returns the calls of the pools of `organisation`, which `bound`'s database is bound to, their attempt tokens signed by `keys`, in a program whose stop begins as the sender of `stop` is dropped. It asks the database nothing.
 pub(super) fn calls(
     organisation: &OrganisationId,

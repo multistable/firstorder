@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A turn's attempt offered (of an attempt), and stopped. Each writes in a unit of the board's store that its caller began, in which the caller locked the card, then the card's attempts, and then fenced the unit for the engine's lease, and gives it back open, so that what its caller writes beside it is kept or lost with it.
+//! A turn's attempt offered (of an attempt), and stopped. Each writes in a unit of the board's store that its caller began, in which the caller locked the card, then the card's attempts, and then fenced the unit for the engine's lease, and gives it back open, so that what its caller writes beside it is kept or lost with it. What a turn host asks for the attempt that it runs, answered whole, is in `calls`, and whether the attempt is live still, in the unit that answers, in `check`.
+
+mod calls;
+mod check;
 
 use board_application::{Store, now};
 use flow_domain::{Afterwards, KeptAttempt};
@@ -8,6 +11,8 @@ use wire::Time;
 use wire::flow::WorkOrder;
 
 use crate::Failure;
+
+pub use calls::{TurnCalls, TurnParts};
 
 /// What [`offer`] did, with its unit, `U`, where it wrote in it: with no unit, nothing of the unit is kept, what its caller wrote in it among it.
 #[derive(Debug)]

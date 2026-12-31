@@ -23,6 +23,7 @@ use wire::flow::{
 
 use super::advance::platform;
 use super::{Both, at};
+pub(super) use whole::Program;
 
 /// What happens to a card's turn.
 enum Happens {

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The flow's endpoints over HTTP: the making of a pool, by [`making`], and the four calls that a pool's runner (of a pool) makes, by [`endpoints`], mounted where `wire::endpoints` gives their addresses.
+//! The flow's endpoints over HTTP: the making of a pool, by [`making`], the four calls that a pool's runner (of a pool) makes, by [`endpoints`], and the read of its work order by a turn host, by [`turn_endpoints`], mounted where `wire::endpoints` gives their addresses.
 //!
-//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. A request is read in the one order that `firstorder_http` states for every endpoint, and answered as it says. What a making reads in that order is in the file `make`. A call takes a pool's token and no other; its path's pool must read as an id, and be the one that the token is of; and then its body is read, and the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each refusal has a fix for whoever runs the pool's runner (of a pool).
+//! Each endpoint is one organisation's, the one that its path names as `{org}`, and answers on calls made for that organisation and for that request alone. A request is read in the one order that `firstorder_http` states for every endpoint, and answered as it says. What a making reads in that order is in the file `make`, and what a turn host's request does in the file `turns`. A call takes a pool's token and no other; its path's pool must read as an id, and be the one that the token is of; and then its body is read, and the call is made. So nothing of the body is read of a caller that is not the pool's own, and a pool that is another's is answered as one that is not there. Each refusal has a fix for whoever runs the pool's runner (of a pool).
 //!
 //! A request's work ends with its caller: a pool whose maker has gone before it is kept is not made. So a `claim` that waits is judged no more once its runner (of a pool) gave it up; and a call that is cut as it is kept is kept whole or not at all, as one whose answer was lost.
 //!
@@ -9,17 +9,19 @@
 
 mod http;
 mod make;
+mod turns;
 
 use std::future::Future;
 
 use axum::Router;
 use axum::extract::rejection::PathRejection;
 use axum::extract::{Path, Request};
-use axum::http::HeaderMap;
+use axum::http::{HeaderMap, Method, Uri};
 use axum::response::Response;
 use axum::routing::on;
 use firstorder_http::{Asked, Stop, body, filter, refused, shown, unended};
 use flow_application::{PoolCalls, pool_token_at};
+use serde::de::DeserializeOwned;
 use tokio::task::JoinSet;
 use wire::access::OrganisationId;
 use wire::endpoints::{Address, CLAIM_AT, LIMIT, REGISTER_AT, RETIRE_AT, RETURN_AT};
@@ -29,6 +31,7 @@ use wire::object::Id;
 use crate::http::{bounded, no_pool, read, said, unlooked, unproven, unread};
 
 pub use make::making;
+pub use turns::turn_endpoints;
 
 /// The four calls, each of which has an endpoint.
 #[derive(Clone, Copy)]
@@ -82,18 +85,25 @@ where
         router.merge(endpoint(
             call.address(),
             call.name(),
+            unread,
             move |named, request| taken(call, named, request, calls),
         ))
     })
 }
 
-/// Returns the endpoint at `at` alone, which answers as the command `name`: `work` is given what the path names, and the request, and ends with its caller.
-fn endpoint<F, W>(at: Address, name: &'static str, work: W) -> Router
+/// Returns the endpoint at `at` alone, which answers as the command `name`: `work` is given what the path names, a text for each of its parts in braces, and the request, and ends with its caller. `unread` answers a request a part of whose path is no text.
+fn endpoint<P, F, W>(
+    at: Address,
+    name: &'static str,
+    unread: fn(&Method, &Uri) -> Response,
+    work: W,
+) -> Router
 where
+    P: DeserializeOwned + Send + 'static,
     F: Future<Output = Result<Response, Stop>> + Send + 'static,
-    W: FnOnce(Named, Request) -> F + Clone + Send + Sync + 'static,
+    W: FnOnce(P, Request) -> F + Clone + Send + Sync + 'static,
 {
-    let handler = move |path: Result<Path<Named>, PathRejection>, request: Request| async move {
+    let handler = move |path: Result<Path<P>, PathRejection>, request: Request| async move {
         match path {
             Ok(Path(named)) => {
                 let asked = Asked::new(name, at, request.uri());
