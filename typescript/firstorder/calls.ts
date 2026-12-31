@@ -141,11 +141,12 @@ function content(node: unknown, media: string): unknown {
   return within(node, "content", media, "schema");
 }
 
-/** What an endpoint's function says of the permissions that its security scheme lists, by the scheme: a laptop's token or an automation's is asked one at most, and a pool's token none, since the endpoint's own sentence says that the pool's runner calls it. */
+/** What an endpoint's function says of the permissions that its security scheme lists, by the scheme: a laptop's token or an automation's is asked one at most, and a pool's token and an attempt's none, since the endpoint's own sentence says that the pool's runner, or the attempt's turn host, calls it. */
 const SCHEMES: Record<string, (permissions: unknown[]) => string | undefined> = {
   token: (permissions) =>
     permissions.map((one) => ` It asks the permission \`${String(one)}\`.`).join(""),
   pool: (permissions) => (permissions.length === 0 ? "" : undefined),
+  attempt: (permissions) => (permissions.length === 0 ? "" : undefined),
 };
 
 /** Returns what an endpoint does, and the permission that it asks where it asks one, as its function's comment says them; or fails where it names no one scheme that is read here. */
