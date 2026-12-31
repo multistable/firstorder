@@ -3,14 +3,15 @@
 
 use std::collections::BTreeMap;
 
-use firstorder_board_domain::{Ask, Attempt, Card, Comment, Settled, Standing};
+use firstorder_board_domain::{Ask, Attempt, Card, Comment, Settled, Settling, Standing, evolve};
+use serde_json::{Value, json};
 use wire::Open;
 use wire::access::{Kind, Role as PersonRole};
 use wire::board::{
     Addressee, AskAnswered, AskKind, AskOption, AskPut, AskShown, AskWithdrawn, CommentAdded,
-    CommentEdited, CommentWithdrawn, Need, NoteAdded, Via,
+    CommentEdited, CommentWithdrawn, Need, NoteAdded, OptionKey, Via,
 };
-use wire::log::Event;
+use wire::log::{Entry, Event};
 
 use super::{card, fold, later, revision};
 use crate::fixtures::{ada, at, engineer, id, now, person, reporter, turn};
@@ -228,45 +229,55 @@ fn ask_shown_records_when_the_ask_first_reached_its_addressee() {
     );
 }
 
-/// `ask.answered` settles the ask with the option chosen.
+/// `ask.answered` settles the ask with the option chosen and the words said, by the line's actor, at its time.
 ///
-/// Scenario: the reporter answers ask 70 with `no` and words.
+/// Scenario: the reporter answers ask 70 with `no` and words; with `no` alone; and with words alone.
 ///
 /// Expected behavior:
-/// - ask 70 is settled as answered with `no`; the card is at revision 2.
+/// - each time ask 70 is settled as answered, by the reporter, at the line's time, with the option and the words that the line gives and nothing in the place of the one that it leaves out; the card is at revision 2.
 #[test]
 fn ask_answered_settles_the_ask_with_its_option() {
-    let start = asked(ask(Some(at("2026-12-19T12:30:00Z")), None));
-    let answered = Event::AskAnswered(AskAnswered {
-        ask: id(70),
-        option: Some("no".parse().unwrap()),
-        words: Some("The header goes.".to_owned()),
-    });
+    for (option, words) in [
+        (Some("no"), Some("The header goes.")),
+        (Some("no"), None),
+        (None, Some("The header goes.")),
+    ] {
+        let option: Option<OptionKey> = option.map(|key| key.parse().unwrap());
+        let words = words.map(str::to_owned);
+        let start = asked(ask(Some(at("2026-12-19T12:30:00Z")), None));
+        let answered = Event::AskAnswered(AskAnswered {
+            ask: id(70),
+            option: option.clone(),
+            words: words.clone(),
+        });
 
-    assert_eq!(
-        fold(
-            Some(start),
-            &person(reporter(), PersonRole::Reporter),
-            &answered
-        ),
-        Some(Card {
-            revision: revision(2),
-            ..asked(ask(
-                Some(at("2026-12-19T12:30:00Z")),
-                Some(Settled::Answered {
-                    option: Some("no".parse().unwrap()),
-                })
-            ))
-        })
-    );
+        assert_eq!(
+            fold(
+                Some(start),
+                &person(reporter(), PersonRole::Reporter),
+                &answered
+            ),
+            Some(Card {
+                revision: revision(2),
+                ..asked(ask(
+                    Some(at("2026-12-19T12:30:00Z")),
+                    Some(Settled {
+                        by: reporter(),
+                        at: later(),
+                        how: Settling::Answered { option, words },
+                    })
+                ))
+            })
+        );
+    }
 }
 
-/// `ask.withdrawn` settles the ask as withdrawn.
+/// `ask.withdrawn` settles the ask as withdrawn, with its reason, by the line's actor, at its time.
 ///
-/// Scenario: the build's turn withdraws ask 70.
+/// Scenario: the build's turn withdraws ask 70, and says why.
 ///
 /// Expected behavior:
-/// - ask 70 is settled as withdrawn; the card is at revision 2.
+/// - ask 70 is settled as withdrawn, by the turn's actor, at the line's time, for the reason that the line gives; the card is at revision 2.
 #[test]
 fn ask_withdrawn_settles_the_ask_as_withdrawn() {
     let withdrawn = Event::AskWithdrawn(AskWithdrawn {
@@ -282,7 +293,67 @@ fn ask_withdrawn_settles_the_ask_as_withdrawn() {
         ),
         Some(Card {
             revision: revision(2),
-            ..asked(ask(None, Some(Settled::Withdrawn)))
+            ..asked(ask(
+                None,
+                Some(Settled {
+                    by: id(50),
+                    at: later(),
+                    how: Settling::Withdrawn {
+                        reason: "The reporter said so in a comment.".to_owned(),
+                    },
+                })
+            ))
         })
+    );
+}
+
+/// An answer and a withdrawal that a release before wrote tell their words, since their lines held them from the first.
+///
+/// Scenario: the line of an answer by words, and that of a withdrawal, are read from the JSON that a release before wrote, and each is folded into a card that holds ask 70 open.
+///
+/// Expected behavior:
+/// - the first settles the ask as answered, with its words, by its actor and at its time, and the second as withdrawn, with its reason, by its own.
+#[test]
+fn an_answer_and_a_withdrawal_that_a_release_before_wrote_tell_their_words() {
+    let line = |kind: &str, payload: Value| -> Entry {
+        let line = json!({
+            "seq": 9,
+            "at": "2026-12-01T09:30:00Z",
+            "actor": "00000000-0000-0000-0000-000000000003",
+            "via": "page",
+            "policy": 1,
+            "card": card().id,
+            "revision": 2,
+            "kind": kind,
+            "payload": payload,
+        });
+        serde_json::from_value(line).unwrap()
+    };
+    let ask_70 = "00000000-0000-0000-0000-000000000046";
+    let answered = line(
+        "ask.answered",
+        json!({"ask": ask_70, "words": "The header goes."}),
+    );
+    let withdrawn = line(
+        "ask.withdrawn",
+        json!({"ask": ask_70, "reason": "The schema answers it."}),
+    );
+
+    let settled = [answered, withdrawn].map(|line| {
+        let card = evolve(Some(asked(ask(None, None))), &line).unwrap();
+        card.asks[&id(70)].settled.clone().unwrap()
+    });
+
+    let (by, at) = (id(3), at("2026-12-01T09:30:00Z"));
+    let answered = Settling::Answered {
+        option: None,
+        words: Some("The header goes.".to_owned()),
+    };
+    let withdrawn = Settling::Withdrawn {
+        reason: "The schema answers it.".to_owned(),
+    };
+    assert_eq!(
+        settled,
+        [answered, withdrawn].map(|how| Settled { by, at, how })
     );
 }

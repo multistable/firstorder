@@ -179,7 +179,7 @@ fn queries(endpoint: &Endpoint) -> Vec<(String, String)> {
     each
 }
 
-/// Returns the bodies that the endpoint of `request` refuses, where it takes one, each with what is wrong with it. One that holds a NUL character is refused by a pool's endpoints alone, since the board keeps such a text, so none is a command's.
+/// Returns the bodies that the endpoint of `request` refuses, where it takes one, each with what is wrong with it. One that holds a NUL character is refused by a pool's endpoints and a turn host's alone, since the board keeps such a text, so none is a command's.
 fn bodies(request: &Asked) -> Vec<(&'static str, Length, String)> {
     let past = " ".repeat(LIMIT + 1);
     let mut each = vec![

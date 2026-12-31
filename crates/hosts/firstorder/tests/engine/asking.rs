@@ -19,28 +19,45 @@ pub(crate) const WAIT: Duration = Duration::from_secs(3);
 /// The id of the key that signs the tests' attempt tokens.
 pub(crate) const KEY: &str = "key-of-the-tests-of-a-claim-0123456789_ABCD";
 
-/// Keys that sign nothing, and take a signature by [`KEY`] whose bytes are each 1, which is the first that a test's claim is given, whatever it signs.
+/// Keys that sign as a test's first claim is signed, whatever is signed: by [`KEY`], with a signature whose bytes are each 1; and that take that signature by that key, and no other.
 #[derive(Clone)]
-pub(crate) struct Known(KeyId);
+pub(crate) struct Known {
+    /// The id of the key.
+    key: KeyId,
+    /// Whether it signs.
+    signs: bool,
+}
 
 impl Known {
     /// Returns the keys.
     pub(crate) fn new() -> Self {
-        Self(KeyId::read(KEY).unwrap())
+        Self {
+            key: KeyId::read(KEY).unwrap(),
+            signs: true,
+        }
+    }
+
+    /// Returns keys that take the same signature, and sign nothing.
+    pub(crate) fn unsigning() -> Self {
+        Self {
+            signs: false,
+            ..Self::new()
+        }
     }
 }
 
 impl Signatures for Known {
     fn signing_key(&self) -> &KeyId {
-        &self.0
+        &self.key
     }
 
     fn sign(&self, _: &[u8]) -> impl Future<Output = Result<Signature, Unsigned>> + Send {
-        ready(Err(Unsigned))
+        let made = Signature::new([1; 64]);
+        ready(self.signs.then_some(made).ok_or(Unsigned))
     }
 
     fn holds(&self, key: &KeyId, _: &[u8], signature: &Signature) -> bool {
-        *key == self.0 && *signature.bytes() == [1; 64]
+        *key == self.key && *signature.bytes() == [1; 64]
     }
 }
 

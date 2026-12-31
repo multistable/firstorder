@@ -7,6 +7,7 @@ use serde_json::json;
 use wire::Sample as _;
 use wire::board::Command;
 use wire::endpoints::{Asks, Endpoint, Shape, Takes, declared};
+use wire::flow::{EndCall, ReportCall};
 use wire::object::{PoolSpec, Write};
 
 use super::{CARD, OTHER, answer_text, by, pairs};
@@ -148,6 +149,15 @@ fn sample(shape: Shape) -> Option<String> {
         "pools.json" if shape.definition == "PoolWrite" => Write::<PoolSpec>::samples()
             .first()
             .map(|write| serde_json::to_string(write).unwrap()),
+        "turn-host.json" => match shape.definition {
+            "ReportCall" => ReportCall::samples()
+                .last()
+                .map(|report| serde_json::to_string(report).unwrap()),
+            "EndCall" => EndCall::samples()
+                .first()
+                .map(|end| serde_json::to_string(end).unwrap()),
+            _ => None,
+        },
         _ => None,
     }
 }

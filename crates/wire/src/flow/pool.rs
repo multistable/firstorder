@@ -199,7 +199,7 @@ impl HandedOrder {
     }
 }
 
-/// The token that a claim hands for one attempt, as it is written: any text but the empty one.
+/// The token that a claim hands for one attempt, or that the answer to a report gives anew, as it is written: any text but the empty one.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(try_from = "String")]
 #[schemars(transform = AttemptToken::not_empty)]

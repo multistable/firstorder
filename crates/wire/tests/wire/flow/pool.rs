@@ -20,7 +20,15 @@ fn through<T>(name: &str) -> Vec<(bool, bool)>
 where
     T: Sample + Serialize + DeserializeOwned + PartialEq + Debug,
 {
-    let defined = definition(&schema(POOL_RUNNER), name);
+    through_of::<T>(POOL_RUNNER, name)
+}
+
+/// Returns, for each sample of `T`, whether the definition `name` of `contract` admits it as written, and whether it reads back as it was.
+pub(super) fn through_of<T>(contract: &str, name: &str) -> Vec<(bool, bool)>
+where
+    T: Sample + Serialize + DeserializeOwned + PartialEq + Debug,
+{
+    let defined = definition(&schema(contract), name);
     T::samples()
         .iter()
         .map(|sample| {
@@ -97,7 +105,12 @@ fn what_the_other_calls_take_and_answer_goes_through_its_definition_and_back() {
 
 /// Returns, for each sample of an answer `T`, whether the definition `name` of the pool's contract admits it in the envelope that an endpoint writes, and whether it admits it bare.
 fn enveloped<T: Sample + Serialize>(name: &str) -> Vec<(bool, bool)> {
-    let defined = definition(&schema(POOL_RUNNER), name);
+    enveloped_of::<T>(POOL_RUNNER, name)
+}
+
+/// Returns, for each sample of an answer `T`, whether the definition `name` of `contract` admits it in the envelope that an endpoint writes, and whether it admits it bare.
+pub(super) fn enveloped_of<T: Sample + Serialize>(contract: &str, name: &str) -> Vec<(bool, bool)> {
+    let defined = definition(&schema(contract), name);
     T::samples()
         .into_iter()
         .map(|sample| {
