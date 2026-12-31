@@ -170,6 +170,26 @@ export type CardType = string;
 export type Role = string;
 
 /**
+ * Each value of `Role` that its contract knows.
+ */
+export const ROLE_VALUES = [
+  "intake",
+  "waiting_for_yes",
+  "waiting_to_start",
+  "working",
+  "needs_person",
+  "awaiting_signoff",
+  "landing",
+  "done",
+  "dropped",
+] as const;
+
+/**
+ * A value of `Role` that its contract knows.
+ */
+export type KnownRole = (typeof ROLE_VALUES)[number];
+
+/**
  * An instant, written in RFC 3339 and in UTC.
  */
 export type Time = string;

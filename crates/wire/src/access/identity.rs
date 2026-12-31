@@ -9,25 +9,25 @@ use serde::{Deserialize, Serialize};
 use crate::board::ActorId;
 use crate::sample::Sample;
 
-/// The payload of `identity.linked`: a member was bound to an identity, by which alone they sign in from then on.
+/// The payload of `identity.bound`: a member was bound to an identity, by which alone they sign in from then on.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct IdentityLinked {
+pub struct IdentityBound {
     /// The member, by their actor's id.
     pub member: ActorId,
     /// The issuer that knows them by the identity, by its name.
     pub issuer: String,
 }
 
-/// The payload of `identity.unlinked`: a member was unbound, and the identity that they were bound to signs nobody in until it is bound again.
+/// The payload of `identity.unbound`: a member was unbound, and the identity that they were bound to signs nobody in until it is bound again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-pub struct IdentityUnlinked {
+pub struct IdentityUnbound {
     /// The member, by their actor's id.
     pub member: ActorId,
     /// The issuer that knew them by the identity, by its name.
     pub issuer: String,
 }
 
-impl Sample for IdentityLinked {
+impl Sample for IdentityBound {
     fn samples() -> Vec<Self> {
         vec![Self {
             member: ActorId::numbered(4),
@@ -36,7 +36,7 @@ impl Sample for IdentityLinked {
     }
 }
 
-impl Sample for IdentityUnlinked {
+impl Sample for IdentityUnbound {
     fn samples() -> Vec<Self> {
         vec![Self {
             member: ActorId::numbered(4),

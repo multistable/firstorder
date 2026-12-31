@@ -22,6 +22,11 @@
 // part's, which it then declares nowhere, so such a contract fails, and says to remove it. So
 // does a reference within a contract to any part but its root or a definition, which the compiler
 // reads where the reference stands.
+//
+// A set that may grow is a text by its type, and its contract states the values that it knows, as
+// `x-known-values`. Where the set is a root or a definition, those stand beside its type, as
+// `ROLE_VALUES` and `KnownRole` beside `Role`. A set that a field states in place has no type of its
+// own for them to stand beside, so none is written.
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 
@@ -255,6 +260,24 @@ function merged(parts: [string, string][], root: string, types: Set<string>): Ma
   return kept;
 }
 
+/**
+ * Returns what is written beside the type of a set that may grow: the values that its contract knows, in
+ * the contract's order, as a constant and as a type; or nothing where the schema states none. The set's own
+ * type stays a text, since a value that only a newer program knows is one of the set too.
+ */
+function knownOf(name: string, schema: unknown): string[] {
+  const values: unknown = isSchema(schema) ? schema["x-known-values"] : undefined;
+  if (!isSchema(values)) {
+    return [];
+  }
+  const constant = `${name.replaceAll(/(?<=[a-z0-9])(?=[A-Z])/gu, "_").toUpperCase()}_VALUES`;
+  const lines = Object.keys(values).map((value) => `  ${JSON.stringify(value)},\n`);
+  return [
+    `/**\n * Each value of \`${name}\` that its contract knows.\n */\nexport const ${constant} = [\n${lines.join("")}] as const;`,
+    `/**\n * A value of \`${name}\` that its contract knows.\n */\nexport type Known${name} = (typeof ${constant})[number];`,
+  ];
+}
+
 /** Returns the header of a generated file, which names the contract that it is written from. */
 function banner(contract: string): string {
   return `// SPDX-License-Identifier: Apache-2.0
@@ -262,7 +285,7 @@ function banner(contract: string): string {
 //     ${COMMAND}`;
 }
 
-/** Returns the types that a schema states, as its generated file holds them: what it imports from other contracts, its root's type, and a type for each of its definitions, each once. */
+/** Returns the types that a schema states, as its generated file holds them: what it imports from other contracts, its root's type, and a type for each of its definitions, each once, and beside each of these what `knownOf` writes. */
 export async function written(schema: string, place: Place = HERE): Promise<string> {
   const raw: unknown = referenced(JSON.parse(await readFile(new URL(schema, place.root), "utf8")));
   if (!isSchema(raw)) {
@@ -305,7 +328,12 @@ export async function written(schema: string, place: Place = HERE): Promise<stri
   for (const { local } of imports.filter((one) => !one.local.includes("."))) {
     kept.delete(local);
   }
-  return `${[banner(schema), ...headed(taken), ...kept.values()].join("\n\n")}\n`;
+  const stated = new Map<string, unknown>(mine.map(([key, value]) => [named(key), value]));
+  if (!own) {
+    stated.set(rooted(raw, schema), raw);
+  }
+  const types = [...kept].flatMap(([type, text]) => [text].concat(knownOf(type, stated.get(type))));
+  return `${[banner(schema), ...headed(taken), ...types].join("\n\n")}\n`;
 }
 
 /** Returns whether the committed text, or none where the file does not exist, is not what its contract says now. */

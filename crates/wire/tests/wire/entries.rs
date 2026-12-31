@@ -70,8 +70,8 @@ const KINDS: &[&str] = &[
     "card.owner_set",
     "org.created",
     "policy.changed",
-    "identity.linked",
-    "identity.unlinked",
+    "identity.bound",
+    "identity.unbound",
     "effect.failed",
 ];
 

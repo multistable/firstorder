@@ -41,7 +41,7 @@ pub(crate) async fn keep(
     Ok(kept.rows_affected() == 1)
 }
 
-/// Takes away each request of the organisation `key` that has ended by the unit's time, whether or not a return used it.
+/// Takes away the requests of the organisation `key` that have ended by the unit's time, a hundred at the most, whether or not a return used them.
 ///
 /// # Errors
 ///
@@ -49,14 +49,18 @@ pub(crate) async fn keep(
 pub(crate) async fn take_ended(unit: &mut Transaction, key: &str) -> Result<(), Failure> {
     let now = unit.time().await.map_err(read)?;
     // A row that another unit holds is passed over, and goes the next time: so nobody who asks
-    // waits for a return, and two who ask at once never wait for one another.
+    // waits for a return, and two who ask at once never wait for one another. A hundred at a
+    // time takes away more than each asking brings, and nobody waits for all that a crowd left.
+    // They are chosen once, as an array: what `IN` is given may be run again for another row,
+    // and would then choose a hundred more.
     sqlx::query!(
-        "DELETE FROM sign_in_requests WHERE org = $1::text AND state IN (
+        "DELETE FROM sign_in_requests WHERE org = $1::text AND state = ANY (ARRAY (
             SELECT state FROM sign_in_requests
             WHERE org = $1::text AND asked <= timestamptz 'epoch'
                 + $2::bigint * interval '1 microsecond' - $3::bigint * interval '1 second'
+            LIMIT 100
             FOR UPDATE SKIP LOCKED
-        )",
+        ))",
         key,
         now,
         i64::from(Request::LASTS)

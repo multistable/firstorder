@@ -1182,6 +1182,7 @@ version = "0.1.0-alpha.1"
 dependencies = [
  "axum",
  "base64 0.23.1",
+ "firstorder-access-api",
  "firstorder-access-application",
  "firstorder-access-domain",
  "firstorder-access-infrastructure",
@@ -1229,6 +1230,20 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "uuid",
+]
+
+[[package]]
+name = "firstorder-access-api"
+version = "0.1.0-alpha.1"
+dependencies = [
+ "axum",
+ "firstorder-access-application",
+ "firstorder-access-domain",
+ "firstorder-http",
+ "firstorder-wire",
+ "serde",
+ "serde_json",
+ "tracing",
 ]
 
 [[package]]
@@ -1325,7 +1340,6 @@ dependencies = [
  "firstorder-board-application",
  "firstorder-http",
  "firstorder-wire",
- "percent-encoding",
  "serde",
  "serde_json",
 ]

@@ -61,6 +61,22 @@ export interface OnCard {
 export type Part = string;
 
 /**
+ * Each value of `Part` that its contract knows.
+ */
+export const PART_VALUES = [
+  "reporter",
+  "engineer",
+  "owner",
+  "creator",
+  "holder",
+] as const;
+
+/**
+ * A value of `Part` that its contract knows.
+ */
+export type KnownPart = (typeof PART_VALUES)[number];
+
+/**
  * A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later.
  */
 export type Seq = number;
