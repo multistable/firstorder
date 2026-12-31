@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Law 18: what the board makes of a policy: its judgement, that a policy names each board once, whose tests stand in `policy/boards.rs`, that whoever a tag names by an address is a person of it and that it declares `paused` and `quarantined`, whose tests stand in `policy/paused.rs` and `policy/quarantined.rs`; and the listing of the open cards whose tags in effect disagree under it.
+//! Law 18: what the board makes of a policy: its judgement, that a policy names each board once, whose tests stand in `policy/boards.rs`, that whoever a tag names by an address is a person of it, that it declares `paused` and `quarantined`, whose tests stand in `policy/paused.rs` and `policy/quarantined.rs`, and that no tag requires the check `proof`, whose test stands in `policy/proof.rs`; and the listing of the open cards whose tags in effect disagree under it.
 
 #[cfg(test)]
 mod boards;
 #[cfg(test)]
 mod paused;
+#[cfg(test)]
+mod proof;
 #[cfg(test)]
 mod quarantined;
 

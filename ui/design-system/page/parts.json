@@ -54,17 +54,6 @@
       ]
     },
     {
-      "heading": "stop: under a hinged guard",
-      "classes": [
-        "k-stop",
-        "k-stop-well",
-        "k-stop-button",
-        "k-stop-guard",
-        "k-stop--up",
-        "k-stop-hint"
-      ]
-    },
-    {
       "heading": "field",
       "classes": [
         "k-field",

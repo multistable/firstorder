@@ -65,6 +65,7 @@ const ENGINEER: &[Permission] = &[
     Permission::CardLink,
     Permission::CardAsk,
     Permission::CardCheck,
+    Permission::CardProof,
     Permission::CardRestart,
     Permission::CardAccept,
     Permission::CardDecline,

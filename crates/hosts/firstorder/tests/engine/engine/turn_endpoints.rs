@@ -40,7 +40,8 @@ impl Program {
         twisted: impl Fn(BoardStore) -> B + Clone + Send + Sync + 'static,
     ) -> Router {
         let database = self.both.empty.database().clone();
-        turn_endpoints(keys.clone(), move |organisation: &OrganisationId| {
+        let signatures = keys.clone();
+        let hosts = move |organisation: &OrganisationId| {
             let bound = bound_to(database.clone(), organisation);
             let board = BoardStore::new(bound.clone().fixed(micros(seconds)));
             TurnParts {
@@ -50,7 +51,8 @@ impl Program {
                 hosts: PostgresAttempts::new(bound),
                 signatures: keys.clone(),
             }
-        })
+        };
+        turn_endpoints(signatures, hosts, None)
     }
 
     /// Asks over HTTP, at the second after the last unit's, for the card of the attempt that `claim` hands, at its own address and by its own token; and returns the status and the JSON that it answers.

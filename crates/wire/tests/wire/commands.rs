@@ -36,6 +36,7 @@ const NAMES: &[&str] = &[
     "confirm-shown",
     "check",
     "waive",
+    "proof",
 ];
 
 /// Each command, with the kind of the event that it writes.
@@ -67,6 +68,7 @@ const WRITES: &[(&str, &str)] = &[
     ("confirm-shown", "ask.shown"),
     ("check", "check.set"),
     ("waive", "check.waived"),
+    ("proof", "proof.given"),
 ];
 
 /// Returns each sample command as it is written, as its name and its arguments.

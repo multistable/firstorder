@@ -153,10 +153,10 @@ pub(crate) async fn stood<T: Send + 'static>(
     asking: impl FnOnce(SocketAddr, &Receiver<Value>) -> T + Send + 'static,
 ) -> T {
     let (asked, said) = channel();
-    let endpoints = endpoints(move |organisation: &OrganisationId| Standing {
+    let calls = move |organisation: &OrganisationId| Standing {
         organisation: organisation.clone(),
         does: does.clone(),
         asked: asked.clone(),
-    });
-    served(endpoints, move |listen| asking(listen, &said)).await
+    };
+    served(endpoints(calls, None), move |listen| asking(listen, &said)).await
 }

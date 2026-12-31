@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! Every endpoint of the table, asked by the live tokens of another organisation than the one that its address names, one of each type: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`; and what each endpoint answers a request that it refuses for its form is in `form`.
+//! Every endpoint of the table, asked by the live tokens of another organisation than the one that its address names, one of each type: a census of `wire::endpoints`, so that an endpoint is held from the change that declares it. What the refusal is for a token that has ended or was made up, and for an organisation that never was, is in `organisations`; what each endpoint answers a request that it refuses for its form is in `form`; and what each answers a person who signed in from a browser is in `serve/sign_in/every.rs`.
 
 mod form;
 
@@ -9,7 +9,7 @@ use flow_application::LeaseNumber;
 use pg::TestDatabase;
 use serde_json::{Value, json};
 use wire::access::Permission;
-use wire::endpoints::{Asks, Endpoint, Shape, Takes, declared};
+use wire::endpoints::{Asks, Credential, Endpoint, Shape, Takes, declared};
 
 use super::runners;
 use crate::calls::table::{Asked, asked};
@@ -85,25 +85,30 @@ impl Tokens {
         }
     }
 
-    /// Returns them as an endpoint tells them apart that asks `asks` of its caller: the making of a pool, which alone asks `pool.manage`, takes a laptop's alone.
-    fn apart(&self, asks: Asks) -> Apart<'_> {
+    /// Returns them as an endpoint tells them apart that `opened_by` opens, as its row says.
+    fn apart(&self, opened_by: &[Credential]) -> Apart<'_> {
         let Self {
             laptop,
             pool,
             automation,
             attempt,
         } = self;
-        let (taken, untaken): (Vec<&str>, Vec<&str>) = match asks {
-            Asks::Permission(Permission::PoolManage) => {
-                (vec![laptop], vec![pool, automation, attempt])
-            }
-            Asks::Permission(_) | Asks::Connector => {
-                (vec![laptop, automation], vec![pool, attempt])
-            }
-            Asks::Pool => (vec![pool], vec![laptop, automation, attempt]),
-            Asks::Attempt => (vec![attempt], vec![laptop, pool, automation]),
+        let each = [
+            (Credential::Laptop, laptop.as_str()),
+            (Credential::Pool, pool),
+            (Credential::Automation, automation),
+            (Credential::Attempt, attempt),
+        ];
+        let of = |opens: bool| {
+            let each = each.iter();
+            each.filter(|(credential, _)| opened_by.contains(credential) == opens)
+                .map(|(_, token)| *token)
+                .collect()
         };
-        Apart { taken, untaken }
+        Apart {
+            taken: of(true),
+            untaken: of(false),
+        }
     }
 }
 
@@ -120,7 +125,7 @@ struct Answers {
 }
 
 /// Returns whether a request that takes `takes` was refused unread, as `code` says, the code of its refusal, or null where it was not refused: by one of [`UNREAD`]; or, where it writes an object, by `bad_ref`, which says that the address's id is none, where a command is answered so for what its arguments name.
-fn unread(takes: Takes, code: &Value) -> bool {
+pub(crate) fn unread(takes: Takes, code: &Value) -> bool {
     let of_its_id = match takes {
         Takes::Make(_) => code == "bad_ref",
         Takes::Nothing | Takes::Command(_) | Takes::Call(_) => false,
@@ -230,7 +235,7 @@ async fn a_live_token_of_another_organisation_is_refused_alike_at_every_endpoint
     let sent = |tokens: &Tokens, shown: fn(Apart<'_>) -> Vec<&str>| {
         let mut answers = Vec::new();
         for request in &requests {
-            for token in shown(tokens.apart(request.asks)) {
+            for token in shown(tokens.apart(request.opened_by)) {
                 answers.push((request, request.answered(listen, token)));
             }
         }
@@ -297,6 +302,11 @@ fn a_row_that_no_request_is_made_from_is_said() {
         Ok(Asked {
             name: "cards.reopen".to_owned(),
             asks: Asks::Permission(Permission::CardReopen),
+            opened_by: &[
+                Credential::Laptop,
+                Credential::Automation,
+                Credential::SignIn,
+            ],
             method: "POST".to_owned(),
             path: "/v1/orgs/local/cards/00000000-0000-4000-8000-000000000001/reopen".to_owned(),
             takes: row.takes,
@@ -309,6 +319,7 @@ fn a_row_that_no_request_is_made_from_is_said() {
         Ok(Asked {
             name: "pools.runner-return".to_owned(),
             asks: Asks::Pool,
+            opened_by: &[Credential::Pool],
             method: "POST".to_owned(),
             path: "/v1/orgs/local/pools/main/runner/return".to_owned(),
             takes: returning.takes,

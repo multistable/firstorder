@@ -4,33 +4,35 @@
 //! Each endpoint reads a request in one order, and the first step that the request breaks refuses it:
 //!
 //! 1. its path, whose parts are each text once its percent-encoding is read: [`unread`] answers one whose parts are not;
-//! 2. the token that it shows, which [`shown`] returns, by its text: that it is one of ours, of a type that the endpoint takes, and then that it is of the organisation that the path names;
-//! 3. a part of its path that decides whether the token opens the endpoint, as the id of a pool does, which the making of that pool reads here too, and as the card and the turn of a turn host's request do;
-//! 4. whose the token is, or, of a token that nothing keeps, whether it has ended, which is the first thing that a store is asked: where it did not say, a context whose caller is told what to send again refuses in its own words, and [`not_looked_up`] is the refusal of a context that has none of its own there;
+//! 2. the one credential that it shows, which [`shown`] returns, a token or a browser's sign-in, by its text: of a browser's, that the request comes from a page of the program's own; that the credential is one of ours, of a type that the endpoint takes; and then that it is of the organisation that the path names;
+//! 3. a part of its path that decides whether the credential opens the endpoint, as the id of a pool does, which the making of that pool reads here too, and as the card and the turn of a turn host's request do;
+//! 4. whose the credential is, or, of a token that nothing keeps, whether it has ended, which is the first thing that a store is asked: where it did not say, a context whose caller is told what to send again refuses in its own words, and [`not_looked_up`] is the refusal of a context that has none of its own there;
 //! 5. what the request asks: its command's name, its key, that it makes an object, by [`makes`], and what its query holds, by [`query`], which takes each name that the endpoint reads, a [`Named`], once at the most, and no other;
 //! 6. its body, by [`body`], which refuses unread one that states a length past the endpoint's own limit, and reads any other up to that limit, as its bytes came; and then as what the endpoint takes.
 //!
-//! Then the context does what is asked. A part of the path that names a thing of the organisation's, as a card or a tag, where it does not decide whether the token opens the endpoint, is no step of these: the use case reads it, after the body, beside what the store holds, so that its refusal comes last. The steps that no function here names are the context's own, and each `api` takes them in their place in this order. So nothing of a body is read, or asked for, of a caller whom the endpoint does not know, and such a caller learns nothing of what the organisation has.
+//! Then the context does what is asked. A part of the path that names a thing of the organisation's, as a card or a tag, where it does not decide whether the credential opens the endpoint, is no step of these: the use case reads it, after the body, beside what the store holds, so that its refusal comes last. The steps that no function here names are the context's own, and each `api` takes them in their place in this order. So nothing of a body is read, or asked for, of a caller whom the endpoint does not know, and such a caller learns nothing of what the organisation has.
 //!
 //! An endpoint is mounted by [`endpoint`], and its work ends in one of two ways, as its context chooses. Under [`whole`] it runs to its end though its caller goes, which is right where the same request sent again must be answered as the first was kept, or where a failure must be logged whoever is still there to be told. Under [`ended`] it ends with its caller, which is right where the caller's going may give the work up, as that of a call that waits.
 //!
-//! [`shown`] is the one place that reads a token from a request's headers, and [`Cookie`] the one that names, reads and writes a cookie of a person's browser, with the judgement of where such a request comes from, [`from_our_page`], beside it. The query of an address that another program wrote, as an issuer writes that of a return, is read by [`query_among`].
+//! [`shown`] is the one place that reads who calls from a request's headers, as one of the closed set [`Shown`], and refuses a request that shows two credentials: no endpoint reads a header for it, and each is told by whoever mounts it at which address browsers reach the program, if any do. [`Cookie`] is the one that names, reads and writes a cookie of a person's browser, with the judgement of where such a request comes from, [`from_our_page`], beside it, which a [`Browser`] asks of its request before it gives what it holds; [`signed_in_as_nobody`] gives the refusal of one that is no longer signed in, or is to another organisation, what its person does about it; and [`shows_nothing`] that of a request with no credential, which a browser that was signed out sends too. Where people sign in and out asks the two itself, since what it reads is no credential of a caller's. The query of an address that another program wrote, as an issuer writes that of a return, is read by [`query_among`].
 //!
-//! An answer is the envelope that every command answers, or lines, for a page of the feed. A refusal is a [`Stop`], whole with its fix, and is answered with the HTTP status of its class. A path or a method that no endpoint holds is answered by [`nowhere`].
+//! An answer is the envelope that every command answers, or lines, for a page of the feed. A refusal is a [`Stop`], whole with its fix, and is answered with the HTTP status of its class. A path or a method that no endpoint holds is answered by [`nowhere`]. An endpoint's answer to a request that shows a cookie is never stored, as [`unstored`] says, which [`endpoint`] sees to.
 //!
 //! A request that the program failed is answered as a [`bug`], by the failure's code and never by its sentence, and [`refused`] writes the one log line of it, at `error`: the organisation, the endpoint and the code. No other line is written here, and no line holds a header's value, a word of a body, or a text of the path but the id of an organisation, at any level.
 
 mod answer;
 mod browser;
+mod credential;
 mod mount;
 mod read;
 #[cfg(feature = "testing")]
 pub mod testing;
 
 pub use answer::{
-    Asked, ELSEWHERE, REPORT, Stop, answered, bug, lines, not_looked_up, nowhere, refused, unended,
-    unread,
+    Asked, ELSEWHERE, REPORT, Stop, answered, bug, lines, not_looked_up, nowhere, refused,
+    signed_in_as_nobody, unended, unread, unstored,
 };
 pub use browser::{Cookie, PublicAddress, from_our_page};
+pub use credential::{Browser, Shown, shown, shows_nothing};
 pub use mount::{ended, endpoint, whole};
-pub use read::{Named, body, decoded, filter, makes, query, query_among, shown};
+pub use read::{Named, body, decoded, filter, makes, query, query_among};
