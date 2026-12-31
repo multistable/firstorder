@@ -16,7 +16,7 @@ Stop, and the pause of the whole organisation, take two moves: the act opens one
 
 ### DS-KIT-002 An act the role does not hold is off, and says why
 
-It stays in its place, off, with its reason beneath it: "Your role, member, does not hold stop." The pause of the whole organisation and its Resume are drawn for an admin alone, since they stand on every page: whoever is none sees that the organisation is paused, by whom and since when.
+It stays in its place, off, with its reason beneath it: "Your role, member, does not hold stop." The pause of the whole organisation and its Resume are drawn for an admin alone, since they stand on every page: while it is paused, whoever is no admin sees the same line, without Resume.
 **Why:** a hidden act is a question; a reason is an answer (access's page).
 **Held by:** a reader, until the unit test `off-says-why`, over the permissions table.
 
@@ -41,7 +41,7 @@ The dial beside the tabs echoes the selected tab and is hidden from assistive te
 ### DS-KIT-006 Any other destructive act previews, then confirms
 
 A destructive act is one that no single act can undo: a restart, which loses what its session holds, and a decline of a plan, which closes its pieces at once. Such an act, other than Stop and the organisation's pause, and the close of a piece and the removal of a member, first shows what it will do, where it was pressed: one sentence, a box for a reason where one is taken, then the act in the red that a confirmation carries, which takes it, and Cancel; it has no key.
-**Why:** an act that ends work is seen before it is taken; a guard for every one of them would wear the guard out; and an act called irreversible that is not teaches a person to stop reading the word.
+**Why:** an act that ends work is seen before it is taken; and an act called irreversible that is not teaches a person to stop reading the word.
 **Held by:** a reader, until the end-to-end test `preview-then-confirm`.
 
 ### DS-KIT-007 An act shows at once as sending, then as confirmed
