@@ -18,7 +18,7 @@ const LAST = 3;
 export function Activity({ port, width, holding }: Drawn): ReactElement {
   const { piece, now, zone } = port;
   const { earlier } = holding.held;
-  const all = withNow(piece.activity, piece.standing, now);
+  const all = withNow(piece.activity, piece.standing);
   const last = width === "phone" ? all.slice(-LAST) : all;
   const entries = earlier ? all : last;
   const instants = listed(

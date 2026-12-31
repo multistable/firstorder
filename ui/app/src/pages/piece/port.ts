@@ -54,15 +54,19 @@ export interface Checklist {
   readonly all: number;
 }
 
-/** What an agent does now, in its own words, and since when. */
+/** What an agent does now, in its own words, which a report may have cut, and since when it does it: never when a report last said so. */
 export interface Doing {
   readonly says: string;
   readonly since: string;
 }
 
-/** What is told of an agent that runs: when its turn host last reported, by the server's clock, and what it does, where it said that. */
+/** What is told of an agent that runs, all of it from one answer of the server. */
 interface Runs {
-  readonly heard: string;
+  /** When its turn host last reported, by the server's clock, where a report came. A pool that is heard of says nothing of the agent, and is no report. */
+  readonly heard: string | undefined;
+  /** When the server gave that answer, by the same clock. The lamp is judged by this instant alone: the frame's `now` may be later, and of another clock. */
+  readonly asOf: string;
+  /** What it does, where it said that. */
   readonly does: Doing | undefined;
 }
 
@@ -74,8 +78,9 @@ interface Runs {
 export type Turn =
   /** A pool took it, and its agent is not heard to run yet. */
   | { readonly stands: "claimed"; readonly at: string }
-  | ({ readonly stands: "running" } & Runs)
-  /** It was asked to stop, and its agent runs until it does. */
+  /** Its agent runs. Of an attempt whose claim lapsed while its turn goes on, whoever fills the port gives the last instant at which it was heard of before it was asked to go, and none of its later reports. */
+  | ({ readonly stands: "running"; readonly heard: string } & Runs)
+  /** It was asked to stop. An agent that runs goes on until it does; one that was not heard to run yet has no `heard`. */
   | ({ readonly stands: "stopping"; readonly at: string } & Runs)
   /** What ran it was lost, and it waits for another try. */
   | { readonly stands: "lost"; readonly at: string };

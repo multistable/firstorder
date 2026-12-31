@@ -19,8 +19,9 @@ export function AtWork({
   readonly standing: Extract<Standing, { readonly kind: "working" }>;
   readonly port: PiecePort;
 }): ReactElement {
+  const { heard, now } = heardOf(turn);
   return (
-    <Underway heard={heardOf(turn)} now={port.now} says={saysOf(turn, port)}>
+    <Underway heard={heard} now={now} says={saysOf(turn, port.piece.activity, port)}>
       {checklist === undefined ? null : (
         <Checklist done={checklist.done} all={checklist.all} onPress={stay} />
       )}

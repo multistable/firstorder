@@ -47,8 +47,8 @@ Owns:
 - **reverts … its landing of …, by …**: what a revert's line says of the landing that it undid.
 - **trace (of a piece)**: its one timeline of events, over every session and turn. Another sense than a request's, which `crates/AGENTS.md` states.
 - **at work**: said of an agent, and of its piece, from when a pool took a turn of it until that turn ends or is lost for good.
-- **lamp**: the mark of an agent at work, half lit, blue and steady. It is lit while the agent's turn host reported less than two minutes ago by the server's clock, and says nothing else; one that is out is not drawn. The kit draws it, in its area `live`: another sense than a trace's Live.
-- **what the agent does now**: the words that its turn host last reported, said in the line under the title, and once among what happened. An agent's step is its note, board's word, which stays; these are gone with the turn.
+- **lamp**: the mark of an agent at work, half lit, blue and steady. It says one thing: that the agent's turn host reported less than two minutes ago, by the server's clock. It is judged as the page is drawn, and an open page keeps it until the piece is read again; one that is out is not drawn. The kit draws it, in its area `live`: another sense than a trace's Live.
+- **what the agent does now**: the words that its turn host last reported, or its newest note where that came later or holds them whole. It is said under the title, and once among what happened, only while the lamp is lit. A note, board's word, stays; words that no note says are gone with the turn.
 - **checklist**: the steps that an agent keeps of its work, said as so many of all done.
 - **Live, Back to live**: a trace kept at its end, and the press that goes back to it.
 - **calls, files changed so far**: what stands under an agent's note, and what stands at the head of a trace.
