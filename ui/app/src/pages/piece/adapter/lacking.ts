@@ -28,7 +28,7 @@ export interface Lacking {
   readonly evidence: readonly string[];
   /** When a comment, or an answer, reached the agent, by the comment's id or the ask's: no line says that it did. */
   readonly reached: (words: string) => string | undefined;
-  /** Finds pieces: no endpoint lists cards. */
+  /** Finds pieces: no endpoint finds one by its words. */
   readonly search: FramePort["search"];
   /** No command pauses a card. A pause is no tag, though the tag `paused` says that one was made. */
   readonly pause: () => Done;
