@@ -14,11 +14,11 @@ mod store;
 pub mod suite;
 mod turn_hosts;
 
-pub use attempts::{Attempts, NOT_THE_ATTEMPTS_ORGANISATIONS, OfferTo};
+pub use attempts::{Attempts, KeptOffer, NOT_THE_ATTEMPTS_ORGANISATIONS, OfferTo};
 pub use cell::Cell;
 pub use effects::{Effects, NOT_THE_EFFECTS_ORGANISATIONS};
 pub use failure::Failure;
 pub use place::{Place, Taken};
-pub use pools::{NOT_THE_POOLS_ORGANISATIONS, Pools};
+pub use pools::{ClaimedOrder, NOT_THE_POOLS_ORGANISATIONS, Pools};
 pub use store::{NOT_ITS_ORGANISATIONS, Store};
 pub use turn_hosts::TurnHosts;

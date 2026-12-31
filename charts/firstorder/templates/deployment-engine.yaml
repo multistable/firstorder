@@ -29,6 +29,9 @@ spec:
     spec:
       serviceAccountName: {{ include "firstorder.name" $engine }}
       {{- include "firstorder.pod" . | nindent 6 }}
+        # One line more of that `securityContext`, for a part that holds a key: the group that the
+        # files of its volumes are given to, which is its own, so that it may read them.
+        fsGroup: 65532
       {{- include "firstorder.spread" $engine | nindent 6 }}
       containers:
         - name: engine
@@ -37,6 +40,8 @@ spec:
             - serve
             - --part
             - engine
+            - --order-signing-key
+            - {{ printf "%s/order-signing-key.pem" (include "firstorder.secrets" .) }}
             {{- if .Values.engine.clientSecret }}
             - --client-secret
             - {{ printf "%s/client-secret" (include "firstorder.secrets" .) }}
@@ -49,11 +54,11 @@ spec:
           {{- end }}
           volumeMounts:
             {{- include "firstorder.database.mount" . | nindent 12 }}
-            {{- if .Values.engine.clientSecret }}
             {{- include "firstorder.secret.mount" . | nindent 12 }}
-            {{- end }}
       volumes:
         {{- include "firstorder.database.volume" . | nindent 8 }}
-        {{- with .Values.engine.clientSecret }}
-        {{- include "firstorder.secret.volume" (dict "ref" . "name" "client-secret") | nindent 8 }}
-        {{- end }}
+        # The key and the secret that the engine alone is given, as one volume.
+        {{- include "firstorder.secrets.volume" (list
+          (dict "ref" .Values.engine.orderSigningKey "name" "order-signing-key.pem")
+          (dict "ref" .Values.engine.clientSecret "name" "client-secret")
+        ) | nindent 8 }}

@@ -16,6 +16,7 @@ use crate::beat::{
     Beat, FailedTaking, FailedTry, NotAdvanced, NotWorked, Tried, Worked, beat_after,
 };
 use crate::holding::Unrenewed;
+use crate::looks::Looks;
 use crate::portion::Rotation;
 use crate::ticks::{Next, Ticks};
 
@@ -101,7 +102,7 @@ pub enum Told {
         /// The card.
         card: CardId,
     },
-    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them: told each time. The other organisations' portions went on, and the next beat tries again.
+    /// The organisation's portion of a beat failed, as given, before the engine advanced any card of it, or as it read the effects due after them, or the look there for the offers (of an attempt) that no engine signed did: told each time, but a look's where the read of which organisations have work then fails, which is told alone. The other organisations' portions and looks went on, and the next beat tries again.
     NotWorked {
         /// The organisation.
         organisation: OrganisationId,
@@ -133,6 +134,7 @@ pub async fn run<E: Engine>(
     let mut stop = pin!(stop);
     let mut mine = None;
     let mut failed_beats = 0;
+    let mut looks = Looks::default();
     let mut rest = None;
     let mut rotation = Rotation::default();
     let mut standing_by = false;
@@ -143,6 +145,7 @@ pub async fn run<E: Engine>(
             engine,
             &mut mine,
             &mut failed_beats,
+            &mut looks,
             &mut rest,
             &mut rotation,
         )

@@ -30,10 +30,12 @@ use super::{Both, MANY};
 /// A time, in seconds after the tests' epoch, that is after every time of a test: a card due at any time is due by it.
 const EVER: u32 = 1_000_000;
 
-/// A part of the beat that moves an accepted card: the three together hold each of the beat's calls once, so that a clause of every call is as many tests as it has parts, each inside its time.
+/// A part of the beat that moves an accepted card: the four together hold each of the beat's calls once, so that a clause of every call is as many tests as it has parts, each inside its time.
 #[derive(Clone, Copy, Debug)]
 enum Part {
-    /// From the beat's first call until the follow is kept: the lease held, the organisations with work read, their parts given and the log followed.
+    /// From the beat's first call until the end of its look for the offers (of an attempt) that no engine signed: the lease held, the places read, and the organisation, which has no such offer, looked in.
+    Look,
+    /// From there until the follow is kept: the organisations with work read, their parts given and the log followed.
     Follow,
     /// From there until the last unit before the advance is kept: the cards due read, and the policy in force.
     Due,
@@ -50,26 +52,28 @@ impl Moving {
         self.0[number - 1]
     }
 
-    /// Returns the numbers of the calls that keep three units: the follow's, the last before the advance, and the advance's. The one unit after it reads the time by which effects are due.
-    fn kept_units(&self) -> (usize, usize, usize) {
+    /// Returns the numbers of the calls that end four units: the look's, the follow's, the last before the advance, and the advance's. The one unit after it reads the time by which effects are due.
+    fn kept_units(&self) -> [usize; 4] {
         let finishes = self
             .0
             .iter()
             .zip(1..)
             .filter(|(call, _)| **call == "finish");
         let ends: Vec<usize> = finishes.map(|(_, number)| number).collect();
-        let [followed, .., read, moved, _] = ends[..] else {
-            panic!("the beat keeps fewer units than four: {:?}", self.0)
+        let [looked, followed, .., read, moved, _] = ends[..] else {
+            panic!("the beat keeps fewer units than five: {:?}", self.0)
         };
+        assert_eq!(self.name(looked - 1), "unsigned", "{:?}", self.0);
         assert_eq!(self.name(moved - 1), "keep_due", "{:?}", self.0);
-        (followed, read, moved)
+        [looked, followed, read, moved]
     }
 
     /// Returns the numbers of the calls of `part`.
     fn part(&self, part: Part) -> Range<usize> {
-        let (followed, read, _) = self.kept_units();
+        let [looked, followed, read, _] = self.kept_units();
         match part {
-            Part::Follow => 1..followed + 1,
+            Part::Look => 1..looked + 1,
+            Part::Follow => looked + 1..followed + 1,
             Part::Due => followed + 1..read + 1,
             Part::Advance => read + 1..self.0.len() + 1,
         }
@@ -77,7 +81,7 @@ impl Moving {
 
     /// Returns what is kept once the store has acted in the call `number`, and before the next: only the end of a unit keeps anything.
     fn kept_at(&self, number: usize) -> Kept {
-        let (followed, _, moved) = self.kept_units();
+        let [_, followed, _, moved] = self.kept_units();
         if number < followed {
             UNFOLLOWED
         } else if number < moved {
@@ -89,7 +93,7 @@ impl Moving {
 
     /// Returns what is kept once another engine has beaten after one that kept what it did up to the call `number`: the card moved, by the one engine or by the other, which then follows the move's line.
     fn kept_after_the_next(&self, number: usize) -> Kept {
-        let (_, _, moved) = self.kept_units();
+        let [.., moved] = self.kept_units();
         if number < moved { MOVED } else { FINISHED }
     }
 }
@@ -240,12 +244,15 @@ impl Both {
         calls
     }
 
-    /// Returns the calls of the beat that moves an accepted card, as an engine makes them at 10 s for a card made for it, which is then settled. Every such beat of a test makes the same, except that an engine with a lease renews it where this one claims one.
+    /// Returns the calls of the beat that moves an accepted card, as an engine makes them at 110 s for a card made for it, which is then settled. A beat at 10 s, for another card, comes before it: it gives the organisation the engine's place, without which no engine looks there. Every such beat of a test after it makes the same calls, except that an engine with a lease renews it where this one claims one.
     async fn moving(&mut self) -> Moving {
-        let card = self.yes(0).await;
-        let calls = self.works(None, &[10]).await;
-        assert_eq!(self.kept(card).await, MOVED, "{calls:?}");
-        self.settled().await;
+        let mut calls = Vec::new();
+        for start in [0, 100] {
+            let card = self.yes(start).await;
+            calls = self.works(None, &[start + 10]).await;
+            assert_eq!(self.kept(card).await, MOVED, "{calls:?}");
+            self.settled().await;
+        }
         Moving(calls)
     }
 

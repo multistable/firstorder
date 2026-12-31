@@ -99,6 +99,10 @@ impl Engine for Hanging {
         self.0.give_back(lease).await
     }
 
+    async fn organisations_followed(&self) -> Result<Vec<OrganisationId>, Failure> {
+        self.0.organisations_followed().await
+    }
+
     async fn organisations_with_work(
         &self,
         rest: Option<Time>,
@@ -206,7 +210,7 @@ async fn an_asking_that_never_comes_back_is_cut_by_the_tick() {
 
 /// An organisation in which a beat finished nothing begins no other beat before the tick: a beat would only meet the same again, and the loop would beat without rest. It holds back no other organisation, and what a beat put off is finished.
 ///
-/// Scenario: engines each loop until they have begun three beats, each of which finishes nothing in `acme`: it finds nothing there; it fails there; it leaves a card that another unit holds, fifty behind a busy head of the log, or one whose failure is not kept; an arrival of an unknown kind; or an effect that is due again before ten seconds, that met a busy head, or whose failure is not kept. In others, a card's failure is kept, an effect is due again in ten seconds, and `beta` has a card due beside the one that is held in `acme`.
+/// Scenario: engines each loop until they have begun three beats, each of which finishes nothing in `acme`: it finds nothing there, or nothing beside a look that fails; it fails there; it leaves a card that another unit holds, fifty behind a busy head of the log, or one whose failure is not kept; an arrival of an unknown kind; or an effect that is due again before ten seconds, that met a busy head, or whose failure is not kept. In others, a card's failure is kept, an effect is due again in ten seconds, a card is advanced after a look that fails, and `beta` has a card due beside the one that is held in `acme`.
 ///
 /// Expected behavior:
 /// - each engine that finished nothing beats at 0, 10 and 20 seconds, and no sooner;
@@ -215,8 +219,11 @@ async fn an_asking_that_never_comes_back_is_cut_by_the_tick() {
 async fn an_organisation_in_which_a_beat_finished_nothing_waits_for_the_tick() {
     let unknown = Ok(Taking::Unknown(ArrivalNumber::new(1).unwrap()));
     let again = |seconds| Ok(Performed::Again { at: at(seconds) });
+    let unlooked =
+        |engine: StandIn| engine.placed(&[acme()], &[Err(BUSY), Err(BUSY), Err(BUSY)], 0);
     let nothing = [
         holding(0),
+        unlooked(holding(0)),
         holding(0).shut_in(acme()),
         holding(1).passing_over(card(1)),
         holding(50).failing_with(card(1), Failure::HeadBusy),
@@ -230,6 +237,7 @@ async fn an_organisation_in_which_a_beat_finished_nothing_waits_for_the_tick() {
     let something = [
         holding(1).failing_at(card(1)),
         owing(1, &again(10)),
+        unlooked(holding(1)),
         StandIn::among(two).passing_over(card(1)),
     ];
 

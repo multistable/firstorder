@@ -78,6 +78,27 @@ impl Time {
                 .unwrap_or(Timestamp::MAX),
         )
     }
+
+    /// Returns the instant `seconds` whole seconds before this one, or the least instant that jiff holds where that one is before it, so that a rule names how long before a time something is due.
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// use firstorder_wire::Time;
+    /// use jiff::Timestamp;
+    ///
+    /// let last = Time::from(Timestamp::constant(1_797_667_200, 0));
+    /// assert_eq!(last.seconds_since(last.minus_seconds(10)), 10);
+    /// assert_eq!(Time::from(Timestamp::MIN).minus_seconds(10), Time::from(Timestamp::MIN));
+    /// ```
+    #[must_use]
+    pub fn minus_seconds(self, seconds: u32) -> Self {
+        Self(
+            self.0
+                .checked_sub(SignedDuration::from_secs(i64::from(seconds)))
+                .unwrap_or(Timestamp::MIN),
+        )
+    }
 }
 
 /// The text that its JSON holds, with no quotes, so that a log line writes an instant as an answer does.

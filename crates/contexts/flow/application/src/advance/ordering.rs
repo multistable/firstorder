@@ -14,8 +14,8 @@ use wire::object::Id;
 use wire::policy::Runner;
 use wire::{Open, Time};
 
-/// How long, in seconds, an attempt may be started from its work order once it is offered: a day.
-const STARTS_WITHIN_SECONDS: u32 = 86_400;
+/// How long, in seconds, an attempt may be started from its work order once the order is written: a day.
+pub(super) const STARTS_WITHIN_SECONDS: u32 = 86_400;
 
 /// An attempt to offer, as its work order says it.
 pub(super) struct Offered {

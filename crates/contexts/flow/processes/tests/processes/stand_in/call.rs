@@ -13,6 +13,10 @@ pub(crate) enum Call {
     Hold(Option<LeaseNumber>),
     /// `renew`, for the lease.
     Renew(LeaseNumber),
+    /// `organisations_followed`.
+    Places,
+    /// `make_unsigned_due`, for the lease.
+    Look(LeaseNumber),
     /// `organisations_with_work`.
     Working,
     /// `take`, for the lease.
@@ -43,8 +47,48 @@ impl Call {
         match self {
             Self::Hold(_) => true,
             Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
+            | Self::Untaken(_)
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Advance(_, _)
+            | Self::Keep(_, _)
+            | Self::Owed(_)
+            | Self::Perform(_, _)
+            | Self::Untried(_)
+            | Self::GiveBack(_) => false,
+        }
+    }
+
+    /// Returns whether the call is a `make_unsigned_due`.
+    pub(crate) const fn is_look(self) -> bool {
+        match self {
+            Self::Look(_) => true,
+            Self::Hold(_)
+            | Self::Renew(_)
+            | Self::Places
+            | Self::Working
+            | Self::Take(_)
+            | Self::Untaken(_)
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Advance(_, _)
+            | Self::Keep(_, _)
+            | Self::Owed(_)
+            | Self::Perform(_, _)
+            | Self::Untried(_)
+            | Self::GiveBack(_) => false,
+        }
+    }
+
+    /// Returns whether a beat makes the call before its portions: it holds or renews the lease, reads where to look, looks, or reads which organisations have work.
+    pub(crate) const fn is_before_portions(self) -> bool {
+        match self {
+            Self::Hold(_) | Self::Renew(_) | Self::Places | Self::Look(_) | Self::Working => true,
+            Self::Take(_)
             | Self::Untaken(_)
             | Self::Follow(_, _)
             | Self::Due(_)
@@ -63,6 +107,8 @@ impl Call {
             Self::Follow(_, _) => true,
             Self::Hold(_)
             | Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
             | Self::Untaken(_)
@@ -82,6 +128,8 @@ impl Call {
             Self::Advance(_, _) => true,
             Self::Hold(_)
             | Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
             | Self::Untaken(_)
@@ -101,6 +149,8 @@ impl Call {
             Self::GiveBack(_) => true,
             Self::Hold(_)
             | Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
             | Self::Untaken(_)
@@ -120,6 +170,8 @@ impl Call {
             Self::Keep(_, _) => true,
             Self::Hold(_)
             | Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
             | Self::Untaken(_)
@@ -139,6 +191,8 @@ impl Call {
             Self::Perform(_, card) => Some(card),
             Self::Hold(_)
             | Self::Renew(_)
+            | Self::Places
+            | Self::Look(_)
             | Self::Working
             | Self::Take(_)
             | Self::Untaken(_)

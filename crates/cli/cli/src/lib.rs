@@ -64,6 +64,8 @@ pub use policy::Judgements;
 pub use read::{DevRead, FORGE_TOKEN_VARIABLE};
 pub use refused::Refused;
 pub use replay::DevReplay;
-pub use serve::{IssuerGiven, ListenFlag, MAKES_SIGNING_KEY, Part, Serve, Serving};
+pub use serve::{
+    IssuerGiven, ListenFlag, MAKES_ORDER_SIGNING_KEY, MAKES_SIGNING_KEY, Part, Serve, Serving,
+};
 pub use serving::smoke::{Pace, Rested, Timer};
 pub use serving::up::{Start, UP};

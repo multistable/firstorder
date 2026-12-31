@@ -9,6 +9,10 @@ front:
   signingKey:
     secret: cell-one-front
     key: signing.pem
+engine:
+  orderSigningKey:
+    secret: cell-one-engine
+    key: orders.pem
 ingress:
   enabled: false
 network:

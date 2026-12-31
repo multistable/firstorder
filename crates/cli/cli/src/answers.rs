@@ -128,6 +128,7 @@ pub fn run(
 /// assert!(firstorder_cli::takes(&words("policy check policy")));
 /// assert!(!firstorder_cli::takes(&words("policy check")));
 /// assert!(firstorder_cli::takes(&words("serve --part front --listen 127.0.0.1:0 --signing-key key.pem")));
+/// assert!(firstorder_cli::takes(&words("serve --part engine --order-signing-key key.pem")));
 /// assert!(!firstorder_cli::takes(&words("serve --listen 127.0.0.1:0")));
 /// assert!(firstorder_cli::takes(&words("dev read multistable/firstorder#12")));
 /// assert!(!firstorder_cli::takes(&words("dev read")));

@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE attempts\n        SET runner = coalesce(runner, $6),\n            heard_at = timestamptz 'epoch' + $7::bigint * interval '1 second' + $8::bigint * interval '1 microsecond'\n        WHERE org = $1 AND (card, turn) = (\n            SELECT card, turn FROM attempts\n            WHERE org = $1 AND pool = $2 AND card = $3 AND turn = $4 AND attempt = $5\n            FOR UPDATE SKIP LOCKED\n        )\n        RETURNING work_order::text AS \"text!\", signed_by, signature",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "text!",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "signed_by",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attempts",
+            "name": "signed_by"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "signature",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attempts",
+            "name": "signature"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      true,
+      true
+    ]
+  },
+  "hash": "19e0b6695d3f44a881e466e5a6cc89c6b42184dbd50f88ddeb835f3efe4f38b6"
+}
