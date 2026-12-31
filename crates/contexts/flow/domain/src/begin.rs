@@ -8,7 +8,7 @@ use wire::{Open, Time};
 
 use crate::news::gathered;
 use crate::run::{Owed, Run};
-use crate::situation::{Decided, Gate, Situation};
+use crate::situation::{Decided, Gate, Reason, Situation};
 use crate::turn::{Ended, Turn};
 
 /// A turn to begin.
@@ -31,8 +31,8 @@ pub(crate) enum Due {
     Begin(Begin),
     /// Its news gathers until then, and then owes a turn.
     Gathering(Time),
-    /// It owes none.
-    Nothing,
+    /// It owes none, for this reason.
+    Nothing(Reason),
 }
 
 /// Returns the turn that the card of `run` and `situation` owes at `now`: the telling of a decline where one is owed; else, of the kind that its role gives, the first of a reopen, the turn that a stop ended, a first session and news that wakes.
@@ -45,8 +45,9 @@ pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
             occasion: Occasion::Declined,
         });
     }
-    let Some(kind) = kind_of(run, situation) else {
-        return Due::Nothing;
+    let kind = match kind_of(run, situation) {
+        Ok(kind) => kind,
+        Err(reason) => return Due::Nothing(reason),
     };
     let found = run
         .sessions
@@ -76,7 +77,7 @@ pub(crate) fn due(run: &Run, situation: &Situation, now: Time) -> Due {
             match gathered(&run.wakes, session.woken_through()) {
                 Some(at) if at <= now => begin(*number, Occasion::News),
                 Some(at) => Due::Gathering(at),
-                None => Due::Nothing,
+                None => Due::Nothing(Reason::NothingNew),
             }
         }
     }
@@ -123,18 +124,26 @@ pub(crate) fn declining<'a>(run: &'a Run, situation: &Situation) -> Option<(&'a 
     acted(run, ended).map(|kind| (ended, kind))
 }
 
-/// Returns the kind of the card's next turn, as its role gives it: none where the role gives none. Waiting to start gives what working gives, since a card waits to start until a pool claims its turn. Needs a person gives the kind that acted last, but a build only where working would give one.
-fn kind_of(run: &Run, situation: &Situation) -> Option<Kind> {
+/// Returns the kind of the card's next turn, as its role gives it. Waiting to start gives what working gives, since a card waits to start until a pool claims its turn. Needs a person gives the kind that acted last, but a build only where working would give one.
+///
+/// # Errors
+///
+/// The reason that the card owes no turn, where its role gives no kind.
+fn kind_of(run: &Run, situation: &Situation) -> Result<Kind, Reason> {
     match &situation.role {
-        Open::Known(Role::Intake | Role::WaitingForYes) => Some(Kind::Investigate),
-        Open::Known(Role::WaitingToStart | Role::Working | Role::Landing) => working(situation),
+        Open::Known(Role::Intake | Role::WaitingForYes) => Ok(Kind::Investigate),
+        Open::Known(Role::WaitingToStart | Role::Working | Role::Landing) => {
+            working(situation).ok_or(Reason::NoYes)
+        }
         Open::Known(Role::NeedsPerson) => settled(&run.turn)
             .and_then(|ended| acted(run, ended))
             .filter(|kind| match kind {
                 Kind::Build => working(situation) == Some(Kind::Build),
                 Kind::Investigate => true,
-            }),
-        Open::Known(Role::AwaitingSignoff | Role::Done | Role::Dropped) | Open::Unknown(_) => None,
+            })
+            .ok_or(Reason::NeedsAPerson),
+        Open::Known(Role::AwaitingSignoff) => Err(Reason::AwaitsSignoff),
+        Open::Known(Role::Done | Role::Dropped) | Open::Unknown(_) => Err(Reason::RoleGivesNoTurn),
     }
 }
 

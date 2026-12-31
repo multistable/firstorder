@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The table of steps: each row gives its step where it is the first that holds, and the step is a function of the run, the situation and the time.
 
+mod kept;
+mod reasons;
+
 use std::collections::BTreeMap;
 
-use firstorder_flow_domain::{Begin, Decided, Run, Session, Situation, Step, Wake, next_step};
+use firstorder_flow_domain::{Begin, Decided, Run, Session, Situation, Step, Wake};
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
@@ -11,8 +14,8 @@ use wire::board::{Holder, Role, Why};
 use wire::flow::{Ending, Occasion};
 
 use crate::fixtures::{
-    Log, at, attempt, begun, claimed, declined, ended, into, person, sample, seq, session,
-    situation, started, stopping, turn,
+    Log, at, attempt, begun, claimed, declined, ended, held, into, next_step, person, sample, seq,
+    session, situation, started, stopping, turn,
 };
 
 /// One case of the table: its name, its log, its situation, and the step that it expects.
@@ -25,10 +28,7 @@ fn turns_run() -> Vec<Case> {
         turn: turn(1),
         attempt: attempt(1),
     };
-    let held = Situation {
-        turns_held: true,
-        ..situation(Role::Working)
-    };
+    let held = held(situation(Role::Working));
     let telling = Log::default()
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed))
@@ -87,9 +87,8 @@ fn turns_settled() -> Vec<Case> {
         .program(started(1, 1, Kind::Investigate))
         .program(ended(1, 1, Ending::Completed));
     let held = |role, offered| Situation {
-        turns_held: true,
         offered,
-        ..situation(role)
+        ..held(situation(role))
     };
     vec![
         (
@@ -243,10 +242,6 @@ fn a_hold_of_turns_stops_a_closed_cards_telling_until_it_lifts() {
         .clone()
         .program(stopping(2, 1))
         .program(ended(2, 1, Ending::Stopped));
-    let held = |card: Situation| Situation {
-        turns_held: true,
-        ..card
-    };
     let wait = Step::Wait { until: None };
 
     assert_eq!(

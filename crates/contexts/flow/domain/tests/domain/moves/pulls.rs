@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The platform's moves that a held card's pulls call for, from the roles from which the board's table opens them, and the one move owed under each of law 10's two holders.
 
-use firstorder_flow_domain::{Begin, Situation, Step, next_step};
+use firstorder_flow_domain::{Begin, Situation, Step};
 use serde_json::json;
 use wire::Open;
 use wire::access::Kind;
@@ -10,8 +10,8 @@ use wire::flow::Occasion;
 
 use super::{Case, investigated, linked, moving, no, second, yes};
 use crate::fixtures::{
-    Log, at, duplicate, into, moved, person, platform, pull, sample, session, situation, turn,
-    unlinked,
+    Log, at, duplicate, into, moved, next_step, person, platform, pull, sample, session, situation,
+    turn, unlinked,
 };
 
 /// A line (of the log) takes the place of a move owed by a line of its own kind alone: the move that a yes, a no or a duplicate link calls for, and the move that a pull's opening calls for, are each kept until the card next moves, closes or opens again.
