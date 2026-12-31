@@ -157,9 +157,39 @@ export type AskId = string;
 export type Addressee = string;
 
 /**
+ * Each value of `Addressee` that its contract knows.
+ */
+export const ADDRESSEE_VALUES = [
+  "everyone",
+  "reporter",
+  "engineer",
+  "duplicate_reporters",
+] as const;
+
+/**
+ * A value of `Addressee` that its contract knows.
+ */
+export type KnownAddressee = (typeof ADDRESSEE_VALUES)[number];
+
+/**
  * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
  */
 export type AskKind = string;
+
+/**
+ * Each value of `AskKind` that its contract knows.
+ */
+export const ASK_KIND_VALUES = [
+  "question",
+  "acceptance",
+  "signoff",
+  "trial",
+] as const;
+
+/**
+ * A value of `AskKind` that its contract knows.
+ */
+export type KnownAskKind = (typeof ASK_KIND_VALUES)[number];
 
 /**
  * An instant, written in RFC 3339 and in UTC.
@@ -261,6 +291,19 @@ export interface UnreadableAsk {
  * Why the line that put an ask does not read, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `newer`: A newer program wrote it: that program, or a later one, reads it. `spoilt`: Its text is spoilt, so that no program reads an ask from it.
  */
 export type UnreadableWhy = string;
+
+/**
+ * Each value of `UnreadableWhy` that its contract knows.
+ */
+export const UNREADABLE_WHY_VALUES = [
+  "newer",
+  "spoilt",
+] as const;
+
+/**
+ * A value of `UnreadableWhy` that its contract knows.
+ */
+export type KnownUnreadableWhy = (typeof UNREADABLE_WHY_VALUES)[number];
 
 /**
  * A command that can be run next.

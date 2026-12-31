@@ -62,6 +62,23 @@ export interface Checked {
 export type PolicyFile = string;
 
 /**
+ * Each value of `PolicyFile` that its contract knows.
+ */
+export const POLICY_FILE_VALUES = [
+  "board.toml",
+  "people.toml",
+  "tags.toml",
+  "repositories.toml",
+  "limits.toml",
+  "settings.toml",
+] as const;
+
+/**
+ * A value of `PolicyFile` that its contract knows.
+ */
+export type KnownPolicyFile = (typeof POLICY_FILE_VALUES)[number];
+
+/**
  * An open card two of whose tags disagree under the policy, and every key that they disagree over.
  */
 export interface Disagreeing {
@@ -98,6 +115,22 @@ export type TagId = string;
  * A key of `tags.toml` that two tags of one card may disagree over, from a set that may grow: their group, or an effect that takes one value on a card. The cases stand in the order of the keys in the file. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `group`: Both are of one group, and a card carries one tag of a group at most. `route`: Each gives a route, and the two differ: in the lead, or in the cap. `type`: Each gives a type of card, and the two differ: in the type, or in its gate. `accept`: Each says who may accept the card, and the two differ. `runner`: Each says how the card's turns run, and the two differ.
  */
 export type Over = string;
+
+/**
+ * Each value of `Over` that its contract knows.
+ */
+export const OVER_VALUES = [
+  "group",
+  "route",
+  "type",
+  "accept",
+  "runner",
+] as const;
+
+/**
+ * A value of `Over` that its contract knows.
+ */
+export type KnownOver = (typeof OVER_VALUES)[number];
 
 /**
  * A command that can be run next.

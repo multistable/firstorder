@@ -143,6 +143,10 @@ GET /v1/orgs/{org}/turns/{card}/{turn}/order
 POST /v1/orgs/{org}/turns/{card}/{turn}/report
 POST /v1/orgs/{org}/turns/{card}/{turn}/end
 
+[a making that does not say that it makes]
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The request does not say that it makes an object and replaces none, as `If-None-Match: *` does, once and with no `If-Match`.","retryable":false},"fix":"Send the request with the header `If-None-Match: *` and with no `If-Match`: this endpoint makes an object of an id that none has, and replaces none.","next_actions":[]}
+PUT /v1/orgs/{org}/pools/{pool}
+
 [a query of another name]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The command's query holds a name that the endpoint does not read: it holds `expect` alone, at most once, with the revision of the card that the command expects.","retryable":false},"fix":"Send the command with no query, or with `?expect=<revision>`, a whole number from 1, as the card view shows the card's `revision`.","next_actions":[]}
 POST /v1/orgs/{org}/cards/{card}/{command}
@@ -155,6 +159,8 @@ GET /v1/orgs/{org}/tags
 GET /v1/orgs/{org}/cards
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query of the list of asks holds a name that the endpoint does not read: it holds `card`, with a card's id, `after`, with a line's number, and `limit`, with a whole number from 1 to 100, each at most once, and nothing else.","retryable":false},"fix":"Ask for the first page of the asks that wait for you with no query, or for every one that waits on a card with `?card=<id>`, the card's id and not its key; for the next page, with the same and `after=<seq>`, the `after` of the last; and for a page of fewer than 100, with `limit=<number>`.","next_actions":[]}
 GET /v1/orgs/{org}/asks
+422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The query holds a name that the endpoint does not read: it reads none, so no pool was made.","retryable":false},"fix":"Send the request with no query, and it makes the pool: nothing tells yet what a making would do, and makes none.","next_actions":[]}
+PUT /v1/orgs/{org}/pools/{pool}
 
 [a query that gives `expect` twice]
 422 Unprocessable Entity {"ok":false,"command":"WORD","error":{"code":"bad_request","class":"invalid","message":"The command's query gives `expect` more than once: it holds `expect` alone, at most once, with the revision of the card that the command expects.","retryable":false},"fix":"Send the command with no query, or with `?expect=<revision>`, a whole number from 1, as the card view shows the card's `revision`.","next_actions":[]}

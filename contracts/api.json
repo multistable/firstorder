@@ -2080,7 +2080,7 @@
     "/v1/orgs/{org}/pools/{pool}": {
       "put": {
         "operationId": "pools.make",
-        "description": "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
+        "description": "Makes a pool of the id that the path names, and the token by which its runner calls. This answer alone shows the token, which lasts 90 days: the program keeps its hash, and no endpoint gives it back. Where the organisation has a pool of that id already it is refused `already_exists`, and that pool and its token stay as they are. It reads no query, and is refused with one, so that no pool is made for whoever asks what a making would do. It takes a laptop's token alone: one of any other type, an automation's among them, is refused `not_signed_in`.",
         "security": [
           {
             "token": [
@@ -2094,6 +2094,9 @@
           },
           {
             "$ref": "#/components/parameters/pool"
+          },
+          {
+            "$ref": "#/components/parameters/if-none-match"
           }
         ],
         "requestBody": {
@@ -2102,7 +2105,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "pools.json#/$defs/PoolMake"
+                "$ref": "pools.json#/$defs/PoolWrite"
               }
             }
           }
@@ -2113,7 +2116,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "pools.json#/$defs/MakeAnswered"
+                  "$ref": "pools.json#/$defs/WriteAnswered"
                 }
               }
             }
@@ -2560,6 +2563,16 @@
           "minLength": 1,
           "maxLength": 255,
           "pattern": "^[!-~]*$"
+        }
+      },
+      "if-none-match": {
+        "name": "if-none-match",
+        "in": "header",
+        "required": true,
+        "description": "That there is no object of the id that the path names, as `*`: the request makes one, and is refused `already_exists` where there is one.",
+        "schema": {
+          "type": "string",
+          "const": "*"
         }
       },
       "expect": {

@@ -8,7 +8,7 @@ use wire::Sample as _;
 use wire::board::Command;
 use wire::endpoints::{Asks, Endpoint, Shape, Takes, declared};
 use wire::flow::{EndCall, ReportCall};
-use wire::object::PoolMake;
+use wire::object::{PoolSpec, Write};
 
 use super::{CARD, OTHER, answer_text, by, pairs};
 use crate::endpoints::runners;
@@ -46,9 +46,18 @@ pub(crate) struct Asked {
 impl Asked {
     /// Sends the request at `listen`, showing `token`, and returns the whole text that it answers, as [`answer_text`] does.
     pub(crate) fn answered(&self, listen: SocketAddr, token: &str) -> String {
-        let headers = by(token, self.key.as_deref());
+        let mut headers = by(token, self.key.as_deref());
+        headers.extend(making(self.takes));
         let (method, path) = (&self.method, &self.path);
         answer_text(listen, method, path, &pairs(&headers), &self.body)
+    }
+}
+
+/// Returns the header by which a request says that it makes an object, for an endpoint that takes a making, as `takes` says; none for any other.
+pub(crate) fn making(takes: Takes) -> Option<(&'static str, String)> {
+    match takes {
+        Takes::Make(_) => Some(("If-None-Match", "*".to_owned())),
+        Takes::Nothing | Takes::Command(_) | Takes::Call(_) => None,
     }
 }
 
@@ -88,7 +97,7 @@ fn asked_of(org: &str, endpoint: &Endpoint) -> Result<Asked, String> {
     let (key, body) = match endpoint.takes {
         Takes::Nothing => (None, String::new()),
         Takes::Command(shape) => (Some(name.clone()), body(shape)?),
-        Takes::Call(shape) | Takes::Write(shape) => (None, body(shape)?),
+        Takes::Call(shape) | Takes::Make(shape) => (None, body(shape)?),
     };
     let address = endpoint.address.to_string();
     let (method, _) = address.split_once(' ').unwrap();
@@ -138,9 +147,9 @@ fn sample(shape: Shape) -> Option<String> {
             .into_iter()
             .find(|(call, _)| format!("{call}call").eq_ignore_ascii_case(shape.definition))
             .map(|(_, body)| body),
-        "pools.json" if shape.definition == "PoolMake" => PoolMake::samples()
+        "pools.json" if shape.definition == "PoolWrite" => Write::<PoolSpec>::samples()
             .first()
-            .map(|make| serde_json::to_string(make).unwrap()),
+            .map(|write| serde_json::to_string(write).unwrap()),
         "turn-host.json" => match shape.definition {
             "ReportCall" => ReportCall::samples()
                 .last()

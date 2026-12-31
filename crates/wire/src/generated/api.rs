@@ -5,9 +5,9 @@ use serde_json::{Map, Value, json};
 
 use crate::Page;
 use crate::endpoints::{
-    AFTER, Answers, Asks, EXPECT, Endpoint, KEY, LIMIT, LINES, LONGEST_RUNNER, Method, OF_BOARD,
-    OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE, PAGE_LIMIT, Query, REFUSED, Shape,
-    Takes, declared,
+    ABSENT, AFTER, Answers, Asks, EXPECT, Endpoint, IF_NONE_MATCH, KEY, LIMIT, LINES,
+    LONGEST_RUNNER, Method, OF_BOARD, OF_CARD, OF_HOLDER, OF_OWNER, OF_ROLE, OF_TAG, OF_TYPE,
+    PAGE_LIMIT, Query, REFUSED, Shape, Takes, declared,
 };
 
 /// The version of the API, which its paths begin with. It is no release's: a document that named the release would change with each, though no endpoint did.
@@ -112,7 +112,8 @@ fn operation(endpoint: &Endpoint) -> Map<String, Value> {
         .collect();
     match endpoint.takes {
         Takes::Command(_) => names.push("key"),
-        Takes::Nothing | Takes::Call(_) | Takes::Write(_) => {}
+        Takes::Make(_) => names.push("if-none-match"),
+        Takes::Nothing | Takes::Call(_) => {}
     }
     names.extend(endpoint.query.iter().map(|name| match name {
         Query::Expect => "expect",
@@ -164,7 +165,7 @@ fn body(endpoint: &Endpoint) -> Option<Value> {
             };
             (shape, "What the call says", longest)
         }
-        Takes::Write(shape) => (shape, "What the caller writes of the object", String::new()),
+        Takes::Make(shape) => (shape, "What the caller writes of the object", String::new()),
     };
     Some(json!({
         "description": format!("{what}, in {LIMIT} bytes at most: a longer body is refused before it is read whole.{more}"),
@@ -221,6 +222,13 @@ fn parameters() -> Value {
             "required": true,
             "description": "The command's key, which the caller makes at random for each command: 1 to 255 visible ASCII characters. The same command sent again under it is answered as it was the first time, and writes nothing.",
             "schema": { "type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[!-~]*$" },
+        },
+        "if-none-match": {
+            "name": IF_NONE_MATCH,
+            "in": "header",
+            "required": true,
+            "description": "That there is no object of the id that the path names, as `*`: the request makes one, and is refused `already_exists` where there is one.",
+            "schema": { "type": "string", "const": ABSENT },
         },
         "expect": {
             "name": EXPECT,

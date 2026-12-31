@@ -16,14 +16,16 @@ mod older;
 #[cfg(test)]
 mod policy_changed;
 
+use std::collections::BTreeMap;
 use std::num::NonZeroU16;
 
 use firstorder_wire::Sample;
 use firstorder_wire::board::CardMoved;
 use firstorder_wire::log::{Entry, Event};
+use jsonschema::Validator;
 use serde_json::{Value, json};
 
-use crate::contracts::{EVENTS, admits, bare, definition, open_fields, schema};
+use crate::contracts::{EVENTS, admits, bare, definition, open_fields, schema, validator};
 
 /// The kinds of event that the brief of this crate declares, in its order.
 const KINDS: &[&str] = &[
@@ -81,6 +83,14 @@ pub(crate) fn written() -> Vec<Value> {
         .collect()
 }
 
+/// Returns the validator of an entry by `root`, and that of a payload by the definition of each of [`KINDS`]. A test that goes over every line takes them made once, since the making of one goes through the whole contract.
+fn validators(root: &Value) -> (Validator, BTreeMap<&'static str, Validator>) {
+    let payloads = KINDS
+        .iter()
+        .map(|&kind| (kind, validator(&definition(root, kind))));
+    (validator(root), payloads.collect())
+}
+
 /// Each sample entry is admitted by the schema, its payload by the definition of its kind, and it reads back as it was.
 ///
 /// Scenario: every sample entry, at least one of each kind, is written as JSON, held to the committed schema and to its kind's definition, and read again.
@@ -91,15 +101,15 @@ pub(crate) fn written() -> Vec<Value> {
 /// - read back, it is the sample.
 #[test]
 fn each_sample_entry_is_admitted_and_reads_back() {
-    let root = schema(EVENTS);
+    let (entries, payloads) = validators(&schema(EVENTS));
     let samples = Entry::samples();
     assert_ne!(samples.len(), 0);
 
     for (entry, line) in samples.iter().zip(written()) {
         let kind = line["kind"].as_str().unwrap();
 
-        assert!(admits(&root, &line), "{line}");
-        assert!(admits(&definition(&root, kind), &line["payload"]), "{line}");
+        assert!(entries.is_valid(&line), "{line}");
+        assert!(payloads[kind].is_valid(&line["payload"]), "{line}");
         assert_eq!(
             &serde_json::from_value::<Entry>(line.clone()).unwrap(),
             entry
@@ -165,6 +175,7 @@ fn a_kind_is_open_and_each_kind_has_its_own_payload() {
 #[test]
 fn each_shape_with_its_optional_fields_left_out_writes_none_of_them() {
     let root = schema(EVENTS);
+    let (entries, payloads) = validators(&root);
 
     for line in written() {
         let kind = line["kind"].as_str().unwrap();
@@ -176,8 +187,8 @@ fn each_shape_with_its_optional_fields_left_out_writes_none_of_them() {
 
         assert_eq!(serde_json::to_value(&read).unwrap(), event, "{kind}");
         assert_eq!(serde_json::to_value(&entry_read).unwrap(), entry, "{kind}");
-        assert!(admits(&definition(&root, kind), &payload), "{kind}");
-        assert!(admits(&root, &entry), "{kind}");
+        assert!(payloads[kind].is_valid(&payload), "{kind}");
+        assert!(entries.is_valid(&entry), "{kind}");
     }
 }
 
@@ -274,6 +285,7 @@ fn a_line_has_a_whole_spot_or_none() {
 #[test]
 fn a_reader_keeps_each_value_that_it_does_not_know() {
     let root = schema(EVENTS);
+    let (entries, payloads) = validators(&root);
     let mut planted = 0;
 
     for line in written() {
@@ -304,9 +316,9 @@ fn a_reader_keeps_each_value_that_it_does_not_know() {
             let read: Entry = serde_json::from_value(newer.clone()).unwrap();
             let held = |line: &Value| {
                 if in_payload {
-                    admits(&definition(&root, kind), &line["payload"])
+                    payloads[kind].is_valid(&line["payload"])
                 } else {
-                    admits(&root, line)
+                    entries.is_valid(line)
                 }
             };
 
