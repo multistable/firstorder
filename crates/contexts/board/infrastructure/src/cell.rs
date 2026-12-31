@@ -12,7 +12,7 @@ use crate::failures::{of, read};
 use crate::inbox;
 use crate::lines::head;
 
-/// The cell's side of the board's store on a Postgres database whose shape [`migrate`](crate::migrate) made: each call is a transaction of its own on the database, which is bound to no organisation, and writes nothing. The program runs it as the platform's database role, whose reads bound to none reach every organisation's by the row rule's read across organisations; the migrations' database role reaches them as the tables' owner, which no row rule binds.
+/// The cell's side of the board's store on a Postgres database whose shape [`migrate`](crate::migrate) made: each call is a transaction of its own on the database, which is bound to no organisation, and writes nothing. The engine runs it as the platform's database role, whose reads bound to none reach every organisation's by the row rule's read across organisations; `dev replay` reads the heads by it as the migrations' database role, the tables' owner, which no row rule binds.
 pub struct PostgresCell {
     /// The database, bound to no organisation, whose connections its transactions take.
     database: Database,
@@ -50,7 +50,8 @@ impl Cell for PostgresCell {
         rows.into_iter()
             .map(|row| {
                 let id = id(&row.org)?;
-                Ok((id, head(row.seq)?))
+                let head = head(row.seq).map_err(|_| numberless("head", &id, row.seq, "line"))?;
+                Ok((id, head))
             })
             .collect()
     }
@@ -64,7 +65,12 @@ impl Cell for PostgresCell {
             .map_err(|error| of(&error))?;
         reading.finish().await.map_err(read)?;
         rows.into_iter()
-            .map(|row| Ok((id(&row.org)?, inbox::number(row.number)?)))
+            .map(|row| {
+                let id = id(&row.org)?;
+                let newest = inbox::number(row.number)
+                    .map_err(|_| numberless("newest arrival", &id, row.number, "arrival"))?;
+                Ok((id, newest))
+            })
             .collect()
     }
 }
@@ -72,4 +78,11 @@ impl Cell for PostgresCell {
 /// Reads an organisation's id from its column.
 fn id(org: &str) -> Result<OrganisationId, Failure> {
     OrganisationId::from_str(org).map_err(|refusal| Failure::Corrupt(refusal.to_string()))
+}
+
+/// Returns the failure of a read of every organisation's numbers by one that is none of its sort: `number`, which its row keeps as `which` of the organisation `id`, and which is the number of no `what`. It names the organisation, since the one row fails the read of them all.
+fn numberless(which: &str, id: &OrganisationId, number: i64, what: &str) -> Failure {
+    Failure::Corrupt(format!(
+        "The {which} of the organisation `{id}`, {number}, is no {what}'s number."
+    ))
 }

@@ -39,7 +39,7 @@ pub use board_domain::{
 };
 pub use board_ports::{
     Arrival, ArrivalKind, ArrivalNumber, Busy, Cell, Failure, Fed, Followed, Inbox, KeptArrival,
-    Locking, Read, Replay, Store, TraceContext,
+    Locking, Read, Replay, Store, TraceContext, Unread, UnreadLine,
 };
 pub use caller::{SignedIn, bearer, caller, token_at};
 pub use commit::{Addressed, Sender, Sent, commit};

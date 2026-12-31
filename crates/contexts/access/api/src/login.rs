@@ -8,7 +8,7 @@ use access_domain::sign_in;
 use axum::extract::Request;
 use axum::http::header::SET_COOKIE;
 use axum::response::Response;
-use firstorder_http::{Cookie, Named, Stop, answered, body, from_our_page, query};
+use firstorder_http::{Asked, Cookie, Named, Stop, answered, body, from_our_page, query};
 use serde::{Deserialize, Serialize};
 use wire::Code;
 use wire::access::OrganisationId;
@@ -86,6 +86,11 @@ where
     B: Browsers,
     M: Fn(&OrganisationId) -> B + Send + Sync,
 {
+    let asked = Asked::new(
+        &BEGIN_BY_CODE_AT.to_string(),
+        BEGIN_BY_CODE_AT,
+        request.uri(),
+    );
     let (head, sent) = request.into_parts();
     from_our_page(&head.headers, &parts.signs_in.public)?;
     let sent = body(&head.headers, sent, LIMIT).await?;
@@ -100,7 +105,7 @@ where
     let (address, secret) = begun.map_err(|why| why.stop(organisation.as_ref()))?;
     let cookie = Cookie::Request.given(secret.written(), sign_in::Request::LASTS)?;
     let address = address.written();
-    let mut answer = answered(&BEGIN_BY_CODE_AT.to_string(), Begun { address })?;
+    let mut answer = answered(&asked, Begun { address })?;
     answer.headers_mut().append(SET_COOKIE, cookie);
     Ok(answer)
 }

@@ -9,7 +9,7 @@ use std::num::NonZeroU16;
 
 use access_application::{Grants, Target};
 use board_domain::{Ask, Card, Comment, Gate, Settled, Standing};
-use board_ports::{Read, Store};
+use board_ports::{Failure, Read, Store};
 use hidden_text::hides;
 use wire::access::Permission;
 use wire::board::{self as published, ActorId, Addressee, CardId, CardKey, CardView, CommentId};
@@ -26,22 +26,20 @@ use crate::lookups;
 pub use feed::feed;
 pub use listed::{CardsAsked, list_cards};
 
-/// Returns the card that `named` names, by its id or its key, as the store reads it outside any unit, under `judging`, for a request that does `doing`; none where no card has it.
+/// Returns the card that `named` names, by its id or its key, as the store reads it outside any unit, under `judging`, or the store's failure; none where no card has it.
 ///
 /// # Errors
 ///
-/// `bad_ref` where `named` is neither an id nor a key; and `busy` or `bug` where the store failed, in the words of `doing`.
+/// `bad_ref` where `named` is neither an id nor a key.
 async fn found<S: Store>(
     store: &S,
     judging: &Judging,
     named: &str,
-    doing: Doing,
-) -> Result<Option<Read>, Box<Refusal>> {
-    let failed = |failure| met(failure, doing);
+) -> Result<Result<Option<Read>, Failure>, Box<Refusal>> {
     if let Ok(id) = named.parse::<CardId>() {
-        store.read_card(id).await.map_err(failed)
+        Ok(store.read_card(id).await)
     } else if let Ok(key) = named.parse::<CardKey>() {
-        lookups::card(store, judging, &key).await.map_err(failed)
+        Ok(lookups::card(store, judging, &key).await)
     } else {
         Err(Box::new(Refusal::new(
             Code::BadRef,
@@ -78,7 +76,7 @@ pub async fn card_addressed<S: Store, A: Grants<S::Unit>>(
         return Ok(Addressed::Id(id));
     }
     let failed = |failure| met(failure, Doing::Sending);
-    let read = found(store, judging, named, Doing::Sending).await?;
+    let read = found(store, judging, named).await?.map_err(failed)?;
     let card = match &read {
         None => None,
         Some(Read::Card(card)) => Some(card.id),
@@ -114,7 +112,7 @@ const fn asking<'a>(judging: &'a Judging, sender: &Sender<'a>) -> Asking<'a> {
 ///
 /// # Errors
 ///
-/// `bad_ref` where `named` is neither an id nor a key; `no_card` where no card has it, and where `sender` may not read the card that has it; `newer_card` where they may, and the card holds a line that a newer program wrote; and `busy` or `bug` where a store failed, as a read is answered, or where the policy does not state the card's board, since each card's board was stated when it was created.
+/// `bad_ref` where `named` is neither an id nor a key; `no_card` where no card has it, and where `sender` may not read the card that has it; `newer_card` where they may, and the card holds a line that a newer program wrote; `bug` where they may, and a line of it does not read; and `busy` or `bug` where a store failed, as a read is answered, or where the policy does not state the card's board, since each card's board was stated when it was created.
 pub async fn view<S: Store, A: Grants<S::Unit>>(
     store: &S,
     access: &A,
@@ -122,26 +120,40 @@ pub async fn view<S: Store, A: Grants<S::Unit>>(
     sender: &Sender<'_>,
     named: &str,
 ) -> Result<CardView, Box<Refusal>> {
-    let Some(read) = found(store, judging, named, Doing::Reading).await? else {
-        return Err(nameless(named));
-    };
     let asking = asking(judging, sender);
+    let by_id = named.parse::<CardId>().ok();
+    let (read, target) = match found(store, judging, named).await? {
+        Ok(Some(read)) => {
+            let target = asking.card(&read, by_id);
+            (Ok(read), target)
+        }
+        Ok(None) => return Err(nameless(named)),
+        Err(Failure::Unread(unread)) => {
+            // Where the card's row keeps no board's id, nobody can say who reads the card.
+            let Some(board) = &unread.board else {
+                return Err(nameless(named));
+            };
+            let target = asking.unfolded(board, by_id);
+            (Err(unread), target)
+        }
+        Err(failure) => return Err(met(failure, Doing::Reading)),
+    };
     let failed = |failure| met(access_failed(failure), Doing::Reading);
     let unit = store
         .begin()
         .await
         .map_err(|failure| met(failure, Doing::Reading))?;
-    let by_id = named.parse::<CardId>().ok();
     let (unit, judged) = asking
-        .reads(access, unit, &read, by_id)
+        .holds(access, unit, Permission::CardRead, target)
         .await
         .map_err(failed)?;
     if judged.is_err() {
         return Err(nameless(named));
     }
     let card = match read {
-        Read::Card(card) => *card,
-        Read::Newer { board: _, kind, v } => return Err(newer_card(named, &kind, v)),
+        Ok(Read::Card(card)) => *card,
+        Ok(Read::Newer { board: _, kind, v }) => return Err(newer_card(named, &kind, v)),
+        Err(unread) => return Err(met(Failure::Unread(unread), Doing::Reading)),
     };
     let mut reader = Reader {
         actor: *sender.caller.actor(),

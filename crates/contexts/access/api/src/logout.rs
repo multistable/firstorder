@@ -7,7 +7,7 @@ use access_application::{Browsers, SignInSecret};
 use axum::extract::Request;
 use axum::http::header::SET_COOKIE;
 use axum::response::Response;
-use firstorder_http::{Cookie, Stop, answered, from_our_page};
+use firstorder_http::{Asked, Cookie, Stop, answered, from_our_page};
 use serde::Serialize;
 use wire::access::OrganisationId;
 
@@ -32,6 +32,7 @@ where
     B: Browsers,
     M: Fn(&OrganisationId) -> B + Send + Sync,
 {
+    let asked = Asked::new(&LOGOUT_AT.to_string(), LOGOUT_AT, request.uri());
     from_our_page(request.headers(), &parts.signs_in.public)?;
     let shown = Cookie::SignIn.shown(request.headers());
     let held = shown.and_then(|text| SignInSecret::read_beside(text).ok());
@@ -39,7 +40,7 @@ where
         let ended = (parts.browsers)(&organisation).sign_out(&secret).await;
         ended.map_err(|failure| not_signed_out(&failure))?;
     }
-    let mut answer = answered(&LOGOUT_AT.to_string(), SignedOut {})?;
+    let mut answer = answered(&asked, SignedOut {})?;
     let gone = Cookie::SignIn.taken_back()?;
     answer.headers_mut().append(SET_COOKIE, gone);
     Ok(answer)

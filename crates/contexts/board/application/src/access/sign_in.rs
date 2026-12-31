@@ -5,7 +5,7 @@ use access_application::{
     Asked, Browsers, Claims, Draws, Expected, InvitationCode, KeptSignIn, NotReturned, NotSignedIn,
     Return, Returned, SignInSecret, SignIns, admitted, ask, returned, sign_out,
 };
-use board_ports::{Failure, Line, Store};
+use board_ports::{Failure, Line, Store, Unread};
 use wire::access::{IdentityLinked, OrganisationId};
 use wire::board::Via;
 use wire::log::Event;
@@ -108,7 +108,7 @@ fn board_failed(failure: Failure) -> access_application::Failure {
         Failure::Busy(_) | Failure::Raced => access_application::Failure::Busy,
         Failure::Lost => access_application::Failure::Lost,
         Failure::Misused(sentence) => access_application::Failure::Misused(sentence),
-        Failure::Unread(sentence) | Failure::Corrupt(sentence) => {
+        Failure::Unread(Unread { board: _, sentence }) | Failure::Corrupt(sentence) => {
             access_application::Failure::Corrupt(sentence)
         }
     }

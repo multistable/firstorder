@@ -12,6 +12,8 @@
 //!
 //! Then the context does what is asked. A part of the path that names a thing of the organisation's, as a card or a tag, where it does not decide whether the token opens the endpoint, is no step of these: the use case reads it, after the body, beside what the store holds, so that its refusal comes last. The steps that no function here names are the context's own, and each `api` takes them in their place in this order. So nothing of a body is read, or asked for, of a caller whom the endpoint does not know, and such a caller learns nothing of what the organisation has.
 //!
+//! An endpoint is mounted by [`endpoint`], and its work ends in one of two ways, as its context chooses. Under [`whole`] it runs to its end though its caller goes, which is right where the same request sent again must be answered as the first was kept, or where a failure must be logged whoever is still there to be told. Under [`ended`] it ends with its caller, which is right where the caller's going may give the work up, as that of a call that waits.
+//!
 //! [`shown`] is the one place that reads a token from a request's headers, and [`Cookie`] the one that names, reads and writes a cookie of a person's browser, with the judgement of where such a request comes from, [`from_our_page`], beside it. The query of an address that another program wrote, as an issuer writes that of a return, is read by [`query_among`].
 //!
 //! An answer is the envelope that every command answers, or lines, for a page of the feed. A refusal is a [`Stop`], whole with its fix, and is answered with the HTTP status of its class. A path or a method that no endpoint holds is answered by [`nowhere`].
@@ -20,6 +22,7 @@
 
 mod answer;
 mod browser;
+mod mount;
 mod read;
 #[cfg(feature = "testing")]
 pub mod testing;
@@ -29,4 +32,5 @@ pub use answer::{
     unread,
 };
 pub use browser::{Cookie, PublicAddress, from_our_page};
+pub use mount::{ended, endpoint, whole};
 pub use read::{Named, body, decoded, filter, query, query_among, shown};
