@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turn hosts' side of the store: the one attempt that a turn host runs, held as it is while a request of its is judged, the work order that it was handed, and what it reports, in a unit of the board's store.
+//! The turn hosts' side of the store: the one attempt that a turn host runs, held as it is while a request of its is judged, and what it reports, in a unit of the board's store.
 
 use std::future::Future;
 
 use flow_domain::KeptAttempt;
 use wire::Time;
-use wire::flow::{AttemptRef, HandedOrder, ReportCall};
+use wire::flow::{AttemptRef, ReportCall};
 
 use crate::Failure;
 
@@ -54,15 +54,4 @@ pub trait TurnHosts: Send + Sync {
         report: &ReportCall,
         at: Time,
     ) -> impl Future<Output = Result<Self::Unit, Failure>> + Send;
-
-    /// Returns the work order of `attempt`, which the unit shares: the one that a claim of it hands, whole as it was offered.
-    ///
-    /// # Errors
-    ///
-    /// [`Failure::Misused`] where the unit has not shared `attempt`, or the store keeps none of its number; [`Failure::Corrupt`] where the order does not read as an object; [`Failure::Busy`] or [`Failure::Lost`] as anywhere.
-    fn work_order(
-        &self,
-        unit: Self::Unit,
-        attempt: AttemptRef,
-    ) -> impl Future<Output = Result<(Self::Unit, HandedOrder), Failure>> + Send;
 }

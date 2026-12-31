@@ -127,6 +127,17 @@ impl Store for PostgresStore {
         runs::keep(unit, org, card, due).await
     }
 
+    async fn await_pool(
+        &self,
+        unit: Transaction,
+        card: CardId,
+        at: Time,
+        due: Option<Time>,
+    ) -> Result<Transaction, Failure> {
+        let org = self.ours(&unit)?;
+        runs::await_pool(unit, org, card, at, due).await
+    }
+
     async fn failing_since(
         &self,
         unit: Transaction,

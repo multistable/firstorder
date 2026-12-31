@@ -20,10 +20,12 @@ base64.workspace = true
 board-application.workspace = true
 flow-domain.workspace = true
 flow-ports.workspace = true
+# What a turn is told holds none.
+hidden-text.workspace = true
 landing-application.workspace = true
-# What an attempt token says, and the field of a work order that it takes.
+# What an attempt token says, the field of a work order that it takes, and what a turn is told, as it is written.
 serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
-# The bodies of an attempt's arrivals, written and read as JSON.
+# The bodies of an attempt's arrivals, written and read as JSON, and what a turn is told.
 serde_json.workspace = true
 # The one log line of a `return` that names no claim of its pool's.
 tracing.workspace = true

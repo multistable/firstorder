@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The store on Postgres, held to each clause of its port's suite, each on a fresh database of the flow's shape; those of the effects stand in `effects`.
+//! The store on Postgres, held to each clause of its port's suite, each on a fresh database of the flow's shape; those of the effects stand in `effects`, and that of the cards that wait for a pool in `pool`.
 
 mod effects;
+mod pool;
 
 use flow_ports::suite;
 
@@ -262,7 +263,7 @@ async fn a_due_time_kept_clears_since_when_the_card_failed() {
     empty.remove().await.unwrap();
 }
 
-/// The cards due by a time are those whose due time is that time or earlier, the earliest first and, among those due at one time, by ascending id, as many as the limit allows; a card due at no time is never among them.
+/// The cards due by a time are those whose due time is that time or earlier, the earliest first and, among those due at one time, by ascending id, as many as the limit allows; a card due at no time is among them only where it waited for the pool that its organisation has now.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape.
 ///

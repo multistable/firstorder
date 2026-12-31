@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The list of the characters that hide text, held to the characters that the crate's hub names.
 
-use firstorder_hidden_text::hides;
+use firstorder_hidden_text::{hides, without};
 
 /// The characters that hide text are those that the hub names, and no other character of Unicode is one.
 ///
@@ -63,5 +63,33 @@ fn a_text_hides_something_wherever_such_a_character_stands() {
         "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467} \u{2764}\u{fe0f}",
     ] {
         assert!(!hides(text), "{text:?}");
+    }
+}
+
+/// A text without its hidden text holds every other character as it stood, in its order, and nothing where it held no other.
+///
+/// Scenario: every character of Unicode is left out of a text that is that character alone, where it hides text; then a word that holds a tag character at its beginning, an override in its middle and a byte-order mark at its end, a tag character alone, and a family of emoji held together by joiners are each given without their hidden text.
+///
+/// Expected behavior:
+/// - each character is left out where it hides text, and stands where it does not;
+/// - the word stands alone, and nothing stands of the tag character;
+/// - the family stands as it was.
+#[test]
+fn a_text_without_its_hidden_text_holds_every_other_character() {
+    let left_otherwise = ('\0'..=char::MAX).find(|letter| {
+        let alone = letter.to_string();
+        without(&alone) != if hides(&alone) { "" } else { &alone }
+    });
+
+    assert_eq!(left_otherwise, None);
+    for (text, left) in [
+        ("\u{e0041}wo\u{202e}rd\u{feff}", "word"),
+        ("\u{e0041}", ""),
+        (
+            "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
+            "\u{1f468}\u{200d}\u{1f469}\u{200d}\u{1f467}",
+        ),
+    ] {
+        assert_eq!(without(text), left);
     }
 }

@@ -2462,10 +2462,10 @@
         }
       }
     },
-    "/v1/orgs/{org}/turns/{card}/{turn}/order": {
+    "/v1/orgs/{org}/turns/{card}/{turn}/card": {
       "get": {
-        "operationId": "turns.order",
-        "description": "Answers the work order of the attempt whose token the request shows, whole, as the attempt's claim handed it, as often as it is asked while the attempt is live. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone. The attempt's turn host alone calls it, with the attempt's token, and it asks no permission.",
+        "operationId": "turns.card",
+        "description": "Answers the card that the turn works on, as the turn may read it, with the people whom it names and the number of its last line, as often as it is asked while the attempt whose token the request shows is live. Private words for somebody else are left out. Every text is told without the characters that hide text, by the one list that the crate `hidden-text` holds: a character that shows nothing and is not on it is told as it stands. The title, the body, a comment and an ask, with what settled it, each stand beside a mark where the text held some as it was given; any other text has no mark. It keeps nothing. It is refused `not_live` once the program asked the attempt to go, or holds that its claim lapsed, or that it is gone. The attempt's turn host alone calls it, with the attempt's token, and it asks no permission.",
         "security": [
           {
             "attempt": []
@@ -2488,7 +2488,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "turn-host.json#/$defs/OrderAnswered"
+                  "$ref": "turn-host.json#/$defs/CardAnswered"
                 }
               }
             }

@@ -4,20 +4,22 @@
 use std::future::Future;
 use std::num::NonZeroU16;
 
-use firstorder_flow_infrastructure::{Fleet, HISTORY, PostgresFleet, migrate};
+use firstorder_flow_infrastructure::{Fleet, HISTORY, PostgresFleet, PostgresPools, migrate};
 use flow_domain::LeaseNumber;
-use flow_ports::suite::{ORGANISATION, Stores, at};
-use flow_ports::{Cell, Effects, Failure, Store};
+use flow_ports::suite::{ORGANISATION, Stores, at, by_token, card};
+use flow_ports::{Cell, Effects, Failure, Pools, Store};
+use jiff::Timestamp;
 use pg::{Failure as Postgres, TestDatabase, Unmigrated};
 use wire::Time;
+use wire::access::OrganisationId;
 
-use crate::empty::Empty;
+use crate::empty::{Empty, bound};
 
 /// A thing that the engine may have kept: what it is, the statement that keeps it by hand, and since when it is due by 10 s past 20 December 2026, 10:00:00 UTC, in seconds since 1970, or none where it is not.
 type Case = (&'static str, &'static str, Option<i64>);
 
-/// A card of `acme` in each way that the engine leaves one.
-const CARDS: [Case; 5] = [
+/// A card of `acme` in each way that the engine leaves one; the last five waited for a pool.
+const CARDS: [Case; 10] = [
     (
         "due at that very time",
         "INSERT INTO runs (org, card, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', '2026-12-20 10:00:10+00')",
@@ -43,6 +45,35 @@ const CARDS: [Case; 5] = [
         "INSERT INTO organisation_flow (org, paused_since, paused_by, paused_why) VALUES ('acme', '2026-12-20 10:00:00+00', '00000000-0000-0000-0000-0000000000a0', 'Not today.');
         INSERT INTO runs (org, card, due_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', NULL)",
         None,
+    ),
+    (
+        "waiting for a pool from 3 s, where there is none",
+        "INSERT INTO runs (org, card, due_at, no_pool_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', NULL, '2026-12-20 10:00:03+00')",
+        None,
+    ),
+    (
+        "waiting for a pool from 3 s, and put off, where the first was made at 7 s",
+        "INSERT INTO pooled (org, made_at) VALUES ('acme', '2026-12-20 10:00:07+00');
+        INSERT INTO runs (org, card, due_at, no_pool_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', '2026-12-20 10:01:00+00', '2026-12-20 10:00:03+00')",
+        Some(1_797_760_807),
+    ),
+    (
+        "found to have no pool at 9 s, as the first, made at 7 s, was not kept yet",
+        "INSERT INTO pooled (org, made_at) VALUES ('acme', '2026-12-20 10:00:07+00');
+        INSERT INTO runs (org, card, due_at, no_pool_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', NULL, '2026-12-20 10:00:09+00')",
+        Some(1_797_760_809),
+    ),
+    (
+        "waiting for a pool from 3 s, and due from 5 s, where the first was made at 7 s",
+        "INSERT INTO pooled (org, made_at) VALUES ('acme', '2026-12-20 10:00:07+00');
+        INSERT INTO runs (org, card, due_at, no_pool_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', '2026-12-20 10:00:05+00', '2026-12-20 10:00:03+00')",
+        Some(1_797_760_805),
+    ),
+    (
+        "waiting for a pool from 3 s, and due from 8 s, where the first was made at 7 s",
+        "INSERT INTO pooled (org, made_at) VALUES ('acme', '2026-12-20 10:00:07+00');
+        INSERT INTO runs (org, card, due_at, no_pool_at) VALUES ('acme', '00000000-0000-0000-0000-000000000001', '2026-12-20 10:00:08+00', '2026-12-20 10:00:03+00')",
+        Some(1_797_760_807),
     ),
 ];
 
@@ -155,10 +186,11 @@ async fn the_callers_read_since_when_the_oldest_work_of_every_organisation_is_du
 
 /// What a renewal writes as the oldest card due is a time exactly where the engine itself reads a card as due, whatever the way in which the engine left it.
 ///
-/// Scenario: on an empty database of the flow's shape, the cell's side claims a lease at 0 s. For each way in which the engine leaves a card, one of `acme` is kept so by hand: due at 10 s; put off until a microsecond after; failing, and to be tried again at 60 s; left alone; and of an organisation that is paused. At 10 s the lease is renewed; since when the oldest card is due is read as the callers' database role; and the store of `acme` reads its cards due, and the cell's side which organisations hold any. The rows are then removed.
+/// Scenario: on an empty database of the flow's shape, the cell's side claims a lease at 0 s. For each way in which the engine leaves a card, one of `acme` is kept so by hand: due at 10 s; put off until a microsecond after; failing, and to be tried again at 60 s; left alone; of an organisation that is paused; and five that waited for a pool, the third from 9 s and the others from 3 s: one where there is none; and, where the first was made at 7 s, one put off until 60 s, one due at no time, one due from 5 s and one due from 8 s. At 10 s the lease is renewed; since when the oldest card is due is read as the callers' database role; and the store of `acme` reads its cards due, and the cell's side which organisations hold any. The rows are then removed.
 ///
 /// Expected behavior:
-/// - the card that is due has the time from which it is, and no other has one;
+/// - each card that is due has the time from which it is, and no other has one;
+/// - one that waited for a pool that there is now is due from the later of the pool's making and when its offer last found none, or from its due time where that came sooner;
 /// - the store finds a card, and the cell's side an organisation, exactly where there is a time.
 #[tokio::test]
 async fn the_oldest_card_has_a_time_exactly_where_the_engine_reads_a_card_as_due() {
@@ -174,7 +206,7 @@ async fn the_oldest_card_has_a_time_exactly_where_the_engine_reads_a_card_as_due
         let holding = cell.organisations_due(None).await.unwrap();
         found.push((case, since, !due.is_empty(), !holding.is_empty()));
         empty
-            .kept("DELETE FROM runs; DELETE FROM organisation_flow")
+            .kept("DELETE FROM runs; DELETE FROM organisation_flow; DELETE FROM pooled")
             .await
             .unwrap();
     }
@@ -182,6 +214,53 @@ async fn the_oldest_card_has_a_time_exactly_where_the_engine_reads_a_card_as_due
 
     let expected = CARDS.map(|(case, _, since)| (case, since, since.is_some(), since.is_some()));
     assert_eq!(found, expected);
+}
+
+/// A card that waited for its organisation's first pool counts as due from when that pool was made, by the time of the unit that made it, however long it waited; and while its organisation has none, it does not count.
+///
+/// Scenario: on an empty database of the flow's shape, the cell's side claims a lease at 0 s. Units at 3 s, each fenced for it, keep that the offers of `acme`'s card 1 and of `beta`'s card 1 found no pool. As the callers' database role, `acme` makes the pool `main` at 7 s, and the pool `spare` at 12 s. The lease is renewed at 5 s, at 10 s and at 15 s, and since when the oldest card is due is read after each.
+///
+/// Expected behavior:
+/// - at 5 s it has no time, since neither organisation has a pool;
+/// - at 10 s it is 1797760807 s since 1970, when `main` was made, and not when either card's offer found none;
+/// - at 15 s it is that time still, since a later pool moves nothing.
+#[tokio::test]
+async fn a_card_that_waited_for_a_pool_is_due_since_that_pool_was_made() {
+    let empty = Empty::create().await.unwrap();
+    let fleet = PostgresFleet::new(empty.callers());
+    let number = claimed(&empty).await;
+    let acme: OrganisationId = ORGANISATION.parse().unwrap();
+    for id in [acme.clone(), "beta".parse().unwrap()] {
+        let store = empty.store_of(&id);
+        let unit = empty.begin_in(id, at(3, 0)).await;
+        let unit = store.fence(unit, number).await.unwrap();
+        let unit = store.await_pool(unit, card(1), at(3, 0), None).await;
+        empty.finish(unit.unwrap()).await;
+    }
+    let make = async |id, seconds| {
+        let micros = Timestamp::from(at(seconds, 0)).as_microsecond();
+        let callers = bound(&empty.callers().fixed(micros), &acme);
+        let unit = callers.begin().await.unwrap();
+        let pools = PostgresPools::new(callers);
+        let made = pools.keep_pool(unit, &by_token(id, 1)).await.unwrap();
+        empty.finish(made.unwrap()).await;
+    };
+    let renewed = async |seconds| {
+        let renewal = empty.cell(at(seconds, 0)).renew(number, 0).await;
+        renewal.unwrap();
+        oldest(&fleet).await.0
+    };
+
+    let waiting = renewed(5).await;
+    make("main", 7).await;
+    let first = renewed(10).await;
+    make("spare", 12).await;
+    let second = renewed(15).await;
+    empty.remove().await.unwrap();
+
+    assert_eq!(waiting, None);
+    assert_eq!(first, Some(1_797_760_807));
+    assert_eq!(second, first);
 }
 
 /// What a renewal writes as the oldest effect due is a time exactly where the engine itself reads an effect as due, while the forge rests too, though the engine performs none then; and never one of a kind that this program does not know, which it leaves to a newer one.

@@ -73,7 +73,7 @@ const NAMED: [(&str, &str); 47] = [
     ("pools.runner-claim", "claim"),
     ("pools.runner-return", "return"),
     ("pools.runner-retire", "retire"),
-    ("turns.order", "order"),
+    ("turns.card", "card"),
     ("turns.report", "report"),
     ("turns.end", "end"),
 ];
@@ -128,9 +128,12 @@ pub(super) fn endpoints_over(made: impl Fn() -> ! + Clone + Send + Sync + 'stati
     let unmade = made.clone();
     let stores = move |_: &OrganisationId| -> Stores<BoardStore, AccessStore> { unmade() };
     let unmade = made.clone();
-    let hosts = move |_: &OrganisationId| -> TurnParts<BoardStore, PostgresAttempts, Credulous> {
-        unmade()
-    };
+    let hosts = move |_: &OrganisationId| -> TurnParts<
+        AccessStore,
+        BoardStore,
+        PostgresAttempts,
+        Credulous,
+    > { unmade() };
     let parts = move |_: &OrganisationId| -> PoolParts<
         AccessStore,
         BoardStore,
