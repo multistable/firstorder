@@ -11,7 +11,7 @@ export function invitedBy({ by, as }: Invited): string {
 /**
  * Returns what the page says to whoever was not signed in: that they were not, and what they do next. The
  * address carries the refusal's code alone, and the page words it. A code stands for several cases, and no
- * sentence tells which it was: nobody learns from the page who is a member, or which organisations there are.
+ * sentence tells which it was.
  */
 export function refusedFor({ refusal, organisation }: Refused): string {
   switch (refusal) {

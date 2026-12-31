@@ -45,6 +45,9 @@ import { asBuilt, fileOf, type State, statesOf, unlisted } from "./src/screens/s
 const ROOT = new URL("../../", import.meta.url);
 /** The file whose plants prove the check. */
 const PLANTED = "ui/tools/src/screens/planted.ts";
+/** What mends the finding of a board that was signed in dark alone: neither the page nor the app has a fault. */
+const OWED_IN_LIGHT =
+  "have a board of that state signed in light at that width: it is owed, since a page is held in light first";
 /** How many findings of a state are said, at one width and in one theme. */
 const SAID = 12;
 
@@ -205,7 +208,7 @@ async function states(browser: Browser, blank: Page): Promise<string[]> {
     }
     for (const dark of boards.passed) {
       const says = `${state.name}: \`${dark}\` was signed in dark, and no board in light at its width, so no page is held to it`;
-      wrong.push(said(path, "screen-state", says));
+      wrong.push(finding(path, "screen-state", says, OWED_IN_LIGHT));
     }
     for (const atWidth of boards.held) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one state at a time, so that the browser holds a few pages
