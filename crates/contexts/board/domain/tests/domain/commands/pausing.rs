@@ -2,7 +2,7 @@
 //! A card's pause and its resume: what each writes, what a second pause is told of the first, and that no other command puts the tag `paused` on a card or takes it off.
 
 use firstorder_board_domain::{Attempt, Card, Declared, Given, Setter, decide, evolve};
-use serde_json::{Value, json};
+use serde_json::json;
 use wire::Code;
 use wire::access::{Caller, Kind, Role as PersonRole};
 use wire::board::{Command, Create, Pause, Resume, Tag, TagAdded, TagRemoved, Untag};
@@ -108,22 +108,22 @@ fn a_second_pause_writes_nothing_and_is_told_of_the_first() {
     let again = |reason| {
         let grace = person(grace(), PersonRole::Engineer);
         let (card, second) = (after(&added(reason)), pause(Some("It is mine.")));
-        let refused = decide(Some(&card), &second, &grace, &pausable(), now()).unwrap_err();
-        let details: Value = json!(refused)["details"].clone();
-        (code_of(&refused), details)
+        decide(Some(&card), &second, &grace, &pausable(), now())
+            .map(|lines| lines.len())
+            .map_err(|refused| (code_of(&refused), json!(refused)["details"].clone()))
     };
     let since = "2026-12-19T11:00:00Z";
 
     assert_eq!(
         again(Some("The brief is wrong.")),
-        (
+        Err((
             Code::AlreadyPaused,
             json!({ "since": since, "by": ada(), "reason": "The brief is wrong." })
-        )
+        ))
     );
     assert_eq!(
         again(None),
-        (Code::AlreadyPaused, json!({ "since": since, "by": ada() }))
+        Err((Code::AlreadyPaused, json!({ "since": since, "by": ada() })))
     );
 }
 
