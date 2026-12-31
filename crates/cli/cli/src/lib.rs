@@ -41,6 +41,12 @@ mod serving {
     pub(crate) mod smoke;
     pub(crate) mod up;
 }
+/// The commands of the skill that the program carries, a page that teaches an agent to work by it: `skill show` and `skill install`, each a leaf's file in `src/skill/`, where the page stands too, and what says which version of the program wrote one.
+mod skill {
+    mod carried;
+    pub(crate) mod install;
+    pub(crate) mod show;
+}
 #[cfg(feature = "testing")]
 pub mod testing;
 mod words;
