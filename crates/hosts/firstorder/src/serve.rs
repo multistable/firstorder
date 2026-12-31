@@ -17,6 +17,7 @@ use std::io::{self, ErrorKind};
 use std::net::SocketAddr;
 use std::time::Duration;
 
+use access_infrastructure::PostgresRoutes;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
@@ -305,8 +306,11 @@ async fn answering(
         let bound = access_infrastructure::bound(pooled.clone(), organisation);
         pools::calls(organisation, bound, keys.clone(), waits.clone())
     };
-    let receiving = deliveries::receiving(secret, &database);
-    let endpoints = router(stores(database.clone()), calls, receiving).with_state(database);
+    let stores = stores(database.clone());
+    let made = stores.clone();
+    let routes = PostgresRoutes::new(database.clone());
+    let receiving = deliveries::receiving(secret, routes, move |of| made(of).board);
+    let endpoints = router(stores, calls, receiving).with_state(database);
     let (stopping, begun) = oneshot::channel();
     let server = axum::serve(socket, endpoints).with_graceful_shutdown(async move {
         stop.await;

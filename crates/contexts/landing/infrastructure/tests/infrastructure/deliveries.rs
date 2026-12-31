@@ -10,17 +10,17 @@ mod bodies;
 #[cfg(test)]
 mod events;
 #[cfg(test)]
+mod ported;
+#[cfg(test)]
 mod refused;
 #[cfg(test)]
 mod told;
 
-use firstorder_landing_infrastructure::deliveries::{Secret, UnfitSecret, envelope, said, verify};
+use firstorder_landing_infrastructure::deliveries::{Secret, UnfitSecret, envelope, verify};
 use http::{HeaderMap, HeaderValue};
 use landing_domain::{DeliveryId, Envelope, Heading, InstallationId};
-use landing_ports::{Deliveries as _, Unreadable, Unverified};
+use landing_ports::{Unreadable, Unverified};
 use serde_json::{Value, json};
-
-use bodies::{body, event};
 
 /// The key of the test case, as the secret.
 const SECRET: &str = "Jefe";
@@ -263,37 +263,6 @@ fn the_signature_is_judged_before_the_id_and_the_event_are_read() {
         "The delivery's signature is not the forge's."
     );
     assert_eq!(verify(&alone, BODY, &secret(SECRET)), Err(Unverified::NoId));
-}
-
-/// By the port, whoever holds the secret tells the forge's deliveries from anyone else's under that secret and no other, and reads each as the adapter's own functions do.
-///
-/// Scenario: the delivery that the test case signs is proven by the port under its key, and under another secret; then the body of a pull's event, which names an installation, and a body that is no JSON object, are each read by the port into an envelope and into what they say.
-///
-/// Expected behavior:
-/// - under its key it gives its heading, and under the other it is refused `Mismatched`;
-/// - each body is read as `envelope` and `said` read it, the last refused `NoObject` by both.
-#[test]
-fn whoever_holds_the_secret_takes_the_forges_deliveries_in() {
-    let own = secret(SECRET);
-    let name = event("pull_request");
-    let mut pull = body("pull_request");
-    pull["installation"] = json!({"id": 7});
-
-    assert_eq!(own.proven(&signed(SIGNATURE), BODY), Ok(heading()));
-    assert_eq!(
-        secret("another").proven(&signed(SIGNATURE), BODY),
-        Err(Unverified::Mismatched)
-    );
-    for body in [pull.to_string(), "[]".to_owned()] {
-        let enveloped = own.envelope(heading(), body.as_bytes());
-        let told = own.told(&name, &body);
-
-        assert_eq!(enveloped, envelope(heading(), body.as_bytes()), "{body}");
-        assert_eq!(told, said(&name, body.as_bytes()), "{body}");
-    }
-    assert!(own.told(&name, &pull.to_string()).is_ok());
-    assert_eq!(own.told(&name, "[]"), Err(Unreadable::NoObject));
-    assert_eq!(own.envelope(heading(), b"[]"), Err(Unreadable::NoObject));
 }
 
 /// An empty secret cannot be made, and nor can one that anyone could sign as.

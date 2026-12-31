@@ -11,7 +11,6 @@ use cli::Refused;
 use client::quoted;
 use landing_application::{App, Receiving, ReceivingParts};
 use landing_infrastructure::deliveries::Secret;
-use pg::Database;
 use wire::access::OrganisationId;
 
 use crate::machine::private::{Others, Unfit, Unread, refused, unread};
@@ -19,24 +18,21 @@ use crate::machine::private::{Others, Unfit, Unread, refused, unread};
 /// The flag that names the file of the secret, as a refusal of that file says it.
 const FLAG: &str = "--delivery-secret";
 
-/// Returns what takes the deliveries in of the app at GitHub whose secret is `secret`, on the routes and the inboxes of `database`; and nothing where the line named no secret, or, for `up`, takes none: that the program then takes no app's deliveries is said on a log line at `info`. It asks the database nothing.
+/// Returns what takes the deliveries in of the app at GitHub whose secret is `secret`, by `routes` and into the inbox of the board's store that `board` makes of an organisation; and nothing where the line named no secret, or, for `up`, takes none: that the program then takes no app's deliveries is said on a log line at `info`. It asks the database nothing.
 pub(super) fn receiving(
     secret: Option<Secret>,
-    database: &Database,
+    routes: PostgresRoutes,
+    board: impl Fn(&OrganisationId) -> PostgresStore + Send + Sync + 'static,
 ) -> Option<impl Receiving + 'static> {
     let Some(secret) = secret else {
         tracing::info!(event = "serve.delivery_secret", outcome = "none");
         return None;
     };
-    let kept = database.clone();
-    let inbox = move |organisation: &OrganisationId| {
-        PostgresStore::new(access_infrastructure::bound(kept.clone(), organisation))
-    };
     Some(ReceivingParts {
         app: App::GitHub,
         deliveries: secret,
-        routes: PostgresRoutes::new(database.clone()),
-        inbox,
+        routes,
+        inbox: board,
     })
 }
 

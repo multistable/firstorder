@@ -6,12 +6,14 @@ use std::fs::{self, Permissions};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use access_infrastructure::PostgresRoutes;
 use axum::http::{HeaderMap, HeaderValue};
 use landing_infrastructure::deliveries::verify;
 use serde_json::{Value, json};
 use wire::{Code, Open};
 
 use super::super::signing::tests::Folder;
+use super::super::stores;
 use super::super::tests::fresh;
 use super::{barred, receiving, secret};
 use crate::captured::Captured;
@@ -200,7 +202,11 @@ async fn a_front_with_no_secret_takes_no_delivery_and_says_so() {
     let given = secret(&written(&folder, b"tapir okapi", 0o600)).ok();
     let captured = Captured::by(|kept| subscriber(filter(Some(OsString::from("trace"))).0, kept));
 
-    let taken = [None, given].map(|secret| receiving(secret, test.database()).is_some());
+    let taken = [None, given].map(|secret| {
+        let routes = PostgresRoutes::new(test.database().clone());
+        let made = stores(test.database().clone());
+        receiving(secret, routes, move |of| made(of).board).is_some()
+    });
     let lines: Vec<Value> = captured.lines().iter().map(|line| logged(line)).collect();
     drop(captured);
     test.remove().await.unwrap();
