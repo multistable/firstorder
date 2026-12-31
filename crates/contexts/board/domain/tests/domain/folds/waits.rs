@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 
-use firstorder_board_domain::{Ask, Card, Settled, WaitingAsk, listed, waiting, waits_for};
+use firstorder_board_domain::{
+    Ask, Card, Settled, Settling, WaitingAsk, listed, waiting, waits_for,
+};
 use serde_json::json;
 use wire::Open;
 use wire::access::Role as PersonRole;
@@ -93,9 +95,21 @@ fn an_ask_waits_for_whom_it_names_and_one_for_everyone_for_the_cards_own_people_
             .each_ref()
             .map(|to| waits_for(card, &ask(to.clone(), None)))
     });
-    let answered = Settled::Answered { option: None };
-    let settled = [answered, Settled::Withdrawn]
-        .map(|settled| waits_for(&cards[0], &ask(everyone.clone(), Some(settled))));
+    let answered = Settling::Answered {
+        option: None,
+        words: Some("It does.".to_owned()),
+    };
+    let withdrawn = Settling::Withdrawn {
+        reason: "The schema answers it.".to_owned(),
+    };
+    let settled = [answered, withdrawn].map(|how| {
+        let settled = Settled {
+            by: reporter(),
+            at: now(),
+            how,
+        };
+        waits_for(&cards[0], &ask(everyone.clone(), Some(settled)))
+    });
 
     let own = BTreeSet::from([reporter()]);
     let hers = BTreeSet::from([ada()]);

@@ -157,7 +157,7 @@ pub enum Standing {
 
 impl Grows for Standing {}
 
-/// An ask on a card: whom it is for, as it was put, and where it stands; as it was put, unless it is private and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board.
+/// An ask on a card: whom it is for, as it was put, and where it stands: open, or settled, with how, by whom, when and in what words. Where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board, it stands without what it asks and without what was said to it: the ask as it was put, the option and the words that answered it, and the reason that it was withdrawn for.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 pub struct AskView {
     /// Its id.
@@ -180,9 +180,24 @@ pub struct AskView {
     /// How it was settled. Absent while it is open.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub settled: Option<Open<Settling>>,
+    /// Who settled it: who answered it, or who withdrew it. Absent while it is open, and from the answer of an earlier program, which did not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settled_by: Option<ActorId>,
+    /// When it was settled. Absent while it is open, and from the answer of an earlier program, which did not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settled_at: Option<Time>,
     /// The option that answered it. Absent where words alone answered it, it is not answered, or the ask as it was put is absent.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub option: Option<OptionKey>,
+    /// The words that answered it. Absent where an option alone answered it, it is not answered, or the ask as it was put is absent, and from the answer of an earlier program, which did not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub words: Option<String>,
+    /// Why it was withdrawn, in words. Absent where it is not withdrawn, or the ask as it was put is absent, and from the answer of an earlier program, which did not say.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
+    /// Whether what was said as it was settled, the words that answered it or the reason that it was withdrawn for, holds hidden text. Absent where it holds none, where neither is there, and from the answer of an earlier program, which did not say.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub settled_hides: bool,
 }
 
 /// How an ask was settled, from a set that may grow.
@@ -192,7 +207,7 @@ pub struct AskView {
 pub enum Settling {
     /// Answered, by an option, words or both.
     Answered,
-    /// Withdrawn by who asked.
+    /// Withdrawn, by who asked or by an engineer.
     Withdrawn,
 }
 
@@ -324,38 +339,66 @@ fn comments() -> Vec<CommentView> {
 }
 
 impl Sample for AskView {
-    /// Returns an ask answered, as it was put, and one private, without it.
+    /// Returns an ask answered, by an option and by words that hold hidden text, as it was put; one private and open, without it; one withdrawn, for a reason that holds hidden text; and one private and answered, without it and without what answered it.
     fn samples() -> Vec<Self> {
-        vec![
-            Self {
-                ask: AskPut::samples().remove(0).ask,
-                to: AskPut::samples().remove(0).to,
-                private: AskPut::samples().remove(0).private,
-                put: Some(AskPut {
-                    question: "Does the export keep the policy column?\u{e0041}".to_owned(),
-                    ..AskPut::samples().remove(0)
-                }),
-                put_hides: true,
-                asker: ActorId::numbered(5),
-                shown: Some(Time::sample()),
-                settled: Some(Settling::Answered.into()),
-                option: AskPut::samples()
-                    .remove(0)
-                    .options
-                    .first()
-                    .map(|option| option.key.clone()),
-            },
-            Self {
-                ask: AskId::numbered(53),
-                to: Addressee::Engineer.into(),
-                private: true,
-                put: None,
-                put_hides: false,
-                asker: ActorId::numbered(5),
-                shown: None,
-                settled: None,
-                option: None,
-            },
-        ]
+        let put = AskPut::samples().remove(0);
+        let private = Self {
+            ask: AskId::numbered(53),
+            to: Addressee::Engineer.into(),
+            private: true,
+            put: None,
+            put_hides: false,
+            asker: ActorId::numbered(5),
+            shown: None,
+            settled: None,
+            settled_by: None,
+            settled_at: None,
+            option: None,
+            words: None,
+            reason: None,
+            settled_hides: false,
+        };
+        let answered = Self {
+            ask: put.ask,
+            to: put.to.clone(),
+            private: put.private,
+            put: Some(AskPut {
+                question: "Does the export keep the policy column?\u{e0041}".to_owned(),
+                ..put.clone()
+            }),
+            put_hides: true,
+            shown: Some(Time::sample()),
+            settled: Some(Settling::Answered.into()),
+            settled_by: Some(ActorId::numbered(4)),
+            settled_at: Some(Time::sample()),
+            option: put.options.first().map(|option| option.key.clone()),
+            words: Some("Keep it, and its name.\u{e0041}".to_owned()),
+            settled_hides: true,
+            ..private.clone()
+        };
+        let withdrawn = Self {
+            ask: AskId::numbered(54),
+            to: put.to.clone(),
+            private: false,
+            put: Some(AskPut {
+                ask: AskId::numbered(54),
+                private: false,
+                ..put
+            }),
+            settled: Some(Settling::Withdrawn.into()),
+            settled_by: Some(ActorId::numbered(5)),
+            settled_at: Some(Time::sample()),
+            reason: Some("The export's schema says so.\u{202e}".to_owned()),
+            settled_hides: true,
+            ..private.clone()
+        };
+        let withheld = Self {
+            ask: AskId::numbered(55),
+            settled: Some(Settling::Answered.into()),
+            settled_by: Some(ActorId::numbered(4)),
+            settled_at: Some(Time::sample()),
+            ..private.clone()
+        };
+        vec![answered, private, withdrawn, withheld]
     }
 }
