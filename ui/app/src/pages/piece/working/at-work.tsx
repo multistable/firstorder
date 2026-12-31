@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 // How an agent at work stands, under the title of its piece.
-import { Checklist, Live } from "firstorder-kit/live";
+import { Checklist, Underway } from "firstorder-kit/live";
 import type { ReactElement } from "react";
 
 import type { PiecePort, Standing } from "../port.ts";
@@ -20,10 +20,10 @@ export function AtWork({
   readonly port: PiecePort;
 }): ReactElement {
   return (
-    <Live heard={heardOf(turn)} now={port.now} says={saysOf(turn, port)}>
+    <Underway heard={heardOf(turn)} now={port.now} says={saysOf(turn, port)}>
       {checklist === undefined ? null : (
         <Checklist done={checklist.done} all={checklist.all} onPress={stay} />
       )}
-    </Live>
+    </Underway>
   );
 }

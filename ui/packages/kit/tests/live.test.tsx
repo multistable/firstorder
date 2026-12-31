@@ -3,13 +3,13 @@
 // instants that it is given.
 import { expect, test } from "vitest";
 
-import { Checklist, Live } from "../src/live/index.ts";
+import { Checklist, Underway } from "../src/live/index.ts";
 import { boards, parts, press } from "./helpers/page.ts";
 
 /**
  * The line of an agent at work is drawn as the signed boards draw it.
  *
- * Scenario: the line of an agent that was heard of 30 seconds ago, and has done 4 of the 7 steps of its
+ * Scenario: the line of an agent whose turn host reported 30 seconds ago, and which has done 4 of the 7 steps of its
  * checklist, is drawn.
  *
  * Expected behavior:
@@ -18,20 +18,20 @@ import { boards, parts, press } from "./helpers/page.ts";
  */
 test("the line of an agent at work is drawn as the signed boards draw it", () => {
   const drawn = parts([
-    <Live
+    <Underway
       key="working"
       heard="2026-12-10T14:19:30Z"
       now="2026-12-10T14:20:00Z"
       says={"Working\u00A0· Rehearsing the lock plan on staging"}
     >
       <Checklist done={4} all={7} onPress={press} />
-    </Live>,
+    </Underway>,
   ]);
 
   expect(drawn).toEqual(boards("row").filter((markup) => /^<p .*k-tone-running/u.test(markup)));
 });
 
-/** When an agent was last heard of, whether its lamp is lit at 14:20 on a day of the year 2100, and how that is said. */
+/** When an agent's turn host last reported, whether its lamp is lit at 14:20 on a day of the year 2100, and how that is said. */
 const HEARD = [
   ["at this instant", "2100-01-04T14:20:00Z", true],
   ["a moment less than two minutes ago", "2100-01-04T14:18:00.001Z", true],
@@ -41,11 +41,12 @@ const HEARD = [
 ] as const;
 
 /**
- * The lamp is lit for less than two minutes after the agent was heard of, by the instants given alone.
+ * The lamp is lit for less than two minutes after a report of the agent's turn host, by the instants given
+ * alone.
  *
  * Scenario: the line of an agent is drawn at an instant of the year 2100, which no clock of whoever runs
- * this shows, for an agent that was heard of at that instant, a moment less than two minutes before it,
- * two minutes before it, the day before it, and never.
+ * this shows, for an agent whose turn host reported at that instant, a moment less than two minutes before
+ * it, two minutes before it, the day before it, and never.
  *
  * Expected behavior:
  * - the lamp stands in the first two, and in no other;
@@ -53,7 +54,7 @@ const HEARD = [
  */
 test.for(HEARD)("the lamp of an agent heard of %s", ([, heard, lit]) => {
   const [line] = parts([
-    <Live key="line" heard={heard} now="2100-01-04T14:20:00Z" says="Working" />,
+    <Underway key="line" heard={heard} now="2100-01-04T14:20:00Z" says="Working" />,
   ]);
 
   expect(line).toContain("Working</span>");

@@ -36,8 +36,8 @@ export function Checklist({
   );
 }
 
-/** How an agent at work stands, in one sentence, after its lamp where that is lit; and its `Checklist`, where it keeps one. */
-export function Live({
+/** How the work of an agent goes, in one sentence, after its lamp where that is lit; and its `Checklist`, where it keeps one. */
+export function Underway({
   heard,
   now,
   says,

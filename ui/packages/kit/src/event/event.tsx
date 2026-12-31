@@ -6,7 +6,12 @@ import { Lamp } from "../live/index.ts";
 import { Instant, styled } from "../text/index.ts";
 
 /** What an event's line tells: an agent's note, what the agent does now, what someone did, or that nothing has happened yet. */
-export type Kind = "note" | "running" | "act" | "nothing";
+export type Kind =
+  | "note"
+  /** For an agent whose lamp `isLit` says is lit, and for no other: the line draws the lamp, and judges nothing. */
+  | "running"
+  | "act"
+  | "nothing";
 
 /** Returns an event's words as its kind sets them: an agent's bold and larger, and what has not happened muted. */
 function Said({ kind, says }: { readonly kind: Kind; readonly says: string }): ReactElement {
@@ -29,7 +34,7 @@ function Said({ kind, says }: { readonly kind: Kind; readonly says: string }): R
   }
 }
 
-/** An event's line. Its first cell holds the lamp of what runs, and is empty before any other; its instant is empty where none is known. */
+/** An event's line. Its first cell holds the lamp where the kind is `running`, which its caller gives only where `isLit` says that the lamp is lit, and is empty before any other; its instant is empty where none is known. */
 export function Event({
   kind,
   says,
