@@ -63,6 +63,44 @@ impl Call {
         }
     }
 
+    /// Returns whether the call is a `make_unsigned_due`.
+    pub(crate) const fn is_look(self) -> bool {
+        match self {
+            Self::Look(_) => true,
+            Self::Hold(_)
+            | Self::Renew(_)
+            | Self::Places
+            | Self::Working
+            | Self::Take(_)
+            | Self::Untaken(_)
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Advance(_, _)
+            | Self::Keep(_, _)
+            | Self::Owed(_)
+            | Self::Perform(_, _)
+            | Self::Untried(_)
+            | Self::GiveBack(_) => false,
+        }
+    }
+
+    /// Returns whether a beat makes the call before its portions: it holds or renews the lease, reads where to look, looks, or reads which organisations have work.
+    pub(crate) const fn is_before_portions(self) -> bool {
+        match self {
+            Self::Hold(_) | Self::Renew(_) | Self::Places | Self::Look(_) | Self::Working => true,
+            Self::Take(_)
+            | Self::Untaken(_)
+            | Self::Follow(_, _)
+            | Self::Due(_)
+            | Self::Advance(_, _)
+            | Self::Keep(_, _)
+            | Self::Owed(_)
+            | Self::Perform(_, _)
+            | Self::Untried(_)
+            | Self::GiveBack(_) => false,
+        }
+    }
+
     /// Returns whether the call is a `follow`.
     pub(crate) const fn is_follow(self) -> bool {
         match self {

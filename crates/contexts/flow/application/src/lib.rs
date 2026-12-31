@@ -16,11 +16,13 @@ mod organisation;
 mod pause;
 mod perform;
 mod pool;
-mod unsigned;
 mod working;
 
 pub use access_application::{NoBearer, Token};
-pub use advance::{Advanced, Dropped, Taking, Turned, Unable, advance, keep_untaken, take_once};
+pub use advance::{
+    Advanced, Dropped, Looking, Taking, Turned, Unable, advance, keep_untaken, make_unsigned_due,
+    take_once,
+};
 pub use attempt::{AfterStop, Offering, offer, stop};
 /// The board's number of an arrival, by which a taking names one that it did not take.
 pub use board_application::ArrivalNumber;
@@ -46,5 +48,4 @@ pub use pool::{
     NoAttempt, PoolCalls, PoolMaker, PoolParts, Registering, Retiring, Waited, attempt_of,
     laptop_token_at, make_pool, pool_token_at, register, retire,
 };
-pub use unsigned::{Looking, make_unsigned_due};
 pub use working::{organisations_followed, organisations_with_work};

@@ -7,6 +7,7 @@ mod ordering;
 mod signing;
 mod stepping;
 mod taking;
+mod unsigned;
 
 use std::num::NonZeroU16;
 
@@ -30,6 +31,7 @@ use crate::{EngineParts, Failure};
 pub use aside::keep_untaken;
 pub use delivery::Dropped;
 pub use taking::{Taking, take_once};
+pub use unsigned::{Looking, make_unsigned_due};
 
 use stepping::Stepping;
 

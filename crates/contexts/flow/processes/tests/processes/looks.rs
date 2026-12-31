@@ -11,20 +11,15 @@ use crate::ticking::Ticking;
 impl StandIn {
     /// Returns the calls made, in order, but those of a portion and those that give a lease back: what each beat did before its portions.
     fn before_portions(&self) -> Vec<Call> {
-        let before = |call: &Call| {
-            matches!(
-                call,
-                Call::Hold(_) | Call::Renew(_) | Call::Places | Call::Look(_) | Call::Working
-            )
-        };
-        self.calls().into_iter().filter(before).collect()
+        let calls = self.calls().into_iter();
+        calls.filter(|call| call.is_before_portions()).collect()
     }
 
     /// Returns the organisations in which the engine looked, in order.
     fn looked(&self) -> Vec<OrganisationId> {
         let calls = self.calls_within().into_iter();
         calls
-            .filter(|(_, call)| matches!(call, Call::Look(_)))
+            .filter(|(_, call)| call.is_look())
             .map(|(organisation, _)| organisation)
             .collect()
     }
@@ -116,10 +111,7 @@ async fn a_beat_looks_in_no_more_organisations_than_its_most_and_the_next_goes_o
     let calls = engine.before_portions();
     let looks = calls.split(|call| *call == Call::Working);
     let looks: Vec<_> = looks
-        .map(|beat| {
-            let looks = beat.iter().filter(|call| matches!(call, Call::Look(_)));
-            looks.count()
-        })
+        .map(|beat| beat.iter().filter(|call| call.is_look()).count())
         .collect();
     assert_eq!(looks, [most, 1, 0, 0]);
 }
