@@ -25,20 +25,20 @@ fn lines(cases: &[(&str, Option<&str>, &str)]) -> Vec<[Value; 3]> {
 
 /// Whoever comes back as no browser that asked, or without what an issuer gives, is told one thing, to start again, whichever it was, and the issuer is asked nothing for any of them; and the program's log says which it was, and nothing that they brought.
 ///
-/// Scenario: a browser asks to sign in to `acme`. Then come back: that browser with a state that no request has; one that keeps no cookie, with the state of the first's request; one that asked for itself, with the same; the first with the issuer's error in the place of a code, and words of its own beside; with a state and no code; with the state twice; with neither; with a state that is none; and then the first as it should, for a code that the issuer refuses, and once more.
+/// Scenario: a browser asks to sign in to `acme`, and another does so twice. Then come back: the first with a state that no request has; one that keeps no cookie, with the state of the first's request; the other with the same, and with the state of the earlier of its own two; the first with the issuer's error in the place of a code, and words of its own beside; with a state and no code; with the state twice; with neither; with a state that is none; then the first as it should, for a code that the issuer refuses, and once more; and then the other from the later of its two, as it should.
 ///
 /// Expected behavior:
 /// - each is sent to the page of signing in, to start again, with the organisation where its state names one, and is given no cookie and keeps its own;
-/// - the log holds one line for each, at `info`, of the case that this test writes out;
-/// - the issuer was asked once, for the one that came back as it should; and neither the log nor any address holds a word that the issuer's error wrote, a state or the issuer's code.
+/// - the log holds one line for each, at `info`, of the case that this test writes out: of two that one browser asked, the earlier is no request of its own any more;
+/// - the issuer was asked twice, once for each that came back as it should; and neither the log nor any address holds a word that the issuer's error wrote, a state or the issuer's code.
 #[tokio::test]
 async fn whoever_does_not_come_back_as_they_went_is_told_to_start_again() {
     let cell = Cell::of("comes back otherwise").await;
     let refusal = json!({"error": "invalid_grant"});
     cell.stand_in.answers(EXCHANGE, answer(400, &refusal));
-    let (mut first, mut second) = (Browser::default(), Browser::default());
+    let (mut first, mut other) = (Browser::default(), Browser::default());
     let sent = first.asks(&cell);
-    second.asks(&cell);
+    let (earlier, later) = (other.asks(&cell), other.asks(&cell));
     let kept = first.cookie(REQUEST).unwrap().to_owned();
     let (state, own) = (&sent.state, sent.back("okapicode"));
     let unknown = format!("{BACK}?state=acme_{}&code=okapicode", "s".repeat(43));
@@ -48,7 +48,8 @@ async fn whoever_does_not_come_back_as_they_went_is_told_to_start_again() {
     let told = [
         first.goes(&cell, &unknown),
         Browser::default().goes(&cell, &own),
-        second.goes(&cell, &own),
+        other.goes(&cell, &own),
+        other.goes(&cell, &earlier.back("okapicode")),
         first.goes(&cell, &error),
         first.goes(&cell, &format!("{BACK}?state={state}")),
         first.goes(&cell, &twice),
@@ -56,13 +57,15 @@ async fn whoever_does_not_come_back_as_they_went_is_told_to_start_again() {
         first.goes(&cell, &format!("{BACK}?state=okapistate&code=okapicode")),
         first.goes(&cell, &own),
         first.goes(&cell, &own),
+        other.goes(&cell, &later.back("okapicode")),
     ];
     let asked = cell.stand_in.times(EXCHANGE).await;
     let (printed, refused) = cell.told().await;
 
     let nowhere = "/sign-in?refused=not_signed_in";
     let owed = [
-        NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, nowhere, nowhere, NOBODY, NOBODY,
+        NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, NOBODY, nowhere, nowhere, NOBODY, NOBODY,
+        NOBODY,
     ];
     assert_eq!(told.each_ref().map(Answered::location), owed);
     assert!(told.iter().all(|told| told.header("set-cookie").is_empty()));
@@ -72,6 +75,7 @@ async fn whoever_does_not_come_back_as_they_went_is_told_to_start_again() {
         ("INFO", acme, "return_state"),
         ("INFO", acme, "return_browser"),
         ("INFO", acme, "return_browser"),
+        ("INFO", acme, "return_browser"),
         ("INFO", acme, "issuer_error"),
         ("INFO", acme, "return_unread"),
         ("INFO", acme, "return_unread"),
@@ -79,9 +83,10 @@ async fn whoever_does_not_come_back_as_they_went_is_told_to_start_again() {
         ("INFO", None, "return_unread"),
         ("INFO", acme, "code_refused"),
         ("INFO", acme, "return_used"),
+        ("INFO", acme, "code_refused"),
     ];
     assert_eq!(refused, lines(&cases));
-    assert_eq!(asked, 1);
+    assert_eq!(asked, 2);
     assert!(!printed.contains("okapi"), "{printed}");
     assert!(!printed.contains(state.as_str()), "{printed}");
 }

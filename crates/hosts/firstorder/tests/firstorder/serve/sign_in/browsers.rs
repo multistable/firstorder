@@ -139,9 +139,10 @@ impl Cell {
 pub(super) struct Browser(BTreeMap<String, String>);
 
 impl Browser {
-    /// Goes to `path` of `cell`, as a person's browser does from an address, a link or another site, and returns what it is answered.
+    /// Goes to `path` of `cell`, as a person's browser does from a link of another site and from the issuer's page, and returns what it is answered.
     pub(super) fn goes(&mut self, cell: &Cell, path: &str) -> Answered {
-        self.sends(cell, "GET", path, &[], "")
+        let elsewhere = [("Sec-Fetch-Site", "cross-site")];
+        self.sends(cell, "GET", path, &elsewhere, "")
     }
 
     /// Sends `body` to `path` of `cell`, as a page of the program's own does.

@@ -143,10 +143,10 @@ async fn an_organisation_that_is_not_there_is_answered_as_one_that_is() {
 
 /// A page of another site signs nobody out and begins nothing, though the browser that it runs in is signed in: a write is taken from the program's own pages alone.
 ///
-/// Scenario: Grace is signed in from a browser; a page of another site has that browser send a sign-out, and what begins to sign in; then a sign-out comes that says nothing of where it is from; and then one that names the program's own address as its `Origin`.
+/// Scenario: Grace is signed in from a browser; a page of another site has that browser send a sign-out, what begins to sign in, and the same with a body that is no JSON; then a sign-out comes that says nothing of where it is from; and then one that names the program's own address as its `Origin`.
 ///
 /// Expected behavior:
-/// - each of the first three is refused `bad_request`, and gives and takes back no cookie, and she is signed in still;
+/// - each of the first four is refused `bad_request`, in the same words, so that nothing of a body is read before, and gives and takes back no cookie, and she is signed in still;
 /// - the last signs her out.
 #[tokio::test]
 async fn a_page_of_another_site_signs_nobody_out_and_begins_nothing() {
@@ -163,6 +163,7 @@ async fn a_page_of_another_site_signs_nobody_out_and_begins_nothing() {
     let refused = [
         browser.sends(&cell, "POST", LOGOUT, &elsewhere, ""),
         browser.sends(&cell, "POST", LOGIN, &elsewhere, &code),
+        browser.sends(&cell, "POST", LOGIN, &elsewhere, "no JSON"),
         browser.sends(&cell, "POST", LOGOUT, &[], ""),
     ];
     let still = cell.whom(&held).await;
@@ -171,10 +172,14 @@ async fn a_page_of_another_site_signs_nobody_out_and_begins_nothing() {
     let admin = cell.admin;
     cell.told().await;
 
+    let (_, first) = refused[0].json();
     for refused in refused {
         let (status, answer) = refused.json();
         assert_eq!(status, 422, "{answer}");
         assert_eq!(answer["error"]["code"], "bad_request", "{answer}");
+        for said in ["error", "fix"] {
+            assert_eq!(answer[said], first[said]);
+        }
         assert!(refused.header("set-cookie").is_empty(), "{}", refused.0);
     }
     assert_eq!(still, Some(admin));
