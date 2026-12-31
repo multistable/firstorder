@@ -22,19 +22,6 @@ async fn an_attempt_that_a_unit_shares_is_read_as_it_stands() {
     empty.remove().await.unwrap();
 }
 
-/// A unit that shares an attempt reads the work order that it was offered with, whole, and that of no other attempt of its card.
-///
-/// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the turn hosts' side run as the callers' database role, and what it reads kept as the platform's.
-///
-/// Expected behavior:
-/// - each outcome that the clause's doc lists.
-#[tokio::test]
-async fn an_attempts_work_order_is_read_as_it_was_offered() {
-    let empty = Empty::create().await.unwrap();
-    suite::an_attempts_work_order_is_read_as_it_was_offered(&empty).await;
-    empty.remove().await.unwrap();
-}
-
 /// Units that share one attempt wait for no other that shares it, and for one that changes it, which waits for them.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the turn hosts' side run as the callers' database role, and what it reads kept as the platform's.
@@ -74,7 +61,7 @@ async fn a_unit_shares_an_attempt_of_its_own_organisation_alone_as_the_migration
     empty.remove().await.unwrap();
 }
 
-/// A call of the turn hosts' side out of the unit's order, or for an attempt that the unit does not share, is `Misused`, and the order that the port states is not.
+/// The share of an attempt out of the unit's order is `Misused`, and the order that the port states is not.
 ///
 /// Scenario: the suite's clause of that name, on a fresh database of the flow's shape, with the turn hosts' side run as the callers' database role, and what it reads kept as the platform's.
 ///
@@ -289,50 +276,35 @@ async fn an_attempt_whose_spend_is_no_amount_is_corrupt() {
     assert_eq!(met, [corrupt("-1"), corrupt("9007199254740992")]);
 }
 
-/// A shared attempt whose row holds a time past what a time holds is `Corrupt`, and so is a work order that is no object.
+/// A shared attempt whose row holds a time past what a time holds is `Corrupt`.
 ///
-/// Scenario: as the migrations' database role, two claimed attempts of the card 1 are made by hand: that of the turn 1 stopped in the year 20000, and that of the turn 2 with a list for its work order. A unit of its own shares each, and reads the order of the second.
+/// Scenario: as the migrations' database role, one claimed attempt of the card 1 is made by hand, stopped in the year 20000. A unit shares it.
 ///
 /// Expected behavior:
-/// - the first is `Corrupt` as it is shared, saying the time;
-/// - the second is shared, and its order is `Corrupt`, saying the card.
+/// - it is `Corrupt`, saying the time.
 #[tokio::test]
-async fn a_shared_attempt_or_a_work_order_that_does_not_read_is_corrupt() {
+async fn a_shared_attempt_whose_time_does_not_read_is_corrupt() {
     let empty = Empty::create().await.unwrap();
     empty
         .kept(
             "INSERT INTO attempts (org, card, turn, attempt, kind, pool, work_order, offered_at, runner, heard_at, stopped_at)
-            VALUES
-                ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'build', 'main', '{}', now(), 'one', now(), '20000-01-01 00:00:00+00'),
-                ('acme', '00000000-0000-0000-0000-000000000001', 2, 1, 'build', 'main', '[]', now(), 'one', now(), NULL)",
+            VALUES ('acme', '00000000-0000-0000-0000-000000000001', 1, 1, 'build', 'main', '{}', now(), 'one', now(), '20000-01-01 00:00:00+00')",
         )
         .await
         .unwrap();
     let acme = ORGANISATION.parse().unwrap();
     let hosts = empty.hosts_of(&acme);
-    let [first, second] = [1, 2].map(|turn| AttemptRef {
+    let attempt = AttemptRef {
         card: card(1),
-        turn: TurnNumber::new(NonZeroU32::new(turn).unwrap()),
+        turn: TurnNumber::FIRST,
         attempt: AttemptNumber::FIRST,
-    });
+    };
 
     let unit = empty.begin_for_a_host(&acme).await;
-    let unread = hosts.share_attempt(unit, first).await.err();
-    let unit = empty.begin_for_a_host(&acme).await;
-    let (unit, _) = hosts.share_attempt(unit, second).await.unwrap();
-    let unordered = hosts.work_order(unit, second).await.err();
+    let unread = hosts.share_attempt(unit, attempt).await.err();
     empty.remove().await.unwrap();
 
-    let corrupt = |sentence: &str| Some(Failure::Corrupt(sentence.to_owned()));
-    assert_eq!(
-        [unread, unordered],
-        [
-            corrupt(
-                "A time that the store keeps, 568971820800000000 µs since 1970, is past what a time holds."
-            ),
-            corrupt(
-                "An attempt of the card `00000000-0000-0000-0000-000000000001` keeps a work order that is no object."
-            ),
-        ]
-    );
+    let sentence =
+        "A time that the store keeps, 568971820800000000 µs since 1970, is past what a time holds.";
+    assert_eq!(unread, Some(Failure::Corrupt(sentence.to_owned())));
 }

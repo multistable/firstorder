@@ -82,6 +82,7 @@ mod tests {
         let judging = Judging {
             policy: PolicyNumber::new(NonZeroU32::MIN),
             people: People { person: Vec::new() },
+            names: BTreeMap::new(),
             boards: Vec::new(),
             tags: BTreeMap::new(),
             engineers: Vec::new(),

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The turn hosts' side of the store on Postgres: one attempt's row, shared, or locked alone with what a report keeps on it, that it was answered to stop among it, and the work order that it holds.
+//! The turn hosts' side of the store on Postgres: one attempt's row, shared, or locked alone with what a report keeps on it, that it was answered to stop among it.
 
 use flow_domain::KeptAttempt;
 use flow_ports::{Failure, TurnHosts};
 use pg::Transaction;
 use wire::Time;
-use wire::flow::{AttemptRef, Doing, HandedOrder, ReportCall};
+use wire::flow::{AttemptRef, Doing, ReportCall};
 
 use super::{PostgresAttempts, Row, as_kept, found};
 use crate::columns::written;
@@ -177,40 +177,6 @@ impl TurnHosts for PostgresAttempts {
             "`mark_stopped` came for an attempt that the store does not keep as one that a pool claimed.",
         )?;
         Ok(unit)
-    }
-
-    async fn work_order(
-        &self,
-        mut unit: Transaction,
-        attempt: AttemptRef,
-    ) -> Result<(Transaction, HandedOrder), Failure> {
-        let org = self.ours(&unit)?;
-        if !unit.taken(ATTEMPTS, &key(attempt)) {
-            return Err(Failure::Misused(
-                "`work_order` came in a unit that has not shared the attempt.",
-            ));
-        }
-        let order = sqlx::query_scalar!(
-            r#"SELECT work_order::text AS "work_order!"
-            FROM attempts WHERE org = $1 AND card = $2 AND turn = $3 AND attempt = $4"#,
-            org,
-            attempt.card.as_uuid(),
-            i64::from(attempt.turn.get().get()),
-            i64::from(attempt.attempt.get().get())
-        )
-        .fetch_optional(unit.connection())
-        .await
-        .map_err(|error| of(&error))?;
-        let order = order.ok_or(Failure::Misused(
-            "`work_order` came for an attempt that the store does not keep.",
-        ))?;
-        let order = serde_json::from_str(&order).map_err(|_| {
-            Failure::Corrupt(format!(
-                "An attempt of the card `{}` keeps a work order that is no object.",
-                attempt.card
-            ))
-        })?;
-        Ok((unit, order))
     }
 }
 

@@ -122,7 +122,7 @@ export type UsdMicros = number;
 export type Seq = number;
 
 /**
- * The body of an arrival of the kind `ended`: what ran the attempt says that it has ended, so that nothing of it runs. Who takes one holds it against its card's turn and against what the program has of the attempt: it takes the spend as no less than what the attempt's last report said, and the line (of the log) as none past the last that the program gave the attempt. So who keeps one keeps both as they were told, and holds the rest: it takes the attempt from the attempt's token, and never from the request; asks that a pool has claimed that attempt; refuses a spend that does not read; and takes no ending but those that it knows, and never `lost`, which is the program's word alone.
+ * The body of an arrival of the kind `ended`: what ran the attempt says that it has ended, so that nothing of it runs. Who takes one holds it against its card's turn and against what the program has of the attempt: it takes the spend as no less than what the attempt's last report said, and the line (of the log) as none past the last that the program knows the attempt was given. So who keeps one keeps both as they were told, and holds the rest: it takes the attempt from the attempt's token, and never from the request; asks that a pool has claimed that attempt; refuses a spend that does not read; and takes no ending but those that it knows, and never `lost`, which is the program's word alone.
  */
 export interface EndedArrival {
   /**

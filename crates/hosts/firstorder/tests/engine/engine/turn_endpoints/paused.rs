@@ -40,11 +40,11 @@ fn second_turn() -> AttemptRef {
 
 /// A pause stops a running turn by the answer to its next report, with no engine at work, and for good: a report after the resume is told to stop too. The turn ends, stopped, by its turn host's word, and once the organisation is resumed the card's next turn begins.
 ///
-/// Scenario: a card's turn is begun and claimed, and the claim taken. The attempt is reported on at $0.10; the organisation is paused; the attempt is reported on at $0.20, its pool calls, naming it, and its order is asked for; the organisation is resumed; and the attempt is reported on at $0.30, and says that it stopped, at that. No engine did anything since the claim was taken. It now takes what was told and advances the card, and the pool calls, naming none.
+/// Scenario: a card's turn is begun and claimed, and the claim taken. The attempt is reported on at $0.10; the organisation is paused; the attempt is reported on at $0.20, its pool calls, naming it, and its card is asked for; the organisation is resumed; and the attempt is reported on at $0.30, and says that it stopped, at that. No engine did anything since the claim was taken. It now takes what was told and advances the card, and the pool calls, naming none.
 ///
 /// Expected behavior:
 /// - the first report is told to go on, and the other two to stop, with no token;
-/// - the pool is told to remove the attempt, as stopped, and the order is 409 `not_live`, `stopped`;
+/// - the pool is told to remove the attempt, as stopped, and the read of the card is 409 `not_live`, `stopped`;
 /// - the engine writes `attempt.started`, and that the turn ended, stopped, at $0.30;
 /// - the turn 2 begins, and the pool is handed its attempt 1.
 #[tokio::test]
@@ -59,7 +59,7 @@ async fn a_pause_stops_a_running_turn_by_its_next_report_with_no_engine_at_work(
     let second = report(None, 20);
     told.push(program.tells(&claim, &own, "report", &second).await);
     let removes = program.claims(&[one]).await;
-    let order = program.reads(&claim).await;
+    let read = program.reads(&claim).await;
     program.resumed().await;
     let third = report(None, 30);
     told.push(program.tells(&claim, &own, "report", &third).await);
@@ -73,7 +73,7 @@ async fn a_pause_stops_a_running_turn_by_its_next_report_with_no_engine_at_work(
     let goes_on = answered("report", &json!({ "stop": false }));
     assert_eq!(told, [goes_on, stops(), stops()]);
     assert_eq!((removes.claims, removes.stopped), (vec![], vec![one]));
-    assert_eq!(refusal(&order), not_live("stopped"));
+    assert_eq!(refusal(&read), not_live("stopped"));
     assert_eq!(ended, answered("end", &json!({})));
     assert_eq!(kinds(&wrote), ["attempt.started", "turn.ended"]);
     assert_eq!(wrote[1], over(1, Ending::Stopped, 30, None));

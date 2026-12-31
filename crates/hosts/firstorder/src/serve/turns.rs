@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the endpoints of a turn host run on in the program that serves them: the board's store of the organisation that a request's token is of, and flow's of its turns' attempts and of its pause, on one database bound to that organisation; and the keys that sign a token that is given anew.
+//! What the endpoints of a turn host run on in the program that serves them: the stores of the organisation that a request's token is of, access's and the board's, by which a turn reads its card, and flow's of its turns' attempts and of its pause, on one database bound to that organisation; and the keys that sign a token that is given anew.
 
 use flow_application::TurnParts;
 use flow_infrastructure::{PostgresAttempts, PostgresPools};
@@ -9,8 +9,13 @@ use wire::access::OrganisationId;
 use super::signing::Keys;
 
 /// What the turn hosts of one organisation ask, as the program runs it.
-pub(super) type Hosts =
-    TurnParts<board_infrastructure::PostgresStore, PostgresPools, PostgresAttempts, Keys>;
+pub(super) type Hosts = TurnParts<
+    access_infrastructure::PostgresStore,
+    board_infrastructure::PostgresStore,
+    PostgresPools,
+    PostgresAttempts,
+    Keys,
+>;
 
 /// Returns what makes what an organisation's turn hosts ask, on the database that `bind` binds to that organisation, its attempt tokens signed by `keys`, as the endpoints ask it for each request.
 pub(super) fn each(
@@ -21,6 +26,7 @@ pub(super) fn each(
         let bound = bind(organisation);
         TurnParts {
             organisation: organisation.clone(),
+            access: access_infrastructure::PostgresStore::new(bound.clone()),
             board: board_infrastructure::PostgresStore::new(bound.clone()),
             pools: PostgresPools::new(bound.clone()),
             hosts: PostgresAttempts::new(bound),

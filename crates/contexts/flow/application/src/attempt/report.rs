@@ -17,8 +17,8 @@ use crate::pool::{AttemptBearer, renewed};
 /// # Errors
 ///
 /// As it fails.
-pub(super) async fn report<B, P, T, S>(
-    parts: &TurnParts<B, P, T, S>,
+pub(super) async fn report<A, B, P, T, S>(
+    parts: &TurnParts<A, B, P, T, S>,
     bearer: &AttemptBearer,
     call: ReportCall,
 ) -> Result<ReportAnswer, Failure>
