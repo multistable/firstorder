@@ -89,7 +89,7 @@ pub(crate) const ISSUER: Flag = Flag::valued(IssuerGiven::NAME)
     .together_with(IssuerGiven::CLIENT)
     .not_with("--part", ENGINE);
 
-/// The flag that gives the id by which that issuer knows the program.
+/// The flag that gives the id by which that issuer knows the program, as a client with no secret.
 pub(crate) const CLIENT: Flag = Flag::valued(IssuerGiven::CLIENT)
     .withheld()
     .together_with(IssuerGiven::PUBLIC_ADDRESS);

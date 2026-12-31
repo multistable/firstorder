@@ -65,7 +65,7 @@ async fn made<C: PoolMaker>(
         )),
         Ok(MakingAsked::NotPermitted(refusal)) => Err(Stop::of(
             *refusal,
-            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A later pool is made by a person who is signed in as themselves, and no request signs anyone in so yet.",
+            "Leave it to whoever holds `admin` at the organisation: their laptop's token makes its first pool, and no later one. A later pool is made by a person who is signed in as themselves, and no endpoint takes such a sign-in yet.",
         )),
         Err(failure) => Err(unmade(&failure)),
     }

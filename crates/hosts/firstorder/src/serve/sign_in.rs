@@ -31,14 +31,14 @@ pub(super) fn read(given: &IssuerGiven) -> Result<People, Box<Refused>> {
             misgiven(
                 IssuerGiven::PUBLIC_ADDRESS,
                 "an address of `https`, or of `http` at a loopback address, with no user, no path, no query and no fragment",
-                "Give `--public-address` the address at which people open the program's pages, written `https://<host>[:<port>]`, or `http://<loopback address>:<port>` to try it on one machine.",
+                "Give `--public-address` the address at which people open the program's pages, written `https://<host>[:<port>]`, or `http://<loopback address>:<port>` to try it on one machine, in a browser that keeps a `Secure` cookie there, which not every one does.",
             )
         })?;
     let client = Client::read(&given.client).map_err(|_| {
         misgiven(
             IssuerGiven::CLIENT,
             "a client's id, which has one character at least",
-            "Give `--client` the id that the issuer gave this program as one of its clients.",
+            "Give `--client` the id by which the issuer knows this program, as a client with no secret.",
         )
     })?;
     let no_issuer = || {
