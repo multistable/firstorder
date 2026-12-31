@@ -49,8 +49,8 @@ function takenOut(): string {
 
 /**
  * Reads how the person came, and leaves the address without the invitation's code. A text of the address
- * that does not read as an organisation's id is passed over, so that no link puts words of its own on the
- * page; and so is a code with no organisation, which nothing can be done with.
+ * that does not read as an organisation's id is passed over, so that a link puts no text on the page but
+ * one that reads as an id; and so is a code with no organisation, which nothing can be done with.
  */
 export function came(): Came {
   const code = takenOut();
