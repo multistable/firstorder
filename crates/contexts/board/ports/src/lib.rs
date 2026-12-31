@@ -23,6 +23,7 @@ pub use failure::{Busy, Failure};
 pub use inbox::{Arrival, ArrivalKind, ArrivalNumber, Inbox, KeptArrival, TraceContext};
 pub use lines::{
     Counted, Fed, Followed, KeptCard, Line, ListReader, ListedCards, Paged, Read, Replay,
+    UnreadLine,
 };
 pub use objects::{KeptObject, PolicyAndObject, PolicyAndObjects};
 pub use policies::KeptPolicy;

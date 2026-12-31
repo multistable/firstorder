@@ -183,7 +183,7 @@ pub(crate) fn folded(rows: Vec<Row>) -> Result<Option<Folded>, Failure> {
 /// A row that does not read as a line, and is of no newer program's: what may be said of it, and nothing of its text.
 pub(crate) struct Unread {
     /// Its number in the whole log, as its column holds it.
-    seq: i64,
+    pub(crate) seq: i64,
     /// Its event's kind.
     pub(crate) kind: String,
 }

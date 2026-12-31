@@ -40,6 +40,7 @@ mod quiet;
 mod read;
 #[cfg(test)]
 mod refusals;
+#[cfg(test)]
 mod replay;
 #[cfg(test)]
 mod running;

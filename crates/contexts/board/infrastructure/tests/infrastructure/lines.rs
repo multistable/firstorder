@@ -4,7 +4,7 @@
 use std::num::NonZeroU16;
 
 use board_ports::suite::{self, ByHand, Stores, board, card, created, created_on};
-use board_ports::{Failure, Fed, Followed, Paged, Read, Store};
+use board_ports::{Failure, Fed, Followed, Paged, Read, Replay, Store, UnreadLine};
 use firstorder_board_infrastructure::testing::Empty;
 use firstorder_board_infrastructure::{DIGESTS, HISTORY, NotMigrated, migratable, migrate};
 use pg::{Failure as Postgres, TestDatabase, Unmigrated};
@@ -167,16 +167,24 @@ fn ended_at(seq: u64) -> Failure {
     ))
 }
 
-/// A line that names no card, of a kind and a shape that this program knows, that does not read is passed by a follow, by its number and its kind alone, and is `Unread` in a replay.
+/// Returns the line `seq`, about `card`, where it is about one, as a replay names a note that does not read.
+fn named(seq: u64, card: Option<CardId>) -> UnreadLine {
+    UnreadLine {
+        seq: Seq::new(seq),
+        card,
+        kind: "note.added".to_owned(),
+    }
+}
+
+/// A line that names no card, of a kind and a shape that this program knows, that does not read is passed by a follow, and named by a replay, by its number and its kind alone.
 ///
 /// Scenario: a line about the organisation of the kind `note.added`, in its shape 1, is written by hand with an empty body, which is not that kind's shape; the log is followed, and replayed.
 ///
 /// Expected behavior:
 /// - the follow passes the line 1 as unread, with no card and its kind `note.added`, and the head 1;
-/// - the replay is `Unread`, naming the line 1 and its kind.
+/// - the replay reads one line, folds no card, and names the line 1, with no card and its kind.
 #[tokio::test]
-async fn a_line_that_names_no_card_and_does_not_read_is_passed_by_a_follow_and_corrupt_in_a_replay()
-{
+async fn a_line_that_names_no_card_and_does_not_read_is_passed_by_a_follow_and_named_by_a_replay() {
     let empty = Empty::create().await.unwrap();
     let store = empty.store();
     empty
@@ -188,7 +196,7 @@ async fn a_line_that_names_no_card_and_does_not_read_is_passed_by_a_follow_and_c
         .await;
 
     let followed = store.follow(None, NonZeroU16::MAX).await;
-    let replayed = store.replay().await.err();
+    let replayed = store.replay().await;
     empty.remove().await.unwrap();
 
     let passed = Followed {
@@ -196,7 +204,14 @@ async fn a_line_that_names_no_card_and_does_not_read_is_passed_by_a_follow_and_c
         head: Seq::new(1),
     };
     assert_eq!(followed, Ok(passed));
-    assert_eq!(replayed, Some(ended_at(1)));
+    let expected = Replay {
+        cards: 0,
+        newer: 0,
+        lines: 1,
+        drifted: Vec::new(),
+        unread: vec![named(1, None)],
+    };
+    assert_eq!(replayed, Ok(expected));
 }
 
 /// By hand, in the lines 2 to 9 of the organisation `test`, notes on one card, what a line cannot say: a body that is another shape's, one that is no JSON, a policy's number and a cause's that are none, a shape and a revision that are none, and two times that microseconds do not count, one that never comes and one in the last year that Postgres holds.
@@ -211,14 +226,15 @@ const SPOILT: &str = r#"
     UPDATE events SET at = '294276-12-31 00:00:00+00' WHERE org = 'test' AND seq = 9;
 "#;
 
-/// Whatever of a line on a card does not read, but its number, its card and its board, a follow and a page, of the log and of its card, pass it by its number, its card and its kind alone, in its place between the lines on both sides of it; its card does not read, and a replay ends there, each in a sentence that holds none of its words.
+/// Whatever of a line on a card does not read, but its number, its card and its board, a follow and a page, of the log and of its card, pass it by its number, its card and its kind alone, in its place between the lines on both sides of it; its card does not read, in a sentence that holds none of its words; and a replay names it alike, and folds the cards whose lines read.
 ///
 /// Scenario: the card 1 is created on `main` with eight notes, and the card 2 after it. By hand, each of the eight is spoilt in one way: its body is another shape's, or no JSON; its policy's number, its cause, its shape or its revision is 0; its time is infinite, or later than microseconds count. The log is followed; a page is read of it whole, one of the card 1 whole, and one of the card 1 of one line at the most after each number from 0 to 8; both cards are read, and the log is replayed.
 ///
 /// Expected behavior:
 /// - the follow and the page of the log hold the two creations as they were kept, and the eight lines between them as unread, on the card 1, and each line of the page is of `main`;
 /// - the card 1's page is the first nine of them, in their order, and its pages of one line are the same nine, one by one, though the line 7 says the lowest revision;
-/// - the card 2 reads, and the card 1 is `Unread`, as the replay is, at the line 7: each reads a card's lines by their revisions, and that line's is now the lowest.
+/// - the card 2 reads, and the card 1 is `Unread` at the line 7: a card's lines are read by their revisions, and that line's is now the lowest;
+/// - the replay reads the ten lines, folds the card 2 alone, finds no drift, and names each of the eight, in the order of their numbers.
 #[tokio::test]
 async fn whatever_of_a_line_does_not_read_the_feed_passes_it_and_its_card_does_not_fold() {
     let empty = Empty::create().await.unwrap();
@@ -243,7 +259,7 @@ async fn whatever_of_a_line_does_not_read_the_feed_passes_it_and_its_card_does_n
     }
     let stopped = store.read_card(card(1)).await.err();
     let other = store.read_card(card(2)).await;
-    let replayed = store.replay().await.err();
+    let replayed = store.replay().await;
     empty.remove().await.unwrap();
 
     for (line, seq) in expected[1..9].iter_mut().zip(2..) {
@@ -259,7 +275,66 @@ async fn whatever_of_a_line_does_not_read_the_feed_passes_it_and_its_card_does_n
     assert_eq!(own.unwrap(), paged[..9]);
     assert_eq!(one_by_one, paged[..9]);
     assert!(matches!(other, Ok(Some(Read::Card(_)))), "{other:?}");
-    assert_eq!([stopped, replayed], [Some(ended_at(7)), Some(ended_at(7))]);
+    assert_eq!(stopped, Some(ended_at(7)));
+    let expected = Replay {
+        cards: 1,
+        newer: 0,
+        lines: 10,
+        drifted: Vec::new(),
+        unread: (2..=9).map(|seq| named(seq, Some(card(1)))).collect(),
+    };
+    assert_eq!(replayed, Ok(expected));
+}
+
+/// A replay goes on past a line whose number is no line's, and names it without one; and a card that holds such a line, or another that does not read, is drifted where the store keeps no row of it, and is counted newer where a newer program wrote on it too.
+///
+/// Scenario: the cards 1, 2 and 3 are created on `main`, a line each, and noted. By hand, the number of the card 1's note becomes 0, one below the first; the card 2's note is spoilt, and what the store keeps of that card is lost, its lines left; and the card 3's note is spoilt, and a line of a kind that this program does not know is written on that card after it. The log is replayed.
+///
+/// Expected behavior:
+/// - the replay reads the seven lines and folds no card, and counts the card 3 as newer;
+/// - it names the card 1's note first, with no number, and then the card 2's and the card 3's by theirs;
+/// - it finds the card 2 alone drifted.
+#[tokio::test]
+async fn a_replay_names_a_line_of_no_number_and_a_card_that_holds_an_unread_line_may_drift() {
+    let empty = Empty::create().await.unwrap();
+    let store = empty.store();
+    empty
+        .kept("INSERT INTO boards (org, id, next_number) VALUES ('test', 'main', 1)")
+        .await
+        .unwrap();
+    for (n, number) in [(1, 1), (2, 2), (3, 3)] {
+        created_on(&store, &board("main"), card(n), number, &[noted()]).await;
+    }
+    for row in [
+        ByHand::Seq(2, 0),
+        ByHand::Payload(4, "swordfish".to_owned()),
+        ByHand::Unkept(card(2)),
+        ByHand::Payload(6, "swordfish".to_owned()),
+        ByHand::Line {
+            card: Some(card(3)),
+            kind: "card.weighed".to_owned(),
+            v: NonZeroU16::MIN,
+        },
+    ] {
+        empty.write_by_hand(row).await;
+    }
+
+    let replayed = store.replay().await;
+    empty.remove().await.unwrap();
+
+    let expected = Replay {
+        cards: 0,
+        newer: 1,
+        lines: 7,
+        drifted: vec![card(2)],
+        unread: vec![
+            named(0, Some(card(1))),
+            named(4, Some(card(2))),
+            named(6, Some(card(3))),
+        ],
+    };
+    assert_eq!(expected.unread[0].seq, None);
+    assert_eq!(replayed, Ok(expected));
 }
 
 /// A line whose number or whose board does not read fails the read that needs it, since nobody could then say which line was passed, or who reads it.

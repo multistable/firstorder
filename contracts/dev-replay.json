@@ -58,6 +58,13 @@
     "Replayed": {
       "type": "object",
       "properties": {
+        "organisations": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many organisations it read, those removed among them: every one that the database keeps."
+        },
         "cards": {
           "type": "integer",
           "format": "uint64",
@@ -81,11 +88,12 @@
         }
       },
       "required": [
+        "organisations",
         "cards",
         "lines",
         "newer"
       ],
-      "description": "What `dev replay` answers of a log whose every card folds as kept: how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is."
+      "description": "What `dev replay` answers of a database whose every card folds as kept: how many organisations it read, and, over all of them, how many cards it folded, how many lines it read, and how many cards it left unfolded, since each holds a line of a newer program. Each count is at most 2^53 − 1, as a line's number is."
     },
     "NextAction": {
       "type": "object",
@@ -199,19 +207,35 @@
     "Refusal": {
       "$ref": "refusal.json",
       "if": {
-        "properties": {
-          "code": {
-            "const": "drifted"
+        "anyOf": [
+          {
+            "properties": {
+              "code": {
+                "const": "drifted"
+              }
+            },
+            "required": [
+              "code"
+            ]
+          },
+          {
+            "properties": {
+              "details": {
+                "required": [
+                  "unread"
+                ]
+              }
+            },
+            "required": [
+              "details"
+            ]
           }
-        },
-        "required": [
-          "code"
         ]
       },
       "then": {
         "properties": {
           "details": {
-            "$ref": "#/$defs/Drifted"
+            "$ref": "#/$defs/ReplayFound"
           }
         },
         "required": [
@@ -225,14 +249,77 @@
     "Class": {
       "$ref": "refusal.json#/$defs/Class"
     },
+    "DriftedCard": {
+      "type": "object",
+      "properties": {
+        "organisation": {
+          "$ref": "#/$defs/OrganisationId",
+          "description": "Its organisation."
+        },
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "Its id."
+        }
+      },
+      "required": [
+        "organisation",
+        "card"
+      ],
+      "description": "A card as kept that differs from the fold of its lines, as a replay names it."
+    },
+    "OrganisationId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{1,38}$",
+      "description": "An organisation, by its id: a lower-case letter, then 1 to 38 lower-case letters, digits or hyphens. It holds no underscore, so that a text whose parts an underscore sets off can hold it."
+    },
     "CardId": {
       "type": "string",
       "format": "uuid",
       "description": "A card's id."
     },
-    "Drifted": {
+    "UnreadLine": {
       "type": "object",
       "properties": {
+        "organisation": {
+          "$ref": "#/$defs/OrganisationId",
+          "description": "The organisation whose log holds it."
+        },
+        "seq": {
+          "$ref": "#/$defs/Seq",
+          "description": "Its number in that log. Absent where its row holds none that a line has."
+        },
+        "card": {
+          "$ref": "#/$defs/CardId",
+          "description": "The card that it is about. Absent from a line about the organisation."
+        },
+        "kind": {
+          "type": "string",
+          "description": "Its kind, as `events.json` lists the kinds, which may grow."
+        }
+      },
+      "required": [
+        "organisation",
+        "kind"
+      ],
+      "description": "A line that does not read, as a replay names it: which it is, and nothing else that its row holds."
+    },
+    "Seq": {
+      "type": "integer",
+      "format": "uint64",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "A line's number in the whole log, from 1 to 2^53 − 1, the greatest whole number that every reader of JSON holds exactly. A line with a greater number was written later."
+    },
+    "ReplayFound": {
+      "type": "object",
+      "properties": {
+        "organisations": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How many organisations it read, those removed among them: every one that the database keeps."
+        },
         "cards": {
           "type": "integer",
           "format": "uint64",
@@ -257,19 +344,27 @@
         "drifted": {
           "type": "array",
           "items": {
-            "$ref": "#/$defs/CardId"
+            "$ref": "#/$defs/DriftedCard"
           },
-          "description": "Each card as kept that differs from the fold of its lines, by id, in the order of their ids. Never empty.",
+          "description": "Each card as kept that differs from the fold of its lines, in the order of their organisations' ids and then of their own. Absent where none does.",
+          "minItems": 1
+        },
+        "unread": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/UnreadLine"
+          },
+          "description": "Each line that does not read, in the order of their organisations' ids and then of their numbers. The card of one is left unfolded, and is not among the cards folded. Absent where every line reads.",
           "minItems": 1
         }
       },
       "required": [
+        "organisations",
         "cards",
         "lines",
-        "newer",
-        "drifted"
+        "newer"
       ],
-      "description": "The `details` of the refusal `drifted`: the replay's counts, under the answer's names, and each card as kept that differs from the fold of its lines, by id."
+      "description": "What a replay found: its counts, each card as kept that differs from the fold of its lines, and each line that does not read. Where it found a card or a line, it is the `details` of the refusal: `drifted` where every line reads, and `bug` where one does not."
     }
   }
 }
