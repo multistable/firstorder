@@ -74,7 +74,7 @@ pub(super) fn unleaking(sender: &Sender<'_>, sent: &Sent<'_>) -> Result<(), Box<
         to,
     } = first;
     let message = format!(
-        "The command's {what} {said}, at its characters {from} to {to}. The command was not taken, and the board kept nothing of it."
+        "The command's {what} {said}, at its characters {from} to {to}. The command was not taken, and nothing of it was written."
     );
     let each: Value = leaks
         .iter()

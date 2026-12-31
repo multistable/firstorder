@@ -99,7 +99,7 @@ async fn a_command_that_holds_a_credential_is_refused_and_kept_nowhere() {
         json!({
             "code": "leak",
             "class": "invalid",
-            "message": "The command's `/body` reads as holding a token of GitHub's, at its characters 13 to 52. The command was not taken, and the board kept nothing of it.",
+            "message": "The command's `/body` reads as holding a token of GitHub's, at its characters 13 to 52. The command was not taken, and nothing of it was written.",
             "retryable": false,
             "details": {
                 "found": [{ "field": "/body", "from": 13, "to": 52, "form": "github-token" }],
@@ -241,7 +241,7 @@ async fn every_text_of_every_command_and_its_key_is_read() {
     let of_key = json!(of_key.unwrap_err());
     assert_eq!(
         of_key["message"],
-        "The command's key reads as holding a token of GitHub's, at its characters 5 to 44. The command was not taken, and the board kept nothing of it."
+        "The command's key reads as holding a token of GitHub's, at its characters 5 to 44. The command was not taken, and nothing of it was written."
     );
     assert_eq!(
         of_key["details"]["found"],
@@ -292,7 +292,7 @@ async fn the_programs_own_tokens_are_named_and_every_credential_is_in_the_detail
     let found = |from: usize, length: usize, form: &str| json!({ "field": "/body", "from": from, "to": from + length - 1, "form": form });
     assert_eq!(
         of_three["message"],
-        "The command's `/body` holds a token of this program's, at its characters 3 to 66. The command was not taken, and the board kept nothing of it."
+        "The command's `/body` holds a token of this program's, at its characters 3 to 66. The command was not taken, and nothing of it was written."
     );
     assert_eq!(
         of_three["details"]["found"],
@@ -304,7 +304,7 @@ async fn the_programs_own_tokens_are_named_and_every_credential_is_in_the_detail
     );
     assert_eq!(
         of_one["message"],
-        "The command's `/body` reads as holding the token of an attempt, which is this program's own, at its characters 1 to 170. The command was not taken, and the board kept nothing of it."
+        "The command's `/body` reads as holding the token of an attempt, which is this program's own, at its characters 1 to 170. The command was not taken, and nothing of it was written."
     );
 }
 
