@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 //! The cards that wait for a pool on Postgres, held to their clause, on a fresh database of the flow's shape; and what only Postgres shows of them: what the migration that keeps them makes of the rows that a release before it kept, and a run of it untold.
 
+use std::num::NonZeroU16;
+
 use firstorder_flow_infrastructure::{HISTORY, migrate};
-use flow_ports::suite;
+use flow_ports::suite::{self, ORGANISATION, Stores as _, at, card};
+use flow_ports::{Cell as _, Store as _};
 use pg::{Failure as Postgres, TestDatabase, Unmigrated};
 use sqlx::migrate::Migrator;
 
@@ -23,13 +26,14 @@ async fn a_card_that_found_no_pool_is_due_once_its_organisation_has_one() {
     }
 }
 
-/// The migration that keeps which organisations have a pool is refused, as the one that first granted is, on a database that ran those before it, where its run is not told both of the flow's database roles' names; and it keeps nothing, so that a later run told them keeps each organisation that has a pool, and that each card of any other waits for one, which no statement of a release before takes away.
+/// The migration that keeps which organisations have a pool is refused, as the one that first granted is, on a database that ran those before it, where its run is not told both of the flow's database roles' names; and it keeps nothing, so that a later run told them keeps each organisation that has a pool, and that each card that is due at no time waits for one, and each card of an organisation that has none, which no statement of a release before takes away.
 ///
-/// Scenario: an empty database runs the flow's migrations before the seventeenth, told both names. By hand, as a release before kept them, `acme` has two pools and its card 1 is due at no time; `beta` has none, and its card 1 is due at no time and its card 2 in the year 2100. Every migration is then run, told only the callers' name, and told only the platform's; and then told both. Last, by the statement by which the release before keeps what a step leaves, `beta`'s card 2 is due at no time.
+/// Scenario: an empty database runs the flow's migrations before the seventeenth, told both names. By hand, as a release before kept them, `acme` has two pools, and `beta` has none; of each, the card 1 is due at no time and the card 2 in the year 2100. Every migration is then run, told only the callers' name, and told only the platform's; and then told both. Last, by the statement by which the release before keeps what a step leaves, `beta`'s card 2 is due at no time. What is due by 0 s is then read by the store: the organisations by the cell's side, and the cards of `acme` by its own store.
 ///
 /// Expected behavior:
 /// - the second run and the third are refused, with the code of a raised exception, `P0001`, and the sentence that says what to tell it, and the history holds no seventeenth;
-/// - the fourth runs, and keeps that `acme` alone has a pool; `beta`'s two cards alone wait for one, and still do last; and no card is due by now.
+/// - the fourth runs, and keeps that `acme` alone has a pool; `acme`'s card 1 and `beta`'s two cards alone wait for one, and still do last;
+/// - no card has a due time that has come, as the release before reads what is due, and by the store `acme` alone is due, by its card 1 alone.
 #[tokio::test]
 async fn a_run_that_keeps_which_organisations_have_a_pool_untold_is_refused_and_keeps_nothing() {
     let empty = Empty::unshaped(TestDatabase::TIMEOUTS).await.unwrap();
@@ -39,6 +43,7 @@ async fn a_run_that_keeps_which_organisations_have_a_pool_untold_is_refused_and_
             "INSERT INTO pools (org, id, slots) VALUES ('acme', 'main', '{}'), ('acme', 'spare', '{}');
             INSERT INTO runs (org, card, due_at) VALUES
             ('acme', '00000000-0000-0000-0000-000000000001', NULL),
+            ('acme', '00000000-0000-0000-0000-000000000002', timestamptz '2100-01-01 00:00:00+00'),
             ('beta', '00000000-0000-0000-0000-000000000001', NULL),
             ('beta', '00000000-0000-0000-0000-000000000002', timestamptz '2100-01-01 00:00:00+00')",
         )
@@ -62,7 +67,10 @@ async fn a_run_that_keeps_which_organisations_have_a_pool_untold_is_refused_and_
         .unwrap();
     let waiting = "SELECT org || ' ' || right(card::text, 1) FROM runs WHERE no_pool_at IS NOT NULL ORDER BY 1";
     let waiting = texts(&empty, waiting).await;
-    let due = texts(&empty, "SELECT org FROM runs WHERE due_at <= now()").await;
+    let before = texts(&empty, "SELECT org FROM runs WHERE due_at <= now()").await;
+    let organisations = empty.cell(at(0, 0)).organisations_due(None).await;
+    let ten = NonZeroU16::new(10).unwrap();
+    let cards = empty.store().due(at(0, 0), ten).await;
     empty.remove().await.unwrap();
 
     let refused = Err(Unmigrated::Failed(Postgres::Reported {
@@ -72,6 +80,8 @@ async fn a_run_that_keeps_which_organisations_have_a_pool_untold_is_refused_and_
     assert_eq!([callers_alone, platform_alone], [refused.clone(), refused]);
     assert!(!versions.contains(&17), "a refused run kept {versions:?}");
     assert_eq!(pooled, ["acme"]);
-    assert_eq!(waiting, ["beta 1", "beta 2"]);
-    assert_eq!(due, Vec::<String>::new());
+    assert_eq!(waiting, ["acme 1", "beta 1", "beta 2"]);
+    assert_eq!(before, Vec::<String>::new());
+    assert_eq!(organisations, Ok(vec![ORGANISATION.parse().unwrap()]));
+    assert_eq!(cards, Ok(vec![card(1)]));
 }

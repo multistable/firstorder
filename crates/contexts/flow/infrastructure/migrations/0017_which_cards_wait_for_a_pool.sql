@@ -24,14 +24,17 @@ CREATE TABLE pooled (
 INSERT INTO pooled (org) SELECT DISTINCT org FROM pools;
 
 -- The row of a card that a release before this one kept does not say whether it waits for a
--- pool. So each card of an organisation that has none is marked as if it did, until an engine
--- of this release next takes a step of it. One that waits for something else is so looked at
--- once more than it needs, where the organisation's first pool comes sooner. It is marked and
--- not made due: an engine of the release before may have the lease still, and would take up a
--- card that is due, and leave it at no time and unmarked. No statement of that release takes a
--- mark away.
+-- pool. So each card that is due at no time is marked as if it did, and so is each card of an
+-- organisation that has no pool, until an engine of this release next takes a step of it. One
+-- that waits for something else is so looked at once more than it needs. Where the
+-- organisation has a pool already, that is at the first beats of such an engine, since no
+-- release before this one made a card due for a pool that was made; else it is once the
+-- organisation has its first pool, where that comes sooner than the card's next step. A card
+-- is marked and not made due: an engine of the release before may have the lease still, and
+-- would take up a card that is due, and leave it at no time and unmarked. No statement of that
+-- release takes a mark away.
 UPDATE runs SET no_pool_at = now()
-WHERE NOT EXISTS (SELECT FROM pooled WHERE pooled.org = runs.org);
+WHERE due_at IS NULL OR NOT EXISTS (SELECT FROM pooled WHERE pooled.org = runs.org);
 
 ALTER TABLE pooled ENABLE ROW LEVEL SECURITY;
 

@@ -16,7 +16,7 @@ use super::{GRACE, asked, laptop, peopled, person, word};
 use crate::engine::advance::{accepted, investigation, left_first, left_investigation};
 use crate::engine::claims::answered::Given;
 use crate::engine::organisations::advanced;
-use crate::engine::pools::{kept, pool};
+use crate::engine::pools::{kept, made, pool};
 use crate::engine::stalled::Stop;
 use crate::engine::{Both, card, line};
 use crate::policy::policy;
@@ -169,4 +169,40 @@ async fn a_pool_kept_as_the_engine_finds_none_makes_the_card_due() {
     assert_eq!(due, [card(1)]);
     let begins = Advanced::Turned(Turned::Began(attempt(1)));
     assert_eq!(begun, [("local".parse().unwrap(), card(1), begins)]);
+}
+
+/// Of the cards that a release before left at rest where there is a pool, each marked by the migration as one that waits for it, the engine looks at each once: the turn that found no pool then begins, and a card that waits for a person rests again.
+///
+/// Scenario: `local` has the pool `main`. Its card 1, whose investigation is done, waits for a person's yes, and the card 2 is owed its investigation. The log is followed at 8 s; by hand, as the migration leaves such rows, each card is due at no time and marked. The engine beats at 60 s, 110 s and 160 s.
+///
+/// Expected behavior:
+/// - before the first beat, both cards are due;
+/// - the first beat finds that the card 1 waits, at no time, and begins the turn of the card 2, and no card is due then;
+/// - the second beat advances the card 2 alone, for its turn's first line, and the third no card.
+#[tokio::test]
+async fn a_card_left_at_rest_where_there_is_a_pool_is_looked_at_once() {
+    let (mut both, lease) = peopled().await;
+    made(&both, &pool("main", 2)).await.unwrap();
+    both.created(5, 2).await;
+    let done = investigation(card(1), Ending::Completed);
+    both.written(6, &done).await;
+    both.follow(8, lease, 10).await;
+    let marked = "UPDATE runs SET due_at = NULL, no_pool_at = now()";
+    both.empty.kept(marked).await.unwrap();
+
+    let due = both.due(9).await;
+    let looked = beaten(&both, 60).await;
+    let rests = both.due(1_000).await;
+    let followed = beaten(&both, 110).await;
+    let quiet = beaten(&both, 160).await;
+    both.remove().await;
+
+    let of = |n, did| ("local".parse::<OrganisationId>().unwrap(), card(n), did);
+    let waits = || Advanced::Waits { until: None };
+    let begins = Advanced::Turned(Turned::Began(attempt(2)));
+    assert_eq!(due, [card(1), card(2)]);
+    assert_eq!(looked, [of(1, waits()), of(2, begins)]);
+    assert_eq!(rests, []);
+    assert_eq!(followed, [of(2, waits())]);
+    assert_eq!(quiet, []);
 }
