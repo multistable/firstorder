@@ -24,15 +24,15 @@ fn time(text: &str) -> Time {
     serde_json::from_value(json!(text)).unwrap()
 }
 
-/// The token of a claim that the program's own calls answered, signed by the key of the file that a front reads, is known by that key and by no other; and the claim hands the work order as the engine signed it, by the key of a file that the engine reads, which the front's does not know.
+/// The token of a claim that the program's own calls answered, signed by the key of the file that a front reads, is known by that key and by no other, the engine's among them; and the claim hands the work order as the engine signed it, by the key of a file that the engine reads, which the front's does not know.
 ///
-/// Scenario: a pool of `local` is made on an empty test database, and an attempt of a build's session is offered to it, its order signed by the key of an engine's file; its runner registers and claims, each by the calls that the program mounts, whose keys a file holds and whose store's time is midnight. The claim's token is checked at the address of `local`: by the keys of a program that read the same file again, a second before thirty minutes from the claim, and at them; and by those of a program that read another file. The order's signature is checked by the engine's keys, by keys that hold nothing of the engine's but its public half, and by the front's.
+/// Scenario: a pool of `local` is made on an empty test database, and an attempt of a build's session is offered to it, its order signed by the key of an engine's file; its runner registers and claims, each by the calls that the program mounts, whose keys a file holds and whose store's time is midnight. The claim's token is checked at the address of `local`: by the keys of a program that read the same file again, a second before thirty minutes from the claim, and at them; by those of a program that read another file; and by the engine's. The order's signature is checked by the engine's keys, by keys that hold nothing of the engine's but its public half, and by the front's.
 ///
 /// Expected behavior:
 /// - the claim hands the one attempt that was offered, with the text and the signature that the engine kept beside it, and the organisation's inbox was told of one claim;
 /// - that signature holds of that text by the engine's key and by its public half, and not by the front's;
 /// - the first check answers that attempt, by its card, its turn and its number, with the kind of its session and the token's end, half past midnight; the second that it has ended;
-/// - the third answers that it is not signed.
+/// - the third answers that it is not signed, and so does the engine's.
 #[tokio::test]
 async fn a_claims_token_is_known_by_the_key_that_the_program_signed_it_by() {
     let test = fresh().await;
@@ -112,4 +112,6 @@ async fn a_claims_token_is_known_by_the_key_that_the_program_signed_it_by() {
         checked,
         [Ok(says), Err(NoAttempt::Ended), Err(NoAttempt::NotSigned)]
     );
+    let by_the_engines = attempt_of("local", token.as_str(), &engine);
+    assert_eq!(by_the_engines, Err(NoAttempt::NotSigned));
 }
