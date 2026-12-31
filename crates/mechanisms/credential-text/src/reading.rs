@@ -196,8 +196,9 @@ fn private_key(rest: &[u8]) -> Option<usize> {
                 end = at;
             }
             _ => {
-                // The body's last line is seldom a whole one: what closes the key follows it.
-                if closes.is_some() && at + marks(body.get(at..)?) == body.len() {
+                // The body's last line is seldom a whole one. What closes the key follows it, with one letter before that at the most: the `+` of a diff.
+                let after = body.get(at..)?;
+                if closes.is_some() && after.len() - marks(after) <= 1 {
                     end = at;
                 }
                 break;
