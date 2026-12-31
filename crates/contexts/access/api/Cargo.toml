@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: Apache-2.0
+[package]
+name = "firstorder-access-api"
+description = "Access's addresses over HTTP: where a person's browser begins to sign in, by the issuer that the program is given, where it comes back from that issuer, and where it signs out."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+access-application.workspace = true
+# How long a request to sign in and a browser's sign-in last, which is how long the browser keeps
+# each of its two cookies.
+access-domain.workspace = true
+# The addresses, as a router that a program mounts.
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"] }
+# What every request over HTTP is read by, a person's browser's among them, and answered as.
+firstorder-http.workspace = true
+# What a page sends to begin, and what it is answered.
+serde = { version = "1.0.228", default-features = false, features = ["derive", "std"] }
+serde_json.workspace = true
+# A request's work runs in a task of its own, which ends with its caller.
+tokio = { workspace = true, features = ["rt"] }
+# The one log line of a person who was not signed in.
+tracing.workspace = true
+wire.workspace = true

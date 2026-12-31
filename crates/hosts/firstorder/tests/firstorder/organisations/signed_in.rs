@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A person signed in from a browser, over both stores of an organisation that `org create` made, as the callers' database role runs them, and a stand-in for their issuer: what one return keeps at once in access's rows and in the board's log, and that a return that fails keeps none of it. No endpoint signs anybody in yet, so each sign-in here asks the use cases.
+//! A person signed in from a browser, over both stores of an organisation that `org create` made, as the callers' database role runs them, and a stand-in for their issuer: what one return keeps at once in access's rows and in the board's log, and that a return that fails keeps none of it. Each sign-in here asks the use cases, on stores that a test may have fail where it chooses; one by a browser over HTTP is in `serve`, in `sign_in`.
 
 use access_application::{
     Browsers, Draws, Failure, InvitationCode, KeptSignIn, NotAdmitted, NotSignedIn, Return,
@@ -80,7 +80,7 @@ impl HerIssuer {
             nonce: [n + 2; 32],
             verifier: [n + 3; 32],
         };
-        let asked = browsers.ask(&acme(), shown, &draws).await?.unwrap();
+        let asked = browsers.ask(&acme(), shown, &draws).await?;
         let now = Timestamp::from(asked.request.asked).as_second();
         let mut claims = self.stand_in.claims();
         claims["nonce"] = json!(asked.nonce.written());

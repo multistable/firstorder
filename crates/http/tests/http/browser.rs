@@ -1,8 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-//! What the program asks of a person's browser over HTTP: the address at which it reaches the program.
+//! What the program asks of a person's browser over HTTP, and gives it: the address at which it reaches the program, the two cookies, and where a request of its comes from.
 
-use axum::http::Uri;
-use firstorder_http::PublicAddress;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Uri};
+use firstorder_http::{Cookie, PublicAddress, Stop, from_our_page};
+use wire::Code;
+
+/// Returns the headers of a request, each of `given` in its place, the same name twice where it is given twice.
+fn headers(given: &[(&'static str, &str)]) -> HeaderMap {
+    let mut headers = HeaderMap::new();
+    for (name, value) in given {
+        let value = HeaderValue::from_str(value).unwrap();
+        headers.append(HeaderName::from_static(name), value);
+    }
+    headers
+}
 
 /// Returns the address of `/one` at the public address that `text` writes; none where it writes none.
 fn one(text: &str) -> Option<String> {
@@ -54,5 +65,119 @@ fn an_address_that_holds_more_than_where_the_program_is_reached_is_no_public_add
         "/cards",
     ] {
         assert_eq!(one(given), None, "{given}");
+    }
+}
+
+/// Each cookie is given for this host alone, over TLS alone, to no script and to no page of another site, for as long as its giver says, and is taken back under the same name and in the same words; and neither is ever printed.
+///
+/// Scenario: each of the two is given with a value, the one of a sign-in for 30 days and the one of a request for 10 minutes; then each is taken back; and one is given a value that ends a line.
+///
+/// Expected behavior:
+/// - each header is, word for word, what this test writes out, and is marked as one that nothing prints;
+/// - each is taken back with no value, at once;
+/// - the last is no cookie.
+#[test]
+fn each_cookie_is_given_and_taken_back_word_for_word() {
+    let given = [
+        Cookie::SignIn.given("acme_one", 2_592_000).unwrap(),
+        Cookie::Request.given("two", 600).unwrap(),
+        Cookie::SignIn.taken_back().unwrap(),
+        Cookie::Request.taken_back().unwrap(),
+    ];
+
+    assert_eq!(
+        given,
+        [
+            "__Host-firstorder=acme_one; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=2592000",
+            "__Host-firstorder-request=two; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=600",
+            "__Host-firstorder=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
+            "__Host-firstorder-request=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0",
+        ]
+    );
+    assert!(given.iter().all(HeaderValue::is_sensitive));
+    assert!(Cookie::SignIn.given("one\r\ntwo", 1).is_err());
+}
+
+/// A cookie is read by its own name alone, whatever stands beside it, and one that a request shows twice is none, since no browser holds two of one of ours.
+///
+/// Scenario: a request shows both cookies between two of another program's, on one line; then on two lines; then the sign-in's alone, with an empty value; then one whose name has no `__Host-`, and one whose name is another in capitals; then the sign-in's twice, on one line and on two; and then no cookie.
+///
+/// Expected behavior:
+/// - each of the first two gives each cookie its own value;
+/// - the empty one is an empty value, and no other name gives one;
+/// - the ones shown twice give none, as no cookie does.
+#[test]
+fn a_cookie_is_read_by_its_own_name_and_once() {
+    let read = |lines: &[&str]| {
+        let lines: Vec<_> = lines.iter().map(|line| ("cookie", *line)).collect();
+        let headers = headers(&lines);
+        [Cookie::SignIn, Cookie::Request].map(|cookie| cookie.shown(&headers).map(str::to_owned))
+    };
+    let both = [Some("acme_one".to_owned()), Some("two".to_owned())];
+
+    let line = "theme=dark; __Host-firstorder=acme_one; __Host-firstorder-request=two; last=1";
+    assert_eq!(read(&[line]), both);
+    assert_eq!(
+        read(&[
+            "__Host-firstorder-request=two",
+            "__Host-firstorder=acme_one"
+        ]),
+        both
+    );
+    assert_eq!(read(&["__Host-firstorder="]), [Some(String::new()), None]);
+    for lines in [
+        ["firstorder=acme_one"].as_slice(),
+        &["__host-firstorder=acme_one"],
+        &["__Host-firstorder=acme_one; __Host-firstorder=acme_two"],
+        &["__Host-firstorder=acme_one", "__Host-firstorder=acme_one"],
+        &[],
+    ] {
+        assert_eq!(read(lines), [None, None], "{lines:?}");
+    }
+}
+
+/// A write is taken from a page of the program's own alone, as the browser says it: by `Sec-Fetch-Site` where it sends one, whatever the `Origin` says, and by an `Origin` that is the public address, character by character, where it sends none.
+///
+/// Scenario: at the public address `https://cards.example`, a request says that its page is of the same origin; the same beside an `Origin` elsewhere; that it is of the same site, of another, and of none; that it is of the same origin and of another site, in one request; nothing but an `Origin` that is the public address; one with a port, one of `http`, one of another host, and `null`; the right one twice; and nothing.
+///
+/// Expected behavior:
+/// - the first two, and the `Origin` that is the public address, are taken;
+/// - each other is refused `bad_request`, by one sentence and one fix.
+#[test]
+fn a_write_is_taken_from_a_page_of_the_programs_own_alone() {
+    const SITE: &str = "sec-fetch-site";
+    const ORIGIN: &str = "origin";
+    let public = PublicAddress::read(&Uri::from_static("https://cards.example")).unwrap();
+    let refused = Stop::new(
+        Code::BadRequest,
+        "The request does not say that it comes from a page of the program's own, and a browser would send it with its person's cookie whichever page asked for it.",
+        "Make the request from a page that the program serves, opened at its public address, so that the browser says `Sec-Fetch-Site: same-origin`, or names that address as the `Origin`.",
+    );
+
+    for ours in [
+        [(SITE, "same-origin")].as_slice(),
+        &[(SITE, "same-origin"), (ORIGIN, "https://other.example")],
+        &[(ORIGIN, "https://cards.example")],
+    ] {
+        assert_eq!(from_our_page(&headers(ours), &public), Ok(()), "{ours:?}");
+    }
+    for others in [
+        [(SITE, "same-site")].as_slice(),
+        &[(SITE, "cross-site")],
+        &[(SITE, "cross-site"), (ORIGIN, "https://cards.example")],
+        &[(SITE, "none")],
+        &[(SITE, "same-origin"), (SITE, "cross-site")],
+        &[(ORIGIN, "https://cards.example:8443")],
+        &[(ORIGIN, "http://cards.example")],
+        &[(ORIGIN, "https://other.example")],
+        &[(ORIGIN, "null")],
+        &[
+            (ORIGIN, "https://cards.example"),
+            (ORIGIN, "https://cards.example"),
+        ],
+        &[],
+    ] {
+        let judged = from_our_page(&headers(others), &public);
+        assert_eq!(judged, Err(refused.clone()), "{others:?}");
     }
 }

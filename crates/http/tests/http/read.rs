@@ -4,7 +4,7 @@
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderMap, HeaderValue, header};
 use axum::routing::MethodFilter;
-use firstorder_http::{Named, Stop, body, filter, query, shown};
+use firstorder_http::{Named, Stop, body, decoded, filter, query, query_among, shown};
 use wire::Code;
 use wire::endpoints::Method;
 
@@ -135,6 +135,59 @@ fn a_query_that_its_endpoint_does_not_read_is_refused_by_its_first_wrong() {
         ("size=7&size=7&shade=dark", twice),
     ] {
         assert_eq!(read(Some(asked)), Err(told(what)), "{asked}");
+    }
+}
+
+/// A query that another program wrote gives each name that is read its own value, passes over every other, and is refused by the names that are read alone.
+///
+/// Scenario: a reader of `size`, a number, reads a query that holds it between two names of the writer's own, one of them twice; one that holds none of its own; one that gives it twice, after another name; and one that gives it a value that is no number.
+///
+/// Expected behavior:
+/// - the first gives it its value, and the second gives it none;
+/// - the third and the fourth are refused by what they do wrong with it, in the reader's own words, which are no refusal of an endpoint's.
+#[test]
+fn a_query_of_another_programs_passes_over_the_names_that_are_not_read() {
+    let read = |asked: &str| {
+        let mut size: Option<u8> = None;
+        let names = [Named::new(
+            "size",
+            "number",
+            |value| value.parse().ok(),
+            &mut size,
+        )];
+        query_among(Some(asked), names, str::to_owned).map(|()| size)
+    };
+
+    assert_eq!(read("shade=dark&size=7&shade=light&iss"), Ok(Some(7)));
+    assert_eq!(read("shade=dark"), Ok(None));
+    assert_eq!(
+        read("shade=dark&size=7&size=7"),
+        Err("gives `size` more than once".to_owned())
+    );
+    assert_eq!(
+        read("size=many&shade=dark"),
+        Err("gives `size` a value that is no number".to_owned())
+    );
+}
+
+/// A value of a query is decoded as a browser's own encoder writes a text, and as nothing where it writes none.
+///
+/// Scenario: the values `4%2F0A-b_c`, `a+b%2Bc`, the empty one, `%C3%A9`, `100%`, and `%FF` are decoded.
+///
+/// Expected behavior:
+/// - each of the first five is the text that it writes: an escaped `/`, a space for a `+` and a plus for `%2B`, nothing, one letter of two bytes, and a `%` that escapes nothing as itself;
+/// - the last, which is no UTF-8, is none.
+#[test]
+fn a_value_is_decoded_as_a_browser_writes_a_text() {
+    for (value, text) in [
+        ("4%2F0A-b_c", Some("4/0A-b_c")),
+        ("a+b%2Bc", Some("a b+c")),
+        ("", Some("")),
+        ("%C3%A9", Some("\u{e9}")),
+        ("100%", Some("100%")),
+        ("%FF", None),
+    ] {
+        assert_eq!(decoded(value).as_deref(), text, "{value}");
     }
 }
 

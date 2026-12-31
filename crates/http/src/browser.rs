@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-//! A person's browser, as the program meets it over HTTP: the one address at which it reaches the program.
+//! A person's browser, as the program meets it over HTTP: the one address at which it reaches the program, the two cookies that the program gives it, and whether what it sends comes from the program's own pages. This is the one place that names a cookie, that reads one and that writes one, and the judgement of where a request comes from stands beside it, since a browser sends a cookie with what another site's page asks of it too.
 
-use axum::http::Uri;
+use axum::http::header::{COOKIE, ORIGIN};
 use axum::http::uri::Scheme;
+use axum::http::{HeaderMap, HeaderName, HeaderValue, Uri};
+use wire::Code;
+
+use crate::answer::{Stop, bug};
 
 /// The address at which people's browsers reach the program: a scheme and a host, with its port where that is not the scheme's own, and no path, as a browser writes the address that a page is from. It is no address that the program listens on, since what ends TLS for it, or passes a request on to it, stands before it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -43,4 +47,92 @@ impl PublicAddress {
     pub fn of(&self, path: &str) -> String {
         format!("{}{path}", self.0)
     }
+}
+
+/// The header by which a browser says how the site of the page that made a request stands to the one that it is sent to, as <https://www.w3.org/TR/fetch-metadata/#sec-fetch-site-header> states it. No page can set it.
+const SITE: HeaderName = HeaderName::from_static("sec-fetch-site");
+
+/// A cookie that the program gives a person's browser. Its name opens with `__Host-`, by which a browser keeps it only where it is `Secure`, is of the whole site and names no domain, and sends it to the host that gave it alone. No page's script can read either, and a page of another site sends neither, but for an address of ours that it has the browser go to.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cookie {
+    /// The one by which the browser is known as signed in.
+    SignIn,
+    /// The one by which a return is known to come from the browser that asked to sign in.
+    Request,
+}
+
+impl Cookie {
+    /// Returns its name.
+    const fn name(self) -> &'static str {
+        match self {
+            Self::SignIn => "__Host-firstorder",
+            Self::Request => "__Host-firstorder-request",
+        }
+    }
+
+    /// Returns its value as `headers` show it; none where they show none, or more than one, since no browser of ours holds two.
+    #[must_use]
+    pub fn shown(self, headers: &HeaderMap) -> Option<&str> {
+        let lines = headers.get_all(COOKIE).iter();
+        let mut values = lines
+            .filter_map(|line| line.to_str().ok())
+            .flat_map(|line| line.split(';'))
+            .filter_map(|pair| pair.trim().split_once('='))
+            .filter_map(|(name, value)| (name == self.name()).then_some(value));
+        match (values.next(), values.next()) {
+            (Some(value), None) => Some(value),
+            (Some(_), Some(_)) | (None, _) => None,
+        }
+    }
+
+    /// Returns what the header `Set-Cookie` gives it by, with `value`, for the browser to keep `seconds` at most. The header is marked as one that nothing prints.
+    ///
+    /// # Errors
+    ///
+    /// `bug` where `value` holds what no header does.
+    pub fn given(self, value: &str, seconds: u32) -> Result<HeaderValue, Stop> {
+        let text = format!(
+            "{}={value}; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age={seconds}",
+            self.name()
+        );
+        let mut given = HeaderValue::from_str(&text).map_err(|_| bug("cookie_unwritten"))?;
+        given.set_sensitive(true);
+        Ok(given)
+    }
+
+    /// Returns what the header `Set-Cookie` takes it back by, so that the browser keeps it no more.
+    ///
+    /// # Errors
+    ///
+    /// `bug`, as [`given`](Self::given) says.
+    pub fn taken_back(self) -> Result<HeaderValue, Stop> {
+        self.given("", 0)
+    }
+}
+
+/// Refuses a request, by its `headers`, that does not come from a page of the program's own, at `public`, as its browser says: by `Sec-Fetch-Site`, which each browser that people use today sends, and otherwise by `Origin`. It is asked of a write that a cookie answers for, or that gives one, before any store is, since a browser would send the cookie whichever page asked. A write that shows a token owes it nothing: no page can have a browser send one.
+///
+/// # Errors
+///
+/// `bad_request` where neither says so.
+pub fn from_our_page(headers: &HeaderMap, public: &PublicAddress) -> Result<(), Stop> {
+    let only = |name: HeaderName| {
+        let mut values = headers.get_all(name).iter();
+        (values.next(), values.next())
+    };
+    let ours = match only(SITE) {
+        (Some(site), None) => site == "same-origin",
+        (Some(_), Some(_)) => false,
+        (None, _) => {
+            matches!(only(ORIGIN), (Some(origin), None) if origin == public.0.as_str())
+        }
+    };
+    if ours {
+        return Ok(());
+    }
+    Err(Stop::new(
+        Code::BadRequest,
+        "The request does not say that it comes from a page of the program's own, and a browser would send it with its person's cookie whichever page asked for it.",
+        "Make the request from a page that the program serves, opened at its public address, so that the browser says `Sec-Fetch-Site: same-origin`, or names that address as the `Origin`.",
+    ))
 }

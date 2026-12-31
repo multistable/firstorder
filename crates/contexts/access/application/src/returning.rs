@@ -6,7 +6,6 @@ use access_domain::sign_in::{
     Return, Returned, SignIn, SignInSecret, judge,
 };
 use access_ports::{Failure, Issuer, IssuerCode, NotExchanged, SignIns};
-use wire::Refusal;
 use wire::access::{IdentityLinked, OrganisationId};
 use wire::board::ActorId;
 
@@ -22,7 +21,7 @@ pub trait Browsers: Send + Sync {
         organisation: &OrganisationId,
         invitation: Option<&InvitationCode>,
         draws: &Draws,
-    ) -> impl Future<Output = Result<Result<Asked, Refusal>, Failure>> + Send;
+    ) -> impl Future<Output = Result<Asked, Failure>> + Send;
 
     /// Returns the request that `back` is the return of, once it is judged and its use is kept, as [`returned`](crate::returned) says.
     ///

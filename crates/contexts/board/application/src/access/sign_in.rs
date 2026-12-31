@@ -6,7 +6,6 @@ use access_application::{
     Return, Returned, SignInSecret, SignIns, admitted, ask, returned, sign_out,
 };
 use board_ports::{Failure, Line, Store};
-use wire::Refusal;
 use wire::access::{IdentityLinked, OrganisationId};
 use wire::board::Via;
 use wire::log::Event;
@@ -32,14 +31,11 @@ where
         organisation: &OrganisationId,
         invitation: Option<&InvitationCode>,
         draws: &Draws,
-    ) -> Result<Result<Asked, Refusal>, access_application::Failure> {
+    ) -> Result<Asked, access_application::Failure> {
         let unit = self.board.begin().await.map_err(board_failed)?;
-        let (unit, asked) = match ask(&self.access, unit, organisation, invitation, draws).await? {
-            Ok(asked) => asked,
-            Err(refusal) => return Ok(Err(refusal)),
-        };
+        let (unit, asked) = ask(&self.access, unit, organisation, invitation, draws).await?;
         self.board.finish(unit).await.map_err(board_failed)?;
-        Ok(Ok(asked))
+        Ok(asked)
     }
 
     /// Access's use case finishes the unit itself, since the use of the request is kept whatever comes of the return.

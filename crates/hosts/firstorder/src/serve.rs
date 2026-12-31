@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool, those of a pool's runner (of a pool) and that of a turn host, which answer for each organisation of the database, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
+//! The server: the one part of it that `serve` runs, as [`part`] says, and the two together, as `up` runs them on a database that it made ready. It is its runtime, a database for each part, opened as the part's own database role and refused by [`standing`] where a row rule does not bind that role or the tables are not the program's, its health, the board's endpoints, the one that makes a pool, those of a pool's runner (of a pool) and that of a turn host, which answer for each organisation of the database, the addresses at which a person signs in from a browser, as [`sign_in`] says, its pages, as [`pages`] says, its one answer to any other path, the front's metrics at an address of their own, as [`metrics`] says, the engine's loop beside them, which works in each, its stop on a signal, which waits for the requests that it is answering, and then for the engine's beat in flight and the give-back of its lease, each within a bound, and its end as a fault where that loop ends before.
 
 mod engine;
 mod looped;
@@ -123,7 +123,7 @@ where
             issuer,
         } => {
             let keys = Keys::read(&signing_key, checking_key.as_deref())?;
-            issuer.as_ref().map(sign_in::read).transpose()?;
+            let people = issuer.as_ref().map(sign_in::read).transpose()?;
             let (socket, listened) = bound(listen, ListenFlag::REQUESTS).await?;
             let scraped = match metrics {
                 Some(metrics) => Some(bound(metrics, ListenFlag::METRICS).await?.0),
@@ -134,7 +134,7 @@ where
             let fleet = PostgresFleet::new(database.clone());
             let router = metrics::router(fleet, metrics::LIMIT);
             let answers = |stop| {
-                let front = answering(socket, database, keys, stop, settings.stop);
+                let front = answering(socket, database, keys, people, stop, settings.stop);
                 metrics::beside(scraped, router, front)
             };
             part::front(&line, answers, stops, saying).await?;
@@ -232,7 +232,7 @@ pub(crate) struct Ready {
     pub(crate) settings: Settings,
 }
 
-/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], so that one machine needs none. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
+/// Serves what `ready` holds on the front's database, and runs the engine's loop beside on the engine's, until what `stops` gives ends, and says to `saying` the line of `ready` as it begins. Its endpoints answer for each organisation of the database, on the stores that [`stores`] makes for each request; its engine works in each that has work, on the stores that its value binds to that one, and asks access for its platform's actor there. Its front signs by a key that it draws as it starts, by [`Keys::drawn`], so that one machine needs none, and is told of no issuer. The engine beats at each tick of an interval of `RENEW_SECONDS`, the first at once; where another program's engine holds the lease, it says so to `saying` once each time it begins to stand by, and each failure that it tells, and each card that it passed over, is a log line. A stop waits for the requests that the server is answering for `settings.stop` at most; one that is still being answered then goes on until the program ends. Then, or once the requests are answered, where that comes first, it tells the engine's loop to stop, as [`beside`] says, waits for it as long again at most, and ends. Where the loop ends before it is told to stop, this ends at once, with the loop.
 ///
 /// It calls `stops` only once it serves. For `up` on a database that is named, as for a part that `serve` runs alone, the program takes its signals then, so that one that comes while it starts ends it as the system ends a program, at once and with no line, whatever it waits on; `up` on a Postgres of its own took them as soon as that ran, so that one that comes while the tables are made ends that Postgres too, and `stops` gives the stop that it holds. It says its line only after that, so that a refusal is its one line, and a stop sent on seeing the line is taken. Where that line did not go out, it ends at once, before it serves, since nobody would know where.
 ///
@@ -261,7 +261,7 @@ where
     let stop = stops()?;
     listens(&line, saying)?;
     beside(
-        answering(socket, front, keys, stop, settings.stop),
+        answering(socket, front, keys, None, stop, settings.stop),
         |halted, standing| looped(engine, halted, standing),
         saying,
         settings.stop,
@@ -283,7 +283,7 @@ fn listens(line: &Saying, saying: &mut dyn FnMut(&Saying) -> bool) -> Result<(),
     ))
 }
 
-/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`] and [`turns::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
+/// Answers the requests that come to `socket`, on the stores that [`stores`], [`pools::each`] and [`turns::each`] make of `database` for each, its attempt tokens signed, and known, by `keys`, and its people signed in by `people`, until `stop` ends, and then the requests that it is answering, for `bound` at most, as [`ended`] says. A `claim` that waits is told of the stop as it begins, and is answered at once.
 ///
 /// # Errors
 ///
@@ -292,6 +292,7 @@ async fn answering(
     socket: TcpListener,
     database: Database,
     keys: Keys,
+    people: Option<sign_in::People>,
     stop: impl Future<Output = ()> + Send + 'static,
     bound: Duration,
 ) -> Result<(), Box<Refused>> {
@@ -299,7 +300,8 @@ async fn answering(
     let bind = binding(database.clone());
     let calls = pools::each(bind.clone(), keys.clone(), waits);
     let hosts = turns::each(bind.clone());
-    let endpoints = router(stores(bind), calls, keys, hosts).with_state(database);
+    let signing_in = sign_in::addresses(people, bind.clone());
+    let endpoints = router(stores(bind), calls, keys, hosts, signing_in).with_state(database);
     let (stopping, begun) = oneshot::channel();
     let server = axum::serve(socket, endpoints).with_graceful_shutdown(async move {
         stop.await;
@@ -326,7 +328,7 @@ async fn ended(
     }
 }
 
-/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; that of a turn host, which knows a token by `keys` and asks `hosts`; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
+/// Returns the router that the server serves: the two paths of its health; the board's endpoints, which ask `stores` for each request; the making of a pool and those of its runner (of a pool), which ask `calls`; that of a turn host, which knows a token by `keys` and asks `hosts`; the addresses of `signing_in`, at which a person signs in from a browser; the program's pages; and the one answer to any other path, and to any other method of a path of these. The database that its readiness asks is its state, which the caller gives it, so that a test reads what it mounts with no database.
 fn router(
     stores: impl Fn(
         &OrganisationId,
@@ -338,6 +340,7 @@ fn router(
     calls: impl Fn(&OrganisationId) -> pools::Calls + Clone + Send + Sync + 'static,
     keys: Keys,
     hosts: impl Fn(&OrganisationId) -> turns::Hosts + Clone + Send + Sync + 'static,
+    signing_in: Router,
 ) -> Router<Database> {
     Router::new()
         .route(HEALTH, get(healthz))
@@ -346,6 +349,7 @@ fn router(
         .merge(flow_api::making(calls.clone()).with_state::<Database>(()))
         .merge(flow_api::endpoints(calls).with_state::<Database>(()))
         .merge(flow_api::turn_endpoints(keys, hosts).with_state::<Database>(()))
+        .merge(signing_in.with_state::<Database>(()))
         .merge(pages::pages())
         .fallback(nowhere::nowhere)
         // Last, since it gives the answer to the paths that the router holds by now.

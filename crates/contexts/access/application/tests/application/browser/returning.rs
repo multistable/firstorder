@@ -13,7 +13,6 @@ use firstorder_access_application::{
     KeptSignIn, NotAdmitted, NotExchanged, NotProven, NotReturned, NotSignedIn, RequestState,
     Return, Returned, SignInSecret, admitted, ask, returned, returning, sign_out,
 };
-use wire::Refusal;
 use wire::access::OrganisationId;
 
 use super::{begun, clock, draws, known, own};
@@ -30,14 +29,11 @@ impl Browsers for Here<'_> {
         organisation: &OrganisationId,
         invitation: Option<&InvitationCode>,
         draws: &Draws,
-    ) -> Result<Result<Asked, Refusal>, Failure> {
+    ) -> Result<Asked, Failure> {
         let (store, unit) = (self.0.store_of(&ours()), begun(self.0).await);
-        let (unit, asked) = match ask(&store, unit, organisation, invitation, draws).await? {
-            Ok(asked) => asked,
-            Err(refusal) => return Ok(Err(refusal)),
-        };
+        let (unit, asked) = ask(&store, unit, organisation, invitation, draws).await?;
         store.finish(unit).await?;
-        Ok(Ok(asked))
+        Ok(asked)
     }
 
     async fn returned(&self, back: &Return) -> Result<Result<Returned, NotReturned>, Failure> {
@@ -159,7 +155,7 @@ async fn invited_now(empty: &Empty) -> InvitationCode {
 /// Asks to sign in from a browser, now, by the values that [`draws`] gives for `n`, showing `shown`.
 async fn asks_now(empty: &Empty, n: u8, shown: Option<&InvitationCode>) -> Asked {
     let asked = Here(empty).ask(&ours(), shown, &draws(n)).await;
-    asked.unwrap().unwrap()
+    asked.unwrap()
 }
 
 /// Of the returns of one request one admits a person, whatever came between them: the use of the request is kept before the issuer is asked, and the person's sign-in is kept before they are told of it.

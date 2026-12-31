@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The issuer that people sign in at from a browser, by the built program: what each of its three flags takes, refused before the program listens or its database is asked anything.
+//! The issuer that people sign in at from a browser, by the built program: what each of its three flags takes, refused before the program listens or its database is asked anything. A person signed in over HTTP is in `whole`, and whoever is not, with what they are told and what the program's log says of it, in `refused`; both use the program, the stand-in for an issuer and the browser of `browsers`.
+
+mod browsers;
+mod refused;
+mod whole;
 
 use std::net::TcpListener;
 
