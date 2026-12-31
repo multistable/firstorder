@@ -6,13 +6,13 @@ use flow_ports::Cell;
 
 use crate::Failure;
 
-/// Holds the engine's lease, by the cell's side of the flow's store: renews `mine`, the number of the engine's lease with how many of its beats have failed, one after another, where the lease still stands, as the last claimed and not run out by the renewal's time; where it does not, or where the engine has none, claims one where the last ran out. The renewal keeps the count of the failed beats as it is given, and the claim begins it at 0. The renewal and the claim are each a unit of its own, bound to no organisation.
+/// Holds the engine's lease, by the cell's side of the flow's store: renews `mine`, the number of the engine's lease with how many of its beats have failed, one after another, where the lease still stands, as the last claimed and not run out by the renewal's time; where it does not, or where the engine has none, claims one where the last ran out. The renewal keeps the count of the failed beats as it is given, and the claim begins it at 0. The renewal and the claim are each a unit of its own, bound to no organisation, and a renewal that is kept is followed by one more, which writes since when the oldest work of the cell is due, as [`Cell::renew`] says.
 ///
 /// Answers the lease that the engine now has, or none where another engine's lease stands.
 ///
 /// # Errors
 ///
-/// [`Failure::Flow`] where the flow's store fails to renew or to claim. The engine holds no more by that answer than it did before the call. Where the connection went while the unit finished, it is unknown whether the renewal or the claim was kept, as [`Cell::renew`] and [`Cell::claim`] say: a lease claimed so stands until it runs out, with no engine that knows its number.
+/// [`Failure::Flow`] where the flow's store fails to renew or to claim. The engine holds no more by that answer than it did before the call. The renewal may have been kept all the same, as [`Cell::renew`] says, so that an engine that keeps its number renews the same lease at its next try. Where the connection went while the claim finished, it is unknown whether it was kept, as [`Cell::claim`] says: a lease claimed so stands until it runs out, with no engine that knows its number.
 pub async fn hold_lease<F: Cell>(
     flow: &F,
     mine: Option<(LeaseNumber, u32)>,
@@ -31,7 +31,7 @@ pub async fn hold_lease<F: Cell>(
 ///
 /// # Errors
 ///
-/// [`Failure::Flow`] where the flow's store fails to renew. The engine holds no more by that answer than it did before the call. Where the connection went while the unit finished, it is unknown whether the renewal was kept, as [`Cell::renew`] says.
+/// [`Failure::Flow`] where the flow's store fails to renew. The engine holds no more by that answer than it did before the call. The renewal may have been kept all the same, as [`Cell::renew`] says.
 pub async fn renew_lease<F: Cell>(
     flow: &F,
     number: LeaseNumber,

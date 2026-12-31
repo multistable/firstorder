@@ -13,7 +13,7 @@ use crate::failures::read;
 use crate::fleet::{self, Fleet};
 use crate::{effects, places, runs};
 
-/// The cell's side of the flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made: each call a transaction of its own on the database, which is bound to no organisation. The program runs it as the platform's database role, whose reads bound to none reach every organisation's places, due times and effects by the row rule's read across organisations; the migrations' database role reaches them as the tables' owner, which no row rule binds. Its claim, its renewal and its give-back reach the fleet's row, which no organisation owns. Its reads are transactions that write nothing.
+/// The cell's side of the flow's store on a Postgres database whose shape [`migrate`](crate::migrate) made: each call a transaction of its own on the database, which is bound to no organisation, and a renewal a second, once the first is kept, which writes since when the oldest work of the cell is due. The program runs it as the platform's database role, whose reads bound to none reach every organisation's places, due times and effects by the row rule's read across organisations; the migrations' database role reaches them as the tables' owner, which no row rule binds. Its claim, its renewal and its give-back reach the fleet's row, which no organisation owns. Its reads are transactions that write nothing.
 pub struct PostgresCell {
     /// The database, bound to no organisation, whose connections and clock its transactions take.
     database: Database,
@@ -69,6 +69,12 @@ impl Cell for PostgresCell {
     async fn renew(&self, number: LeaseNumber, failed_beats: u32) -> Result<Option<Time>, Failure> {
         let (unit, until) = fleet::renew(self.begin().await?, number, failed_beats).await?;
         unit.finish().await.map_err(read)?;
+        if until.is_some() {
+            // Only once the renewal is kept: a read that is slow, or that fails, then takes
+            // no lease with it.
+            let unit = fleet::keep_oldest_due(self.begin().await?, number).await?;
+            unit.finish().await.map_err(read)?;
+        }
         Ok(until)
     }
 
@@ -93,7 +99,7 @@ impl Cell for PostgresCell {
     }
 }
 
-/// The front's read of the fleet's row, on a Postgres database whose shape [`migrate`](crate::migrate) made: when the engine's lease runs out and how many of its beats failed, one after another, and nothing else of it. It is no call of the port [`Cell`], whose every call the engine makes, and it writes nothing. The program runs it as the callers' database role, which the migrations grant the read of those two columns of the row, so that the front can say how the engine stands, which nothing can ask of the engine itself.
+/// The front's read of the fleet's row, on a Postgres database whose shape [`migrate`](crate::migrate) made: when the engine's lease runs out, how many of its beats failed, one after another, and since when the card and the effect that have been due longest are due, and nothing else of it. It is no call of the port [`Cell`], whose every call the engine makes, and it writes nothing. The program runs it as the callers' database role, which the migrations grant the read of those four columns of the row, so that the front can say how the engine stands, which nothing can ask of the engine itself.
 pub struct PostgresFleet {
     /// The database, bound to no organisation, as the fleet's row is no organisation's.
     database: Database,
