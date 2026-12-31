@@ -153,6 +153,7 @@ function after({ read, standing, lacking }: From): Entry[] {
       return worked(read.lines) ? [] : [{ kind: "unstarted" }];
     case "taken-over":
       return worked(read.lines) ? [{ kind: "saved", branch: lacking.saved }] : [];
+    case "working":
     case "question":
     case "paused":
     case "quarantined":

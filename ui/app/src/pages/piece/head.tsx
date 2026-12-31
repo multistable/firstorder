@@ -7,11 +7,11 @@ import { Fact, Facts, Paragraph, Title } from "firstorder-kit/text";
 import type { CSSProperties, ReactElement, ReactNode } from "react";
 
 import { RefusedAt, takes, turns } from "../../shell/holding.tsx";
-import type { Done } from "../../shell/port.ts";
 import { dated, joined, listed } from "../../shell/when.ts";
 import { BUTTONS, type Drawn } from "./drawn.ts";
 import type { PiecePort } from "./port.ts";
 import { named } from "./words.ts";
+import { AtWork } from "./working/at-work.tsx";
 
 /** The title and the acts, at the two ends of one line. */
 const APART: CSSProperties = {
@@ -26,13 +26,14 @@ const WHOLE: CSSProperties = { flex: "none", flexWrap: "nowrap" };
 /** An act of the head, by the word on its press. */
 interface HeadAct {
   readonly word: string;
-  readonly act: () => Done;
+  readonly act: PiecePort["acts"]["pause" | "resume" | "takeOver" | "handBack"];
 }
 
 /** Returns the acts that a piece takes where it stands: buttons at a desk, and the first of the menu on a phone. */
 function actsOf({ piece: { standing }, acts }: PiecePort): readonly HeadAct[] {
   const takeOver = { word: "Take over", act: acts.takeOver };
   switch (standing.kind) {
+    case "working":
     case "question":
     case "waiting":
     case "brief":
@@ -132,6 +133,8 @@ function Stands({ port }: { readonly port: PiecePort }): ReactNode {
     case "brief":
     case "quarantined":
       return null;
+    case "working":
+      return <AtWork standing={standing} port={port} />;
     case "waiting":
       return <Paragraph>Waiting</Paragraph>;
     case "paused":

@@ -149,8 +149,8 @@ export const brief: PiecePort = port("Priya Lund", "2026-12-10T14:20:00Z", {
   checks: [],
 });
 
-/** The reader paused it. */
-export const paused: PiecePort = port("Jun Hale", "2026-12-11T14:20:00Z", {
+/** The billing store's piece, which is drawn as its agent works on it and as it is paused. */
+const BILLING = {
   key: "PLT-28",
   title: "Move the billing store",
   within: [PLATFORM, POSTGRES],
@@ -161,8 +161,96 @@ export const paused: PiecePort = port("Jun Hale", "2026-12-11T14:20:00Z", {
   },
   owner: "Mira Okafor",
   engineer: "Jun Hale",
-  spend: 110,
   limit: 120,
+  traced: true,
+} as const;
+
+/** Returns the checks of the billing store's piece, the second of which stands as given. */
+function checked(second: string): Piece["checks"] {
+  return [
+    { check: "the billing tests on 17", stands: "passed" },
+    { check: "billing read-only under a minute", stands: second },
+    {
+      check: "billing answers on 17 with its replication lag under a minute at peak",
+      stands: "pending",
+    },
+  ];
+}
+
+/** What happened to it, on the two boards that draw its agent at work. */
+const WORKED: readonly Entry[] = [
+  {
+    kind: "note",
+    at: "2026-12-10T13:51:00Z",
+    says: "Copying the last invoice number exactly",
+  },
+  {
+    kind: "note",
+    at: "2026-12-10T13:54:00Z",
+    says: "Checking the migration's locks against billing-17",
+  },
+  {
+    kind: "comment",
+    at: "2026-12-10T13:59:00Z",
+    by: { kind: "person", name: "Tomás Reyes" },
+    says: "Keep 15's last invoice number in the pull request's note, so the undo can set it back.",
+    reached: "2026-12-10T13:59:00Z",
+  },
+  {
+    kind: "note",
+    at: "2026-12-10T13:59:00Z",
+    says: "Ending any write that would hold the switch",
+  },
+];
+
+/** Its agent is at work. */
+export const atWork: PiecePort = port("Tomás Reyes", "2026-12-10T14:20:00Z", {
+  ...BILLING,
+  spend: 54,
+  standing: {
+    kind: "working",
+    turn: {
+      stands: "running",
+      heard: "2026-12-10T14:19:30Z",
+      does: { says: "Rehearsing the lock plan on staging", since: "2026-12-10T14:02:00Z" },
+    },
+    checklist: { done: 4, all: 7 },
+  },
+  activity: [
+    {
+      kind: "answered",
+      at: "2026-12-10T13:51:00Z",
+      by: { kind: "person", name: "Jun Hale" },
+      says: "They must run on with no gap. Copy the last number exactly, while billing is read-only.",
+      reached: "2026-12-10T13:51:00Z",
+    },
+    ...WORKED,
+  ],
+  earlier: true,
+  checks: checked("running"),
+});
+
+/** The reader has just sent its agent a comment. */
+export const commentSent: PiecePort = {
+  ...atWork,
+  piece: {
+    ...atWork.piece,
+    activity: [
+      ...WORKED,
+      {
+        kind: "comment",
+        at: "2026-12-10T14:20:00Z",
+        by: { kind: "person", name: "Tomás Reyes" },
+        says: "Rehearse it at the peak hour's write rate, not the day's average.",
+      },
+    ],
+  },
+};
+
+/** The reader paused it. */
+export const paused: PiecePort = port("Jun Hale", "2026-12-11T14:20:00Z", {
+  ...BILLING,
+  spend: 110,
   standing: {
     kind: "paused",
     by: { name: "Jun Hale", you: true },
@@ -179,15 +267,7 @@ export const paused: PiecePort = port("Jun Hale", "2026-12-11T14:20:00Z", {
     { kind: "paused", at: "2026-12-11T11:34:00Z", by: "Jun Hale" },
   ],
   earlier: true,
-  traced: true,
-  checks: [
-    { check: "the billing tests on 17", stands: "passed" },
-    { check: "billing read-only under a minute", stands: "pending" },
-    {
-      check: "billing answers on 17 with its replication lag under a minute at peak",
-      stands: "pending",
-    },
-  ],
+  checks: checked("pending"),
 });
 
 /** The reader took it over. */

@@ -48,8 +48,47 @@ export interface Person {
   readonly you: boolean;
 }
 
-/** Where a piece stands, with what the page says of that. Each has a signed board. */
+/** How much of the checklist that an agent keeps of its work is done: how many of its steps, of all. */
+export interface Checklist {
+  readonly done: number;
+  readonly all: number;
+}
+
+/** What an agent does now, in its own words, and since when. */
+export interface Doing {
+  readonly says: string;
+  readonly since: string;
+}
+
+/** What is told of an agent that runs: when its turn host last reported, by the server's clock, and what it does, where it said that. */
+interface Runs {
+  readonly heard: string;
+  readonly does: Doing | undefined;
+}
+
+/**
+ * How the turn of an agent at work stands, as the server was told of it. A signed board draws one that
+ * runs, is heard and says what it does; every other is drawn by none yet, and the page says it in a
+ * sentence of the same form.
+ */
+export type Turn =
+  /** A pool took it, and its agent is not heard to run yet. */
+  | { readonly stands: "claimed"; readonly at: string }
+  | ({ readonly stands: "running" } & Runs)
+  /** It was asked to stop, and its agent runs until it does. */
+  | ({ readonly stands: "stopping"; readonly at: string } & Runs)
+  /** What ran it was lost, and it waits for another try. */
+  | { readonly stands: "lost"; readonly at: string };
+
+/** Where a piece stands, with what the page says of that. Each has a signed board, at work by one way of its turn alone. */
 export type Standing =
+  /** An agent is at work on it, as its turn stands. */
+  | {
+      readonly kind: "working";
+      readonly turn: Turn;
+      /** Where its agent keeps one. */
+      readonly checklist: Checklist | undefined;
+    }
   /** The reader was asked something, and the piece rests on their answer. */
   | {
       readonly kind: "question";

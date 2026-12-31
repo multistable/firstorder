@@ -16,7 +16,7 @@ A page stands in a folder of its own, `ui/app/src/pages/<page>/`. The page of a 
 | [`invented.ts`](../../ui/app/src/pages/piece/invented.ts) | a port for each state, whose facts are what the state's signed board draws |
 | [`states.tsx`](../../ui/app/src/pages/piece/states.tsx) | the list that the check reads: each state's name, its board, and the page drawn from its port |
 | [`piece.tsx`](../../ui/app/src/pages/piece/piece.tsx) | the page: the frame, the body, and what the page keeps between two presses |
-| [`body.tsx`](../../ui/app/src/pages/piece/body.tsx) and the parts beside it | what is drawn, at a desk and on a phone, with no hook |
+| [`body.tsx`](../../ui/app/src/pages/piece/body.tsx) and the parts beside it | what is drawn, at a desk and on a phone, with no hook; a state that is laid out in a way of its own has a folder for that, as `working/` |
 | [`words.ts`](../../ui/app/src/pages/piece/words.ts) | words for the facts, a function each: who wrote, what a line says, the money. The page's other words stand in the parts that draw them |
 | [`adapter/`](../../ui/app/src/pages/piece/adapter/adapter.ts) | the port by the client's calls, and `lacking.ts`, what the server does not answer |
 | [`page.ts`](../../ui/app/src/pages/piece/page.ts) | what the table of addresses takes: the page, or `UNBUILT` |
