@@ -150,7 +150,7 @@ fn a_write_is_taken_from_a_page_of_the_programs_own_alone() {
     let public = PublicAddress::read(&Uri::from_static("https://cards.example")).unwrap();
     let refused = Stop::new(
         Code::BadRequest,
-        "The request does not say that it comes from a page of the program's own, and a browser would send it with its person's cookie whichever page asked for it.",
+        "The request does not say that it comes from a page of the program's own, and a browser may send its person's cookie with what another page asks for.",
         "Make the request from a page that the program serves, opened at its public address, so that the browser says `Sec-Fetch-Site: same-origin`, or names that address as the `Origin`.",
     );
 
