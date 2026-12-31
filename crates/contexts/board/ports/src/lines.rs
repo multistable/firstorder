@@ -142,15 +142,28 @@ pub struct Counted {
     pub oldest: Time,
 }
 
-/// What a replay of the whole log found: how much it folded, and each card as kept that differs from the fold of its lines.
+/// What a replay of the whole log found: how much it folded, each card as kept that differs from the fold of its lines, and each line that does not read.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Replay {
     /// How many cards it folded.
     pub cards: u64,
     /// How many cards it left unfolded, since each holds a line of a kind or a shape that this program does not know.
     pub newer: u64,
-    /// How many lines it read.
+    /// How many lines it read, those that do not read among them.
     pub lines: u64,
     /// The cards as kept that differ from the fold of their lines, by id.
     pub drifted: Vec<CardId>,
+    /// The lines that are unread, by their numbers, as their rows hold them. The card of each was left unfolded, and is counted among neither the cards folded nor, but where a newer program wrote another line of it, the newer ones.
+    pub unread: Vec<UnreadLine>,
+}
+
+/// An unread line, as a replay names it: which it is, and nothing else that its row holds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnreadLine {
+    /// Its number in the whole log. Absent where its row holds none that a line has.
+    pub seq: Option<Seq>,
+    /// The card that it is about, where it is about one.
+    pub card: Option<CardId>,
+    /// Its kind.
+    pub kind: String,
 }

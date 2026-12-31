@@ -82,7 +82,8 @@ pub async fn the_log_holds_what_append_returned_and_rebuilds_each_card<S: Stores
             cards: 3,
             newer: 0,
             lines,
-            drifted: Vec::new()
+            drifted: Vec::new(),
+            unread: Vec::new(),
         }
     );
     assert_eq!(
@@ -91,7 +92,8 @@ pub async fn the_log_holds_what_append_returned_and_rebuilds_each_card<S: Stores
             cards: 3,
             newer: 0,
             lines,
-            drifted: vec![card(1), card(2), card(3)]
+            drifted: vec![card(1), card(2), card(3)],
+            unread: Vec::new(),
         }
     );
 }
@@ -141,7 +143,8 @@ pub async fn a_replay_folds_every_card_that_the_log_holds_and_finds_one_whose_ro
             cards: 3,
             newer: 1,
             lines: 5,
-            drifted: vec![card(2), card(3), card(4)]
+            drifted: vec![card(2), card(3), card(4)],
+            unread: Vec::new(),
         }
     );
 }

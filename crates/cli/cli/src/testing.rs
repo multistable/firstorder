@@ -7,7 +7,7 @@ use std::io::{BufRead, ErrorKind};
 use client::{Call, Response, Stop, Transport};
 use serde_json::{Value, json};
 use wire::access::{Migrated, OrgCreated, OrgInvited, OrganisationId, Organisations};
-use wire::board::{CardId, CommandKey, Replayed};
+use wire::board::{CommandKey, ReplayFound};
 use wire::landing::{ForgeFailure, PullFound, PullRef};
 use wire::policy::Policy;
 use wire::{Code, Problem, Refusal, Saying, Served, Up};
@@ -137,7 +137,7 @@ impl Keys for OneKey {
 pub struct NoReplay;
 
 impl DevReplay for NoReplay {
-    fn replay(&self, _: &DatabaseGiven) -> Result<(Replayed, Vec<CardId>), Box<Refused>> {
+    fn replay(&self, _: &DatabaseGiven) -> Result<ReplayFound, Box<Refused>> {
         Err(Refused::new(
             Code::Bug,
             "No test of the command line replays.",

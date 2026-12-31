@@ -19,10 +19,11 @@ pub mod suite;
 pub use cell::Cell;
 pub use chained::{Chained, LineAsKept};
 pub use facts::{Facts, Wanted};
-pub use failure::{Busy, Failure};
+pub use failure::{Busy, Failure, Unread};
 pub use inbox::{Arrival, ArrivalKind, ArrivalNumber, Inbox, KeptArrival, TraceContext};
 pub use lines::{
     Counted, Fed, Followed, KeptCard, Line, ListReader, ListedCards, Paged, Read, Replay,
+    UnreadLine,
 };
 pub use objects::{KeptObject, PolicyAndObject, PolicyAndObjects};
 pub use policies::KeptPolicy;

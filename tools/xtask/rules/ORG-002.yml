@@ -28,12 +28,14 @@ ignores:
   - "crates/hosts/firstorder/src/serve.rs"
   # The engine's start in the host: opening the cell's side of the stores, for its lease and its look across organisations; and binding to each organisation that it works.
   - "crates/hosts/firstorder/src/serve/engine.rs"
-  # The one opening of the database that a command's line or the environment names, for each command but `up`; and binding to the one organisation that `up` makes, for `up` itself and for `dev replay`. The host binds here, in `serve.rs`, in `serve/engine.rs` and in `org.rs`, and nowhere else.
+  # The one opening of the database that a command's line or the environment names, for each command but `up`; and binding to the one organisation that `up` makes. The host binds here, in `serve.rs`, in `serve/engine.rs`, in `org.rs` and in `replay.rs`, and nowhere else.
   - "crates/hosts/firstorder/src/database.rs"
   # The database's tables, brought to the program's by each context's migrations, and read for whether they fit.
   - "crates/hosts/firstorder/src/tables.rs"
   # An operator's commands on the whole cell: `migrate`; `org create`, whose organisation is there to be bound to only afterwards; `org invite`, which binds it to the organisation that its line names; and `org list`.
   - "crates/hosts/firstorder/src/org.rs"
+  # `dev replay`, which says whether the whole database holds what its logs say: reading which organisations it keeps, those removed among them, and binding to each in turn, to replay its log and write nothing.
+  - "crates/hosts/firstorder/src/replay.rs"
   # `up`: it opens the database to have its roles, its tables and its organisation made, and once more for each of the server's two parts, as that part's own role, and hands those two to the server. It binds none itself: `database.rs` does.
   - "crates/hosts/firstorder/src/up.rs"
   # The tests, and what they are helped by.

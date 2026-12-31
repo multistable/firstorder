@@ -51,7 +51,7 @@ pub struct Program<'a> {
     pub up: &'a dyn Start,
     /// What `dev read` asks for the pulls that it names.
     pub dev_read: &'a dyn DevRead,
-    /// What `dev replay` replays the board's log with.
+    /// What `dev replay` replays each organisation's log with.
     pub dev_replay: &'a dyn DevReplay,
     /// What the commands of organisations work on a database with.
     pub operate: &'a dyn Operate,
