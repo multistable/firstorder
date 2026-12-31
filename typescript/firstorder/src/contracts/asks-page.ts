@@ -78,13 +78,17 @@ export interface AsksPage {
 }
 
 /**
- * What waits for a person, from a set that may grow, written as one field named for the case: an ask alone today. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.
+ * What waits for a person, from a set that may grow, written as one field named for the case. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.
  */
 export interface Waiting {
   /**
    * An ask that is not settled, on an open card.
    */
   ask?: ListedAsk;
+  /**
+   * An ask that is not settled, on an open card, whose line this program does not read: it says where the ask stands, and nothing of what it asks.
+   */
+  unreadable?: UnreadableAsk;
 }
 
 /**
@@ -100,9 +104,13 @@ export interface ListedAsk {
    */
   ask: AskId;
   /**
-   * What sort of question it is.
+   * Whom it is for, said of a private ask too.
    */
-  kind: AskKind;
+  to: Addressee;
+  /**
+   * What sort of question it is. Absent where its words are left out.
+   */
+  kind?: AskKind;
   /**
    * When it was put.
    */
@@ -112,7 +120,7 @@ export interface ListedAsk {
    */
   private: boolean;
   /**
-   * The question, in words. Absent where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board: its options are then none, and it recommends none.
+   * The question, in words. Absent where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board; and where it is private and this program does not read some line of its card, when nobody is shown its words, whom it is for among them. Its kind is then absent too, its options are none, and it recommends none.
    */
   question?: string;
   /**
@@ -142,6 +150,11 @@ export type Seq = number;
  * An ask's id.
  */
 export type AskId = string;
+
+/**
+ * Whom words or an ask are for: who, never where, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.
+ */
+export type Addressee = string;
 
 /**
  * What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.
@@ -225,6 +238,29 @@ export type BoardId = string;
  * The name of a type of card, which a board's policy declares.
  */
 export type CardType = string;
+
+/**
+ * An ask that waits and that this program does not read, as a list tells it: where it stands in the list, why nothing is said of what it asks, and the card that it stands on, by which a person finds it.
+ */
+export interface UnreadableAsk {
+  /**
+   * The number of the line that put it, by which asks of one instant are ordered, and after which a page begins.
+   */
+  line: Seq;
+  /**
+   * Why its line does not read.
+   */
+  why: UnreadableWhy;
+  /**
+   * The card that it stands on.
+   */
+  card: AskedCard;
+}
+
+/**
+ * Why the line that put an ask does not read, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `newer`: A newer program wrote it: that program, or a later one, reads it. `spoilt`: Its text is spoilt, so that no program reads an ask from it.
+ */
+export type UnreadableWhy = string;
 
 /**
  * A command that can be run next.

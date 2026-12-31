@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-//! The list of the asks that wait, as each caller is answered it: that one for everyone waits for the card's own people and not for whoever reads its board; what a page tells of each ask and what stands beside it; that a board which the policy hides is in it; whose private words it shows; who is refused it; where a page ends; and, in `unread`, what becomes of a page of which this program does not read a line.
+//! The list of the asks that wait, as each caller is answered it: that one for everyone waits for the card's own people and not for whoever reads its board; what a page tells of each ask and what stands beside it; that a board which the policy hides is in it; whose private words it shows; who is refused it; where a page ends; and, in `unread`, how an ask whose line this program does not read stands in it.
 
 mod unread;
 
@@ -78,12 +78,12 @@ fn on(card: CardId) -> AsksAsked {
     }
 }
 
-/// Returns what `page` says as JSON, with the line of each ask in the place of the ask.
+/// Returns what `page` says as JSON, with the line of each ask in the place of the ask, whether it reads or not.
 fn by_lines(page: &AsksPage) -> Value {
     let mut page = serde_json::to_value(page).unwrap();
     let items = page["items"].take();
-    let lines = items.as_array().unwrap().iter();
-    page["items"] = lines.map(|item| item["ask"]["line"].clone()).collect();
+    let of = |item: &Value| item.as_object().unwrap().values().next().unwrap()["line"].clone();
+    page["items"] = items.as_array().unwrap().iter().map(of).collect();
     page
 }
 
@@ -201,6 +201,7 @@ async fn a_page_of_asks_stands_beside_the_total_and_the_boards_of_the_callers_ow
         json!([{"ask": {
             "line": 2,
             "ask": "00000000-0000-0000-0000-000000000001",
+            "to": "reporter",
             "kind": "question",
             "asked": asked,
             "private": false,
@@ -272,7 +273,7 @@ async fn an_ask_on_a_hidden_board_is_listed_to_whom_it_waits_for() {
 ///
 /// Expected behavior:
 /// - the reporter and the engineer are each told its question, that it hides something, its options and its recommendation, and each view shows the ask as it was put;
-/// - the third is told that it is private, its kind and its card, and no question, no option, no recommendation and nothing of hidden text; and their view leaves the same out.
+/// - the third is told that it is private, whom it is for and its card, and no kind, no question, no option, no recommendation and nothing of hidden text; and their view leaves the same out, and says whom it is for in the same words.
 #[tokio::test]
 async fn a_private_asks_words_are_listed_to_whom_a_view_of_its_card_shows_them() {
     let empty = kept(&["main"]).await;
@@ -299,20 +300,23 @@ async fn a_private_asks_words_are_listed_to_whom_a_view_of_its_card_shows_them()
         let page = serde_json::to_value(page).unwrap();
         asks.push(page["items"][0]["ask"].clone());
         let view = given::viewed(&store, by, &card(1).to_string(), &caller).await;
-        viewed.push(view.unwrap().asks[0].put.is_some());
+        let ask = view.unwrap().asks.remove(0);
+        viewed.push((json!(ask.to), ask.put.is_some()));
     }
     empty.remove().await.unwrap();
 
-    assert_eq!(viewed, [true, true, false]);
+    let to = json!("reporter");
+    assert_eq!(viewed, [true, true, false].map(|put| (to.clone(), put)));
     let mut whole = asks[2].clone();
     assert_eq!(
-        (&whole["private"], &whole["kind"], &whole["card"]["key"]),
-        (&json!(true), &json!("question"), &json!("PA-1"))
+        (&whole["private"], &whole["to"], &whole["card"]["key"]),
+        (&json!(true), &to, &json!("PA-1"))
     );
     assert_eq!(whole["options"], json!([]));
-    for left_out in ["question", "put_hides", "recommend"] {
+    for left_out in ["kind", "question", "put_hides", "recommend"] {
         assert_eq!(whole.get(left_out), None, "{left_out}: {whole}");
     }
+    whole["kind"] = json!("question");
     whole["question"] = json!(hiding);
     whole["put_hides"] = json!(true);
     whole["options"] = json!([

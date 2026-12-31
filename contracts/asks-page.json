@@ -113,12 +113,16 @@
       "description": "A page of what waits for a person, the one put first first, and beside it what is so of the whole list, whichever page is read."
     },
     "Waiting": {
-      "description": "What waits for a person, from a set that may grow, written as one field named for the case: an ask alone today. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.",
+      "description": "What waits for a person, from a set that may grow, written as one field named for the case. A reader that meets a field that it does not know keeps the object as it came, and decides nothing on it until a newer release knows it.",
       "type": "object",
       "properties": {
         "ask": {
           "$ref": "#/$defs/ListedAsk",
           "description": "An ask that is not settled, on an open card."
+        },
+        "unreadable": {
+          "$ref": "#/$defs/UnreadableAsk",
+          "description": "An ask that is not settled, on an open card, whose line this program does not read: it says where the ask stands, and nothing of what it asks."
         }
       },
       "minProperties": 1,
@@ -135,9 +139,13 @@
           "$ref": "#/$defs/AskId",
           "description": "Its id."
         },
+        "to": {
+          "$ref": "#/$defs/Addressee",
+          "description": "Whom it is for, said of a private ask too."
+        },
         "kind": {
           "$ref": "#/$defs/AskKind",
-          "description": "What sort of question it is."
+          "description": "What sort of question it is. Absent where its words are left out."
         },
         "asked": {
           "$ref": "#/$defs/Time",
@@ -149,7 +157,7 @@
         },
         "question": {
           "type": "string",
-          "description": "The question, in words. Absent where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board: its options are then none, and it recommends none."
+          "description": "The question, in words. Absent where it is private, and the reader neither asked it, nor is whom it is for, nor holds `private.read` on the card's board; and where it is private and this program does not read some line of its card, when nobody is shown its words, whom it is for among them. Its kind is then absent too, its options are none, and it recommends none."
         },
         "put_hides": {
           "type": "boolean",
@@ -174,7 +182,7 @@
       "required": [
         "line",
         "ask",
-        "kind",
+        "to",
         "asked",
         "private",
         "options",
@@ -193,6 +201,22 @@
       "type": "string",
       "format": "uuid",
       "description": "An ask's id."
+    },
+    "Addressee": {
+      "description": "Whom words or an ask are for: who, never where, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `everyone`: Everyone on the card. `reporter`: The card's reporter. `engineer`: The card's engineer. `duplicate_reporters`: The reporters of the cards closed as duplicates of this one.",
+      "type": "string",
+      "examples": [
+        "everyone",
+        "reporter",
+        "engineer",
+        "duplicate_reporters"
+      ],
+      "x-known-values": {
+        "everyone": "Everyone on the card.",
+        "reporter": "The card's reporter.",
+        "engineer": "The card's engineer.",
+        "duplicate_reporters": "The reporters of the cards closed as duplicates of this one."
+      }
     },
     "AskKind": {
       "description": "What sort of question an ask is, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `question`: A plain question, which words answer. `acceptance`: Whether to accept a card's brief. `signoff`: Whether to sign a card's work off. `trial`: Whether what a person tried out does what they asked.",
@@ -301,6 +325,41 @@
       "type": "string",
       "minLength": 1,
       "description": "The name of a type of card, which a board's policy declares."
+    },
+    "UnreadableAsk": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "$ref": "#/$defs/Seq",
+          "description": "The number of the line that put it, by which asks of one instant are ordered, and after which a page begins."
+        },
+        "why": {
+          "$ref": "#/$defs/UnreadableWhy",
+          "description": "Why its line does not read."
+        },
+        "card": {
+          "$ref": "#/$defs/AskedCard",
+          "description": "The card that it stands on."
+        }
+      },
+      "required": [
+        "line",
+        "why",
+        "card"
+      ],
+      "description": "An ask that waits and that this program does not read, as a list tells it: where it stands in the list, why nothing is said of what it asks, and the card that it stands on, by which a person finds it."
+    },
+    "UnreadableWhy": {
+      "description": "Why the line that put an ask does not read, from a set that may grow. A reader that meets a value that it does not know keeps it as it came, and decides nothing on it until a newer release knows it. Known values: `newer`: A newer program wrote it: that program, or a later one, reads it. `spoilt`: Its text is spoilt, so that no program reads an ask from it.",
+      "type": "string",
+      "examples": [
+        "newer",
+        "spoilt"
+      ],
+      "x-known-values": {
+        "newer": "A newer program wrote it: that program, or a later one, reads it.",
+        "spoilt": "Its text is spoilt, so that no program reads an ask from it."
+      }
     },
     "NextAction": {
       "type": "object",

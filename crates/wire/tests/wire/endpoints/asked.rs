@@ -14,7 +14,7 @@ use crate::contracts::{API, ASKS_PAGE, admits, definition, schema};
 /// Expected behavior:
 /// - the path holds `asks.list` alone, which declares `card.read`, takes its organisation, its card, its page's most and where it begins, and no body, and answers the page of the asks;
 /// - each parameter is of the query, may be left out and goes by its name there; the card refers to a card's id, and where the page begins is a text as a page gives it;
-/// - its description says that an ask on a board that the policy hides is listed as any other.
+/// - its description says that an ask on a board that the policy hides is listed as any other, and how one whose line does not read is.
 #[test]
 fn the_contract_holds_the_list_of_the_asks() {
     let api = schema(API);
@@ -53,38 +53,51 @@ fn the_contract_holds_the_list_of_the_asks() {
     }
     assert_eq!(held["after-ask"]["schema"], held["after-card"]["schema"]);
     let said = list["description"].as_str().unwrap();
-    let hidden = "An ask on a board that the policy hides is listed as any other.";
-    assert!(said.contains(hidden), "{said}");
+    for listed in [
+        "An ask on a board that the policy hides is listed as any other.",
+        "One whose line this program does not read is listed in its place as `unreadable`, by its card and why, and counted as any other.",
+    ] {
+        assert!(said.contains(listed), "{listed}: {said}");
+    }
 }
 
 /// What waits, of a sort that the program does not know, is kept as it came, so that a reader of today shows the rest of a newer server's page; and a malformed one is refused.
 ///
-/// Scenario: the first sample ask is read as what waits, and then `{"budget": {"left": 3}}`, a sort that the program does not know, alone and in the place of the first thing of the first sample page, which is read and written again; then an ask that says no kind, no field, two fields, and a text.
+/// Scenario: each sample of what waits is read, a private ask without its words and one whose line does not read among them; and then `{"budget": {"left": 3}}`, a sort that the program does not know, alone and in the place of the first thing of the first sample page, which is read and written again; then an ask that does not say whom it is for, one whose line does not read that does not say why, no field, two fields, and a text.
 ///
 /// Expected behavior:
-/// - the page's definition of what waits admits the first two, the first read as the ask that it is and the second kept as unknown, and the page is written back as it was read;
+/// - the page's definition of what waits admits each sample and the other sort, each sample read as what it is and the other kept as unknown, and the page is written back as it was read;
 /// - each malformed one is refused by the definition and by the type.
 #[test]
 fn what_waits_of_another_sort_is_kept_and_a_malformed_one_is_refused() {
     let published = definition(&schema(ASKS_PAGE), "Waiting");
     let read = |waiting: &Value| serde_json::from_value::<Open<Waiting>>(waiting.clone());
-    let ask = Waiting::samples().remove(0);
-    let known = json!(ask);
-    let mut kindless = known.clone();
-    kindless["ask"].as_object_mut().unwrap().remove("kind");
-    let mut two = known.clone();
+    let samples = Waiting::samples();
+    let without = |of: usize, sort: &str, field: &str| {
+        let mut lacking = json!(samples[of]);
+        lacking[sort].as_object_mut().unwrap().remove(field);
+        lacking
+    };
+    let (addressless, whyless) = (
+        without(0, "ask", "to"),
+        without(samples.len() - 1, "unreadable", "why"),
+    );
+    let mut two = json!(samples[0]);
     two["budget"] = json!({"left": 3});
     let newer = json!({"budget": {"left": 3}});
     let mut page = json!(AsksPage::samples()[0]);
     page["items"][0] = newer.clone();
 
-    assert!(admits(&published, &known), "{known}");
-    assert_eq!(read(&known).unwrap(), Open::Known(ask));
+    for sample in samples {
+        let known = json!(sample);
+        assert!(admits(&published, &known), "{known}");
+        assert_eq!(read(&known).unwrap(), Open::Known(sample));
+    }
     assert!(admits(&published, &newer), "{newer}");
     assert_eq!(read(&newer).unwrap(), Open::Unknown(newer));
     let kept: AsksPage = serde_json::from_value(page.clone()).unwrap();
     assert_eq!(json!(kept), page);
-    for malformed in [kindless, json!({}), two, json!("ask")] {
+    for malformed in [addressless, whyless, json!({}), two, json!("ask")] {
         assert!(!admits(&published, &malformed), "{malformed}");
         assert!(read(&malformed).is_err(), "{malformed}");
     }

@@ -35,7 +35,7 @@ pub trait Grows {
     }
 }
 
-/// Whether `value` is one field, whose name is not `known`, the one name that this program knows: what [`Grows::another`] says of a sum whose cases are each written as one field, where it knows one such case.
+/// Whether `value` is one field, whose name is not `known`, a name that this program knows: what [`Grows::another`] says of a sum whose cases are each written as one field, asked of each such name.
 pub(crate) fn another_field(value: &Value, known: &str) -> bool {
     value
         .as_object()
