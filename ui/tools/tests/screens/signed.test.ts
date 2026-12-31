@@ -95,7 +95,8 @@ test("a signed screen needs no post-it, and is refused for all else", () => {
 });
 
 /**
- * A state is held in dark to the board that was signed in dark, at each width that one was.
+ * A state is held in dark to the board that was signed in dark, at each width that one was signed at in
+ * light too, and one that was signed in dark alone is told, not passed over in silence.
  *
  * Scenario: a canvas holds five boards of three states: one signed at both widths, in dark at a desk
  * alone; one signed at a desk alone, in light; and one signed in dark alone, on a phone.
@@ -103,7 +104,7 @@ test("a signed screen needs no post-it, and is refused for all else", () => {
  * Expected behavior:
  * - the first gives its light board and its dark one at a desk, and its light one alone on a phone;
  * - the second gives its one board;
- * - the third gives none, since a page is held to a board in light first.
+ * - the third gives none to hold a page to, and names the board that no page is held to.
  */
 test("a state is held in dark to the board that was signed in dark", () => {
   const files = [
@@ -116,11 +117,14 @@ test("a state is held in dark to the board that was signed in dark", () => {
   const root = rooted(holding(Object.fromEntries(files)));
 
   expect(["in", "desk", "night"].map((state) => boardsOf(root, state))).toEqual([
-    [
-      { light: "in-1440-light.dc.html", dark: "in-1440-dark.dc.html" },
-      { light: "in-390-light.dc.html" },
-    ],
-    [{ light: "desk-1440-light.dc.html" }],
-    [],
+    {
+      held: [
+        { light: "in-1440-light.dc.html", dark: "in-1440-dark.dc.html" },
+        { light: "in-390-light.dc.html" },
+      ],
+      passed: [],
+    },
+    { held: [{ light: "desk-1440-light.dc.html" }], passed: [] },
+    { held: [], passed: ["night-390-dark.dc.html"] },
   ]);
 });

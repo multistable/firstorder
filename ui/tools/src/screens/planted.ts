@@ -5,7 +5,7 @@
 // Each is planted in a stand-in: a signed board drawn as a page would draw it, with the design
 // system's present sheet and with the markup of the departures. The stand-in itself has no fault, so
 // what is found of a plant is the plant's. The fault of the sheet, `screen-sheet`, is planted in every
-// drawing of that board with the present sheet, the one with the board's own markup among them. Two
+// drawing of that board with the present sheet, the one with the board's own markup among them. Three
 // are planted in a second board, which was signed in dark, so that a page is seen to be held to such a
 // board by its colours and its picture too. Each `plant` runs in the browser.
 import type { Change } from "./departures.ts";
@@ -78,7 +78,7 @@ export function standInOf(
 /** The titles that no plant is refused by, each with its reason. */
 export const UNPLANTED = {
   "screen-state":
-    "said of a state of a page: that it does not start, or that no board is named as it says; a plant stands in a signed board, which is no state",
+    "said of a state of a page: that it does not start, that no board is named as it says, or that one was signed in dark alone; a plant stands in a signed board, which is no state",
   "screen-check":
     "said of the check itself: that a plant was not refused, or that a board drawn twice differs",
 } as const satisfies Partial<Record<Title, string>>;
@@ -264,5 +264,16 @@ export const PLANTS: readonly Plant[] = [
     theme: "dark",
     title: "screen-colour",
     names: "`background-color` is",
+  },
+  {
+    fault:
+      "a corner of another radius, which the picture alone tells, beside a board signed in dark",
+    plant: () => {
+      document.querySelector<HTMLElement>(".k-button")?.style.setProperty("border-radius", "0");
+    },
+    board: PLANTED_IN_DARK,
+    theme: "dark",
+    title: "screen-picture",
+    names: "pixels differ",
   },
 ];

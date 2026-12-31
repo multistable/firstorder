@@ -190,26 +190,31 @@ async function held(
 /** Holds each state of each page to its boards. */
 async function states(browser: Browser, blank: Page): Promise<string[]> {
   const every = await statesOf(ROOT, browser);
-  let inDark = 0;
+  let [inLight, inDark] = [0, 0];
   const wrong = unlisted(ROOT, every).map((path) =>
     said(path, "screen-state", "it gives the check no state, so its page is held to no board"),
   );
   for (const state of every) {
     const path = fileOf(state);
     const boards = boardsOf(ROOT, state.board);
-    inDark += boards.filter(({ dark }) => dark !== undefined).length;
-    if (boards.length === 0) {
+    inLight += boards.held.length;
+    inDark += boards.held.filter(({ dark }) => dark !== undefined).length;
+    if (boards.held.length === 0 && boards.passed.length === 0) {
       const says = `${state.name}: no signed board is named \`${state.board}\``;
       wrong.push(said(path, "screen-state", says));
     }
-    for (const atWidth of boards) {
+    for (const dark of boards.passed) {
+      const says = `${state.name}: \`${dark}\` was signed in dark, and no board in light at its width, so no page is held to it`;
+      wrong.push(said(path, "screen-state", says));
+    }
+    for (const atWidth of boards.held) {
       // oxlint-disable-next-line eslint/no-await-in-loop -- one state at a time, so that the browser holds a few pages
       const found = await held(browser, blank, state, atWidth);
       wrong.push(...found.map(({ title, says }) => said(path, title, says)));
     }
   }
   say(
-    `screens: ${every.length} states of the app's pages held to their boards, ${inDark} of these signed in dark`,
+    `screens: ${every.length} states of the app's pages held to their boards: ${inLight} signed in light, and ${inDark} in dark`,
   );
   return wrong;
 }

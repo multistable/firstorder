@@ -32,17 +32,29 @@ export interface AtWidth {
   readonly dark?: string;
 }
 
-/** Returns the signed boards of a state, at each width that it was signed at. */
-export function boardsOf(root: URL, state: string): AtWidth[] {
+/** The signed boards of a state. */
+export interface Boards {
+  /** The boards that a page is held to, at each width that one was signed in light at. */
+  readonly held: readonly AtWidth[];
+  /** The boards that were signed in dark at a width where none was signed in light: a page is held to none of them. */
+  readonly passed: readonly string[];
+}
+
+/** Returns the signed boards of a state. */
+export function boardsOf(root: URL, state: string): Boards {
   const isSigned = (file: string): boolean => existsSync(new URL(`${CANVAS}/${file}`, root));
-  return WIDTHS.flatMap((width) => {
+  const held: AtWidth[] = [];
+  const passed: string[] = [];
+  for (const width of WIDTHS) {
     const light = `${state}-${width}-light.dc.html`;
     const dark = `${state}-${width}-dark.dc.html`;
-    if (!isSigned(light)) {
-      return [];
+    if (isSigned(light)) {
+      held.push(isSigned(dark) ? { light, dark } : { light });
+    } else if (isSigned(dark)) {
+      passed.push(dark);
     }
-    return [isSigned(dark) ? { light, dark } : { light }];
-  });
+  }
+  return { held, passed };
 }
 
 /** Returns how a signed board is opened: in the window that it was drawn in, with the sheet beside it or with another. */
